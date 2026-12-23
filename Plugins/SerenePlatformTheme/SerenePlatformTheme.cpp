@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#include <LibSereneCore/XdgPaths.h>
+#include <LibSereneQtTheme/QtTheme.h>
+#include <LibSereneQtTheme/ThemeWatcher.h>
+
+#include <QVariant>
+#include <qpa/qplatformtheme.h>
+#include <qpa/qplatformthemeplugin.h>
+#include <qpa/qwindowsysteminterface.h>
+
+namespace Serene {
+
+class PlatformTheme final : public QObject, public QPlatformTheme {
+    Q_OBJECT
+public:
+    PlatformTheme()
+    {
+        auto& watcher = ThemeWatcher::Instance();
+        watcher.SetHasPlatformTheme(true);
+        Load();
+        connect(&watcher, &ThemeWatcher::Changed, this, [this] {
+            Load();
+            QWindowSystemInterface::handleThemeChange();
+        });
+        watcher.Start();
+    }
+
+    ~PlatformTheme() override { ThemeWatcher::Instance().SetHasPlatformTheme(false); }
+
+    QPalette const* palette(Palette type) const override
+    {
+        switch (type) {
+        case SystemPalette:
+            return &m_palette;
+        case ToolTipPalette:
+            return &m_toolTipPalette;
+        case MenuPalette:
+            return &m_menuPalette;
+        default:
+            return nullptr; // same as the system palette
+        }
+    }
+
+    QFont const* font(Font type) const override
+    {
+        switch (type) {
+        case SystemFont:
+            return &m_font;
+        case TitleBarFont:
+        case MdiSubWindowTitleFont:
+        case DockWidgetTitleFont:
+            return &m_titleFont;
+        case FixedFont:
+            return &m_fixedFont;
+        default:
+            return nullptr;
+        }
+    }
+
+    Qt::ColorScheme colorScheme() const override
+    {
+        return ThemeWatcher::Instance().Current()[FlagRole::IsDark] ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light;
+    }
+
+    QVariant themeHint(ThemeHint hint) const override
+    {
+        switch (hint) {
+        case StyleNames:
+            return QStringList { QStringLiteral("serene"), QStringLiteral("windows") };
+        case SystemIconThemeName:
+            return QStringLiteral("Serene");
+        case SystemIconFallbackThemeName:
+            return QStringLiteral("Adwaita");
+        case IconThemeSearchPaths: {
+            auto paths = QPlatformTheme::themeHint(hint).toStringList();
+            for (auto const& dir : XdgPaths::ResourceDirs())
+                paths << QString::fromStdString((dir / "Icons").string());
+            for (auto const& dir : XdgPaths::DataDirs())
+                paths << QString::fromStdString((dir / "icons").string());
+            paths.prepend(QString::fromStdString((XdgPaths::DataHome() / "icons").string()));
+            paths.removeDuplicates();
+            return paths;
+        }
+        case ToolBarIconSize:
+            return 16;
+        case DialogButtonBoxButtonsHaveIcons:
+            return false;
+        case UiEffects:
+            return 0; // no fades or slides
+        default:
+            return QPlatformTheme::themeHint(hint);
+        }
+    }
+
+private:
+    void Load()
+    {
+        auto const& theme = ThemeWatcher::Instance().Current();
+        m_palette = MakePalette(theme);
+        m_toolTipPalette = MakeToolTipPalette(theme);
+        m_menuPalette = MakeMenuPalette(theme);
+        m_font = LoadFont(FontKind::System);
+        m_titleFont = LoadFont(FontKind::Title);
+        m_fixedFont = LoadFont(FontKind::Fixed);
+    }
+
+    QPalette m_palette;
+    QPalette m_toolTipPalette;
+    QPalette m_menuPalette;
+    QFont m_font;
+    QFont m_titleFont;
+    QFont m_fixedFont;
+};
+
+class PlatformThemePlugin final : public QPlatformThemePlugin {
+    Q_OBJECT
+    Q_PLUGIN_METADATA(IID QPlatformThemeFactoryInterface_iid FILE "Serene.json")
+public:
+    QPlatformTheme* create(QString const& key, QStringList const&) override
+    {
+        return key.compare(QLatin1String("serene"), Qt::CaseInsensitive) == 0 ? new PlatformTheme : nullptr;
+    }
+};
+
+}
+
+#include "SerenePlatformTheme.moc"

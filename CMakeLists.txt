@@ -18,7 +18,7 @@ include(SereneWayland)
 
 add_compile_options(-Wall -Wextra -Wpedantic)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Widgets)
+find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Widgets)
 # Since Qt 6.10 the private targets live in packages of their own.
 find_package(Qt6GuiPrivate ${Qt6_VERSION} EXACT QUIET)
 
@@ -40,6 +40,8 @@ foreach(component
         add_subdirectory(${component})
     endif()
 endforeach()
+
+install(DIRECTORY Base/Res/ DESTINATION "${CMAKE_INSTALL_DATADIR}/Serene")
 
 if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Tests/CMakeLists.txt")
     add_subdirectory(Tests)

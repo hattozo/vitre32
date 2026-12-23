@@ -1,0 +1,3 @@
+add_library(LibSereneExt STATIC Capability.cpp CompositorApi.cpp ExtensionManifest.cpp)
+set_target_properties(LibSereneExt PROPERTIES OUTPUT_NAME SereneExt)
+target_link_libraries(LibSereneExt PUBLIC LibSereneCore LibSereneTheme)
