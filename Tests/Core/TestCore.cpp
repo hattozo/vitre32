@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#include "TestHarness.h"
+
+#include <LibSereneCore/ConfigFile.h>
+#include <LibSereneCore/PortablePty.h>
+#include <LibSereneCore/SysInfo.h>
+#include <LibSereneCore/XdgPaths.h>
+
+#include <cerrno>
+#include <cstdlib>
+#include <poll.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+using namespace Serene;
+namespace fs = std::filesystem;
+
+namespace {
+
+struct TempDir {
+    fs::path path;
+    TempDir()
+    {
+        auto name = (fs::temp_directory_path() / "SereneTest.XXXXXX").string();
+        if (!::mkdtemp(name.data()))
+            std::abort();
+        path = name;
+    }
+    ~TempDir()
+    {
+        std::error_code ec;
+        fs::remove_all(path, ec);
+    }
+};
+
+// Reads until the child closes the terminal, or nothing arrives for 5 seconds.
+std::string ReadAll(PortablePty& pty)
+{
+    std::string output;
+    char buffer[256];
+    pollfd fd { pty.MasterFd(), POLLIN, 0 };
+    while (::poll(&fd, 1, 5000) > 0) {
+        auto const n = pty.Read(buffer, sizeof(buffer));
+        if (n == 0 || (n < 0 && errno != EAGAIN))
+            break;
+        if (n > 0)
+            output.append(buffer, static_cast<std::size_t>(n));
+    }
+    return output;
+}
+
+std::optional<int> WaitFor(PortablePty& pty)
+{
+    for (int i = 0; i < 500; ++i) {
+        if (auto status = pty.TryWait())
+            return status;
+        ::usleep(10000);
+    }
+    return {};
+}
+
+}
+
+TEST(ConfigParsesValues)
+{
+    auto const file = ConfigFile::Parse("top=1\n# note\n[Colors]\r\n Window = #d4d0c8 \r\nX=a=b\n[Flags]\nDark=true\nN=12\nBad=12x\nN=13");
+    CHECK(file.Get("", "top") == "1");
+    CHECK(file.Get("Colors", "Window") == "#d4d0c8");
+    CHECK(file.Get("Colors", "X") == "a=b");
+    CHECK(file.GetBool("Flags", "Dark") == true);
+    CHECK(file.GetInt("Flags", "N") == 13);
+    CHECK(!file.GetInt("Flags", "Bad"));
+    CHECK(!file.GetBool("Flags", "Bad"));
+    CHECK(!file.Get("Flags", "Window"));
+}
+
+TEST(ConfigKeepsCommentsAndOrder)
+{
+    auto file = ConfigFile::Parse("# header\n[A]\nx=1\n\n[B]\ny = 2\n");
+    file.Set("A", "z", "3");
+    file.Set("B", "y", "4");
+    file.Set("C", "w", "5");
+    CHECK(file.ToString() == "# header\n[A]\nx=1\nz=3\n\n[B]\ny=4\n\n[C]\nw=5\n");
+}
+
+TEST(ConfigValueCannotAddEntries)
+{
+    ConfigFile file;
+    file.Set("A", "x", "1\n[B]\ny=2");
+    auto const reread = ConfigFile::Parse(file.ToString());
+    CHECK(reread.Get("A", "x") == "1 [B] y=2");
+    CHECK(!reread.Get("B", "y"));
+}
+
+TEST(ConfigSaves)
+{
+    TempDir dir;
+    ConfigFile file;
+    file.Set("A", "x", "1");
+    auto const path = dir.path / "New/Settings.ini";
+    CHECK(file.Save(path));
+    CHECK(ConfigFile::Load(path)->Get("A", "x") == "1");
+
+    // A symlink stays one, the mode is kept and no temporary file is left.
+    ::chmod(path.c_str(), 0600);
+    auto const link = dir.path / "Link.ini";
+    fs::create_symlink(path, link);
+    file.Set("A", "x", "2");
+    CHECK(file.Save(link));
+    CHECK(fs::is_symlink(link));
+    CHECK(ConfigFile::Load(path)->Get("A", "x") == "2");
+    CHECK(fs::status(path).permissions() == fs::perms(0600));
+    CHECK(std::distance(fs::directory_iterator(path.parent_path()), {}) == 1);
+
+    CHECK(!ConfigFile::Load(dir.path / "Missing.ini"));
+    CHECK(!ConfigFile::Load(dir.path));
+}
+
+TEST(XdgPathsFollowEnvironment)
+{
+    ::setenv("XDG_CONFIG_HOME", "/cfg", 1);
+    CHECK(XdgPaths::SettingsFile() == "/cfg/Serene/Settings.ini");
+    ::setenv("XDG_CONFIG_HOME", "relative", 1);
+    CHECK(XdgPaths::ConfigHome() == XdgPaths::Home() / ".config");
+    ::setenv("XDG_DATA_DIRS", "/a:relative::/b", 1);
+    CHECK((XdgPaths::DataDirs() == std::vector<fs::path> { "/a", "/b" }));
+    CHECK(XdgPaths::FindResource("Themes/Default.ini").has_value());
+    CHECK(!XdgPaths::FindResource("Themes/NoSuchTheme.ini"));
+}
+
+TEST(PtyRunsProgram)
+{
+    std::string error;
+    PortablePty::Options options;
+    options.arguments = { "sh", "-c", "test -t 0 && echo tty; stty size; echo $SERENE_X; pwd; exit 3" };
+    options.environment = { { "SERENE_X", "hello" } };
+    options.workingDirectory = "/";
+    options.columns = 100;
+    options.rows = 30;
+    auto pty = PortablePty::Spawn(options, error);
+    CHECK(pty);
+    if (!pty)
+        return;
+    CHECK(ReadAll(*pty) == "tty\r\n30 100\r\nhello\r\n/\r\n");
+    auto const status = WaitFor(*pty);
+    CHECK(status && WIFEXITED(*status) && WEXITSTATUS(*status) == 3);
+}
+
+TEST(PtyResizesAndWrites)
+{
+    std::string error;
+    PortablePty::Options options;
+    options.arguments = { "sh", "-c", "stty -echo; echo ready; read line; stty size; echo got $line" };
+    auto pty = PortablePty::Spawn(options, error);
+    CHECK(pty);
+    if (!pty)
+        return;
+    std::string output;
+    char buffer[64];
+    pollfd fd { pty->MasterFd(), POLLIN, 0 };
+    while (output.find("ready") == std::string::npos && ::poll(&fd, 1, 5000) > 0) {
+        auto const n = pty->Read(buffer, sizeof(buffer));
+        if (n <= 0)
+            break;
+        output.append(buffer, static_cast<std::size_t>(n));
+    }
+    CHECK(pty->Resize(132, 43));
+    CHECK(pty->Write("abc\n", 4) == 4);
+    output += ReadAll(*pty);
+    CHECK(output.find("43 132\r\ngot abc\r\n") != std::string::npos);
+}
+
+TEST(PtyReportsFailures)
+{
+    std::string error;
+    PortablePty::Options options;
+    CHECK(!PortablePty::Spawn(options, error));
+    options.arguments = { "no-such-program-serene" };
+    CHECK(!PortablePty::Spawn(options, error));
+    CHECK(error == "no-such-program-serene: command not found");
+    options.arguments = { "/no/such/file" };
+    CHECK(!PortablePty::Spawn(options, error));
+    CHECK(error == "/no/such/file: No such file or directory");
+    options.arguments = { "sh" };
+    options.workingDirectory = "/no/such/dir";
+    CHECK(!PortablePty::Spawn(options, error));
+}
+
+TEST(SysInfoReadsMetrics)
+{
+    auto const cpu = SysInfo::ReadCpuTimes();
+    CHECK(cpu && cpu->total > 0 && cpu->busy <= cpu->total);
+    auto const memory = SysInfo::ReadMemory();
+    CHECK(memory && memory->totalBytes > 0 && memory->availableBytes <= memory->totalBytes);
+    CHECK(SysInfo::CpuUsage({ 10, 100 }, { 35, 200 }) == 0.25);
+    CHECK(SysInfo::CpuUsage({ 10, 100 }, { 10, 100 }) == 0);
+}
