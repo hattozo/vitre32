@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#include "TextRenderer.h"
+
+#include <LibSereneFont/FontSettings.h>
+
+#include <pango/pangocairo.h>
+
+namespace Serene {
+
+void TextRenderer::Deleter::operator()(PangoFontDescription* font) const { pango_font_description_free(font); }
+
+TextRenderer::TextRenderer(bool bold)
+    : m_font(pango_font_description_new())
+{
+    RegisterFonts();
+    auto const settings = FontSettings::Load();
+    pango_font_description_set_family(m_font.get(), settings.family.c_str());
+    pango_font_description_set_size(m_font.get(), settings.size * PANGO_SCALE);
+    pango_font_description_set_weight(m_font.get(), bold ? PANGO_WEIGHT_BOLD : PANGO_WEIGHT_NORMAL);
+    m_antialias = settings.antialias;
+}
+
+namespace {
+
+struct Layout {
+    cairo_surface_t* surface;
+    cairo_t* cairo;
+    PangoLayout* layout;
+
+    Layout(cairo_surface_t* target, PangoFontDescription const* font, std::string const& text, bool antialias)
+        : surface(target)
+        , cairo(cairo_create(target))
+        , layout(pango_cairo_create_layout(cairo))
+    {
+        auto* options = cairo_font_options_create();
+        cairo_font_options_set_antialias(options, antialias ? CAIRO_ANTIALIAS_GRAY : CAIRO_ANTIALIAS_NONE);
+        cairo_font_options_set_hint_style(options, CAIRO_HINT_STYLE_NONE);
+        pango_cairo_context_set_font_options(pango_layout_get_context(layout), options);
+        cairo_font_options_destroy(options);
+        // As Qt does, count 96 dots per inch.
+        pango_cairo_context_set_resolution(pango_layout_get_context(layout), 96);
+        pango_layout_set_font_description(layout, font);
+        pango_layout_set_single_paragraph_mode(layout, true);
+        // Titles come from clients, which may send anything.
+        auto* valid = g_utf8_make_valid(text.c_str(), gssize(text.size()));
+        pango_layout_set_text(layout, valid, -1);
+        g_free(valid);
+    }
+    ~Layout()
+    {
+        g_object_unref(layout);
+        cairo_destroy(cairo);
+        cairo_surface_destroy(surface);
+    }
+    Layout(Layout const&) = delete;
+    Layout& operator=(Layout const&) = delete;
+};
+
+}
+
+int TextRenderer::Measure(std::string const& text) const
+{
+    Layout const l(cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 1, 1), m_font.get(), text, m_antialias);
+    int width = 0;
+    pango_layout_get_pixel_size(l.layout, &width, nullptr);
+    return width;
+}
+
+void TextRenderer::Draw(std::uint32_t* pixels, int width, int height, Rect const& rect, std::string const& text, Color color) const
+{
+    if (rect.IsEmpty() || color.a == 0)
+        return;
+    auto* surface = cairo_image_surface_create_for_data(
+        reinterpret_cast<unsigned char*>(pixels), CAIRO_FORMAT_ARGB32, width, height, width * 4);
+    Layout const l(surface, m_font.get(), text, m_antialias);
+    pango_layout_set_width(l.layout, rect.width * PANGO_SCALE);
+    pango_layout_set_ellipsize(l.layout, PANGO_ELLIPSIZE_END);
+    int textHeight = 0;
+    pango_layout_get_pixel_size(l.layout, nullptr, &textHeight);
+    cairo_rectangle(l.cairo, rect.x, rect.y, rect.width, rect.height);
+    cairo_clip(l.cairo);
+    cairo_set_source_rgba(l.cairo, color.r / 255.0, color.g / 255.0, color.b / 255.0, color.a / 255.0);
+    cairo_move_to(l.cairo, rect.x, rect.y + (rect.height - textHeight) / 2);
+    pango_cairo_show_layout(l.cairo, l.layout);
+    cairo_surface_flush(surface);
+}
+
+}

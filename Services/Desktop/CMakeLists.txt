@@ -1,0 +1,4 @@
+add_executable(Desktop DesktopModel.cpp DesktopView.cpp Main.cpp)
+set_target_properties(Desktop PROPERTIES AUTOMOC ON)
+target_link_libraries(Desktop PRIVATE LibSereneShell LibSereneWayland LibSereneQtTheme Qt6::Widgets)
+install(TARGETS Desktop RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Serene")

@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#pragma once
+
+#include "Frame.h"
+#include "Server.h"
+#include "Shadow.h"
+
+namespace Serene {
+
+// An application window with its frame. Its position and size are those of the
+// content, without the frame. XdgToplevel and XwaylandToplevel connect it to the
+// two kinds of clients.
+class Toplevel : public SceneOwner {
+public:
+    enum class Placement { Floating, Maximized, LeftHalf, RightHalf, Fullscreen };
+
+    ~Toplevel() override;
+
+    virtual wlr_surface* Surface() const = 0; // never null while mapped
+    virtual std::string Title() const = 0;
+    virtual std::string AppId() const = 0;
+    virtual Toplevel const* Parent() const = 0;
+    // Where the content begins within the surface.
+    virtual wlr_box SurfaceGeometry() const = 0;
+    virtual void Close() = 0;
+
+    wlr_foreign_toplevel_handle_v1* ForeignHandle() const { return m_foreign; }
+
+    bool IsMapped() const { return m_mapped; }
+    bool IsMinimized() const { return m_minimized; }
+    bool IsOnCurrentWorkspace() const { return m_workspace == m_server.CurrentWorkspace(); }
+    // Whether it could have the focus right now.
+    bool IsVisible() const { return m_mapped && !m_minimized && IsOnCurrentWorkspace(); }
+    int Workspace() const { return m_workspace; }
+    Placement GetPlacement() const { return m_placement; }
+    wlr_box Geometry() const;
+    wlr_box FloatingSize() const { return wlr_box_empty(&m_floating) ? Geometry() : m_floating; }
+    int X() const { return m_x; }
+    int Y() const { return m_y; }
+
+    Frame::Hit HitTest(double x, double y) const; // in layout coordinates
+
+    void SetPlacement(Placement);
+    void ToggleMaximized() { SetPlacement(m_placement == Placement::Maximized ? Placement::Floating : Placement::Maximized); }
+    void SetMinimized(bool);
+    void SetWorkspace(int);
+    void Raise();
+
+    // Called by the server
+    void SetActivated(bool);
+    void UpdateVisibility();
+    void OutputArranged();
+    void RefreshFrame(bool force = false);
+
+    // Called by the input code
+    void SetButtons(int hovered, int pressed);
+    void MoveTo(int x, int y);
+    void BeginMove() { SetGrabbed(true); }
+    void BeginResize(std::uint32_t edges);
+    void ResizeTo(int width, int height); // keeps the edges opposite to the grabbed ones
+    void EndGrab();
+
+protected:
+    struct Limits {
+        int minWidth { 0 };
+        int minHeight { 0 };
+        int maxWidth { 0 }; // zero for none
+        int maxHeight { 0 };
+    };
+
+    explicit Toplevel(Server&);
+
+    // To the client
+    virtual bool IsReady() const = 0;                      // may be sent requests
+    virtual std::uint32_t RequestSize(int width, int height) = 0; // zero: the client's choice
+    virtual bool HasReached(std::uint32_t serial) const = 0; // acted on RequestSize()
+    virtual void SendPlacement() = 0;
+    virtual void SendActivated(bool) = 0;
+    virtual void SendVisible(bool) = 0;
+    virtual std::uint32_t SendResizing(bool) = 0;
+    virtual void SendPosition() { }
+    virtual void Acknowledge() = 0; // a request that changes nothing
+    virtual Limits SizeLimits() const = 0;
+    virtual bool IsDecorated() const = 0;
+    virtual bool IsInTaskbar() const { return true; }
+
+    // From the client
+    void Committed();
+    void Mapped();
+    void Unmapped();
+    void TitleChanged();
+    void AppIdChanged();
+    void RequestedMaximized(bool);
+    void RequestedFullscreen(bool);
+
+    Output* CurrentOutput() const;
+    Frame::Insets Insets() const;
+    Server& GetServer() const { return m_server; }
+    wlr_scene_tree* Tree() const { return m_tree; }
+
+private:
+    void SetGrabbed(bool);
+    void ApplyPlacement();
+    void CenterOnOutput();
+    void CreateForeignHandle();
+    void UpdateShadow();
+    bool HasFrame() const { return IsDecorated() && m_placement != Placement::Fullscreen; }
+
+    Server& m_server;
+    wlr_scene_tree* m_tree;
+    wlr_foreign_toplevel_handle_v1* m_foreign { nullptr };
+    std::unique_ptr<Frame> m_frame;
+    std::unique_ptr<Shadow> m_shadow;
+
+    int m_x { 0 };
+    int m_y { 0 };
+    int m_workspace;
+    bool m_mapped { false };
+    bool m_minimized { false };
+    bool m_activated { false };
+    bool m_grabbed { false };
+    int m_hoveredButton { -1 };
+    int m_pressedButton { -1 };
+    Placement m_placement { Placement::Floating };
+    Placement m_beforeFullscreen { Placement::Floating };
+    wlr_box m_floating {}; // to return to; empty until known
+
+    // While resizing at the left or top, the right or bottom stays in place.
+    std::uint32_t m_resizeEdges { WLR_EDGE_NONE };
+    bool m_resizing { false };
+    std::uint32_t m_resizeSerial { 0 };
+    int m_anchorRight { 0 };
+    int m_anchorBottom { 0 };
+
+    WlListener m_foreignMaximize;
+    WlListener m_foreignMinimize;
+    WlListener m_foreignActivate;
+    WlListener m_foreignFullscreen;
+    WlListener m_foreignClose;
+};
+
+}

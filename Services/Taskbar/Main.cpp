@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#include "TaskbarWindow.h"
+
+#include <LibSereneCore/Log.h>
+#include <LibSereneWayland/LayerShell.h>
+
+#include <QApplication>
+#include <QScreen>
+
+int main(int argc, char** argv)
+{
+    using namespace Serene;
+    QApplication app(argc, argv);
+    app.setApplicationName(QStringLiteral("Taskbar"));
+    app.setQuitOnLastWindowClosed(false);
+
+    LayerKeeper const keeper([](std::function<void()> closed) -> QWidget* {
+        auto taskbar = std::make_unique<TaskbarWindow>();
+        taskbar->resize(QGuiApplication::primaryScreen()->size().width(), TaskbarWindow::Height);
+        LayerOptions options;
+        options.anchors = Qt::BottomEdge | Qt::LeftEdge | Qt::RightEdge;
+        options.exclusiveZone = TaskbarWindow::Height;
+        options.keyboard = LayerOptions::Keyboard::OnDemand;
+        options.name = QStringLiteral("taskbar");
+        options.closed = std::move(closed);
+        if (!MakeLayerSurface(*taskbar, options)) {
+            Log(LogLevel::Error, "Taskbar", "this must run in a Wayland session with layer-shell support");
+            return nullptr;
+        }
+        taskbar->show();
+        return taskbar.release();
+    });
+    return app.exec();
+}

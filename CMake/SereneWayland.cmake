@@ -1,6 +1,7 @@
 # serene_add_wayland_protocol(<target> <SERVER|CLIENT> <protocol.xml>)
 # Generates the C glue for a Wayland protocol and adds it to <target>.
-# The header is included as "<name>-server-protocol.h" or "<name>-client-protocol.h".
+# The header is included as "<name>-protocol.h" for a server, which is what
+# wlroots' own headers expect, or "<name>-client-protocol.h" for a client.
 function(serene_add_wayland_protocol target side xml)
     find_program(WAYLAND_SCANNER wayland-scanner REQUIRED)
     string(TOLOWER "${side}" side_lower)
@@ -12,7 +13,10 @@ function(serene_add_wayland_protocol target side xml)
     get_filename_component(xml "${xml}" ABSOLUTE)
     # One directory per target: two targets may use the same protocol.
     set(dir "${CMAKE_CURRENT_BINARY_DIR}/${target}Protocols")
-    set(header "${dir}/${name}-${side_lower}-protocol.h")
+    set(header "${dir}/${name}-protocol.h")
+    if(side_lower STREQUAL "client")
+        set(header "${dir}/${name}-client-protocol.h")
+    endif()
     set(code "${dir}/${name}-protocol.c")
     file(MAKE_DIRECTORY "${dir}")
 

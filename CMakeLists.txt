@@ -16,6 +16,9 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/CMake")
 include(SerenePlatform)
 include(SereneWayland)
 
+# Serene's programs look for each other in their own directory.
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/Bin")
+add_compile_definitions(SERENE_VERSION="${PROJECT_VERSION}")
 add_compile_options(-Wall -Wextra -Wpedantic)
 
 find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Widgets)
@@ -32,10 +35,17 @@ set(CMAKE_INSTALL_RPATH "${CMAKE_INSTALL_FULL_LIBDIR}")
 foreach(component
         Libraries/LibSereneCore
         Libraries/LibSereneTheme
+        Libraries/LibSereneFont
         Libraries/LibSereneExt
         Libraries/LibSereneQtTheme
         Plugins/SereneStyle
-        Plugins/SerenePlatformTheme)
+        Plugins/SerenePlatformTheme
+        Libraries/LibSereneShell
+        Libraries/LibSereneWayland
+        Services/WindowServer
+        Services/SessionManager
+        Services/Taskbar
+        Services/Desktop)
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${component}/CMakeLists.txt")
         add_subdirectory(${component})
     endif()

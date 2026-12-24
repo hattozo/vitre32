@@ -8,6 +8,8 @@
 #include <qpa/qplatformthemeplugin.h>
 #include <qpa/qwindowsysteminterface.h>
 
+#include <memory>
+
 namespace Serene {
 
 class PlatformTheme final : public QObject, public QPlatformTheme {
@@ -45,13 +47,13 @@ public:
     {
         switch (type) {
         case SystemFont:
-            return &m_font;
+            return m_font.get();
         case TitleBarFont:
         case MdiSubWindowTitleFont:
         case DockWidgetTitleFont:
-            return &m_titleFont;
+            return m_titleFont.get();
         case FixedFont:
-            return &m_fixedFont;
+            return m_fixedFont.get();
         default:
             return nullptr;
         }
@@ -99,17 +101,19 @@ private:
         m_palette = MakePalette(theme);
         m_toolTipPalette = MakeToolTipPalette(theme);
         m_menuPalette = MakeMenuPalette(theme);
-        m_font = LoadFont(FontKind::System);
-        m_titleFont = LoadFont(FontKind::Title);
-        m_fixedFont = LoadFont(FontKind::Fixed);
+        m_font = std::make_unique<QFont>(LoadFont(FontKind::System));
+        m_titleFont = std::make_unique<QFont>(LoadFont(FontKind::Title));
+        m_fixedFont = std::make_unique<QFont>(LoadFont(FontKind::Fixed));
     }
 
     QPalette m_palette;
     QPalette m_toolTipPalette;
     QPalette m_menuPalette;
-    QFont m_font;
-    QFont m_titleFont;
-    QFont m_fixedFont;
+    // Pointers, because an empty QFont asks for the application's font. Qt would
+    // then settle on one before this theme can provide it.
+    std::unique_ptr<QFont> m_font;
+    std::unique_ptr<QFont> m_titleFont;
+    std::unique_ptr<QFont> m_fixedFont;
 };
 
 class PlatformThemePlugin final : public QPlatformThemePlugin {

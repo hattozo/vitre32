@@ -6,5 +6,5 @@ set_target_properties(LibSereneQtTheme PROPERTIES
     AUTOMOC ON
     VERSION ${PROJECT_VERSION}
     SOVERSION ${PROJECT_VERSION_MAJOR})
-target_link_libraries(LibSereneQtTheme PUBLIC LibSereneTheme Qt6::Gui)
+target_link_libraries(LibSereneQtTheme PUBLIC LibSereneTheme Qt6::Gui PRIVATE LibSereneFont)
 install(TARGETS LibSereneQtTheme LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}" NAMELINK_SKIP)

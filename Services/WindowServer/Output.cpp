@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#include "Output.h"
+
+#include "LayerSurface.h"
+#include "Toplevel.h"
+
+namespace Serene {
+
+Output::Output(Server& server, wlr_output* output)
+    : m_server(server)
+    , m_output(output)
+{
+    output->data = this;
+    wlr_output_init_render(output, server.Allocator(), server.Renderer());
+
+    wlr_output_state state;
+    wlr_output_state_init(&state);
+    wlr_output_state_set_enabled(&state, true);
+    if (auto* mode = wlr_output_preferred_mode(output))
+        wlr_output_state_set_mode(&state, mode);
+    if (!wlr_output_commit_state(output, &state))
+        wlr_log(WLR_ERROR, "Could not enable output %s", output->name);
+    wlr_output_state_finish(&state);
+
+    m_frame.Connect(output->events.frame, [this](void*) {
+        wlr_scene_output_commit(m_sceneOutput, nullptr);
+        timespec now {};
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        wlr_scene_output_send_frame_done(m_sceneOutput, &now);
+    });
+    m_requestState.Connect(output->events.request_state, [this](void* data) {
+        // A nested window was resized, for example.
+        wlr_output_commit_state(m_output, static_cast<wlr_output_event_request_state*>(data)->state);
+        m_server.OutputsChanged();
+    });
+    m_destroy.Connect(output->events.destroy, [this](void*) { m_server.RemoveOutput(this); });
+
+    float const black[4] = { 0, 0, 0, 1 };
+    m_background = wlr_scene_rect_create(server.LayerTree(Layer::Background), 1, 1, black);
+    wlr_scene_node_lower_to_bottom(&m_background->node);
+
+    m_sceneOutput = wlr_scene_output_create(server.Scene(), output);
+    auto* place = wlr_output_layout_add_auto(server.OutputLayout(), output);
+    wlr_scene_output_layout_add_output(server.SceneLayout(), place, m_sceneOutput);
+}
+
+Output::~Output()
+{
+    m_output->data = nullptr;
+    wlr_scene_node_destroy(&m_background->node);
+}
+
+wlr_box Output::Area() const
+{
+    wlr_box box {};
+    wlr_output_layout_get_box(m_server.OutputLayout(), m_output, &box);
+    return box;
+}
+
+void Output::Arrange()
+{
+    auto const area = Area();
+    auto const desktop = m_server.CurrentTheme()[ColorRole::DesktopBackground];
+    float const color[4] = { desktop.r / 255.0f, desktop.g / 255.0f, desktop.b / 255.0f, 1 };
+    wlr_scene_rect_set_color(m_background, color);
+    wlr_scene_rect_set_size(m_background, area.width, area.height);
+    wlr_scene_node_set_position(&m_background->node, area.x, area.y);
+
+    auto usable = area;
+    // Panels reserve their space first, and the others get what is left.
+    for (bool exclusive : { true, false }) {
+        for (int layer = ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY; layer >= ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND; --layer) {
+            for (auto const& surface : m_server.LayerSurfaces()) {
+                auto const* handle = surface->Handle();
+                if (handle->output == m_output && handle->initialized && int(handle->current.layer) == layer
+                    && (handle->current.exclusive_zone > 0) == exclusive)
+                    surface->Configure(area, usable);
+            }
+        }
+    }
+    m_usable = usable;
+    for (auto const& toplevel : m_server.Toplevels())
+        toplevel->OutputArranged();
+}
+
+}

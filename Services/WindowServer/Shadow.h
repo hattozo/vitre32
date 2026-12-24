@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#pragma once
+
+#include "Wlr.h"
+
+#include <LibSereneTheme/Canvas.h>
+
+#include <array>
+
+namespace Serene {
+
+// SerenityOS's shadow bitmaps, which consist of two rows of eight cells:
+//
+//   top left (2 cells), top, top right (2), left top, left, left bottom
+//   bottom left (2), bottom, bottom right (2), right top, right, right bottom
+class ShadowImages {
+public:
+    // Null if they can't be read.
+    static std::unique_ptr<ShadowImages> Load();
+
+    struct Image {
+        int cell { 0 };
+        std::vector<std::uint32_t> pixels; // premultiplied, 8 by 2 cells
+        std::uint32_t At(int column, int row, int x, int y) const
+        {
+            return pixels[std::size_t((row * cell + y) * 8 * cell + column * cell + x)];
+        }
+    };
+    Image const& For(bool strong) const { return strong ? m_dark : m_light; }
+
+private:
+    Image m_dark;
+    Image m_light;
+};
+
+// The shadow around a rectangle. Input passes through it.
+class Shadow {
+public:
+    explicit Shadow(wlr_scene_tree* parent); // goes below everything else in it
+    ~Shadow();
+    Shadow(Shadow const&) = delete;
+    Shadow& operator=(Shadow const&) = delete;
+
+    void Update(ShadowImages const&, Rect const& around, bool strong);
+
+private:
+    wlr_scene_tree* m_tree;
+    std::array<wlr_scene_buffer*, 4> m_strips {}; // top, bottom, left, right
+    ShadowImages const* m_images { nullptr };
+    Rect m_rect;
+    bool m_strong { false };
+};
+
+}

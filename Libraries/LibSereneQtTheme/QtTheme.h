@@ -12,14 +12,7 @@ QPalette MakePalette(Theme const&);
 QPalette MakeToolTipPalette(Theme const&);
 QPalette MakeMenuPalette(Theme const&);
 
-// From the settings file:
-//
-//   [Fonts]
-//   Family=Sans Serif
-//   Size=10
-//   FixedFamily=Monospace
-//   FixedSize=10
-//   Antialias=true
+// As chosen in the settings; see FontSettings.
 enum class FontKind { System, Title, Fixed };
 QFont LoadFont(FontKind);
 

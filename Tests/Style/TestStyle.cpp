@@ -6,7 +6,10 @@
 #include <LibSereneCore/XdgPaths.h>
 
 #include <QApplication>
+#include <QFontInfo>
+#include <QLabel>
 #include <QPushButton>
+#include <QSet>
 #include <QStyle>
 #include <QStyleHints>
 #include <QTemporaryDir>
@@ -34,6 +37,22 @@ private Q_SLOTS:
         QCOMPARE(WindowColor(), QColor(0xd4d0c8));
         QCOMPARE(QApplication::palette().color(QPalette::Highlight), QColor(0x84351a));
         QCOMPARE(QToolTip::palette().color(QPalette::Window), QColor(0xffffe1));
+    }
+
+    void FontIsSerenitys()
+    {
+        auto const font = QApplication::font();
+        QCOMPARE(QFontInfo(font).family(), QStringLiteral("Katica"));
+        QCOMPARE(QFontMetrics(font).height(), 13);
+        // Without smoothing there are only two colors.
+        QLabel label(QStringLiteral("Serene Axgp"));
+        auto const image = label.grab().toImage();
+        QSet<QRgb> colors;
+        for (int y = 0; y < image.height(); ++y) {
+            for (int x = 0; x < image.width(); ++x)
+                colors.insert(image.pixel(x, y));
+        }
+        QCOMPARE(colors.size(), 2);
     }
 
     void ButtonHasSerenityBevel()

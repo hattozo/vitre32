@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#pragma once
+
+#include "Wlr.h"
+
+#include <LibSereneTheme/Canvas.h>
+
+namespace Serene {
+
+// Shows what `draw` paints in a scene buffer. `draw` gets width * height
+// transparent, premultiplied ARGB32 pixels.
+void SetPixels(wlr_scene_buffer*, int width, int height, std::function<void(std::uint32_t* pixels)> const& draw);
+
+// Draws on another canvas, moved by an offset.
+class TranslatedCanvas final : public Canvas {
+public:
+    TranslatedCanvas(Canvas& target, int dx, int dy)
+        : m_target(target)
+        , m_dx(dx)
+        , m_dy(dy)
+    {
+    }
+    void FillRect(Rect const& rect, Color color) override { m_target.FillRect(rect.Translated(m_dx, m_dy), color); }
+
+private:
+    Canvas& m_target;
+    int m_dx;
+    int m_dy;
+};
+
+}

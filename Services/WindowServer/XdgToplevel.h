@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#pragma once
+
+#include "Toplevel.h"
+
+namespace Serene {
+
+// The window of a Wayland client (xdg_toplevel).
+class XdgToplevel final : public Toplevel {
+public:
+    XdgToplevel(Server&, wlr_xdg_toplevel*);
+    ~XdgToplevel() override;
+
+    wlr_surface* Surface() const override { return m_toplevel->base->surface; }
+    std::string Title() const override { return m_toplevel->title ? m_toplevel->title : ""; }
+    std::string AppId() const override { return m_toplevel->app_id ? m_toplevel->app_id : ""; }
+    Toplevel const* Parent() const override;
+    wlr_box SurfaceGeometry() const override { return m_toplevel->base->geometry; }
+    void Close() override { wlr_xdg_toplevel_send_close(m_toplevel); }
+
+    void SetDecoration(wlr_xdg_toplevel_decoration_v1*);
+    void SetHasLegacyDecoration(bool);
+
+private:
+    bool IsReady() const override { return m_toplevel->base->initialized; }
+    std::uint32_t RequestSize(int width, int height) override { return wlr_xdg_toplevel_set_size(m_toplevel, width, height); }
+    bool HasReached(std::uint32_t serial) const override;
+    void SendPlacement() override;
+    void SendActivated(bool activated) override { wlr_xdg_toplevel_set_activated(m_toplevel, activated); }
+    void SendVisible(bool visible) override { wlr_xdg_toplevel_set_suspended(m_toplevel, !visible); }
+    std::uint32_t SendResizing(bool resizing) override { return wlr_xdg_toplevel_set_resizing(m_toplevel, resizing); }
+    void Acknowledge() override { wlr_xdg_surface_schedule_configure(m_toplevel->base); }
+    Limits SizeLimits() const override;
+    bool IsDecorated() const override { return m_decoration || m_legacyDecoration; }
+
+    void FirstCommit();
+    void ApplyDecorationMode();
+
+    wlr_xdg_toplevel* m_toplevel;
+    wlr_xdg_toplevel_decoration_v1* m_decoration { nullptr };
+    bool m_legacyDecoration { false };
+
+    WlListener m_commit;
+    WlListener m_map;
+    WlListener m_unmap;
+    WlListener m_destroy;
+    WlListener m_requestMaximize;
+    WlListener m_requestFullscreen;
+    WlListener m_requestMinimize;
+    WlListener m_requestMove;
+    WlListener m_requestResize;
+    WlListener m_requestMenu;
+    WlListener m_setTitle;
+    WlListener m_setAppId;
+    WlListener m_decorationRequest;
+    WlListener m_decorationDestroy;
+};
+
+}

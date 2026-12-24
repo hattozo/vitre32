@@ -1,0 +1,406 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#include "Xwayland.h"
+
+#include "Input.h"
+#include "Output.h"
+#include "Toplevel.h"
+
+namespace Serene {
+
+#if WLR_HAS_XWAYLAND
+
+namespace {
+
+void Manage(Server&, wlr_xwayland_surface*);
+
+// Shows a surface. The scene removes a surface's nodes by itself when the
+// surface is destroyed, which may happen before or after we hear of it.
+class SurfaceNode {
+public:
+    ~SurfaceNode() { Hide(); }
+
+    wlr_scene_tree* Show(wlr_scene_tree* parent, wlr_surface* surface)
+    {
+        Hide();
+        m_tree = wlr_scene_subsurface_tree_create(parent, surface);
+        m_destroy.Connect(m_tree->node.events.destroy, [this](void*) {
+            m_destroy.Disconnect();
+            m_tree = nullptr;
+        });
+        return m_tree;
+    }
+    void Hide()
+    {
+        if (m_tree)
+            wlr_scene_node_destroy(&m_tree->node); // calls the listener
+    }
+    wlr_scene_tree* Tree() const { return m_tree; }
+
+private:
+    wlr_scene_tree* m_tree { nullptr };
+    WlListener m_destroy;
+};
+
+// Xwayland may send a window's first picture before the message that says which
+// window it is for. wlroots 0.20.2 then waits for a second picture, which may
+// never come. Later versions do the same as this.
+void MapIfAlreadyDrawn(wlr_surface* surface)
+{
+    if (!surface->mapped && wlr_surface_has_buffer(surface))
+        wlr_surface_map(surface);
+}
+
+// An ordinary X11 window.
+class XwaylandToplevel final : public Toplevel {
+public:
+    XwaylandToplevel(Server& server, wlr_xwayland_surface* window)
+        : Toplevel(server)
+        , m_window(window)
+    {
+        window->data = this;
+        auto& events = window->events;
+        // The surface comes and goes separately from the window.
+        m_associate.Connect(events.associate, [this](void*) { Associated(); });
+        m_dissociate.Connect(events.dissociate, [this](void*) { Dissociated(); });
+        m_destroy.Connect(events.destroy, [this](void*) { GetServer().RemoveToplevel(this); });
+        m_overrideRedirect.Connect(events.set_override_redirect, [this](void*) {
+            if (!m_window->override_redirect)
+                return;
+            // It turned into a menu or the like.
+            auto& s = GetServer();
+            auto* w = m_window;
+            s.RemoveToplevel(this);
+            Manage(s, w);
+        });
+        m_requestConfigure.Connect(events.request_configure, [this](void* data) {
+            auto const* event = static_cast<wlr_xwayland_surface_configure_event*>(data);
+            // The size is up to the client, but not where the window is.
+            if (!IsMapped()) {
+                m_width = event->width;
+                m_height = event->height;
+                wlr_xwayland_surface_configure(m_window, event->x, event->y, event->width, event->height);
+            } else if (GetPlacement() == Placement::Floating) {
+                RequestSize(event->width, event->height);
+            } else {
+                Acknowledge();
+            }
+        });
+        m_requestMove.Connect(events.request_move, [this](void*) { GetServer().GetInput().ClientRequestedMove(*this); });
+        m_requestResize.Connect(events.request_resize, [this](void* data) {
+            GetServer().GetInput().ClientRequestedResize(*this, static_cast<wlr_xwayland_resize_event*>(data)->edges);
+        });
+        m_requestMinimize.Connect(events.request_minimize, [this](void* data) {
+            SetMinimized(static_cast<wlr_xwayland_minimize_event*>(data)->minimize);
+        });
+        m_requestMaximize.Connect(events.request_maximize, [this](void*) {
+            if (IsMapped())
+                RequestedMaximized(m_window->maximized_horz && m_window->maximized_vert);
+        });
+        m_requestFullscreen.Connect(events.request_fullscreen, [this](void*) {
+            if (IsMapped())
+                RequestedFullscreen(m_window->fullscreen);
+        });
+        m_requestActivate.Connect(events.request_activate, [this](void*) {
+            if (IsMapped())
+                GetServer().Focus(this);
+        });
+        m_setTitle.Connect(events.set_title, [this](void*) { TitleChanged(); });
+        m_setClass.Connect(events.set_class, [this](void*) { AppIdChanged(); });
+        m_setDecorations.Connect(events.set_decorations, [this](void*) { RefreshFrame(); });
+        if (window->surface)
+            Associated();
+    }
+
+    ~XwaylandToplevel() override
+    {
+        m_window->data = nullptr;
+        if (m_window->surface)
+            m_window->surface->data = nullptr;
+    }
+
+    wlr_surface* Surface() const override { return m_window->surface; }
+    std::string Title() const override { return m_window->title ? m_window->title : ""; }
+    std::string AppId() const override { return m_window->class_ ? m_window->class_ : ""; }
+    Toplevel const* Parent() const override
+    {
+        return m_window->parent ? dynamic_cast<Toplevel*>(static_cast<SceneOwner*>(m_window->parent->data)) : nullptr;
+    }
+    wlr_box SurfaceGeometry() const override
+    {
+        // What is on screen, which lags behind the window's own idea of it.
+        if (auto const* surface = m_window->surface; surface && surface->current.width > 0)
+            return { 0, 0, surface->current.width, surface->current.height };
+        return { 0, 0, m_window->width, m_window->height };
+    }
+    void Close() override { wlr_xwayland_surface_close(m_window); }
+
+private:
+    void Associated()
+    {
+        auto* surface = m_window->surface;
+        surface->data = Tree();
+        m_scene.Show(Tree(), surface);
+        m_commit.Connect(surface->events.commit, [this](void*) { Committed(); });
+        m_map.Connect(surface->events.map, [this](void*) {
+            m_width = m_window->width;
+            m_height = m_window->height;
+            Mapped();
+            if (m_window->fullscreen)
+                RequestedFullscreen(true);
+            else if (m_window->maximized_horz && m_window->maximized_vert)
+                RequestedMaximized(true);
+        });
+        m_unmap.Connect(surface->events.unmap, [this](void*) { Unmapped(); });
+        MapIfAlreadyDrawn(surface);
+    }
+
+    void Dissociated()
+    {
+        for (auto* listener : { &m_commit, &m_map, &m_unmap })
+            listener->Disconnect();
+        m_scene.Hide();
+    }
+
+    bool IsReady() const override { return m_window->surface; }
+
+    std::uint32_t RequestSize(int width, int height) override
+    {
+        if (width > 0 && height > 0) {
+            m_width = width;
+            m_height = height;
+            Acknowledge();
+        }
+        return 0;
+    }
+
+    bool HasReached(std::uint32_t) const override
+    {
+        auto const shown = SurfaceGeometry();
+        return shown.width == m_width && shown.height == m_height;
+    }
+
+    void SendPlacement() override
+    {
+        bool const maximized = GetPlacement() == Placement::Maximized;
+        wlr_xwayland_surface_set_maximized(m_window, maximized, maximized);
+        wlr_xwayland_surface_set_fullscreen(m_window, GetPlacement() == Placement::Fullscreen);
+    }
+
+    void SendActivated(bool activated) override
+    {
+        wlr_xwayland_surface_activate(m_window, activated);
+        if (activated)
+            wlr_xwayland_surface_restack(m_window, nullptr, XCB_STACK_MODE_ABOVE);
+    }
+
+    void SendVisible(bool) override { wlr_xwayland_surface_set_minimized(m_window, IsMinimized()); }
+    std::uint32_t SendResizing(bool) override { return 0; }
+    // X11 programs place their menus from what they think their position is.
+    void SendPosition() override { Acknowledge(); }
+    void Acknowledge() override
+    {
+        // Not m_window's own size, which goes back to older ones while the
+        // X server catches up with a series of requests.
+        wlr_xwayland_surface_configure(m_window, std::int16_t(X()), std::int16_t(Y()), std::uint16_t(m_width), std::uint16_t(m_height));
+    }
+
+    Limits SizeLimits() const override
+    {
+        Limits limits;
+        auto const* hints = m_window->size_hints;
+        if (hints && hints->flags & XCB_ICCCM_SIZE_HINT_P_MIN_SIZE) {
+            limits.minWidth = hints->min_width;
+            limits.minHeight = hints->min_height;
+        }
+        if (hints && hints->flags & XCB_ICCCM_SIZE_HINT_P_MAX_SIZE) {
+            limits.maxWidth = hints->max_width;
+            limits.maxHeight = hints->max_height;
+        }
+        return limits;
+    }
+
+    bool IsDecorated() const override
+    {
+        return m_window->decorations == WLR_XWAYLAND_SURFACE_DECORATIONS_ALL
+            && !wlr_xwayland_surface_has_window_type(m_window, WLR_XWAYLAND_NET_WM_WINDOW_TYPE_SPLASH);
+    }
+
+    bool IsInTaskbar() const override
+    {
+        return !m_window->skip_taskbar && !wlr_xwayland_surface_has_window_type(m_window, WLR_XWAYLAND_NET_WM_WINDOW_TYPE_SPLASH);
+    }
+
+    wlr_xwayland_surface* m_window;
+    SurfaceNode m_scene;
+    int m_width { 1 }; // as last requested
+    int m_height { 1 };
+    WlListener m_associate;
+    WlListener m_dissociate;
+    WlListener m_destroy;
+    WlListener m_overrideRedirect;
+    WlListener m_commit;
+    WlListener m_map;
+    WlListener m_unmap;
+    WlListener m_requestConfigure;
+    WlListener m_requestMove;
+    WlListener m_requestResize;
+    WlListener m_requestMinimize;
+    WlListener m_requestMaximize;
+    WlListener m_requestFullscreen;
+    WlListener m_requestActivate;
+    WlListener m_setTitle;
+    WlListener m_setClass;
+    WlListener m_setDecorations;
+};
+
+// A menu, tooltip or the like, which places itself ("override redirect").
+// Deletes itself together with its window.
+class XwaylandPopup final : public SceneOwner {
+public:
+    XwaylandPopup(Server& server, wlr_xwayland_surface* window)
+        : m_server(server)
+        , m_window(window)
+    {
+        window->data = nullptr; // not a Toplevel
+        auto& events = window->events;
+        m_associate.Connect(events.associate, [this](void*) { Associated(); });
+        m_dissociate.Connect(events.dissociate, [this](void*) {
+            Unmapped();
+            m_map.Disconnect();
+            m_unmap.Disconnect();
+        });
+        m_destroy.Connect(events.destroy, [this](void*) { delete this; });
+        m_requestConfigure.Connect(events.request_configure, [this](void* data) {
+            auto const* event = static_cast<wlr_xwayland_surface_configure_event*>(data);
+            wlr_xwayland_surface_configure(m_window, event->x, event->y, event->width, event->height);
+        });
+        m_setGeometry.Connect(events.set_geometry, [this](void*) {
+            if (auto* tree = m_scene.Tree())
+                wlr_scene_node_set_position(&tree->node, m_window->x, m_window->y);
+        });
+        m_overrideRedirect.Connect(events.set_override_redirect, [this](void*) {
+            if (m_window->override_redirect)
+                return;
+            auto& s = m_server;
+            auto* w = m_window;
+            delete this;
+            Manage(s, w);
+        });
+        if (window->surface)
+            Associated();
+    }
+
+private:
+    ~XwaylandPopup() override { Unmapped(); }
+
+    void Associated()
+    {
+        m_map.Connect(m_window->surface->events.map, [this](void*) { Mapped(); });
+        m_unmap.Connect(m_window->surface->events.unmap, [this](void*) { Unmapped(); });
+        if (m_window->surface->mapped)
+            Mapped();
+        else
+            MapIfAlreadyDrawn(m_window->surface);
+    }
+
+    void Mapped()
+    {
+        auto* tree = m_scene.Show(m_server.LayerTree(Layer::Overlay), m_window->surface);
+        tree->node.data = this;
+        wlr_scene_node_set_position(&tree->node, m_window->x, m_window->y);
+        if (wlr_xwayland_surface_override_redirect_wants_focus(m_window)
+            && wlr_xwayland_surface_icccm_input_model(m_window) != WLR_ICCCM_INPUT_MODEL_NONE) {
+            m_tookFocus = true;
+            m_server.GetInput().FocusKeyboard(m_window->surface);
+        }
+        m_server.GetInput().Refresh();
+    }
+
+    void Unmapped()
+    {
+        m_scene.Hide();
+        if (m_tookFocus)
+            m_server.Focus(m_server.FocusedToplevel());
+        m_tookFocus = false;
+    }
+
+    Server& m_server;
+    wlr_xwayland_surface* m_window;
+    SurfaceNode m_scene;
+    bool m_tookFocus { false };
+    WlListener m_associate;
+    WlListener m_dissociate;
+    WlListener m_destroy;
+    WlListener m_map;
+    WlListener m_unmap;
+    WlListener m_requestConfigure;
+    WlListener m_setGeometry;
+    WlListener m_overrideRedirect;
+};
+
+void Manage(Server& server, wlr_xwayland_surface* window)
+{
+    if (window->override_redirect)
+        new XwaylandPopup(server, window);
+    else
+        server.AddToplevel(std::make_unique<XwaylandToplevel>(server, window));
+}
+
+}
+
+std::unique_ptr<Xwayland> Xwayland::Create(Server& server, wlr_compositor* compositor, std::function<void()> ready)
+{
+    auto* xwayland = wlr_xwayland_create(server.Display(), compositor, false);
+    if (!xwayland) {
+        wlr_log(WLR_ERROR, "Xwayland is not available, so X11 programs will not work");
+        return nullptr;
+    }
+    return std::unique_ptr<Xwayland>(new Xwayland(server, xwayland, std::move(ready)));
+}
+
+Xwayland::Xwayland(Server& server, wlr_xwayland* xwayland, std::function<void()> ready)
+    : m_server(server)
+    , m_xwayland(xwayland)
+{
+    wlr_xwayland_set_seat(xwayland, server.GetInput().Seat());
+    m_newSurface.Connect(xwayland->events.new_surface, [this](void* data) { Manage(m_server, static_cast<wlr_xwayland_surface*>(data)); });
+    m_readyListener.Connect(xwayland->events.ready, [this, ready = std::move(ready)](void*) {
+        m_ready = true;
+        UpdateWorkArea();
+        // The pointer over X11 windows that don't choose one.
+        if (auto* cursor = wlr_xcursor_manager_get_xcursor(m_server.GetInput().CursorTheme(), "default", 1)) {
+            auto* image = cursor->images[0];
+            wlr_xwayland_set_cursor(m_xwayland, wlr_xcursor_image_get_buffer(image), std::int32_t(image->hotspot_x), std::int32_t(image->hotspot_y));
+        }
+        ready();
+    });
+}
+
+Xwayland::~Xwayland()
+{
+    m_newSurface.Disconnect();
+    m_readyListener.Disconnect();
+    wlr_xwayland_destroy(m_xwayland);
+}
+
+char const* Xwayland::DisplayName() const { return m_xwayland->display_name; }
+
+void Xwayland::UpdateWorkArea()
+{
+    auto const* output = m_server.OutputUnderCursor();
+    if (!m_ready || !output)
+        return;
+    auto const area = output->UsableArea();
+    wlr_xwayland_set_workareas(m_xwayland, &area, 1);
+}
+
+#else
+
+std::unique_ptr<Xwayland> Xwayland::Create(Server&, wlr_compositor*, std::function<void()>) { return nullptr; }
+Xwayland::~Xwayland() = default;
+char const* Xwayland::DisplayName() const { return ""; }
+void Xwayland::UpdateWorkArea() { }
+
+#endif
+
+}

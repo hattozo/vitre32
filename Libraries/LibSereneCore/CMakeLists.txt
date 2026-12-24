@@ -1,5 +1,6 @@
 add_library(LibSereneCore STATIC
     ConfigFile.cpp
+    DesktopEntry.cpp
     Log.cpp
     PortablePty.cpp
     SysInfo${SERENE_SYSINFO_IMPL}.cpp

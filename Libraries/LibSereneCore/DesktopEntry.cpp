@@ -1,0 +1,228 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#include "DesktopEntry.h"
+
+#include "XdgPaths.h"
+
+#include <algorithm>
+#include <cstdlib>
+#include <set>
+#include <strings.h>
+#include <unistd.h>
+
+namespace Serene {
+
+static constexpr std::string_view s_section = "Desktop Entry";
+
+static std::vector<std::string> SplitList(std::string_view text)
+{
+    std::vector<std::string> items;
+    while (!text.empty()) {
+        auto const end = text.find(';');
+        if (auto const item = text.substr(0, end); !item.empty())
+            items.emplace_back(item);
+        text = end == std::string_view::npos ? std::string_view {} : text.substr(end + 1);
+    }
+    return items;
+}
+
+static std::string Unescape(std::string_view text)
+{
+    std::string result;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        if (text[i] != '\\' || i + 1 == text.size()) {
+            result += text[i];
+            continue;
+        }
+        switch (text[++i]) {
+        case 's':
+            result += ' ';
+            break;
+        case 'n':
+            result += '\n';
+            break;
+        case 't':
+            result += '\t';
+            break;
+        case 'r':
+            result += '\r';
+            break;
+        case '\\':
+            result += '\\';
+            break;
+        default:
+            result += '\\';
+            result += text[i];
+        }
+    }
+    return result;
+}
+
+// de_AT.UTF-8 looks for Name[de_AT], then Name[de], then Name.
+static std::string Translated(ConfigFile const& file, std::string const& key, std::string locale)
+{
+    locale = locale.substr(0, locale.find_first_of(".@"));
+    for (auto const& name : { locale, locale.substr(0, locale.find('_')) }) {
+        if (name.empty())
+            continue;
+        if (auto value = file.Get(s_section, key + '[' + name + ']'))
+            return Unescape(*value);
+    }
+    return Unescape(file.Get(s_section, key).value_or(""));
+}
+
+static bool IsInstalled(std::string const& program)
+{
+    if (program.starts_with('/'))
+        return ::access(program.c_str(), X_OK) == 0;
+    auto const* path = std::getenv("PATH");
+    std::string_view rest = path ? path : "/usr/local/bin:/usr/bin:/bin";
+    while (!rest.empty()) {
+        auto const end = rest.find(':');
+        if (::access((std::string(rest.substr(0, end)) + '/' + program).c_str(), X_OK) == 0)
+            return true;
+        rest = end == std::string_view::npos ? std::string_view {} : rest.substr(end + 1);
+    }
+    return false;
+}
+
+std::optional<DesktopEntry> DesktopEntry::FromConfig(ConfigFile const& file, std::string id, std::string const& locale)
+{
+    auto const get = [&](std::string_view key) { return Unescape(file.Get(s_section, key).value_or("")); };
+    if (get("Type") != "Application" || file.GetBool(s_section, "Hidden") == true)
+        return {};
+    if (auto const program = get("TryExec"); !program.empty() && !IsInstalled(program))
+        return {};
+
+    DesktopEntry entry;
+    entry.id = std::move(id);
+    entry.name = Translated(file, "Name", locale);
+    entry.comment = Translated(file, "Comment", locale);
+    entry.exec = get("Exec");
+    entry.icon = get("Icon");
+    entry.workingDirectory = get("Path");
+    entry.windowClass = get("StartupWMClass");
+    entry.categories = SplitList(get("Categories"));
+    entry.terminal = file.GetBool(s_section, "Terminal").value_or(false);
+    if (entry.name.empty() || entry.exec.empty())
+        return {};
+
+    auto const only = SplitList(get("OnlyShowIn"));
+    auto const except = SplitList(get("NotShowIn"));
+    entry.hidden = file.GetBool(s_section, "NoDisplay").value_or(false)
+        || (!only.empty() && std::find(only.begin(), only.end(), "Serene") == only.end())
+        || std::find(except.begin(), except.end(), "Serene") != except.end();
+    return entry;
+}
+
+bool DesktopEntry::HasCategory(std::string_view category) const
+{
+    return std::find(categories.begin(), categories.end(), category) != categories.end();
+}
+
+std::vector<std::string> DesktopEntry::Command() const
+{
+    std::vector<std::string> words;
+    std::string word;
+    bool inWord = false;
+    bool quoted = false;
+    bool drop = false; // the word is a placeholder for files, which there are none of
+    auto const finish = [&] {
+        if (inWord && !(drop && word.empty()))
+            words.push_back(word);
+        word.clear();
+        inWord = drop = false;
+    };
+
+    for (std::size_t i = 0; i < exec.size(); ++i) {
+        char const c = exec[i];
+        if (quoted && c == '\\' && i + 1 < exec.size()) {
+            word += exec[++i];
+        } else if (c == '"') {
+            quoted = !quoted;
+            inWord = true;
+        } else if (!quoted && (c == ' ' || c == '\t')) {
+            finish();
+        } else if (c == '%' && i + 1 < exec.size()) {
+            inWord = true;
+            switch (exec[++i]) {
+            case '%':
+                word += '%';
+                break;
+            case 'c':
+                word += name;
+                break;
+            case 'k':
+                word += path.string();
+                break;
+            case 'i':
+                if (!icon.empty()) {
+                    words.push_back("--icon");
+                    word = icon;
+                } else {
+                    drop = true;
+                }
+                break;
+            default:
+                drop = true;
+            }
+        } else {
+            word += c;
+            inWord = true;
+        }
+    }
+    if (quoted)
+        return {};
+    finish();
+    return words;
+}
+
+std::vector<std::filesystem::path> ApplicationDirs()
+{
+    std::vector<std::filesystem::path> dirs { XdgPaths::DataHome() / "applications" };
+    for (auto const& dir : XdgPaths::DataDirs())
+        dirs.push_back(dir / "applications");
+    return dirs;
+}
+
+std::vector<DesktopEntry> LoadDesktopEntries()
+{
+    namespace fs = std::filesystem;
+    std::string locale;
+    for (auto const* name : { "LC_ALL", "LC_MESSAGES", "LANG" }) {
+        if (auto const* value = std::getenv(name); value && *value) {
+            locale = value;
+            break;
+        }
+    }
+
+    std::vector<DesktopEntry> entries;
+    std::set<std::string> seen;
+    for (auto const& dir : ApplicationDirs()) {
+        std::error_code ec;
+        fs::recursive_directory_iterator it(dir, fs::directory_options::skip_permission_denied, ec);
+        for (; !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+            if (it->path().extension() != ".desktop")
+                continue;
+            // Subdirectories become part of the id: kde/a.desktop is kde-a.desktop.
+            auto id = it->path().lexically_relative(dir).string();
+            std::replace(id.begin(), id.end(), '/', '-');
+            // Even a hidden entry replaces those that follow.
+            if (!seen.insert(id).second)
+                continue;
+            auto const file = ConfigFile::Load(it->path());
+            if (!file)
+                continue;
+            if (auto entry = DesktopEntry::FromConfig(*file, id, locale)) {
+                entry->path = it->path();
+                entries.push_back(std::move(*entry));
+            }
+        }
+    }
+    std::sort(entries.begin(), entries.end(), [](auto const& a, auto const& b) {
+        int const order = ::strcasecmp(a.name.c_str(), b.name.c_str());
+        return order ? order < 0 : a.id < b.id;
+    });
+    return entries;
+}
+
+}

@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#pragma once
+
+#include "Frame.h"
+#include "Server.h"
+
+#include <set>
+
+namespace Serene {
+
+// The seat: cursor, keyboards, drag and drop, and window grabs.
+//
+// Keys:
+//   Alt+Tab, Alt+Shift+Tab          switch windows
+//   Alt+F4                          close the window
+//   Super                           open the system menu
+//   Super+Up / Super+Down           maximize or restore / minimize
+//   Super+Left / Super+Right        fill half of the screen
+//   Ctrl+Alt+Left / Right           switch workspace; with Shift, take the window along
+//   Ctrl+Alt+Backspace              end the session
+//   Super+drag                      move a window, or resize it with the right button
+class Input {
+public:
+    explicit Input(Server&);
+    ~Input();
+    Input(Input const&) = delete;
+    Input& operator=(Input const&) = delete;
+
+    void AddDevice(wlr_input_device*);
+
+    wlr_seat* Seat() const { return m_seat; }
+    wlr_xcursor_manager* CursorTheme() const { return m_cursorTheme; }
+    double X() const { return m_cursor->x; }
+    double Y() const { return m_cursor->y; }
+
+    void FocusKeyboard(wlr_surface*);
+    // The scene changed: find out what is under the cursor now.
+    void Refresh();
+    // The window can't be interacted with any more.
+    void Forget(Toplevel*);
+
+    void EnableVirtualDevices();
+    void MenuOpened();
+    void MenuClosed();
+    void ClientRequestedMove(Toplevel&);
+    void ClientRequestedResize(Toplevel&, std::uint32_t edges);
+
+private:
+    struct Keyboard {
+        wlr_keyboard* keyboard;
+        std::set<std::uint32_t> swallowed; // keys whose release clients must not see
+        WlListener key;
+        WlListener modifiers;
+        WlListener destroy;
+    };
+    struct Target {
+        SceneOwner* owner { nullptr };
+        wlr_surface* surface { nullptr };
+        double x { 0 };
+        double y { 0 };
+    };
+    enum class Grab { None, Move, Resize, TitleButton, Menu };
+
+    void AddKeyboard(wlr_keyboard*);
+    void Key(Keyboard&, wlr_keyboard_key_event const&);
+    bool HandleBinding(std::uint32_t modifiers, xkb_keysym_t);
+    bool HandleMenuKey(xkb_keysym_t);
+
+    Target TargetAt(double x, double y) const;
+    void Motion(std::uint32_t time);
+    void ButtonEvent(wlr_pointer_button_event const&);
+    void Pressed(wlr_pointer_button_event const&);
+    void Released(wlr_pointer_button_event const&);
+    void PressedOnFrame(Toplevel&, Frame::Hit const&, wlr_pointer_button_event const&);
+    void HoverFrame(Toplevel*, Frame::Hit const&);
+    void BeginMove(Toplevel&);
+    void BeginResize(Toplevel&, std::uint32_t edges);
+    void EndGrab();
+    void SetCursor(char const* name);
+    bool ClientHoldsPointer(Toplevel const&) const;
+
+    Server& m_server;
+    wlr_seat* m_seat;
+    wlr_cursor* m_cursor;
+    wlr_xcursor_manager* m_cursorTheme;
+    std::vector<std::unique_ptr<Keyboard>> m_keyboards;
+    std::string m_cursorName; // empty while a client sets the cursor
+
+    Grab m_grab { Grab::None };
+    Toplevel* m_grabbed { nullptr };
+    double m_grabX { 0 };
+    double m_grabY { 0 };
+    wlr_box m_grabBox {};
+    std::uint32_t m_grabEdges { 0 };
+    int m_grabButton { -1 };
+    bool m_superAlone { false }; // Super went down, and nothing else happened since
+    bool m_menuArmed { false }; // releasing the button now picks an item
+    Toplevel* m_hovered { nullptr };
+
+    Toplevel* m_lastClicked { nullptr };
+    std::uint32_t m_lastClickTime { 0 };
+
+    WlListener m_motion;
+    WlListener m_motionAbsolute;
+    WlListener m_button;
+    WlListener m_axis;
+    WlListener m_frame;
+    WlListener m_requestCursor;
+    WlListener m_requestCursorShape;
+    WlListener m_requestSelection;
+    WlListener m_requestPrimarySelection;
+    WlListener m_requestDrag;
+    WlListener m_startDrag;
+    WlListener m_dragDestroy;
+    WlListener m_keyboardGrabEnd;
+    WlListener m_newInput;
+    WlListener m_newVirtualPointer;
+    WlListener m_newVirtualKeyboard;
+};
+
+}

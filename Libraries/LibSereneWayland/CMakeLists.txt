@@ -1,0 +1,18 @@
+find_package(Qt6 REQUIRED COMPONENTS WaylandClient)
+find_package(Qt6WaylandClientPrivate ${Qt6_VERSION} EXACT QUIET)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(WaylandClient REQUIRED IMPORTED_TARGET wayland-client)
+pkg_get_variable(WAYLAND_PROTOCOLS_DIR wayland-protocols pkgdatadir)
+
+add_library(LibSereneWayland STATIC LayerShell.cpp ShellClient.cpp)
+set_target_properties(LibSereneWayland PROPERTIES OUTPUT_NAME SereneWayland AUTOMOC ON)
+target_link_libraries(LibSereneWayland
+    PUBLIC Qt6::Widgets LibSereneCore
+    PRIVATE Qt6::GuiPrivate Qt6::WaylandClientPrivate PkgConfig::WaylandClient)
+foreach(protocol
+        "${PROJECT_SOURCE_DIR}/Protocols/SereneShellV1.xml"
+        "${PROJECT_SOURCE_DIR}/Protocols/ThirdParty/wlr-foreign-toplevel-management-unstable-v1.xml"
+        "${PROJECT_SOURCE_DIR}/Protocols/ThirdParty/wlr-layer-shell-unstable-v1.xml"
+        "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg-shell.xml")
+    serene_add_wayland_protocol(LibSereneWayland CLIENT "${protocol}")
+endforeach()

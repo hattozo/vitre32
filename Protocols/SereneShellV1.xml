@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="serene_shell_v1">
+  <copyright>
+    Copyright (c) 2026, the Serene developers.
+    SPDX-License-Identifier: BSD-2-Clause
+  </copyright>
+
+  <interface name="serene_shell_v1" version="1">
+    <description summary="workspaces and theme of the Serene desktop">
+      For Serene's own shell components, such as the taskbar's workspace
+      picker. On binding, the compositor sends workspace_count and
+      current_workspace. Workspaces are numbered from 0.
+    </description>
+
+    <request name="destroy" type="destructor">
+      <description summary="destroy this object"/>
+    </request>
+
+    <request name="switch_workspace">
+      <description summary="show another workspace">
+        Ignored if there is no such workspace.
+      </description>
+      <arg name="index" type="uint"/>
+    </request>
+
+    <request name="set_toplevel_workspace">
+      <description summary="move a window to another workspace">
+        Ignored if there is no such workspace.
+      </description>
+      <arg name="toplevel" type="object" interface="zwlr_foreign_toplevel_handle_v1"/>
+      <arg name="index" type="uint"/>
+    </request>
+
+    <request name="reload_theme">
+      <description summary="reread the settings and the theme now">
+        The compositor also notices changed files by itself, a little later.
+      </description>
+    </request>
+
+    <request name="log_out">
+      <description summary="end the session"/>
+    </request>
+
+    <event name="workspace_count">
+      <arg name="count" type="uint"/>
+    </event>
+
+    <event name="current_workspace">
+      <arg name="index" type="uint"/>
+    </event>
+
+    <event name="theme_changed">
+      <description summary="the compositor now uses a changed theme"/>
+    </event>
+
+    <event name="system_menu_requested">
+      <description summary="the user pressed the key for the system menu"/>
+    </event>
+  </interface>
+</protocol>

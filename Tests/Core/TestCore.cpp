@@ -2,6 +2,7 @@
 #include "TestHarness.h"
 
 #include <LibSereneCore/ConfigFile.h>
+#include <LibSereneCore/DesktopEntry.h>
 #include <LibSereneCore/PortablePty.h>
 #include <LibSereneCore/SysInfo.h>
 #include <LibSereneCore/XdgPaths.h>
@@ -127,6 +128,25 @@ TEST(XdgPathsFollowEnvironment)
     CHECK((XdgPaths::DataDirs() == std::vector<fs::path> { "/a", "/b" }));
     CHECK(XdgPaths::FindResource("Themes/Default.ini").has_value());
     CHECK(!XdgPaths::FindResource("Themes/NoSuchTheme.ini"));
+}
+
+TEST(DesktopEntryParses)
+{
+    auto const parse = [](std::string const& body, char const* locale = "de_AT.UTF-8") {
+        return DesktopEntry::FromConfig(ConfigFile::Parse("[Desktop Entry]\nType=Application\n" + body), "a.desktop", locale);
+    };
+    auto const entry = parse("Name=Editor\nName[de]=Bearbeiter\nExec=\"my editor\" --title %c %F --at 5%%\nCategories=Utility;TextEditor;\n");
+    CHECK(entry && entry->name == "Bearbeiter" && !entry->hidden);
+    CHECK(entry && entry->HasCategory("TextEditor") && !entry->HasCategory("Text"));
+    CHECK(entry && (entry->Command() == std::vector<std::string> { "my editor", "--title", "Bearbeiter", "--at", "5%" }));
+
+    CHECK(parse("Name=A\nExec=a\nNoDisplay=true\n")->hidden);
+    CHECK(parse("Name=A\nExec=a\nOnlyShowIn=GNOME;\n")->hidden);
+    CHECK(!parse("Name=A\nExec=a\nOnlyShowIn=GNOME;Serene;\n")->hidden);
+    CHECK(!parse("Name=A\nExec=a\nHidden=true\n"));
+    CHECK(!parse("Name=A\nExec=a\nTryExec=no-such-program-serene\n"));
+    CHECK(!parse("Name=A\n"));
+    CHECK(parse("Name=A\nExec=\"unfinished\n")->Command().empty());
 }
 
 TEST(PtyRunsProgram)

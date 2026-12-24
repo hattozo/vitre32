@@ -3,9 +3,7 @@
 
 #include "QtCanvas.h"
 
-#include <LibSereneCore/XdgPaths.h>
-
-#include <algorithm>
+#include <LibSereneFont/FontSettings.h>
 
 namespace Serene {
 
@@ -67,17 +65,15 @@ QPalette MakeMenuPalette(Theme const& theme) { return WithSurface(theme, R::Menu
 
 QFont LoadFont(FontKind kind)
 {
-    auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    RegisterFonts();
+    auto const settings = FontSettings::Load();
     bool const fixed = kind == FontKind::Fixed;
-    auto const family = settings.Get("Fonts", fixed ? "FixedFamily" : "Family").value_or(fixed ? "Monospace" : "Sans Serif");
-    int const size = settings.GetInt("Fonts", fixed ? "FixedSize" : "Size").value_or(10);
-
-    QFont font(QString::fromStdString(family), std::clamp(size, 4, 72));
+    QFont font(QString::fromStdString(fixed ? settings.fixedFamily : settings.family), fixed ? settings.fixedSize : settings.size);
     font.setStyleHint(fixed ? QFont::Monospace : QFont::SansSerif);
-    font.setHintingPreference(QFont::PreferFullHinting);
+    // Hinting would only distort the pixel fonts.
+    font.setHintingPreference(settings.antialias ? QFont::PreferDefaultHinting : QFont::PreferNoHinting);
+    font.setStyleStrategy(settings.antialias ? QFont::PreferAntialias : QFont::NoAntialias);
     font.setBold(kind == FontKind::Title);
-    if (settings.GetBool("Fonts", "Antialias") == false)
-        font.setStyleStrategy(QFont::NoAntialias);
     return font;
 }
 

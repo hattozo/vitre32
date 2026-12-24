@@ -49,4 +49,6 @@ inline int RunAll()
         }                                                                                \
     } while (0)
 
+#ifndef SERENE_TEST_OWN_MAIN
 int main() { return Serene::Test::RunAll(); }
+#endif

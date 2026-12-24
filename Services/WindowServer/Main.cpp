@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#include "Server.h"
+
+#include <csignal>
+#include <cstdlib>
+#include <cstring>
+#include <iostream>
+
+static void PrintUsage(std::ostream& out)
+{
+    out << "Usage: WindowServer [options] [-- command [arguments...]]\n"
+           "\n"
+           "Runs the Serene compositor: on a console, or in a window under X11 or\n"
+           "another Wayland compositor. If a command is given, the compositor ends when\n"
+           "it does, with the same exit status.\n"
+           "\n"
+           "  --socket NAME           the Wayland socket to create\n"
+           "  --allow-virtual-input   let clients send fake input, for tests and remote\n"
+           "                          control\n"
+           "  --debug                 log more\n"
+           "  --help                  show this text\n";
+}
+
+int main(int argc, char** argv)
+{
+    Serene::Options options;
+    auto importance = WLR_ERROR;
+    for (int i = 1; i < argc; ++i) {
+        std::string_view const argument = argv[i];
+        if (argument == "--") {
+            options.command.assign(argv + i + 1, argv + argc);
+            break;
+        }
+        if (argument == "--help") {
+            PrintUsage(std::cout);
+            return 0;
+        }
+        if (argument == "--allow-virtual-input") {
+            options.allowVirtualInput = true;
+        } else if (argument == "--debug") {
+            importance = WLR_DEBUG;
+        } else if (argument == "--socket" && i + 1 < argc) {
+            options.socket = argv[++i];
+        } else {
+            std::cerr << "WindowServer: invalid argument '" << argument << "'\n\n";
+            PrintUsage(std::cerr);
+            return 2;
+        }
+    }
+
+    wlr_log_init(importance, nullptr);
+    // A client that disappears must not take the compositor along.
+    std::signal(SIGPIPE, SIG_IGN);
+    Serene::Server server(std::move(options));
+    if (!server.Start())
+        return 1;
+    return server.Run();
+}
