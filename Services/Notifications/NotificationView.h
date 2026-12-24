@@ -6,7 +6,7 @@
 #include <QVariantAnimation>
 #include <QWidget>
 
-namespace Vitre32 {
+namespace Vitre {
 
 struct Notification {
     uint id { 0 };

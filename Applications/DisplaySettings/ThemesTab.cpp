@@ -2,11 +2,11 @@
 #include "Tabs.h"
 #include "ThemePreview.h"
 
-#include <LibVitre32Core/XdgPaths.h>
-#include <LibVitre32QtTheme/QtCanvas.h>
-#include <LibVitre32QtTheme/QtTheme.h>
-#include <LibVitre32QtTheme/ThemeWatcher.h>
-#include <LibVitre32QtTheme/WindowPainter.h>
+#include <LibVitreCore/XdgPaths.h>
+#include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreQtTheme/QtTheme.h>
+#include <LibVitreQtTheme/ThemeWatcher.h>
+#include <LibVitreQtTheme/WindowPainter.h>
 
 #include <QBoxLayout>
 #include <QCheckBox>
@@ -18,7 +18,7 @@
 
 #include <map>
 
-namespace Vitre32 {
+namespace Vitre {
 
 ThemePreview::ThemePreview()
 {
@@ -38,18 +38,18 @@ void ThemePreview::paintEvent(QPaintEvent* event)
         QPainter painter(this);
         auto const inner = contentsRect();
         painter.setClipRect(inner);
-        painter.fillRect(inner, ToQColor(m_theme[ColorRole::DesktopBackground]));
+        painter.fillRect(inner, ToQColor(m_theme[ColorRole::Background]));
         auto const font = LoadFont(FontKind::Title);
         auto const icon = QIcon::fromTheme(QStringLiteral("application-x-executable"));
         QSize const size(254, 97);
         QPoint const active(inner.x() + 26, inner.y() + 66);
         DrawWindow(painter, active - QPoint(8, 32), size, m_theme, WindowState::Inactive, tr("Inactive Window"), icon, font, 3);
         DrawWindow(painter, active, size, m_theme, WindowState::Active, tr("Active Window"), icon, font, 3);
-        auto const alert = DrawWindow(painter, active + QPoint(50, 30), QSize(154, 37), m_theme, WindowState::Highlighted, tr("Alert"), icon, font, 1);
+        auto const alert = DrawWindow(painter, active + QPoint(50, 30), QSize(154, 37), m_theme, WindowState::Active, tr("Alert"), icon, font, 1);
         QRect button(0, 0, 32, 16);
         button.moveCenter(alert.center());
         QtCanvas canvas(painter);
-        BevelPainter::DrawButton(canvas, FromQRect(button), m_theme, ButtonStyle::Normal, {});
+        StylePainter::DrawButton(canvas, FromQRect(button), m_theme, ButtonStyle::Push, {});
         painter.setFont(LoadFont(FontKind::System));
         painter.setPen(ToQColor(m_theme[ColorRole::ButtonText]));
         painter.drawText(button, Qt::AlignCenter, tr("Ok"));
@@ -77,7 +77,7 @@ ThemesTab::ThemesTab(BackgroundTab const& background)
     m_themes->setAccessibleName(tr("Theme"));
     m_schemes->setAccessibleName(tr("Color scheme"));
     std::map<QString, QString> shown;
-    for (auto const& [name, path] : FilesIn("Themes")) {
+    for (auto const& [name, path] : FilesIn("Schemes")) {
         if (auto const theme = Theme::Load(path.toStdString()))
             shown.emplace(QString::fromStdString(theme->Name()), name);
     }
@@ -88,16 +88,16 @@ ThemesTab::ThemesTab(BackgroundTab const& background)
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(8, 8, 8, 8);
-    auto* window = new QGroupBox(tr("Window theme"));
+    auto* window = new QGroupBox(tr("Color scheme"));
     auto* column = new QVBoxLayout(window);
     column->addWidget(m_preview, 0, Qt::AlignHCenter);
     column->addSpacing(10);
     auto* row = new QHBoxLayout;
-    row->addWidget(new QLabel(tr("Theme:")), 1);
+    row->addWidget(new QLabel(tr("Scheme:")), 1);
     row->addWidget(m_themes, 3);
     column->addLayout(row);
     layout->addWidget(window);
-    auto* colors = new QGroupBox(tr("Color scheme"));
+    auto* colors = new QGroupBox(tr("Terminal"));
     colors->setToolTip(tr("The colors of the Terminal"));
     auto* second = new QVBoxLayout(colors);
     second->addWidget(m_customScheme);
@@ -106,11 +106,8 @@ ThemesTab::ThemesTab(BackgroundTab const& background)
     layout->addStretch(1);
 
     connect(m_themes, &QComboBox::currentIndexChanged, this, [this] {
-        if (auto const path = XdgPaths::FindResource("Themes/" + m_themes->currentData().toString().toStdString() + ".ini")) {
-            auto const theme = Theme::Load(*path).value_or(Theme {});
-            m_preview->Show(theme);
-            if (!m_customScheme->isChecked())
-                m_schemes->setCurrentText(QString::fromStdString(theme.ColorScheme()));
+        if (auto const path = XdgPaths::FindResource("Schemes/" + m_themes->currentData().toString().toStdString() + ".ini")) {
+            m_preview->Show(Theme::Load(*path).value_or(Theme {}));
         }
     });
     connect(m_themes, &QComboBox::activated, this, &SettingsTab::Modified);
@@ -126,15 +123,14 @@ void ThemesTab::Load(ConfigFile const& settings)
     auto const scheme = settings.Get("Theme", "ColorScheme");
     m_customScheme->setChecked(scheme.has_value());
     m_themes->setCurrentIndex(m_themes->findData(m_active));
-    auto const& theme = ThemeWatcher::Instance().Current();
-    m_preview->Show(theme);
-    m_schemes->setCurrentText(QString::fromStdString(scheme.value_or(theme.ColorScheme())));
+    m_preview->Show(ThemeWatcher::Instance().Current());
+    m_schemes->setCurrentText(QString::fromStdString(scheme.value_or("Default")));
 }
 
 void ThemesTab::Save(ConfigFile& settings)
 {
     if (auto const name = m_themes->currentData().toString(); !name.isEmpty() && name != m_active) {
-        settings.Set("Theme", "Name", name.toStdString());
+        settings.Set("Theme", "Scheme", name.toStdString());
         // A new theme brings its own color, unless one was chosen with it.
         if (!m_background.HasNewColor())
             settings.Remove("Desktop", "Color");

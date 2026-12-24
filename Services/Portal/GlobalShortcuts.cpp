@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "GlobalShortcuts.h"
 
-#include <LibVitre32Core/ConfigFile.h>
-#include <LibVitre32Core/XdgPaths.h>
+#include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/XdgPaths.h>
 
 #include <QDBusConnection>
 #include <QDBusMetaType>
 #include <QUrl>
 
-namespace Vitre32 {
+namespace Vitre {
 
 QDBusArgument& operator<<(QDBusArgument& argument, PortalShortcut const& shortcut)
 {

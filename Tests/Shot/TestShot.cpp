@@ -20,7 +20,7 @@ class TestShot final : public QObject {
         QProcess process;
         process.setProcessChannelMode(QProcess::ForwardedErrorChannel);
         process.setWorkingDirectory(directory);
-        process.start(qEnvironmentVariable("VITRE32_SHOT"), arguments);
+        process.start(qEnvironmentVariable("VITRE_SHOT"), arguments);
         if (!QTest::qWaitFor([&] { return process.state() == QProcess::NotRunning; }, 10000))
             return -1;
         return process.exitCode();

@@ -9,7 +9,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static constexpr double s_smallest = 0.01;
 static constexpr double s_largest = 100;

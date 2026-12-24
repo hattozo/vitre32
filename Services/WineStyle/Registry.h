@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#pragma once
+
+#include <LibVitreTheme/Theme.h>
+
+#include <filesystem>
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace Vitre::Wine {
+
+// Values as in a .reg file, such as "Text" or hex:01,02. Empty for one that
+// does not exist.
+struct RegistryValue {
+    std::string key;
+    std::string name;
+    std::string data;
+    bool operator==(RegistryValue const&) const = default;
+};
+
+// What makes programs look like a color scheme. It always lists the same
+// values, so those from before can be saved.
+std::vector<RegistryValue> ValuesFor(Theme const&, std::filesystem::path const& fonts);
+
+// Reads what `regedit /E` writes: by key and name, both in lower case.
+std::map<std::pair<std::string, std::string>, std::string> ParseExport(std::string_view);
+
+// A .reg file that sets these values, and removes the empty ones. As UTF-8,
+// which Wine does not read: see ToUtf16().
+std::string ToRegFile(std::vector<RegistryValue> const&);
+
+// Between UTF-8 and little-endian UTF-16 with a byte order mark, as in .reg files.
+std::string ToUtf16(std::string_view);
+std::string FromUtf16(std::string_view);
+
+}

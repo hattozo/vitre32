@@ -6,11 +6,11 @@
 #include "WindowIcons.h"
 #include "Wlr.h"
 
-#include <LibVitre32Theme/Theme.h>
+#include <LibVitreTheme/Theme.h>
 
 #include <optional>
 
-namespace Vitre32 {
+namespace Vitre {
 
 class Input;
 class LayerSurface;
@@ -19,7 +19,6 @@ class Output;
 class PopupMenu;
 class SessionLock;
 class ShellProtocol;
-struct ScreenImage;
 class Toplevel;
 class WindowSwitcher;
 class Wireframe;
@@ -53,8 +52,6 @@ public:
     ShadowImages const* Shadows(ShadowOf what) const { return m_hasShadow[std::size_t(what)] ? m_shadows.get() : nullptr; }
     enum class ShowGeometry { Never, Move, Resize, MoveAndResize };
     ShowGeometry WhenToShowGeometry() const { return m_showGeometry; }
-    // The frame of GeometryLabel. Null if the theme has none.
-    ShadowImages::Image const* OverlayFrame() const { return m_overlayFrame.get(); }
     WindowIcons& Icons() { return m_icons; }
     void ReloadTheme();
 
@@ -97,8 +94,7 @@ public:
     // Hides all windows of the workspace, or brings them back.
     void ToggleShowDesktop();
     // Shows a window going to its taskbar button, or coming back.
-    void AnimateWindow(wlr_box const& from, wlr_box const& to);
-    void ScreenImageRead(ScreenImage);
+    void AnimateWindow(wlr_box const& from, wlr_box const& to, std::string const& title);
     void AddToplevel(std::unique_ptr<Toplevel>);
     void RemoveToplevel(Toplevel*);
     void ShowWindowMenu(Toplevel&, int x, int y);
@@ -140,8 +136,7 @@ private:
     std::unique_ptr<TextRenderer> m_menuText;
     std::unique_ptr<ShadowImages> m_shadows;
     bool m_hasShadow[3] {};
-    ShowGeometry m_showGeometry { ShowGeometry::MoveAndResize };
-    std::unique_ptr<ShadowImages::Image> m_overlayFrame;
+    ShowGeometry m_showGeometry { ShowGeometry::Never };
     std::string m_themeSignature;
     WindowIcons m_icons;
 
@@ -179,12 +174,11 @@ private:
     std::unique_ptr<WindowSwitcher> m_switcher;
     bool m_animateWindows { true };
     std::vector<std::unique_ptr<Wireframe>> m_wireframes;
-    std::vector<ScreenImage> m_screenImages; // what is behind them
     wl_event_source* m_wireframeTimer { nullptr };
     timespec m_wireframeStart {};
     std::vector<Toplevel*> m_hiddenForDesktop; // the topmost comes last
-    int m_workspaceRows { 2 };
-    int m_workspaceColumns { 2 };
+    int m_workspaceRows { 1 }; // Windows has no more
+    int m_workspaceColumns { 1 };
     int m_workspace { 0 };
 
     pid_t m_child { -1 };

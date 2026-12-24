@@ -3,7 +3,7 @@
 
 #include <QAbstractButton>
 
-namespace Vitre32 {
+namespace Vitre {
 
 // A button with a small icon and a left-aligned label: windows, quick launch
 // (flat, without a label) and the system menu.

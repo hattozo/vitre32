@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "ViewerWindow.h"
 
-#include <LibVitre32Core/ConfigFile.h>
-#include <LibVitre32Core/XdgPaths.h>
+#include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/XdgPaths.h>
 
 #include <QAction>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QWheelEvent>
 
-using namespace Vitre32;
+using namespace Vitre;
 
 class TestImageViewer final : public QObject {
     Q_OBJECT

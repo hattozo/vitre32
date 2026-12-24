@@ -5,7 +5,7 @@
 #include <QPixmap>
 #include <QWidget>
 
-namespace Vitre32 {
+namespace Vitre {
 
 // A small monitor that shows a wallpaper, like SerenityOS's MonitorWidget.
 class MonitorPicture final : public QWidget {

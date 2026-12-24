@@ -6,7 +6,7 @@
 
 #include <set>
 
-namespace Vitre32 {
+namespace Vitre {
 
 // The seat: cursor, keyboards, drag and drop, and window grabs.
 //

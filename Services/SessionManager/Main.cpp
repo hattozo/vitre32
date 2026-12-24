@@ -6,8 +6,8 @@
 //   dbus-run-session SessionManager   only if there is no message bus yet
 //   WindowServer -- SessionManager --components
 //                                     keeps the taskbar and so on running
-#include <LibVitre32Core/Log.h>
-#include <LibVitre32Core/XdgPaths.h>
+#include <LibVitreCore/Log.h>
+#include <LibVitreCore/XdgPaths.h>
 
 #include <algorithm>
 #include <cerrno>
@@ -28,7 +28,7 @@
 #include <vector>
 
 namespace fs = std::filesystem;
-using namespace Vitre32;
+using namespace Vitre;
 
 namespace {
 
@@ -44,7 +44,7 @@ fs::path ProgramDir(char const* self)
         if (!ec && fs::exists(dir / "WindowServer", ec))
             return dir;
     }
-    return VITRE32_LIBEXEC_DIR;
+    return VITRE_LIBEXEC_DIR;
 }
 
 [[noreturn]] void Execute(std::vector<std::string> arguments)
@@ -150,7 +150,7 @@ int StartSession(char const* self, std::vector<std::string> const& serverOptions
     command.insert(command.end(), serverOptions.begin(), serverOptions.end());
     command.insert(command.end(), { "--", programs / "SessionManager", "--components" });
     if (nested)
-        ::setenv("VITRE32_NESTED", "1", 1);
+        ::setenv("VITRE_NESTED", "1", 1);
     Execute(command);
 }
 
@@ -222,7 +222,7 @@ public:
 
 private:
     static constexpr char const* s_names[] = { "WAYLAND_DISPLAY", "DISPLAY", "XDG_CURRENT_DESKTOP", "KDE_SESSION_VERSION", "GNOME_DESKTOP_SESSION_ID",
-        "QT_QPA_PLATFORM", "QT_QPA_PLATFORMTHEME", "QT_PLUGIN_PATH", "XDG_DATA_DIRS", "VITRE32_RES_DIR", "XCURSOR_THEME", "XCURSOR_PATH", "XCURSOR_SIZE" };
+        "QT_QPA_PLATFORM", "QT_QPA_PLATFORMTHEME", "QT_PLUGIN_PATH", "XDG_DATA_DIRS", "VITRE_RES_DIR", "XCURSOR_THEME", "XCURSOR_PATH", "XCURSOR_SIZE" };
 
     static std::vector<std::string> Output(char const* command)
     {
@@ -284,7 +284,7 @@ int RunComponents(char const* self)
     ::setenv("ELECTRON_OZONE_PLATFORM_HINT", "auto", 0);
     // Some distributions make Qt log to the journal instead of our file.
     ::setenv("QT_FORCE_STDERR_LOGGING", "1", 0);
-    std::string plugins = VITRE32_QT_PLUGIN_INSTALL_DIR;
+    std::string plugins = VITRE_QT_PLUGIN_INSTALL_DIR;
     if (auto const* existing = std::getenv("QT_PLUGIN_PATH"))
         plugins = std::string(existing) + ':' + plugins;
     ::setenv("QT_PLUGIN_PATH", plugins.c_str(), 1);
@@ -292,7 +292,7 @@ int RunComponents(char const* self)
     // Programs that the message bus starts need these too. A nested session
     // shares the bus with the desktop around it, which must keep its own.
     ActivationEnvironment activation;
-    if (!std::getenv("VITRE32_NESTED"))
+    if (!std::getenv("VITRE_NESTED"))
         activation.Set();
 
     struct sigaction action {};
@@ -305,12 +305,14 @@ int RunComponents(char const* self)
     // Always comes back, or a locked screen would stay locked.
     components.push_back({ .program = "LockScreen", .isSession = false, .isVital = true });
     // In a nested session, the desktop around it shows them.
-    if (!std::getenv("VITRE32_NESTED"))
+    if (!std::getenv("VITRE_NESTED"))
         components.push_back({ .program = "Notifications", .isSession = false });
     // It is only built where there is PipeWire. In a nested session, programs
     // ask the desktop around it.
-    if (std::error_code ec; !std::getenv("VITRE32_NESTED") && fs::exists(programs / "Portal", ec))
+    if (std::error_code ec; !std::getenv("VITRE_NESTED") && fs::exists(programs / "Portal", ec))
         components.push_back({ .program = "Portal", .firstArgument = "--take-over", .isSession = false });
+    if (IsInstalled("wine"))
+        components.push_back({ .program = "WineStyle", .isSession = false });
     using Clock = std::chrono::steady_clock;
     int running = 0;
     auto const start = [&](Component& component) {
@@ -353,7 +355,12 @@ int RunComponents(char const* self)
             ::kill(component.pid, SIGTERM);
     }
     activation.Restore();
-    if (std::error_code ec; !std::getenv("VITRE32_NESTED") && fs::exists(programs / "Portal", ec))
+    // It gives Wine's programs their old look back, which takes a moment.
+    for (auto const& component : components) {
+        for (int i = 0; component.program == "WineStyle" && component.pid > 0 && i < 150 && ::waitpid(component.pid, nullptr, WNOHANG) == 0; ++i)
+            ::usleep(100000);
+    }
+    if (std::error_code ec; !std::getenv("VITRE_NESTED") && fs::exists(programs / "Portal", ec))
         ::waitpid(Start({ programs / "Portal", "--release" }), nullptr, 0);
     // Ending here ends the compositor, so a session without a taskbar doesn't
     // leave the user stuck.

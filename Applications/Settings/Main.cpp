@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Shows every program that changes settings, like SerenityOS's Settings.
-#include <LibVitre32Shell/IconDelegate.h>
-#include <LibVitre32Shell/Launcher.h>
+#include <LibVitreShell/IconDelegate.h>
+#include <LibVitreShell/Launcher.h>
 
 #include <QApplication>
 #include <QLabel>
@@ -15,7 +15,7 @@
 
 int main(int argc, char** argv)
 {
-    using namespace Vitre32;
+    using namespace Vitre;
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("Settings"));
     app.setDesktopFileName(QStringLiteral("org.vitre32.Settings"));
@@ -27,7 +27,7 @@ int main(int argc, char** argv)
     file->addAction(QIcon::fromTheme(QStringLiteral("application-exit")), QObject::tr("&Quit"), QKeySequence(Qt::CTRL | Qt::Key_Q), &window, &QWidget::close);
     auto* help = window.menuBar()->addMenu(QObject::tr("&Help"));
     help->addAction(window.windowIcon(), QObject::tr("&About Settings"), &window,
-        [&] { QMessageBox::about(&window, QObject::tr("About Settings"), QObject::tr("Settings\n\nPart of Vitre32 %1").arg(QStringLiteral(VITRE32_VERSION))); });
+        [&] { QMessageBox::about(&window, QObject::tr("About Settings"), QObject::tr("Settings\n\nPart of Vitre32 %1").arg(QStringLiteral(VITRE_VERSION))); });
 
     Launcher launcher;
     std::vector<std::pair<QString, DesktopEntry>> programs;

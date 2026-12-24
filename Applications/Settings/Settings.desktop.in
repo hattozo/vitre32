@@ -2,7 +2,7 @@
 Type=Application
 Name=Settings
 Comment=Configure the system
-Exec="@VITRE32_PROGRAM@"
+Exec="@VITRE_PROGRAM@"
 Icon=preferences-system
 Categories=System;
 StartupWMClass=org.vitre32.Settings

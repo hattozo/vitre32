@@ -4,10 +4,13 @@
 #include "StartButtonTab.h"
 #include <Tabs.h>
 
-#include <LibVitre32Core/XdgPaths.h>
-#include <LibVitre32Wayland/MainScreen.h>
-#include <LibVitre32Wayland/ShellClient.h>
+#include <LibVitreCore/XdgPaths.h>
+#include <LibVitreWayland/MainScreen.h>
+#include <LibVitreWayland/ShellClient.h>
 
+#include <QDir>
+#include <QImage>
+#include <QScopeGuard>
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
@@ -21,7 +24,7 @@
 #include <QTest>
 #include <QTimer>
 
-using namespace Vitre32;
+using namespace Vitre;
 
 class TestDisplaySettings final : public QObject {
     Q_OBJECT
@@ -53,10 +56,11 @@ private Q_SLOTS:
         window.show();
         auto const boxes = window.findChildren<QSpinBox*>();
         QCOMPARE(boxes.size(), 2);
-        QTRY_COMPARE(boxes[0]->value(), 2);
-        QTRY_COMPARE(boxes[1]->value(), 2);
+        QCOMPARE(boxes[0]->value(), 1); // off unless the user wants them
+        QCOMPARE(boxes[1]->value(), 1);
         auto* apply = Button(window, QStringLiteral("Apply"));
         QVERIFY(!apply->isEnabled());
+        boxes[0]->setValue(2);
         boxes[1]->setValue(3);
         QVERIFY(apply->isEnabled());
         apply->click();
@@ -69,8 +73,20 @@ private Q_SLOTS:
 
     void changesBackgroundAndTheme()
     {
+        // They would come from an ISO.
+        auto const wallpapers = QString::fromStdString((XdgPaths::ConfigHome() / "wallpapers").string());
+        QVERIFY(QDir().mkpath(wallpapers + QStringLiteral("/Wallpapers")));
+        for (auto const* name : { "One", "Two", "Three" }) {
+            QImage image(8, 8, QImage::Format_RGB32);
+            image.fill(Qt::green);
+            QVERIFY(image.save(wallpapers + QStringLiteral("/Wallpapers/") + QLatin1String(name) + QStringLiteral(".png")));
+        }
+        auto const resources = qgetenv("VITRE_RES_DIR");
+        qputenv("VITRE_RES_DIR", wallpapers.toUtf8());
+        auto const restore = qScopeGuard([&] { qputenv("VITRE_RES_DIR", resources); });
         SettingsWindow window(QStringLiteral("Test"));
         auto* background = new BackgroundTab;
+        qputenv("VITRE_RES_DIR", resources);
         window.AddTab(background, QStringLiteral("Background"), QStringLiteral("b"));
         window.AddTab(new ThemesTab(*background), QStringLiteral("Themes"), QStringLiteral("t"));
         window.show();
@@ -96,13 +112,13 @@ private Q_SLOTS:
             return static_cast<QComboBox*>(nullptr);
         }();
         QVERIFY(themes);
-        QVERIFY(themes->count() > 20);
-        int const plum = themes->findText(QStringLiteral("Plum"));
-        QVERIFY(plum >= 0);
-        themes->setCurrentIndex(plum);
-        Q_EMIT themes->activated(plum);
+        QVERIFY(themes->count() >= 2);
+        int const classic = themes->findText(QStringLiteral("Windows Classic"));
+        QVERIFY(classic >= 0);
+        themes->setCurrentIndex(classic);
+        Q_EMIT themes->activated(classic);
         apply->click();
-        QCOMPARE(Settings().Get("Theme", "Name"), "Plum");
+        QCOMPARE(Settings().Get("Theme", "Scheme"), "Windows Classic");
         QVERIFY(!Settings().Get("Desktop", "Color"));
         QTRY_VERIFY(color->text() != QLatin1String("#112233"));
     }

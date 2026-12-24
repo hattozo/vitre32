@@ -13,7 +13,7 @@ int main(int argc, char** argv)
     QStringList files;
     for (auto const& argument : app.arguments().mid(1))
         files << QUrl::fromUserInput(argument, QDir::currentPath(), QUrl::AssumeLocalFile).toLocalFile();
-    Vitre32::PlayerWindow window;
+    Vitre::PlayerWindow window;
     window.show();
     if (!files.isEmpty())
         window.Open(files);

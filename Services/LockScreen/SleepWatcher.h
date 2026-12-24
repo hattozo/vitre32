@@ -4,7 +4,7 @@
 #include <QDBusUnixFileDescriptor>
 #include <QObject>
 
-namespace Vitre32 {
+namespace Vitre {
 
 // Learns from logind (systemd or elogind) when the computer is about to sleep,
 // or when someone ran "loginctl lock-session". Does nothing where there is none.

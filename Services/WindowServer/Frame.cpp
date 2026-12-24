@@ -5,7 +5,7 @@
 
 #include <algorithm>
 
-namespace Vitre32 {
+namespace Vitre {
 
 Frame::Frame(wlr_scene_tree* parent, SceneOwner* owner)
     : m_tree(wlr_scene_tree_create(parent))
@@ -17,10 +17,10 @@ Frame::Frame(wlr_scene_tree* parent, SceneOwner* owner)
 
 Frame::~Frame() { wlr_scene_node_destroy(&m_tree->node); }
 
-Frame::Insets Frame::InsetsFor(Theme const& theme, bool maximized)
+Frame::Insets Frame::InsetsFor(Theme const& theme, bool maximized, bool resizable)
 {
-    int const border = theme[MetricRole::BorderThickness];
-    int const title = theme[MetricRole::TitleHeight] + 1;
+    int const border = StylePainter::FrameWidth(theme, resizable);
+    int const title = theme[MetricRole::CaptionHeight] + 1;
     if (maximized)
         return { 0, title, 0, 0 };
     return { border, border + title, border, border };
@@ -28,27 +28,30 @@ Frame::Insets Frame::InsetsFor(Theme const& theme, bool maximized)
 
 std::vector<Frame::Button> Frame::Buttons() const
 {
-    std::vector<Button> buttons { Button::Close };
-    if (m_look.canMaximize)
-        buttons.push_back(Button::Maximize);
-    if (m_look.canMinimize)
-        buttons.push_back(Button::Minimize);
-    return buttons;
+    // Either both of the others or none, though one may be disabled.
+    if (m_look.canMaximize || m_look.canMinimize)
+        return { Button::Close, Button::Maximize, Button::Minimize };
+    return { Button::Close };
+}
+
+bool Frame::IsEnabled(Button button) const
+{
+    return button == Button::Close || (button == Button::Maximize ? m_look.canMaximize : m_look.canMinimize);
 }
 
 void Frame::DrawAll(Canvas& canvas, Theme const& theme) const
 {
-    BevelPainter::DrawWindowFrame(canvas, m_layout.frame, theme);
-    BevelPainter::DrawTitleBar(canvas, m_layout, theme, m_look.state, m_titleWidth);
+    StylePainter::DrawWindowFrame(canvas, m_layout.frame, theme, m_look.state, m_look.resizable);
+    StylePainter::DrawTitleBar(canvas, m_layout, theme, m_look.state);
 
-    if (!m_look.icon) {
+    if (!m_look.icon && HasIcon()) {
         // A tiny window.
         auto const icon = m_layout.icon;
         Rect const window { icon.x + 1, icon.y + 2, 14, 12 };
-        canvas.FillRect(window, theme[ColorRole::ThreedShadow2]);
-        canvas.FillRect(window.Shrunken(1), theme[ColorRole::Base]);
+        canvas.FillRect(window, theme[ColorRole::ButtonDkShadow]);
+        canvas.FillRect(window.Shrunken(1), theme[ColorRole::Window]);
         canvas.FillHorizontalGradient({ window.x + 1, window.y + 1, 12, 3 },
-            theme[ColorRole::ActiveWindowBorder1], theme[ColorRole::ActiveWindowBorder2]);
+            theme[ColorRole::ActiveTitle], theme[ColorRole::GradientActiveTitle]);
     }
 
     auto const buttons = Buttons();
@@ -58,9 +61,10 @@ void Frame::DrawAll(Canvas& canvas, Theme const& theme) const
             : m_look.maximized                         ? PixelGlyph::Restore
                                                        : PixelGlyph::Maximize;
         ButtonState state;
+        state.enabled = IsEnabled(buttons[i]);
         state.hovered = m_look.hovered == int(buttons[i]);
         state.pressed = m_look.pressed == int(buttons[i]);
-        BevelPainter::DrawTitleButton(canvas, m_layout.buttons[i], theme, glyph, state);
+        StylePainter::DrawTitleButton(canvas, m_layout.buttons[i], theme, glyph, state);
     }
 }
 
@@ -69,8 +73,7 @@ void Frame::Update(Look const& look, Theme const& theme, TextRenderer const& tex
     if (look == m_look && !force)
         return;
     m_look = look;
-    m_layout = BevelPainter::LayoutWindow(look.width, look.height, int(Buttons().size()), theme);
-    m_titleWidth = std::min(text.Measure(look.title), m_layout.text.width);
+    m_layout = StylePainter::LayoutWindow(look.width, look.height, int(Buttons().size()), theme, look.resizable, HasIcon());
 
     auto const& frame = m_layout.frame;
     auto const& content = m_layout.content;
@@ -91,12 +94,11 @@ void Frame::Update(Look const& look, Theme const& theme, TextRenderer const& tex
             DrawAll(canvas, theme);
             if (i != 0)
                 return;
-            if (look.icon)
+            if (look.icon && HasIcon())
                 BlendIcon(pixels, strip.width, strip.height,
                     { m_layout.icon.x - strip.x, m_layout.icon.y - strip.y, WindowIcons::Size, WindowIcons::Size }, *look.icon);
-            auto const colors = BevelPainter::ColorsFor(look.state, theme);
+            auto const colors = StylePainter::ColorsFor(look.state, theme);
             auto const rect = m_layout.text.Translated(-strip.x, -strip.y);
-            text.Draw(pixels, strip.width, strip.height, rect.Translated(1, 1), look.title, colors.shadow);
             text.Draw(pixels, strip.width, strip.height, rect, look.title, colors.text);
         });
         wlr_scene_node_set_position(&m_strips[i]->node, strip.x - content.x, strip.y - content.y);
@@ -111,14 +113,14 @@ Frame::Hit Frame::HitTest(double contentX, double contentY) const
 
     auto const buttons = Buttons();
     for (std::size_t i = 0; i < m_layout.buttons.size(); ++i) {
-        if (inside(m_layout.buttons[i]))
+        if (inside(m_layout.buttons[i]) && IsEnabled(buttons[i]))
             return { Hit::Part::Button, int(buttons[i]), WLR_EDGE_NONE };
     }
     if (inside(m_layout.icon))
         return { Hit::Part::Icon };
     if (inside(m_layout.titleBar))
         return { Hit::Part::Title };
-    if (m_look.maximized || !inside(m_layout.frame))
+    if (m_look.maximized || !m_look.resizable || !inside(m_layout.frame))
         return {};
 
     // The corners reach along the borders, which are thin.

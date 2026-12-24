@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-#include <LibVitre32Theme/Canvas.h>
+#include <LibVitreTheme/Canvas.h>
+#include <LibVitreTheme/Theme.h>
 
 #include <memory>
 #include <string>
 
 typedef struct _PangoFontDescription PangoFontDescription;
 
-namespace Vitre32 {
+namespace Vitre {
 
 class TextRenderer {
 public:
-    // Reads the font from [Fonts] in the settings file.
-    explicit TextRenderer(bool bold);
+    // The font of titlebars or menus. [Fonts] in the settings file may have others.
+    TextRenderer(Theme const&, bool title);
 
     int Measure(std::string const&) const;
     int Height() const; // of a line

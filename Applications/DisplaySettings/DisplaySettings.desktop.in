@@ -2,7 +2,7 @@
 Type=Application
 Name=Display Settings
 Comment=Configure your display hardware, desktop wallpaper, fonts, etc.
-Exec="@VITRE32_PROGRAM@"
+Exec="@VITRE_PROGRAM@"
 Icon=preferences-desktop-display
 Categories=Settings;
 StartupWMClass=org.vitre32.DisplaySettings

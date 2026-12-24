@@ -7,7 +7,7 @@
 #include <QLabel>
 #include <QSpinBox>
 
-namespace Vitre32 {
+namespace Vitre {
 
 QVBoxLayout* AddPictureGroup(QLayout& parent, QString const& title, char const* icon)
 {

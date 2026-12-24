@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Server.h"
 
-#include <LibVitre32Core/XdgPaths.h>
+#include <LibVitreCore/XdgPaths.h>
 
 #include <csignal>
 #include <cstdlib>
@@ -27,11 +27,11 @@ static void PrintUsage(std::ostream& out)
 // find them this way.
 static void UseVitre32Cursors()
 {
-    namespace XdgPaths = Vitre32::XdgPaths;
-    auto const cursors = XdgPaths::FindResource("Icons/Vitre32/cursors");
-    if (!cursors)
-        return;
-    std::string path = cursors->parent_path().parent_path();
+    namespace XdgPaths = Vitre::XdgPaths;
+    auto const theme = XdgPaths::IconTheme();
+    std::string path;
+    for (auto const& directory : XdgPaths::ResourceDirs())
+        path += (path.empty() ? "" : ":") + (directory / "Icons").string();
     // Setting the path replaces the usual one.
     if (auto const* existing = std::getenv("XCURSOR_PATH"); existing && *existing) {
         path += std::string(":") + existing;
@@ -41,13 +41,13 @@ static void UseVitre32Cursors()
             path += ":" + (directory / "icons").string();
     }
     ::setenv("XCURSOR_PATH", path.c_str(), 1);
-    ::setenv("XCURSOR_THEME", "Vitre32", 1);
+    ::setenv("XCURSOR_THEME", theme.c_str(), 1);
     ::setenv("XCURSOR_SIZE", "24", 1);
 }
 
 int main(int argc, char** argv)
 {
-    Vitre32::Options options;
+    Vitre::Options options;
     auto importance = WLR_ERROR;
     for (int i = 1; i < argc; ++i) {
         std::string_view const argument = argv[i];
@@ -76,7 +76,7 @@ int main(int argc, char** argv)
     // A client that disappears must not take the compositor along.
     std::signal(SIGPIPE, SIG_IGN);
     UseVitre32Cursors();
-    Vitre32::Server server(std::move(options));
+    Vitre::Server server(std::move(options));
     if (!server.Start())
         return 1;
     return server.Run();

@@ -14,7 +14,7 @@ int main(int argc, char** argv)
     if (files.isEmpty())
         files << QString();
     for (auto const& file : files) {
-        auto* window = new Vitre32::ViewerWindow;
+        auto* window = new Vitre::ViewerWindow;
         window->show();
         if (!file.isEmpty())
             window->Open(QUrl::fromUserInput(file, QDir::currentPath(), QUrl::AssumeLocalFile).toLocalFile());

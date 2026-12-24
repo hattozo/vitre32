@@ -2,7 +2,7 @@
 Type=Application
 Name=Taskbar Settings
 Comment=Configure the start button
-Exec="@VITRE32_PROGRAM@"
+Exec="@VITRE_PROGRAM@"
 Icon=user-desktop
 Categories=Settings;
 StartupWMClass=org.vitre32.TaskbarSettings

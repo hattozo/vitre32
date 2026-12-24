@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-#include <LibVitre32Shell/Launcher.h>
+#include <LibVitreShell/Launcher.h>
 
 #include <QUrl>
 #include <QWidget>
 
 class QHBoxLayout;
 
-namespace Vitre32 {
+namespace Vitre {
 
 class ButtonSorter;
 

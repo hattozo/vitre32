@@ -7,7 +7,7 @@
 #include <xkbcommon/xkbcommon-keysyms.h>
 #include <xkbcommon/xkbcommon.h>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static constexpr struct {
     ShortcutKey::Modifier modifier;

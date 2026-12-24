@@ -10,7 +10,7 @@
 #include <QLineEdit>
 #include <QToolButton>
 
-namespace Vitre32 {
+namespace Vitre {
 
 PathBar::PathBar(QWidget* parent)
     : QWidget(parent)

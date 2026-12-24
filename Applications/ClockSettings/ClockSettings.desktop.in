@@ -2,7 +2,7 @@
 Type=Application
 Name=Clock Settings
 Comment=Configure the taskbar's clock
-Exec="@VITRE32_PROGRAM@"
+Exec="@VITRE_PROGRAM@"
 Icon=preferences-system-time
 Categories=Settings;
 StartupWMClass=org.vitre32.ClockSettings

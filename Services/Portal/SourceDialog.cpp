@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "SourceDialog.h"
 
-#include <LibVitre32Shell/Launcher.h>
+#include <LibVitreShell/Launcher.h>
 
 #include <QDialogButtonBox>
 #include <QGuiApplication>
@@ -11,7 +11,7 @@
 #include <QScreen>
 #include <QVBoxLayout>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static constexpr int s_isWindowRole = Qt::UserRole;
 static constexpr int s_idRole = Qt::UserRole + 1;

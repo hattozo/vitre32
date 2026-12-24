@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "TestHarness.h"
 
-#include <LibVitre32Core/ConfigFile.h>
-#include <LibVitre32Core/DesktopEntry.h>
-#include <LibVitre32Core/PortablePty.h>
-#include <LibVitre32Core/ProcessList.h>
-#include <LibVitre32Core/SysInfo.h>
-#include <LibVitre32Core/XdgPaths.h>
+#include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/DesktopEntry.h>
+#include <LibVitreCore/PortablePty.h>
+#include <LibVitreCore/ProcessList.h>
+#include <LibVitreCore/SysInfo.h>
+#include <LibVitreCore/XdgPaths.h>
 
 #include <cerrno>
 #include <csignal>
@@ -16,7 +16,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-using namespace Vitre32;
+using namespace Vitre;
 namespace fs = std::filesystem;
 
 namespace {
@@ -128,8 +128,8 @@ TEST(XdgPathsFollowEnvironment)
     CHECK(XdgPaths::ConfigHome() == XdgPaths::Home() / ".config");
     ::setenv("XDG_DATA_DIRS", "/a:relative::/b", 1);
     CHECK((XdgPaths::DataDirs() == std::vector<fs::path> { "/a", "/b" }));
-    CHECK(XdgPaths::FindResource("Themes/Default.ini").has_value());
-    CHECK(!XdgPaths::FindResource("Themes/NoSuchTheme.ini"));
+    CHECK(XdgPaths::FindResource("Schemes/Windows Standard.ini").has_value());
+    CHECK(!XdgPaths::FindResource("Schemes/NoSuchScheme.ini"));
 }
 
 TEST(DesktopEntryParses)
@@ -159,8 +159,8 @@ TEST(PtyRunsProgram)
 {
     std::string error;
     PortablePty::Options options;
-    options.arguments = { "sh", "-c", "test -t 0 && echo tty; stty size; echo $VITRE32_X; pwd; exit 3" };
-    options.environment = { { "VITRE32_X", "hello" } };
+    options.arguments = { "sh", "-c", "test -t 0 && echo tty; stty size; echo $VITRE_X; pwd; exit 3" };
+    options.environment = { { "VITRE_X", "hello" } };
     options.workingDirectory = "/";
     options.columns = 100;
     options.rows = 30;

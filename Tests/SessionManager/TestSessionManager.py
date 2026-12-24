@@ -35,7 +35,7 @@ def session(home, programs, run_headless, before):
           f'#!/bin/sh\necho "update $*" >> {log}\necho "desktop $XDG_CURRENT_DESKTOP ${{KDE_SESSION_VERSION:-}} ${{GNOME_DESKTOP_SESSION_ID:-}}" >> {log}\n')
     environment = os.environ | {"HOME": home, "XDG_DATA_HOME": home + "/data", "PATH": tools + ":" + os.environ["PATH"],
                                 "DBUS_SYSTEM_BUS_ADDRESS": "unix:path=/nonexistent", "GSETTINGS_BACKEND": "memory"}
-    for name in ("WAYLAND_DISPLAY", "DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "VITRE32_NESTED", "KDE_SESSION_VERSION", "GNOME_DESKTOP_SESSION_ID"):
+    for name in ("WAYLAND_DISPLAY", "DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "VITRE_NESTED", "KDE_SESSION_VERSION", "GNOME_DESKTOP_SESSION_ID"):
         environment.pop(name, None)
     script = f'"{programs}/SessionManager" --components & sleep 1.5; kill $!; wait $!'
     subprocess.run([run_headless, programs + "/WindowServer", "dbus-run-session", "--", "sh", "-c", script],

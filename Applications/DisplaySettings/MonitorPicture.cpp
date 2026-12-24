@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "MonitorPicture.h"
 
-#include <LibVitre32Core/XdgPaths.h>
+#include <LibVitreCore/XdgPaths.h>
 
 #include <QPainter>
 #include <QScreen>
 
-namespace Vitre32 {
+namespace Vitre {
 
 // Where the glass is in the picture.
 static constexpr QRect s_glass(12, 13, 280, 158);

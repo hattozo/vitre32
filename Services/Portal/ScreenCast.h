@@ -5,7 +5,7 @@
 #include "SourceDialog.h"
 #include "Stream.h"
 
-#include <LibVitre32Shell/Launcher.h>
+#include <LibVitreShell/Launcher.h>
 
 #include <QDBusContext>
 #include <QDBusMessage>
@@ -14,7 +14,7 @@
 
 #include <map>
 
-namespace Vitre32 {
+namespace Vitre {
 
 // Implements org.freedesktop.impl.portal.ScreenCast, through which
 // xdg-desktop-portal lets programs share the screen.

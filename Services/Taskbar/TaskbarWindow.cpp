@@ -9,11 +9,11 @@
 #include "VolumeApplet.h"
 #include "WorkspacePicker.h"
 
-#include <LibVitre32Core/ConfigFile.h>
-#include <LibVitre32Core/XdgPaths.h>
-#include <LibVitre32QtTheme/QtCanvas.h>
-#include <LibVitre32QtTheme/ThemeWatcher.h>
-#include <LibVitre32Theme/BevelPainter.h>
+#include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/XdgPaths.h>
+#include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreQtTheme/ThemeWatcher.h>
+#include <LibVitreTheme/StylePainter.h>
 
 #include <QApplication>
 #include <QCoreApplication>
@@ -26,7 +26,7 @@
 #include <QPainter>
 #include <QPointer>
 
-namespace Vitre32 {
+namespace Vitre {
 
 TaskbarWindow::TaskbarWindow()
     : m_startButton(new TaskButton(this))
@@ -158,7 +158,7 @@ bool TaskbarWindow::eventFilter(QObject* object, QEvent* event)
 // From the settings file:
 //
 //   [Taskbar]
-//   StartText=Vitre32        may be empty
+//   StartText=Start          may be empty
 //   StartIcon=/path/to/a/picture, or the name of an icon
 void TaskbarWindow::LoadStartButton()
 {
@@ -168,7 +168,7 @@ void TaskbarWindow::LoadStartButton()
     if (icon.pixmap(16, 16).isNull())
         icon = LogoIcon();
     m_startButton->setIcon(icon);
-    m_startButton->setText(QString::fromStdString(settings.Get("Taskbar", "StartText").value_or("Vitre32")).left(40));
+    m_startButton->setText(QString::fromStdString(settings.Get("Taskbar", "StartText").value_or(tr("Start").toStdString())).left(40));
     m_startButton->setAccessibleName(tr("Start"));
     m_startButton->setFixedSize(m_startButton->sizeHint());
 }
@@ -249,8 +249,8 @@ void TaskbarWindow::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
     auto const& theme = ThemeWatcher::Instance().Current();
-    painter.fillRect(rect(), ToQColor(theme[ColorRole::Button]));
-    painter.fillRect(0, 1, width(), 1, ToQColor(theme[ColorRole::ThreedHighlight]));
+    painter.fillRect(rect(), ToQColor(theme[ColorRole::ButtonFace]));
+    painter.fillRect(0, 1, width(), 1, ToQColor(theme[ColorRole::ButtonHilight]));
 }
 
 }

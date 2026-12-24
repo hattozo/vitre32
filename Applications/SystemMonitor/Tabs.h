@@ -3,7 +3,7 @@
 
 #include "GraphWidget.h"
 
-#include <LibVitre32Core/SysInfo.h>
+#include <LibVitreCore/SysInfo.h>
 
 #include <QElapsedTimer>
 #include <QWidget>
@@ -12,7 +12,7 @@ class QGroupBox;
 class QLabel;
 class QTreeWidget;
 
-namespace Vitre32 {
+namespace Vitre {
 
 class PerformanceTab final : public QWidget {
     Q_OBJECT

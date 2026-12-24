@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-#include <LibVitre32Wayland/ShellClient.h>
+#include <LibVitreWayland/ShellClient.h>
 
 #include <QWidget>
 
-namespace Vitre32 {
+namespace Vitre {
 
 // The workspaces as a small grid of two rows.
 class WorkspacePicker final : public QWidget {

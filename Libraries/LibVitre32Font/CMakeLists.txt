@@ -1,5 +1,0 @@
-find_package(PkgConfig REQUIRED)
-pkg_check_modules(Fontconfig REQUIRED IMPORTED_TARGET fontconfig)
-add_library(LibVitre32Font STATIC FontSettings.cpp)
-set_target_properties(LibVitre32Font PROPERTIES OUTPUT_NAME Vitre32Font)
-target_link_libraries(LibVitre32Font PUBLIC LibVitre32Core PRIVATE PkgConfig::Fontconfig)

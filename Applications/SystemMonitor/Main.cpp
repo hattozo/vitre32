@@ -14,7 +14,7 @@ int main(int argc, char** argv)
     QCommandLineOption const tab({ QStringLiteral("t"), QStringLiteral("open-tab") }, QStringLiteral("Tab: processes, graphs, fs or network"), QStringLiteral("tab"));
     parser.addOption(tab);
     parser.process(app);
-    Vitre32::MonitorWindow window;
+    Vitre::MonitorWindow window;
     window.OpenTab(parser.value(tab));
     window.show();
     return app.exec();

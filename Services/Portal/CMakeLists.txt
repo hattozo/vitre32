@@ -22,7 +22,7 @@ add_executable(Portal
 set_target_properties(Portal PROPERTIES AUTOMOC ON)
 # PipeWire's headers are full of GNU extensions.
 target_compile_options(Portal PRIVATE -Wno-pedantic -Wno-missing-field-initializers)
-target_link_libraries(Portal PRIVATE LibVitre32Capture LibVitre32Wayland LibVitre32Shell LibVitre32QtTheme Qt6::DBus Qt6::Widgets PkgConfig::PipeWire PkgConfig::WaylandClient PkgConfig::XkbCommon)
+target_link_libraries(Portal PRIVATE LibVitreCapture LibVitreWayland LibVitreShell LibVitreQtTheme Qt6::DBus Qt6::Widgets PkgConfig::PipeWire PkgConfig::WaylandClient PkgConfig::XkbCommon)
 install(TARGETS Portal RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
 
 # Tell xdg-desktop-portal about it, also when running from the build directory.

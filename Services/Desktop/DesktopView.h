@@ -4,11 +4,11 @@
 #include "DesktopModel.h"
 #include "Wallpaper.h"
 
-#include <LibVitre32Shell/IconView.h>
-#include <LibVitre32Shell/Launcher.h>
+#include <LibVitreShell/IconView.h>
+#include <LibVitreShell/Launcher.h>
 
 
-namespace Vitre32 {
+namespace Vitre {
 
 // The wallpaper with the icons on it.
 class DesktopView final : public IconView {

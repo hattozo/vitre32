@@ -5,9 +5,9 @@
 
 #include <map>
 
-namespace Vitre32 {
+namespace Vitre {
 
-// Implements vitre32_shell_v1.
+// Implements vitre_shell_v1.
 class ShellProtocol {
 public:
     // The requests of a client

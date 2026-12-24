@@ -6,7 +6,7 @@
 #include "GlobalShortcuts.h"
 #include "ScreenCast.h"
 
-#include <LibVitre32Core/Log.h>
+#include <LibVitreCore/Log.h>
 
 #include <QApplication>
 #include <QDBusConnection>
@@ -34,7 +34,7 @@ static void EndOtherPortals()
 
 int main(int argc, char** argv)
 {
-    using namespace Vitre32;
+    using namespace Vitre;
     if (argc == 2 && std::strcmp(argv[1], "--release") == 0) {
         QCoreApplication const app(argc, argv);
         EndOtherPortals();

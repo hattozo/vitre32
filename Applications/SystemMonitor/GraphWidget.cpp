@@ -7,12 +7,12 @@
  */
 #include "GraphWidget.h"
 
-#include <LibVitre32QtTheme/QtCanvas.h>
-#include <LibVitre32QtTheme/ThemeWatcher.h>
+#include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreQtTheme/ThemeWatcher.h>
 
 #include <QPainter>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static constexpr int s_step = 2; // pixels for each value
 static constexpr int s_most = 2000;
@@ -38,15 +38,14 @@ void GraphWidget::paintEvent(QPaintEvent* event)
     {
         QPainter painter(this);
         auto const area = contentsRect();
-        auto const& theme = ThemeWatcher::Instance().Current();
         painter.setClipRect(area);
-        painter.fillRect(area, ToQColor(theme[ColorRole::Base]));
+        painter.fillRect(area, Qt::black);
         double const scale = m_maximum > 0 ? area.height() / m_maximum : 0;
         for (qsizetype series = 0; series < m_series.size() && !m_values.isEmpty(); ++series) {
             QPolygonF line;
             for (qsizetype i = m_values.size() - 1, x = area.right(); i >= 0 && x >= area.left() - s_step; --i, x -= s_step)
                 line << QPointF(double(x), area.bottom() - int(m_values[i][series] * scale));
-            auto const color = ToQColor(theme[m_series[series].color]);
+            auto const color = ToQColor(m_series[series].color);
             auto half = color;
             half.setAlpha(0x7f);
             auto below = line;
@@ -60,7 +59,7 @@ void GraphWidget::paintEvent(QPaintEvent* event)
         }
         auto text = area.adjusted(4, 4, -4, -4);
         for (qsizetype series = 0; series < m_series.size() && !m_values.isEmpty(); ++series) {
-            painter.setPen(ToQColor(theme[m_series[series].color]));
+            painter.setPen(ToQColor(m_series[series].color));
             painter.drawText(text, Qt::AlignRight | Qt::AlignTop | Qt::TextSingleLine, m_series[series].describe(m_values.last()[series]));
             text.setTop(text.top() + fontMetrics().height() + 1);
         }

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-#include <LibVitre32Ext/AppletProvider.h>
+#include <LibVitreExt/AppletProvider.h>
 
 #include <QWidget>
 
-namespace Vitre32 {
+namespace Vitre {
 
 // The CPU and memory graphs, offered through the interface for extensions.
 class SystemApplets final : public IAppletProvider {

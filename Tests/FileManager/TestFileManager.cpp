@@ -6,11 +6,11 @@
 #include "MainWindow.h"
 #include "PathBar.h"
 
-#include <LibVitre32Shell/IconView.h>
-#include <LibVitre32Shell/Launcher.h>
-#include <LibVitre32Shell/OpenWithDialog.h>
-#include <LibVitre32Shell/Sound.h>
-#include <LibVitre32Shell/TrashCan.h>
+#include <LibVitreShell/IconView.h>
+#include <LibVitreShell/Launcher.h>
+#include <LibVitreShell/OpenWithDialog.h>
+#include <LibVitreShell/Sound.h>
+#include <LibVitreShell/TrashCan.h>
 
 #include <QAbstractItemView>
 #include <QAction>
@@ -29,7 +29,7 @@
 #include <filesystem>
 #include <unistd.h>
 
-using namespace Vitre32;
+using namespace Vitre;
 using Answer = FileTransfer::Answer;
 using Kind = FileTransfer::Kind;
 

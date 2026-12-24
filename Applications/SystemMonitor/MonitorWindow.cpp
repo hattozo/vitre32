@@ -8,9 +8,9 @@
  */
 #include "MonitorWindow.h"
 
-#include <LibVitre32Core/ConfigFile.h>
-#include <LibVitre32Core/XdgPaths.h>
-#include <LibVitre32Shell/HelpMenu.h>
+#include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/XdgPaths.h>
+#include <LibVitreShell/HelpMenu.h>
 
 #include <QActionGroup>
 #include <QHeaderView>
@@ -27,7 +27,7 @@
 #include <csignal>
 #include <cstring>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static constexpr char const* s_section = "SystemMonitor";
 

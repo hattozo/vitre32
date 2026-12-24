@@ -3,11 +3,11 @@
 
 #include "Wlr.h"
 
-#include <LibVitre32Theme/Canvas.h>
+#include <LibVitreTheme/Canvas.h>
 
 #include <array>
 
-namespace Vitre32 {
+namespace Vitre {
 
 // SerenityOS's shadow bitmaps, which consist of two rows of eight cells:
 //

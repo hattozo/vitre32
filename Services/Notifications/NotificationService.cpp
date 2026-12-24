@@ -6,7 +6,7 @@
 #include <QRegularExpression>
 #include <QUrl>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static constexpr int s_defaultTimeout = 10000; // milliseconds
 static constexpr int s_iconSize = 32;
@@ -38,7 +38,7 @@ QStringList NotificationService::GetCapabilities() const { return { QStringLiter
 QString NotificationService::GetServerInformation(QString& vendor, QString& version, QString& specVersion) const
 {
     vendor = QStringLiteral("Vitre32");
-    version = QStringLiteral(VITRE32_VERSION);
+    version = QStringLiteral(VITRE_VERSION);
     specVersion = QStringLiteral("1.2");
     return QStringLiteral("Vitre32");
 }

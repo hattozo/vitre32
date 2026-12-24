@@ -3,9 +3,9 @@
 
 #include "Wlr.h"
 
-#include <LibVitre32Theme/Canvas.h>
+#include <LibVitreTheme/Canvas.h>
 
-namespace Vitre32 {
+namespace Vitre {
 
 // Shows what `draw` paints in a scene buffer. `draw` gets width * height
 // transparent, premultiplied ARGB32 pixels.

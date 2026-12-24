@@ -1,5 +1,5 @@
 add_executable(ImageViewer ImageView.cpp Main.cpp ViewerWindow.cpp)
 set_target_properties(ImageViewer PROPERTIES AUTOMOC ON)
-target_link_libraries(ImageViewer PRIVATE LibVitre32Shell LibVitre32Core Qt6::Widgets)
+target_link_libraries(ImageViewer PRIVATE LibVitreShell LibVitreCore Qt6::Widgets)
 install(TARGETS ImageViewer RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
-vitre32_add_desktop_entry(ImageViewer)
+vitre_add_desktop_entry(ImageViewer)

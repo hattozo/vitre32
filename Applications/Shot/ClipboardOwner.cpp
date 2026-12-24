@@ -15,7 +15,7 @@
 #include <string>
 #include <unistd.h>
 
-namespace Vitre32 {
+namespace Vitre {
 
 namespace {
 

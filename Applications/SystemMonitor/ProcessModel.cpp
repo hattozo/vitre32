@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "ProcessModel.h"
 
-#include <LibVitre32Shell/HumanSize.h>
+#include <LibVitreShell/HumanSize.h>
 
 #include <QLocale>
 #include <QThread>
@@ -10,7 +10,7 @@
 #include <cmath>
 #include <unordered_map>
 
-namespace Vitre32 {
+namespace Vitre {
 
 ProcessModel::ProcessModel(QObject* parent)
     : QAbstractTableModel(parent)

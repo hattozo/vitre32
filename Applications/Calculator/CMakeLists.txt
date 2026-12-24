@@ -1,5 +1,5 @@
 add_executable(Calculator Calculator.cpp CalculatorWindow.cpp Main.cpp)
 set_target_properties(Calculator PROPERTIES AUTOMOC ON)
-target_link_libraries(Calculator PRIVATE LibVitre32Shell LibVitre32QtTheme Qt6::Widgets)
+target_link_libraries(Calculator PRIVATE LibVitreShell LibVitreQtTheme Qt6::Widgets)
 install(TARGETS Calculator RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
-vitre32_add_desktop_entry(Calculator)
+vitre_add_desktop_entry(Calculator)

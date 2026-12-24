@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "TerminalSettings.h"
 
-#include <LibVitre32Core/ConfigFile.h>
-#include <LibVitre32Core/XdgPaths.h>
-#include <LibVitre32QtTheme/QtTheme.h>
+#include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/XdgPaths.h>
+#include <LibVitreQtTheme/QtTheme.h>
 
 #include <algorithm>
 
-namespace Vitre32 {
+namespace Vitre {
 
 TerminalSettings TerminalSettings::Load()
 {
@@ -20,7 +20,7 @@ TerminalSettings TerminalSettings::Load()
     if (auto const family = get("Font"); !family.empty()) {
         settings.customFont = true;
         settings.font.setFamily(QString::fromStdString(family));
-        settings.font.setPointSize(std::clamp(file.GetInt("Terminal", "FontSize").value_or(settings.font.pointSize()), 4, 72));
+        settings.font.setPointSize(std::clamp(file.GetInt("Terminal", "FontSize").value_or(PointSizeOf(settings.font)), 4, 72));
     }
     settings.cursorShape = get("CursorShape") == "Underline" ? VT::CursorShape::Underline : get("CursorShape") == "Bar" ? VT::CursorShape::Bar : VT::CursorShape::Block;
     settings.cursorBlink = file.GetBool("Terminal", "CursorBlink").value_or(true);

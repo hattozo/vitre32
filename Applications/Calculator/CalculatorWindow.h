@@ -3,7 +3,7 @@
 
 #include "Calculator.h"
 
-#include <LibVitre32Theme/Theme.h>
+#include <LibVitreTheme/Theme.h>
 
 #include <QHash>
 #include <QMainWindow>
@@ -14,7 +14,7 @@ class QLabel;
 class QLineEdit;
 class QPushButton;
 
-namespace Vitre32 {
+namespace Vitre {
 
 class CalculatorWindow final : public QMainWindow {
     Q_OBJECT
@@ -27,9 +27,9 @@ protected:
 private:
     struct Key {
         QPushButton* button;
-        ColorRole color;
+        Color color;
     };
-    void AddKey(QString const& text, int x, int y, int width, ColorRole, QString const& keys, std::function<void()>);
+    void AddKey(QString const& text, int x, int y, int width, Color, QString const& keys, std::function<void()>);
     void AddMenus();
     void SetDigits(int);
     void UpdateDisplay();

@@ -2,7 +2,7 @@
 Type=Application
 Name=Terminal
 Comment=Run commands
-Exec="@VITRE32_PROGRAM@"
+Exec="@VITRE_PROGRAM@"
 Icon=utilities-terminal
 Categories=System;TerminalEmulator;
 StartupWMClass=org.vitre32.Terminal

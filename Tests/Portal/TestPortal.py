@@ -34,7 +34,7 @@ def outer(programs, run_headless):
             "XDG_CURRENT_DESKTOP": "Vitre32", "TMPDIR": home, "GIO_USE_VFS": "local", "GSETTINGS_BACKEND": "memory",
             "XDG_DATA_DIRS": programs + "/../Share:" + os.environ.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share"),
         }
-        for name in ("WAYLAND_DISPLAY", "DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "PIPEWIRE_REMOTE", "VITRE32_NESTED"):
+        for name in ("WAYLAND_DISPLAY", "DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "PIPEWIRE_REMOTE", "VITRE_NESTED"):
             environment.pop(name, None)
         # RunHeadless.sh makes another runtime directory, so everything that
         # needs one is started inside of it.
@@ -113,7 +113,7 @@ def inner(programs):
     def click(*points):
         file = os.environ["HOME"] + f"/shot{next(counter)}.ppm"
         subprocess.run([programs + "/Screenshot", file, *map(str, points)], check=True)
-        if directory := os.environ.get("VITRE32_TEST_KEEP"):
+        if directory := os.environ.get("VITRE_TEST_KEEP"):
             shutil.copy(file, directory)
 
     def share(types, clicks, cursor=1):
@@ -164,7 +164,7 @@ def inner(programs):
             pipeline, image = receive(session, node)
             check(image is not None and image[:2] == (1280, 720), "its image arrives")
             if image:
-                check(pixel(image, 5, 5) == "505050", "with the right colors")
+                check(pixel(image, 5, 5) == "3a6ea5", "with the right colors")
             closed = []
             bus.signal_subscribe(portal, "org.freedesktop.portal.Session", "Closed", session, None, 0, lambda *a: closed.append(1))
             bus.call_sync(portal, session, "org.freedesktop.portal.Session", "Close", None, None, 0, -1)

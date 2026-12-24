@@ -3,9 +3,9 @@
 
 #include <QIcon>
 
-namespace Vitre32 {
+namespace Vitre {
 
-// Vitre32's own 16x16 logo: a sun setting behind calm water.
+// The flag of the imported version of Windows, or the logo of ReactOS.
 QIcon LogoIcon();
 
 }

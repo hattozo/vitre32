@@ -13,7 +13,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static constexpr std::size_t s_longestEntry = 18; // what a Number holds exactly
 

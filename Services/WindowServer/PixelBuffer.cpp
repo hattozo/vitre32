@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "PixelBuffer.h"
 
-namespace Vitre32 {
+namespace Vitre {
 
 namespace {
 

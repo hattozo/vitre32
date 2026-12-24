@@ -1,0 +1,3 @@
+add_library(LibVitreSettings STATIC SettingsWindow.cpp)
+set_target_properties(LibVitreSettings PROPERTIES OUTPUT_NAME Vitre32Settings AUTOMOC ON)
+target_link_libraries(LibVitreSettings PUBLIC LibVitreCore Qt6::Widgets PRIVATE LibVitreQtTheme LibVitreWayland)

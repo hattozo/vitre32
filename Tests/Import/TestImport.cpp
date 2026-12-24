@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "TestHarness.h"
 
-#include <LibVitre32Import/Image.h>
-#include <LibVitre32Import/Importer.h>
-#include <LibVitre32Import/Scheme.h>
-#include <LibVitre32Import/SevenZip.h>
+#include <LibVitreImport/Image.h>
+#include <LibVitreImport/Importer.h>
+#include <LibVitreImport/Scheme.h>
+#include <LibVitreImport/SevenZip.h>
 
 #include <cstdlib>
 #include <fstream>
 #include <random>
 #include <unistd.h>
 
-using namespace Vitre32::Import;
+using namespace Vitre::Import;
 using PE = PortableExecutable;
 
 namespace {

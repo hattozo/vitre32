@@ -3,7 +3,7 @@
 // screenshots.
 #pragma once
 
-#include "Vitre32ShellV1-client-protocol.h"
+#include "VitreShellV1-client-protocol.h"
 #include "virtual-keyboard-unstable-v1-client-protocol.h"
 #include "wlr-foreign-toplevel-management-unstable-v1-client-protocol.h"
 #include "wlr-screencopy-unstable-v1-client-protocol.h"
@@ -36,7 +36,7 @@
 #include <vector>
 #include <xkbcommon/xkbcommon.h>
 
-namespace Vitre32::Test {
+namespace Vitre::Test {
 
 // Shared memory with a file descriptor, on any platform.
 inline int CreateSharedFile(std::size_t size)
@@ -118,7 +118,7 @@ struct Client {
     zwlr_screencopy_manager_v1* screencopy { nullptr };
     zwlr_virtual_pointer_manager_v1* pointerManager { nullptr };
     zwp_virtual_keyboard_manager_v1* keyboardManager { nullptr };
-    vitre32_shell_v1* shell { nullptr };
+    vitre_shell_v1* shell { nullptr };
 
     zwlr_virtual_pointer_v1* pointer { nullptr };
     zwp_virtual_keyboard_v1* keyboard { nullptr };
@@ -178,7 +178,7 @@ struct Client {
         bind(shm, wl_shm_interface, 1);
         bind(seat, wl_seat_interface, 5);
         // The first one, or another for Screenshot.
-        if (static char const* const skip = std::getenv("VITRE32_TEST_OUTPUT"); interface == wl_output_interface.name && !output && outputsSkipped++ == (skip ? std::atoi(skip) : 0))
+        if (static char const* const skip = std::getenv("VITRE_TEST_OUTPUT"); interface == wl_output_interface.name && !output && outputsSkipped++ == (skip ? std::atoi(skip) : 0))
             bind(output, wl_output_interface, 1);
         bind(dataManager, wl_data_device_manager_interface, 3);
         bind(wmBase, xdg_wm_base_interface, 5);
@@ -188,7 +188,7 @@ struct Client {
         bind(screencopy, zwlr_screencopy_manager_v1_interface, 1);
         bind(pointerManager, zwlr_virtual_pointer_manager_v1_interface, 1);
         bind(keyboardManager, zwp_virtual_keyboard_manager_v1_interface, 1);
-        bind(shell, vitre32_shell_v1_interface, 1);
+        bind(shell, vitre_shell_v1_interface, 1);
 
         if (interface == xdg_wm_base_interface.name) {
             static xdg_wm_base_listener const listener = {
@@ -197,14 +197,14 @@ struct Client {
             xdg_wm_base_add_listener(wmBase, &listener, this);
         } else if (interface == zwlr_foreign_toplevel_manager_v1_interface.name) {
             ListenToWindows();
-        } else if (interface == vitre32_shell_v1_interface.name) {
-            static vitre32_shell_v1_listener const listener = {
-                .workspace_count = [](void* data, vitre32_shell_v1*, std::uint32_t n) { static_cast<Client*>(data)->workspaceCount = int(n); },
-                .current_workspace = [](void* data, vitre32_shell_v1*, std::uint32_t n) { static_cast<Client*>(data)->workspace = int(n); },
-                .theme_changed = [](void* data, vitre32_shell_v1*) { ++static_cast<Client*>(data)->themeChanges; },
-                .system_menu_requested = [](void* data, vitre32_shell_v1*) { ++static_cast<Client*>(data)->menuRequests; },
+        } else if (interface == vitre_shell_v1_interface.name) {
+            static vitre_shell_v1_listener const listener = {
+                .workspace_count = [](void* data, vitre_shell_v1*, std::uint32_t n) { static_cast<Client*>(data)->workspaceCount = int(n); },
+                .current_workspace = [](void* data, vitre_shell_v1*, std::uint32_t n) { static_cast<Client*>(data)->workspace = int(n); },
+                .theme_changed = [](void* data, vitre_shell_v1*) { ++static_cast<Client*>(data)->themeChanges; },
+                .system_menu_requested = [](void* data, vitre_shell_v1*) { ++static_cast<Client*>(data)->menuRequests; },
             };
-            vitre32_shell_v1_add_listener(shell, &listener, this);
+            vitre_shell_v1_add_listener(shell, &listener, this);
         }
     }
 

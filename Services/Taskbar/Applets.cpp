@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Applets.h"
 
-#include <LibVitre32Core/SysInfo.h>
-#include <LibVitre32QtTheme/QtCanvas.h>
-#include <LibVitre32QtTheme/ThemeWatcher.h>
-#include <LibVitre32Theme/BevelPainter.h>
+#include <LibVitreCore/SysInfo.h>
+#include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreQtTheme/ThemeWatcher.h>
+#include <LibVitreTheme/StylePainter.h>
 
 #include <QMouseEvent>
 #include <QPainter>
@@ -14,7 +14,7 @@
 #include <cmath>
 #include <deque>
 
-namespace Vitre32 {
+namespace Vitre {
 
 namespace {
 
@@ -56,7 +56,7 @@ public:
 
     void Paint(Canvas& canvas, Rect const& rect, Theme const& theme) override
     {
-        BevelPainter::DrawFrame(canvas, rect, theme, FrameStyle::SunkenPanel);
+        StylePainter::DrawFrame(canvas, rect, theme, FrameStyle::SunkenPanel);
         auto const inner = rect.Shrunken(1);
         canvas.FillRect(inner, Color::FromRgb(0));
         auto const color = Color::FromRgb(m_kind == Kind::Cpu ? 0x00bb00 : 0x00bbbb);

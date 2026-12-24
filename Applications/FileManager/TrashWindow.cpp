@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "TrashWindow.h"
 
-#include <LibVitre32Shell/HumanSize.h>
-#include <LibVitre32Shell/HelpMenu.h>
-#include <LibVitre32Shell/Launcher.h>
+#include <LibVitreShell/HumanSize.h>
+#include <LibVitreShell/HelpMenu.h>
+#include <LibVitreShell/Launcher.h>
 
 #include <QApplication>
 #include <QEventLoop>
@@ -22,7 +22,7 @@
 
 #include <atomic>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static constexpr int s_indexRole = Qt::UserRole;
 

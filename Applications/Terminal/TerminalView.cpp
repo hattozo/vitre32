@@ -12,9 +12,10 @@
 
 #include "Glyphs.h"
 
-#include <LibVitre32Shell/Sound.h>
-#include <LibVitre32QtTheme/QtCanvas.h>
-#include <LibVitre32QtTheme/ThemeWatcher.h>
+#include <LibVitreQtTheme/QtTheme.h>
+#include <LibVitreShell/Sound.h>
+#include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreQtTheme/ThemeWatcher.h>
 
 #include <QApplication>
 #include <QClipboard>
@@ -33,7 +34,7 @@
 #include <pwd.h>
 #include <unistd.h>
 
-namespace Vitre32 {
+namespace Vitre {
 
 using VT::Position;
 
@@ -73,7 +74,7 @@ void TerminalView::ApplySettings()
 void TerminalView::UpdateFont()
 {
     m_font = m_settings.font;
-    m_font.setPointSize(std::clamp(m_font.pointSize() + m_zoom, 4, 96));
+    m_font.setPixelSize(qRound(std::clamp(PointSizeOf(m_font) + m_zoom, 4, 96) * 96 / 72.0));
     // Letters must not join, or they would leave their cells.
     m_font.setFixedPitch(true);
     m_font.setKerning(false);

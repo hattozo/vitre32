@@ -4,8 +4,8 @@
 #include "Dialogs.h"
 #include "Logo.h"
 
-#include <LibVitre32Core/XdgPaths.h>
-#include <LibVitre32QtTheme/ThemeWatcher.h>
+#include <LibVitreCore/XdgPaths.h>
+#include <LibVitreQtTheme/ThemeWatcher.h>
 
 #include <QActionGroup>
 #include <QMessageBox>
@@ -14,7 +14,7 @@
 #include <map>
 #include <utility>
 
-namespace Vitre32 {
+namespace Vitre {
 
 // Menu texts use '&' to mark a shortcut.
 static QString Escaped(std::string const& text) { return QString::fromStdString(text).replace(QLatin1Char('&'), QLatin1String("&&")); }
@@ -128,7 +128,7 @@ void SystemMenu::AddThemes()
     std::map<std::string, std::string> themes; // title to file name
     for (auto const& dir : XdgPaths::ResourceDirs()) {
         std::error_code ec;
-        for (std::filesystem::directory_iterator it(dir / "Themes", ec), end; !ec && it != end; it.increment(ec)) {
+        for (std::filesystem::directory_iterator it(dir / "Schemes", ec), end; !ec && it != end; it.increment(ec)) {
             if (it->path().extension() != ".ini")
                 continue;
             if (auto const theme = Theme::Load(it->path()))
@@ -143,7 +143,7 @@ void SystemMenu::AddThemes()
         connect(action, &QAction::triggered, this, [this, file] {
             auto const path = XdgPaths::SettingsFile();
             auto settings = ConfigFile::Load(path).value_or(ConfigFile {});
-            settings.Set("Theme", "Name", file);
+            settings.Set("Theme", "Scheme", file);
             if (!settings.Save(path)) {
                 QMessageBox::warning(nullptr, tr("Themes"), tr("%1 could not be saved.").arg(QString::fromStdString(path.string())));
                 return;

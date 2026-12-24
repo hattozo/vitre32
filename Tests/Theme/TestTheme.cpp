@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "TestHarness.h"
 
-#include <LibVitre32Core/XdgPaths.h>
-#include <LibVitre32Theme/BevelPainter.h>
+#include <LibVitreCore/XdgPaths.h>
+#include <LibVitreTheme/StylePainter.h>
 
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
 
-using namespace Vitre32;
+using namespace Vitre;
 
 namespace {
 
@@ -29,7 +29,7 @@ struct Image {
 
     std::uint32_t At(int x, int y) const { return pixels[std::size_t(y * width + x)] & 0xffffff; }
 
-    // One letter per pixel, for the Default theme's bevel colors.
+    // One letter per pixel, for the colors of Windows Standard.
     std::string Row(int y, int x0, int x1) const
     {
         std::string s;
@@ -58,8 +58,8 @@ struct Image {
             return '4';
         case 0x000000:
             return '#';
-        case 0x6e2209:
-            return 's';
+        case 0x0a246a:
+            return 'n';
         case 0xff00ff:
             return '!';
         default:
@@ -83,151 +83,176 @@ TEST(ColorParses)
     CHECK(Color::FromRgb(0xd4d0c8).Lightened(1.3f) == Color::FromRgb(0xffffff));
 }
 
-TEST(ThemesLoad)
+TEST(SchemesLoad)
 {
     Theme const builtIn;
-    CHECK(builtIn.Name() == "Default");
-    CHECK(builtIn[ColorRole::DesktopBackground] == Color::FromRgb(0x505050));
-    CHECK(builtIn[MetricRole::TitleHeight] == 19);
+    CHECK(builtIn.Name() == "Windows Standard");
+    CHECK(builtIn[ColorRole::Background] == Color::FromRgb(0x3a6ea5));
+    CHECK(builtIn[MetricRole::CaptionHeight] == 18);
+    CHECK((builtIn[FontRole::Caption] == ThemeFont { "Tahoma", 11, true, false }));
+    CHECK(!builtIn.IsDark());
 
-    for (auto const* name : { "Default", "Redmond98", "DarkVitre32" }) {
-        auto const path = XdgPaths::FindResource(std::string("Themes/") + name + ".ini");
-        CHECK(path && Theme::Load(*path));
-    }
-    CHECK(Theme::Load(*XdgPaths::FindResource("Themes/Default.ini")) == builtIn);
-    CHECK(Theme::Load(*XdgPaths::FindResource("Themes/Redmond98.ini"))->Name() == "Redmond 98");
-    CHECK(Theme::Load(*XdgPaths::FindResource("Themes/DarkVitre32.ini"))->Name() == "Dark Vitre32");
-
-    // Default.ini must define every role, or the built-in theme has gaps.
-    auto const file = ConfigFile::Load(*XdgPaths::FindResource("Themes/Default.ini"));
+    // The file must define everything, or the built-in theme has gaps.
+    auto const path = XdgPaths::FindResource("Schemes/Windows Standard.ini");
+    CHECK(path && Theme::Load(*path) == builtIn);
+    auto const file = ConfigFile::Load(*path);
     for (int i = 0; i < int(ColorRole::Count); ++i) {
         auto const text = file->Get("Colors", ToString(ColorRole(i)));
         CHECK(text && Color::Parse(*text));
     }
     for (int i = 0; i < int(MetricRole::Count); ++i)
         CHECK(file->GetInt("Metrics", ToString(MetricRole(i))));
-    for (int i = 0; i < int(FlagRole::Count); ++i)
-        CHECK(file->GetBool("Flags", ToString(FlagRole(i))));
+    for (int i = 0; i < int(FontRole::Count); ++i)
+        CHECK(ThemeFont::Parse(file->Get("Fonts", ToString(FontRole(i))).value_or("")));
 }
 
-TEST(ThemeToleratesBadFiles)
+TEST(SchemeToleratesBadFiles)
 {
     auto const theme = Theme::FromConfig(ConfigFile::Parse(
-        "[Colors]\nWindow=nonsense\nBase=#010203\n[Metrics]\nTitleHeight=-5\nBorderThickness=99999"));
-    CHECK(theme[ColorRole::Window] == Theme()[ColorRole::Window]);
-    CHECK(theme[ColorRole::Base] == Color::FromRgb(0x010203));
-    CHECK(theme[ColorRole::ActiveWindowTitleStripes].a == 0);
-    CHECK(theme[MetricRole::TitleHeight] == 8);
-    CHECK(theme[MetricRole::BorderThickness] == 128);
+        "[Colors]\nButtonFace=nonsense\nWindow=#010203\nActiveTitle=#112233\n[Metrics]\nCaptionHeight=-5\nBorderWidth=99999\n[Fonts]\nMenu=,,\nIcon=Arial,-14,700,1"));
+    CHECK(theme[ColorRole::ButtonFace] == Theme()[ColorRole::ButtonFace]);
+    CHECK(theme[ColorRole::Window] == Color::FromRgb(0x010203));
+    // Without a second color, the titlebar has only one.
+    CHECK(theme[ColorRole::GradientActiveTitle] == Color::FromRgb(0x112233));
+    CHECK(theme[MetricRole::CaptionHeight] == 8);
+    CHECK(theme[MetricRole::BorderWidth] == 50);
+    CHECK(theme[FontRole::Menu] == Theme()[FontRole::Menu]);
+    CHECK((theme[FontRole::Icon] == ThemeFont { "Arial", 14, true, true }));
 }
 
-TEST(ThemeRoundTrips)
+TEST(SchemeRoundTrips)
 {
-    auto file = ConfigFile::Parse("# mine\n[Menu]\nName=&Default\n[Other]\nkeep=me\n");
+    auto file = ConfigFile::Parse("# mine\n[Theme]\nName=Old\n[Other]\nkeep=me\n");
     Theme theme;
-    theme.Set(ColorRole::Selection, Color::FromRgb(0x123456));
+    theme.SetName("Mine");
+    theme.Set(ColorRole::Hilight, Color::FromRgb(0x123456));
+    theme.Set(FontRole::Icon, { "Arial", 14, true, true });
     theme.WriteTo(file);
     CHECK(Theme::FromConfig(ConfigFile::Parse(file.ToString())) == theme);
-    CHECK(file.Get("Menu", "Name") == "&Default");
     CHECK(file.Get("Other", "keep") == "me");
     CHECK(file.ToString().starts_with("# mine\n"));
 }
 
-TEST(ActiveThemePath)
+TEST(ActiveSchemePath)
 {
     ::setenv("XDG_CONFIG_HOME", "/nonexistent", 1);
-    ::unsetenv("VITRE32_THEME");
-    CHECK(Theme::ActivePath().filename() == "Default.ini");
-    ::setenv("VITRE32_THEME", "Redmond98", 1);
-    CHECK(Theme::ActivePath().filename() == "Redmond98.ini");
-    ::setenv("VITRE32_THEME", "../Themes/Redmond98", 1);
-    CHECK(Theme::ActivePath().filename() == "Default.ini");
-    ::setenv("VITRE32_THEME", "/some/Theme.ini", 1);
-    CHECK(Theme::ActivePath() == "/some/Theme.ini");
-    ::unsetenv("VITRE32_THEME");
+    ::unsetenv("VITRE_SCHEME");
+    CHECK(Theme::ActivePath().filename() == "Windows Standard.ini");
+    ::setenv("VITRE_SCHEME", "NoSuchScheme", 1);
+    CHECK(Theme::ActivePath().filename() == "Windows Standard.ini");
+    ::setenv("VITRE_SCHEME", "../Schemes/Other", 1);
+    CHECK(Theme::ActivePath().filename() == "Windows Standard.ini");
+    ::setenv("VITRE_SCHEME", "/some/Scheme.ini", 1);
+    CHECK(Theme::ActivePath() == "/some/Scheme.ini");
+    ::unsetenv("VITRE_SCHEME");
 }
 
-// The expected strings below were read from SerenityOS's own screenshot,
-// https://serenityos.org/screenshot-b36968c.png. The File Manager window there
-// begins at (571, 3) and is 451 pixels wide.
-TEST(WindowMatchesSerenityScreenshot)
+// With BorderWidth 1 and captions of 18 pixels, SM_CXSIZEFRAME is 4 and
+// SM_CYCAPTION is 19 in Windows 2000.
+TEST(WindowHasTheGeometryOfWindows)
 {
     Theme const theme;
-    auto const layout = BevelPainter::LayoutWindow(443, 60, 3, theme);
-    CHECK(layout.frame.width == 451);
+    auto const layout = StylePainter::LayoutWindow(200, 60, 3, theme);
+    CHECK((layout.frame == Rect { 0, 0, 208, 60 + 8 + 19 }));
+    CHECK((layout.content == Rect { 4, 23, 200, 60 }));
+    CHECK((layout.buttons[0] == Rect { 186, 6, 16, 14 }));
+    CHECK((layout.buttons[1] == Rect { 168, 6, 16, 14 })); // apart from Close
+    CHECK((layout.buttons[2] == Rect { 152, 6, 16, 14 })); // but not from this
+    CHECK(StylePainter::LayoutWindow(200, 60, 1, theme, false).content.x == 3);
+
     Image image(layout.frame.width, layout.frame.height);
-    BevelPainter::DrawWindowFrame(image.canvas, layout.frame, theme);
-    BevelPainter::DrawTitleBar(image.canvas, layout, theme, WindowState::Active, 160);
-    BevelPainter::DrawTitleButton(image.canvas, layout.buttons[0], theme, PixelGlyph::Close, {});
-    BevelPainter::DrawTitleButton(image.canvas, layout.buttons[1], theme, PixelGlyph::Maximize, {});
-    BevelPainter::DrawTitleButton(image.canvas, layout.buttons[2], theme, PixelGlyph::Minimize, {});
+    StylePainter::DrawWindowFrame(image.canvas, layout.frame, theme);
+    StylePainter::DrawTitleBar(image.canvas, layout, theme, WindowState::Active);
+    StylePainter::DrawTitleButton(image.canvas, layout.buttons[0], theme, PixelGlyph::Close, {});
+    StylePainter::DrawTitleButton(image.canvas, layout.buttons[1], theme, PixelGlyph::Maximize, {});
+    StylePainter::DrawTitleButton(image.canvas, layout.buttons[2], theme, PixelGlyph::Minimize, { .pressed = true });
 
-    int const bottom = layout.frame.height;
     CHECK(image.Row(50, 0, 4) == ".w..");
-    CHECK(image.Row(50, 447, 451) == "..84");
-    CHECK(image.Column(200, 0, 4) == ".w..");
-    CHECK(image.Column(200, bottom - 4, bottom) == "..84");
+    CHECK(image.Row(50, 204, 208) == "..84");
+    CHECK(image.Column(100, 0, 4) == ".w..");
+    CHECK(image.Column(100, 83, 87) == "..84");
+    CHECK(image.At(4, 10) == 0x0a246a);
+    CHECK(image.At(203, 4) != 0x0a246a); // the gradient
+    CHECK(image.At(100, 22) == 0xd4d0c8);
 
-    // Titlebar: rows 4 to 22, dark stripes on every other row, then a gap row.
-    CHECK(image.Column(229, 4, 24) == "??s?s?s?s?s?s?s?s??.");
-    // Stripes end at x = 968 in the screenshot, and the buttons begin at 971.
-    CHECK(image.At(968 - 571, 9 - 3) == 0x6e2209);
-    CHECK(image.At(969 - 571, 9 - 3) != 0x6e2209);
-    CHECK((layout.buttons[2] == Rect { 971 - 571, 9 - 3, 15, 15 }));
-    CHECK((layout.buttons[0] == Rect { 1001 - 571, 9 - 3, 15, 15 }));
-
-    std::string_view const minimize[] = {
-        "wwwwwwwwwwwwww4", "w............84", "w............84", "w............84", "w............84",
-        "w............84", "w...######...84", "w....####....84", "w.....##.....84", "w............84",
-        "w............84", "w............84", "w............84", "w88888888888884", "444444444444444"
+    std::string_view const close[] = {
+        "wwwwwwwwwwwwwww4", "w.............84", "w.............84", "w...##....##..84", "w....##..##...84", "w.....####....84", "w......##.....84",
+        "w.....####....84", "w....##..##...84", "w...##....##..84", "w.............84", "w.............84", "w88888888888884", "4444444444444444"
     };
     std::string_view const maximize[] = {
-        "wwwwwwwwwwwwww4", "w............84", "w............84", "w............84", "w............84",
-        "w............84", "w.....##.....84", "w....####....84", "w...######...84", "w............84",
-        "w............84", "w............84", "w............84", "w88888888888884", "444444444444444"
+        "wwwwwwwwwwwwwww4", "w.............84", "w..#########..84", "w..#########..84", "w..#.......#..84", "w..#.......#..84", "w..#.......#..84",
+        "w..#.......#..84", "w..#.......#..84", "w..#.......#..84", "w..#########..84", "w.............84", "w88888888888884", "4444444444444444"
     };
-    std::string_view const close[] = {
-        "wwwwwwwwwwwwww4", "w............84", "w............84", "w..##....##..84", "w..###..###..84",
-        "w...######...84", "w....####....84", "w....####....84", "w...######...84", "w..###..###..84",
-        "w..##....##..84", "w............84", "w............84", "w88888888888884", "444444444444444"
+    std::string_view const pressedMinimize[] = {
+        "444444444444444w", "48888888888888.w", "48.............w", "48.............w", "48.............w", "48.............w", "48.............w",
+        "48.............w", "48.............w", "48.............w", "48...######....w", "48...######....w", "4..............w", "wwwwwwwwwwwwwwww"
     };
-    for (int y = 0; y < 15; ++y) {
-        CHECK(image.Row(6 + y, 400, 415) == minimize[y]);
-        CHECK(image.Row(6 + y, 415, 430) == maximize[y]);
-        CHECK(image.Row(6 + y, 430, 445) == close[y]);
+    for (int y = 0; y < 14; ++y) {
+        if (y != 12) { // the row that ends with the shadow's corner
+            CHECK(image.Row(6 + y, 186, 202) == close[y]);
+            CHECK(image.Row(6 + y, 168, 184) == maximize[y]);
+            CHECK(image.Row(6 + y, 152, 168) == pressedMinimize[y]);
+        }
     }
+    CHECK(image.Row(18, 186, 202) == "w888888888888884");
 
     // The content area is left untouched.
-    CHECK(image.At(layout.content.x, layout.content.y) == 0xff00ff);
-    CHECK(image.At(layout.content.Right() - 1, layout.content.Bottom() - 1) == 0xff00ff);
-    CHECK(std::count(image.pixels.begin(), image.pixels.end(), 0xffff00ffu) == 443 * 60);
+    CHECK(std::count(image.pixels.begin(), image.pixels.end(), 0xffff00ffu) == 200 * 60);
 }
 
-TEST(FramesMatchSerenityScreenshot)
+// Where the colors change in a real titlebar of Windows 2000: Display
+// Properties, which is 398 pixels wide inside and has two buttons.
+TEST(TitleGradientMatchesWindows)
 {
     Theme const theme;
-    Image image(20, 20);
-    BevelPainter::DrawFrame(image.canvas, { 0, 0, 20, 20 }, theme, FrameStyle::SunkenContainer);
-    CHECK(image.Column(10, 0, 3) == "84!");
-    CHECK(image.Column(10, 17, 20) == "!.w");
-    CHECK(image.Row(10, 0, 3) == "84!");
-    CHECK(image.Row(10, 17, 20) == "!.w");
-
-    BevelPainter::DrawFrame(image.canvas, { 0, 0, 20, 20 }, theme, FrameStyle::SunkenBox);
-    CHECK(image.Column(10, 0, 2) == "8w");
-    CHECK(image.Column(10, 18, 20) == "8w");
+    auto const layout = StylePainter::LayoutWindow(398, 10, 2, theme, false, false);
+    Image image(layout.frame.width, layout.frame.height);
+    StylePainter::DrawTitleBar(image.canvas, layout, theme, WindowState::Active);
+    auto const at = [&](int x) { return image.At(layout.titleBar.x + x, layout.titleBar.y); };
+    CHECK(at(0) == 0x0a246a && at(2) == 0x0a246a && at(3) == 0x0b256b);
+    CHECK(at(181) == 0x5776ac);
+    CHECK(at(361) != 0xa6caf0 && at(362) == 0xa6caf0 && at(397) == 0xa6caf0);
 }
 
-TEST(PressedAndCheckedButtons)
+TEST(EdgesMatchDrawEdge)
 {
-    Theme const theme;
-    Image image(20, 20);
-    BevelPainter::DrawButton(image.canvas, { 0, 0, 20, 20 }, theme, ButtonStyle::Normal, { .pressed = true });
-    CHECK(image.Row(10, 0, 20) == "48.................w");
-    BevelPainter::DrawButton(image.canvas, { 0, 0, 20, 20 }, theme, ButtonStyle::Normal, { .checked = true });
-    CHECK(image.Row(10, 0, 20) == "48.w.w.w.w.w.w.w.w.w" || image.Row(10, 0, 20) == "48w.w.w.w.w.w.w.w..w");
-    BevelPainter::DrawButton(image.canvas, { 0, 0, 20, 20 }, theme, ButtonStyle::Normal, { .outlined = true });
-    CHECK(image.Row(10, 0, 20) == "4w...............844");
+    // A scheme in which every color differs.
+    Theme theme;
+    theme.Set(ColorRole::ButtonLight, Color::FromRgb(0x0a246a));
+    auto const both = [&](FrameStyle style) {
+        Image image(20, 20);
+        StylePainter::DrawFrame(image.canvas, { 0, 0, 20, 20 }, theme, style);
+        CHECK(image.Column(10, 0, 3) == image.Row(10, 0, 3));
+        CHECK(image.Column(10, 17, 20) == image.Row(10, 17, 20));
+        return image.Row(10, 0, 3) + image.Row(10, 17, 20);
+    };
+    CHECK(both(FrameStyle::SunkenContainer) == "84!!nw");
+    CHECK(both(FrameStyle::RaisedContainer) == "nw!!84");
+    CHECK(both(FrameStyle::SunkenBox) == "8w!!8w");
+    CHECK(both(FrameStyle::SunkenPanel) == "8!!!!w");
+    CHECK(both(FrameStyle::RaisedPanel) == "w!!!!8");
+    CHECK(both(FrameStyle::Plain) == "#!!!!#");
+}
+
+TEST(ButtonsLookLikeThoseOfWindows)
+{
+    Theme theme;
+    theme.Set(ColorRole::ButtonLight, Color::FromRgb(0x0a246a));
+    auto const row = [&](ButtonStyle style, ButtonState const& state) {
+        Image image(20, 20);
+        StylePainter::DrawButton(image.canvas, { 0, 0, 20, 20 }, theme, style, state);
+        return image.Row(10, 0, 20);
+    };
+    CHECK(row(ButtonStyle::Push, {}) == "wn................84");
+    CHECK(row(ButtonStyle::Push, { .isDefault = true }) == "#wn..............84#");
+    CHECK(row(ButtonStyle::Push, { .pressed = true }) == "#8................8#");
+    CHECK(row(ButtonStyle::Scroll, {}) == "nw................84");
+    CHECK(row(ButtonStyle::Scroll, { .pressed = true }) == "8..................8");
+    CHECK(row(ButtonStyle::Caption, { .pressed = true }) == "48................nw");
+    auto const checked = row(ButtonStyle::Caption, { .checked = true });
+    CHECK(checked == "48.w.w.w.w.w.w.w.wnw" || checked == "48w.w.w.w.w.w.w.w.nw");
+    CHECK(row(ButtonStyle::Tool, {}) == "!!!!!!!!!!!!!!!!!!!!");
+    CHECK(row(ButtonStyle::Tool, { .hovered = true }) == "w!!!!!!!!!!!!!!!!!!8");
 }
 
 TEST(PixelCanvasClipsAndBlends)

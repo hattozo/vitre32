@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "NotificationStack.h"
 
-#include <LibVitre32Core/ConfigFile.h>
-#include <LibVitre32Core/Log.h>
-#include <LibVitre32Core/XdgPaths.h>
-#include <LibVitre32Wayland/LayerShell.h>
-#include <LibVitre32Wayland/MainScreen.h>
+#include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/Log.h>
+#include <LibVitreCore/XdgPaths.h>
+#include <LibVitreWayland/LayerShell.h>
+#include <LibVitreWayland/MainScreen.h>
 
 #include <QPainter>
 #include <QScreen>
 #include <QWindow>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static constexpr int s_right = 3;   // to the edge of the screen
 static constexpr int s_top = 4;

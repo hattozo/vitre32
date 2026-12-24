@@ -6,7 +6,7 @@
 #include <QBoxLayout>
 #include <QMouseEvent>
 
-namespace Vitre32 {
+namespace Vitre {
 
 ButtonSorter::ButtonSorter(QBoxLayout& row, QObject* parent)
     : QObject(parent)

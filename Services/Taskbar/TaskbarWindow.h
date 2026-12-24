@@ -2,11 +2,11 @@
 #pragma once
 
 #include "Applets.h"
-#include <LibVitre32Shell/Launcher.h>
+#include <LibVitreShell/Launcher.h>
 #include "SystemMenu.h"
 #include "TaskButton.h"
 
-#include <LibVitre32Wayland/ShellClient.h>
+#include <LibVitreWayland/ShellClient.h>
 
 #include <QHash>
 #include <QWidget>
@@ -14,7 +14,7 @@
 class QHBoxLayout;
 class QMouseEvent;
 
-namespace Vitre32 {
+namespace Vitre {
 
 class ButtonSorter;
 class QuickLaunch;

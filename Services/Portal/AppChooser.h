@@ -3,8 +3,8 @@
 
 #include "PortalHandle.h"
 
-#include <LibVitre32Shell/Launcher.h>
-#include <LibVitre32Shell/OpenWithDialog.h>
+#include <LibVitreShell/Launcher.h>
+#include <LibVitreShell/OpenWithDialog.h>
 
 #include <QDBusAbstractAdaptor>
 #include <QDBusMessage>
@@ -14,7 +14,7 @@
 #include <map>
 #include <memory>
 
-namespace Vitre32 {
+namespace Vitre {
 
 // Implements org.freedesktop.impl.portal.AppChooser: asks which program should
 // open a file or an address for another one, such as a browser.

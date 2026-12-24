@@ -1,0 +1,3 @@
+add_library(LibVitreExt STATIC Capability.cpp CompositorApi.cpp ExtensionManifest.cpp)
+set_target_properties(LibVitreExt PROPERTIES OUTPUT_NAME Vitre32Ext)
+target_link_libraries(LibVitreExt PUBLIC LibVitreCore LibVitreTheme)

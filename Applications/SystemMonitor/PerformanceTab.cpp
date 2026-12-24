@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Tabs.h"
 
-#include <LibVitre32Shell/HumanSize.h>
+#include <LibVitreShell/HumanSize.h>
 
 #include <QDateTime>
 #include <QGridLayout>
@@ -13,7 +13,7 @@
 #include <cstdlib>
 #include <ctime>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static QString Size(double bytes) { return HumanSize(qint64(bytes)); }
 
@@ -28,8 +28,8 @@ static std::vector<SysInfo::CpuTimes> ReadTimes()
 
 PerformanceTab::PerformanceTab()
     : m_last(ReadTimes())
-    , m_memory(new GraphWidget({ { ColorRole::SyntaxComment, [](double bytes) { return tr("Used and cached: %1").arg(Size(bytes)); } },
-          { ColorRole::SyntaxPreprocessorStatement, [](double bytes) { return tr("Used: %1").arg(Size(bytes)); } } }))
+    , m_memory(new GraphWidget({ { Color::FromRgb(0x008000), [](double bytes) { return tr("Used and cached: %1").arg(Size(bytes)); } },
+          { Color::FromRgb(0x00ff00), [](double bytes) { return tr("Used: %1").arg(Size(bytes)); } } }))
 {
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(4, 4, 4, 4);
@@ -39,8 +39,8 @@ PerformanceTab::PerformanceTab()
     int const count = int(m_last.size());
     int const perRow = count <= 16 ? 4 : 8;
     for (int i = 0; i < count; ++i) {
-        auto* graph = new GraphWidget({ { ColorRole::SyntaxPreprocessorStatement, [](double percent) { return tr("Total: %1%").arg(qRound(percent)); } },
-            { ColorRole::SyntaxPreprocessorValue, [](double percent) { return tr("Kernel: %1%").arg(qRound(percent)); } } });
+        auto* graph = new GraphWidget({ { Color::FromRgb(0x00ff00), [](double percent) { return tr("Total: %1%").arg(qRound(percent)); } },
+            { Color::FromRgb(0xff0000), [](double percent) { return tr("Kernel: %1%").arg(qRound(percent)); } } });
         graph->setMinimumHeight(count <= 4 ? 80 : 44);
         graph->setToolTip(count == 1 ? tr("All processors") : tr("Processor %1").arg(i + 1));
         grid->addWidget(graph, i / perRow, i % perRow);

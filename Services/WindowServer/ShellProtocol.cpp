@@ -6,17 +6,17 @@
 #include "SessionLock.h"
 #include "Toplevel.h"
 
-#include "Vitre32ShellV1-protocol.h"
+#include "VitreShellV1-protocol.h"
 
 #include <algorithm>
 #include <filesystem>
 #include <utility>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static ShellProtocol* From(wl_resource* resource) { return static_cast<ShellProtocol*>(wl_resource_get_user_data(resource)); }
 
-static struct vitre32_shell_v1_interface const s_implementation = {
+static struct vitre_shell_v1_interface const s_implementation = {
     .destroy = [](wl_client*, wl_resource* resource) { wl_resource_destroy(resource); },
     .switch_workspace = [](wl_client*, wl_resource* resource, std::uint32_t index) {
         if (auto* shell = From(resource); shell && index < std::uint32_t(shell->GetServer().WorkspaceCount()))
@@ -60,7 +60,7 @@ static struct vitre32_shell_v1_interface const s_implementation = {
     .get_active_output = [](wl_client*, wl_resource* resource) {
         auto* shell = From(resource);
         auto const* output = shell ? shell->GetServer().OutputUnderCursor() : nullptr;
-        vitre32_shell_v1_send_active_output(resource, output ? output->Handle()->name : "");
+        vitre_shell_v1_send_active_output(resource, output ? output->Handle()->name : "");
     },
     .set_toplevel_always_on_top = [](wl_client*, wl_resource* resource, wl_resource* handle, std::uint32_t on) {
         auto* shell = From(resource);
@@ -89,7 +89,7 @@ static struct vitre32_shell_v1_interface const s_implementation = {
 
 ShellProtocol::ShellProtocol(Server& server)
     : m_server(server)
-    , m_global(wl_global_create(server.Display(), &vitre32_shell_v1_interface, 5, this, Bind))
+    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 5, this, Bind))
 {
 }
 
@@ -103,7 +103,7 @@ ShellProtocol::~ShellProtocol()
 void ShellProtocol::Bind(wl_client* client, void* data, std::uint32_t version, std::uint32_t id)
 {
     auto* self = static_cast<ShellProtocol*>(data);
-    auto* resource = wl_resource_create(client, &vitre32_shell_v1_interface, int(version), id);
+    auto* resource = wl_resource_create(client, &vitre_shell_v1_interface, int(version), id);
     if (!resource) {
         wl_client_post_no_memory(client);
         return;
@@ -114,11 +114,11 @@ void ShellProtocol::Bind(wl_client* client, void* data, std::uint32_t version, s
     });
     self->m_resources.push_back(resource);
     self->SendWorkspaces(resource);
-    if (version >= VITRE32_SHELL_V1_MAIN_OUTPUT_SINCE_VERSION && !self->m_mainOutput.empty())
-        vitre32_shell_v1_send_main_output(resource, self->m_mainOutput.c_str());
+    if (version >= VITRE_SHELL_V1_MAIN_OUTPUT_SINCE_VERSION && !self->m_mainOutput.empty())
+        vitre_shell_v1_send_main_output(resource, self->m_mainOutput.c_str());
     // The lock program crashed, and this may be the next one.
-    if (version >= VITRE32_SHELL_V1_LOCK_REQUESTED_SINCE_VERSION && self->m_server.Lock().IsAbandoned())
-        vitre32_shell_v1_send_lock_requested(resource);
+    if (version >= VITRE_SHELL_V1_LOCK_REQUESTED_SINCE_VERSION && self->m_server.Lock().IsAbandoned())
+        vitre_shell_v1_send_lock_requested(resource);
 }
 
 void ShellProtocol::Forget(wl_resource* resource)
@@ -131,10 +131,10 @@ void ShellProtocol::Forget(wl_resource* resource)
 
 void ShellProtocol::SendWorkspaces(wl_resource* resource)
 {
-    if (wl_resource_get_version(resource) >= VITRE32_SHELL_V1_WORKSPACE_GRID_SINCE_VERSION)
-        vitre32_shell_v1_send_workspace_grid(resource, std::uint32_t(m_server.WorkspaceRows()), std::uint32_t(m_server.WorkspaceColumns()));
-    vitre32_shell_v1_send_workspace_count(resource, std::uint32_t(m_server.WorkspaceCount()));
-    vitre32_shell_v1_send_current_workspace(resource, std::uint32_t(m_server.CurrentWorkspace()));
+    if (wl_resource_get_version(resource) >= VITRE_SHELL_V1_WORKSPACE_GRID_SINCE_VERSION)
+        vitre_shell_v1_send_workspace_grid(resource, std::uint32_t(m_server.WorkspaceRows()), std::uint32_t(m_server.WorkspaceColumns()));
+    vitre_shell_v1_send_workspace_count(resource, std::uint32_t(m_server.WorkspaceCount()));
+    vitre_shell_v1_send_current_workspace(resource, std::uint32_t(m_server.CurrentWorkspace()));
 }
 
 void ShellProtocol::WorkspacesChanged()
@@ -149,8 +149,8 @@ void ShellProtocol::OutputsChanged()
     if (std::string const name = main ? main->Handle()->name : ""; name != m_mainOutput) {
         m_mainOutput = name;
         for (auto* resource : m_resources) {
-            if (main && wl_resource_get_version(resource) >= VITRE32_SHELL_V1_MAIN_OUTPUT_SINCE_VERSION)
-                vitre32_shell_v1_send_main_output(resource, name.c_str());
+            if (main && wl_resource_get_version(resource) >= VITRE_SHELL_V1_MAIN_OUTPUT_SINCE_VERSION)
+                vitre_shell_v1_send_main_output(resource, name.c_str());
         }
     }
     for (auto* resource : m_monitorWatchers)
@@ -168,14 +168,14 @@ void ShellProtocol::SendMonitors(wl_resource* resource)
 {
     for (auto const& output : m_server.Outputs()) {
         auto const* handle = output->Handle();
-        vitre32_shell_v1_send_monitor(resource, handle->name, handle->description ? handle->description : handle->name, handle->phys_width, handle->phys_height);
+        vitre_shell_v1_send_monitor(resource, handle->name, handle->description ? handle->description : handle->name, handle->phys_width, handle->phys_height);
         wlr_output_mode* mode = nullptr;
         wl_list_for_each(mode, &handle->modes, link)
-            vitre32_shell_v1_send_monitor_mode(resource, mode->width, mode->height, mode->refresh);
+            vitre_shell_v1_send_monitor_mode(resource, mode->width, mode->height, mode->refresh);
         auto const now = Monitors::Current(*output);
-        vitre32_shell_v1_send_monitor_state(resource, now.width, now.height, now.refresh, wl_fixed_from_double(double(now.scale)), now.position->first, now.position->second);
+        vitre_shell_v1_send_monitor_state(resource, now.width, now.height, now.refresh, wl_fixed_from_double(double(now.scale)), now.position->first, now.position->second);
     }
-    vitre32_shell_v1_send_monitors_done(resource);
+    vitre_shell_v1_send_monitors_done(resource);
 }
 
 void ShellProtocol::PrepareMonitor(wl_resource* resource, Monitors::Setup setup)
@@ -189,16 +189,16 @@ void ShellProtocol::PrepareMonitor(wl_resource* resource, Monitors::Setup setup)
 void ShellProtocol::ApplyMonitors(wl_resource* resource, std::string const& main)
 {
     auto const prepared = std::exchange(m_preparedMonitors[resource], {});
-    vitre32_shell_v1_send_monitors_applied(resource, m_server.GetMonitors().Apply(prepared, main));
+    vitre_shell_v1_send_monitors_applied(resource, m_server.GetMonitors().Apply(prepared, main));
 }
 
 bool ShellProtocol::RequestScreenshot(Screenshot kind)
 {
     bool sent = false;
     for (auto* resource : m_resources) {
-        if (wl_resource_get_version(resource) < VITRE32_SHELL_V1_SCREENSHOT_REQUESTED_SINCE_VERSION)
+        if (wl_resource_get_version(resource) < VITRE_SHELL_V1_SCREENSHOT_REQUESTED_SINCE_VERSION)
             continue;
-        vitre32_shell_v1_send_screenshot_requested(resource, std::uint32_t(kind));
+        vitre_shell_v1_send_screenshot_requested(resource, std::uint32_t(kind));
         sent = true;
     }
     return sent;
@@ -207,22 +207,22 @@ bool ShellProtocol::RequestScreenshot(Screenshot kind)
 void ShellProtocol::WorkspaceChanged()
 {
     for (auto* resource : m_resources)
-        vitre32_shell_v1_send_current_workspace(resource, std::uint32_t(m_server.CurrentWorkspace()));
+        vitre_shell_v1_send_current_workspace(resource, std::uint32_t(m_server.CurrentWorkspace()));
 }
 
 void ShellProtocol::RequestSystemMenu()
 {
     for (auto* resource : m_resources)
-        vitre32_shell_v1_send_system_menu_requested(resource);
+        vitre_shell_v1_send_system_menu_requested(resource);
 }
 
 bool ShellProtocol::SendVolumeKey(VolumeKey key)
 {
     bool sent = false;
     for (auto* resource : m_resources) {
-        if (wl_resource_get_version(resource) < VITRE32_SHELL_V1_VOLUME_KEY_SINCE_VERSION)
+        if (wl_resource_get_version(resource) < VITRE_SHELL_V1_VOLUME_KEY_SINCE_VERSION)
             continue;
-        vitre32_shell_v1_send_volume_key(resource, std::uint32_t(key));
+        vitre_shell_v1_send_volume_key(resource, std::uint32_t(key));
         sent = true;
     }
     return sent;
@@ -232,9 +232,9 @@ bool ShellProtocol::RequestLock()
 {
     bool sent = false;
     for (auto* resource : m_resources) {
-        if (wl_resource_get_version(resource) < VITRE32_SHELL_V1_LOCK_REQUESTED_SINCE_VERSION)
+        if (wl_resource_get_version(resource) < VITRE_SHELL_V1_LOCK_REQUESTED_SINCE_VERSION)
             continue;
-        vitre32_shell_v1_send_lock_requested(resource);
+        vitre_shell_v1_send_lock_requested(resource);
         sent = true;
     }
     return sent;
@@ -243,7 +243,7 @@ bool ShellProtocol::RequestLock()
 void ShellProtocol::ThemeChanged()
 {
     for (auto* resource : m_resources)
-        vitre32_shell_v1_send_theme_changed(resource);
+        vitre_shell_v1_send_theme_changed(resource);
 }
 
 Toplevel* ShellProtocol::ToplevelOf(wl_resource* handle) const
@@ -259,7 +259,7 @@ Toplevel* ShellProtocol::ToplevelOf(wl_resource* handle) const
 
 void ShellProtocol::SendToplevelState(wl_resource* resource, wl_resource* handle, Toplevel const& toplevel)
 {
-    vitre32_shell_v1_send_toplevel_state(resource, handle, toplevel.IsAlwaysOnTop());
+    vitre_shell_v1_send_toplevel_state(resource, handle, toplevel.IsAlwaysOnTop());
 }
 
 void ShellProtocol::ToplevelChanged(Toplevel const& toplevel)
@@ -270,7 +270,7 @@ void ShellProtocol::ToplevelChanged(Toplevel const& toplevel)
     wl_resource_for_each(handle, &toplevel.ForeignHandle()->resources)
     {
         for (auto* resource : m_resources) {
-            if (wl_resource_get_client(resource) == wl_resource_get_client(handle) && wl_resource_get_version(resource) >= VITRE32_SHELL_V1_TOPLEVEL_STATE_SINCE_VERSION)
+            if (wl_resource_get_client(resource) == wl_resource_get_client(handle) && wl_resource_get_version(resource) >= VITRE_SHELL_V1_TOPLEVEL_STATE_SINCE_VERSION)
                 SendToplevelState(resource, handle, toplevel);
         }
     }
@@ -302,8 +302,8 @@ void ShellProtocol::GrabKey(wl_resource* resource, std::uint32_t id, std::uint32
         return;
     }
     std::uint32_t wanted = 0;
-    for (auto const& [flag, modifier] : { std::pair(VITRE32_SHELL_V1_MODIFIERS_SHIFT, WLR_MODIFIER_SHIFT), std::pair(VITRE32_SHELL_V1_MODIFIERS_CONTROL, WLR_MODIFIER_CTRL),
-             std::pair(VITRE32_SHELL_V1_MODIFIERS_ALT, WLR_MODIFIER_ALT), std::pair(VITRE32_SHELL_V1_MODIFIERS_SUPER, WLR_MODIFIER_LOGO) }) {
+    for (auto const& [flag, modifier] : { std::pair(VITRE_SHELL_V1_MODIFIERS_SHIFT, WLR_MODIFIER_SHIFT), std::pair(VITRE_SHELL_V1_MODIFIERS_CONTROL, WLR_MODIFIER_CTRL),
+             std::pair(VITRE_SHELL_V1_MODIFIERS_ALT, WLR_MODIFIER_ALT), std::pair(VITRE_SHELL_V1_MODIFIERS_SUPER, WLR_MODIFIER_LOGO) }) {
         if (modifiers & std::uint32_t(flag))
             wanted |= std::uint32_t(modifier);
     }
@@ -326,7 +326,7 @@ bool ShellProtocol::KeyPressed(std::uint32_t code, std::uint32_t modifiers, std:
         if (grab.pressedCode)
             continue; // known by its other name already
         grab.pressedCode = code;
-        vitre32_shell_v1_send_grabbed_key(grab.resource, grab.id, 1, time);
+        vitre_shell_v1_send_grabbed_key(grab.resource, grab.id, 1, time);
     }
     // Push to talk may be a letter or Ctrl, which must still work elsewhere.
     bool const isModifier = keysym >= XKB_KEY_Shift_L && keysym <= XKB_KEY_Hyper_R;
@@ -339,7 +339,7 @@ void ShellProtocol::KeyReleased(std::uint32_t code, std::uint32_t time)
     for (auto& grab : m_keyGrabs) {
         if (grab.pressedCode == code && code) {
             grab.pressedCode = 0;
-            vitre32_shell_v1_send_grabbed_key(grab.resource, grab.id, 0, time);
+            vitre_shell_v1_send_grabbed_key(grab.resource, grab.id, 0, time);
         }
     }
 }

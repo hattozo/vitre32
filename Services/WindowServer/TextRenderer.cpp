@@ -1,26 +1,24 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "TextRenderer.h"
 
-#include <LibVitre32Font/FontSettings.h>
-
-#include <cmath>
+#include <LibVitreFont/FontSettings.h>
 
 #include <pango/pangocairo.h>
 
-namespace Vitre32 {
+namespace Vitre {
 
 void TextRenderer::Deleter::operator()(PangoFontDescription* font) const { pango_font_description_free(font); }
 
-TextRenderer::TextRenderer(bool bold)
+TextRenderer::TextRenderer(Theme const& theme, bool title)
     : m_font(pango_font_description_new())
 {
     RegisterFonts();
-    auto const settings = FontSettings::Load();
-    pango_font_description_set_family(m_font.get(), (bold ? settings.titleFamily : settings.family).c_str());
-    // In pixels, rounded like Qt does. The pixel fonts are only exact then.
-    int const points = bold ? settings.titleSize : settings.size;
-    pango_font_description_set_absolute_size(m_font.get(), std::round(points * 96 / 72.0) * PANGO_SCALE);
-    pango_font_description_set_weight(m_font.get(), bold ? PANGO_WEIGHT_BOLD : PANGO_WEIGHT_NORMAL);
+    auto const settings = FontSettings::Load(theme);
+    auto const& wanted = title ? settings.title : settings.menu;
+    pango_font_description_set_family(m_font.get(), wanted.family.c_str());
+    pango_font_description_set_absolute_size(m_font.get(), wanted.pixels * PANGO_SCALE);
+    pango_font_description_set_weight(m_font.get(), wanted.bold ? PANGO_WEIGHT_BOLD : PANGO_WEIGHT_NORMAL);
+    pango_font_description_set_style(m_font.get(), wanted.italic ? PANGO_STYLE_ITALIC : PANGO_STYLE_NORMAL);
     m_antialias = settings.antialias;
 }
 
@@ -38,7 +36,8 @@ struct Layout {
     {
         auto* options = cairo_font_options_create();
         cairo_font_options_set_antialias(options, antialias ? CAIRO_ANTIALIAS_GRAY : CAIRO_ANTIALIAS_NONE);
-        cairo_font_options_set_hint_style(options, CAIRO_HINT_STYLE_NONE);
+        cairo_font_options_set_hint_style(options, antialias ? CAIRO_HINT_STYLE_DEFAULT : CAIRO_HINT_STYLE_FULL);
+        cairo_font_options_set_hint_metrics(options, CAIRO_HINT_METRICS_ON);
         pango_cairo_context_set_font_options(pango_layout_get_context(layout), options);
         cairo_font_options_destroy(options);
         // As Qt does, count 96 dots per inch.

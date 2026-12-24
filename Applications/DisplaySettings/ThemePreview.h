@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-#include <LibVitre32Theme/Theme.h>
+#include <LibVitreTheme/Theme.h>
 
 #include <QFrame>
 
-namespace Vitre32 {
+namespace Vitre {
 
 // Three windows drawn with a theme that is not in use.
 class ThemePreview final : public QFrame {

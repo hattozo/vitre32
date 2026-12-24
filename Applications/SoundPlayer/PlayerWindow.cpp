@@ -9,10 +9,10 @@
  */
 #include "PlayerWindow.h"
 
-#include <LibVitre32Core/ConfigFile.h>
-#include <LibVitre32Core/XdgPaths.h>
-#include <LibVitre32Media/MediaFiles.h>
-#include <LibVitre32Shell/HelpMenu.h>
+#include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/XdgPaths.h>
+#include <LibVitreMedia/MediaFiles.h>
+#include <LibVitreShell/HelpMenu.h>
 
 #include <QActionGroup>
 #include <QDragEnterEvent>
@@ -33,7 +33,7 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static constexpr char const* s_section = "SoundPlayer";
 

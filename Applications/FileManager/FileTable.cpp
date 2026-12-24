@@ -11,15 +11,15 @@
  */
 #include "FileTable.h"
 
-#include <LibVitre32QtTheme/QtCanvas.h>
-#include <LibVitre32QtTheme/ThemeWatcher.h>
+#include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreQtTheme/ThemeWatcher.h>
 
 #include <QHeaderView>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QStyledItemDelegate>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static constexpr int s_rowPadding = 5;
 
@@ -90,7 +90,7 @@ void FileTable::drawRow(QPainter* painter, QStyleOptionViewItem const& option, Q
 {
     auto const& theme = ThemeWatcher::Instance().Current();
     bool const selected = selectionModel()->isSelected(index);
-    auto const base = ToQColor(theme[ColorRole::Base]);
+    auto const base = ToQColor(theme[ColorRole::Window]);
     bool const odd = index.row() % 2;
     auto row = option.rect;
     row.setWidth(std::max(row.width(), viewport()->width()));

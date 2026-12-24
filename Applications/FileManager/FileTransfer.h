@@ -6,7 +6,7 @@
 
 #include <functional>
 
-namespace Vitre32 {
+namespace Vitre {
 
 // Copies, moves or deletes files, without any user interface. Nothing is ever
 // overwritten unless `resolve` says so, and symbolic links are never followed.

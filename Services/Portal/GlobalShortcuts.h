@@ -4,8 +4,8 @@
 #include "PortalHandle.h"
 #include "ShortcutDialog.h"
 
-#include <LibVitre32Shell/Launcher.h>
-#include <LibVitre32Wayland/ShellClient.h>
+#include <LibVitreShell/Launcher.h>
+#include <LibVitreWayland/ShellClient.h>
 
 #include <QDBusAbstractAdaptor>
 #include <QDBusArgument>
@@ -15,7 +15,7 @@
 #include <map>
 #include <memory>
 
-namespace Vitre32 {
+namespace Vitre {
 
 // A shortcut on the message bus: (sa{sv})
 struct PortalShortcut {
@@ -41,7 +41,7 @@ public:
 public Q_SLOTS:
     // The names are given by the protocol.
     uint CreateSession(QDBusObjectPath const& handle, QDBusObjectPath const& session, QString const& appId, QVariantMap const& options, QVariantMap& results);
-    uint BindShortcuts(QDBusObjectPath const& handle, QDBusObjectPath const& session, QList<Vitre32::PortalShortcut> const& shortcuts, QString const& parent,
+    uint BindShortcuts(QDBusObjectPath const& handle, QDBusObjectPath const& session, QList<Vitre::PortalShortcut> const& shortcuts, QString const& parent,
         QVariantMap const& options, QDBusMessage const& message, QVariantMap& results);
     uint ListShortcuts(QDBusObjectPath const& handle, QDBusObjectPath const& session, QVariantMap& results);
     void ConfigureShortcuts(QDBusObjectPath const& session, QString const& parent, QVariantMap const& options);
@@ -49,7 +49,7 @@ public Q_SLOTS:
 Q_SIGNALS:
     void Activated(QDBusObjectPath const& session, QString const& id, qulonglong timestamp, QVariantMap const& options);
     void Deactivated(QDBusObjectPath const& session, QString const& id, qulonglong timestamp, QVariantMap const& options);
-    void ShortcutsChanged(QDBusObjectPath const& session, QList<Vitre32::PortalShortcut> const& shortcuts);
+    void ShortcutsChanged(QDBusObjectPath const& session, QList<Vitre::PortalShortcut> const& shortcuts);
 
 private:
     struct Shortcut {
@@ -86,4 +86,4 @@ private:
 
 }
 
-Q_DECLARE_METATYPE(Vitre32::PortalShortcut)
+Q_DECLARE_METATYPE(Vitre::PortalShortcut)

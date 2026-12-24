@@ -6,7 +6,7 @@
 
 class QHBoxLayout;
 
-namespace Vitre32 {
+namespace Vitre {
 
 class TrayItem;
 

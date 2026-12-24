@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "SettingsTabs.h"
 
-#include <LibVitre32QtTheme/QtTheme.h>
+#include <LibVitreQtTheme/QtTheme.h>
 
 #include <QBoxLayout>
 #include <QApplication>
@@ -14,7 +14,7 @@
 #include <QRadioButton>
 #include <QSpinBox>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static QVBoxLayout* AddGroup(QBoxLayout& parent, QString const& title)
 {
@@ -115,7 +115,7 @@ ViewTab::ViewTab()
 void ViewTab::ShowFont()
 {
     auto const font = m_defaultFont->isChecked() ? LoadFont(FontKind::Fixed) : m_font;
-    m_fontName->setText(QStringLiteral("%1 %2").arg(font.family()).arg(font.pointSize()));
+    m_fontName->setText(QStringLiteral("%1 %2").arg(font.family()).arg(PointSizeOf(font)));
     m_fontName->setFont(font);
     m_chooseFont->setEnabled(!m_defaultFont->isChecked());
 }
@@ -140,7 +140,7 @@ void ViewTab::Save(ConfigFile& settings)
         settings.Remove("Terminal", "FontSize");
     } else {
         settings.Set("Terminal", "Font", m_font.family().toStdString());
-        settings.Set("Terminal", "FontSize", std::to_string(m_font.pointSize()));
+        settings.Set("Terminal", "FontSize", std::to_string(PointSizeOf(m_font)));
     }
     static constexpr char const* shapes[] = { "Block", "Underline", "Bar" };
     settings.Set("Terminal", "CursorShape", shapes[m_shape->checkedId()]);

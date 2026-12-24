@@ -13,7 +13,7 @@
 #include <QPointer>
 #include <QScreen>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static QString const s_interface = QStringLiteral("com.canonical.dbusmenu");
 static constexpr int s_timeout = 3000; // milliseconds

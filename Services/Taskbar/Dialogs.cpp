@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Dialogs.h"
 
-#include <LibVitre32Shell/Launcher.h>
+#include <LibVitreShell/Launcher.h>
 #include "Logo.h"
 
-#include <LibVitre32Core/SysInfo.h>
-#include <LibVitre32Wayland/ShellClient.h>
+#include <LibVitreCore/SysInfo.h>
+#include <LibVitreWayland/ShellClient.h>
 
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -20,7 +20,7 @@
 #include <QSysInfo>
 #include <QVBoxLayout>
 
-namespace Vitre32 {
+namespace Vitre {
 
 // Shows a dialog that exists once: a second request raises the first one.
 static bool ShowExisting(QPointer<QDialog> const& dialog)
@@ -55,7 +55,7 @@ void ShowAboutDialog()
     auto const memory = SysInfo::ReadMemory();
     auto* text = new QLabel(QObject::tr("<b>Vitre32</b> %1<br><br>A desktop in the style of SerenityOS.<br><br>%2<br>Memory: %3<br><br>"
                                         "BSD 2-Clause License. With artwork and design<br>by the SerenityOS developers.")
-                                .arg(QStringLiteral(VITRE32_VERSION), QSysInfo::prettyProductName() + QLatin1Char(' ') + QSysInfo::kernelVersion(),
+                                .arg(QStringLiteral(VITRE_VERSION), QSysInfo::prettyProductName() + QLatin1Char(' ') + QSysInfo::kernelVersion(),
                                     QLocale().formattedDataSize(memory ? qint64(memory->totalBytes) : 0)));
     text->setAlignment(Qt::AlignCenter);
     layout->addWidget(text);

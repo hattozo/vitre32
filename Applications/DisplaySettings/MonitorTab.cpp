@@ -2,8 +2,8 @@
 #include "MonitorPicture.h"
 #include "Tabs.h"
 
-#include <LibVitre32QtTheme/QtCanvas.h>
-#include <LibVitre32QtTheme/ThemeWatcher.h>
+#include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreQtTheme/ThemeWatcher.h>
 
 #include <QBoxLayout>
 #include <QCheckBox>
@@ -19,7 +19,7 @@
 #include <cmath>
 #include <numeric>
 
-namespace Vitre32 {
+namespace Vitre {
 
 enum Side { RightOf, LeftOf, Above, Below };
 
@@ -133,7 +133,7 @@ Monitor* MonitorTab::Selected()
 void MonitorTab::Load(ConfigFile const&)
 {
     auto const& theme = ThemeWatcher::Instance().Current();
-    m_picture->SetColor(ToQColor(theme[ColorRole::DesktopBackground]));
+    m_picture->SetColor(ToQColor(theme[ColorRole::Background]));
     m_layout = m_client.Layout();
     m_changed = false;
     ShowLayout();

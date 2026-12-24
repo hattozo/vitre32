@@ -5,7 +5,7 @@
 
 struct wlr_xwayland;
 
-namespace Vitre32 {
+namespace Vitre {
 
 // Runs X11 programs through Xwayland.
 //

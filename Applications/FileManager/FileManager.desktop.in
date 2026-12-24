@@ -2,7 +2,7 @@
 Type=Application
 Name=File Manager
 Comment=Browse and organize files
-Exec="@VITRE32_PROGRAM@" %u
+Exec="@VITRE_PROGRAM@" %u
 Icon=system-file-manager
 Categories=System;FileManager;
 MimeType=inode/directory;x-scheme-handler/trash;

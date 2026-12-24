@@ -7,8 +7,8 @@
 #include "ShellProtocol.h"
 #include "Toplevel.h"
 
-#include <LibVitre32Core/ConfigFile.h>
-#include <LibVitre32Core/XdgPaths.h>
+#include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/XdgPaths.h>
 
 #include <algorithm>
 #include <span>
@@ -16,7 +16,7 @@
 #include <linux/input-event-codes.h>
 #include <xkbcommon/xkbcommon-keysyms.h>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static constexpr std::uint32_t s_doubleClickTime = 400; // milliseconds
 static constexpr int s_dragPollInterval = 30; // milliseconds
@@ -427,7 +427,7 @@ void Input::UpdateDragCursor()
 {
     auto const* source = m_seat->drag->source;
     bool const accepted = source && source->accepted && source->current_dnd_action != WL_DATA_DEVICE_MANAGER_DND_ACTION_NONE;
-    SetCursor(accepted ? "copy" : "grabbing");
+    SetCursor(accepted ? "copy" : "not-allowed");
 }
 
 void Input::HoverFrame(Toplevel* toplevel, Frame::Hit const& hit)
@@ -726,7 +726,7 @@ void Input::BeginMove(Toplevel& toplevel)
     m_grabY = m_cursor->y;
     m_grabBox = toplevel.Geometry();
     toplevel.BeginMove();
-    SetCursor("move");
+    SetCursor("default"); // Windows only changes it for "Move" in the menu
 }
 
 void Input::BeginResize(Toplevel& toplevel, std::uint32_t edges)

@@ -10,7 +10,7 @@
 
 #include <algorithm>
 
-namespace Vitre32 {
+namespace Vitre {
 
 namespace {
 

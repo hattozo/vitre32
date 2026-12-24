@@ -3,9 +3,9 @@
 
 #include "RegionSelector.h"
 
-#include <LibVitre32Capture/Grab.h>
-#include <LibVitre32Wayland/MonitorClient.h>
-#include <LibVitre32Wayland/ShellClient.h>
+#include <LibVitreCapture/Grab.h>
+#include <LibVitreWayland/MonitorClient.h>
+#include <LibVitreWayland/ShellClient.h>
 
 #include <QClipboard>
 #include <QDateTime>
@@ -20,7 +20,7 @@
 
 #include <cmath>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static void Wait(int milliseconds)
 {

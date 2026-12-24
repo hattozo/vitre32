@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-#include <LibVitre32Core/DesktopEntry.h>
-#include <LibVitre32Theme/Canvas.h>
+#include <LibVitreCore/DesktopEntry.h>
+#include <LibVitreTheme/Canvas.h>
 
 #include <array>
 #include <cstdint>
@@ -10,7 +10,7 @@
 #include <span>
 #include <vector>
 
-namespace Vitre32 {
+namespace Vitre {
 
 // The icons of programs, for titlebars and Alt+Tab. Only PNG files are read.
 class WindowIcons {

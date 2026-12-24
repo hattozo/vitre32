@@ -13,41 +13,41 @@ endif()
 include(GNUInstallDirs)
 include(CTest)
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/CMake")
-include(Vitre32Platform)
-include(Vitre32Program)
-include(Vitre32Wayland)
+include(VitrePlatform)
+include(VitreProgram)
+include(VitreWayland)
 
 # Vitre32's programs look for each other in their own directory.
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/Bin")
-add_compile_definitions(VITRE32_VERSION="${PROJECT_VERSION}")
+add_compile_definitions(VITRE_VERSION="${PROJECT_VERSION}")
 add_compile_options(-Wall -Wextra -Wpedantic)
 
 find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Widgets)
 # Since Qt 6.10 the private targets live in packages of their own.
 find_package(Qt6GuiPrivate ${Qt6_VERSION} EXACT QUIET)
 
-set(VITRE32_RES_INSTALL_DIR "${CMAKE_INSTALL_FULL_DATADIR}/Vitre32")
-set(VITRE32_QT_PLUGIN_DIR "${CMAKE_INSTALL_LIBDIR}/qt6/plugins" CACHE STRING
+set(VITRE_RES_INSTALL_DIR "${CMAKE_INSTALL_FULL_DATADIR}/Vitre32")
+set(VITRE_QT_PLUGIN_DIR "${CMAKE_INSTALL_LIBDIR}/qt6/plugins" CACHE STRING
     "Where Qt plugins are installed, relative to the prefix")
 # Lets installed plugins find libVitre32QtTheme under any prefix.
 set(CMAKE_INSTALL_RPATH "${CMAKE_INSTALL_FULL_LIBDIR}")
 
 # Each component is added here as it is implemented.
 foreach(component
-        Libraries/LibVitre32Core
-        Libraries/LibVitre32Theme
-        Libraries/LibVitre32Font
-        Libraries/LibVitre32Import
-        Libraries/LibVitre32Ext
-        Libraries/LibVitre32VT
-        Libraries/LibVitre32QtTheme
-        Plugins/Vitre32Style
-        Plugins/Vitre32PlatformTheme
-        Libraries/LibVitre32Shell
-        Libraries/LibVitre32Wayland
-        Libraries/LibVitre32Settings
-        Libraries/LibVitre32Capture
-        Libraries/LibVitre32Media
+        Libraries/LibVitreCore
+        Libraries/LibVitreTheme
+        Libraries/LibVitreFont
+        Libraries/LibVitreImport
+        Libraries/LibVitreExt
+        Libraries/LibVitreVT
+        Libraries/LibVitreQtTheme
+        Plugins/VitreStyle
+        Plugins/VitrePlatformTheme
+        Libraries/LibVitreShell
+        Libraries/LibVitreWayland
+        Libraries/LibVitreSettings
+        Libraries/LibVitreCapture
+        Libraries/LibVitreMedia
         Services/WindowServer
         Services/SessionManager
         Services/Taskbar
@@ -55,6 +55,7 @@ foreach(component
         Services/LockScreen
         Services/Notifications
         Services/Portal
+        Services/WineStyle
         Applications/Calculator
         Applications/ClockSettings
         Applications/DisplaySettings

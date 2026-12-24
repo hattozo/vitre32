@@ -2,7 +2,7 @@
 Type=Application
 Name=Terminal Settings
 Comment=Configure the Terminal appearance and behavior
-Exec="@VITRE32_PROGRAM@" --settings
+Exec="@VITRE_PROGRAM@" --settings
 Icon=utilities-terminal
 Categories=Settings;
 OnlyShowIn=Vitre32;

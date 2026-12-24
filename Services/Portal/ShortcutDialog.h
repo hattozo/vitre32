@@ -7,7 +7,7 @@
 #include <QLineEdit>
 #include <QList>
 
-namespace Vitre32 {
+namespace Vitre {
 
 // Shows a shortcut, and takes the next key that is pressed as a new one.
 class KeyEdit final : public QLineEdit {

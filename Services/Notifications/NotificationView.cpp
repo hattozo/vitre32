@@ -11,16 +11,16 @@
  */
 #include "NotificationView.h"
 
-#include <LibVitre32QtTheme/QtCanvas.h>
-#include <LibVitre32QtTheme/QtTheme.h>
-#include <LibVitre32QtTheme/ThemeWatcher.h>
-#include <LibVitre32Theme/BevelPainter.h>
+#include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreQtTheme/QtTheme.h>
+#include <LibVitreQtTheme/ThemeWatcher.h>
+#include <LibVitreTheme/StylePainter.h>
 
 #include <QMouseEvent>
 #include <QPainter>
 #include <QTextLayout>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static constexpr int s_width = 220; // without the frame
 static constexpr int s_height = 60;
@@ -72,7 +72,7 @@ NotificationView::NotificationView(Notification content, QWidget* parent)
     setFixedSize(FrameWidth(), SmallHeight());
 }
 
-int NotificationView::FrameWidth() { return s_width + 2 * s_border + CurrentTheme()[MetricRole::TitleHeight]; }
+int NotificationView::FrameWidth() { return s_width + 2 * s_border + CurrentTheme()[MetricRole::CaptionHeight]; }
 
 void NotificationView::SetContent(Notification content)
 {
@@ -93,8 +93,8 @@ QRect NotificationView::Content(int height) const { return { s_border, s_border,
 QRect NotificationView::CloseButton() const
 {
     auto const& theme = CurrentTheme();
-    int const size = theme[MetricRole::TitleButtonHeight];
-    return { s_border + s_width + (theme[MetricRole::TitleHeight] - size) / 2, s_border + 2, size, size };
+    int const size = theme[MetricRole::CaptionHeight] - 4;
+    return { s_border + s_width + (theme[MetricRole::CaptionHeight] - size) / 2, s_border + 2, size, size };
 }
 
 int NotificationView::TextHeight() const
@@ -206,23 +206,18 @@ void NotificationView::paintEvent(QPaintEvent*)
     QPainter painter(this);
     QtCanvas canvas(painter);
     auto const& theme = CurrentTheme();
-    BevelPainter::DrawWindowFrame(canvas, FromQRect(rect()), theme);
+    StylePainter::DrawWindowFrame(canvas, FromQRect(rect()), theme);
     auto const content = Content(height());
-    painter.fillRect(content, ToQColor(theme[R::Window]));
+    painter.fillRect(content, ToQColor(theme[R::ButtonFace]));
 
     // The titlebar stands upright.
-    QRect const bar(content.right() + 1, content.top(), theme[MetricRole::TitleHeight], content.height());
+    QRect const bar(content.right() + 1, content.top(), theme[MetricRole::CaptionHeight], content.height());
     QLinearGradient gradient(bar.topLeft(), bar.bottomLeft());
-    gradient.setColorAt(0, ToQColor(theme[R::ActiveWindowBorder1]));
-    gradient.setColorAt(1, ToQColor(theme[R::ActiveWindowBorder2]));
+    gradient.setColorAt(0, ToQColor(theme[R::ActiveTitle]));
+    gradient.setColorAt(1, ToQColor(theme[R::GradientActiveTitle]));
     painter.fillRect(bar, gradient);
     auto const close = CloseButton();
-    if (auto const stripes = theme[R::ActiveWindowTitleStripes]; stripes.a > 0) {
-        int const top = close.bottom() + 4;
-        for (int x = 2; x <= bar.width() - 2; x += 2)
-            canvas.FillRect({ bar.x() + x, top, 1, bar.bottom() - 3 - top }, stripes);
-    }
-    BevelPainter::DrawTitleButton(canvas, FromQRect(close), theme, PixelGlyph::Close, { .hovered = m_closeHovered, .pressed = m_closePressed });
+    StylePainter::DrawTitleButton(canvas, FromQRect(close), theme, PixelGlyph::Close, { .hovered = m_closeHovered, .pressed = m_closePressed });
 
     if (!m_content.icon.isNull())
         painter.drawPixmap(content.x() + s_margin, content.y() + (TextArea(content.height()).height() + 2 * s_margin - s_iconSize) / 2, m_content.icon);
@@ -239,7 +234,7 @@ void NotificationView::paintEvent(QPaintEvent*)
     else
         area.setTop(area.top() + s_titleOffset); // the same in both sizes
     painter.setClipRect(area.adjusted(0, 0, 1, s_titleOffset));
-    painter.setPen(ToQColor(theme[R::WindowText]));
+    painter.setPen(ToQColor(theme[R::ButtonText]));
     painter.setFont(titleFont);
     painter.drawText(area, Qt::AlignLeft | Qt::AlignTop | Qt::TextSingleLine, titleMetrics.elidedText(m_content.title, Qt::ElideRight, area.width()));
     painter.setFont(textFont);
@@ -254,7 +249,7 @@ void NotificationView::paintEvent(QPaintEvent*)
 
     auto const buttons = ActionButtons();
     for (int i = 0; i < buttons.size(); ++i) {
-        BevelPainter::DrawButton(canvas, FromQRect(buttons[i]), theme, ButtonStyle::Normal, { .pressed = m_actionPressed == i });
+        StylePainter::DrawButton(canvas, FromQRect(buttons[i]), theme, ButtonStyle::Push, { .pressed = m_actionPressed == i });
         painter.drawText(buttons[i].adjusted(4, 0, -4, 0), Qt::AlignCenter, textMetrics.elidedText(m_content.actions[i].second, Qt::ElideRight, buttons[i].width() - 8));
     }
 }

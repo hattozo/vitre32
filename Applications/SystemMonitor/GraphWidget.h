@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-#include <LibVitre32Theme/Theme.h>
+#include <LibVitreTheme/Theme.h>
 
 #include <QFrame>
 #include <QList>
 
 #include <functional>
 
-namespace Vitre32 {
+namespace Vitre {
 
 // Values over time. The newest is at the right.
 class GraphWidget final : public QFrame {
     Q_OBJECT
 public:
     struct Series {
-        ColorRole color;
+        Color color;
         std::function<QString(double)> describe;
     };
     GraphWidget(QList<Series>, QWidget* parent = nullptr);

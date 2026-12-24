@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Tabs.h"
 
-#include <LibVitre32Shell/HumanSize.h>
+#include <LibVitreShell/HumanSize.h>
 
 #include <QFile>
 #include <QGroupBox>
@@ -15,7 +15,7 @@
 
 #include <pwd.h>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static QTreeWidget* MakeList(QStringList const& titles)
 {

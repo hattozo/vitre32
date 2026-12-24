@@ -2,9 +2,9 @@
 #include "MonitorPicture.h"
 #include "Tabs.h"
 
-#include <LibVitre32Core/XdgPaths.h>
-#include <LibVitre32QtTheme/QtCanvas.h>
-#include <LibVitre32QtTheme/ThemeWatcher.h>
+#include <LibVitreCore/XdgPaths.h>
+#include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreQtTheme/ThemeWatcher.h>
 
 #include <QAction>
 #include <QBoxLayout>
@@ -19,7 +19,7 @@
 #include <QPushButton>
 #include <QStandardPaths>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static QIcon Thumbnail(QString const& path)
 {
@@ -159,7 +159,7 @@ void BackgroundTab::Load(ConfigFile const& settings)
     m_mode->setCurrentIndex(mode < 0 ? 3 : mode);
     m_picture->SetMode(m_mode->currentData().toString());
     auto const color = QColor::fromString(QString::fromStdString(settings.Get("Desktop", "Color").value_or("")));
-    SetColor(color.isValid() ? color : ToQColor(ThemeWatcher::Instance().Current()[ColorRole::DesktopBackground]));
+    SetColor(color.isValid() ? color : ToQColor(ThemeWatcher::Instance().Current()[ColorRole::Background]));
     m_colorChanged = false;
 }
 

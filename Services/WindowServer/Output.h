@@ -3,9 +3,8 @@
 
 #include "Server.h"
 
-namespace Vitre32 {
+namespace Vitre {
 
-struct ScreenImage;
 
 class Output {
 public:
@@ -20,8 +19,6 @@ public:
     void Arrange();
     void MoveTo(int x, int y); // in layout coordinates
 
-    // Hands the next image that is shown to Server::ScreenImageRead().
-    void ReadNextImage();
 
 private:
     Server& m_server;
@@ -31,7 +28,6 @@ private:
     wlr_box m_usable {};
     WlListener m_frame;
     WlListener m_commit;
-    bool m_readImage { false };
     WlListener m_requestState;
     WlListener m_destroy;
 };

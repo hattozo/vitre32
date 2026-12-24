@@ -12,7 +12,7 @@
 #include <filesystem>
 #include <system_error>
 
-namespace Vitre32 {
+namespace Vitre {
 
 namespace fs = std::filesystem;
 

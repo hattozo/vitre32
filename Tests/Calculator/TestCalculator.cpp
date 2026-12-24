@@ -4,7 +4,7 @@
 
 #include <string_view>
 
-using Vitre32::Calculator;
+using Vitre::Calculator;
 
 // Presses keys: digits and . + - * / = as labelled, % percent, s sqrt, i 1/x,
 // n +/-, S MS, R MR, M M+, X MC, b Backspace, c CE, C C.

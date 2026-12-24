@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Stream.h"
 
-#include <LibVitre32Core/Log.h>
+#include <LibVitreCore/Log.h>
 
 #include <QSocketNotifier>
 
@@ -19,7 +19,7 @@
 #include <spa/param/video/format-utils.h>
 #include <spa/pod/builder.h>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static constexpr int s_maximumRate = 60; // images per second
 static constexpr int s_buffers = 4;

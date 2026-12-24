@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#include "Registry.h"
+
+#include <algorithm>
+#include <format>
+
+namespace Vitre::Wine {
+
+static constexpr char const* s_colors = "HKEY_CURRENT_USER\\Control Panel\\Colors";
+static constexpr char const* s_metrics = "HKEY_CURRENT_USER\\Control Panel\\Desktop\\WindowMetrics";
+static constexpr char const* s_theme = "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\ThemeManager";
+static constexpr char const* s_fonts = "HKEY_CURRENT_USER\\Software\\Wine\\Fonts";
+
+static std::string Lower(std::string_view text)
+{
+    std::string lower(text);
+    std::transform(lower.begin(), lower.end(), lower.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? char(c + 32) : c; });
+    return lower;
+}
+
+static std::string Quoted(std::string_view text)
+{
+    std::string quoted = "\"";
+    for (char const c : text) {
+        if (c == '"' || c == '\\')
+            quoted += '\\';
+        if (c != '\n' && c != '\r')
+            quoted += c;
+    }
+    return quoted + '"';
+}
+
+// A LOGFONTW.
+static std::string FontData(ThemeFont const& font)
+{
+    std::vector<unsigned> bytes;
+    auto const number = [&](std::uint32_t value, int size) {
+        for (int i = 0; i < size; ++i)
+            bytes.push_back(value >> 8 * i & 255);
+    };
+    number(std::uint32_t(-font.pixels), 4);
+    for (int i = 0; i < 3; ++i)
+        number(0, 4); // width and angles
+    number(font.bold ? 700 : 400, 4);
+    number(font.italic, 1);
+    for (int i = 0; i < 7; ++i)
+        number(0, 1);
+    // Families are ASCII here; others would need converting.
+    for (std::size_t i = 0; i < 32; ++i) {
+        auto const c = i < 31 && i < font.family.size() ? static_cast<unsigned char>(font.family[i]) : 0;
+        number(c < 128 ? c : '?', 2);
+    }
+    std::string text = "hex:";
+    for (std::size_t i = 0; i < bytes.size(); ++i)
+        text += std::format("{}{:02x}", i ? "," : "", bytes[i]);
+    return text;
+}
+
+std::vector<RegistryValue> ValuesFor(Theme const& theme, std::filesystem::path const& fonts)
+{
+    std::vector<RegistryValue> values;
+    for (int i = 0; i < int(ColorRole::Count); ++i) {
+        auto const color = theme[ColorRole(i)];
+        values.push_back({ s_colors, std::string(ToString(ColorRole(i))), std::format("\"{} {} {}\"", color.r, color.g, color.b) });
+    }
+    // Windows would draw selected menu items in these colors without a style.
+    auto const hilight = theme[ColorRole::Hilight];
+    auto const menu = theme[ColorRole::Menu];
+    values.push_back({ s_colors, "MenuHilight", std::format("\"{} {} {}\"", hilight.r, hilight.g, hilight.b) });
+    values.push_back({ s_colors, "MenuBar", std::format("\"{} {} {}\"", menu.r, menu.g, menu.b) });
+
+    for (auto const role : { MetricRole::BorderWidth, MetricRole::ScrollWidth, MetricRole::ScrollHeight, MetricRole::CaptionWidth, MetricRole::CaptionHeight,
+             MetricRole::SmCaptionWidth, MetricRole::SmCaptionHeight, MetricRole::MenuWidth, MetricRole::MenuHeight }) {
+        // In twentieths of a point, as negative numbers.
+        values.push_back({ s_metrics, std::string(ToString(role)), std::format("\"{}\"", -15 * theme[role]) });
+    }
+    values.push_back({ s_metrics, "PaddedBorderWidth", "\"0\"" });
+    for (int i = 0; i < int(FontRole::Count); ++i)
+        values.push_back({ s_metrics, std::string(ToString(FontRole(i))) + "Font", FontData(theme[FontRole(i)]) });
+
+    // Without a visual style, so that the colors count.
+    values.push_back({ s_theme, "ThemeActive", "\"0\"" });
+    for (auto const* name : { "DllName", "ColorName", "SizeName", "LoadedBefore" })
+        values.push_back({ s_theme, name, {} });
+
+    // The imported fonts are otherwise only known to this desktop's programs.
+    values.push_back({ s_fonts, "Path", fonts.empty() ? std::string() : Quoted(fonts.string()) });
+    return values;
+}
+
+std::map<std::pair<std::string, std::string>, std::string> ParseExport(std::string_view text)
+{
+    std::map<std::pair<std::string, std::string>, std::string> values;
+    std::string key;
+    std::string line;
+    while (!text.empty()) {
+        auto const end = text.find('\n');
+        auto part = text.substr(0, end);
+        text = end == std::string_view::npos ? std::string_view {} : text.substr(end + 1);
+        while (part.ends_with('\r'))
+            part.remove_suffix(1);
+        if (!line.empty())
+            part.remove_prefix(std::min(part.find_first_not_of(' '), part.size()));
+        line += part;
+        // Only binary data goes on in the next line.
+        if (line.ends_with('\\') && line.find("=hex") != std::string::npos) {
+            line.pop_back();
+            continue;
+        }
+        if (line.starts_with('[') && line.ends_with(']')) {
+            key = Lower(std::string_view(line).substr(1, line.size() - 2));
+        } else if (line.starts_with('"')) {
+            std::string name;
+            std::size_t i = 1;
+            for (; i < line.size() && line[i] != '"'; ++i) {
+                if (line[i] == '\\' && i + 1 < line.size())
+                    ++i;
+                name += line[i];
+            }
+            if (i + 1 < line.size() && line[i + 1] == '=')
+                values[{ key, Lower(name) }] = line.substr(i + 2);
+        }
+        line.clear();
+    }
+    return values;
+}
+
+std::string ToUtf16(std::string_view text)
+{
+    std::string wide = "\xff\xfe";
+    auto const put = [&](std::uint32_t unit) {
+        wide += char(unit & 255);
+        wide += char(unit >> 8);
+    };
+    for (std::size_t i = 0; i < text.size();) {
+        auto const first = static_cast<unsigned char>(text[i++]);
+        int const more = first < 0xc0 ? 0 : first < 0xe0 ? 1 : first < 0xf0 ? 2 : 3;
+        std::uint32_t c = more == 0 ? first : first & (0x3f >> more);
+        for (int n = 0; n < more && i < text.size(); ++n)
+            c = c << 6 | (static_cast<unsigned char>(text[i++]) & 0x3f);
+        if (c < 0x10000) {
+            put(c);
+        } else {
+            put(0xd800 + ((c - 0x10000) >> 10 & 0x3ff));
+            put(0xdc00 + (c & 0x3ff));
+        }
+    }
+    return wide;
+}
+
+std::string FromUtf16(std::string_view wide)
+{
+    if (!wide.starts_with("\xff\xfe"))
+        return std::string(wide);
+    std::string text;
+    auto const unit = [&](std::size_t i) { return std::uint32_t(static_cast<unsigned char>(wide[i]) | static_cast<unsigned char>(wide[i + 1]) << 8); };
+    for (std::size_t i = 2; i + 1 < wide.size(); i += 2) {
+        auto c = unit(i);
+        if (c >= 0xd800 && c < 0xdc00 && i + 3 < wide.size()) {
+            i += 2;
+            c = 0x10000 + ((c - 0xd800) << 10) + (unit(i) - 0xdc00);
+        }
+        if (c < 0x80) {
+            text += char(c);
+            continue;
+        }
+        int const more = c < 0x800 ? 1 : c < 0x10000 ? 2 : 3;
+        text += char((0xff00 >> (more + 1) & 0xff) | (c >> 6 * more));
+        for (int n = more - 1; n >= 0; --n)
+            text += char(0x80 | (c >> 6 * n & 0x3f));
+    }
+    return text;
+}
+
+std::string ToRegFile(std::vector<RegistryValue> const& values)
+{
+    std::string text = "Windows Registry Editor Version 5.00\r\n";
+    std::string key;
+    for (auto const& value : values) {
+        if (value.key != key)
+            text += "\r\n[" + value.key + "]\r\n";
+        key = value.key;
+        text += Quoted(value.name) + '=' + (value.data.empty() ? "-" : value.data) + "\r\n";
+    }
+    return text;
+}
+
+}

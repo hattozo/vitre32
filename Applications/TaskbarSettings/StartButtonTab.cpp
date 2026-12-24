@@ -12,9 +12,9 @@
 #include <QPushButton>
 #include <QStandardPaths>
 
-namespace Vitre32 {
+namespace Vitre {
 
-static QString const s_text = QStringLiteral("Vitre32");
+static QString const s_text = QStringLiteral("Start");
 
 StartButtonTab::StartButtonTab()
     : m_text(new QLineEdit)
@@ -69,8 +69,8 @@ StartButtonTab::StartButtonTab()
 void StartButtonTab::SetIcon(QString const& path)
 {
     m_icon = path;
-    m_preview->setPixmap(path.isEmpty() ? QPixmap() : QIcon(path).pixmap(16, 16));
-    m_name->setText(path.isEmpty() ? tr("Vitre32's logo") : QFileInfo(path).fileName());
+    m_preview->setPixmap((path.isEmpty() ? QIcon::fromTheme(QStringLiteral("start-here")) : QIcon(path)).pixmap(16, 16));
+    m_name->setText(path.isEmpty() ? tr("Windows logo") : QFileInfo(path).fileName());
 }
 
 void StartButtonTab::Load(ConfigFile const& settings)

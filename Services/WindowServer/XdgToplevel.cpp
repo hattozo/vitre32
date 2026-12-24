@@ -6,7 +6,7 @@
 
 #include <algorithm>
 
-namespace Vitre32 {
+namespace Vitre {
 
 XdgToplevel::XdgToplevel(Server& server, wlr_xdg_toplevel* toplevel)
     : Toplevel(server)

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "LockWidget.h"
 
-#include <LibVitre32QtTheme/QtCanvas.h>
-#include <LibVitre32QtTheme/ThemeWatcher.h>
-#include <LibVitre32QtTheme/WindowPainter.h>
+#include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreQtTheme/ThemeWatcher.h>
+#include <LibVitreQtTheme/WindowPainter.h>
 
 #include <QGridLayout>
 #include <QIcon>
@@ -15,7 +15,7 @@
 #include <pwd.h>
 #include <unistd.h>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static QString UserName()
 {
@@ -89,7 +89,7 @@ void LockWidget::Submit()
 
 QRect LockWidget::Window() const
 {
-    auto const layout = BevelPainter::LayoutWindow(m_content->width(), m_content->height(), 0, ThemeWatcher::Instance().Current());
+    auto const layout = StylePainter::LayoutWindow(m_content->width(), m_content->height(), 0, ThemeWatcher::Instance().Current());
     QRect frame = ToQRect(layout.frame);
     frame.moveCenter(rect().center());
     return frame;
@@ -97,7 +97,7 @@ QRect LockWidget::Window() const
 
 void LockWidget::resizeEvent(QResizeEvent*)
 {
-    auto const layout = BevelPainter::LayoutWindow(m_content->width(), m_content->height(), 0, ThemeWatcher::Instance().Current());
+    auto const layout = StylePainter::LayoutWindow(m_content->width(), m_content->height(), 0, ThemeWatcher::Instance().Current());
     m_content->move(Window().topLeft() + QPoint(layout.content.x, layout.content.y));
 }
 
@@ -107,7 +107,7 @@ void LockWidget::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
     auto const& theme = ThemeWatcher::Instance().Current();
-    painter.fillRect(rect(), ToQColor(theme[ColorRole::DesktopBackground]));
+    painter.fillRect(rect(), ToQColor(theme[ColorRole::Background]));
 
     auto font = this->font();
     font.setBold(true);

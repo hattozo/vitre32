@@ -3,15 +3,15 @@
 
 #include "DesktopMenu.h"
 
-#include <LibVitre32Core/XdgPaths.h>
-#include <LibVitre32QtTheme/QtCanvas.h>
-#include <LibVitre32QtTheme/ThemeWatcher.h>
+#include <LibVitreCore/XdgPaths.h>
+#include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreQtTheme/ThemeWatcher.h>
 
 #include <QContextMenuEvent>
 #include <QMenu>
 #include <QPainter>
 
-namespace Vitre32 {
+namespace Vitre {
 
 void Wallpaper::Load()
 {
@@ -27,7 +27,7 @@ void Wallpaper::Load()
 
 void Wallpaper::Paint(QPainter& painter, QRect const& area)
 {
-    painter.fillRect(area, m_color.isValid() ? m_color : ToQColor(ThemeWatcher::Instance().Current()[ColorRole::DesktopBackground]));
+    painter.fillRect(area, m_color.isValid() ? m_color : ToQColor(ThemeWatcher::Instance().Current()[ColorRole::Background]));
     if (m_original.isNull())
         return;
     if (m_mode == QLatin1String("Tiled")) {

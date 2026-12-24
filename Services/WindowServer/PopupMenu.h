@@ -4,7 +4,9 @@
 #include "Server.h"
 #include "Shadow.h"
 
-namespace Vitre32 {
+#include <LibVitreTheme/StylePainter.h>
+
+namespace Vitre {
 
 // A menu that the compositor itself draws, such as a titlebar's.
 class PopupMenu final : public SceneOwner {
@@ -15,6 +17,7 @@ public:
         bool enabled { true };
         char const* icon { nullptr }; // of the icon theme
         std::optional<bool> checked {}; // instead of an icon
+        std::optional<PixelGlyph> glyph {}; // the same
     };
 
     // Opens at (x, y), or as close as `area` allows.
@@ -28,6 +31,7 @@ public:
     std::function<void()> SelectedAction() const;
 
 private:
+    int HeightOf(Item const&) const;
     void Select(int);
     void Draw();
     Rect ItemRect(int index) const;

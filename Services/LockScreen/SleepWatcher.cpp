@@ -7,7 +7,7 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static constexpr QLatin1String s_service("org.freedesktop.login1");
 static constexpr QLatin1String s_path("/org/freedesktop/login1");

@@ -18,7 +18,7 @@
 
 #include <cstring>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static QString const s_watcherService = QStringLiteral("org.kde.StatusNotifierWatcher");
 static QString const s_watcherPath = QStringLiteral("/StatusNotifierWatcher");
@@ -257,7 +257,7 @@ StatusNotifierHost::StatusNotifierHost(QObject* parent)
     bus.registerObject(s_watcherPath, &m_watcher, QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllSignals | QDBusConnection::ExportAllProperties);
     // A nested session must not take over the tray of the desktop around it.
     bus.interface()->registerService(s_watcherService,
-        qEnvironmentVariableIsSet("VITRE32_NESTED") ? QDBusConnectionInterface::DontQueueService : QDBusConnectionInterface::QueueService);
+        qEnvironmentVariableIsSet("VITRE_NESTED") ? QDBusConnectionInterface::DontQueueService : QDBusConnectionInterface::QueueService);
     WatcherChanged();
 }
 

@@ -5,7 +5,7 @@
 #include <QHash>
 #include <QIcon>
 
-namespace Vitre32 {
+namespace Vitre {
 
 // The file system with Vitre32's icons. Dropped files are not copied here but
 // announced, as that may take long and need the user's decisions.

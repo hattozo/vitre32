@@ -1,0 +1,11 @@
+find_package(PNG REQUIRED)
+add_library(LibVitreImport STATIC
+    Bytes.cpp
+    Image.cpp
+    Importer.cpp
+    PortableExecutable.cpp
+    Scheme.cpp
+    SetupInf.cpp
+    SevenZip.cpp)
+set_target_properties(LibVitreImport PROPERTIES OUTPUT_NAME Vitre32Import)
+target_link_libraries(LibVitreImport PUBLIC LibVitreCore PRIVATE PNG::PNG)

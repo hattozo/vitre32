@@ -11,9 +11,9 @@
  */
 #include "CalculatorWindow.h"
 
-#include <LibVitre32QtTheme/QtCanvas.h>
-#include <LibVitre32QtTheme/ThemeWatcher.h>
-#include <LibVitre32Shell/HelpMenu.h>
+#include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreQtTheme/ThemeWatcher.h>
+#include <LibVitreShell/HelpMenu.h>
 
 #include <QActionGroup>
 #include <QApplication>
@@ -28,11 +28,14 @@
 
 #include <cmath>
 
-namespace Vitre32 {
+namespace Vitre {
 
 CalculatorWindow::CalculatorWindow()
 {
-    using R = ColorRole;
+    // Blue numbers and red operators, as in Windows.
+    static constexpr auto red = Color::FromRgb(0xff0000);
+    static constexpr auto blue = Color::FromRgb(0x0000ff);
+    static constexpr auto navy = Color::FromRgb(0x000080);
     using O = Calculator::Operation;
     setWindowTitle(tr("Calculator"));
     setWindowIcon(QIcon::fromTheme(QStringLiteral("accessories-calculator")));
@@ -55,31 +58,31 @@ CalculatorWindow::CalculatorWindow()
     auto const operation = [this](O o) { return [this, o] { m_calculator.Perform(o); }; };
     auto const digit = [this](int d) { return [this, d] { m_calculator.Digit(d); }; };
     int const top = 38;
-    AddKey(tr("Backspace"), 56, top, 65, R::SyntaxControlKeyword, QStringLiteral("\b"), [this] { m_calculator.Backspace(); });
-    AddKey(tr("CE"), 124, top, 56, R::SyntaxControlKeyword, {}, [this] { m_calculator.ClearEntry(); });
-    AddKey(tr("C"), 183, top, 60, R::SyntaxControlKeyword, QStringLiteral("\x1b\x7f"), [this] { m_calculator.Clear(); });
+    AddKey(tr("Backspace"), 56, top, 65, red, QStringLiteral("\b"), [this] { m_calculator.Backspace(); });
+    AddKey(tr("CE"), 124, top, 56, red, {}, [this] { m_calculator.ClearEntry(); });
+    AddKey(tr("C"), 183, top, 60, red, QStringLiteral("\x1b\x7f"), [this] { m_calculator.Clear(); });
 
     struct Entry {
         QString text;
-        R color;
+        Color color;
         QString keys;
         std::function<void()> pressed;
     };
     QList<QList<Entry>> const rows {
-        { { QStringLiteral("MC"), R::SyntaxPreprocessorValue, {}, operation(O::MemClear) }, { QStringLiteral("7"), R::SyntaxNumber, QStringLiteral("7"), digit(7) },
-            { QStringLiteral("8"), R::SyntaxNumber, QStringLiteral("8"), digit(8) }, { QStringLiteral("9"), R::SyntaxNumber, QStringLiteral("9"), digit(9) },
-            { QStringLiteral("/"), R::SyntaxOperator, QStringLiteral("/"), operation(O::Divide) }, { QStringLiteral("sqrt"), R::SyntaxFunction, QStringLiteral("s"), operation(O::Sqrt) } },
-        { { QStringLiteral("MR"), R::SyntaxPreprocessorValue, {}, operation(O::MemRecall) }, { QStringLiteral("4"), R::SyntaxNumber, QStringLiteral("4"), digit(4) },
-            { QStringLiteral("5"), R::SyntaxNumber, QStringLiteral("5"), digit(5) }, { QStringLiteral("6"), R::SyntaxNumber, QStringLiteral("6"), digit(6) },
-            { QStringLiteral("*"), R::SyntaxOperator, QStringLiteral("*"), operation(O::Multiply) }, { QStringLiteral("%"), R::SyntaxFunction, QStringLiteral("%"), operation(O::Percent) } },
-        { { QStringLiteral("MS"), R::SyntaxPreprocessorValue, {}, operation(O::MemSave) }, { QStringLiteral("1"), R::SyntaxNumber, QStringLiteral("1"), digit(1) },
-            { QStringLiteral("2"), R::SyntaxNumber, QStringLiteral("2"), digit(2) }, { QStringLiteral("3"), R::SyntaxNumber, QStringLiteral("3"), digit(3) },
-            { QStringLiteral("-"), R::SyntaxOperator, QStringLiteral("-"), operation(O::Subtract) }, { QStringLiteral("1/x"), R::SyntaxFunction, QStringLiteral("i"), operation(O::Inverse) } },
-        { { QStringLiteral("M+"), R::SyntaxPreprocessorValue, {}, operation(O::MemAdd) }, { QStringLiteral("0"), R::SyntaxNumber, QStringLiteral("0"), digit(0) },
-            { QStringLiteral("+/-"), R::SyntaxNumber, QStringLiteral("\\"), operation(O::ToggleSign) },
-            { QStringLiteral("."), R::SyntaxNumber, QStringLiteral(".,"), [this] { m_calculator.DecimalPoint(); } },
-            { QStringLiteral("+"), R::SyntaxOperator, QStringLiteral("+"), operation(O::Add) },
-            { QStringLiteral("="), R::SyntaxPreprocessorValue, QStringLiteral("=\r\n"), operation(O::Equals) } },
+        { { QStringLiteral("MC"), red, {}, operation(O::MemClear) }, { QStringLiteral("7"), blue, QStringLiteral("7"), digit(7) },
+            { QStringLiteral("8"), blue, QStringLiteral("8"), digit(8) }, { QStringLiteral("9"), blue, QStringLiteral("9"), digit(9) },
+            { QStringLiteral("/"), red, QStringLiteral("/"), operation(O::Divide) }, { QStringLiteral("sqrt"), navy, QStringLiteral("s"), operation(O::Sqrt) } },
+        { { QStringLiteral("MR"), red, {}, operation(O::MemRecall) }, { QStringLiteral("4"), blue, QStringLiteral("4"), digit(4) },
+            { QStringLiteral("5"), blue, QStringLiteral("5"), digit(5) }, { QStringLiteral("6"), blue, QStringLiteral("6"), digit(6) },
+            { QStringLiteral("*"), red, QStringLiteral("*"), operation(O::Multiply) }, { QStringLiteral("%"), navy, QStringLiteral("%"), operation(O::Percent) } },
+        { { QStringLiteral("MS"), red, {}, operation(O::MemSave) }, { QStringLiteral("1"), blue, QStringLiteral("1"), digit(1) },
+            { QStringLiteral("2"), blue, QStringLiteral("2"), digit(2) }, { QStringLiteral("3"), blue, QStringLiteral("3"), digit(3) },
+            { QStringLiteral("-"), red, QStringLiteral("-"), operation(O::Subtract) }, { QStringLiteral("1/x"), navy, QStringLiteral("i"), operation(O::Inverse) } },
+        { { QStringLiteral("M+"), red, {}, operation(O::MemAdd) }, { QStringLiteral("0"), blue, QStringLiteral("0"), digit(0) },
+            { QStringLiteral("+/-"), blue, QStringLiteral("\\"), operation(O::ToggleSign) },
+            { QStringLiteral("."), blue, QStringLiteral(".,"), [this] { m_calculator.DecimalPoint(); } },
+            { QStringLiteral("+"), red, QStringLiteral("+"), operation(O::Add) },
+            { QStringLiteral("="), red, QStringLiteral("=\r\n"), operation(O::Equals) } },
     };
     for (int y = 0; y < rows.size(); ++y) {
         for (int x = 0; x < rows[y].size(); ++x) {
@@ -94,7 +97,7 @@ CalculatorWindow::CalculatorWindow()
     setFixedSize(254, 215 + menuBar()->sizeHint().height());
 }
 
-void CalculatorWindow::AddKey(QString const& text, int x, int y, int width, ColorRole color, QString const& keys, std::function<void()> pressed)
+void CalculatorWindow::AddKey(QString const& text, int x, int y, int width, Color color, QString const& keys, std::function<void()> pressed)
 {
     auto* button = new QPushButton(text, centralWidget());
     button->setGeometry(x, y, width, 28);
@@ -190,10 +193,9 @@ void CalculatorWindow::UpdateDisplay()
 
 void CalculatorWindow::UpdateColors()
 {
-    auto const& theme = ThemeWatcher::Instance().Current();
     for (auto const& key : m_keys) {
         auto palette = QApplication::palette(key.button);
-        palette.setColor(QPalette::ButtonText, ToQColor(theme[key.color]));
+        palette.setColor(QPalette::ButtonText, ToQColor(key.color));
         key.button->setPalette(palette);
     }
 }

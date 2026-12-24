@@ -8,8 +8,8 @@
  */
 #include "PlayerWindow.h"
 
-#include <LibVitre32Media/MediaFiles.h>
-#include <LibVitre32Shell/HelpMenu.h>
+#include <LibVitreMedia/MediaFiles.h>
+#include <LibVitreShell/HelpMenu.h>
 
 #include <QActionGroup>
 #include <QDragEnterEvent>
@@ -29,7 +29,7 @@
 #include <QVideoSink>
 #include <QVideoWidget>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static constexpr char const* s_section = "VideoPlayer";
 

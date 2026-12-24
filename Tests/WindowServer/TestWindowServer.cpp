@@ -5,140 +5,75 @@
 
 #include "TestClient.h"
 
-#include <LibVitre32Core/ConfigFile.h>
-#include <LibVitre32Core/XdgPaths.h>
+#include <fstream>
+#include <map>
+#include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/XdgPaths.h>
 
 #include <linux/input-event-codes.h>
 
-using namespace Vitre32;
-using namespace Vitre32::Test;
+using namespace Vitre;
+using namespace Vitre::Test;
 
 namespace {
 
-// Where a lone 300x200 window goes: 308x228 with its frame, centered.
+// Where a lone 300x200 window goes: 308x227 with its frame, centered.
 constexpr int X = 490;
-constexpr int Y = 270;
+constexpr int Y = 269;
 constexpr int TitleY = Y - 10;
-constexpr int CloseX = X + 300 - 2 - 7;
-constexpr int MaximizeX = CloseX - 15;
-constexpr int MinimizeX = MaximizeX - 15;
+constexpr int CloseX = X + 300 - 2 - 8;
+constexpr int MaximizeX = CloseX - 18;
+constexpr int MinimizeX = MaximizeX - 16;
 
-constexpr std::uint32_t Desktop = 0x505050;
+constexpr std::uint32_t Desktop = 0x3a6ea5;
 constexpr std::uint32_t Green = 0x00aa00;
 constexpr std::uint32_t Blue = 0x0000aa;
 
-// SerenityOS's cursors: # is black, o is white, and anything else is not
-// compared. The position is that of the hot spot in the image.
 struct CursorShape {
-    int hotX;
-    int hotY;
-    std::vector<std::string_view> rows;
+    int hotX { 0 };
+    int hotY { 0 };
+    int width { 0 };
+    std::vector<std::uint32_t> pixels; // premultiplied
 };
 
-CursorShape const ArrowCursor { 2, 2, {
-    "",
-    "",
-    "  #",
-    "  ##",
-    "  #o#",
-    "  #oo#",
-    "  #ooo#",
-    "  #oooo#",
-    "  #ooooo#",
-    "  #oooooo#",
-    "  #ooooooo#",
-    "  #oooooooo#",
-    "  #ooooo####",
-    "  #oo#oo#",
-    "  #o# #oo#",
-    "  ##  #oo#",
-    "       #oo#",
-    "       #oo#",
-    "        ##",
-} };
-CursorShape const MoveCursor { 12, 12, {
-    "",
-    "",
-    "            #",
-    "           #o#",
-    "          #ooo#",
-    "         #ooooo#",
-    "        #ooooooo#",
-    "        ####o####",
-    "      ##   #o#   ##",
-    "     #o#   #o#   #o#",
-    "    #oo#   #o#   #oo#",
-    "   #ooo#####o#####ooo#",
-    "  #ooooooooooooooooooo#",
-    "   #ooo#####o#####ooo#",
-    "    #oo#   #o#   #oo#",
-    "     #o#   #o#   #o#",
-    "      ##   #o#   ##",
-    "        ####o####",
-    "        #ooooooo#",
-    "         #ooooo#",
-    "          #ooo#",
-    "           #o#",
-    "            #",
-} };
-CursorShape const VerticalCursor { 6, 11, {
-    "",
-    "",
-    "      #",
-    "     #o#",
-    "    #ooo#",
-    "   #ooooo#",
-    "  #ooooooo#",
-    "  ####o####",
-    "     #o#",
-} };
-CursorShape const DiagonalCursor { 10, 10, {
-    "",
-    "",
-    "  ########",
-    "  #oooooo#",
-    "  #ooooo#",
-    "  #oooo#",
-    "  #ooooo#",
-    "  #oo#ooo#",
-    "  #o# #ooo#",
-} };
-CursorShape const DragCursor { 9, 9, {
-    "",
-    "",
-    "",
-    "       #####",
-    "      #oo#oo##",
-    "    ###oo#oo#o#",
-    "   #oo#ooooo#oo#",
-    "   #oo#oooooooo#",
-} };
-CursorShape const DragCopyCursor { 7, 7, {
-    "",
-    "     #####",
-    "    #oo#oo##",
-    "  ###oo#oo#o#",
-    " #oo#ooooo#oo#",
-} };
-
-bool HasCursor(Client& client, int x, int y, CursorShape const& shape)
+// The first image of a cursor in the theme that comes with the desktop.
+CursorShape ReadCursor(char const* name)
 {
+    std::ifstream file(std::string(std::getenv("VITRE_RES_DIR")) + "/Icons/Vitre32/cursors/" + name, std::ios::binary);
+    std::uint32_t header[7] {};
+    file.read(reinterpret_cast<char*>(header), sizeof header); // the position is the last
+    file.seekg(header[6]);
+    std::uint32_t image[9] {};
+    file.read(reinterpret_cast<char*>(image), sizeof image);
+    CursorShape shape { int(image[6]), int(image[7]), int(image[4]), std::vector<std::uint32_t>(std::size_t(image[4]) * image[5]) };
+    file.read(reinterpret_cast<char*>(shape.pixels.data()), std::streamsize(shape.pixels.size() * 4));
+    CHECK(file.good() && !shape.pixels.empty());
+    return shape;
+}
+
+CursorShape const& Named(char const* name)
+{
+    static std::map<std::string, CursorShape> cursors;
+    if (!cursors.contains(name))
+        cursors[name] = ReadCursor(name);
+    return cursors[name];
+}
+
+bool HasCursor(Client& client, int x, int y, char const* name)
+{
+    auto const& shape = Named(name);
     auto const image = client.Screenshot(true);
-    for (int row = 0; row < int(shape.rows.size()); ++row) {
-        for (int column = 0; column < int(shape.rows[row].size()); ++column) {
-            char const wanted = shape.rows[row][column];
-            if (wanted == ' ')
-                continue;
-            if (image->At(x - shape.hotX + column, y - shape.hotY + row) != (wanted == '#' ? 0x000000 : 0xffffff))
-                return false;
-        }
+    for (int i = 0; i < int(shape.pixels.size()); ++i) {
+        auto const pixel = shape.pixels[std::size_t(i)];
+        if (pixel >> 24 == 255 && image->At(x - shape.hotX + i % shape.width, y - shape.hotY + i / shape.width) != (pixel & 0xffffff))
+            return false;
     }
-    return true;
+    return !shape.pixels.empty();
 }
 
 }
 
-TEST(WindowHasSerenityFrame)
+TEST(WindowHasTheFrameOfWindows)
 {
     Client client;
     TestWindow window(client, "Frame", Green);
@@ -156,13 +91,9 @@ TEST(WindowHasSerenityFrame)
         CHECK(image->At(X + 298 + i, Y + 100) == right[i - 1]);
         CHECK(image->At(X + 100, Y + 198 + i) == right[i - 1]);
     }
-    // Its shadow darkens the desktop on every side, and ends 15 pixels away.
-    for (auto const [x, y] : { std::pair { X - 5, Y + 100 }, { X + 304, Y + 100 }, { X + 100, Y - 25 }, { X + 100, Y + 204 } })
-        CHECK((image->At(x, y) & 0xff) < 0x50);
-    CHECK(image->At(X - 20, Y + 100) == Desktop);
-    // The titlebar: gradient at its left end, stripes, and the X of the close button.
-    CHECK(image->At(X, Y - 20) == 0x6e2209);
-    CHECK(image->At(MinimizeX - 12, Y - 18) == 0x6e2209);
+    // The titlebar: the gradient at its left end, and the X of the close button.
+    CHECK(image->At(X, Y - 20) == 0xd4d0c8);
+    CHECK(image->At(X, Y - 19) == 0x0a246a);
     CHECK(image->At(CloseX, TitleY) == 0x000000);
     CHECK(image->At(CloseX - 8, TitleY) == 0xffffff);
 }
@@ -176,7 +107,7 @@ TEST(ShadowsAreOptional)
         settings.Set("Appearance", "Shadows", value);
         CHECK(settings.Save(XdgPaths::SettingsFile()));
         int const before = client.themeChanges;
-        vitre32_shell_v1_reload_theme(client.shell);
+        vitre_shell_v1_reload_theme(client.shell);
         CHECK(client.WaitFor([&] { return client.themeChanges > before; }));
     };
     choose("false");
@@ -199,7 +130,7 @@ TEST(WindowsMayAskForNoFrame)
 {
     Client client;
     TestWindow window(client, "Frameless", Green);
-    CHECK(client.WaitFor([&] { return client.Screenshot()->At(X, Y - 20) == 0x6e2209; }));
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(X, Y - 19) == 0x0a246a; }));
     zxdg_toplevel_decoration_v1_set_mode(window.decoration, ZXDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE);
     CHECK(client.WaitFor([&] { return window.decorationMode == ZXDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE; }));
     // Neither a frame nor a shadow is left.
@@ -213,7 +144,7 @@ TEST(WindowsMayAskForNoFrame)
     zxdg_toplevel_decoration_v1_set_mode(window.decoration, ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
     CHECK(client.WaitFor([&] { return window.height < 720; }));
     xdg_toplevel_unset_maximized(window.toplevel);
-    CHECK(client.WaitFor([&] { return client.Screenshot()->At(X, Y - 20) == 0x6e2209; }));
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(X, Y - 19) == 0x0a246a; }));
 }
 
 TEST(CloseButton)
@@ -257,8 +188,9 @@ TEST(FixedSizeWindowsDoNotMaximize)
     xdg_toplevel_set_max_size(window.toplevel, 300, 200);
     wl_surface_commit(window.surface);
     client.Sync();
-    // Minimize is where Maximize was.
+    // The button is there, but disabled.
     client.Click(MaximizeX, TitleY, BTN_LEFT);
+    client.Click(MinimizeX, TitleY, BTN_LEFT);
     CHECK(client.WaitFor([&] { return client.Window("Fixed")->Has(ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_MINIMIZED); }));
     CHECK(!window.Has(XDG_TOPLEVEL_STATE_MAXIMIZED));
 }
@@ -272,7 +204,7 @@ TEST(MaximizeRespectsPanels)
     CHECK(panel.width == 1280 && panel.height == 28);
 
     client.Click(MaximizeX, TitleY, BTN_LEFT);
-    CHECK(client.WaitFor([&] { return window.width == 1280 && window.height == 720 - 28 - 20; }));
+    CHECK(client.WaitFor([&] { return window.width == 1280 && window.height == 720 - 28 - 19; }));
     CHECK(window.Has(XDG_TOPLEVEL_STATE_MAXIMIZED));
     client.Sync();
     auto image = client.Screenshot();
@@ -324,15 +256,25 @@ TEST(DraggingShowsGeometry)
     Client client;
     client.StartInput();
     TestWindow window(client, "Geometry", 0xffffff);
-    // The middle of the window with its frame, which is 308x228 pixels large
-    // and begins at 486,246. The label's bright frame is 30 pixels high.
+    // Windows doesn't, so it is off by default.
+    ConfigFile settings;
+    settings.Set("Appearance", "ShowGeometry", "OnMoveAndResize");
+    CHECK(settings.Save(XdgPaths::SettingsFile()));
+    int const before = client.themeChanges;
+    vitre_shell_v1_reload_theme(client.shell);
+    CHECK(client.WaitFor([&] { return client.themeChanges > before; }));
+    // The middle of the window with its frame, which is 308x227 pixels large
+    // and begins at 486,246. The label looks like a tooltip.
     constexpr int CenterX = 486 + 154;
-    constexpr int Top = 246 + 114 - 27 + 12;
+    constexpr int CenterY = 246 + 113;
     auto const isShown = [&](int dx, int dy) {
         auto const image = client.Screenshot();
-        // Renderers may round differently.
-        auto const is = [&](int row, int gray) { return std::abs(int(image->At(CenterX + dx, Top + dy + row) & 0xff) - gray) <= 2; };
-        return is(0, 0xd6) && is(1, 0xcb) && is(3, 0x47) && is(26, 0x47) && is(28, 0xcb) && is(29, 0xd6);
+        int count = 0;
+        for (int y = -5; y <= 5; ++y) {
+            for (int x = -20; x < 20; ++x)
+                count += image->At(CenterX + dx + x, CenterY + dy + y) == 0xffffe1;
+        }
+        return count > 200;
     };
     CHECK(!isShown(0, 0));
     client.MovePointer(X + 100, TitleY);
@@ -424,7 +366,7 @@ TEST(KeyboardFocusAndShortcuts)
     CHECK(!second.closed);
 
     client.Shortcut({ KEY_LEFTMETA, KEY_RIGHT });
-    CHECK(client.WaitFor([&] { return first.width == 640 - 8 && first.height == 720 - 28; }));
+    CHECK(client.WaitFor([&] { return first.width == 640 - 8 && first.height == 720 - 27; }));
 }
 
 TEST(WindowSwitcher)
@@ -440,7 +382,7 @@ TEST(WindowSwitcher)
     auto const selected = [&] {
         auto const image = client.Screenshot();
         for (int x = 480; x < 800; ++x) {
-            if (image->At(x, 360 - 12) == 0x84351a)
+            if (image->At(x, 360 - 12) == 0x0a246a)
                 return x;
         }
         return -1;
@@ -555,10 +497,17 @@ TEST(Workspaces)
 {
     Client client;
     client.StartInput();
-    CHECK(client.workspaceCount == 4 && client.workspace == 0);
+    CHECK(client.workspaceCount == 1); // unless the user wants more
+    ConfigFile settings;
+    settings.Set("Workspaces", "Rows", "2");
+    settings.Set("Workspaces", "Columns", "2");
+    CHECK(settings.Save(XdgPaths::SettingsFile()));
+    vitre_shell_v1_reload_theme(client.shell);
+    CHECK(client.WaitFor([&] { return client.workspaceCount == 4; }));
+    CHECK(client.workspace == 0);
     TestWindow window(client, "Workspace", Green);
 
-    vitre32_shell_v1_switch_workspace(client.shell, 1);
+    vitre_shell_v1_switch_workspace(client.shell, 1);
     CHECK(client.WaitFor([&] { return client.workspace == 1; }));
     CHECK(client.Screenshot()->At(X, Y) == Desktop);
     CHECK(client.WaitFor([&] { return !window.Has(XDG_TOPLEVEL_STATE_ACTIVATED); }));
@@ -566,12 +515,12 @@ TEST(Workspaces)
     auto* foreign = client.Window("Workspace");
     CHECK(foreign);
     if (foreign)
-        vitre32_shell_v1_set_toplevel_workspace(client.shell, foreign->handle, 1);
+        vitre_shell_v1_set_toplevel_workspace(client.shell, foreign->handle, 1);
     client.Sync();
     CHECK(client.Screenshot()->At(X, Y) == Green);
 
     // There is no workspace 99, and the shortcut goes back around to the first.
-    vitre32_shell_v1_switch_workspace(client.shell, 99);
+    vitre_shell_v1_switch_workspace(client.shell, 99);
     client.Sync();
     CHECK(client.workspace == 1);
     client.Shortcut({ KEY_LEFTCTRL, KEY_LEFTALT, KEY_LEFT });
@@ -606,11 +555,11 @@ TEST(AlwaysOnTopAndMoveFromMenu)
     // Moving follows the pointer without a button, until a click.
     client.Shortcut({ KEY_LEFTALT, KEY_TAB });
     CHECK(client.WaitFor([&] { return client.Screenshot()->At(x, y) == Blue; }));
-    choose(3);
+    choose(1);
     client.MovePointer(200, 100);
     client.Sync();
     auto const image = client.Screenshot();
-    CHECK(image->At(120, 130) == Blue); // beside the label with its position
+    CHECK(image->At(120, 130) == Blue);
     CHECK(image->At(x, y) == Green);
     client.Click(200, 100, BTN_LEFT);
     client.MovePointer(600, 600);
@@ -628,14 +577,14 @@ TEST(WindowMenu)
     int const left = X + 150;
     int const top = TitleY;
     auto const image = client.Screenshot();
-    CHECK(image->At(left, top) == 0x000000);
-    CHECK(image->At(left + 5, top + 5) == 0xdbd8d1); // the stripe
-    CHECK(image->At(left + 27, top + 5) == 0xffffff);
+    CHECK(image->At(left, top + 5) == 0xd4d0c8);
+    CHECK(image->At(left + 1, top + 5) == 0xffffff);
+    CHECK(image->At(left + 2, top + 50) == 0xd4d0c8);
 
     // A click elsewhere only closes the menu.
     client.Click(20, 20, BTN_LEFT);
     client.Sync();
-    CHECK(client.Screenshot()->At(left + 5, top + 5) != 0xdbd8d1);
+    CHECK(client.Screenshot()->At(left + 1, top + 5) != 0xffffff);
     CHECK(!window.closed);
 
     // By keyboard, the last item is Close.
@@ -651,19 +600,19 @@ TEST(ThemeReloads)
     TestWindow window(client, "Theme", Green);
     auto const choose = [](char const* name) {
         ConfigFile settings;
-        settings.Set("Theme", "Name", name);
+        settings.Set("Theme", "Scheme", name);
         CHECK(settings.Save(XdgPaths::SettingsFile()));
     };
     // At once when asked.
-    choose("Redmond98");
-    vitre32_shell_v1_reload_theme(client.shell);
+    choose("Windows Classic");
+    vitre_shell_v1_reload_theme(client.shell);
     CHECK(client.WaitFor([&] { return client.themeChanges == 1; }));
     auto image = client.Screenshot();
-    CHECK(image->At(5, 5) == 0x008080);
-    CHECK(image->At(X, Y - 19) == 0x0a246a); // this titlebar is a pixel lower
+    CHECK(image->At(X - 1, Y + 50) == 0xc0c0c0);
+    CHECK(image->At(X, Y - 19) == 0x000080);
 
     // Otherwise when the file is seen to have changed.
-    choose("Default");
+    choose("Windows Standard");
     CHECK(client.WaitFor([&] { return client.themeChanges == 2; }));
     image = client.Screenshot();
     CHECK(image->At(5, 5) == Desktop);
@@ -677,27 +626,27 @@ TEST(CursorsFollowTheAction)
     client.StartInput();
     TestWindow window(client, "Cursors", Green);
     client.MovePointer(100, 100);
-    CHECK(HasCursor(client, 100, 100, ArrowCursor));
+    CHECK(HasCursor(client, 100, 100, "default"));
     client.MovePointer(X + 100, TitleY);
-    CHECK(HasCursor(client, X + 100, TitleY, ArrowCursor));
+    CHECK(HasCursor(client, X + 100, TitleY, "default"));
 
-    // It changes with the press already, as in SerenityOS.
+    // Moving a window by its titlebar does not change it.
     client.Button(BTN_LEFT, true);
-    CHECK(HasCursor(client, X + 100, TitleY, MoveCursor));
+    CHECK(HasCursor(client, X + 100, TitleY, "default"));
     client.MovePointer(X + 60, TitleY + 50);
-    CHECK(HasCursor(client, X + 60, TitleY + 50, MoveCursor));
+    CHECK(HasCursor(client, X + 60, TitleY + 50, "default"));
     client.Button(BTN_LEFT, false);
-    CHECK(HasCursor(client, X + 60, TitleY + 50, ArrowCursor));
+    CHECK(HasCursor(client, X + 60, TitleY + 50, "default"));
     client.time += 1000;
     client.Drag(X + 60, TitleY + 50, X + 100, TitleY, BTN_LEFT);
 
     client.MovePointer(X + 150, Y + 202);
-    CHECK(HasCursor(client, X + 150, Y + 202, VerticalCursor));
+    CHECK(HasCursor(client, X + 150, Y + 202, "ns-resize"));
     client.MovePointer(X + 302, Y + 202);
-    CHECK(HasCursor(client, X + 302, Y + 202, DiagonalCursor));
+    CHECK(HasCursor(client, X + 302, Y + 202, "nwse-resize"));
     client.Button(BTN_LEFT, true);
     client.MovePointer(X + 322, Y + 222);
-    CHECK(HasCursor(client, X + 322, Y + 222, DiagonalCursor));
+    CHECK(HasCursor(client, X + 322, Y + 222, "nwse-resize"));
     client.Button(BTN_LEFT, false);
 }
 
@@ -754,14 +703,14 @@ TEST(CursorsForDragAndDrop)
     CHECK(client.WaitFor([&] { return client.clicks == 1; }));
     wl_data_device_start_drag(device, source, window.surface, nullptr, client.clickSerial);
     client.Sync();
-    // The hand appears without waiting for the pointer to move.
-    CHECK(HasCursor(client, X + 200, Y + 50, DragCursor));
+    // The sign appears without waiting for the pointer to move.
+    CHECK(HasCursor(client, X + 200, Y + 50, "not-allowed"));
     client.MovePointer(X + 60, Y + 50);
-    CHECK(client.WaitFor([&] { return HasCursor(client, X + 60, Y + 50, DragCopyCursor); }));
+    CHECK(client.WaitFor([&] { return HasCursor(client, X + 60, Y + 50, "copy"); }));
     client.MovePointer(X + 210, Y + 50);
-    CHECK(client.WaitFor([&] { return HasCursor(client, X + 210, Y + 50, DragCursor); }));
+    CHECK(client.WaitFor([&] { return HasCursor(client, X + 210, Y + 50, "not-allowed"); }));
     client.MovePointer(100, 100);
-    CHECK(HasCursor(client, 100, 100, DragCursor));
+    CHECK(HasCursor(client, 100, 100, "not-allowed"));
     client.Button(BTN_LEFT, false);
-    CHECK(client.WaitFor([&] { return HasCursor(client, 100, 100, ArrowCursor); }));
+    CHECK(client.WaitFor([&] { return HasCursor(client, 100, 100, "default"); }));
 }

@@ -5,9 +5,8 @@
 #include "Monitors.h"
 #include "SessionLock.h"
 #include "Toplevel.h"
-#include "Wireframe.h"
 
-namespace Vitre32 {
+namespace Vitre {
 
 Output::Output(Server& server, wlr_output* output)
     : m_server(server)
@@ -29,31 +28,6 @@ Output::Output(Server& server, wlr_output* output)
         if (!(state->committed & WLR_OUTPUT_STATE_BUFFER))
             return;
         m_server.Lock().OutputShowedImage(m_output);
-        if (!m_readImage)
-            return;
-        m_readImage = false;
-        ScreenImage image;
-        image.area = Area();
-        image.scale = double(m_output->scale);
-        // The coordinates would need translating on a rotated screen.
-        auto* texture = m_output->transform == WL_OUTPUT_TRANSFORM_NORMAL ? wlr_texture_from_buffer(m_server.Renderer(), state->buffer) : nullptr;
-        if (texture) {
-            image.width = int(texture->width);
-            image.height = int(texture->height);
-            image.pixels.resize(std::size_t(image.width) * std::size_t(image.height));
-            wlr_texture_read_pixels_options const options {
-                .data = image.pixels.data(),
-                .format = DRM_FORMAT_XRGB8888,
-                .stride = std::uint32_t(image.width) * 4,
-                .dst_x = 0,
-                .dst_y = 0,
-                .src_box = {},
-            };
-            if (!wlr_texture_read_pixels(texture, &options))
-                image.pixels.clear();
-            wlr_texture_destroy(texture);
-        }
-        m_server.ScreenImageRead(std::move(image));
     });
     m_requestState.Connect(output->events.request_state, [this](void* data) {
         // A nested window was resized, for example.
@@ -85,12 +59,6 @@ void Output::MoveTo(int x, int y)
         wlr_output_layout_add(m_server.OutputLayout(), m_output, x, y);
 }
 
-void Output::ReadNextImage()
-{
-    m_readImage = true;
-    wlr_output_schedule_frame(m_output);
-}
-
 wlr_box Output::Area() const
 {
     wlr_box box {};
@@ -101,7 +69,7 @@ wlr_box Output::Area() const
 void Output::Arrange()
 {
     auto const area = Area();
-    auto const desktop = m_server.CurrentTheme()[ColorRole::DesktopBackground];
+    auto const desktop = m_server.CurrentTheme()[ColorRole::Background];
     float const color[4] = { desktop.r / 255.0f, desktop.g / 255.0f, desktop.b / 255.0f, 1 };
     wlr_scene_rect_set_color(m_background, color);
     wlr_scene_rect_set_size(m_background, area.width, area.height);

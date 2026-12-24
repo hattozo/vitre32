@@ -9,7 +9,7 @@
 #include <array>
 #include <vector>
 
-namespace Vitre32 {
+namespace Vitre {
 
 // The large black area of the player.
 class Visualization final : public QFrame {

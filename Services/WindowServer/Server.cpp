@@ -16,8 +16,8 @@
 #include "XdgToplevel.h"
 #include "Xwayland.h"
 
-#include <LibVitre32Core/ConfigFile.h>
-#include <LibVitre32Core/XdgPaths.h>
+#include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/XdgPaths.h>
 
 #include <algorithm>
 #include <csignal>
@@ -27,7 +27,7 @@
 #include <unistd.h>
 #include <utility>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static constexpr int s_themePollInterval = 1000; // milliseconds
 
@@ -332,24 +332,21 @@ void Server::LoadAppearance()
     m_themeSignature = ThemeSignature();
     // Keep the old theme if the new one can't be read.
     m_theme = Theme::Load(Theme::ActivePath()).value_or(m_theme);
-    m_titleText = std::make_unique<TextRenderer>(true);
-    m_menuText = std::make_unique<TextRenderer>(false);
+    m_titleText = std::make_unique<TextRenderer>(m_theme, true);
+    m_menuText = std::make_unique<TextRenderer>(m_theme, false);
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
     m_shadows = ShadowImages::Load();
-    // One switch for all, unless there is one for the kind.
-    bool const shadows = settings.GetBool("Appearance", "Shadows").value_or(true);
+    // One switch for all, unless there is one for the kind. Windows 2000 has none.
+    bool const shadows = settings.GetBool("Appearance", "Shadows").value_or(false);
     m_hasShadow[std::size_t(ShadowOf::Window)] = settings.GetBool("Appearance", "WindowShadows").value_or(shadows);
     m_hasShadow[std::size_t(ShadowOf::Menu)] = settings.GetBool("Appearance", "MenuShadows").value_or(shadows);
     m_hasShadow[std::size_t(ShadowOf::Tooltip)] = settings.GetBool("Appearance", "TooltipShadows").value_or(shadows);
     auto const geometry = settings.Get("Appearance", "ShowGeometry").value_or("");
-    m_showGeometry = geometry == "Never" ? ShowGeometry::Never
-        : geometry == "OnMoveOnly"       ? ShowGeometry::Move
-        : geometry == "OnResizeOnly"     ? ShowGeometry::Resize
-                                         : ShowGeometry::MoveAndResize;
+    m_showGeometry = geometry == "OnMoveAndResize" ? ShowGeometry::MoveAndResize
+        : geometry == "OnMoveOnly"                 ? ShowGeometry::Move
+        : geometry == "OnResizeOnly"               ? ShowGeometry::Resize
+                                                   : ShowGeometry::Never;
     m_animateWindows = settings.GetBool("Appearance", "AnimateWindows").value_or(true);
-    m_overlayFrame.reset();
-    if (auto image = std::make_unique<ShadowImages::Image>(); m_theme.HasOverlayFrame() && ShadowImages::Read("Shadows/Overlay.png", *image))
-        m_overlayFrame = std::move(image);
 }
 
 void Server::ReloadTheme()
@@ -369,8 +366,8 @@ void Server::ReloadTheme()
 void Server::LoadWorkspaces()
 {
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
-    int rows = 2;
-    int columns = 2;
+    int rows = 1;
+    int columns = 1;
     // Before there were rows and columns, there was only a number.
     if (auto const count = settings.GetInt("Workspaces", "Count")) {
         rows = *count > 1 && *count % 2 == 0 ? 2 : 1;
@@ -594,40 +591,24 @@ void Server::WindowGone(Toplevel* toplevel)
         m_switcher.reset();
 }
 
-void Server::AnimateWindow(wlr_box const& from, wlr_box const& to)
+void Server::AnimateWindow(wlr_box const& from, wlr_box const& to, std::string const& title)
 {
     if (!m_animateWindows || m_outputs.empty() || wlr_box_empty(&from) || wlr_box_empty(&to))
         return;
-    m_wireframes.push_back(std::make_unique<Wireframe>(*this, from, to));
+    m_wireframes.push_back(std::make_unique<Wireframe>(*this, from, to, title));
     if (m_wireframes.size() > 1)
         return; // "Show Desktop" moves many at once
-    // They invert what is behind them, which takes a picture without them.
-    m_wireframeStart = {};
-    m_screenImages.clear();
-    for (auto const& output : m_outputs)
-        output->ReadNextImage();
-    // In case a screen shows nothing new.
-    wl_event_source_timer_update(m_wireframeTimer, 50);
-}
-
-void Server::ScreenImageRead(ScreenImage image)
-{
-    m_screenImages.push_back(std::move(image));
-    if (!m_wireframes.empty() && m_screenImages.size() >= m_outputs.size())
-        wl_event_source_timer_update(m_wireframeTimer, 1);
+    ::clock_gettime(CLOCK_MONOTONIC, &m_wireframeStart);
+    UpdateWireframes();
 }
 
 void Server::UpdateWireframes()
 {
     timespec now {};
     ::clock_gettime(CLOCK_MONOTONIC, &now);
-    if (m_wireframeStart.tv_sec == 0)
-        m_wireframeStart = now;
     double const elapsed = double(now.tv_sec - m_wireframeStart.tv_sec) * 1000 + double(now.tv_nsec - m_wireframeStart.tv_nsec) / 1e6;
-    std::erase_if(m_wireframes, [&](auto const& wireframe) { return !wireframe->Update(elapsed, m_screenImages); });
-    if (m_wireframes.empty())
-        m_screenImages.clear();
-    else
+    std::erase_if(m_wireframes, [&](auto const& wireframe) { return !wireframe->Update(elapsed); });
+    if (!m_wireframes.empty())
         wl_event_source_timer_update(m_wireframeTimer, 8);
 }
 
@@ -679,11 +660,14 @@ void Server::ShowWindowMenu(Toplevel& toplevel, int x, int y)
     bool const maximized = toplevel.GetPlacement() == Toplevel::Placement::Maximized;
     std::vector<PopupMenu::Item> items;
     // The same as the taskbar's.
-    if (toplevel.CanMinimize())
-        items.push_back({ "Minimize", [window] { window->SetMinimized(true); }, true, "window-minimize" });
+    bool const canMove = toplevel.GetPlacement() == Toplevel::Placement::Floating;
     if (toplevel.CanMaximize())
-        items.push_back({ maximized ? "Restore" : "Maximize", [window] { window->ToggleMaximized(); }, true, maximized ? "window-restore" : "window-maximize" });
-    items.push_back({ "Move", [this, window] { m_input->MoveWithPointer(*window); }, toplevel.GetPlacement() != Toplevel::Placement::Fullscreen, "transform-move" });
+        items.push_back({ "Restore", [window] { window->ToggleMaximized(); }, maximized, nullptr, {}, PixelGlyph::Restore });
+    items.push_back({ "Move", [this, window] { m_input->MoveWithPointer(*window); }, canMove });
+    if (toplevel.CanMinimize())
+        items.push_back({ "Minimize", [window] { window->SetMinimized(true); }, true, nullptr, {}, PixelGlyph::Minimize });
+    if (toplevel.CanMaximize())
+        items.push_back({ "Maximize", [window] { window->ToggleMaximized(); }, !maximized, nullptr, {}, PixelGlyph::Maximize });
     items.push_back({});
     items.push_back({ "Always on Top", [window] { window->SetAlwaysOnTop(!window->IsAlwaysOnTop()); }, true, nullptr, toplevel.IsAlwaysOnTop() });
     if (WorkspaceCount() > 1) {
@@ -693,7 +677,7 @@ void Server::ShowWindowMenu(Toplevel& toplevel, int x, int y)
         }
     }
     items.push_back({});
-    items.push_back({ "Close", [window] { window->Close(); }, true, "window-close" });
+    items.push_back({ "Close", [window] { window->Close(); }, true, nullptr, {}, PixelGlyph::Close });
     m_menu = std::make_unique<PopupMenu>(LayerTree(Layer::Menu), std::move(items), x, y, output->Area(), *this);
     m_input->MenuOpened();
 }

@@ -6,7 +6,7 @@
 
 #include <algorithm>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static constexpr int s_pollInterval = 5000; // milliseconds
 static constexpr int s_searchInterval = 30000;

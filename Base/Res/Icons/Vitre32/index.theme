@@ -1,8 +1,8 @@
 [Icon Theme]
 Name=Vitre32
-Comment=The icons of SerenityOS
+Comment=Icons from ReactOS and the Tango project
 Inherits=Adwaita,hicolor
-Directories=16x16,32x32
+Directories=16x16,32x32,48x48
 
 [16x16]
 Size=16
@@ -10,5 +10,9 @@ Type=Fixed
 
 [32x32]
 Size=32
+Type=Fixed
+
+[48x48]
+Size=48
 Type=Threshold
-Threshold=8
+Threshold=16

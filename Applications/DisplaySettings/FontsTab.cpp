@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Tabs.h"
 
-#include <LibVitre32QtTheme/QtTheme.h>
+#include <LibVitreQtTheme/QtTheme.h>
 
 #include <QFontDialog>
 #include <QGridLayout>
 #include <QLabel>
 #include <QPushButton>
 
-namespace Vitre32 {
+namespace Vitre {
 
 FontsTab::FontsTab()
 {
@@ -50,7 +50,7 @@ FontsTab::FontsTab()
 
 void FontsTab::Show(Row& row)
 {
-    row.label->setText(QStringLiteral("%1 %2").arg(row.font.family()).arg(row.font.pointSize()));
+    row.label->setText(QStringLiteral("%1 %2").arg(row.font.family()).arg(PointSizeOf(row.font)));
     row.label->setFont(row.font);
 }
 
@@ -70,7 +70,7 @@ void FontsTab::Save(ConfigFile& settings)
         if (!row.changed)
             continue;
         settings.Set("Fonts", row.familyKey, row.font.family().toStdString());
-        settings.Set("Fonts", row.sizeKey, std::to_string(row.font.pointSize()));
+        settings.Set("Fonts", row.sizeKey, std::to_string(PointSizeOf(row.font)));
     }
 }
 

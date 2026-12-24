@@ -4,11 +4,11 @@
 #include "PixelBuffer.h"
 #include "Toplevel.h"
 
-#include <LibVitre32Theme/BevelPainter.h>
+#include <LibVitreTheme/StylePainter.h>
 
 #include <algorithm>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static constexpr int s_iconSize = WindowIcons::LargeSize;
 static constexpr int s_cell = 43;      // an icon with the space around it
@@ -80,28 +80,28 @@ void WindowSwitcher::Draw()
     SetPixels(m_buffer, width, height, [&](std::uint32_t* pixels) {
         PixelCanvas canvas(pixels, width, height, width);
         Rect const all { 0, 0, width, height };
-        canvas.FillRect(all, theme[R::Window]);
-        BevelPainter::DrawWindowFrame(canvas, all, theme);
+        canvas.FillRect(all, theme[R::ButtonFace]);
+        StylePainter::DrawWindowFrame(canvas, all, theme);
         for (int i = 0; i < count; ++i) {
             // A single row is in the middle.
             int const left = s_margin + (rows == 1 ? (inner - columns * s_cell) / 2 : 0);
             Rect const cell { left + i % columns * s_cell, s_margin + i / columns * s_cell, s_cell, s_cell };
             if (i == m_selected) {
-                canvas.FillRect(cell, theme[R::Selection]);
-                canvas.FillRect(cell.Shrunken(s_selection), theme[R::Window]);
+                canvas.FillRect(cell, theme[R::Hilight]);
+                canvas.FillRect(cell.Shrunken(s_selection), theme[R::ButtonFace]);
             }
             int const inset = (s_cell - s_iconSize) / 2;
             BlendIcon(pixels, width, height, { cell.x + inset, cell.y + inset, s_iconSize, s_iconSize }, m_server.Icons().Large(m_windows[std::size_t(i)]->AppId()));
         }
 
         Rect const box { s_margin, height - s_margin - s_titleHeight, inner, s_titleHeight };
-        BevelPainter::DrawFrame(canvas, box, theme, FrameStyle::SunkenPanel);
+        StylePainter::DrawFrame(canvas, box, theme, FrameStyle::SunkenPanel);
         auto title = Selected()->Title();
         if (title.empty())
             title = Selected()->AppId();
         int const space = box.width - 8;
         int const used = std::min(space, text.Measure(title) + 1);
-        text.Draw(pixels, width, height, { box.x + 4 + (space - used) / 2, box.y + 1, used, box.height - 2 }, title, theme[R::WindowText]);
+        text.Draw(pixels, width, height, { box.x + 4 + (space - used) / 2, box.y + 1, used, box.height - 2 }, title, theme[R::ButtonText]);
     });
 }
 

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-#include <LibVitre32Settings/SettingsWindow.h>
+#include <LibVitreSettings/SettingsWindow.h>
 
 class QCheckBox;
 class QLabel;
 class QLineEdit;
 class QRadioButton;
 
-namespace Vitre32 {
+namespace Vitre {
 
 // Sets [Taskbar] ClockFormat, which is as for QDateTime::toString().
 class ClockTab final : public SettingsTab {

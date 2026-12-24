@@ -7,7 +7,7 @@
 #include <QFrame>
 #include <QLabel>
 
-namespace Vitre32 {
+namespace Vitre {
 
 QCheckBox* EffectsTab::Add(QLayout& layout, char const* key, QString const& text)
 {
@@ -25,11 +25,8 @@ EffectsTab::EffectsTab()
     layout->setContentsMargins(8, 8, 8, 8);
     layout->setSpacing(8);
     auto* animations = AddPictureGroup(*layout, tr("Animations"), "preferences-desktop-effects");
-    Add(*animations, "FlashMenus", tr("Flash the chosen item in menus"));
     Add(*animations, "AnimateWindows", tr("Animate windows when minimizing and restoring"));
     auto* appearance = AddPictureGroup(*layout, tr("Appearance"), "preferences-desktop-theme");
-    Add(*appearance, "TabAccents", tr("Show accents on tabs"));
-    Add(*appearance, "SplitterKnurls", tr("Show knurls on splitters"));
     Add(*appearance, "Tooltips", tr("Show tooltips"));
     auto* row = new QHBoxLayout;
     row->addWidget(new QLabel(tr("Show window geometry:")), 1);
@@ -55,10 +52,10 @@ EffectsTab::EffectsTab()
 
 void EffectsTab::Load(ConfigFile const& settings)
 {
-    bool const shadows = settings.GetBool("Appearance", "Shadows").value_or(true);
+    bool const shadows = settings.GetBool("Appearance", "Shadows").value_or(false);
     for (auto const& [key, box] : m_switches)
         box->setChecked(settings.GetBool("Appearance", key).value_or(std::string_view(key).ends_with("Shadows") ? shadows : true));
-    m_geometry->setCurrentIndex(std::max(0, m_geometry->findData(QString::fromStdString(settings.Get("Appearance", "ShowGeometry").value_or("")))));
+    m_geometry->setCurrentIndex(std::max(0, m_geometry->findData(QString::fromStdString(settings.Get("Appearance", "ShowGeometry").value_or("Never")))));
 }
 
 void EffectsTab::Save(ConfigFile& settings)

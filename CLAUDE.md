@@ -2,18 +2,22 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Vitre32 is a Wayland desktop environment that replicates Windows 2000, XP, Vista and 7 on Unix-like systems (C++20, Qt 6, wlroots 0.20). It is a fork of Serene (`../serene`), which replicates SerenityOS; what follows was written for that and is being replaced step by step.
+Vitre32 is a Wayland desktop environment that replicates Windows 2000, XP, Vista and 7 on Unix-like systems (C++20, Qt 6, wlroots 0.20). It is a fork of Serene (`../serene`), which replicates SerenityOS. Windows 2000's look is done; its shell and programs still have Serene's layout.
+
+**Names.** Code says `Vitre` (namespace, `LibVitre...`, `VITRE_...`). What is installed or stored says `Vitre32` (`~/.config/Vitre32`, `org.vitre32.*`, the icon theme), to not clash with the older project `vitre`.
+
+**No file from Microsoft may enter the repository.** Artwork comes from the user's ISO at run time. Check `git ls-files` before committing.
 
 ## Commands
 
-Needed on Arch Linux: `base-devel git cmake ninja qt6-base wlroots0.20 wayland wayland-protocols libxkbcommon libinput libdrm pango fontconfig libxcb xcb-util-wm xorg-xwayland seatd dbus adwaita-icon-theme pam`. Optional parts are left out without `pipewire wireplumber xdg-desktop-portal` (screen sharing, global hotkeys), `qt6-multimedia` (the players), `qt6-svg`, and `python-gobject gst-plugin-pipewire` (tests of the portal). wlroots must be 0.20.x.
+Needed on Arch Linux: `base-devel git cmake ninja qt6-base wlroots0.20 wayland wayland-protocols libxkbcommon libinput libdrm pango fontconfig libxcb xcb-util-wm xorg-xwayland seatd dbus adwaita-icon-theme pam libpng 7zip`. Optional parts are left out without `pipewire wireplumber xdg-desktop-portal` (screen sharing, global hotkeys), `qt6-multimedia` (the players), `qt6-svg`, and `python-gobject gst-plugin-pipewire` (tests of the portal). wlroots must be 0.20.x.
 
 ```sh
 cmake -B Build -G Ninja && cmake --build Build      # programs go to Build/Bin, Qt plugins to Build/QtPlugins
 ctest --test-dir Build -j4 --output-on-failure      # everything; needs no screen
 ctest --test-dir Build -R TestTaskbar --output-on-failure   # one test program
 ctest --test-dir Build -R TestXwayland --repeat until-fail:20   # look for races
-VITRE32_TEST_RENDERER=gles2 ctest --test-dir Build -R TestWindowServer   # on the graphics card
+VITRE_TEST_RENDERER=gles2 ctest --test-dir Build -R TestWindowServer   # on the graphics card
 ./Run.sh                                            # the desktop: a window under X11/Wayland, full screen on a console
 ```
 
@@ -32,14 +36,14 @@ cmake --build BuildSan && ASAN_OPTIONS=detect_leaks=0 ctest --test-dir BuildSan 
 To see something without a screen, run any command as the session of a headless compositor, usually a script that starts programs, waits and takes a picture. `Build/Bin/Screenshot file.ppm [x y]...` clicks at the points, then captures; it can also hover, right-click, press keys and hold Alt+Tab (options at the top of `Tests/WindowServer/Screenshot.cpp`).
 
 ```sh
-VITRE32_RES_DIR=$PWD/Base/Res QT_PLUGIN_PATH=$PWD/Build/QtPlugins XDG_DATA_DIRS=$PWD/Build/Share:/usr/share \
+VITRE_RES_DIR=$PWD/Base/Res QT_PLUGIN_PATH=$PWD/Build/QtPlugins XDG_DATA_DIRS=$PWD/Build/Share:/usr/share \
     QT_QPA_PLATFORM=wayland QT_QPA_PLATFORMTHEME=vitre32 \
     Tests/WindowServer/RunHeadless.sh $PWD/Build/Bin/WindowServer COMMAND...
 ```
 
-For the desktop and taskbar too, let the script start `SessionManager --components` with `VITRE32_NESTED=1`, which leaves out `Notifications` and `Portal`. The settings and runtime directories are private there, but the message bus is the user's: put `dbus-run-session --` before the command, or test programs answer for the real desktop.
+For the desktop and taskbar too, let the script start `SessionManager --components` with `VITRE_NESTED=1`, which leaves out `Notifications` and `Portal`. The settings and runtime directories are private there, but the message bus is the user's: put `dbus-run-session --` before the command, or test programs answer for the real desktop.
 
-`VITRE32_TEST_SERVER_OPTIONS=--debug` makes the compositor log more. `build/` is VSCodium's own build directory, separate from `Build/`.
+`VITRE_TEST_SERVER_OPTIONS=--debug` makes the compositor log more. `build/` is VSCodium's own build directory, separate from `Build/`.
 
 **You may be running inside Vitre32.** Check for a live `WindowServer` before stopping processes, and never kill Vitre32's programs by name: that ends the user's desktop and this session.
 
@@ -47,9 +51,13 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 
 **Process structure.** `SessionManager` sets up the environment and message bus, then becomes `WindowServer -- SessionManager --components`. The compositor starts that command once Xwayland is ready and exits when it does. The second SessionManager keeps `Desktop`, `Taskbar`, `LockScreen`, `Notifications` and `Portal` running. They find each other by being in the same directory.
 
-**One painter for everything.** `LibVitre32Theme` has no Qt dependency. `BevelPainter` draws on an abstract `Canvas`; the compositor implements it with raw pixels (`PixelCanvas`) and Qt code with `QtCanvas`. Geometry shared by titlebars and widgets belongs there. Themes use SerenityOS's key names, so its theme files load unchanged. `Default.ini` is compiled in as the fallback and must define every role.
+**One painter for everything.** `LibVitreTheme` has no Qt dependency. `StylePainter` draws on an abstract `Canvas`; the compositor implements it with raw pixels (`PixelCanvas`) and Qt code with `QtCanvas`. Whatever depends on the visual style belongs there, as XP's and later styles will be drawn from bitmaps. A `Theme` is a color scheme of Windows, with its names for colors, sizes and fonts. `Base/Res/Schemes/Windows Standard.ini` is compiled in as the fallback and must define everything.
 
-**Live reload has no IPC.** Each process watches the settings and theme files: Qt processes through `ThemeWatcher`, WindowServer by polling once a second. `vitre32_shell_v1` (`Protocols/Vitre32ShellV1.xml`) carries workspaces, an immediate reload, logging out, locking, monitors, always on top, global hotkeys, and the Super, volume and screenshot keys. `LibVitre32QtTheme` is a shared library because the style and platform theme plugins must share one `ThemeWatcher`.
+**Artwork.** `ImportWindows ISO` (`LibVitreImport`) writes to `~/.local/share/Vitre32/Windows/<edition>/`, which `XdgPaths::ResourceDirs()` lists first. `Base/Res/Import/<edition>.ini` says which resource of which file becomes what. ISOs are untrusted: all parsing goes through `Bytes`, which checks every read. Without an import, `Base/Res/Icons/Vitre32` has icons of ReactOS and Tango under licenses of their own (`Licenses/ReactOSIcons`), made by `Tools/ImportReactOSIcons.py`. The imported icon theme is called `Vitre32-<edition>` and inherits it; two themes of one name would not work, as Qt then prefers the last.
+
+**Wine.** `Services/WineStyle` writes the color scheme to the registry of Wine with `regedit`, and restores the values from before when the session ends. It does nothing in a nested session unless `[Wine] Restyle=true`. Never test it on the user's `~/.wine`: set `WINEPREFIX` and `HOME`.
+
+**Live reload has no IPC.** Each process watches the settings and theme files: Qt processes through `ThemeWatcher`, WindowServer by polling once a second. `vitre_shell_v1` (`Protocols/VitreShellV1.xml`) carries workspaces, an immediate reload, logging out, locking, monitors, always on top, global hotkeys, and the Super, volume and screenshot keys. `LibVitreQtTheme` is a shared library because the style and platform theme plugins must share one `ThemeWatcher`.
 
 **WindowServer.** `Server` owns everything. `Toplevel` holds the window behaviour; `XdgToplevel` and the class in `Xwayland.cpp` connect it to the two kinds of clients. A window's position and size are those of its content; `Frame` and `Shadow` lie around that at negative coordinates. Windows get a frame unless they ask for none (`IsDecorated`). Input finds its target through scene nodes, whose `data` must only ever point to a `SceneOwner`. `wlr_surface::data` is the scene tree that popups attach to.
 
@@ -57,9 +65,11 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 
 | Section | Keys |
 |---|---|
-| `[Theme]` | `Name` (a file in `Themes/`), `ColorScheme` (of the Terminal; by default the theme's) |
+| `[Shell]` | `Edition` (`2000`; later `XP`, `Vista`, `7`) |
+| `[Theme]` | `Scheme` (a file in `Schemes/`), `ColorScheme` (of the Terminal) |
+| `[Wine]` | `Restyle`, `Prefixes` (separated by colons) |
 | `[Fonts]` | `Family`, `Size`, `TitleFamily`, `TitleSize`, `FixedFamily`, `FixedSize`, `Antialias` |
-| `[Appearance]` | `WindowShadows`, `MenuShadows`, `TooltipShadows` (`Shadows` for all), `AnimateWindows`, `FlashMenus`, `TabAccents`, `SplitterKnurls`, `Tooltips`, `ShowGeometry` (`OnMoveAndResize`, `OnMoveOnly`, `OnResizeOnly`, `Never`) |
+| `[Appearance]` | `WindowShadows`, `MenuShadows`, `TooltipShadows` (`Shadows` for all), `AnimateWindows`, `Tooltips`, `ShowGeometry` (`OnMoveAndResize`, `OnMoveOnly`, `OnResizeOnly`, `Never`) |
 | `[Desktop]` | `Wallpaper`, `WallpaperMode` (`Fill`, `Stretched`, `Centered`, `Tiled`), `Color` |
 | `[Display]` | `Main` (the main screen, such as `DP-2`) |
 | `[Monitor DP-2]` | `Mode` (`1920x1080@200000`, in mHz), `Scale`, `Position` (`0,0`) |
@@ -76,7 +86,7 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 
 **Screens.** `Monitors` chooses the main screen and applies `[Display]` and `[Monitor NAME]`. The order in which drivers report screens means nothing, and Qt's primary screen is only the first of them: use `MainScreen`. Pass the screen in `LayerOptions` too, as Qt may believe that a window is on another.
 
-**Programs.** `LibVitre32VT` is the terminal emulation, without Qt and with its own tests (`TestVT`). `LibVitre32Settings` is the window of all settings programs. `LibVitre32Capture` takes images for the portal and for `Shot`. `LibVitre32Media` is what the players share. `Launcher` finds the program for a file and asks with `OpenWithDialog`; the portal shows the same dialog to other programs (`AppChooser`). Programs that open a new type of file need a line in `vitre32-mimeapps.list`. `vitre32_add_desktop_entry` puts a program into the start menu, also when it runs from `Build/`.
+**Programs.** `LibVitreVT` is the terminal emulation, without Qt and with its own tests (`TestVT`). `LibVitreSettings` is the window of all settings programs. `LibVitreCapture` takes images for the portal and for `Shot`. `LibVitreMedia` is what the players share. `Launcher` finds the program for a file and asks with `OpenWithDialog`; the portal shows the same dialog to other programs (`AppChooser`). Programs that open a new type of file need a line in `vitre32-mimeapps.list`. `vitre_add_desktop_entry` puts a program into the start menu, also when it runs from `Build/`.
 
 **Locking.** `SessionLock` hides every layer but `Layer::Lock` and alone decides about the keyboard focus while locked. `LockScreen` draws the password window and asks `CheckPassword`, a separate process. If it dies, the screen stays locked and SessionManager starts another. Never test wrong passwords against real PAM: `pam_faillock` can lock the user's account.
 
@@ -88,17 +98,19 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 
 **Other desktops.** All sessions of a user share one message bus. SessionManager sets the environment of the programs that the bus starts and restores it afterwards, and `Portal --take-over` ends the xdg-desktop-portal of the desktop before. Chromium-based programs choose their password store by desktop name, hence `XDG_CURRENT_DESKTOP=Vitre32:KDE` for users of KWallet.
 
-**Qt shell programs.** `LibVitre32Wayland` turns a `QWidget` into a layer surface and wraps the window list (`ShellClient`). `LayerKeeper` recreates the widget when its screen goes away, which happens on console switches; use it for every panel-like window. `LibVitre32Shell` starts programs and finds their icons.
+**Qt shell programs.** `LibVitreWayland` turns a `QWidget` into a layer surface and wraps the window list (`ShellClient`). `LayerKeeper` recreates the widget when its screen goes away, which happens on console switches; use it for every panel-like window. `LibVitreShell` starts programs and finds their icons.
 
 ## Pitfalls
 
 - wlroots headers are only included through `Services/WindowServer/Wlr.h`, which renames what C++ rejects (`static` in array parameters, `class`, `namespace`, `delete`). Anything they include from elsewhere must be included before that.
 - wlroots destroys scene nodes together with their surface. Holding one longer needs a destroy listener, as in `SurfaceNode`.
 - X11 sizes that Xwayland reports lag behind requests. `Xwayland.cpp` remembers what it last asked for, and works around windows that wlroots 0.20.2 misses. Repeat `TestXwayland` in parallel after touching it.
-- Private Qt API is confined to `LayerShell.cpp` and `Vitre32PlatformTheme.cpp`, and ties the build to the exact Qt version.
+- Private Qt API is confined to `LayerShell.cpp` and `VitrePlatformTheme.cpp`, and ties the build to the exact Qt version.
 - Do not create an empty `QFont` in the platform theme: Qt then settles on its default font before the theme can provide one.
 - Qt may log to the journal; set `QT_FORCE_STDERR_LOGGING=1` to see its messages.
-- Katica and Csilla are bitmap fonts converted by `Tools/ConvertSerenityFont.py`. They are only exact at 13 pixels and its multiples, which is what 10pt at 96 DPI becomes after rounding; round sizes to whole pixels wherever text is drawn without Qt. `Tools/ImportSerenityIcons.sh` regenerates the icon theme from a SerenityOS source tree, and `Tools/ImportSerenityThemes.sh` the themes, color schemes and wallpapers. `Tools/ImportSerenityCursors.py` does the cursors.
+- Schemes give font sizes in pixels, for which `QFont::pointSize()` is -1: use `PointSizeOf()`. Windows' fonts are drawn without smoothing but with full hinting, others with smoothing.
+- `Tests/WindowServer/RunHeadless.sh` keeps the settings private but not `XDG_DATA_HOME` or `HOME`: set those too.
+- When matching Windows, compare pixels with real screenshots. Titlebars are exact: their gradient runs only between the icon's and the buttons' space, in 16.16 fixed point (`TestTheme`).
 - A Wayland object that the compositor sends new objects through, such as the window list, must be stopped and not just destroyed: a lost object number breaks the connection later.
 - Qt sends exported D-Bus signals later. One emitted right before its object is deleted gets lost: send the message directly, as in `PortalHandle`.
 - `QWidget::setMask()` on a translucent window also stops the area outside from being repainted. To let only the mouse through, use `windowHandle()->setMask()`.
@@ -115,13 +127,13 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 
 ## Decisions
 
+- One workspace by default, as Windows has no more. `[Workspaces]` turns them on.
 - Keep Qt; do not port SerenityOS's LibGUI, which is tied to its window server. Artwork, themes, geometry and self-contained logic are reused.
-- No LibVitre32IPC, although the original plan (`git show 27c328d:AGENT_HANDOFF.md`) had it. Programs watch files, and `vitre32_shell_v1` covers the rest.
+- No LibVitreIPC, although the original plan (`git show 27c328d:AGENT_HANDOFF.md`) had it. Programs watch files, and `vitre_shell_v1` covers the rest.
 - A window that asks for no frame gets none, as in KDE.
 
 ## Conventions
 
 - PascalCase for files, directories, types and functions, except where overriding Qt's; `m_` for members and `s_` for statics.
-- No systemd dependency, and Linux, FreeBSD, OpenBSD and NetBSD are all targets. Platform differences go into `CMake/Vitre32Platform.cmake` and per-platform files such as `SysInfoLinux.cpp`.
+- No systemd dependency, and Linux, FreeBSD, OpenBSD and NetBSD are all targets. Platform differences go into `CMake/VitrePlatform.cmake` and per-platform files such as `SysInfoLinux.cpp`.
 - The project is BSD 2-Clause. Code derived from SerenityOS keeps its copyright notices in the file; its license is in `Licenses/SerenityOS.txt`.
-- When matching SerenityOS, read its current source for exact measurements instead of estimating from screenshots.

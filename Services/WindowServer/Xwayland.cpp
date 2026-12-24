@@ -5,7 +5,7 @@
 #include "Output.h"
 #include "Toplevel.h"
 
-namespace Vitre32 {
+namespace Vitre {
 
 #if WLR_HAS_XWAYLAND
 

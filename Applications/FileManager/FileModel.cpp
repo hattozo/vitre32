@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "FileModel.h"
 
-#include <LibVitre32Shell/HumanSize.h>
-#include <LibVitre32Shell/Launcher.h>
+#include <LibVitreShell/HumanSize.h>
+#include <LibVitreShell/Launcher.h>
 
 #include <QAbstractFileIconProvider>
 #include <QDateTime>
@@ -16,7 +16,7 @@
 #include <pwd.h>
 #include <sys/stat.h>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static QString OwnerName(uid_t id)
 {

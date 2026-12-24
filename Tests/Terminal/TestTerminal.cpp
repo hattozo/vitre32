@@ -2,8 +2,8 @@
 // Runs real programs in the Terminal's window.
 #include <MainWindow.h>
 
-#include <LibVitre32Core/ConfigFile.h>
-#include <LibVitre32Core/XdgPaths.h>
+#include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/XdgPaths.h>
 
 #include <QApplication>
 #include <QClipboard>
@@ -12,7 +12,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
-using namespace Vitre32;
+using namespace Vitre;
 
 class TestTerminal final : public QObject {
     Q_OBJECT
@@ -29,6 +29,8 @@ class TestTerminal final : public QObject {
             command << QStringLiteral("-c") << script;
         return command;
     }
+
+    static int CellWidth(TerminalView const& view) { return view.SizeFor(81, 25).width() - view.SizeFor(80, 25).width(); }
 
 private Q_SLOTS:
     void runsPrograms()
@@ -79,15 +81,15 @@ private Q_SLOTS:
         QVERIFY(QTest::qWaitForWindowExposed(&window));
         auto* view = window.findChild<TerminalView*>();
         QTRY_VERIFY(Screen(*view).contains(QLatin1String("world")));
-        QPoint const word(2 + 7 * 14, 9); // within the path
+        QPoint const word(2 + CellWidth(*view) * 14, 9); // within the path
         QTest::mouseDClick(view->viewport(), Qt::LeftButton, {}, word);
         QCOMPARE(view->SelectedText(), QStringLiteral("/usr/world"));
         QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, word);
         QCOMPARE(view->SelectedText(), QStringLiteral("hello brave /usr/world"));
         QTest::qWait(QApplication::doubleClickInterval() + 50);
-        QTest::mousePress(view->viewport(), Qt::LeftButton, {}, QPoint(2 + 7 * 6 + 1, 9));
-        QTest::mouseMove(view->viewport(), QPoint(2 + 7 * 10 + 1, 9));
-        QTest::mouseRelease(view->viewport(), Qt::LeftButton, {}, QPoint(2 + 7 * 10 + 1, 9));
+        QTest::mousePress(view->viewport(), Qt::LeftButton, {}, QPoint(2 + CellWidth(*view) * 6 + 1, 9));
+        QTest::mouseMove(view->viewport(), QPoint(2 + CellWidth(*view) * 10 + 1, 9));
+        QTest::mouseRelease(view->viewport(), Qt::LeftButton, {}, QPoint(2 + CellWidth(*view) * 10 + 1, 9));
         QCOMPARE(view->SelectedText(), QStringLiteral("brave"));
 
         QApplication::clipboard()->setText(QStringLiteral("two words"));

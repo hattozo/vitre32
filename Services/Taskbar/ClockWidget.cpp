@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "ClockWidget.h"
 
-#include <LibVitre32Core/ConfigFile.h>
-#include <LibVitre32Core/XdgPaths.h>
-#include <LibVitre32QtTheme/QtCanvas.h>
-#include <LibVitre32QtTheme/ThemeWatcher.h>
-#include <LibVitre32Shell/Launcher.h>
-#include <LibVitre32Theme/BevelPainter.h>
+#include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/XdgPaths.h>
+#include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreQtTheme/ThemeWatcher.h>
+#include <LibVitreShell/Launcher.h>
+#include <LibVitreTheme/StylePainter.h>
 
 #include <QCalendarWidget>
 #include <QCoreApplication>
@@ -19,7 +19,7 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
-namespace Vitre32 {
+namespace Vitre {
 
 ClockWidget::ClockWidget(QWidget* parent)
     : QWidget(parent)
@@ -74,8 +74,8 @@ void ClockWidget::paintEvent(QPaintEvent*)
     QPainter painter(this);
     QtCanvas canvas(painter);
     auto const& theme = ThemeWatcher::Instance().Current();
-    BevelPainter::DrawFrame(canvas, FromQRect(rect()), theme, FrameStyle::SunkenPanel);
-    painter.setPen(ToQColor(theme[ColorRole::WindowText]));
+    StylePainter::DrawFrame(canvas, FromQRect(rect()), theme, FrameStyle::SunkenPanel);
+    painter.setPen(ToQColor(theme[ColorRole::ButtonText]));
     painter.drawText(rect(), Qt::AlignCenter, m_time);
 }
 

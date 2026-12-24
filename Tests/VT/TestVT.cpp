@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "TestHarness.h"
 
-#include <LibVitre32VT/CharacterWidth.h>
-#include <LibVitre32VT/Input.h>
-#include <LibVitre32VT/Terminal.h>
+#include <LibVitreVT/CharacterWidth.h>
+#include <LibVitreVT/Input.h>
+#include <LibVitreVT/Terminal.h>
 
 #include <random>
 #include <utility>
 
-using namespace Vitre32::VT;
+using namespace Vitre::VT;
 
 namespace {
 

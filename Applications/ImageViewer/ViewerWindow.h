@@ -7,7 +7,7 @@
 
 class QToolBar;
 
-namespace Vitre32 {
+namespace Vitre {
 
 class ViewerWindow final : public QMainWindow {
     Q_OBJECT

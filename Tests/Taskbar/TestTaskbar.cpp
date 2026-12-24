@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Runs the real desktop session, and uses it as a person would:
 //   TestTaskbar path/to/SessionManager path/to/TrayProgram
-#define VITRE32_TEST_OWN_MAIN
+#define VITRE_TEST_OWN_MAIN
 #include "TestHarness.h"
 
 #include "WindowServer/TestClient.h"
@@ -12,13 +12,13 @@
 #include <linux/input-event-codes.h>
 #include <sys/wait.h>
 
-using namespace Vitre32::Test;
+using namespace Vitre::Test;
 namespace fs = std::filesystem;
 
 namespace {
 
 constexpr int PanelTop = 720 - 28;
-constexpr std::uint32_t Desktop = 0x505050;
+constexpr std::uint32_t Desktop = 0x3a6ea5;
 constexpr std::uint32_t Panel = 0xd4d0c8;
 constexpr std::uint32_t Green = 0x00aa00;
 fs::path s_directory;
@@ -51,8 +51,18 @@ int CountColor(auto const& image, std::uint32_t color)
     return count;
 }
 
-// The left border of the start menu, just above the panel.
-bool MenuIsOpen(Client& client) { return client.Screenshot()->At(3, PanelTop - 5) == 0x000000; }
+// The start button is as wide as its text. What follows is right beside it.
+int StartEnd(Client& client)
+{
+    auto const image = client.Screenshot();
+    int x = 20;
+    while (x < 200 && image->At(x, 700) != 0x404040)
+        ++x;
+    return x;
+}
+
+// The left edge of the start menu, just above the panel.
+bool MenuIsOpen(Client& client) { return client.Screenshot()->At(4, PanelTop - 5) == 0xffffff; }
 
 }
 
@@ -120,6 +130,8 @@ TEST(WindowButtonMinimizesAndRestores)
 {
     Client client;
     client.StartInput();
+    // Icons may have the color of titlebars too.
+    int const usual = CountColor(*client.Screenshot(), 0x0a246a);
     TestWindow window(client, "A Window", Green);
     CHECK(WaitForPixel(client, 640, 400, Green));
     // Next to the start button, as there are no quick launch programs. The
@@ -127,16 +139,19 @@ TEST(WindowButtonMinimizesAndRestores)
     int left = 0;
     CHECK(client.WaitFor([&] {
         auto const image = client.Screenshot();
-        for (left = 75; left < 120; ++left) {
+        for (left = StartEnd(client) + 2; left < 120; ++left) {
             if (image->At(left, 700) == 0x404040 && image->At(left + 1, 700) == 0x808080)
                 return true;
         }
         return false;
     }));
     client.Click(left + 40, 706, BTN_LEFT);
-    // Its outline flies to the button, in the inverted color of the desktop.
-    CHECK(client.WaitFor([&] { return CountColor(*client.Screenshot(), 0xafafaf) > 50; }));
-    CHECK(client.WaitFor([&] { return CountColor(*client.Screenshot(), 0xafafaf) == 0; }));
+    // Its titlebar flies to the button, without the window.
+    CHECK(client.WaitFor([&] {
+        auto const image = client.Screenshot();
+        return CountColor(*image, Green) == 0 && CountColor(*image, 0x0a246a) > usual + 5;
+    }));
+    CHECK(client.WaitFor([&] { return CountColor(*client.Screenshot(), 0x0a246a) == usual; }));
     CHECK(WaitForPixel(client, 640, 400, Desktop));
     CHECK(WaitForPixel(client, left, 700, 0xffffff));
     client.Click(left + 40, 706, BTN_LEFT);
@@ -151,10 +166,10 @@ TEST(ShowDesktopButton)
     TestWindow window(client, "A Window", Green);
     CHECK(WaitForPixel(client, 640, 400, Green));
     // Flat until the pointer is over it.
-    CHECK(client.Screenshot()->At(1254, 700) == Panel);
+    CHECK(client.Screenshot()->At(1253, 700) == Panel);
     client.Click(1265, 706, BTN_LEFT);
     CHECK(WaitForPixel(client, 640, 400, Desktop));
-    CHECK(WaitForPixel(client, 1254, 700, 0xffffff));
+    CHECK(WaitForPixel(client, 1253, 700, 0xffffff));
     client.Click(1265, 706, BTN_LEFT);
     CHECK(WaitForPixel(client, 640, 400, Green));
 }
@@ -264,6 +279,7 @@ TEST(QuickLaunchCanBeChanged)
 {
     Client client;
     client.StartInput();
+    int const icon = StartEnd(client) + 16;
     auto const settings = fs::path(std::getenv("XDG_CONFIG_HOME")) / "Vitre32/Settings.ini";
     auto const read = [&] {
         std::ifstream file(settings);
@@ -274,18 +290,18 @@ TEST(QuickLaunchCanBeChanged)
     // Its icon appears without a restart.
     CHECK(client.WaitFor([&] {
         auto const image = client.Screenshot();
-        for (int x = 82; x < 98; ++x) {
+        for (int x = icon - 8; x < icon + 8; ++x) {
             if (image->At(x, 706) != Panel)
                 return true;
         }
         return false;
     }));
-    client.Click(90, 706, BTN_RIGHT);
+    client.Click(icon, 706, BTN_RIGHT);
     ::usleep(400000);
     client.Shortcut({ KEY_DOWN });
     client.Shortcut({ KEY_ENTER });
     CHECK(client.WaitFor([&] { return read().find("QuickLaunch=\n") != std::string::npos; }));
-    CHECK(WaitForPixel(client, 90, 706, Panel));
+    CHECK(WaitForPixel(client, icon, 706, Panel));
     fs::remove(settings);
 }
 
@@ -293,6 +309,8 @@ TEST(QuickLaunchCanBeRearranged)
 {
     Client client;
     client.StartInput();
+    int const first = StartEnd(client) + 16;
+    int const second = first + 24;
     auto const settings = fs::path(std::getenv("XDG_CONFIG_HOME")) / "Vitre32/Settings.ini";
     auto const read = [&] {
         std::ifstream file(settings);
@@ -310,10 +328,10 @@ TEST(QuickLaunchCanBeRearranged)
         }
         return false;
     };
-    CHECK(client.WaitFor([&] { return hasIcon(90) && hasIcon(114); }));
-    client.Drag(90, 706, 122, 706, BTN_LEFT);
+    CHECK(client.WaitFor([&] { return hasIcon(first) && hasIcon(second); }));
+    client.Drag(first, 706, second + 8, 706, BTN_LEFT);
     CHECK(client.WaitFor([&] { return read().find("QuickLaunch=second.desktop,missing.desktop,test.desktop\n") != std::string::npos; }));
-    client.Drag(114, 706, 80, 706, BTN_LEFT);
+    client.Drag(second, 706, first - 10, 706, BTN_LEFT);
     CHECK(client.WaitFor([&] { return read().find("QuickLaunch=test.desktop,missing.desktop,second.desktop\n") != std::string::npos; }));
     fs::remove(applications / "second.desktop");
     fs::remove(settings);
@@ -368,7 +386,7 @@ int main(int argc, char** argv)
     ::setenv("HOME", s_directory.c_str(), 1);
     ::setenv("XDG_DATA_HOME", (s_directory / "data").c_str(), 1);
     ::setenv("XDG_DATA_DIRS", "/nonexistent", 1);
-    ::setenv("VITRE32_NESTED", "1", 1); // leaves the message bus alone
+    ::setenv("VITRE_NESTED", "1", 1); // leaves the message bus alone
 
     // Stands in for the sound system, whose volume must not change.
     fs::create_directories(s_directory / "bin");

@@ -6,7 +6,7 @@
 #include "Server.h"
 #include "Shadow.h"
 
-namespace Vitre32 {
+namespace Vitre {
 
 // An application window with its frame. Its position and size are those of the
 // content, without the frame. XdgToplevel and XwaylandToplevel connect it to the
@@ -46,6 +46,7 @@ public:
     // Dialogs only have a Close button, and need no other.
     bool CanMinimize() const { return !HasParent(); }
     bool CanMaximize() const;
+    bool IsResizable() const;
 
     Frame::Hit HitTest(double x, double y) const; // in layout coordinates
 

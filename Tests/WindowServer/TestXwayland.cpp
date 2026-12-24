@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Opens X11 windows in a headless WindowServer. Skipped without Xwayland.
-#define VITRE32_TEST_OWN_MAIN
+#define VITRE_TEST_OWN_MAIN
 #include "TestHarness.h"
 
 #include "TestClient.h"
@@ -8,16 +8,16 @@
 #include <linux/input-event-codes.h>
 #include <xcb/xcb.h>
 
-using namespace Vitre32::Test;
+using namespace Vitre::Test;
 
 namespace {
 
 // As in TestWindowServer: where a lone 300x200 window goes.
 constexpr int X = 490;
-constexpr int Y = 270;
+constexpr int Y = 269;
 constexpr int TitleY = Y - 10;
 constexpr int CloseX = X + 300 - 2 - 7;
-constexpr std::uint32_t Desktop = 0x505050;
+constexpr std::uint32_t Desktop = 0x3a6ea5;
 constexpr std::uint32_t Green = 0x00aa00;
 constexpr std::uint32_t Red = 0xaa0000;
 
@@ -179,7 +179,7 @@ TEST(WindowMaximizesAndResizes)
     CHECK(client.Screenshot()->At(X + 300, Y + 100) == 0xd4d0c8); // the right edge stayed
 
     client.Shortcut({ KEY_LEFTMETA, KEY_UP });
-    CHECK(client.WaitFor([&] { x11.Handle(); return x11.width == 1280 && x11.height == 700; }));
+    CHECK(client.WaitFor([&] { x11.Handle(); return x11.width == 1280 && x11.height == 701; }));
     client.Shortcut({ KEY_LEFTMETA, KEY_UP });
     CHECK(client.WaitFor([&] { x11.Handle(); return x11.width == 350 && x11.height == 200; }));
 }

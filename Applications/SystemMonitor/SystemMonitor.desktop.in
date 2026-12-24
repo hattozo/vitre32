@@ -2,7 +2,7 @@
 Type=Application
 Name=System Monitor
 Comment=See what the computer is doing
-Exec="@VITRE32_PROGRAM@"
+Exec="@VITRE_PROGRAM@"
 Icon=utilities-system-monitor
 Categories=System;Monitor;
 StartupWMClass=org.vitre32.SystemMonitor

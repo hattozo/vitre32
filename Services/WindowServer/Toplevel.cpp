@@ -7,7 +7,7 @@
 
 #include <algorithm>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static constexpr int s_minimumWidth = 100;
 static constexpr int s_minimumHeight = 20;
@@ -69,7 +69,7 @@ Frame::Insets Toplevel::Insets() const
 {
     if (!HasFrame())
         return {};
-    return Frame::InsetsFor(m_server.CurrentTheme(), m_placement == Placement::Maximized);
+    return Frame::InsetsFor(m_server.CurrentTheme(), m_placement == Placement::Maximized, IsResizable());
 }
 
 Output* Toplevel::CurrentOutput() const
@@ -367,7 +367,7 @@ void Toplevel::SetMinimized(bool minimized)
         auto box = Geometry();
         auto const insets = Insets();
         box = { box.x - insets.left, box.y - insets.top, box.width + insets.left + insets.right, box.height + insets.top + insets.bottom };
-        m_server.AnimateWindow(minimized ? box : m_taskbarButton, minimized ? m_taskbarButton : box);
+        m_server.AnimateWindow(minimized ? box : m_taskbarButton, minimized ? m_taskbarButton : box, Title());
     }
     if (m_foreign)
         wlr_foreign_toplevel_handle_v1_set_minimized(m_foreign, minimized);
@@ -449,21 +449,26 @@ void Toplevel::RefreshFrame(bool force)
     look.height = box.height;
     look.title = Title();
     look.icon = m_server.Icons().For(AppId());
-    look.state = m_grabbed ? WindowState::Moving : m_activated ? WindowState::Active : WindowState::Inactive;
+    look.state = m_activated ? WindowState::Active : WindowState::Inactive;
     look.maximized = m_placement == Placement::Maximized;
     look.canMinimize = CanMinimize();
     look.canMaximize = CanMaximize();
+    look.resizable = IsResizable();
     look.hovered = m_hoveredButton;
     look.pressed = m_pressedButton;
     m_frame->Update(look, m_server.CurrentTheme(), m_server.TitleText(), force);
 }
 
-bool Toplevel::CanMaximize() const
+bool Toplevel::IsResizable() const
 {
     auto const limits = SizeLimits();
-    bool const fixed = limits.maxWidth > 0 && limits.maxHeight > 0 && limits.maxWidth <= limits.minWidth && limits.maxHeight <= limits.minHeight;
+    return limits.maxWidth <= 0 || limits.maxHeight <= 0 || limits.maxWidth > limits.minWidth || limits.maxHeight > limits.minHeight;
+}
+
+bool Toplevel::CanMaximize() const
+{
     // It may have become one while maximized, and must have a way back.
-    return m_placement == Placement::Maximized || (!fixed && !HasParent());
+    return m_placement == Placement::Maximized || (IsResizable() && !HasParent());
 }
 
 void Toplevel::UpdateShadow()

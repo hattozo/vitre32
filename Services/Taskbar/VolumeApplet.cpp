@@ -2,10 +2,10 @@
 // Layout and behavior follow SerenityOS's Userland/Applets/Audio.
 #include "VolumeApplet.h"
 
-#include <LibVitre32Core/ConfigFile.h>
-#include <LibVitre32Core/XdgPaths.h>
-#include <LibVitre32QtTheme/QtCanvas.h>
-#include <LibVitre32QtTheme/ThemeWatcher.h>
+#include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/XdgPaths.h>
+#include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreQtTheme/ThemeWatcher.h>
 
 #include <QCheckBox>
 #include <QFrame>
@@ -15,7 +15,7 @@
 #include <QSlider>
 #include <QVBoxLayout>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static constexpr int s_step = 5; // percent
 
@@ -105,7 +105,7 @@ void VolumeApplet::paintEvent(QPaintEvent*)
     QIcon::fromTheme(QLatin1String(name)).paint(&painter, 0, (height() - 16) / 2, 16, 16);
     if (!m_showPercent)
         return;
-    painter.setPen(ToQColor(ThemeWatcher::Instance().Current()[ColorRole::WindowText]));
+    painter.setPen(ToQColor(ThemeWatcher::Instance().Current()[ColorRole::ButtonText]));
     painter.drawText(rect().adjusted(18, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft, m_volume.IsMuted() ? tr("mute") : QStringLiteral("%1%").arg(percent));
 }
 

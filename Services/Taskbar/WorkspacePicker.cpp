@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "WorkspacePicker.h"
 
-#include <LibVitre32QtTheme/QtCanvas.h>
-#include <LibVitre32QtTheme/ThemeWatcher.h>
+#include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreQtTheme/ThemeWatcher.h>
 
 #include <QMouseEvent>
 #include <QPainter>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static constexpr int s_cellWidth = 13;
 static constexpr int s_cellHeight = 8;
@@ -43,7 +43,7 @@ void WorkspacePicker::paintEvent(QPaintEvent*)
     QPainter painter(this);
     auto const& theme = ThemeWatcher::Instance().Current();
     for (int i = 0; i < m_shell.WorkspaceCount(); ++i)
-        painter.fillRect(CellRect(i), ToQColor(theme[i == m_shell.CurrentWorkspace() ? ColorRole::Selection : ColorRole::ThreedShadow1]));
+        painter.fillRect(CellRect(i), ToQColor(theme[i == m_shell.CurrentWorkspace() ? ColorRole::Hilight : ColorRole::ButtonShadow]));
 }
 
 void WorkspacePicker::mousePressEvent(QMouseEvent* event)

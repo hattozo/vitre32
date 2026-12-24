@@ -3,7 +3,7 @@
 
 #include "FileModel.h"
 
-#include <LibVitre32Shell/Launcher.h>
+#include <LibVitreShell/Launcher.h>
 
 #include <QMainWindow>
 
@@ -19,7 +19,7 @@ class QTreeView;
 
 class QToolBar;
 
-namespace Vitre32 {
+namespace Vitre {
 
 class FileTable;
 

@@ -1,0 +1,719 @@
+/*
+ * Copyright (c) 2018-2023, Andreas Kling <kling@serenityos.org>
+ * Copyright (c) 2022, the SerenityOS developers.
+ * Copyright (c) 2026, the Serene developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ *
+ * Began as Serene's style, which followed SerenityOS. The look is now that of
+ * the controls of Windows 2000.
+ */
+#include "VitreStyle.h"
+
+#include <LibVitreCore/XdgPaths.h>
+#include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreQtTheme/QtTheme.h>
+#include <LibVitreQtTheme/ThemeWatcher.h>
+
+#include <QAbstractButton>
+#include <QAbstractSpinBox>
+#include <QApplication>
+#include <QComboBox>
+#include <QEvent>
+#include <QHeaderView>
+#include <QPainter>
+#include <QPixmapCache>
+#include <QScrollBar>
+#include <QStyleOption>
+#include <QTabBar>
+#include <QToolTip>
+
+namespace Vitre {
+
+using R = ColorRole;
+
+static Theme const& CurrentTheme() { return ThemeWatcher::Instance().Current(); }
+
+static ButtonState StateOf(QStyleOption const& option)
+{
+    return {
+        .enabled = bool(option.state & QStyle::State_Enabled),
+        .hovered = bool(option.state & QStyle::State_MouseOver),
+        .pressed = bool(option.state & QStyle::State_Sunken),
+        .checked = bool(option.state & QStyle::State_On),
+        .isDefault = false,
+    };
+}
+
+// The theme with the button color that an application may have set.
+static Theme ThemeFor(QStyleOption const& option)
+{
+    auto theme = CurrentTheme();
+    auto const color = option.palette.color(QPalette::Button);
+    if (color != ToQColor(theme[R::ButtonFace])) {
+        Color const button { std::uint8_t(color.red()), std::uint8_t(color.green()), std::uint8_t(color.blue()), 255 };
+        theme.Set(R::ButtonFace, button);
+        theme.Set(R::ButtonLight, button);
+        theme.Set(R::ButtonHilight, button.Lightened(1.5f));
+        theme.Set(R::ButtonShadow, button.Darkened(0.6f));
+        theme.Set(R::ButtonDkShadow, button.Darkened(0.3f));
+    }
+    return theme;
+}
+
+VitreStyle::VitreStyle()
+    : QProxyStyle(QStringLiteral("windows"))
+{
+    setObjectName(QStringLiteral("vitre32"));
+    LoadEffects();
+    auto& watcher = ThemeWatcher::Instance();
+    connect(&watcher, &ThemeWatcher::Changed, this, &VitreStyle::ThemeChanged);
+    watcher.Start();
+}
+
+QPalette VitreStyle::standardPalette() const { return MakePalette(CurrentTheme()); }
+
+void VitreStyle::LoadEffects()
+{
+    auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    auto const get = [&](char const* key) { return settings.GetBool("Appearance", key).value_or(true); };
+    m_effects = { get("Tooltips") };
+}
+
+void VitreStyle::polish(QApplication* application)
+{
+    QProxyStyle::polish(application);
+    application->installEventFilter(this);
+}
+
+void VitreStyle::unpolish(QApplication* application)
+{
+    application->removeEventFilter(this);
+    QProxyStyle::unpolish(application);
+}
+
+bool VitreStyle::eventFilter(QObject* object, QEvent* event)
+{
+    if (event->type() == QEvent::ToolTip && !m_effects.tooltips)
+        return true;
+    return QProxyStyle::eventFilter(object, event);
+}
+
+void VitreStyle::ThemeChanged()
+{
+    LoadEffects();
+    if (!qApp || QApplication::style() != this)
+        return;
+    QPixmapCache::clear();
+    if (!ThemeWatcher::Instance().HasPlatformTheme()) {
+        // Resolves against standardPalette() again.
+        QApplication::setPalette(QPalette());
+        QToolTip::setPalette(MakeToolTipPalette(CurrentTheme()));
+    }
+    for (auto* widget : QApplication::allWidgets()) {
+        QEvent event(QEvent::StyleChange);
+        QApplication::sendEvent(widget, &event);
+        widget->update();
+        widget->updateGeometry();
+    }
+}
+
+static bool WantsHover(QWidget const* widget)
+{
+    return qobject_cast<QAbstractButton const*>(widget) || qobject_cast<QComboBox const*>(widget)
+        || qobject_cast<QAbstractSpinBox const*>(widget) || qobject_cast<QScrollBar const*>(widget)
+        || qobject_cast<QTabBar const*>(widget) || qobject_cast<QHeaderView const*>(widget);
+}
+
+void VitreStyle::polish(QWidget* widget)
+{
+    QProxyStyle::polish(widget);
+    if (WantsHover(widget))
+        widget->setAttribute(Qt::WA_Hover);
+    if (widget->inherits("QTipLabel"))
+        widget->setContentsMargins(2, 1, 2, 1);
+}
+
+void VitreStyle::unpolish(QWidget* widget)
+{
+    if (WantsHover(widget))
+        widget->setAttribute(Qt::WA_Hover, false);
+    QProxyStyle::unpolish(widget);
+}
+
+void VitreStyle::drawPrimitive(PrimitiveElement element, QStyleOption const* option, QPainter* painter, QWidget const* widget) const
+{
+    if (!option || !painter)
+        return;
+    auto const& theme = CurrentTheme();
+    QtCanvas canvas(*painter);
+    auto const rect = FromQRect(option->rect);
+
+    switch (element) {
+    case PE_FrameDefaultButton:
+        return; // DrawButton() draws the outline
+
+    case PE_PanelButtonCommand: {
+        auto state = StateOf(*option);
+        auto const* button = qstyleoption_cast<QStyleOptionButton const*>(option);
+        state.isDefault = (option->state & State_HasFocus) || (button && button->features & QStyleOptionButton::DefaultButton);
+        state.hovered = false;
+        auto const flat = button && button->features & QStyleOptionButton::Flat;
+        StylePainter::DrawButton(canvas, rect, ThemeFor(*option), flat ? ButtonStyle::Tool : ButtonStyle::Push, state);
+        return;
+    }
+
+    case PE_PanelButtonTool:
+    case PE_PanelButtonBevel: {
+        auto const style = option->state & State_AutoRaise ? ButtonStyle::Tool : ButtonStyle::Push;
+        StylePainter::DrawButton(canvas, rect, ThemeFor(*option), style, StateOf(*option));
+        return;
+    }
+
+    case PE_IndicatorCheckBox:
+    case PE_IndicatorItemViewItemCheck: {
+        auto const state = StateOf(*option);
+        bool const partial = option->state & State_NoChange;
+        StylePainter::DrawCheckBox(canvas, rect, theme, state.checked, state.enabled, state.pressed);
+        if (partial)
+            StylePainter::DrawPixelGlyph(canvas, rect, PixelGlyph::CheckMark, theme[R::ButtonShadow]);
+        return;
+    }
+
+    case PE_IndicatorRadioButton:
+        StylePainter::DrawRadioButton(canvas, rect.x, rect.y, theme, option->state & State_On, option->state & State_Enabled, option->state & State_Sunken);
+        return;
+
+    case PE_FrameFocusRect: {
+        auto const color = theme[R::ButtonText];
+        Color const none { 0, 0, 0, 0 };
+        canvas.FillDither({ rect.x, rect.y, rect.width, 1 }, color, none);
+        canvas.FillDither({ rect.x, rect.Bottom() - 1, rect.width, 1 }, color, none);
+        canvas.FillDither({ rect.x, rect.y, 1, rect.height }, color, none);
+        canvas.FillDither({ rect.Right() - 1, rect.y, 1, rect.height }, color, none);
+        return;
+    }
+
+    case PE_FrameLineEdit:
+        StylePainter::DrawFrame(canvas, rect, theme, FrameStyle::SunkenContainer);
+        return;
+
+    case PE_Frame:
+        StylePainter::DrawFrame(canvas, rect, theme,
+            option->state & State_Sunken       ? FrameStyle::SunkenContainer
+                : option->state & State_Raised ? FrameStyle::RaisedContainer
+                                               : FrameStyle::Plain);
+        return;
+
+    case PE_FrameTabWidget:
+        StylePainter::DrawFrame(canvas, rect, theme, FrameStyle::RaisedContainer);
+        return;
+
+    case PE_FrameStatusBarItem:
+        StylePainter::DrawFrame(canvas, rect, theme, FrameStyle::SunkenPanel);
+        return;
+
+    case PE_FrameGroupBox: {
+        auto const* frame = qstyleoption_cast<QStyleOptionFrame const*>(option);
+        if (frame && frame->features & QStyleOptionFrame::Flat)
+            break;
+        StylePainter::DrawFrame(canvas, rect, theme, FrameStyle::SunkenBox);
+        return;
+    }
+
+    case PE_PanelMenu:
+        StylePainter::DrawMenuPanel(canvas, rect, theme);
+        return;
+
+    case PE_FrameMenu:
+        return; // PE_PanelMenu covered it
+
+    case PE_PanelTipLabel:
+        StylePainter::DrawToolTip(canvas, rect, theme);
+        return;
+
+    case PE_IndicatorToolBarSeparator:
+        if (option->state & State_Horizontal)
+            StylePainter::DrawEtchedLine(canvas, { rect.x, rect.y + 2, rect.width, rect.height - 4 }, theme, false);
+        else
+            StylePainter::DrawEtchedLine(canvas, { rect.x + 2, rect.y, rect.width - 4, rect.height }, theme, true);
+        return;
+
+    case PE_IndicatorArrowUp:
+    case PE_IndicatorArrowDown:
+    case PE_IndicatorArrowLeft:
+    case PE_IndicatorArrowRight: {
+        auto const direction = element == PE_IndicatorArrowUp ? Arrow::Up
+            : element == PE_IndicatorArrowDown                ? Arrow::Down
+            : element == PE_IndicatorArrowLeft                ? Arrow::Left
+                                                              : Arrow::Right;
+        ButtonState state;
+        state.enabled = option->state & State_Enabled;
+        StylePainter::DrawArrow(canvas, rect, theme, direction, std::min(rect.width, rect.height) < 9 ? 3 : 4, state);
+        return;
+    }
+
+    case PE_IndicatorHeaderArrow: {
+        auto const* header = qstyleoption_cast<QStyleOptionHeader const*>(option);
+        if (!header || header->sortIndicator == QStyleOptionHeader::None)
+            return;
+        StylePainter::DrawArrow(canvas, rect, header->sortIndicator == QStyleOptionHeader::SortUp ? Arrow::Up : Arrow::Down, 4, theme[R::ButtonShadow]);
+        return;
+    }
+
+    case PE_IndicatorBranch:
+        DrawTreeBranch(*option, *painter);
+        return;
+
+    default:
+        break;
+    }
+    QProxyStyle::drawPrimitive(element, option, painter, widget);
+}
+
+void VitreStyle::DrawTreeBranch(QStyleOption const& option, QPainter& painter) const
+{
+    auto const& theme = CurrentTheme();
+    QtCanvas canvas(painter);
+    auto const line = theme[R::ButtonShadow];
+    auto const rect = FromQRect(option.rect);
+    int const cx = rect.x + rect.width / 2;
+    int const cy = rect.y + rect.height / 2;
+    bool const box = option.state & State_Children;
+    int const gap = box ? 5 : 0;
+
+    // Dotted, and meeting across rows because the dots depend on the place.
+    auto const dots = [&](int x, int y, int width, int height) {
+        for (int i = 0; i < std::max(width, height); ++i) {
+            int const px = width > 1 ? x + i : x;
+            int const py = height > 1 ? y + i : y;
+            if ((px + py) % 2 == 0)
+                canvas.FillRect({ px, py, 1, 1 }, line);
+        }
+    };
+    if (option.state & (State_Item | State_Sibling)) {
+        // A sibling with no item here is a line passing by on its way down.
+        bool const item = option.state & State_Item;
+        dots(cx, rect.y, 1, (item ? cy - gap : cy) - rect.y);
+        if (option.state & State_Sibling)
+            dots(cx, item ? cy + gap : cy, 1, rect.Bottom() - (item ? cy + gap : cy));
+        if (item && option.direction == Qt::RightToLeft)
+            dots(rect.x, cy, cx - gap - rect.x, 1);
+        else if (item)
+            dots(cx + gap, cy, rect.Right() - cx - gap, 1);
+    }
+    if (box) {
+        Rect const outer { cx - 4, cy - 4, 9, 9 };
+        canvas.FillRect(outer, line);
+        canvas.FillRect(outer.Shrunken(1), theme[R::Window]);
+        canvas.FillRect({ cx - 2, cy, 5, 1 }, theme[R::WindowText]);
+        if (!(option.state & State_Open))
+            canvas.FillRect({ cx, cy - 2, 1, 5 }, theme[R::WindowText]);
+    }
+}
+
+void VitreStyle::drawControl(ControlElement element, QStyleOption const* option, QPainter* painter, QWidget const* widget) const
+{
+    if (!option || !painter)
+        return;
+    auto const& theme = CurrentTheme();
+    QtCanvas canvas(*painter);
+    auto const rect = FromQRect(option->rect);
+
+    switch (element) {
+    case CE_MenuItem:
+        if (auto const* item = qstyleoption_cast<QStyleOptionMenuItem const*>(option)) {
+            DrawMenuItem(*item, *painter, widget);
+            return;
+        }
+        break;
+
+    case CE_Splitter:
+        canvas.FillRect(rect, theme[R::ButtonFace]);
+        return;
+
+    case CE_MenuEmptyArea:
+        return; // PE_PanelMenu covered it
+
+    case CE_MenuBarEmptyArea:
+        canvas.FillRect(rect, theme[R::Menu]);
+        return;
+
+    case CE_MenuBarItem:
+        if (auto const* item = qstyleoption_cast<QStyleOptionMenuItem const*>(option)) {
+            canvas.FillRect(rect, theme[R::Menu]);
+            ButtonState state;
+            state.enabled = option->state & State_Enabled;
+            state.pressed = (option->state & State_Selected) && (option->state & State_Sunken);
+            state.hovered = option->state & State_Selected;
+            StylePainter::DrawButton(canvas, rect, theme, ButtonStyle::Tool, state);
+            int const shift = state.pressed ? 1 : 0;
+            int const flags = Qt::AlignCenter | Qt::TextShowMnemonic | Qt::TextDontClip | Qt::TextSingleLine;
+            drawItemText(painter, option->rect.translated(shift, shift), flags, option->palette, state.enabled, item->text, QPalette::WindowText);
+            return;
+        }
+        break;
+
+    case CE_ScrollBarAddLine:
+    case CE_ScrollBarSubLine:
+    case CE_ScrollBarAddPage:
+    case CE_ScrollBarSubPage:
+    case CE_ScrollBarSlider:
+        if (auto const* bar = qstyleoption_cast<QStyleOptionSlider const*>(option)) {
+            DrawScrollBarPart(element, *bar, *painter);
+            return;
+        }
+        break;
+
+    case CE_TabBarTabShape:
+        if (auto const* tab = qstyleoption_cast<QStyleOptionTab const*>(option); tab && DrawTab(*tab, *painter))
+            return;
+        break;
+
+    case CE_HeaderSection: {
+        auto state = StateOf(*option);
+        state.checked = false; // means "has a selection" here
+        state.hovered = false;
+        StylePainter::DrawButton(canvas, rect, ThemeFor(*option), ButtonStyle::Caption, state);
+        return;
+    }
+
+    case CE_HeaderEmptyArea:
+        StylePainter::DrawButton(canvas, rect, theme, ButtonStyle::Caption, {});
+        return;
+
+    case CE_ProgressBarGroove:
+        canvas.FillRect(rect, theme[R::ButtonFace]);
+        StylePainter::DrawFrame(canvas, rect, theme, FrameStyle::SunkenPanel);
+        return;
+
+    case CE_ProgressBarContents:
+        if (auto const* bar = qstyleoption_cast<QStyleOptionProgressBar const*>(option)) {
+            auto const inner = option->rect.adjusted(2, 2, -2, -2);
+            if (bar->minimum == 0 && bar->maximum == 0) {
+                // Busy: the base style animates a block.
+                auto copy = *bar;
+                copy.rect = inner;
+                QProxyStyle::drawControl(element, &copy, painter, widget);
+                return;
+            }
+            double const range = double(bar->maximum) - bar->minimum;
+            double const progress = range > 0 ? qBound(0.0, (double(bar->progress) - bar->minimum) / range, 1.0) : 0.0;
+            bool const horizontal = option->state & State_Horizontal;
+            bool fromEnd = !horizontal || option->direction == Qt::RightToLeft;
+            if (bar->invertedAppearance)
+                fromEnd = !fromEnd;
+            StylePainter::DrawProgress(canvas, FromQRect(inner), theme, progress, horizontal, fromEnd);
+            return;
+        }
+        break;
+
+    case CE_RubberBand:
+        // Windows inverts the pixels below a dotted line.
+        for (auto const& side : { Rect { rect.x, rect.y, rect.width, 1 }, { rect.x, rect.Bottom() - 1, rect.width, 1 }, { rect.x, rect.y, 1, rect.height }, { rect.Right() - 1, rect.y, 1, rect.height } })
+            canvas.FillDither(side, Color::FromRgb(0), Color::FromRgb(0xffffff));
+        return;
+
+    default:
+        break;
+    }
+    QProxyStyle::drawControl(element, option, painter, widget);
+}
+
+void VitreStyle::DrawMenuItem(QStyleOptionMenuItem const& item, QPainter& painter, QWidget const* widget) const
+{
+    using namespace StylePainter;
+    auto const& theme = CurrentTheme();
+    QtCanvas canvas(painter);
+    auto const rect = FromQRect(item.rect);
+    auto const visual = [&](int x, int y, int width, int height) {
+        return visualRect(item.direction, item.rect, QRect(x, y, width, height));
+    };
+
+    if (item.menuItemType == QStyleOptionMenuItem::Separator) {
+        DrawMenuSeparator(canvas, rect, theme);
+        return;
+    }
+
+    bool const enabled = item.state & State_Enabled;
+    bool const selected = item.state & State_Selected;
+    if (selected)
+        DrawMenuSelection(canvas, rect, theme);
+    auto const color = theme[!enabled ? (selected ? R::ButtonShadow : R::GrayText) : selected ? R::HilightText : R::MenuText];
+
+    auto const mark = visual(rect.x + 2, rect.y, 16, rect.height);
+    if (item.checkType != QStyleOptionMenuItem::NotCheckable && item.checked) {
+        auto const glyph = item.checkType == QStyleOptionMenuItem::Exclusive ? PixelGlyph::Bullet : PixelGlyph::CheckMark;
+        DrawPixelGlyph(canvas, FromQRect(mark), glyph, color);
+    } else if (!item.icon.isNull()) {
+        auto const pixmap = item.icon.pixmap(QSize(16, 16), painter.device()->devicePixelRatio(), enabled ? QIcon::Normal : QIcon::Disabled);
+        drawItemPixmap(&painter, mark, Qt::AlignCenter, pixmap);
+    }
+
+    painter.save();
+    auto font = item.font;
+    if (item.menuItemType == QStyleOptionMenuItem::DefaultItem)
+        font.setBold(true);
+    painter.setFont(font);
+    int flags = Qt::AlignVCenter | Qt::TextShowMnemonic | Qt::TextDontClip | Qt::TextSingleLine;
+    if (!proxy()->styleHint(SH_UnderlineShortcut, &item, widget))
+        flags |= Qt::TextHideMnemonic;
+    auto const tab = item.text.indexOf(QLatin1Char('\t'));
+    auto const textRect = visual(rect.x + MenuCheckWidth, rect.y, rect.width - MenuCheckWidth - MenuEndWidth, rect.height);
+    auto const draw = [&](QRect const& where, Color with) {
+        painter.setPen(ToQColor(with));
+        painter.drawText(where, flags | int(visualAlignment(item.direction, Qt::AlignLeft)), item.text.left(tab));
+        if (tab >= 0)
+            painter.drawText(where, flags | int(visualAlignment(item.direction, Qt::AlignRight)), item.text.mid(tab + 1));
+    };
+    if (!enabled && !selected)
+        draw(textRect.translated(1, 1), theme[R::ButtonHilight]);
+    draw(textRect, color);
+    painter.restore();
+
+    if (item.menuItemType == QStyleOptionMenuItem::SubMenu) {
+        auto const arrow = visual(rect.Right() - 14, rect.y, 9, rect.height);
+        DrawArrow(canvas, FromQRect(arrow), item.direction == Qt::RightToLeft ? Arrow::Left : Arrow::Right, 4, color);
+    }
+}
+
+bool VitreStyle::DrawTab(QStyleOptionTab const& tab, QPainter& painter) const
+{
+    bool const top = tab.shape == QTabBar::RoundedNorth || tab.shape == QTabBar::TriangularNorth;
+    bool const bottom = tab.shape == QTabBar::RoundedSouth || tab.shape == QTabBar::TriangularSouth;
+    if (!top && !bottom)
+        return false;
+
+    auto const& theme = CurrentTheme();
+    QtCanvas canvas(painter);
+    bool const active = tab.state & State_Selected;
+    auto r = FromQRect(tab.rect);
+    if (active) {
+        // The active tab overlaps its neighbors.
+        bool const only = tab.position == QStyleOptionTab::OnlyOneTab;
+        bool const atLeft = only || tab.position == (tab.direction == Qt::RightToLeft ? QStyleOptionTab::End : QStyleOptionTab::Beginning);
+        bool const atRight = only || tab.position == (tab.direction == Qt::RightToLeft ? QStyleOptionTab::Beginning : QStyleOptionTab::End);
+        r = { r.x - (atLeft ? 0 : 2), r.y, r.width + (atLeft ? 0 : 2) + (atRight ? 0 : 2), r.height };
+    } else {
+        // Shorter, and ending where the pane's frame begins.
+        int const overlap = proxy()->pixelMetric(PM_TabBarBaseOverlap, &tab, nullptr);
+        r = { r.x, top ? r.y + 2 : r.y + overlap, r.width, r.height - 2 - overlap };
+    }
+    if (r.width < 6 || r.height < 6)
+        return true;
+
+    StylePainter::DrawTab(canvas, r, theme, bottom);
+    return true;
+}
+
+void VitreStyle::DrawScrollBarPart(ControlElement element, QStyleOptionSlider const& bar, QPainter& painter) const
+{
+    auto const& theme = CurrentTheme();
+    QtCanvas canvas(painter);
+    auto const rect = FromQRect(bar.rect);
+    bool const scrollable = bar.maximum > bar.minimum;
+    auto state = StateOf(bar);
+
+    switch (element) {
+    case CE_ScrollBarAddPage:
+    case CE_ScrollBarSubPage:
+        StylePainter::DrawScrollTrack(canvas, rect, theme, state.pressed && state.enabled && scrollable);
+        return;
+    case CE_ScrollBarSlider:
+        if (!scrollable) {
+            StylePainter::DrawScrollTrack(canvas, rect, theme, false);
+            return;
+        }
+        state.pressed = false; // the handle never looks pushed in
+        StylePainter::DrawButton(canvas, rect, theme, ButtonStyle::Scroll, state);
+        return;
+    default:
+        break;
+    }
+
+    bool const add = element == CE_ScrollBarAddLine;
+    state.enabled = state.enabled && scrollable;
+    state.pressed = state.pressed && state.enabled;
+    StylePainter::DrawButton(canvas, rect, theme, ButtonStyle::Scroll, state);
+    bool const horizontal = bar.state & State_Horizontal;
+    bool const forward = horizontal && bar.direction == Qt::RightToLeft ? !add : add;
+    auto const arrow = horizontal ? (forward ? Arrow::Right : Arrow::Left) : (forward ? Arrow::Down : Arrow::Up);
+    StylePainter::DrawArrow(canvas, rect, theme, arrow, 4, state);
+}
+
+void VitreStyle::drawComplexControl(ComplexControl control, QStyleOptionComplex const* option, QPainter* painter, QWidget const* widget) const
+{
+    if (!option || !painter)
+        return;
+    switch (control) {
+    case CC_ComboBox:
+        if (auto const* combo = qstyleoption_cast<QStyleOptionComboBox const*>(option)) {
+            DrawComboBox(*combo, *painter, widget);
+            return;
+        }
+        break;
+    case CC_SpinBox:
+        if (auto const* spin = qstyleoption_cast<QStyleOptionSpinBox const*>(option)) {
+            DrawSpinBox(*spin, *painter, widget);
+            return;
+        }
+        break;
+    default:
+        break;
+    }
+    QProxyStyle::drawComplexControl(control, option, painter, widget);
+}
+
+void VitreStyle::DrawComboBox(QStyleOptionComboBox const& combo, QPainter& painter, QWidget const* widget) const
+{
+    auto const& theme = CurrentTheme();
+    QtCanvas canvas(painter);
+    if (combo.subControls & SC_ComboBoxFrame) {
+        painter.fillRect(combo.rect, combo.palette.brush(QPalette::Base));
+        if (combo.frame)
+            StylePainter::DrawFrame(canvas, FromQRect(combo.rect), theme, FrameStyle::SunkenContainer);
+    }
+    if (combo.subControls & SC_ComboBoxArrow) {
+        auto const rect = FromQRect(proxy()->subControlRect(CC_ComboBox, &combo, SC_ComboBoxArrow, widget));
+        auto state = StateOf(combo);
+        state.checked = false; // means "popup is open" here
+        state.pressed = (combo.state & State_On) || (state.pressed && combo.activeSubControls & SC_ComboBoxArrow);
+        StylePainter::DrawButton(canvas, rect, ThemeFor(combo), ButtonStyle::Scroll, state);
+        StylePainter::DrawArrow(canvas, rect, theme, Arrow::Down, 4, state);
+    }
+    if ((combo.subControls & SC_ComboBoxEditField) && !combo.editable && (combo.state & State_HasFocus)) {
+        painter.fillRect(proxy()->subControlRect(CC_ComboBox, &combo, SC_ComboBoxEditField, widget), combo.palette.brush(QPalette::Highlight));
+        // CE_ComboBoxLabel, which comes next, draws with this pen.
+        painter.setPen(combo.palette.color(QPalette::HighlightedText));
+    }
+}
+
+void VitreStyle::DrawSpinBox(QStyleOptionSpinBox const& spin, QPainter& painter, QWidget const* widget) const
+{
+    QtCanvas canvas(painter);
+    if (spin.frame && (spin.subControls & SC_SpinBoxFrame)) {
+        painter.fillRect(spin.rect, spin.palette.brush(QPalette::Base));
+        StylePainter::DrawFrame(canvas, FromQRect(spin.rect), CurrentTheme(), FrameStyle::SunkenContainer);
+    }
+    if (spin.buttonSymbols == QAbstractSpinBox::NoButtons)
+        return;
+    for (auto const part : { SC_SpinBoxUp, SC_SpinBoxDown }) {
+        if (!(spin.subControls & part))
+            continue;
+        bool const up = part == SC_SpinBoxUp;
+        auto const rect = FromQRect(proxy()->subControlRect(CC_SpinBox, &spin, part, widget));
+        bool const isActive = spin.activeSubControls == part;
+        auto state = StateOf(spin);
+        state.enabled = state.enabled && (spin.stepEnabled & (up ? QAbstractSpinBox::StepUpEnabled : QAbstractSpinBox::StepDownEnabled));
+        state.hovered = state.hovered && isActive;
+        state.pressed = state.pressed && isActive && state.enabled;
+        state.checked = false;
+        StylePainter::DrawButton(canvas, rect, ThemeFor(spin), ButtonStyle::Scroll, state);
+        if (spin.buttonSymbols == QAbstractSpinBox::PlusMinus) {
+            auto const color = CurrentTheme()[state.enabled ? R::ButtonText : R::ButtonShadow];
+            int const cx = rect.x + rect.width / 2;
+            int const cy = rect.y + rect.height / 2;
+            canvas.FillRect({ cx - 2, cy, 5, 1 }, color);
+            if (up)
+                canvas.FillRect({ cx, cy - 2, 1, 5 }, color);
+        } else {
+            StylePainter::DrawArrow(canvas, rect, CurrentTheme(), up ? Arrow::Up : Arrow::Down, 3, state);
+        }
+    }
+}
+
+int VitreStyle::pixelMetric(PixelMetric metric, QStyleOption const* option, QWidget const* widget) const
+{
+    switch (metric) {
+    case PM_ButtonDefaultIndicator:
+        return 0;
+    case PM_ButtonShiftHorizontal:
+    case PM_ButtonShiftVertical:
+        return 1;
+    case PM_DefaultFrameWidth:
+    case PM_SpinBoxFrameWidth:
+    case PM_ComboBoxFrameWidth:
+        return 2;
+    case PM_IndicatorWidth:
+    case PM_IndicatorHeight:
+        return 13;
+    case PM_ExclusiveIndicatorWidth:
+    case PM_ExclusiveIndicatorHeight:
+        return 12;
+    case PM_ScrollBarExtent:
+        return CurrentTheme()[MetricRole::ScrollWidth];
+    case PM_ScrollBarSliderMin:
+        return 8;
+    case PM_MenuPanelWidth:
+        return StylePainter::MenuFrame;
+    case PM_MenuHMargin:
+    case PM_MenuVMargin:
+        return 0;
+    case PM_SubMenuOverlap:
+        return -3;
+    case PM_SmallIconSize:
+    case PM_ToolBarIconSize:
+    case PM_ButtonIconSize:
+    case PM_ListViewIconSize:
+    case PM_TabBarIconSize:
+        return 16;
+    case PM_TabBarBaseOverlap:
+        return 2;
+    case PM_TabBarTabHSpace:
+        return 12;
+    case PM_TabBarTabVSpace:
+        return 6;
+    case PM_TabBarTabOverlap:
+        return 0;
+    case PM_TabBarTabShiftHorizontal:
+        return 0;
+    case PM_TabBarTabShiftVertical:
+        return 2;
+    case PM_ToolTipLabelFrameWidth:
+        return 1;
+    case PM_SplitterWidth:
+        return 4;
+    case PM_SizeGripSize:
+        return CurrentTheme()[MetricRole::ScrollWidth];
+    default:
+        return QProxyStyle::pixelMetric(metric, option, widget);
+    }
+}
+
+int VitreStyle::styleHint(StyleHint hint, QStyleOption const* option, QWidget const* widget, QStyleHintReturn* data) const
+{
+    switch (hint) {
+    case SH_EtchDisabledText:
+    case SH_MenuBar_MouseTracking:
+    case SH_Menu_MouseTracking:
+    case SH_UnderlineShortcut:
+    case SH_ComboBox_ListMouseTracking:
+        return 1;
+    case SH_DitherDisabledText:
+    case SH_ComboBox_Popup:
+    case SH_DrawMenuBarSeparator:
+    case SH_DialogButtonBox_ButtonsHaveIcons:
+    case SH_Widget_Animation_Duration:
+    case SH_Menu_FlashTriggeredItem:
+        return 0;
+    case SH_ToolTipLabel_Opacity:
+        return 255;
+    default:
+        return QProxyStyle::styleHint(hint, option, widget, data);
+    }
+}
+
+QSize VitreStyle::sizeFromContents(ContentsType type, QStyleOption const* option, QSize const& contents, QWidget const* widget) const
+{
+    if (type == CT_MenuItem) {
+        if (auto const* item = qstyleoption_cast<QStyleOptionMenuItem const*>(option)) {
+            if (item->menuItemType == QStyleOptionMenuItem::Separator)
+                return { contents.width(), StylePainter::MenuSeparatorHeight };
+            // Qt adds the width of the shortcut column itself.
+            return { StylePainter::MenuCheckWidth + contents.width() + StylePainter::MenuEndWidth, StylePainter::MenuItemHeight(item->fontMetrics.height()) };
+        }
+    }
+    return QProxyStyle::sizeFromContents(type, option, contents, widget);
+}
+
+}

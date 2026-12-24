@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "ColorScheme.h"
 
-#include <LibVitre32Core/XdgPaths.h>
-#include <LibVitre32QtTheme/ThemeWatcher.h>
+#include <LibVitreCore/XdgPaths.h>
+#include <LibVitreTheme/Theme.h>
 
-namespace Vitre32 {
+namespace Vitre {
 
 ColorScheme ColorScheme::Load()
 {
@@ -17,7 +17,7 @@ ColorScheme ColorScheme::Load()
         scheme.palette[std::size_t(232 + i)] = qRgb(8 + 10 * i, 8 + 10 * i, 8 + 10 * i);
 
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
-    auto const name = settings.Get("Theme", "ColorScheme").value_or(ThemeWatcher::Instance().Current().ColorScheme());
+    auto const name = settings.Get("Theme", "ColorScheme").value_or("Default");
     auto path = XdgPaths::FindResource("ColorSchemes/" + name + ".ini");
     if (!path)
         path = XdgPaths::FindResource("ColorSchemes/Default.ini");

@@ -4,16 +4,16 @@
 #include "ButtonSorter.h"
 #include "TaskButton.h"
 
-#include <LibVitre32Core/ConfigFile.h>
-#include <LibVitre32Core/XdgPaths.h>
-#include <LibVitre32QtTheme/ThemeWatcher.h>
+#include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/XdgPaths.h>
+#include <LibVitreQtTheme/ThemeWatcher.h>
 
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QMenu>
 #include <QMessageBox>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static constexpr char const* s_idProperty = "programId";
 

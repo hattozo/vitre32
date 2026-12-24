@@ -3,7 +3,7 @@
 
 #include <QImage>
 
-namespace Vitre32 {
+namespace Vitre {
 
 // Screen is the one with the mouse pointer.
 enum class ShotKind { Desktop, Region, Window, Screen };

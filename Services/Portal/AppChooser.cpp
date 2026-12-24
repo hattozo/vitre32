@@ -4,7 +4,7 @@
 #include <QDBusConnection>
 #include <QUrl>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static QString const s_suffix = QStringLiteral(".desktop"); // which the portal leaves out
 

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-#include <LibVitre32VT/Terminal.h>
+#include <LibVitreVT/Terminal.h>
 
 #include <QFont>
 
-namespace Vitre32 {
+namespace Vitre {
 
 // From the settings file, with SerenityOS's defaults:
 //

@@ -6,7 +6,7 @@
 #include <QImage>
 #include <QPointer>
 
-namespace Vitre32 {
+namespace Vitre {
 
 // The notifications at the top right of the main screen, over everything. They
 // share a translucent surface, which exists only while there are any.

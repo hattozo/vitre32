@@ -5,7 +5,7 @@
 
 #include <set>
 
-namespace Vitre32 {
+namespace Vitre {
 
 // Locks the screen for a program that asks for the password, over
 // ext_session_lock_v1. Only that program can unlock it: if it crashes, the

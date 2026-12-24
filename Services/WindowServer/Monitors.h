@@ -3,9 +3,9 @@
 
 #include "Server.h"
 
-#include <LibVitre32Core/ConfigFile.h>
+#include <LibVitreCore/ConfigFile.h>
 
-namespace Vitre32 {
+namespace Vitre {
 
 // Which screen is the main one, and how each is set up and arranged:
 //

@@ -3,10 +3,10 @@
 
 #include "DesktopMenu.h"
 
-#include <LibVitre32Core/XdgPaths.h>
-#include <LibVitre32QtTheme/QtCanvas.h>
-#include <LibVitre32QtTheme/ThemeWatcher.h>
-#include <LibVitre32Shell/TrashCan.h>
+#include <LibVitreCore/XdgPaths.h>
+#include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreQtTheme/ThemeWatcher.h>
+#include <LibVitreShell/TrashCan.h>
 
 #include <QApplication>
 #include <QClipboard>
@@ -18,7 +18,7 @@
 #include <QPainter>
 #include <QStandardPaths>
 
-namespace Vitre32 {
+namespace Vitre {
 
 DesktopView::DesktopView()
     : IconView(true)

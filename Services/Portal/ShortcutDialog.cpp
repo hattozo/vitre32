@@ -9,7 +9,7 @@
 #include <QPushButton>
 #include <QScrollArea>
 
-namespace Vitre32 {
+namespace Vitre {
 
 KeyEdit::KeyEdit(ShortcutKey key)
 {

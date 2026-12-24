@@ -1,11 +1,11 @@
 add_executable(SessionManager Main.cpp)
 target_compile_definitions(SessionManager PRIVATE
-    VITRE32_LIBEXEC_DIR="${CMAKE_INSTALL_FULL_LIBEXECDIR}/Vitre32"
-    VITRE32_QT_PLUGIN_INSTALL_DIR="${CMAKE_INSTALL_PREFIX}/${VITRE32_QT_PLUGIN_DIR}")
-target_link_libraries(SessionManager PRIVATE LibVitre32Core)
+    VITRE_LIBEXEC_DIR="${CMAKE_INSTALL_FULL_LIBEXECDIR}/Vitre32"
+    VITRE_QT_PLUGIN_INSTALL_DIR="${CMAKE_INSTALL_PREFIX}/${VITRE_QT_PLUGIN_DIR}")
+target_link_libraries(SessionManager PRIVATE LibVitreCore)
 install(TARGETS SessionManager RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
 
 # For login screens.
-set(VITRE32_SESSION_COMMAND "${CMAKE_INSTALL_FULL_LIBEXECDIR}/Vitre32/SessionManager")
+set(VITRE_SESSION_COMMAND "${CMAKE_INSTALL_FULL_LIBEXECDIR}/Vitre32/SessionManager")
 configure_file(Vitre32.desktop.in Vitre32.desktop @ONLY)
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/Vitre32.desktop" DESTINATION "${CMAKE_INSTALL_DATADIR}/wayland-sessions")

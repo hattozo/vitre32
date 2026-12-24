@@ -4,9 +4,9 @@
 #include "ColorScheme.h"
 #include "TerminalSettings.h"
 
-#include <LibVitre32Core/PortablePty.h>
-#include <LibVitre32VT/Input.h>
-#include <LibVitre32VT/Terminal.h>
+#include <LibVitreCore/PortablePty.h>
+#include <LibVitreVT/Input.h>
+#include <LibVitreVT/Terminal.h>
 
 #include <QAbstractScrollArea>
 #include <QBasicTimer>
@@ -18,7 +18,7 @@
 class QMenu;
 class QSocketNotifier;
 
-namespace Vitre32 {
+namespace Vitre {
 
 // A program in a terminal, and what it shows.
 class TerminalView final : public QAbstractScrollArea, private VT::Terminal::Client {

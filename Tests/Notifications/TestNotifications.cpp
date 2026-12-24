@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //   TestNotifications path/to/Notifications
 // Runs as a session with a message bus of its own.
-#define VITRE32_TEST_OWN_MAIN
+#define VITRE_TEST_OWN_MAIN
 #include "TestHarness.h"
 
 #include "WindowServer/TestClient.h"
@@ -12,11 +12,11 @@
 #include <linux/input-event-codes.h>
 #include <sys/wait.h>
 
-using namespace Vitre32::Test;
+using namespace Vitre::Test;
 
 namespace {
 
-constexpr std::uint32_t Desktop = 0x505050;
+constexpr std::uint32_t Desktop = 0x3a6ea5;
 constexpr std::uint32_t Window = 0xd4d0c8;
 constexpr int Left = 1280 - 3 - 245;
 constexpr int Inside = Left + 100;

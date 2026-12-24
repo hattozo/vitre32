@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Tabs.h"
 
-#include <LibVitre32QtTheme/QtCanvas.h>
-#include <LibVitre32QtTheme/ThemeWatcher.h>
-#include <LibVitre32Shell/HumanSize.h>
-#include <LibVitre32Shell/Launcher.h>
+#include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreQtTheme/ThemeWatcher.h>
+#include <LibVitreShell/HumanSize.h>
+#include <LibVitreShell/Launcher.h>
 
 #include <QHeaderView>
 #include <QLocale>
@@ -14,7 +14,7 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static constexpr int s_percentRole = Qt::UserRole;
 
@@ -28,19 +28,19 @@ public:
     {
         auto const& theme = ThemeWatcher::Instance().Current();
         auto const area = option.rect.adjusted(2, 1, -2, -1);
-        painter->fillRect(area, ToQColor(theme[ColorRole::ThreedShadow1]));
+        painter->fillRect(area, ToQColor(theme[ColorRole::ButtonShadow]));
         auto const inner = area.adjusted(1, 1, -1, -1);
-        painter->fillRect(inner, ToQColor(theme[ColorRole::Base]));
+        painter->fillRect(inner, ToQColor(theme[ColorRole::Window]));
         auto full = inner;
         full.setWidth(inner.width() * index.data(s_percentRole).toInt() / 100);
         QLinearGradient gradient(inner.topLeft(), inner.topRight());
-        gradient.setColorAt(0, ToQColor(theme[ColorRole::ActiveWindowBorder1]));
-        gradient.setColorAt(1, ToQColor(theme[ColorRole::ActiveWindowBorder2]));
+        gradient.setColorAt(0, ToQColor(theme[ColorRole::ActiveTitle]));
+        gradient.setColorAt(1, ToQColor(theme[ColorRole::GradientActiveTitle]));
         painter->fillRect(full, gradient);
         // The text changes its color where the bar ends.
         auto rest = inner;
         rest.setLeft(full.right() + 1);
-        for (auto const& [part, color] : { std::pair { full, ColorRole::ActiveWindowTitle }, std::pair { rest, ColorRole::BaseText } }) {
+        for (auto const& [part, color] : { std::pair { full, ColorRole::TitleText }, std::pair { rest, ColorRole::WindowText } }) {
             painter->save();
             painter->setClipRect(part);
             painter->setPen(ToQColor(theme[color]));

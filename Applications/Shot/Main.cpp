@@ -16,7 +16,7 @@
 
 int main(int argc, char** argv)
 {
-    using namespace Vitre32;
+    using namespace Vitre;
     if (argc == 3 && std::strcmp(argv[1], "--own-clipboard") == 0)
         return OwnClipboard(argv[2]);
 

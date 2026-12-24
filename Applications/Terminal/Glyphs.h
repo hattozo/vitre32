@@ -6,7 +6,7 @@
 
 class QPainter;
 
-namespace Vitre32 {
+namespace Vitre {
 
 // Draws lines, boxes and blocks (U+2500 to U+259F) so that they fill the cell
 // and join their neighbors, which a font's own don't with space between the

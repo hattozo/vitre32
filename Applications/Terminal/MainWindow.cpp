@@ -3,7 +3,7 @@
 
 #include "SettingsTabs.h"
 
-#include <LibVitre32QtTheme/ThemeWatcher.h>
+#include <LibVitreQtTheme/ThemeWatcher.h>
 
 #include <QApplication>
 #include <QBoxLayout>
@@ -16,7 +16,7 @@
 #include <QTabWidget>
 #include <QToolButton>
 
-namespace Vitre32 {
+namespace Vitre {
 
 MainWindow::MainWindow()
     : m_tabs(new QTabWidget)
@@ -89,7 +89,7 @@ void MainWindow::AddMenus()
 
     auto* help = menuBar()->addMenu(tr("&Help"));
     help->addAction(icon("utilities-terminal"), tr("&About Terminal"), this,
-        [this] { QMessageBox::about(this, tr("About Terminal"), tr("Terminal\n\nPart of Vitre32 %1").arg(QStringLiteral(VITRE32_VERSION))); });
+        [this] { QMessageBox::about(this, tr("About Terminal"), tr("Terminal\n\nPart of Vitre32 %1").arg(QStringLiteral(VITRE_VERSION))); });
 
     m_contextMenu->addAction(m_copy);
     m_contextMenu->addAction(paste);

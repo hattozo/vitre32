@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "WindowIcons.h"
 
-#include <LibVitre32Core/XdgPaths.h>
+#include <LibVitreCore/XdgPaths.h>
 
 #include <algorithm>
 #include <cairo.h>
 
-namespace Vitre32 {
+namespace Vitre {
 
 namespace fs = std::filesystem;
 
@@ -16,8 +16,10 @@ static std::optional<fs::path> FindIcon(std::string const& name, bool large)
         return {};
     if (name.front() == '/')
         return name.ends_with(".png") ? std::optional(fs::path(name)) : std::nullopt;
-    if (auto const own = XdgPaths::FindResource((large ? "Icons/Vitre32/32x32/" : "Icons/Vitre32/16x16/") + name + ".png"))
-        return own;
+    for (auto const& theme : { XdgPaths::IconTheme(), std::string("Vitre32") }) {
+        if (auto const own = XdgPaths::FindResource("Icons/" + theme + (large ? "/32x32/" : "/16x16/") + name + ".png"))
+            return own;
+    }
 
     // The closest larger size looks best when it shrinks.
     auto directories = XdgPaths::DataDirs();

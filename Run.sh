@@ -10,7 +10,7 @@ if [ ! -x "$build/Bin/SessionManager" ]; then
     echo "Run.sh: Vitre32 is not built yet. Run: cmake -B Build -G Ninja && cmake --build Build" >&2
     exit 1
 fi
-export VITRE32_RES_DIR="$root/Base/Res"
+export VITRE_RES_DIR="$root/Base/Res"
 export QT_PLUGIN_PATH="$build/QtPlugins${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
 # Vitre32's own programs, for the start menu and for opening files.
 export XDG_DATA_DIRS="$build/Share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"

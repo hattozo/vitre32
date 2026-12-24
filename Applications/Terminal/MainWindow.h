@@ -8,7 +8,7 @@
 class QDialog;
 class QTabWidget;
 
-namespace Vitre32 {
+namespace Vitre {
 
 // One or several terminals in tabs. The tabs only show once there are two.
 class MainWindow final : public QMainWindow {

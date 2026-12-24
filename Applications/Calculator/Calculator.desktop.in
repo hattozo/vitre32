@@ -2,7 +2,7 @@
 Type=Application
 Name=Calculator
 Comment=Add, subtract, multiply and divide
-Exec="@VITRE32_PROGRAM@"
+Exec="@VITRE_PROGRAM@"
 Icon=accessories-calculator
 Categories=Utility;Calculator;
 StartupWMClass=org.vitre32.Calculator

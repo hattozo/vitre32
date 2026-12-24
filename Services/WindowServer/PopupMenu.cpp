@@ -3,19 +3,15 @@
 
 #include "PixelBuffer.h"
 
-#include <LibVitre32Theme/BevelPainter.h>
+#include <LibVitreTheme/StylePainter.h>
 
 #include <algorithm>
 
-namespace Vitre32 {
+namespace Vitre {
 
-// The same measures as Vitre32Style's menus.
-static constexpr int s_frame = 2;
-static constexpr int s_stripe = 24;
-static constexpr int s_itemHeight = 22;
-static constexpr int s_separatorHeight = 8;
+using namespace StylePainter;
 
-static int HeightOf(PopupMenu::Item const& item) { return item.label.empty() ? s_separatorHeight : s_itemHeight; }
+int PopupMenu::HeightOf(Item const& item) const { return item.label.empty() ? MenuSeparatorHeight : MenuItemHeight(m_text.Height()); }
 
 PopupMenu::PopupMenu(wlr_scene_tree* parent, std::vector<Item> items, int x, int y, wlr_box const& area, Server& server)
     : m_items(std::move(items))
@@ -26,12 +22,12 @@ PopupMenu::PopupMenu(wlr_scene_tree* parent, std::vector<Item> items, int x, int
     , m_buffer(wlr_scene_buffer_create(m_tree, nullptr))
 {
     int widest = 0;
-    int height = 2 * s_frame;
+    int height = 2 * MenuFrame;
     for (auto const& item : m_items) {
         widest = std::max(widest, m_text.Measure(item.label));
         height += HeightOf(item);
     }
-    int const width = 2 * s_frame + s_stripe + 6 + widest + 28;
+    int const width = 2 * MenuFrame + MenuCheckWidth + widest + 1 + MenuEndWidth;
     m_box = { std::max(area.x, std::min(x, area.x + area.width - width)),
         std::max(area.y, std::min(y, area.y + area.height - height)), width, height };
     m_tree->node.data = this;
@@ -51,10 +47,10 @@ PopupMenu::~PopupMenu()
 
 Rect PopupMenu::ItemRect(int index) const
 {
-    int y = s_frame;
+    int y = MenuFrame;
     for (int i = 0; i < index; ++i)
         y += HeightOf(m_items[std::size_t(i)]);
-    return { s_frame, y, m_box.width - 2 * s_frame, HeightOf(m_items[std::size_t(index)]) };
+    return { MenuFrame, y, m_box.width - 2 * MenuFrame, HeightOf(m_items[std::size_t(index)]) };
 }
 
 bool PopupMenu::Contains(double x, double y) const { return wlr_box_contains_point(&m_box, x, y); }
@@ -107,31 +103,30 @@ void PopupMenu::Draw()
     int const height = m_box.height;
     SetPixels(m_buffer, width, height, [&](std::uint32_t* pixels) {
         PixelCanvas canvas(pixels, width, height, width);
-        canvas.FillRect({ 0, 0, width, height }, Color::FromRgb(0));
-        canvas.FillRect({ 1, 1, width - 2, height - 2 }, m_theme[R::MenuBase]);
-        canvas.FillRect({ s_frame, s_frame, s_stripe, height - 2 * s_frame }, m_theme[R::MenuStripe]);
+        DrawMenuPanel(canvas, { 0, 0, width, height }, m_theme);
         for (int i = 0; i < int(m_items.size()); ++i) {
             auto const& item = m_items[std::size_t(i)];
             auto const rect = ItemRect(i);
             if (item.label.empty()) {
-                int const left = rect.x + s_stripe + 4;
-                canvas.FillRect({ left, rect.y + 3, rect.Right() - 4 - left, 1 }, m_theme[R::ThreedShadow1]);
-                canvas.FillRect({ left, rect.y + 4, rect.Right() - 4 - left, 1 }, m_theme[R::ThreedHighlight]);
+                DrawMenuSeparator(canvas, rect, m_theme);
                 continue;
             }
             bool const selected = i == m_selected;
-            if (selected) {
-                canvas.FillRect(rect, m_theme[R::MenuSelection].Darkened());
-                canvas.FillRect(rect.Shrunken(1), m_theme[R::MenuSelection]);
-            }
-            if (item.checked) {
-                BevelPainter::DrawCheckBox(canvas, { rect.x + 5, rect.y + (rect.height - 13) / 2, 13, 13 }, m_theme, *item.checked, item.enabled, false);
-            } else if (auto const* icon = item.icon && item.enabled ? m_icons.Named(item.icon) : nullptr) {
-                BlendIcon(pixels, width, height, { rect.x + 3, rect.y + (rect.height - WindowIcons::Size) / 2, WindowIcons::Size, WindowIcons::Size }, *icon);
-            }
-            auto const color = m_theme[!item.enabled ? R::DisabledTextFront : selected ? R::MenuSelectionText : R::MenuBaseText];
+            if (selected)
+                DrawMenuSelection(canvas, rect, m_theme);
+            auto const color = m_theme[!item.enabled ? R::GrayText : selected ? R::HilightText : R::MenuText];
+            Rect const mark { rect.x + 2, rect.y, 16, rect.height };
+            if (item.checked.value_or(false))
+                DrawPixelGlyph(canvas, mark, PixelGlyph::CheckMark, color);
+            else if (item.glyph)
+                DrawPixelGlyph(canvas, mark, *item.glyph, color);
+            else if (auto const* icon = item.icon && item.enabled ? m_icons.Named(item.icon) : nullptr)
+                BlendIcon(pixels, width, height, { mark.x, rect.y + (rect.height - WindowIcons::Size) / 2, WindowIcons::Size, WindowIcons::Size }, *icon);
             // Measured widths can be a pixel short of what drawing needs.
-            m_text.Draw(pixels, width, height, { rect.x + s_stripe + 6, rect.y, rect.width - s_stripe - 8, rect.height }, item.label, color);
+            Rect const text { rect.x + MenuCheckWidth, rect.y, rect.width - MenuCheckWidth - 2, rect.height };
+            if (!item.enabled)
+                m_text.Draw(pixels, width, height, text.Translated(1, 1), item.label, m_theme[R::ButtonHilight]);
+            m_text.Draw(pixels, width, height, text, item.label, color);
         }
     });
 }

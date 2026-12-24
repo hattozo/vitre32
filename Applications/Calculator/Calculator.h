@@ -10,7 +10,7 @@
 #include <optional>
 #include <string>
 
-namespace Vitre32 {
+namespace Vitre {
 
 using Number = long double;
 

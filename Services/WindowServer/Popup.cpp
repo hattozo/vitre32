@@ -3,7 +3,7 @@
 
 #include "Output.h"
 
-namespace Vitre32 {
+namespace Vitre {
 
 Popup::Popup(Server& server, wlr_xdg_popup* popup)
     : m_server(server)

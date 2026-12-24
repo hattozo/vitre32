@@ -29,13 +29,13 @@ add_executable(WindowServer
     XdgToplevel.cpp
     Xwayland.cpp)
 target_compile_definitions(WindowServer PRIVATE WLR_USE_UNSTABLE)
-target_link_libraries(WindowServer PRIVATE LibVitre32Core LibVitre32Font LibVitre32Theme PkgConfig::Wlroots PkgConfig::WindowServerDeps)
+target_link_libraries(WindowServer PRIVATE LibVitreCore LibVitreFont LibVitreTheme PkgConfig::Wlroots PkgConfig::WindowServerDeps)
 
-vitre32_add_wayland_protocol(WindowServer SERVER "${PROJECT_SOURCE_DIR}/Protocols/Vitre32ShellV1.xml")
+vitre_add_wayland_protocol(WindowServer SERVER "${PROJECT_SOURCE_DIR}/Protocols/VitreShellV1.xml")
 foreach(name wlr-layer-shell-unstable-v1 wlr-foreign-toplevel-management-unstable-v1)
-    vitre32_add_wayland_protocol(WindowServer SERVER "${PROJECT_SOURCE_DIR}/Protocols/ThirdParty/${name}.xml")
+    vitre_add_wayland_protocol(WindowServer SERVER "${PROJECT_SOURCE_DIR}/Protocols/ThirdParty/${name}.xml")
 endforeach()
 # The layer shell refers to xdg_popup.
-vitre32_add_wayland_protocol(WindowServer SERVER "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg-shell.xml")
+vitre_add_wayland_protocol(WindowServer SERVER "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg-shell.xml")
 
 install(TARGETS WindowServer RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")

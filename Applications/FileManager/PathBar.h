@@ -6,7 +6,7 @@
 class QHBoxLayout;
 class QLineEdit;
 
-namespace Vitre32 {
+namespace Vitre {
 
 // The location as a row of buttons, or as text while it is edited or if the user
 // prefers that.

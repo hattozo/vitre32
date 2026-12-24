@@ -10,9 +10,9 @@
  */
 #include "RegionSelector.h"
 
-#include <LibVitre32QtTheme/QtCanvas.h>
-#include <LibVitre32QtTheme/ThemeWatcher.h>
-#include <LibVitre32Wayland/LayerShell.h>
+#include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreQtTheme/ThemeWatcher.h>
+#include <LibVitreWayland/LayerShell.h>
 
 #include <QEventLoop>
 #include <QKeyEvent>
@@ -22,7 +22,7 @@
 
 #include <memory>
 
-namespace Vitre32 {
+namespace Vitre {
 
 RegionSelector::RegionSelector(QImage picture)
     : m_picture(std::move(picture))
@@ -47,7 +47,7 @@ void RegionSelector::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
     painter.drawImage(rect(), m_picture);
-    auto veil = ToQColor(ThemeWatcher::Instance().Current()[ColorRole::ThreedHighlight]);
+    auto veil = ToQColor(ThemeWatcher::Instance().Current()[ColorRole::ButtonHilight]);
     veil.setAlpha(128);
     auto const region = Region();
     painter.setClipRegion(QRegion(rect()) - region);

@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#pragma once
+
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace Vitre::XdgPaths {
+
+std::filesystem::path Home();
+std::filesystem::path ConfigHome();
+std::filesystem::path DataHome();
+std::vector<std::filesystem::path> DataDirs();
+
+// Vitre32's user settings: $XDG_CONFIG_HOME/Vitre32/Settings.ini
+std::filesystem::path SettingsFile();
+
+// The version of Windows to look like: 2000, XP, Vista or 7, from [Shell] Edition.
+std::string Edition();
+// The icon theme with the artwork of that version, which falls back to "Vitre32"
+// for anything it lacks. That one also stands in if nothing was imported.
+std::string IconTheme();
+
+// Directories that may hold Vitre32's resources, highest priority first: what
+// ImportWindows made of the user's ISO, $VITRE_RES_DIR, the user's data directory, the system data directories and
+// the install prefix.
+std::vector<std::filesystem::path> ResourceDirs();
+std::optional<std::filesystem::path> FindResource(std::filesystem::path const& relative);
+
+}

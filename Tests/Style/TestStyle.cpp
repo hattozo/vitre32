@@ -2,8 +2,8 @@
 // Runs offscreen with the real plugins, loaded the way any Qt program would.
 #include "Gallery.h"
 
-#include <LibVitre32Core/ConfigFile.h>
-#include <LibVitre32Core/XdgPaths.h>
+#include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/XdgPaths.h>
 
 #include <QApplication>
 #include <QFontInfo>
@@ -16,7 +16,7 @@
 #include <QTest>
 #include <QToolTip>
 
-using namespace Vitre32;
+using namespace Vitre;
 
 class TestStyle final : public QObject {
     Q_OBJECT
@@ -24,7 +24,7 @@ class TestStyle final : public QObject {
     static void Choose(char const* theme)
     {
         ConfigFile settings;
-        settings.Set("Theme", "Name", theme);
+        settings.Set("Theme", "Scheme", theme);
         QVERIFY(settings.Save(XdgPaths::SettingsFile()));
     }
 
@@ -35,27 +35,21 @@ private Q_SLOTS:
     {
         QCOMPARE(QApplication::style()->objectName(), QStringLiteral("vitre32"));
         QCOMPARE(WindowColor(), QColor(0xd4d0c8));
-        QCOMPARE(QApplication::palette().color(QPalette::Highlight), QColor(0x84351a));
+        QCOMPARE(QApplication::palette().color(QPalette::Highlight), QColor(0x0a246a));
         QCOMPARE(QToolTip::palette().color(QPalette::Window), QColor(0xffffe1));
     }
 
-    void FontIsSerenitys()
+    void FontIsThatOfTheScheme()
     {
         auto const font = QApplication::font();
-        QCOMPARE(QFontInfo(font).family(), QStringLiteral("Katica"));
-        QCOMPARE(QFontMetrics(font).height(), 13);
-        // Without smoothing there are only two colors.
-        QLabel label(QStringLiteral("Vitre32 Axgp"));
-        auto const image = label.grab().toImage();
-        QSet<QRgb> colors;
-        for (int y = 0; y < image.height(); ++y) {
-            for (int x = 0; x < image.width(); ++x)
-                colors.insert(image.pixel(x, y));
-        }
-        QCOMPARE(colors.size(), 2);
+        QCOMPARE(font.family(), QStringLiteral("Tahoma"));
+        QCOMPARE(font.pixelSize(), 11);
+        QVERIFY(!font.bold());
+        // It is not imported here, and others need smoothing.
+        QVERIFY(!(font.styleStrategy() & QFont::NoAntialias));
     }
 
-    void ButtonHasSerenityBevel()
+    void ButtonHasTheEdgesOfWindows()
     {
         QPushButton button;
         button.resize(60, 22);
@@ -65,7 +59,9 @@ private Q_SLOTS:
         QCOMPARE(image.pixelColor(58, 10), QColor(0x808080));
         QCOMPARE(image.pixelColor(59, 10), QColor(0x404040));
         button.setDown(true);
-        QCOMPARE(button.grab().toImage().pixelColor(0, 10), QColor(0x404040));
+        auto const pressed = button.grab().toImage();
+        QCOMPARE(pressed.pixelColor(0, 10), QColor(Qt::black));
+        QCOMPARE(pressed.pixelColor(1, 10), QColor(0x808080));
     }
 
     void GalleryRenders()
@@ -88,18 +84,15 @@ private Q_SLOTS:
         button.show();
         QVERIFY(QTest::qWaitForWindowExposed(&button));
 
-        Choose("DarkVitre32");
-        QTRY_COMPARE(WindowColor(), QColor(0x323232));
-        QCOMPARE(QGuiApplication::styleHints()->colorScheme(), Qt::ColorScheme::Dark);
-        QCOMPARE(button.grab().toImage().pixelColor(3, 10), QColor(0x555555));
-
-        auto const path = XdgPaths::DataHome() / "Vitre32/Themes/Mine.ini";
-        auto theme = ConfigFile::Parse("[Colors]\nWindow=#112233\n");
+        auto const path = XdgPaths::DataHome() / "Vitre32/Schemes/Mine.ini";
+        auto theme = ConfigFile::Parse("[Colors]\nButtonFace=#112233\n");
         QVERIFY(theme.Save(path));
         Choose("Mine");
         QTRY_COMPARE(WindowColor(), QColor(0x112233));
+        QCOMPARE(QGuiApplication::styleHints()->colorScheme(), Qt::ColorScheme::Dark);
+        QCOMPARE(button.grab().toImage().pixelColor(3, 10), QColor(0x112233));
         for (auto const* color : { "#445566", "#778899" }) {
-            theme.Set("Colors", "Window", color);
+            theme.Set("Colors", "ButtonFace", color);
             QVERIFY(theme.Save(path));
             QTRY_COMPARE(WindowColor(), QColor(QLatin1String(color)));
         }

@@ -102,7 +102,7 @@ extern "C" {
 #pragma GCC diagnostic pop
 }
 
-namespace Vitre32 {
+namespace Vitre {
 
 // A listener that disconnects itself when it goes away.
 class WlListener {

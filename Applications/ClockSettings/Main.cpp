@@ -5,7 +5,7 @@
 
 int main(int argc, char** argv)
 {
-    using namespace Vitre32;
+    using namespace Vitre;
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("Clock Settings"));
     app.setDesktopFileName(QStringLiteral("org.vitre32.ClockSettings"));

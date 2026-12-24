@@ -10,7 +10,7 @@
  */
 #include "Visualization.h"
 
-#include <LibVitre32Core/XdgPaths.h>
+#include <LibVitreCore/XdgPaths.h>
 
 #include <QPainter>
 #include <QTimerEvent>
@@ -20,7 +20,7 @@
 #include <complex>
 #include <numbers>
 
-namespace Vitre32 {
+namespace Vitre {
 
 static constexpr int s_size = 512; // of the Fourier transform
 static constexpr int s_refresh = 30; // milliseconds

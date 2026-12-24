@@ -3,13 +3,13 @@
 
 #include "NotificationStack.h"
 
-#include <LibVitre32Shell/Launcher.h>
-#include <LibVitre32Wayland/ShellClient.h>
+#include <LibVitreShell/Launcher.h>
+#include <LibVitreWayland/ShellClient.h>
 
 #include <QStringList>
 #include <QVariantMap>
 
-namespace Vitre32 {
+namespace Vitre {
 
 // Implements the notifications of freedesktop.org, version 1.2.
 class NotificationService final : public QObject {

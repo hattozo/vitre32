@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: BSD-2-Clause
-#include <LibVitre32Import/Importer.h>
+#include <LibVitreImport/Importer.h>
 
 #include <iostream>
 #include <string_view>
 
-using namespace Vitre32;
+using namespace Vitre;
 
 int main(int argc, char** argv)
 {
