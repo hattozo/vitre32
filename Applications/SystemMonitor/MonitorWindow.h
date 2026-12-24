@@ -12,7 +12,7 @@ class QSortFilterProxyModel;
 class QTabWidget;
 class QTreeView;
 
-namespace Serene {
+namespace Vitre32 {
 
 class MonitorWindow final : public QMainWindow {
     Q_OBJECT

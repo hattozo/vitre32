@@ -4,7 +4,7 @@
 #include <QDialog>
 #include <QFileInfo>
 
-namespace Serene {
+namespace Vitre32 {
 
 class PropertiesDialog final : public QDialog {
     Q_OBJECT

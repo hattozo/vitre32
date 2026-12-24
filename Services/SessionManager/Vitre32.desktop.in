@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Vitre32
+Comment=A desktop in the style of SerenityOS
+Exec=@VITRE32_SESSION_COMMAND@
+DesktopNames=Vitre32

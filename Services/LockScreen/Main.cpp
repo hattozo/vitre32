@@ -11,11 +11,11 @@
 #include "LockWidget.h"
 #include "SleepWatcher.h"
 
-#include <LibSereneCore/ConfigFile.h>
-#include <LibSereneCore/Log.h>
-#include <LibSereneCore/XdgPaths.h>
-#include <LibSereneWayland/SessionLocker.h>
-#include <LibSereneWayland/ShellClient.h>
+#include <LibVitre32Core/ConfigFile.h>
+#include <LibVitre32Core/Log.h>
+#include <LibVitre32Core/XdgPaths.h>
+#include <LibVitre32Wayland/SessionLocker.h>
+#include <LibVitre32Wayland/ShellClient.h>
 
 #include <QApplication>
 #include <QMessageBox>
@@ -25,7 +25,7 @@
 
 int main(int argc, char** argv)
 {
-    using namespace Serene;
+    using namespace Vitre32;
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("LockScreen"));
     app.setQuitOnLastWindowClosed(false);
@@ -41,7 +41,7 @@ int main(int argc, char** argv)
     }
 
     // In a window on another desktop, that one locks the screen.
-    bool const nested = qEnvironmentVariableIsSet("SERENE_NESTED");
+    bool const nested = qEnvironmentVariableIsSet("VITRE32_NESTED");
     SleepWatcher* sleep = nullptr;
 
     auto const lock = [&](bool asked) {

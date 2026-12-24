@@ -7,7 +7,7 @@
 #include <xkbcommon/xkbcommon-keysyms.h>
 #include <xkbcommon/xkbcommon.h>
 
-namespace Serene {
+namespace Vitre32 {
 
 static constexpr struct {
     ShortcutKey::Modifier modifier;

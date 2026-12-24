@@ -24,7 +24,7 @@
 QWidget* CreateGallery()
 {
     auto* window = new QMainWindow;
-    window->setWindowTitle("Serene Style Gallery");
+    window->setWindowTitle("Vitre32 Style Gallery");
 
     auto* file = window->menuBar()->addMenu("&File");
     file->setObjectName("FileMenu");

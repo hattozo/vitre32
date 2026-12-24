@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Tabs.h"
 
-#include <LibSereneShell/HumanSize.h>
+#include <LibVitre32Shell/HumanSize.h>
 
 #include <QDateTime>
 #include <QGridLayout>
@@ -13,7 +13,7 @@
 #include <cstdlib>
 #include <ctime>
 
-namespace Serene {
+namespace Vitre32 {
 
 static QString Size(double bytes) { return HumanSize(qint64(bytes)); }
 

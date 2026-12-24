@@ -3,7 +3,7 @@
 
 #include "Server.h"
 
-namespace Serene {
+namespace Vitre32 {
 
 // A panel, a wallpaper or another part of the shell (zwlr_layer_shell_v1).
 class LayerSurface final : public SceneOwner {

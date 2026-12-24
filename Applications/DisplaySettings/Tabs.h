@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-#include <LibSereneSettings/SettingsWindow.h>
-#include <LibSereneWayland/MonitorClient.h>
-#include <LibSereneWayland/ShellClient.h>
+#include <LibVitre32Settings/SettingsWindow.h>
+#include <LibVitre32Wayland/MonitorClient.h>
+#include <LibVitre32Wayland/ShellClient.h>
 
 #include <QFont>
 
@@ -17,7 +17,7 @@ class QRadioButton;
 class QSpinBox;
 class QVBoxLayout;
 
-namespace Serene {
+namespace Vitre32 {
 
 class MonitorPicture;
 class ThemePreview;

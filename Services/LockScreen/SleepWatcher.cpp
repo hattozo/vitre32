@@ -7,7 +7,7 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 
-namespace Serene {
+namespace Vitre32 {
 
 static constexpr QLatin1String s_service("org.freedesktop.login1");
 static constexpr QLatin1String s_path("/org/freedesktop/login1");
@@ -39,7 +39,7 @@ SleepWatcher::SleepWatcher(QObject* parent)
 void SleepWatcher::DelaySleep()
 {
     auto message = QDBusMessage::createMethodCall(s_service, s_path, s_manager, QStringLiteral("Inhibit"));
-    message << QStringLiteral("sleep") << QStringLiteral("Serene") << QStringLiteral("Locks the screen first") << QStringLiteral("delay");
+    message << QStringLiteral("sleep") << QStringLiteral("Vitre32") << QStringLiteral("Locks the screen first") << QStringLiteral("delay");
     auto* watcher = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(message), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher] {
         watcher->deleteLater();

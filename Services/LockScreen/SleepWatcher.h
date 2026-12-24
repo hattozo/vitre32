@@ -4,7 +4,7 @@
 #include <QDBusUnixFileDescriptor>
 #include <QObject>
 
-namespace Serene {
+namespace Vitre32 {
 
 // Learns from logind (systemd or elogind) when the computer is about to sleep,
 // or when someone ran "loginctl lock-session". Does nothing where there is none.

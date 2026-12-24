@@ -2,8 +2,8 @@
 Type=Application
 Name=Screenshot
 Comment=Take pictures of the screen, a region or a window
-Exec="@SERENE_PROGRAM@" --window-only
+Exec="@VITRE32_PROGRAM@" --window-only
 Icon=applets-screenshooter
 Categories=Utility;
-StartupWMClass=org.serene.Shot
-OnlyShowIn=Serene;
+StartupWMClass=org.vitre32.Shot
+OnlyShowIn=Vitre32;

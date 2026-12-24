@@ -8,9 +8,9 @@
  */
 #include "MonitorWindow.h"
 
-#include <LibSereneCore/ConfigFile.h>
-#include <LibSereneCore/XdgPaths.h>
-#include <LibSereneShell/HelpMenu.h>
+#include <LibVitre32Core/ConfigFile.h>
+#include <LibVitre32Core/XdgPaths.h>
+#include <LibVitre32Shell/HelpMenu.h>
 
 #include <QActionGroup>
 #include <QHeaderView>
@@ -27,7 +27,7 @@
 #include <csignal>
 #include <cstring>
 
-namespace Serene {
+namespace Vitre32 {
 
 static constexpr char const* s_section = "SystemMonitor";
 
@@ -110,11 +110,11 @@ void MonitorWindow::CreateMenus()
         addAction(action);
         return action;
     };
-    auto* kill = make(tr("&Kill Process"), "serene-kill", QKeySequence(Qt::CTRL | Qt::Key_K), [this] { Signal(SIGKILL, tr("Do you really want to kill \"%1\" (PID %2)?")); });
+    auto* kill = make(tr("&Kill Process"), "vitre32-kill", QKeySequence(Qt::CTRL | Qt::Key_K), [this] { Signal(SIGKILL, tr("Do you really want to kill \"%1\" (PID %2)?")); });
     kill->setShortcuts({ QKeySequence(Qt::CTRL | Qt::Key_K), QKeySequence(Qt::Key_Delete) });
     auto* terminate = make(tr("Ask to &End"), "window-close", QKeySequence(Qt::CTRL | Qt::Key_E), [this] { Signal(SIGTERM, {}); });
-    auto* stop = make(tr("&Stop Process"), "serene-stop", QKeySequence(Qt::CTRL | Qt::Key_S), [this] { Signal(SIGSTOP, tr("Do you really want to stop \"%1\" (PID %2)?")); });
-    auto* resume = make(tr("&Continue Process"), "serene-continue", QKeySequence(Qt::CTRL | Qt::Key_G), [this] { Signal(SIGCONT, {}); });
+    auto* stop = make(tr("&Stop Process"), "vitre32-stop", QKeySequence(Qt::CTRL | Qt::Key_S), [this] { Signal(SIGSTOP, tr("Do you really want to stop \"%1\" (PID %2)?")); });
+    auto* resume = make(tr("&Continue Process"), "vitre32-continue", QKeySequence(Qt::CTRL | Qt::Key_G), [this] { Signal(SIGCONT, {}); });
     m_processActions = { kill, terminate, stop, resume };
 
     auto* file = menuBar()->addMenu(tr("&File"));

@@ -3,9 +3,9 @@
 
 #include "RegionSelector.h"
 
-#include <LibSereneCapture/Grab.h>
-#include <LibSereneWayland/MonitorClient.h>
-#include <LibSereneWayland/ShellClient.h>
+#include <LibVitre32Capture/Grab.h>
+#include <LibVitre32Wayland/MonitorClient.h>
+#include <LibVitre32Wayland/ShellClient.h>
 
 #include <QClipboard>
 #include <QDateTime>
@@ -20,7 +20,7 @@
 
 #include <cmath>
 
-namespace Serene {
+namespace Vitre32 {
 
 static void Wait(int milliseconds)
 {
@@ -124,7 +124,7 @@ bool CopyShot(QImage const& image)
 {
     // The clipboard only has something as long as the program that copied it
     // runs, so a second process stays for that.
-    QTemporaryFile file(QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + QStringLiteral("/serene-shot-XXXXXX.png"));
+    QTemporaryFile file(QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + QStringLiteral("/vitre32-shot-XXXXXX.png"));
     file.setAutoRemove(false);
     if (!file.open() || !image.save(&file, "PNG"))
         return false;

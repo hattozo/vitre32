@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Starts a Serene session. It runs in up to three steps, each replacing or
+// Starts a Vitre32 session. It runs in up to three steps, each replacing or
 // starting the next one:
 //
 //   SessionManager                    sets up the environment
 //   dbus-run-session SessionManager   only if there is no message bus yet
 //   WindowServer -- SessionManager --components
 //                                     keeps the taskbar and so on running
-#include <LibSereneCore/Log.h>
-#include <LibSereneCore/XdgPaths.h>
+#include <LibVitre32Core/Log.h>
+#include <LibVitre32Core/XdgPaths.h>
 
 #include <algorithm>
 #include <cerrno>
@@ -28,13 +28,13 @@
 #include <vector>
 
 namespace fs = std::filesystem;
-using namespace Serene;
+using namespace Vitre32;
 
 namespace {
 
 constexpr char const* s_name = "SessionManager";
 
-// The directory with Serene's programs: next to this one, or where they are
+// The directory with Vitre32's programs: next to this one, or where they are
 // installed.
 fs::path ProgramDir(char const* self)
 {
@@ -44,7 +44,7 @@ fs::path ProgramDir(char const* self)
         if (!ec && fs::exists(dir / "WindowServer", ec))
             return dir;
     }
-    return SERENE_LIBEXEC_DIR;
+    return VITRE32_LIBEXEC_DIR;
 }
 
 [[noreturn]] void Execute(std::vector<std::string> arguments)
@@ -88,7 +88,7 @@ bool EnsureRuntimeDir()
 {
     if (std::getenv("XDG_RUNTIME_DIR"))
         return true;
-    auto const path = "/tmp/serene-runtime-" + std::to_string(::getuid());
+    auto const path = "/tmp/vitre32-runtime-" + std::to_string(::getuid());
     struct stat st {};
     if (::mkdir(path.c_str(), 0700) != 0 && errno != EEXIST)
         return false;
@@ -102,7 +102,7 @@ bool EnsureRuntimeDir()
 fs::path LogFile()
 {
     auto const* state = std::getenv("XDG_STATE_HOME");
-    auto const dir = (state && state[0] == '/' ? fs::path(state) : XdgPaths::Home() / ".local/state") / "Serene";
+    auto const dir = (state && state[0] == '/' ? fs::path(state) : XdgPaths::Home() / ".local/state") / "Vitre32";
     std::error_code ec;
     fs::create_directories(dir, ec);
     return dir / "Session.log";
@@ -137,7 +137,7 @@ int StartSession(char const* self, std::vector<std::string> const& serverOptions
         // The last session's log may explain why there is a new one.
         std::error_code ec;
         fs::rename(log, log.string() + ".old", ec);
-        std::cout << "Starting Serene. Messages go to " << log.string() << std::endl;
+        std::cout << "Starting Vitre32. Messages go to " << log.string() << std::endl;
         if (int const fd = ::open(log.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600); fd >= 0) {
             ::dup2(fd, STDOUT_FILENO);
             ::dup2(fd, STDERR_FILENO);
@@ -150,7 +150,7 @@ int StartSession(char const* self, std::vector<std::string> const& serverOptions
     command.insert(command.end(), serverOptions.begin(), serverOptions.end());
     command.insert(command.end(), { "--", programs / "SessionManager", "--components" });
     if (nested)
-        ::setenv("SERENE_NESTED", "1", 1);
+        ::setenv("VITRE32_NESTED", "1", 1);
     Execute(command);
 }
 
@@ -165,7 +165,7 @@ void ChoosePasswordStore()
         hasWallet = hasWallet || it->path().extension() == ".kwl";
     if (IsInstalled("kwalletd6") && hasWallet) {
         // The same as in KDE, so that everything saved there is found.
-        ::setenv("XDG_CURRENT_DESKTOP", "Serene:KDE", 1);
+        ::setenv("XDG_CURRENT_DESKTOP", "Vitre32:KDE", 1);
         ::setenv("KDE_SESSION_VERSION", "6", 1);
     } else {
         // Any implementation of the Secret Service, such as gnome-keyring.
@@ -191,7 +191,7 @@ public:
             }
         }
         // Left over from a session of ours that crashed.
-        if (auto const it = m_before.find("XDG_CURRENT_DESKTOP"); it != m_before.end() && it->second.starts_with("Serene"))
+        if (auto const it = m_before.find("XDG_CURRENT_DESKTOP"); it != m_before.end() && it->second.starts_with("Vitre32"))
             m_before.clear();
         std::vector<std::string> command { "dbus-update-activation-environment" };
         for (auto const* name : s_names) {
@@ -222,7 +222,7 @@ public:
 
 private:
     static constexpr char const* s_names[] = { "WAYLAND_DISPLAY", "DISPLAY", "XDG_CURRENT_DESKTOP", "KDE_SESSION_VERSION", "GNOME_DESKTOP_SESSION_ID",
-        "QT_QPA_PLATFORM", "QT_QPA_PLATFORMTHEME", "QT_PLUGIN_PATH", "XDG_DATA_DIRS", "SERENE_RES_DIR", "XCURSOR_THEME", "XCURSOR_PATH", "XCURSOR_SIZE" };
+        "QT_QPA_PLATFORM", "QT_QPA_PLATFORMTHEME", "QT_PLUGIN_PATH", "XDG_DATA_DIRS", "VITRE32_RES_DIR", "XCURSOR_THEME", "XCURSOR_PATH", "XCURSOR_SIZE" };
 
     static std::vector<std::string> Output(char const* command)
     {
@@ -275,16 +275,16 @@ volatile std::sig_atomic_t s_stop = 0;
 int RunComponents(char const* self)
 {
     auto const programs = ProgramDir(self);
-    ::setenv("XDG_CURRENT_DESKTOP", "Serene", 1);
+    ::setenv("XDG_CURRENT_DESKTOP", "Vitre32", 1);
     ChoosePasswordStore();
     ::setenv("QT_QPA_PLATFORM", "wayland;xcb", 1);
-    ::setenv("QT_QPA_PLATFORMTHEME", "serene", 1);
+    ::setenv("QT_QPA_PLATFORMTHEME", "vitre32", 1);
     ::setenv("GDK_BACKEND", "wayland,x11", 1);
     ::setenv("MOZ_ENABLE_WAYLAND", "1", 1);
     ::setenv("ELECTRON_OZONE_PLATFORM_HINT", "auto", 0);
     // Some distributions make Qt log to the journal instead of our file.
     ::setenv("QT_FORCE_STDERR_LOGGING", "1", 0);
-    std::string plugins = SERENE_QT_PLUGIN_INSTALL_DIR;
+    std::string plugins = VITRE32_QT_PLUGIN_INSTALL_DIR;
     if (auto const* existing = std::getenv("QT_PLUGIN_PATH"))
         plugins = std::string(existing) + ':' + plugins;
     ::setenv("QT_PLUGIN_PATH", plugins.c_str(), 1);
@@ -292,7 +292,7 @@ int RunComponents(char const* self)
     // Programs that the message bus starts need these too. A nested session
     // shares the bus with the desktop around it, which must keep its own.
     ActivationEnvironment activation;
-    if (!std::getenv("SERENE_NESTED"))
+    if (!std::getenv("VITRE32_NESTED"))
         activation.Set();
 
     struct sigaction action {};
@@ -305,11 +305,11 @@ int RunComponents(char const* self)
     // Always comes back, or a locked screen would stay locked.
     components.push_back({ .program = "LockScreen", .isSession = false, .isVital = true });
     // In a nested session, the desktop around it shows them.
-    if (!std::getenv("SERENE_NESTED"))
+    if (!std::getenv("VITRE32_NESTED"))
         components.push_back({ .program = "Notifications", .isSession = false });
     // It is only built where there is PipeWire. In a nested session, programs
     // ask the desktop around it.
-    if (std::error_code ec; !std::getenv("SERENE_NESTED") && fs::exists(programs / "Portal", ec))
+    if (std::error_code ec; !std::getenv("VITRE32_NESTED") && fs::exists(programs / "Portal", ec))
         components.push_back({ .program = "Portal", .firstArgument = "--take-over", .isSession = false });
     using Clock = std::chrono::steady_clock;
     int running = 0;
@@ -353,7 +353,7 @@ int RunComponents(char const* self)
             ::kill(component.pid, SIGTERM);
     }
     activation.Restore();
-    if (std::error_code ec; !std::getenv("SERENE_NESTED") && fs::exists(programs / "Portal", ec))
+    if (std::error_code ec; !std::getenv("VITRE32_NESTED") && fs::exists(programs / "Portal", ec))
         ::waitpid(Start({ programs / "Portal", "--release" }), nullptr, 0);
     // Ending here ends the compositor, so a session without a taskbar doesn't
     // leave the user stuck.
@@ -368,7 +368,7 @@ int main(int argc, char** argv)
     if (arguments == std::vector<std::string> { "--components" })
         return RunComponents(argv[0]);
     if (!arguments.empty() && arguments[0] == "--help") {
-        std::cout << "Usage: SessionManager [WindowServer options]\n\nStarts the Serene desktop.\n";
+        std::cout << "Usage: SessionManager [WindowServer options]\n\nStarts the Vitre32 desktop.\n";
         return 0;
     }
     return StartSession(argv[0], arguments);

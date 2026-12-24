@@ -6,7 +6,7 @@
 #include "Server.h"
 #include "Shadow.h"
 
-namespace Serene {
+namespace Vitre32 {
 
 // An application window with its frame. Its position and size are those of the
 // content, without the frame. XdgToplevel and XwaylandToplevel connect it to the

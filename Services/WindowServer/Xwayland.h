@@ -5,11 +5,11 @@
 
 struct wlr_xwayland;
 
-namespace Serene {
+namespace Vitre32 {
 
 // Runs X11 programs through Xwayland.
 //
-// It starts together with Serene, and not on demand: Xwayland accepts programs
+// It starts together with Vitre32, and not on demand: Xwayland accepts programs
 // before its window manager, which is wlroots, is ready. The window of a program
 // that is this quick would never be seen. So `ready` is when to start any.
 class Xwayland {

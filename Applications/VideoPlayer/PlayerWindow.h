@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-#include <LibSereneMedia/JumpSlider.h>
-#include <LibSereneWayland/IdleInhibitor.h>
+#include <LibVitre32Media/JumpSlider.h>
+#include <LibVitre32Wayland/IdleInhibitor.h>
 
 #include <QAudioOutput>
 #include <QMainWindow>
@@ -13,7 +13,7 @@ class QActionGroup;
 class QLabel;
 class QVideoWidget;
 
-namespace Serene {
+namespace Vitre32 {
 
 class PlayerWindow final : public QMainWindow {
     Q_OBJECT

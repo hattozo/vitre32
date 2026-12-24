@@ -5,9 +5,9 @@
 #include <QHash>
 #include <QIcon>
 
-namespace Serene {
+namespace Vitre32 {
 
-// The file system with Serene's icons. Dropped files are not copied here but
+// The file system with Vitre32's icons. Dropped files are not copied here but
 // announced, as that may take long and need the user's decisions.
 class FileModel final : public QFileSystemModel {
     Q_OBJECT

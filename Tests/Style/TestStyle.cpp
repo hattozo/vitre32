@@ -2,8 +2,8 @@
 // Runs offscreen with the real plugins, loaded the way any Qt program would.
 #include "Gallery.h"
 
-#include <LibSereneCore/ConfigFile.h>
-#include <LibSereneCore/XdgPaths.h>
+#include <LibVitre32Core/ConfigFile.h>
+#include <LibVitre32Core/XdgPaths.h>
 
 #include <QApplication>
 #include <QFontInfo>
@@ -16,7 +16,7 @@
 #include <QTest>
 #include <QToolTip>
 
-using namespace Serene;
+using namespace Vitre32;
 
 class TestStyle final : public QObject {
     Q_OBJECT
@@ -33,7 +33,7 @@ class TestStyle final : public QObject {
 private Q_SLOTS:
     void PluginsAreUsed()
     {
-        QCOMPARE(QApplication::style()->objectName(), QStringLiteral("serene"));
+        QCOMPARE(QApplication::style()->objectName(), QStringLiteral("vitre32"));
         QCOMPARE(WindowColor(), QColor(0xd4d0c8));
         QCOMPARE(QApplication::palette().color(QPalette::Highlight), QColor(0x84351a));
         QCOMPARE(QToolTip::palette().color(QPalette::Window), QColor(0xffffe1));
@@ -45,7 +45,7 @@ private Q_SLOTS:
         QCOMPARE(QFontInfo(font).family(), QStringLiteral("Katica"));
         QCOMPARE(QFontMetrics(font).height(), 13);
         // Without smoothing there are only two colors.
-        QLabel label(QStringLiteral("Serene Axgp"));
+        QLabel label(QStringLiteral("Vitre32 Axgp"));
         auto const image = label.grab().toImage();
         QSet<QRgb> colors;
         for (int y = 0; y < image.height(); ++y) {
@@ -88,12 +88,12 @@ private Q_SLOTS:
         button.show();
         QVERIFY(QTest::qWaitForWindowExposed(&button));
 
-        Choose("DarkSerene");
+        Choose("DarkVitre32");
         QTRY_COMPARE(WindowColor(), QColor(0x323232));
         QCOMPARE(QGuiApplication::styleHints()->colorScheme(), Qt::ColorScheme::Dark);
         QCOMPARE(button.grab().toImage().pixelColor(3, 10), QColor(0x555555));
 
-        auto const path = XdgPaths::DataHome() / "Serene/Themes/Mine.ini";
+        auto const path = XdgPaths::DataHome() / "Vitre32/Themes/Mine.ini";
         auto theme = ConfigFile::Parse("[Colors]\nWindow=#112233\n");
         QVERIFY(theme.Save(path));
         Choose("Mine");

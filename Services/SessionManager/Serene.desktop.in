@@ -1,6 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Serene
-Comment=A desktop in the style of SerenityOS
-Exec=@SERENE_SESSION_COMMAND@
-DesktopNames=Serene

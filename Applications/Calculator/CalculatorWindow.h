@@ -3,7 +3,7 @@
 
 #include "Calculator.h"
 
-#include <LibSereneTheme/Theme.h>
+#include <LibVitre32Theme/Theme.h>
 
 #include <QHash>
 #include <QMainWindow>
@@ -14,7 +14,7 @@ class QLabel;
 class QLineEdit;
 class QPushButton;
 
-namespace Serene {
+namespace Vitre32 {
 
 class CalculatorWindow final : public QMainWindow {
     Q_OBJECT

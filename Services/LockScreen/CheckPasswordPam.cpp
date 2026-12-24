@@ -30,11 +30,11 @@ static int Answer(int count, pam_message const** messages, pam_response** result
     return PAM_SUCCESS;
 }
 
-// Serene's own service if the administrator made one. Without a file, PAM uses
+// Vitre32's own service if the administrator made one. Without a file, PAM uses
 // "other", which usually refuses everything.
 static char const* Service()
 {
-    for (auto const* service : { "serene", "login" }) {
+    for (auto const* service : { "vitre32", "login" }) {
         for (auto const* directory : { "/etc/pam.d/", "/usr/lib/pam.d/", "/usr/local/etc/pam.d/" }) {
             if (::access((std::string(directory) + service).c_str(), R_OK) == 0)
                 return service;
@@ -48,7 +48,7 @@ int main(int argc, char** argv)
     auto const* user = ::getpwuid(::getuid());
     auto const* service = Service();
     if (!user || !service) {
-        std::fputs("CheckPassword: there is no PAM service named serene or login\n", stderr);
+        std::fputs("CheckPassword: there is no PAM service named vitre32 or login\n", stderr);
         return 2;
     }
     pam_conv const conversation { Answer, nullptr };

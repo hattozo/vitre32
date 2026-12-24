@@ -5,7 +5,7 @@
 #include <vector>
 
 // A minimal harness, so that the Qt-free libraries have Qt-free tests.
-namespace Serene::Test {
+namespace Vitre32::Test {
 
 struct Case {
     char const* name;
@@ -38,17 +38,17 @@ inline int RunAll()
 
 #define TEST(name)                                                     \
     static void name();                                                \
-    static ::Serene::Test::Register const s_register_##name(#name, name); \
+    static ::Vitre32::Test::Register const s_register_##name(#name, name); \
     static void name()
 
 #define CHECK(condition)                                                                 \
     do {                                                                                 \
         if (!(condition)) {                                                              \
-            ++::Serene::Test::failures;                                                  \
+            ++::Vitre32::Test::failures;                                                  \
             std::cerr << __FILE__ << ':' << __LINE__ << ": failed: " #condition << '\n'; \
         }                                                                                \
     } while (0)
 
-#ifndef SERENE_TEST_OWN_MAIN
-int main() { return Serene::Test::RunAll(); }
+#ifndef VITRE32_TEST_OWN_MAIN
+int main() { return Vitre32::Test::RunAll(); }
 #endif

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "GlobalShortcuts.h"
 
-#include <LibSereneCore/ConfigFile.h>
-#include <LibSereneCore/XdgPaths.h>
+#include <LibVitre32Core/ConfigFile.h>
+#include <LibVitre32Core/XdgPaths.h>
 
 #include <QDBusConnection>
 #include <QDBusMetaType>
 #include <QUrl>
 
-namespace Serene {
+namespace Vitre32 {
 
 QDBusArgument& operator<<(QDBusArgument& argument, PortalShortcut const& shortcut)
 {

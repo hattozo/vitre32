@@ -4,7 +4,7 @@
 #include "Server.h"
 #include "Shadow.h"
 
-namespace Serene {
+namespace Vitre32 {
 
 // The window for Alt+Tab, as in Windows 2000: the icons of all windows, a
 // frame around the chosen one, and its title below. Nothing else changes until

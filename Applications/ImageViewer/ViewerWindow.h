@@ -7,7 +7,7 @@
 
 class QToolBar;
 
-namespace Serene {
+namespace Vitre32 {
 
 class ViewerWindow final : public QMainWindow {
     Q_OBJECT

@@ -3,7 +3,7 @@
 
 #include <QAbstractButton>
 
-namespace Serene {
+namespace Vitre32 {
 
 // A button with a small icon and a left-aligned label: windows, quick launch
 // (flat, without a label) and the system menu.

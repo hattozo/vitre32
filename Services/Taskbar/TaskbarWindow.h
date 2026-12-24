@@ -2,11 +2,11 @@
 #pragma once
 
 #include "Applets.h"
-#include <LibSereneShell/Launcher.h>
+#include <LibVitre32Shell/Launcher.h>
 #include "SystemMenu.h"
 #include "TaskButton.h"
 
-#include <LibSereneWayland/ShellClient.h>
+#include <LibVitre32Wayland/ShellClient.h>
 
 #include <QHash>
 #include <QWidget>
@@ -14,7 +14,7 @@
 class QHBoxLayout;
 class QMouseEvent;
 
-namespace Serene {
+namespace Vitre32 {
 
 class ButtonSorter;
 class QuickLaunch;

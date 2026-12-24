@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "ViewerWindow.h"
 
-#include <LibSereneCore/ConfigFile.h>
-#include <LibSereneCore/XdgPaths.h>
-#include <LibSereneShell/HelpMenu.h>
+#include <LibVitre32Core/ConfigFile.h>
+#include <LibVitre32Core/XdgPaths.h>
+#include <LibVitre32Shell/HelpMenu.h>
 
 #include <QActionGroup>
 #include <QApplication>
@@ -21,7 +21,7 @@
 #include <QScreen>
 #include <QToolBar>
 
-namespace Serene {
+namespace Vitre32 {
 
 static QStringList Patterns()
 {
@@ -104,7 +104,7 @@ void ViewerWindow::CreateActions()
     view->addSeparator();
     view->addActions({ in, original, fit, out });
     view->addSeparator();
-    auto* scaling = view->addMenu(QIcon::fromTheme(QStringLiteral("serene-scale")), tr("&Scaling Mode"));
+    auto* scaling = view->addMenu(QIcon::fromTheme(QStringLiteral("vitre32-scale")), tr("&Scaling Mode"));
     auto* group = new QActionGroup(this);
     for (auto const& [text, mode] : { std::pair { tr("&Nearest Neighbor"), ImageView::Scaling::Nearest }, { tr("&Smooth"), ImageView::Scaling::Smooth } }) {
         auto* action = scaling->addAction(text, this, [this, mode] { m_view->SetScaling(mode); });

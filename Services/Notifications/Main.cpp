@@ -2,7 +2,7 @@
 // Shows the notifications of programs, as org.freedesktop.Notifications.
 #include "NotificationService.h"
 
-#include <LibSereneCore/Log.h>
+#include <LibVitre32Core/Log.h>
 
 #include <QApplication>
 #include <QDBusConnection>
@@ -10,7 +10,7 @@
 
 int main(int argc, char** argv)
 {
-    using namespace Serene;
+    using namespace Vitre32;
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("Notifications"));
     app.setQuitOnLastWindowClosed(false);

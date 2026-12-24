@@ -23,7 +23,7 @@ def outer(programs, run_headless):
     needed = ["dbus-run-session", "pipewire", "wireplumber"]
     if any(not shutil.which(name) for name in needed) or not os.path.exists(programs + "/Portal"):
         return SKIP
-    with tempfile.TemporaryDirectory(prefix="SerenePortal.") as home:
+    with tempfile.TemporaryDirectory(prefix="Vitre32Portal.") as home:
         for name in ("run", "config/wireplumber/wireplumber.conf.d", "data"):
             os.makedirs(f"{home}/{name}", 0o700)
         with open(f"{home}/config/wireplumber/wireplumber.conf.d/no-hardware.conf", "w") as file:
@@ -31,10 +31,10 @@ def outer(programs, run_headless):
                        "hardware.video-capture = disabled } }\n")
         environment = os.environ | {
             "HOME": home, "XDG_RUNTIME_DIR": home + "/run", "XDG_CONFIG_HOME": home + "/config", "XDG_DATA_HOME": home + "/data",
-            "XDG_CURRENT_DESKTOP": "Serene", "TMPDIR": home, "GIO_USE_VFS": "local", "GSETTINGS_BACKEND": "memory",
+            "XDG_CURRENT_DESKTOP": "Vitre32", "TMPDIR": home, "GIO_USE_VFS": "local", "GSETTINGS_BACKEND": "memory",
             "XDG_DATA_DIRS": programs + "/../Share:" + os.environ.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share"),
         }
-        for name in ("WAYLAND_DISPLAY", "DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "PIPEWIRE_REMOTE", "SERENE_NESTED"):
+        for name in ("WAYLAND_DISPLAY", "DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "PIPEWIRE_REMOTE", "VITRE32_NESTED"):
             environment.pop(name, None)
         # RunHeadless.sh makes another runtime directory, so everything that
         # needs one is started inside of it.
@@ -65,7 +65,7 @@ def inner(programs):
     owner = lambda: bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner",
                                   GLib.Variant("(s)", ("org.freedesktop.portal.Desktop",)), None, 0, -1).unpack()[0]
     print("ok   " if owner() else "FAIL ", "another portal runs first", flush=True)
-    subprocess.run(["dbus-update-activation-environment", "XDG_CURRENT_DESKTOP=Serene:KDE"], check=True)
+    subprocess.run(["dbus-update-activation-environment", "XDG_CURRENT_DESKTOP=Vitre32:KDE"], check=True)
     children += [subprocess.Popen(command) for command in ([programs + "/Portal", "--take-over"], [programs + "/Gallery"])]
     failures = []
 
@@ -113,7 +113,7 @@ def inner(programs):
     def click(*points):
         file = os.environ["HOME"] + f"/shot{next(counter)}.ppm"
         subprocess.run([programs + "/Screenshot", file, *map(str, points)], check=True)
-        if directory := os.environ.get("SERENE_TEST_KEEP"):
+        if directory := os.environ.get("VITRE32_TEST_KEEP"):
             shutil.copy(file, directory)
 
     def share(types, clicks, cursor=1):
@@ -148,7 +148,7 @@ def inner(programs):
         return image[2][y * stride + x * 3 : y * stride + x * 3 + 3].hex()
 
     try:
-        check(wait_for(lambda: owned("org.freedesktop.impl.portal.desktop.serene")), "the backend starts")
+        check(wait_for(lambda: owned("org.freedesktop.impl.portal.desktop.vitre32")), "the backend starts")
         check(wait_for(lambda: not owned(portal)), "and ends the other portal")
         available = bus.call_sync(portal, path, "org.freedesktop.DBus.Properties", "Get",
                                   GLib.Variant("(ss)", (interface, "AvailableSourceTypes")), None, 0, 20000).unpack()[0]
@@ -213,17 +213,17 @@ def inner(programs):
         # Which program opens a file: the first choice has the focus.
         def choose(*codes):
             answers = []
-            bus.call("org.freedesktop.impl.portal.desktop.serene", path, "org.freedesktop.impl.portal.AppChooser", "ChooseApplication",
+            bus.call("org.freedesktop.impl.portal.desktop.vitre32", path, "org.freedesktop.impl.portal.AppChooser", "ChooseApplication",
                      GLib.Variant("(ossasa{sv})", (f"/org/freedesktop/portal/desktop/request/test/c{next(counter)}", "", "",
-                                                   ["org.serene.Calculator", "not.installed", "org.serene.ImageViewer"],
-                                                   {"filename": GLib.Variant("s", "a.png"), "last_choice": GLib.Variant("s", "org.serene.ImageViewer")})),
+                                                   ["org.vitre32.Calculator", "not.installed", "org.vitre32.ImageViewer"],
+                                                   {"filename": GLib.Variant("s", "a.png"), "last_choice": GLib.Variant("s", "org.vitre32.ImageViewer")})),
                      None, 0, 10000, None, lambda b, r: answers.append(b.call_finish(r).unpack()))
             wait_for(lambda: False, 0.7)
             press(*codes)
             wait_for(lambda: answers)
             return answers[0]
 
-        check(choose(28) == (0, {"choice": "org.serene.ImageViewer"}), "the program chosen last time is offered first")
+        check(choose(28) == (0, {"choice": "org.vitre32.ImageViewer"}), "the program chosen last time is offered first")
         check(choose(1) == (1, {}), "choosing a program can be cancelled")
         check(children[2].poll() is None, "the backend survives")
     finally:

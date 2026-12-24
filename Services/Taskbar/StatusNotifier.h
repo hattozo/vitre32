@@ -8,7 +8,7 @@
 #include <QObject>
 #include <QStringList>
 
-namespace Serene {
+namespace Vitre32 {
 
 // The list of tray icons that programs register with. One per session: if
 // another program already provides it, this one stays in the background.
@@ -93,8 +93,8 @@ public:
     QList<TrayItem*> const& Items() const { return m_items; }
 
 Q_SIGNALS:
-    void ItemAdded(Serene::TrayItem*);
-    void ItemRemoved(Serene::TrayItem*); // deleted afterwards
+    void ItemAdded(Vitre32::TrayItem*);
+    void ItemRemoved(Vitre32::TrayItem*); // deleted afterwards
 
 private Q_SLOTS:
     void Add(QString const& id);

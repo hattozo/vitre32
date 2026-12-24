@@ -12,9 +12,9 @@
 #include <QPushButton>
 #include <QStandardPaths>
 
-namespace Serene {
+namespace Vitre32 {
 
-static QString const s_text = QStringLiteral("Serene");
+static QString const s_text = QStringLiteral("Vitre32");
 
 StartButtonTab::StartButtonTab()
     : m_text(new QLineEdit)
@@ -70,7 +70,7 @@ void StartButtonTab::SetIcon(QString const& path)
 {
     m_icon = path;
     m_preview->setPixmap(path.isEmpty() ? QPixmap() : QIcon(path).pixmap(16, 16));
-    m_name->setText(path.isEmpty() ? tr("Serene's logo") : QFileInfo(path).fileName());
+    m_name->setText(path.isEmpty() ? tr("Vitre32's logo") : QFileInfo(path).fileName());
 }
 
 void StartButtonTab::Load(ConfigFile const& settings)

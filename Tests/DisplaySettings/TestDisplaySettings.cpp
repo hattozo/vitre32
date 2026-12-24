@@ -4,9 +4,9 @@
 #include "StartButtonTab.h"
 #include <Tabs.h>
 
-#include <LibSereneCore/XdgPaths.h>
-#include <LibSereneWayland/MainScreen.h>
-#include <LibSereneWayland/ShellClient.h>
+#include <LibVitre32Core/XdgPaths.h>
+#include <LibVitre32Wayland/MainScreen.h>
+#include <LibVitre32Wayland/ShellClient.h>
 
 #include <QApplication>
 #include <QCheckBox>
@@ -21,7 +21,7 @@
 #include <QTest>
 #include <QTimer>
 
-using namespace Serene;
+using namespace Vitre32;
 
 class TestDisplaySettings final : public QObject {
     Q_OBJECT

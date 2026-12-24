@@ -7,10 +7,10 @@
 #include "PropertiesDialog.h"
 #include "TrashWindow.h"
 
-#include <LibSereneCore/ConfigFile.h>
-#include <LibSereneCore/XdgPaths.h>
-#include <LibSereneShell/HumanSize.h>
-#include <LibSereneShell/IconView.h>
+#include <LibVitre32Core/ConfigFile.h>
+#include <LibVitre32Core/XdgPaths.h>
+#include <LibVitre32Shell/HumanSize.h>
+#include <LibVitre32Shell/IconView.h>
 
 #include <QActionGroup>
 #include <QApplication>
@@ -34,7 +34,7 @@
 #include <QUrl>
 #include <QVBoxLayout>
 
-namespace Serene {
+namespace Vitre32 {
 
 static constexpr auto s_filter = QDir::AllEntries | QDir::NoDotAndDotDot | QDir::AllDirs | QDir::System;
 static constexpr auto s_directoryFilter = QDir::AllDirs | QDir::NoDotAndDotDot;
@@ -303,7 +303,7 @@ void MainWindow::CreateActions()
     go->addAction(make(tr("&Location..."), "", QKeySequence(Qt::CTRL | Qt::Key_L), [this] { m_pathBar->Edit(); }));
     auto* help = menuBar()->addMenu(tr("&Help"));
     help->addAction(tr("&About File Manager"), this, [this] {
-        QMessageBox::about(this, tr("About File Manager"), tr("File Manager\nPart of Serene %1, in the style of SerenityOS.").arg(QStringLiteral(SERENE_VERSION)));
+        QMessageBox::about(this, tr("About File Manager"), tr("File Manager\nPart of Vitre32 %1, in the style of SerenityOS.").arg(QStringLiteral(VITRE32_VERSION)));
     });
 
     auto* tools = m_tools = addToolBar(tr("Tools"));

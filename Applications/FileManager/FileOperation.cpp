@@ -7,7 +7,7 @@
 #include <QPushButton>
 #include <QThread>
 
-namespace Serene {
+namespace Vitre32 {
 
 void FileOperation::Start(FileTransfer::Kind kind, QStringList sources, QString directory)
 {

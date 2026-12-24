@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-#include <LibSereneCore/ProcessList.h>
-#include <LibSereneShell/Launcher.h>
+#include <LibVitre32Core/ProcessList.h>
+#include <LibVitre32Shell/Launcher.h>
 
 #include <QAbstractTableModel>
 #include <QElapsedTimer>
 #include <QHash>
 #include <QIcon>
 
-namespace Serene {
+namespace Vitre32 {
 
 class ProcessModel final : public QAbstractTableModel {
     Q_OBJECT

@@ -7,7 +7,7 @@
 #include <cstdio>
 #include <tuple>
 
-namespace Serene {
+namespace Vitre32 {
 
 static std::vector<Monitors::Setup> SetupsFrom(ConfigFile const& settings)
 {

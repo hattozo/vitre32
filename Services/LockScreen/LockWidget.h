@@ -9,7 +9,7 @@ class QLabel;
 class QLineEdit;
 class QPushButton;
 
-namespace Serene {
+namespace Vitre32 {
 
 // What a locked screen shows: the desktop's color, and a small window that asks
 // for the password.

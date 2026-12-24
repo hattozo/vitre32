@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "PropertiesDialog.h"
 
-#include <LibSereneShell/Launcher.h>
+#include <LibVitre32Shell/Launcher.h>
 
 #include <QApplication>
 #include <QCheckBox>
@@ -22,7 +22,7 @@
 #include <memory>
 #include <unistd.h>
 
-namespace Serene {
+namespace Vitre32 {
 
 PropertiesDialog::PropertiesDialog(QFileInfo const& file, QWidget* parent)
     : QDialog(parent)

@@ -8,7 +8,7 @@
 #include <QMenu>
 #include <QMessageBox>
 
-namespace Serene {
+namespace Vitre32 {
 
 static QString Translate(char const* text) { return QCoreApplication::translate("Desktop", text); }
 

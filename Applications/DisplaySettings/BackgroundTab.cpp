@@ -2,9 +2,9 @@
 #include "MonitorPicture.h"
 #include "Tabs.h"
 
-#include <LibSereneCore/XdgPaths.h>
-#include <LibSereneQtTheme/QtCanvas.h>
-#include <LibSereneQtTheme/ThemeWatcher.h>
+#include <LibVitre32Core/XdgPaths.h>
+#include <LibVitre32QtTheme/QtCanvas.h>
+#include <LibVitre32QtTheme/ThemeWatcher.h>
 
 #include <QAction>
 #include <QBoxLayout>
@@ -19,7 +19,7 @@
 #include <QPushButton>
 #include <QStandardPaths>
 
-namespace Serene {
+namespace Vitre32 {
 
 static QIcon Thumbnail(QString const& path)
 {
@@ -50,7 +50,7 @@ BackgroundTab::BackgroundTab()
     m_wallpapers->setResizeMode(QListView::Adjust);
     m_wallpapers->setWordWrap(true);
     m_wallpapers->setAccessibleName(tr("Background picture"));
-    auto* none = new QListWidgetItem(QIcon::fromTheme(QStringLiteral("serene-no-wallpaper")), tr("None"), m_wallpapers);
+    auto* none = new QListWidgetItem(QIcon::fromTheme(QStringLiteral("vitre32-no-wallpaper")), tr("None"), m_wallpapers);
     none->setData(Qt::UserRole, QString());
     for (auto const& directory : XdgPaths::ResourceDirs()) {
         QDir const pictures(QString::fromStdString((directory / "Wallpapers").string()));

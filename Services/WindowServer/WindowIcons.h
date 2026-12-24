@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-#include <LibSereneCore/DesktopEntry.h>
-#include <LibSereneTheme/Canvas.h>
+#include <LibVitre32Core/DesktopEntry.h>
+#include <LibVitre32Theme/Canvas.h>
 
 #include <array>
 #include <cstdint>
@@ -10,7 +10,7 @@
 #include <span>
 #include <vector>
 
-namespace Serene {
+namespace Vitre32 {
 
 // The icons of programs, for titlebars and Alt+Tab. Only PNG files are read.
 class WindowIcons {

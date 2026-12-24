@@ -4,8 +4,8 @@
 #include "Dialogs.h"
 #include "Logo.h"
 
-#include <LibSereneCore/XdgPaths.h>
-#include <LibSereneQtTheme/ThemeWatcher.h>
+#include <LibVitre32Core/XdgPaths.h>
+#include <LibVitre32QtTheme/ThemeWatcher.h>
 
 #include <QActionGroup>
 #include <QMessageBox>
@@ -14,7 +14,7 @@
 #include <map>
 #include <utility>
 
-namespace Serene {
+namespace Vitre32 {
 
 // Menu texts use '&' to mark a shortcut.
 static QString Escaped(std::string const& text) { return QString::fromStdString(text).replace(QLatin1Char('&'), QLatin1String("&&")); }
@@ -76,7 +76,7 @@ void SystemMenu::Fill()
         menu->deleteLater();
     clear();
 
-    addAction(LogoIcon(), tr("&About Serene"), this, [] { ShowAboutDialog(); });
+    addAction(LogoIcon(), tr("&About Vitre32"), this, [] { ShowAboutDialog(); });
     addSeparator();
 
     std::map<int, std::vector<DesktopEntry>> groups;
@@ -102,7 +102,7 @@ void SystemMenu::Fill()
     addSeparator();
     AddThemes();
     // It shows what is in the group of the same name.
-    if (auto const* settings = m_launcher.Find(QStringLiteral("org.serene.Settings.desktop"))) {
+    if (auto const* settings = m_launcher.Find(QStringLiteral("org.vitre32.Settings.desktop"))) {
         auto* action = addAction(QIcon::fromTheme(QStringLiteral("preferences-system")), tr("&Settings"));
         connect(action, &QAction::triggered, &m_launcher, [this, entry = *settings] { m_launcher.Launch(entry); });
     }

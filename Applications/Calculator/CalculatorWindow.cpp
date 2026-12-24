@@ -11,9 +11,9 @@
  */
 #include "CalculatorWindow.h"
 
-#include <LibSereneQtTheme/QtCanvas.h>
-#include <LibSereneQtTheme/ThemeWatcher.h>
-#include <LibSereneShell/HelpMenu.h>
+#include <LibVitre32QtTheme/QtCanvas.h>
+#include <LibVitre32QtTheme/ThemeWatcher.h>
+#include <LibVitre32Shell/HelpMenu.h>
 
 #include <QActionGroup>
 #include <QApplication>
@@ -28,7 +28,7 @@
 
 #include <cmath>
 
-namespace Serene {
+namespace Vitre32 {
 
 CalculatorWindow::CalculatorWindow()
 {
@@ -125,8 +125,8 @@ void CalculatorWindow::AddMenus()
         UpdateDisplay();
     });
     auto* constants = menuBar()->addMenu(tr("&Constants"));
-    for (auto const& [name, icon, value] : { std::tuple { tr("&Pi"), "serene-pi", 3.14159265358979323846L }, { tr("&Euler's Number"), "serene-eulers_number", 2.71828182845904523536L },
-             { tr("P&hi"), "serene-phi", 1.61803398874989484820L } }) {
+    for (auto const& [name, icon, value] : { std::tuple { tr("&Pi"), "vitre32-pi", 3.14159265358979323846L }, { tr("&Euler's Number"), "vitre32-eulers_number", 2.71828182845904523536L },
+             { tr("P&hi"), "vitre32-phi", 1.61803398874989484820L } }) {
         constants->addAction(QIcon::fromTheme(QLatin1String(icon)), name, this, [this, value] {
             m_calculator.Enter(value);
             UpdateDisplay();

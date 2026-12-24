@@ -3,13 +3,13 @@
 
 #include "PixelBuffer.h"
 
-#include <LibSereneTheme/BevelPainter.h>
+#include <LibVitre32Theme/BevelPainter.h>
 
 #include <algorithm>
 
-namespace Serene {
+namespace Vitre32 {
 
-// The same measures as SereneStyle's menus.
+// The same measures as Vitre32Style's menus.
 static constexpr int s_frame = 2;
 static constexpr int s_stripe = 24;
 static constexpr int s_itemHeight = 22;

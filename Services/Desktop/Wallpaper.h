@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-#include <LibSereneCore/ConfigFile.h>
-#include <LibSereneShell/Launcher.h>
+#include <LibVitre32Core/ConfigFile.h>
+#include <LibVitre32Shell/Launcher.h>
 
 #include <QColor>
 #include <QPixmap>
@@ -10,7 +10,7 @@
 
 class QPainter;
 
-namespace Serene {
+namespace Vitre32 {
 
 // The background of the desktop. From the settings file:
 //

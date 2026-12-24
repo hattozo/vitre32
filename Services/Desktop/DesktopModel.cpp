@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "DesktopModel.h"
 
-#include <LibSereneCore/DesktopEntry.h>
-#include <LibSereneShell/Launcher.h>
-#include <LibSereneShell/TrashCan.h>
+#include <LibVitre32Core/DesktopEntry.h>
+#include <LibVitre32Shell/Launcher.h>
+#include <LibVitre32Shell/TrashCan.h>
 
 #include <QDir>
 #include <QFileSystemWatcher>
@@ -14,7 +14,7 @@
 #include <QTimer>
 #include <QUrl>
 
-namespace Serene {
+namespace Vitre32 {
 
 QString DesktopModel::Directory() { return QStandardPaths::writableLocation(QStandardPaths::DesktopLocation); }
 

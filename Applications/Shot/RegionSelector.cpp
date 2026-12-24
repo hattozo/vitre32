@@ -10,9 +10,9 @@
  */
 #include "RegionSelector.h"
 
-#include <LibSereneQtTheme/QtCanvas.h>
-#include <LibSereneQtTheme/ThemeWatcher.h>
-#include <LibSereneWayland/LayerShell.h>
+#include <LibVitre32QtTheme/QtCanvas.h>
+#include <LibVitre32QtTheme/ThemeWatcher.h>
+#include <LibVitre32Wayland/LayerShell.h>
 
 #include <QEventLoop>
 #include <QKeyEvent>
@@ -22,7 +22,7 @@
 
 #include <memory>
 
-namespace Serene {
+namespace Vitre32 {
 
 RegionSelector::RegionSelector(QImage picture)
     : m_picture(std::move(picture))

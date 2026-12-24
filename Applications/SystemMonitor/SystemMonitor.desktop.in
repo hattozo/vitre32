@@ -2,8 +2,8 @@
 Type=Application
 Name=System Monitor
 Comment=See what the computer is doing
-Exec="@SERENE_PROGRAM@"
+Exec="@VITRE32_PROGRAM@"
 Icon=utilities-system-monitor
 Categories=System;Monitor;
-StartupWMClass=org.serene.SystemMonitor
-OnlyShowIn=Serene;
+StartupWMClass=org.vitre32.SystemMonitor
+OnlyShowIn=Vitre32;

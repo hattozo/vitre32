@@ -2,8 +2,8 @@
 // Runs real programs in the Terminal's window.
 #include <MainWindow.h>
 
-#include <LibSereneCore/ConfigFile.h>
-#include <LibSereneCore/XdgPaths.h>
+#include <LibVitre32Core/ConfigFile.h>
+#include <LibVitre32Core/XdgPaths.h>
 
 #include <QApplication>
 #include <QClipboard>
@@ -12,7 +12,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
-using namespace Serene;
+using namespace Vitre32;
 
 class TestTerminal final : public QObject {
     Q_OBJECT

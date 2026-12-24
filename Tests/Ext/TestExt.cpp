@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "TestHarness.h"
 
-#include <LibSereneExt/AppletProvider.h>
-#include <LibSereneExt/CompositorApi.h>
-#include <LibSereneExt/ExtensionManifest.h>
+#include <LibVitre32Ext/AppletProvider.h>
+#include <LibVitre32Ext/CompositorApi.h>
+#include <LibVitre32Ext/ExtensionManifest.h>
 
-using namespace Serene;
+using namespace Vitre32;
 
 namespace {
 

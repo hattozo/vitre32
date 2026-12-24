@@ -1,3 +1,0 @@
-add_library(LibSereneSettings STATIC SettingsWindow.cpp)
-set_target_properties(LibSereneSettings PROPERTIES OUTPUT_NAME SereneSettings AUTOMOC ON)
-target_link_libraries(LibSereneSettings PUBLIC LibSereneCore Qt6::Widgets PRIVATE LibSereneQtTheme LibSereneWayland)

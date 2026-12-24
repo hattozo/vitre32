@@ -2,9 +2,9 @@
 Type=Application
 Name=Settings
 Comment=Configure the system
-Exec="@SERENE_PROGRAM@"
+Exec="@VITRE32_PROGRAM@"
 Icon=preferences-system
 Categories=System;
-StartupWMClass=org.serene.Settings
-OnlyShowIn=Serene;
+StartupWMClass=org.vitre32.Settings
+OnlyShowIn=Vitre32;
 NoDisplay=true

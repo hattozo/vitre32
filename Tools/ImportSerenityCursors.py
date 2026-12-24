@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
-"""Fills Base/Res/Icons/Serene/cursors from a SerenityOS source tree.
+"""Fills Base/Res/Icons/Vitre32/cursors from a SerenityOS source tree.
 
     ImportSerenityCursors.py path/to/serenity
 
@@ -97,7 +97,7 @@ def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     source = Path(sys.argv[1]) / "Base/res/cursor-themes/Default"
-    target = Path(__file__).resolve().parent.parent / "Base/Res/Icons/Serene/cursors"
+    target = Path(__file__).resolve().parent.parent / "Base/Res/Icons/Vitre32/cursors"
     target.mkdir(parents=True, exist_ok=True)
     files = dict(line.strip().split("=", 1) for line in (source / "Config.ini").read_text().splitlines() if "=" in line)
     for cursor, names in NAMES.items():

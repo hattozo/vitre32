@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "ColorScheme.h"
 
-#include <LibSereneCore/XdgPaths.h>
-#include <LibSereneQtTheme/ThemeWatcher.h>
+#include <LibVitre32Core/XdgPaths.h>
+#include <LibVitre32QtTheme/ThemeWatcher.h>
 
-namespace Serene {
+namespace Vitre32 {
 
 ColorScheme ColorScheme::Load()
 {

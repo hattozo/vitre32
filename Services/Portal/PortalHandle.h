@@ -3,7 +3,7 @@
 
 #include <QObject>
 
-namespace Serene {
+namespace Vitre32 {
 
 class SessionObject;
 

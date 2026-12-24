@@ -4,16 +4,16 @@
 #include "ButtonSorter.h"
 #include "TaskButton.h"
 
-#include <LibSereneCore/ConfigFile.h>
-#include <LibSereneCore/XdgPaths.h>
-#include <LibSereneQtTheme/ThemeWatcher.h>
+#include <LibVitre32Core/ConfigFile.h>
+#include <LibVitre32Core/XdgPaths.h>
+#include <LibVitre32QtTheme/ThemeWatcher.h>
 
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QMenu>
 #include <QMessageBox>
 
-namespace Serene {
+namespace Vitre32 {
 
 static constexpr char const* s_idProperty = "programId";
 

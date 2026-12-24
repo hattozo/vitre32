@@ -12,7 +12,7 @@
 #include <filesystem>
 #include <system_error>
 
-namespace Serene {
+namespace Vitre32 {
 
 namespace fs = std::filesystem;
 
@@ -202,7 +202,7 @@ bool FileTransfer::CopyFile(QString const& source, QString const& target, bool r
     }
     // Under another name until it is complete, so that neither an error nor
     // cancelling leaves half a file, or loses the one to be replaced.
-    QTemporaryFile out(QFileInfo(target).absolutePath() + QStringLiteral("/.serene-copy-XXXXXX"));
+    QTemporaryFile out(QFileInfo(target).absolutePath() + QStringLiteral("/.vitre32-copy-XXXXXX"));
     if (!out.open()) {
         Fail(target, out.errorString());
         return false;

@@ -16,7 +16,7 @@
 #include <QStandardPaths>
 #include <QTimer>
 
-namespace Serene {
+namespace Vitre32 {
 
 static constexpr QSize s_previewSize(320, 200);
 

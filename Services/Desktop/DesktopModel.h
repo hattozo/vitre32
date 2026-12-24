@@ -7,7 +7,7 @@
 
 class QFileSystemWatcher;
 
-namespace Serene {
+namespace Vitre32 {
 
 // What is on the desktop: the home directory and the trash, then the files of the user's
 // desktop directory.

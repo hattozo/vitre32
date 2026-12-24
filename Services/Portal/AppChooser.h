@@ -3,8 +3,8 @@
 
 #include "PortalHandle.h"
 
-#include <LibSereneShell/Launcher.h>
-#include <LibSereneShell/OpenWithDialog.h>
+#include <LibVitre32Shell/Launcher.h>
+#include <LibVitre32Shell/OpenWithDialog.h>
 
 #include <QDBusAbstractAdaptor>
 #include <QDBusMessage>
@@ -14,7 +14,7 @@
 #include <map>
 #include <memory>
 
-namespace Serene {
+namespace Vitre32 {
 
 // Implements org.freedesktop.impl.portal.AppChooser: asks which program should
 // open a file or an address for another one, such as a browser.

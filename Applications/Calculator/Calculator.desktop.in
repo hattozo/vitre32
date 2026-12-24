@@ -2,8 +2,8 @@
 Type=Application
 Name=Calculator
 Comment=Add, subtract, multiply and divide
-Exec="@SERENE_PROGRAM@"
+Exec="@VITRE32_PROGRAM@"
 Icon=accessories-calculator
 Categories=Utility;Calculator;
-StartupWMClass=org.serene.Calculator
-OnlyShowIn=Serene;
+StartupWMClass=org.vitre32.Calculator
+OnlyShowIn=Vitre32;

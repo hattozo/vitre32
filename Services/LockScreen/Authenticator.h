@@ -4,7 +4,7 @@
 #include <QObject>
 #include <QProcess>
 
-namespace Serene {
+namespace Vitre32 {
 
 // Asks CheckPassword whether a password is right.
 class Authenticator final : public QObject {
@@ -21,7 +21,7 @@ public:
     Q_ENUM(Answer)
 
 Q_SIGNALS:
-    void Checked(Serene::Authenticator::Answer);
+    void Checked(Vitre32::Authenticator::Answer);
 
 private:
     QString m_program;

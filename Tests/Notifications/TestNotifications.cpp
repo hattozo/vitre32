@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //   TestNotifications path/to/Notifications
 // Runs as a session with a message bus of its own.
-#define SERENE_TEST_OWN_MAIN
+#define VITRE32_TEST_OWN_MAIN
 #include "TestHarness.h"
 
 #include "WindowServer/TestClient.h"
@@ -12,7 +12,7 @@
 #include <linux/input-event-codes.h>
 #include <sys/wait.h>
 
-using namespace Serene::Test;
+using namespace Vitre32::Test;
 
 namespace {
 

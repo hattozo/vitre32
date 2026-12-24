@@ -7,12 +7,12 @@
  */
 #include "GraphWidget.h"
 
-#include <LibSereneQtTheme/QtCanvas.h>
-#include <LibSereneQtTheme/ThemeWatcher.h>
+#include <LibVitre32QtTheme/QtCanvas.h>
+#include <LibVitre32QtTheme/ThemeWatcher.h>
 
 #include <QPainter>
 
-namespace Serene {
+namespace Vitre32 {
 
 static constexpr int s_step = 2; // pixels for each value
 static constexpr int s_most = 2000;

@@ -2,9 +2,9 @@
 Type=Application
 Name=File Manager
 Comment=Browse and organize files
-Exec="@SERENE_PROGRAM@" %u
+Exec="@VITRE32_PROGRAM@" %u
 Icon=system-file-manager
 Categories=System;FileManager;
 MimeType=inode/directory;x-scheme-handler/trash;
-StartupWMClass=org.serene.FileManager
-OnlyShowIn=Serene;
+StartupWMClass=org.vitre32.FileManager
+OnlyShowIn=Vitre32;

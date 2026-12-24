@@ -12,9 +12,9 @@
 
 #include "Glyphs.h"
 
-#include <LibSereneShell/Sound.h>
-#include <LibSereneQtTheme/QtCanvas.h>
-#include <LibSereneQtTheme/ThemeWatcher.h>
+#include <LibVitre32Shell/Sound.h>
+#include <LibVitre32QtTheme/QtCanvas.h>
+#include <LibVitre32QtTheme/ThemeWatcher.h>
 
 #include <QApplication>
 #include <QClipboard>
@@ -33,7 +33,7 @@
 #include <pwd.h>
 #include <unistd.h>
 
-namespace Serene {
+namespace Vitre32 {
 
 using VT::Position;
 
@@ -117,7 +117,7 @@ QString TerminalView::Start(QStringList const& command, QString const& directory
     }
     for (auto const& word : command)
         options.arguments.push_back(word.toStdString());
-    options.environment = { { "TERM", "xterm-256color" }, { "COLORTERM", "truecolor" }, { "TERM_PROGRAM", "Serene" } };
+    options.environment = { { "TERM", "xterm-256color" }, { "COLORTERM", "truecolor" }, { "TERM_PROGRAM", "Vitre32" } };
     options.workingDirectory = directory.toStdString();
     options.columns = static_cast<unsigned short>(m_terminal.Columns());
     options.rows = static_cast<unsigned short>(m_terminal.Rows());

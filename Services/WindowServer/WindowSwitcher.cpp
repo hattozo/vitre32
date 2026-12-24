@@ -4,11 +4,11 @@
 #include "PixelBuffer.h"
 #include "Toplevel.h"
 
-#include <LibSereneTheme/BevelPainter.h>
+#include <LibVitre32Theme/BevelPainter.h>
 
 #include <algorithm>
 
-namespace Serene {
+namespace Vitre32 {
 
 static constexpr int s_iconSize = WindowIcons::LargeSize;
 static constexpr int s_cell = 43;      // an icon with the space around it

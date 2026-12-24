@@ -6,7 +6,7 @@
 #include <QStringList>
 #include <QTimer>
 
-namespace Serene {
+namespace Vitre32 {
 
 // The volume of the default output. There are too many sound systems to link
 // to, but each comes with a command for scripts, so those are used.

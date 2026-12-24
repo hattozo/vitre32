@@ -5,7 +5,7 @@
 
 #include <functional>
 
-namespace Serene {
+namespace Vitre32 {
 
 // Another program's menu, which it offers over D-Bus (com.canonical.dbusmenu).
 // Deletes itself when closed.

@@ -1,5 +1,0 @@
-find_package(PkgConfig REQUIRED)
-pkg_check_modules(Fontconfig REQUIRED IMPORTED_TARGET fontconfig)
-add_library(LibSereneFont STATIC FontSettings.cpp)
-set_target_properties(LibSereneFont PROPERTIES OUTPUT_NAME SereneFont)
-target_link_libraries(LibSereneFont PUBLIC LibSereneCore PRIVATE PkgConfig::Fontconfig)

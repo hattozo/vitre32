@@ -11,7 +11,7 @@
 
 class QProgressDialog;
 
-namespace Serene {
+namespace Vitre32 {
 
 // Runs a FileTransfer in the background, with a progress window and questions
 // for the user. Keeps the program running, and deletes itself when done.

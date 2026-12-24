@@ -2,11 +2,11 @@
 #include "Tabs.h"
 #include "ThemePreview.h"
 
-#include <LibSereneCore/XdgPaths.h>
-#include <LibSereneQtTheme/QtCanvas.h>
-#include <LibSereneQtTheme/QtTheme.h>
-#include <LibSereneQtTheme/ThemeWatcher.h>
-#include <LibSereneQtTheme/WindowPainter.h>
+#include <LibVitre32Core/XdgPaths.h>
+#include <LibVitre32QtTheme/QtCanvas.h>
+#include <LibVitre32QtTheme/QtTheme.h>
+#include <LibVitre32QtTheme/ThemeWatcher.h>
+#include <LibVitre32QtTheme/WindowPainter.h>
 
 #include <QBoxLayout>
 #include <QCheckBox>
@@ -18,7 +18,7 @@
 
 #include <map>
 
-namespace Serene {
+namespace Vitre32 {
 
 ThemePreview::ThemePreview()
 {

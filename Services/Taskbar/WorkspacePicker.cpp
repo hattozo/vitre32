@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "WorkspacePicker.h"
 
-#include <LibSereneQtTheme/QtCanvas.h>
-#include <LibSereneQtTheme/ThemeWatcher.h>
+#include <LibVitre32QtTheme/QtCanvas.h>
+#include <LibVitre32QtTheme/ThemeWatcher.h>
 
 #include <QMouseEvent>
 #include <QPainter>
 
-namespace Serene {
+namespace Vitre32 {
 
 static constexpr int s_cellWidth = 13;
 static constexpr int s_cellHeight = 8;

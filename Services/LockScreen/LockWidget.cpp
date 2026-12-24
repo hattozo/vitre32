@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "LockWidget.h"
 
-#include <LibSereneQtTheme/QtCanvas.h>
-#include <LibSereneQtTheme/ThemeWatcher.h>
-#include <LibSereneQtTheme/WindowPainter.h>
+#include <LibVitre32QtTheme/QtCanvas.h>
+#include <LibVitre32QtTheme/ThemeWatcher.h>
+#include <LibVitre32QtTheme/WindowPainter.h>
 
 #include <QGridLayout>
 #include <QIcon>
@@ -15,7 +15,7 @@
 #include <pwd.h>
 #include <unistd.h>
 
-namespace Serene {
+namespace Vitre32 {
 
 static QString UserName()
 {

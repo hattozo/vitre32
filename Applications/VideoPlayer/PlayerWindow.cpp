@@ -8,8 +8,8 @@
  */
 #include "PlayerWindow.h"
 
-#include <LibSereneMedia/MediaFiles.h>
-#include <LibSereneShell/HelpMenu.h>
+#include <LibVitre32Media/MediaFiles.h>
+#include <LibVitre32Shell/HelpMenu.h>
 
 #include <QActionGroup>
 #include <QDragEnterEvent>
@@ -29,7 +29,7 @@
 #include <QVideoSink>
 #include <QVideoWidget>
 
-namespace Serene {
+namespace Vitre32 {
 
 static constexpr char const* s_section = "VideoPlayer";
 

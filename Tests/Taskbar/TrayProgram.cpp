@@ -9,7 +9,7 @@
 
 int main(int argc, char** argv)
 {
-    qputenv("QT_QPA_PLATFORMTHEME", "serene");
+    qputenv("QT_QPA_PLATFORMTHEME", "vitre32");
     QApplication app(argc, argv);
     app.setQuitOnLastWindowClosed(false);
     auto const create = [directory = app.arguments().value(1)](QString const& name) {

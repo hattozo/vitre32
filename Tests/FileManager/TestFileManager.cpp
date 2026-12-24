@@ -6,11 +6,11 @@
 #include "MainWindow.h"
 #include "PathBar.h"
 
-#include <LibSereneShell/IconView.h>
-#include <LibSereneShell/Launcher.h>
-#include <LibSereneShell/OpenWithDialog.h>
-#include <LibSereneShell/Sound.h>
-#include <LibSereneShell/TrashCan.h>
+#include <LibVitre32Shell/IconView.h>
+#include <LibVitre32Shell/Launcher.h>
+#include <LibVitre32Shell/OpenWithDialog.h>
+#include <LibVitre32Shell/Sound.h>
+#include <LibVitre32Shell/TrashCan.h>
 
 #include <QAbstractItemView>
 #include <QAction>
@@ -29,7 +29,7 @@
 #include <filesystem>
 #include <unistd.h>
 
-using namespace Serene;
+using namespace Vitre32;
 using Answer = FileTransfer::Answer;
 using Kind = FileTransfer::Kind;
 
@@ -228,7 +228,7 @@ private Q_SLOTS:
         Write("details/file", QByteArray(9830, 'x'));
         QFile::setPermissions(Path("details/file"), QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ReadGroup);
         QVERIFY(QFile::link(QStringLiteral("/nonexistent"), Path("details/broken")));
-        Write("config/Serene/Settings.ini", "[FileManager]\nView=1\nShowDotfiles=true\nShowToolbar=false\n");
+        Write("config/Vitre32/Settings.ini", "[FileManager]\nView=1\nShowDotfiles=true\nShowToolbar=false\n");
         MainWindow window(Path("details"));
         window.setAttribute(Qt::WA_DeleteOnClose, false);
         window.show();

@@ -2,9 +2,9 @@
 Type=Application
 Name=Display Settings
 Comment=Configure your display hardware, desktop wallpaper, fonts, etc.
-Exec="@SERENE_PROGRAM@"
+Exec="@VITRE32_PROGRAM@"
 Icon=preferences-desktop-display
 Categories=Settings;
-StartupWMClass=org.serene.DisplaySettings
-OnlyShowIn=Serene;
+StartupWMClass=org.vitre32.DisplaySettings
+OnlyShowIn=Vitre32;
 NoDisplay=true

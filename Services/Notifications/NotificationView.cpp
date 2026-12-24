@@ -11,16 +11,16 @@
  */
 #include "NotificationView.h"
 
-#include <LibSereneQtTheme/QtCanvas.h>
-#include <LibSereneQtTheme/QtTheme.h>
-#include <LibSereneQtTheme/ThemeWatcher.h>
-#include <LibSereneTheme/BevelPainter.h>
+#include <LibVitre32QtTheme/QtCanvas.h>
+#include <LibVitre32QtTheme/QtTheme.h>
+#include <LibVitre32QtTheme/ThemeWatcher.h>
+#include <LibVitre32Theme/BevelPainter.h>
 
 #include <QMouseEvent>
 #include <QPainter>
 #include <QTextLayout>
 
-namespace Serene {
+namespace Vitre32 {
 
 static constexpr int s_width = 220; // without the frame
 static constexpr int s_height = 60;

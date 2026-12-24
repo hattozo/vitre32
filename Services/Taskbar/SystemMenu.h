@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-#include <LibSereneShell/Launcher.h>
+#include <LibVitre32Shell/Launcher.h>
 
-#include <LibSereneWayland/ShellClient.h>
+#include <LibVitre32Wayland/ShellClient.h>
 
 #include <QMenu>
 
 class QActionGroup;
 
-namespace Serene {
+namespace Vitre32 {
 
 // The start menu.
 class SystemMenu final : public QMenu {

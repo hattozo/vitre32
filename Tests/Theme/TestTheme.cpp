@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "TestHarness.h"
 
-#include <LibSereneCore/XdgPaths.h>
-#include <LibSereneTheme/BevelPainter.h>
+#include <LibVitre32Core/XdgPaths.h>
+#include <LibVitre32Theme/BevelPainter.h>
 
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
 
-using namespace Serene;
+using namespace Vitre32;
 
 namespace {
 
@@ -90,13 +90,13 @@ TEST(ThemesLoad)
     CHECK(builtIn[ColorRole::DesktopBackground] == Color::FromRgb(0x505050));
     CHECK(builtIn[MetricRole::TitleHeight] == 19);
 
-    for (auto const* name : { "Default", "Redmond98", "DarkSerene" }) {
+    for (auto const* name : { "Default", "Redmond98", "DarkVitre32" }) {
         auto const path = XdgPaths::FindResource(std::string("Themes/") + name + ".ini");
         CHECK(path && Theme::Load(*path));
     }
     CHECK(Theme::Load(*XdgPaths::FindResource("Themes/Default.ini")) == builtIn);
     CHECK(Theme::Load(*XdgPaths::FindResource("Themes/Redmond98.ini"))->Name() == "Redmond 98");
-    CHECK(Theme::Load(*XdgPaths::FindResource("Themes/DarkSerene.ini"))->Name() == "Dark Serene");
+    CHECK(Theme::Load(*XdgPaths::FindResource("Themes/DarkVitre32.ini"))->Name() == "Dark Vitre32");
 
     // Default.ini must define every role, or the built-in theme has gaps.
     auto const file = ConfigFile::Load(*XdgPaths::FindResource("Themes/Default.ini"));
@@ -136,15 +136,15 @@ TEST(ThemeRoundTrips)
 TEST(ActiveThemePath)
 {
     ::setenv("XDG_CONFIG_HOME", "/nonexistent", 1);
-    ::unsetenv("SERENE_THEME");
+    ::unsetenv("VITRE32_THEME");
     CHECK(Theme::ActivePath().filename() == "Default.ini");
-    ::setenv("SERENE_THEME", "Redmond98", 1);
+    ::setenv("VITRE32_THEME", "Redmond98", 1);
     CHECK(Theme::ActivePath().filename() == "Redmond98.ini");
-    ::setenv("SERENE_THEME", "../Themes/Redmond98", 1);
+    ::setenv("VITRE32_THEME", "../Themes/Redmond98", 1);
     CHECK(Theme::ActivePath().filename() == "Default.ini");
-    ::setenv("SERENE_THEME", "/some/Theme.ini", 1);
+    ::setenv("VITRE32_THEME", "/some/Theme.ini", 1);
     CHECK(Theme::ActivePath() == "/some/Theme.ini");
-    ::unsetenv("SERENE_THEME");
+    ::unsetenv("VITRE32_THEME");
 }
 
 // The expected strings below were read from SerenityOS's own screenshot,

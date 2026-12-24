@@ -3,7 +3,7 @@
 
 #include <QTreeView>
 
-namespace Serene {
+namespace Vitre32 {
 
 // Files with their details, painted like SerenityOS's tables. Dragging a name
 // moves the file, and dragging from anywhere else marks several.

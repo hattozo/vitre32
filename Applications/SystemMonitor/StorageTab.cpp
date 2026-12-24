@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Tabs.h"
 
-#include <LibSereneQtTheme/QtCanvas.h>
-#include <LibSereneQtTheme/ThemeWatcher.h>
-#include <LibSereneShell/HumanSize.h>
-#include <LibSereneShell/Launcher.h>
+#include <LibVitre32QtTheme/QtCanvas.h>
+#include <LibVitre32QtTheme/ThemeWatcher.h>
+#include <LibVitre32Shell/HumanSize.h>
+#include <LibVitre32Shell/Launcher.h>
 
 #include <QHeaderView>
 #include <QLocale>
@@ -14,7 +14,7 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
-namespace Serene {
+namespace Vitre32 {
 
 static constexpr int s_percentRole = Qt::UserRole;
 

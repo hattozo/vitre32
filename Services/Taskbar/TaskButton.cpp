@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "TaskButton.h"
 
-#include <LibSereneQtTheme/QtCanvas.h>
-#include <LibSereneQtTheme/ThemeWatcher.h>
-#include <LibSereneTheme/BevelPainter.h>
+#include <LibVitre32QtTheme/QtCanvas.h>
+#include <LibVitre32QtTheme/ThemeWatcher.h>
+#include <LibVitre32Theme/BevelPainter.h>
 
 #include <QEvent>
 #include <QHelpEvent>
 #include <QPainter>
 #include <QToolTip>
 
-namespace Serene {
+namespace Vitre32 {
 
 TaskButton::TaskButton(QWidget* parent)
     : QAbstractButton(parent)

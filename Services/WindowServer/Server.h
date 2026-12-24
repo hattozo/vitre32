@@ -6,11 +6,11 @@
 #include "WindowIcons.h"
 #include "Wlr.h"
 
-#include <LibSereneTheme/Theme.h>
+#include <LibVitre32Theme/Theme.h>
 
 #include <optional>
 
-namespace Serene {
+namespace Vitre32 {
 
 class Input;
 class LayerSurface;

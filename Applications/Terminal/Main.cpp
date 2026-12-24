@@ -15,10 +15,10 @@
 
 int main(int argc, char** argv)
 {
-    using namespace Serene;
+    using namespace Vitre32;
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("Terminal"));
-    app.setDesktopFileName(QStringLiteral("org.serene.Terminal"));
+    app.setDesktopFileName(QStringLiteral("org.vitre32.Terminal"));
 
     auto const arguments = app.arguments();
     if (arguments.size() == 2 && arguments[1] == QLatin1String("--settings")) {

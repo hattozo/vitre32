@@ -10,7 +10,7 @@ target=$(cd "$(dirname "$0")/.." && pwd)/Base/Res
 mkdir -p "$target/Themes" "$target/ColorSchemes" "$target/Wallpapers" "$target/Graphics"
 for theme in "$source"/themes/*.ini; do
     case ${theme##*/} in
-    Default.ini) ;; # Serene has its own copy
+    Default.ini) ;; # Vitre32 has its own copy
     # These need window frames of their own.
     "Redmond Glass.ini" | "Redmond Plastic.ini") ;;
     *) cp "$theme" "$target/Themes/" ;;

@@ -3,7 +3,7 @@
 
 #include "FileModel.h"
 
-#include <LibSereneShell/Launcher.h>
+#include <LibVitre32Shell/Launcher.h>
 
 #include <QMainWindow>
 
@@ -19,7 +19,7 @@ class QTreeView;
 
 class QToolBar;
 
-namespace Serene {
+namespace Vitre32 {
 
 class FileTable;
 

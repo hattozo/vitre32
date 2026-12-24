@@ -35,7 +35,7 @@ def session(home, programs, run_headless, before):
           f'#!/bin/sh\necho "update $*" >> {log}\necho "desktop $XDG_CURRENT_DESKTOP ${{KDE_SESSION_VERSION:-}} ${{GNOME_DESKTOP_SESSION_ID:-}}" >> {log}\n')
     environment = os.environ | {"HOME": home, "XDG_DATA_HOME": home + "/data", "PATH": tools + ":" + os.environ["PATH"],
                                 "DBUS_SYSTEM_BUS_ADDRESS": "unix:path=/nonexistent", "GSETTINGS_BACKEND": "memory"}
-    for name in ("WAYLAND_DISPLAY", "DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "SERENE_NESTED", "KDE_SESSION_VERSION", "GNOME_DESKTOP_SESSION_ID"):
+    for name in ("WAYLAND_DISPLAY", "DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "VITRE32_NESTED", "KDE_SESSION_VERSION", "GNOME_DESKTOP_SESSION_ID"):
         environment.pop(name, None)
     script = f'"{programs}/SessionManager" --components & sleep 1.5; kill $!; wait $!'
     subprocess.run([run_headless, programs + "/WindowServer", "dbus-run-session", "--", "sh", "-c", script],
@@ -75,11 +75,11 @@ esac
 
 
 def main(run, programs, run_headless):
-    with tempfile.TemporaryDirectory(prefix="SereneSession.") as home:
+    with tempfile.TemporaryDirectory(prefix="Vitre32Session.") as home:
         os.mkdir(home + "/tools")
         calls = session(home, programs, run_headless,
                         "WAYLAND_DISPLAY=wayland-9\nQT_QPA_PLATFORM=$'wayland;xcb'\nXDG_CURRENT_DESKTOP=KDE\nPATH=/kept")
-        check(any(c.startswith("desktop Serene  this") for c in calls), "without KWallet, programs use the Secret Service")
+        check(any(c.startswith("desktop Vitre32  this") for c in calls), "without KWallet, programs use the Secret Service")
         updates = [c for c in calls if c.startswith("update ")]
         check(len(updates) == 2 and "XDG_CURRENT_DESKTOP" in updates[0], "the message bus learns the environment")
         check(updates and "XDG_CURRENT_DESKTOP=KDE" in updates[-1] and "WAYLAND_DISPLAY=wayland-9" in updates[-1]
@@ -90,8 +90,8 @@ def main(run, programs, run_headless):
         os.makedirs(home + "/data/kwalletd", exist_ok=True)
         open(home + "/data/kwalletd/kdewallet.kwl", "w").close()
         write(home + "/tools/kwalletd6", "#!/bin/sh\n")
-        calls = session(home, programs, run_headless, "XDG_CURRENT_DESKTOP=Serene\nWAYLAND_DISPLAY=wayland-0")
-        check("desktop Serene:KDE 6 " in calls, "with KWallet, they use that")
+        calls = session(home, programs, run_headless, "XDG_CURRENT_DESKTOP=Vitre32\nWAYLAND_DISPLAY=wayland-0")
+        check("desktop Vitre32:KDE 6 " in calls, "with KWallet, they use that")
         check(not any("wayland-0" in c for c in calls), "what a crashed session left is not brought back")
 
         calls = run_sh(home, run, "y", True)

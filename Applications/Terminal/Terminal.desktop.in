@@ -2,8 +2,8 @@
 Type=Application
 Name=Terminal
 Comment=Run commands
-Exec="@SERENE_PROGRAM@"
+Exec="@VITRE32_PROGRAM@"
 Icon=utilities-terminal
 Categories=System;TerminalEmulator;
-StartupWMClass=org.serene.Terminal
-OnlyShowIn=Serene;
+StartupWMClass=org.vitre32.Terminal
+OnlyShowIn=Vitre32;

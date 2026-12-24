@@ -5,9 +5,9 @@
 
 #include <map>
 
-namespace Serene {
+namespace Vitre32 {
 
-// Implements serene_shell_v1.
+// Implements vitre32_shell_v1.
 class ShellProtocol {
 public:
     // The requests of a client

@@ -4,8 +4,8 @@
 #include "PortalHandle.h"
 #include "ShortcutDialog.h"
 
-#include <LibSereneShell/Launcher.h>
-#include <LibSereneWayland/ShellClient.h>
+#include <LibVitre32Shell/Launcher.h>
+#include <LibVitre32Wayland/ShellClient.h>
 
 #include <QDBusAbstractAdaptor>
 #include <QDBusArgument>
@@ -15,7 +15,7 @@
 #include <map>
 #include <memory>
 
-namespace Serene {
+namespace Vitre32 {
 
 // A shortcut on the message bus: (sa{sv})
 struct PortalShortcut {
@@ -27,7 +27,7 @@ QDBusArgument const& operator>>(QDBusArgument const&, PortalShortcut&);
 
 // Implements org.freedesktop.impl.portal.GlobalShortcuts, through which
 // programs hear of keys while another one has the focus. What the user allowed
-// is kept in ~/.config/Serene/Shortcuts.ini, with a section for each program.
+// is kept in ~/.config/Vitre32/Shortcuts.ini, with a section for each program.
 class GlobalShortcuts final : public QDBusAbstractAdaptor {
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface", "org.freedesktop.impl.portal.GlobalShortcuts")
@@ -41,7 +41,7 @@ public:
 public Q_SLOTS:
     // The names are given by the protocol.
     uint CreateSession(QDBusObjectPath const& handle, QDBusObjectPath const& session, QString const& appId, QVariantMap const& options, QVariantMap& results);
-    uint BindShortcuts(QDBusObjectPath const& handle, QDBusObjectPath const& session, QList<Serene::PortalShortcut> const& shortcuts, QString const& parent,
+    uint BindShortcuts(QDBusObjectPath const& handle, QDBusObjectPath const& session, QList<Vitre32::PortalShortcut> const& shortcuts, QString const& parent,
         QVariantMap const& options, QDBusMessage const& message, QVariantMap& results);
     uint ListShortcuts(QDBusObjectPath const& handle, QDBusObjectPath const& session, QVariantMap& results);
     void ConfigureShortcuts(QDBusObjectPath const& session, QString const& parent, QVariantMap const& options);
@@ -49,7 +49,7 @@ public Q_SLOTS:
 Q_SIGNALS:
     void Activated(QDBusObjectPath const& session, QString const& id, qulonglong timestamp, QVariantMap const& options);
     void Deactivated(QDBusObjectPath const& session, QString const& id, qulonglong timestamp, QVariantMap const& options);
-    void ShortcutsChanged(QDBusObjectPath const& session, QList<Serene::PortalShortcut> const& shortcuts);
+    void ShortcutsChanged(QDBusObjectPath const& session, QList<Vitre32::PortalShortcut> const& shortcuts);
 
 private:
     struct Shortcut {
@@ -86,4 +86,4 @@ private:
 
 }
 
-Q_DECLARE_METATYPE(Serene::PortalShortcut)
+Q_DECLARE_METATYPE(Vitre32::PortalShortcut)

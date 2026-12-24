@@ -4,11 +4,11 @@
 #include "Output.h"
 #include "PixelBuffer.h"
 
-#include <LibSereneTheme/BevelPainter.h>
+#include <LibVitre32Theme/BevelPainter.h>
 
 #include <algorithm>
 
-namespace Serene {
+namespace Vitre32 {
 
 // SerenityOS's measures.
 static constexpr int s_plainFrame = 5;

@@ -11,7 +11,7 @@ class QLabel;
 class QPushButton;
 class QSpinBox;
 
-namespace Serene {
+namespace Vitre32 {
 
 // Takes screenshots, and shows the last one until it is saved or copied.
 class ShotWindow final : public QWidget {

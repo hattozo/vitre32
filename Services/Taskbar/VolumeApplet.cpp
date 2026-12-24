@@ -2,10 +2,10 @@
 // Layout and behavior follow SerenityOS's Userland/Applets/Audio.
 #include "VolumeApplet.h"
 
-#include <LibSereneCore/ConfigFile.h>
-#include <LibSereneCore/XdgPaths.h>
-#include <LibSereneQtTheme/QtCanvas.h>
-#include <LibSereneQtTheme/ThemeWatcher.h>
+#include <LibVitre32Core/ConfigFile.h>
+#include <LibVitre32Core/XdgPaths.h>
+#include <LibVitre32QtTheme/QtCanvas.h>
+#include <LibVitre32QtTheme/ThemeWatcher.h>
 
 #include <QCheckBox>
 #include <QFrame>
@@ -15,7 +15,7 @@
 #include <QSlider>
 #include <QVBoxLayout>
 
-namespace Serene {
+namespace Vitre32 {
 
 static constexpr int s_step = 5; // percent
 

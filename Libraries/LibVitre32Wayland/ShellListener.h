@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#pragma once
+
+#include "Protocols.h"
+
+namespace Vitre32 {
+
+// Each event of vitre32_shell_v1 needs a handler, but most users only care
+// about one or two.
+inline vitre32_shell_v1_listener EmptyShellListener()
+{
+    using Shell = vitre32_shell_v1;
+    return {
+        .workspace_count = [](void*, Shell*, std::uint32_t) {},
+        .current_workspace = [](void*, Shell*, std::uint32_t) {},
+        .theme_changed = [](void*, Shell*) {},
+        .system_menu_requested = [](void*, Shell*) {},
+        .volume_key = [](void*, Shell*, std::uint32_t) {},
+        .lock_requested = [](void*, Shell*) {},
+        .workspace_grid = [](void*, Shell*, std::uint32_t, std::uint32_t) {},
+        .main_output = [](void*, Shell*, char const*) {},
+        .screenshot_requested = [](void*, Shell*, std::uint32_t) {},
+        .monitor = [](void*, Shell*, char const*, char const*, std::int32_t, std::int32_t) {},
+        .monitor_mode = [](void*, Shell*, std::int32_t, std::int32_t, std::int32_t) {},
+        .monitor_state = [](void*, Shell*, std::int32_t, std::int32_t, std::int32_t, wl_fixed_t, std::int32_t, std::int32_t) {},
+        .monitors_done = [](void*, Shell*) {},
+        .monitors_applied = [](void*, Shell*, std::uint32_t) {},
+        .active_output = [](void*, Shell*, char const*) {},
+        .toplevel_state = [](void*, Shell*, zwlr_foreign_toplevel_handle_v1*, std::uint32_t) {},
+        .grabbed_key = [](void*, Shell*, std::uint32_t, std::uint32_t, std::uint32_t) {},
+    };
+}
+
+}

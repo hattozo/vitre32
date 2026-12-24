@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Shows every program that changes settings, like SerenityOS's Settings.
-#include <LibSereneShell/IconDelegate.h>
-#include <LibSereneShell/Launcher.h>
+#include <LibVitre32Shell/IconDelegate.h>
+#include <LibVitre32Shell/Launcher.h>
 
 #include <QApplication>
 #include <QLabel>
@@ -15,10 +15,10 @@
 
 int main(int argc, char** argv)
 {
-    using namespace Serene;
+    using namespace Vitre32;
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("Settings"));
-    app.setDesktopFileName(QStringLiteral("org.serene.Settings"));
+    app.setDesktopFileName(QStringLiteral("org.vitre32.Settings"));
 
     QMainWindow window;
     window.setWindowTitle(QObject::tr("Settings"));
@@ -27,13 +27,13 @@ int main(int argc, char** argv)
     file->addAction(QIcon::fromTheme(QStringLiteral("application-exit")), QObject::tr("&Quit"), QKeySequence(Qt::CTRL | Qt::Key_Q), &window, &QWidget::close);
     auto* help = window.menuBar()->addMenu(QObject::tr("&Help"));
     help->addAction(window.windowIcon(), QObject::tr("&About Settings"), &window,
-        [&] { QMessageBox::about(&window, QObject::tr("About Settings"), QObject::tr("Settings\n\nPart of Serene %1").arg(QStringLiteral(SERENE_VERSION))); });
+        [&] { QMessageBox::about(&window, QObject::tr("About Settings"), QObject::tr("Settings\n\nPart of Vitre32 %1").arg(QStringLiteral(VITRE32_VERSION))); });
 
     Launcher launcher;
     std::vector<std::pair<QString, DesktopEntry>> programs;
     for (auto const& entry : launcher.Entries()) {
-        // Serene's own are hidden from the start menu, as they are here.
-        if (!entry.HasCategory("Settings") || (entry.hidden && !entry.id.starts_with("org.serene.")))
+        // Vitre32's own are hidden from the start menu, as they are here.
+        if (!entry.HasCategory("Settings") || (entry.hidden && !entry.id.starts_with("org.vitre32.")))
             continue;
         auto name = QString::fromStdString(entry.name);
         if (name.endsWith(QLatin1String(" Settings")))

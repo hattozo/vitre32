@@ -1,11 +1,11 @@
 #!/bin/sh
 # SPDX-License-Identifier: BSD-2-Clause
-# Fills Base/Res/Icons/Serene from a SerenityOS source tree, renaming the icons
+# Fills Base/Res/Icons/Vitre32 from a SerenityOS source tree, renaming the icons
 # to what the freedesktop.org icon naming specification calls them:
 #   Tools/ImportSerenityIcons.sh path/to/serenity
 set -eu
 source=$1/Base/res/icons
-target=$(cd "$(dirname "$0")/.." && pwd)/Base/Res/Icons/Serene
+target=$(cd "$(dirname "$0")/.." && pwd)/Base/Res/Icons/Vitre32
 
 for size in 16x16 32x32; do
     mkdir -p "$target/$size"
@@ -55,7 +55,7 @@ theming-effects preferences-desktop-theme
 workspaces preferences-desktop-workspaces
 app-analog-clock preferences-system-time clock
 animation-effects preferences-desktop-effects
-no-wallpaper serene-no-wallpaper
+no-wallpaper vitre32-no-wallpaper
 app-screenshot applets-screenshooter
 desktop user-desktop
 power system-shutdown
@@ -98,10 +98,10 @@ edit-rotate-cw object-rotate-right
 edit-flip-horizontal object-flip-horizontal
 edit-flip-vertical object-flip-vertical
 fit-image-to-view zoom-fit-best
-scale serene-scale
-kill serene-kill
-stop-hand serene-stop
-continue serene-continue
+scale vitre32-scale
+kill vitre32-kill
+stop-hand vitre32-stop
+continue vitre32-continue
 network-connected network-idle
 network-disconnected network-offline
 zoom-in zoom-in
@@ -150,12 +150,12 @@ MAP
 done
 
 for name in pi eulers_number phi; do
-    cp "$source/calculator/$name.png" "$target/16x16/serene-$name.png"
+    cp "$source/calculator/$name.png" "$target/16x16/vitre32-$name.png"
 done
 
 cat > "$target/index.theme" <<'THEME'
 [Icon Theme]
-Name=Serene
+Name=Vitre32
 Comment=The icons of SerenityOS
 Inherits=Adwaita,hicolor
 Directories=16x16,32x32

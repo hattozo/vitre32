@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-#include <LibSereneSettings/SettingsWindow.h>
+#include <LibVitre32Settings/SettingsWindow.h>
 
 class QLabel;
 class QLineEdit;
 
-namespace Serene {
+namespace Vitre32 {
 
 // Sets [Taskbar] StartText and StartIcon.
 class StartButtonTab final : public SettingsTab {
@@ -23,7 +23,7 @@ private:
     QLineEdit* m_text;
     QLabel* m_preview;
     QLabel* m_name;
-    QString m_icon; // empty for Serene's logo
+    QString m_icon; // empty for Vitre32's logo
 };
 
 }

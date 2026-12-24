@@ -3,7 +3,7 @@
 
 #include "Visualization.h"
 
-#include <LibSereneMedia/JumpSlider.h>
+#include <LibVitre32Media/JumpSlider.h>
 
 #include <QAudioBuffer>
 #include <QAudioBufferOutput>
@@ -15,7 +15,7 @@
 class QLabel;
 class QTreeWidget;
 
-namespace Serene {
+namespace Vitre32 {
 
 class PlayerWindow final : public QMainWindow {
     Q_OBJECT

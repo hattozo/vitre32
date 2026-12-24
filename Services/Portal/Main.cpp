@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Portal [--take-over | --release]
 //   --take-over  first ends the programs that another desktop left behind
-//   --release    only does that, when Serene ends
+//   --release    only does that, when Vitre32 ends
 #include "AppChooser.h"
 #include "GlobalShortcuts.h"
 #include "ScreenCast.h"
 
-#include <LibSereneCore/Log.h>
+#include <LibVitre32Core/Log.h>
 
 #include <QApplication>
 #include <QDBusConnection>
@@ -34,7 +34,7 @@ static void EndOtherPortals()
 
 int main(int argc, char** argv)
 {
-    using namespace Serene;
+    using namespace Vitre32;
     if (argc == 2 && std::strcmp(argv[1], "--release") == 0) {
         QCoreApplication const app(argc, argv);
         EndOtherPortals();
@@ -42,7 +42,7 @@ int main(int argc, char** argv)
     }
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("Portal"));
-    app.setDesktopFileName(QStringLiteral("org.serene.Portal"));
+    app.setDesktopFileName(QStringLiteral("org.vitre32.Portal"));
     app.setQuitOnLastWindowClosed(false);
 
     CaptureDisplay display;
@@ -57,7 +57,7 @@ int main(int argc, char** argv)
     auto bus = QDBusConnection::sessionBus();
     if (!bus.registerObject(QStringLiteral("/org/freedesktop/portal/desktop"), &screenCast,
             QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllProperties | QDBusConnection::ExportAdaptors)
-        || !bus.registerService(QStringLiteral("org.freedesktop.impl.portal.desktop.serene"))) {
+        || !bus.registerService(QStringLiteral("org.freedesktop.impl.portal.desktop.vitre32"))) {
         Log(LogLevel::Error, "Portal", "cannot offer screen sharing: " + bus.lastError().message().toStdString());
         return 1;
     }

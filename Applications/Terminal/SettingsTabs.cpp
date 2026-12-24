@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "SettingsTabs.h"
 
-#include <LibSereneQtTheme/QtTheme.h>
+#include <LibVitre32QtTheme/QtTheme.h>
 
 #include <QBoxLayout>
 #include <QApplication>
@@ -14,7 +14,7 @@
 #include <QRadioButton>
 #include <QSpinBox>
 
-namespace Serene {
+namespace Vitre32 {
 
 static QVBoxLayout* AddGroup(QBoxLayout& parent, QString const& title)
 {

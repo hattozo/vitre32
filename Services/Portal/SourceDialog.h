@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-#include <LibSereneCapture/Capture.h>
+#include <LibVitre32Capture/Capture.h>
 
 #include <QDialog>
 
 class QDialogButtonBox;
 class QListWidget;
 
-namespace Serene {
+namespace Vitre32 {
 
 class Launcher;
 

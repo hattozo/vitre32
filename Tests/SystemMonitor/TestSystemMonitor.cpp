@@ -10,7 +10,7 @@
 #include <QTest>
 #include <QTreeView>
 
-using namespace Serene;
+using namespace Vitre32;
 
 class TestSystemMonitor final : public QObject {
     Q_OBJECT

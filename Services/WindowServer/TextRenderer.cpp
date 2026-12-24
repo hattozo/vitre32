@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "TextRenderer.h"
 
-#include <LibSereneFont/FontSettings.h>
+#include <LibVitre32Font/FontSettings.h>
 
 #include <cmath>
 
 #include <pango/pangocairo.h>
 
-namespace Serene {
+namespace Vitre32 {
 
 void TextRenderer::Deleter::operator()(PangoFontDescription* font) const { pango_font_description_free(font); }
 

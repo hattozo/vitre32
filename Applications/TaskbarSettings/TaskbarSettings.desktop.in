@@ -2,9 +2,9 @@
 Type=Application
 Name=Taskbar Settings
 Comment=Configure the start button
-Exec="@SERENE_PROGRAM@"
+Exec="@VITRE32_PROGRAM@"
 Icon=user-desktop
 Categories=Settings;
-StartupWMClass=org.serene.TaskbarSettings
-OnlyShowIn=Serene;
+StartupWMClass=org.vitre32.TaskbarSettings
+OnlyShowIn=Vitre32;
 NoDisplay=true

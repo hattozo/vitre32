@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "ClockWidget.h"
 
-#include <LibSereneCore/ConfigFile.h>
-#include <LibSereneCore/XdgPaths.h>
-#include <LibSereneQtTheme/QtCanvas.h>
-#include <LibSereneQtTheme/ThemeWatcher.h>
-#include <LibSereneShell/Launcher.h>
-#include <LibSereneTheme/BevelPainter.h>
+#include <LibVitre32Core/ConfigFile.h>
+#include <LibVitre32Core/XdgPaths.h>
+#include <LibVitre32QtTheme/QtCanvas.h>
+#include <LibVitre32QtTheme/ThemeWatcher.h>
+#include <LibVitre32Shell/Launcher.h>
+#include <LibVitre32Theme/BevelPainter.h>
 
 #include <QCalendarWidget>
 #include <QCoreApplication>
@@ -19,7 +19,7 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
-namespace Serene {
+namespace Vitre32 {
 
 ClockWidget::ClockWidget(QWidget* parent)
     : QWidget(parent)

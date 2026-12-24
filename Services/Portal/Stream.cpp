@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Stream.h"
 
-#include <LibSereneCore/Log.h>
+#include <LibVitre32Core/Log.h>
 
 #include <QSocketNotifier>
 
@@ -19,7 +19,7 @@
 #include <spa/param/video/format-utils.h>
 #include <spa/pod/builder.h>
 
-namespace Serene {
+namespace Vitre32 {
 
 static constexpr int s_maximumRate = 60; // images per second
 static constexpr int s_buffers = 4;
@@ -178,7 +178,7 @@ void Stream::Connect()
         QMetaObject::invokeMethod(this, &Stream::Stopped, Qt::QueuedConnection);
         return;
     }
-    m_stream = pw_stream_new(core, "Serene screen",
+    m_stream = pw_stream_new(core, "Vitre32 screen",
         pw_properties_new(PW_KEY_MEDIA_CLASS, "Video/Source", PW_KEY_MEDIA_ROLE, "Screen", nullptr));
 
     static pw_stream_events const events = {
@@ -245,7 +245,7 @@ void Stream::AddBuffer(pw_buffer* buffer)
 {
     // The compositor writes right into the memory that the other program reads.
     std::size_t const size = std::size_t(m_stride) * std::size_t(m_size.height());
-    int const file = ::memfd_create("serene-portal", MFD_CLOEXEC | MFD_ALLOW_SEALING);
+    int const file = ::memfd_create("vitre32-portal", MFD_CLOEXEC | MFD_ALLOW_SEALING);
     if (file < 0 || ::ftruncate(file, off_t(size)) != 0) {
         Log(LogLevel::Error, "Portal", "no memory for the images");
         if (file >= 0)

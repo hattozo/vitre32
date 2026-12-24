@@ -4,7 +4,7 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 
-namespace Serene {
+namespace Vitre32 {
 
 // The objects behind PortalHandle. Qt takes the interface's name from the class.
 class RequestObject final : public QObject {

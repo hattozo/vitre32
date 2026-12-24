@@ -22,11 +22,11 @@ add_executable(Portal
 set_target_properties(Portal PROPERTIES AUTOMOC ON)
 # PipeWire's headers are full of GNU extensions.
 target_compile_options(Portal PRIVATE -Wno-pedantic -Wno-missing-field-initializers)
-target_link_libraries(Portal PRIVATE LibSereneCapture LibSereneWayland LibSereneShell LibSereneQtTheme Qt6::DBus Qt6::Widgets PkgConfig::PipeWire PkgConfig::WaylandClient PkgConfig::XkbCommon)
-install(TARGETS Portal RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Serene")
+target_link_libraries(Portal PRIVATE LibVitre32Capture LibVitre32Wayland LibVitre32Shell LibVitre32QtTheme Qt6::DBus Qt6::Widgets PkgConfig::PipeWire PkgConfig::WaylandClient PkgConfig::XkbCommon)
+install(TARGETS Portal RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
 
 # Tell xdg-desktop-portal about it, also when running from the build directory.
-install(FILES serene.portal DESTINATION "${CMAKE_INSTALL_DATADIR}/xdg-desktop-portal/portals")
-install(FILES serene-portals.conf DESTINATION "${CMAKE_INSTALL_DATADIR}/xdg-desktop-portal")
-configure_file(serene.portal "${PROJECT_BINARY_DIR}/Share/xdg-desktop-portal/portals/serene.portal" COPYONLY)
-configure_file(serene-portals.conf "${PROJECT_BINARY_DIR}/Share/xdg-desktop-portal/serene-portals.conf" COPYONLY)
+install(FILES vitre32.portal DESTINATION "${CMAKE_INSTALL_DATADIR}/xdg-desktop-portal/portals")
+install(FILES vitre32-portals.conf DESTINATION "${CMAKE_INSTALL_DATADIR}/xdg-desktop-portal")
+configure_file(vitre32.portal "${PROJECT_BINARY_DIR}/Share/xdg-desktop-portal/portals/vitre32.portal" COPYONLY)
+configure_file(vitre32-portals.conf "${PROJECT_BINARY_DIR}/Share/xdg-desktop-portal/vitre32-portals.conf" COPYONLY)

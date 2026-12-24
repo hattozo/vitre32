@@ -9,7 +9,7 @@
 #include <array>
 #include <vector>
 
-namespace Serene {
+namespace Vitre32 {
 
 // The large black area of the player.
 class Visualization final : public QFrame {

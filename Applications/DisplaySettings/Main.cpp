@@ -6,10 +6,10 @@
 
 int main(int argc, char** argv)
 {
-    using namespace Serene;
+    using namespace Vitre32;
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("Display Settings"));
-    app.setDesktopFileName(QStringLiteral("org.serene.DisplaySettings"));
+    app.setDesktopFileName(QStringLiteral("org.vitre32.DisplaySettings"));
     QCommandLineParser parser;
     parser.addHelpOption();
     QCommandLineOption const tab({ QStringLiteral("t"), QStringLiteral("open-tab") },

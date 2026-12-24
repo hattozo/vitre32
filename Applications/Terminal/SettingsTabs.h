@@ -3,14 +3,14 @@
 
 #include "TerminalSettings.h"
 
-#include <LibSereneSettings/SettingsWindow.h>
+#include <LibVitre32Settings/SettingsWindow.h>
 
 class QButtonGroup;
 class QCheckBox;
 class QLabel;
 class QSpinBox;
 
-namespace Serene {
+namespace Vitre32 {
 
 class TerminalTab final : public SettingsTab {
     Q_OBJECT

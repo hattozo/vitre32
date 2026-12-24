@@ -6,7 +6,7 @@
 
 #include <algorithm>
 
-namespace Serene {
+namespace Vitre32 {
 
 XdgToplevel::XdgToplevel(Server& server, wlr_xdg_toplevel* toplevel)
     : Toplevel(server)

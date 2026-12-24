@@ -5,7 +5,7 @@
 
 #include <algorithm>
 
-namespace Serene {
+namespace Vitre32 {
 
 Frame::Frame(wlr_scene_tree* parent, SceneOwner* owner)
     : m_tree(wlr_scene_tree_create(parent))

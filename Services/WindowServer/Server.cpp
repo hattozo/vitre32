@@ -16,8 +16,8 @@
 #include "XdgToplevel.h"
 #include "Xwayland.h"
 
-#include <LibSereneCore/ConfigFile.h>
-#include <LibSereneCore/XdgPaths.h>
+#include <LibVitre32Core/ConfigFile.h>
+#include <LibVitre32Core/XdgPaths.h>
 
 #include <algorithm>
 #include <csignal>
@@ -27,7 +27,7 @@
 #include <unistd.h>
 #include <utility>
 
-namespace Serene {
+namespace Vitre32 {
 
 static constexpr int s_themePollInterval = 1000; // milliseconds
 

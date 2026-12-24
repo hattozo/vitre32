@@ -5,13 +5,13 @@
 
 #include "TestClient.h"
 
-#include <LibSereneCore/ConfigFile.h>
-#include <LibSereneCore/XdgPaths.h>
+#include <LibVitre32Core/ConfigFile.h>
+#include <LibVitre32Core/XdgPaths.h>
 
 #include <linux/input-event-codes.h>
 
-using namespace Serene;
-using namespace Serene::Test;
+using namespace Vitre32;
+using namespace Vitre32::Test;
 
 namespace {
 
@@ -176,7 +176,7 @@ TEST(ShadowsAreOptional)
         settings.Set("Appearance", "Shadows", value);
         CHECK(settings.Save(XdgPaths::SettingsFile()));
         int const before = client.themeChanges;
-        serene_shell_v1_reload_theme(client.shell);
+        vitre32_shell_v1_reload_theme(client.shell);
         CHECK(client.WaitFor([&] { return client.themeChanges > before; }));
     };
     choose("false");
@@ -558,7 +558,7 @@ TEST(Workspaces)
     CHECK(client.workspaceCount == 4 && client.workspace == 0);
     TestWindow window(client, "Workspace", Green);
 
-    serene_shell_v1_switch_workspace(client.shell, 1);
+    vitre32_shell_v1_switch_workspace(client.shell, 1);
     CHECK(client.WaitFor([&] { return client.workspace == 1; }));
     CHECK(client.Screenshot()->At(X, Y) == Desktop);
     CHECK(client.WaitFor([&] { return !window.Has(XDG_TOPLEVEL_STATE_ACTIVATED); }));
@@ -566,12 +566,12 @@ TEST(Workspaces)
     auto* foreign = client.Window("Workspace");
     CHECK(foreign);
     if (foreign)
-        serene_shell_v1_set_toplevel_workspace(client.shell, foreign->handle, 1);
+        vitre32_shell_v1_set_toplevel_workspace(client.shell, foreign->handle, 1);
     client.Sync();
     CHECK(client.Screenshot()->At(X, Y) == Green);
 
     // There is no workspace 99, and the shortcut goes back around to the first.
-    serene_shell_v1_switch_workspace(client.shell, 99);
+    vitre32_shell_v1_switch_workspace(client.shell, 99);
     client.Sync();
     CHECK(client.workspace == 1);
     client.Shortcut({ KEY_LEFTCTRL, KEY_LEFTALT, KEY_LEFT });
@@ -656,7 +656,7 @@ TEST(ThemeReloads)
     };
     // At once when asked.
     choose("Redmond98");
-    serene_shell_v1_reload_theme(client.shell);
+    vitre32_shell_v1_reload_theme(client.shell);
     CHECK(client.WaitFor([&] { return client.themeChanges == 1; }));
     auto image = client.Screenshot();
     CHECK(image->At(5, 5) == 0x008080);

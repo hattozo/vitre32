@@ -3,13 +3,13 @@
 
 #include "PixelBuffer.h"
 
-#include <LibSereneCore/XdgPaths.h>
+#include <LibVitre32Core/XdgPaths.h>
 
 #include <algorithm>
 #include <cairo.h>
 #include <cstring>
 
-namespace Serene {
+namespace Vitre32 {
 
 bool ShadowImages::Read(char const* name, Image& image)
 {

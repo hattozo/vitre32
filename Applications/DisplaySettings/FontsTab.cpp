@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Tabs.h"
 
-#include <LibSereneQtTheme/QtTheme.h>
+#include <LibVitre32QtTheme/QtTheme.h>
 
 #include <QFontDialog>
 #include <QGridLayout>
 #include <QLabel>
 #include <QPushButton>
 
-namespace Serene {
+namespace Vitre32 {
 
 FontsTab::FontsTab()
 {

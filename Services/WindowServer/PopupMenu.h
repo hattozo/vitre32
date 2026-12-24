@@ -4,7 +4,7 @@
 #include "Server.h"
 #include "Shadow.h"
 
-namespace Serene {
+namespace Vitre32 {
 
 // A menu that the compositor itself draws, such as a titlebar's.
 class PopupMenu final : public SceneOwner {

@@ -8,7 +8,7 @@
 #include <QMenu>
 #include <QScreen>
 
-namespace Serene {
+namespace Vitre32 {
 
 // What a session's video streams are described with: a(ua{sv})
 struct StreamInfo {
@@ -214,6 +214,6 @@ void ScreenCast::UpdateTray()
 
 }
 
-Q_DECLARE_METATYPE(Serene::StreamInfo)
-Q_DECLARE_METATYPE(Serene::Pair)
+Q_DECLARE_METATYPE(Vitre32::StreamInfo)
+Q_DECLARE_METATYPE(Vitre32::Pair)
 

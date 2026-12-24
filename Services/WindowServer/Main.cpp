@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Server.h"
 
-#include <LibSereneCore/XdgPaths.h>
+#include <LibVitre32Core/XdgPaths.h>
 
 #include <csignal>
 #include <cstdlib>
@@ -12,7 +12,7 @@ static void PrintUsage(std::ostream& out)
 {
     out << "Usage: WindowServer [options] [-- command [arguments...]]\n"
            "\n"
-           "Runs the Serene compositor: on a console, or in a window under X11 or\n"
+           "Runs the Vitre32 compositor: on a console, or in a window under X11 or\n"
            "another Wayland compositor. If a command is given, the compositor ends when\n"
            "it does, with the same exit status.\n"
            "\n"
@@ -25,10 +25,10 @@ static void PrintUsage(std::ostream& out)
 
 // Cursors are drawn by the compositor, Xwayland and many programs, which all
 // find them this way.
-static void UseSereneCursors()
+static void UseVitre32Cursors()
 {
-    namespace XdgPaths = Serene::XdgPaths;
-    auto const cursors = XdgPaths::FindResource("Icons/Serene/cursors");
+    namespace XdgPaths = Vitre32::XdgPaths;
+    auto const cursors = XdgPaths::FindResource("Icons/Vitre32/cursors");
     if (!cursors)
         return;
     std::string path = cursors->parent_path().parent_path();
@@ -41,13 +41,13 @@ static void UseSereneCursors()
             path += ":" + (directory / "icons").string();
     }
     ::setenv("XCURSOR_PATH", path.c_str(), 1);
-    ::setenv("XCURSOR_THEME", "Serene", 1);
+    ::setenv("XCURSOR_THEME", "Vitre32", 1);
     ::setenv("XCURSOR_SIZE", "24", 1);
 }
 
 int main(int argc, char** argv)
 {
-    Serene::Options options;
+    Vitre32::Options options;
     auto importance = WLR_ERROR;
     for (int i = 1; i < argc; ++i) {
         std::string_view const argument = argv[i];
@@ -75,8 +75,8 @@ int main(int argc, char** argv)
     wlr_log_init(importance, nullptr);
     // A client that disappears must not take the compositor along.
     std::signal(SIGPIPE, SIG_IGN);
-    UseSereneCursors();
-    Serene::Server server(std::move(options));
+    UseVitre32Cursors();
+    Vitre32::Server server(std::move(options));
     if (!server.Start())
         return 1;
     return server.Run();

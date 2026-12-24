@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Authenticator.h"
 
-namespace Serene {
+namespace Vitre32 {
 
 Authenticator::Authenticator(QString program, QObject* parent)
     : QObject(parent)

@@ -6,7 +6,7 @@
 #include <array>
 #include <optional>
 
-namespace Serene {
+namespace Vitre32 {
 
 // What a screen showed at one moment.
 struct ScreenImage {

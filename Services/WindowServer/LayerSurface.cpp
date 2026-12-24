@@ -4,7 +4,7 @@
 #include "Output.h"
 #include "Popup.h"
 
-namespace Serene {
+namespace Vitre32 {
 
 static Layer LayerFor(zwlr_layer_shell_v1_layer layer)
 {

@@ -7,7 +7,7 @@
 
 #include <algorithm>
 
-namespace Serene {
+namespace Vitre32 {
 
 static constexpr int s_minimumWidth = 100;
 static constexpr int s_minimumHeight = 20;

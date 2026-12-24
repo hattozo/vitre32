@@ -3,7 +3,7 @@
 
 #include "Toplevel.h"
 
-namespace Serene {
+namespace Vitre32 {
 
 // The window of a Wayland client (xdg_toplevel).
 class XdgToplevel final : public Toplevel {

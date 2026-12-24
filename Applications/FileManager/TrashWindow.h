@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-#include <LibSereneShell/TrashCan.h>
+#include <LibVitre32Shell/TrashCan.h>
 
 #include <QMainWindow>
 
@@ -9,7 +9,7 @@ class QFileSystemWatcher;
 class QLabel;
 class QTreeWidget;
 
-namespace Serene {
+namespace Vitre32 {
 
 // What was thrown away, to put it back or to delete it for good.
 class TrashWindow final : public QMainWindow {

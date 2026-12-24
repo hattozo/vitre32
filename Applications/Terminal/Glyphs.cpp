@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <string_view>
 
-namespace Serene {
+namespace Vitre32 {
 
 // For each of U+2500 to U+257F, the lines going left, up, right and down:
 // 0 for none, 1 for a light one, 2 for a heavy one and 3 for a double one.

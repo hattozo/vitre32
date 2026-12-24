@@ -4,7 +4,7 @@
 #include <QImage>
 #include <QPixmap>
 
-namespace Serene {
+namespace Vitre32 {
 
 QIcon LogoIcon()
 {

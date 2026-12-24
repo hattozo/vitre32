@@ -3,15 +3,15 @@
 
 #include "DesktopMenu.h"
 
-#include <LibSereneCore/XdgPaths.h>
-#include <LibSereneQtTheme/QtCanvas.h>
-#include <LibSereneQtTheme/ThemeWatcher.h>
+#include <LibVitre32Core/XdgPaths.h>
+#include <LibVitre32QtTheme/QtCanvas.h>
+#include <LibVitre32QtTheme/ThemeWatcher.h>
 
 #include <QContextMenuEvent>
 #include <QMenu>
 #include <QPainter>
 
-namespace Serene {
+namespace Vitre32 {
 
 void Wallpaper::Load()
 {

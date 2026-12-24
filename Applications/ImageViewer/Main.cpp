@@ -9,12 +9,12 @@ int main(int argc, char** argv)
 {
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("Image Viewer"));
-    app.setDesktopFileName(QStringLiteral("org.serene.ImageViewer"));
+    app.setDesktopFileName(QStringLiteral("org.vitre32.ImageViewer"));
     auto files = app.arguments().mid(1);
     if (files.isEmpty())
         files << QString();
     for (auto const& file : files) {
-        auto* window = new Serene::ViewerWindow;
+        auto* window = new Vitre32::ViewerWindow;
         window->show();
         if (!file.isEmpty())
             window->Open(QUrl::fromUserInput(file, QDir::currentPath(), QUrl::AssumeLocalFile).toLocalFile());

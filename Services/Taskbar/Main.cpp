@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "TaskbarWindow.h"
 
-#include <LibSereneCore/Log.h>
-#include <LibSereneWayland/LayerShell.h>
+#include <LibVitre32Core/Log.h>
+#include <LibVitre32Wayland/LayerShell.h>
 
 #include <QApplication>
 #include <QScreen>
 
 int main(int argc, char** argv)
 {
-    using namespace Serene;
+    using namespace Vitre32;
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("Taskbar"));
     app.setQuitOnLastWindowClosed(false);

@@ -3,10 +3,10 @@
 
 #include "DesktopMenu.h"
 
-#include <LibSereneCore/XdgPaths.h>
-#include <LibSereneQtTheme/QtCanvas.h>
-#include <LibSereneQtTheme/ThemeWatcher.h>
-#include <LibSereneShell/TrashCan.h>
+#include <LibVitre32Core/XdgPaths.h>
+#include <LibVitre32QtTheme/QtCanvas.h>
+#include <LibVitre32QtTheme/ThemeWatcher.h>
+#include <LibVitre32Shell/TrashCan.h>
 
 #include <QApplication>
 #include <QClipboard>
@@ -18,7 +18,7 @@
 #include <QPainter>
 #include <QStandardPaths>
 
-namespace Serene {
+namespace Vitre32 {
 
 DesktopView::DesktopView()
     : IconView(true)

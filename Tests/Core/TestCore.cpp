@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "TestHarness.h"
 
-#include <LibSereneCore/ConfigFile.h>
-#include <LibSereneCore/DesktopEntry.h>
-#include <LibSereneCore/PortablePty.h>
-#include <LibSereneCore/ProcessList.h>
-#include <LibSereneCore/SysInfo.h>
-#include <LibSereneCore/XdgPaths.h>
+#include <LibVitre32Core/ConfigFile.h>
+#include <LibVitre32Core/DesktopEntry.h>
+#include <LibVitre32Core/PortablePty.h>
+#include <LibVitre32Core/ProcessList.h>
+#include <LibVitre32Core/SysInfo.h>
+#include <LibVitre32Core/XdgPaths.h>
 
 #include <cerrno>
 #include <csignal>
@@ -16,7 +16,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-using namespace Serene;
+using namespace Vitre32;
 namespace fs = std::filesystem;
 
 namespace {
@@ -25,7 +25,7 @@ struct TempDir {
     fs::path path;
     TempDir()
     {
-        auto name = (fs::temp_directory_path() / "SereneTest.XXXXXX").string();
+        auto name = (fs::temp_directory_path() / "Vitre32Test.XXXXXX").string();
         if (!::mkdtemp(name.data()))
             std::abort();
         path = name;
@@ -123,7 +123,7 @@ TEST(ConfigSaves)
 TEST(XdgPathsFollowEnvironment)
 {
     ::setenv("XDG_CONFIG_HOME", "/cfg", 1);
-    CHECK(XdgPaths::SettingsFile() == "/cfg/Serene/Settings.ini");
+    CHECK(XdgPaths::SettingsFile() == "/cfg/Vitre32/Settings.ini");
     ::setenv("XDG_CONFIG_HOME", "relative", 1);
     CHECK(XdgPaths::ConfigHome() == XdgPaths::Home() / ".config");
     ::setenv("XDG_DATA_DIRS", "/a:relative::/b", 1);
@@ -144,9 +144,9 @@ TEST(DesktopEntryParses)
 
     CHECK(parse("Name=A\nExec=a\nNoDisplay=true\n")->hidden);
     CHECK(parse("Name=A\nExec=a\nOnlyShowIn=GNOME;\n")->hidden);
-    CHECK(!parse("Name=A\nExec=a\nOnlyShowIn=GNOME;Serene;\n")->hidden);
+    CHECK(!parse("Name=A\nExec=a\nOnlyShowIn=GNOME;Vitre32;\n")->hidden);
     CHECK(!parse("Name=A\nExec=a\nHidden=true\n"));
-    CHECK(!parse("Name=A\nExec=a\nTryExec=no-such-program-serene\n"));
+    CHECK(!parse("Name=A\nExec=a\nTryExec=no-such-program-vitre32\n"));
     CHECK(!parse("Name=A\n"));
     CHECK(parse("Name=A\nExec=\"unfinished\n")->Command().empty());
     std::vector<std::string> const files { "/a b", "/c" };
@@ -159,8 +159,8 @@ TEST(PtyRunsProgram)
 {
     std::string error;
     PortablePty::Options options;
-    options.arguments = { "sh", "-c", "test -t 0 && echo tty; stty size; echo $SERENE_X; pwd; exit 3" };
-    options.environment = { { "SERENE_X", "hello" } };
+    options.arguments = { "sh", "-c", "test -t 0 && echo tty; stty size; echo $VITRE32_X; pwd; exit 3" };
+    options.environment = { { "VITRE32_X", "hello" } };
     options.workingDirectory = "/";
     options.columns = 100;
     options.rows = 30;
@@ -202,9 +202,9 @@ TEST(PtyReportsFailures)
     std::string error;
     PortablePty::Options options;
     CHECK(!PortablePty::Spawn(options, error));
-    options.arguments = { "no-such-program-serene" };
+    options.arguments = { "no-such-program-vitre32" };
     CHECK(!PortablePty::Spawn(options, error));
-    CHECK(error == "no-such-program-serene: command not found");
+    CHECK(error == "no-such-program-vitre32: command not found");
     options.arguments = { "/no/such/file" };
     CHECK(!PortablePty::Spawn(options, error));
     CHECK(error == "/no/such/file: No such file or directory");

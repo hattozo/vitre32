@@ -5,7 +5,7 @@
 #include "Output.h"
 #include "Toplevel.h"
 
-namespace Serene {
+namespace Vitre32 {
 
 #if WLR_HAS_XWAYLAND
 

@@ -5,11 +5,11 @@
 #include "WindowIcons.h"
 #include "Wlr.h"
 
-#include <LibSereneTheme/BevelPainter.h>
+#include <LibVitre32Theme/BevelPainter.h>
 
 #include <array>
 
-namespace Serene {
+namespace Vitre32 {
 
 // The titlebar and borders around a window's content. Its origin is the
 // content's top-left corner, so most of it lies at negative coordinates.

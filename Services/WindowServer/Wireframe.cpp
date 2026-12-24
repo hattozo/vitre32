@@ -5,7 +5,7 @@
 
 #include <algorithm>
 
-namespace Serene {
+namespace Vitre32 {
 
 static constexpr double s_duration = 150; // milliseconds
 

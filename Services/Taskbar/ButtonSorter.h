@@ -8,7 +8,7 @@ class QAbstractButton;
 class QBoxLayout;
 class QMouseEvent;
 
-namespace Serene {
+namespace Vitre32 {
 
 // Lets the user rearrange the buttons of a row by dragging them.
 class ButtonSorter final : public QObject {

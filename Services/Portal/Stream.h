@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-#include <LibSereneCapture/Capture.h>
-#include <LibSereneCapture/SharedImage.h>
+#include <LibVitre32Capture/Capture.h>
+#include <LibVitre32Capture/SharedImage.h>
 
 #include <QElapsedTimer>
 #include <QTimer>
@@ -16,7 +16,7 @@ struct spa_hook;
 struct spa_pod;
 struct wl_buffer;
 
-namespace Serene {
+namespace Vitre32 {
 
 // The connection to PipeWire, run by Qt's event loop.
 class PipeWire final : public QObject {

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Applets.h"
 
-#include <LibSereneCore/SysInfo.h>
-#include <LibSereneQtTheme/QtCanvas.h>
-#include <LibSereneQtTheme/ThemeWatcher.h>
-#include <LibSereneTheme/BevelPainter.h>
+#include <LibVitre32Core/SysInfo.h>
+#include <LibVitre32QtTheme/QtCanvas.h>
+#include <LibVitre32QtTheme/ThemeWatcher.h>
+#include <LibVitre32Theme/BevelPainter.h>
 
 #include <QMouseEvent>
 #include <QPainter>
@@ -14,7 +14,7 @@
 #include <cmath>
 #include <deque>
 
-namespace Serene {
+namespace Vitre32 {
 
 namespace {
 

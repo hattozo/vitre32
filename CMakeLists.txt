@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Serene VERSION 0.1.0 LANGUAGES C CXX)
+project(Vitre32 VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -13,40 +13,40 @@ endif()
 include(GNUInstallDirs)
 include(CTest)
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/CMake")
-include(SerenePlatform)
-include(SereneProgram)
-include(SereneWayland)
+include(Vitre32Platform)
+include(Vitre32Program)
+include(Vitre32Wayland)
 
-# Serene's programs look for each other in their own directory.
+# Vitre32's programs look for each other in their own directory.
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/Bin")
-add_compile_definitions(SERENE_VERSION="${PROJECT_VERSION}")
+add_compile_definitions(VITRE32_VERSION="${PROJECT_VERSION}")
 add_compile_options(-Wall -Wextra -Wpedantic)
 
 find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Widgets)
 # Since Qt 6.10 the private targets live in packages of their own.
 find_package(Qt6GuiPrivate ${Qt6_VERSION} EXACT QUIET)
 
-set(SERENE_RES_INSTALL_DIR "${CMAKE_INSTALL_FULL_DATADIR}/Serene")
-set(SERENE_QT_PLUGIN_DIR "${CMAKE_INSTALL_LIBDIR}/qt6/plugins" CACHE STRING
+set(VITRE32_RES_INSTALL_DIR "${CMAKE_INSTALL_FULL_DATADIR}/Vitre32")
+set(VITRE32_QT_PLUGIN_DIR "${CMAKE_INSTALL_LIBDIR}/qt6/plugins" CACHE STRING
     "Where Qt plugins are installed, relative to the prefix")
-# Lets installed plugins find libSereneQtTheme under any prefix.
+# Lets installed plugins find libVitre32QtTheme under any prefix.
 set(CMAKE_INSTALL_RPATH "${CMAKE_INSTALL_FULL_LIBDIR}")
 
 # Each component is added here as it is implemented.
 foreach(component
-        Libraries/LibSereneCore
-        Libraries/LibSereneTheme
-        Libraries/LibSereneFont
-        Libraries/LibSereneExt
-        Libraries/LibSereneVT
-        Libraries/LibSereneQtTheme
-        Plugins/SereneStyle
-        Plugins/SerenePlatformTheme
-        Libraries/LibSereneShell
-        Libraries/LibSereneWayland
-        Libraries/LibSereneSettings
-        Libraries/LibSereneCapture
-        Libraries/LibSereneMedia
+        Libraries/LibVitre32Core
+        Libraries/LibVitre32Theme
+        Libraries/LibVitre32Font
+        Libraries/LibVitre32Ext
+        Libraries/LibVitre32VT
+        Libraries/LibVitre32QtTheme
+        Plugins/Vitre32Style
+        Plugins/Vitre32PlatformTheme
+        Libraries/LibVitre32Shell
+        Libraries/LibVitre32Wayland
+        Libraries/LibVitre32Settings
+        Libraries/LibVitre32Capture
+        Libraries/LibVitre32Media
         Services/WindowServer
         Services/SessionManager
         Services/Taskbar
@@ -71,7 +71,7 @@ foreach(component
     endif()
 endforeach()
 
-install(DIRECTORY Base/Res/ DESTINATION "${CMAKE_INSTALL_DATADIR}/Serene")
+install(DIRECTORY Base/Res/ DESTINATION "${CMAKE_INSTALL_DATADIR}/Vitre32")
 
 if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Tests/CMakeLists.txt")
     add_subdirectory(Tests)

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Opens X11 windows in a headless WindowServer. Skipped without Xwayland.
-#define SERENE_TEST_OWN_MAIN
+#define VITRE32_TEST_OWN_MAIN
 #include "TestHarness.h"
 
 #include "TestClient.h"
@@ -8,7 +8,7 @@
 #include <linux/input-event-codes.h>
 #include <xcb/xcb.h>
 
-using namespace Serene::Test;
+using namespace Vitre32::Test;
 
 namespace {
 

@@ -9,10 +9,10 @@
 
 int main(int argc, char** argv)
 {
-    using namespace Serene;
+    using namespace Vitre32;
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("File Manager"));
-    app.setDesktopFileName(QStringLiteral("org.serene.FileManager"));
+    app.setDesktopFileName(QStringLiteral("org.vitre32.FileManager"));
     auto const argument = app.arguments().value(1);
     if (argument == QLatin1String("--empty-trash")) {
         TrashWindow::Empty(nullptr);

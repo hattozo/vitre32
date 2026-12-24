@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-namespace Serene {
+namespace Vitre32 {
 
 class ShellClient;
 

@@ -9,7 +9,7 @@
 
 class QScreen;
 
-namespace Serene {
+namespace Vitre32 {
 
 // Covers a screen with its own picture, for the user to mark a part of it.
 class RegionSelector final : public QWidget {

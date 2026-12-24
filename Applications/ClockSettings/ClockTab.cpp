@@ -11,7 +11,7 @@
 #include <QRadioButton>
 #include <QTimer>
 
-namespace Serene {
+namespace Vitre32 {
 
 static QString const s_24hour = QStringLiteral("HH:mm");
 static QString const s_24hourSeconds = QStringLiteral("HH:mm:ss");

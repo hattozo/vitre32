@@ -11,15 +11,15 @@
  */
 #include "FileTable.h"
 
-#include <LibSereneQtTheme/QtCanvas.h>
-#include <LibSereneQtTheme/ThemeWatcher.h>
+#include <LibVitre32QtTheme/QtCanvas.h>
+#include <LibVitre32QtTheme/ThemeWatcher.h>
 
 #include <QHeaderView>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QStyledItemDelegate>
 
-namespace Serene {
+namespace Vitre32 {
 
 static constexpr int s_rowPadding = 5;
 

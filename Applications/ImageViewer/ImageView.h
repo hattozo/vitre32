@@ -5,7 +5,7 @@
 #include <QImage>
 #include <QTimer>
 
-namespace Serene {
+namespace Vitre32 {
 
 // Shows a picture, which can be moved with the mouse and zoomed with its wheel.
 class ImageView final : public QFrame {

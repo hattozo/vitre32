@@ -7,7 +7,7 @@
 #include "Toplevel.h"
 #include "Wireframe.h"
 
-namespace Serene {
+namespace Vitre32 {
 
 Output::Output(Server& server, wlr_output* output)
     : m_server(server)

@@ -3,7 +3,7 @@
 //   TestLockScreen path/to/LockScreen
 // The password is checked by a script. Never test with a real account: several
 // wrong passwords can lock it.
-#define SERENE_TEST_OWN_MAIN
+#define VITRE32_TEST_OWN_MAIN
 #include "TestHarness.h"
 
 #include "WindowServer/TestClient.h"
@@ -15,7 +15,7 @@
 #include <linux/input-event-codes.h>
 #include <sys/wait.h>
 
-using namespace Serene::Test;
+using namespace Vitre32::Test;
 namespace fs = std::filesystem;
 
 namespace {
@@ -229,7 +229,7 @@ echo attempt >> "$XDG_RUNTIME_DIR/attempts"
 )";
     fs::permissions(s_directory / "Check", fs::perms::owner_all);
     ::setenv("HOME", s_directory.c_str(), 1);
-    ::setenv("SERENE_NESTED", "1", 1); // leaves the computer's own events alone
+    ::setenv("VITRE32_NESTED", "1", 1); // leaves the computer's own events alone
     StartLockScreen();
     int const result = RunAll();
     StopLockScreen(SIGTERM);

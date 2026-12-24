@@ -3,7 +3,7 @@
 
 #include <QWidget>
 
-namespace Serene {
+namespace Vitre32 {
 
 // The time. Clicking it shows a calendar.
 class ClockWidget final : public QWidget {

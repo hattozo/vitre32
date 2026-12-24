@@ -3,13 +3,13 @@
 
 #include "NotificationStack.h"
 
-#include <LibSereneShell/Launcher.h>
-#include <LibSereneWayland/ShellClient.h>
+#include <LibVitre32Shell/Launcher.h>
+#include <LibVitre32Wayland/ShellClient.h>
 
 #include <QStringList>
 #include <QVariantMap>
 
-namespace Serene {
+namespace Vitre32 {
 
 // Implements the notifications of freedesktop.org, version 1.2.
 class NotificationService final : public QObject {

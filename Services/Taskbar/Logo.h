@@ -3,9 +3,9 @@
 
 #include <QIcon>
 
-namespace Serene {
+namespace Vitre32 {
 
-// Serene's own 16x16 logo: a sun setting behind calm water.
+// Vitre32's own 16x16 logo: a sun setting behind calm water.
 QIcon LogoIcon();
 
 }

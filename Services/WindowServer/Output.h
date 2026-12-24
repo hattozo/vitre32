@@ -3,7 +3,7 @@
 
 #include "Server.h"
 
-namespace Serene {
+namespace Vitre32 {
 
 struct ScreenImage;
 

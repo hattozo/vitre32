@@ -167,7 +167,7 @@ def convert(source, target):
         b"maxp": struct.pack(">I14H", 0x10000, len(drawings), most_points, most_contours, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0),
         b"name": name_table({
             0: "Copyright (c) 2018-2026, the SerenityOS developers. BSD 2-Clause License.",
-            1: family, 2: style, 3: f"Serene {family} {style}", 4: f"{family} {style}", 5: "Version 1.0",
+            1: family, 2: style, 3: f"Vitre32 {family} {style}", 4: f"{family} {style}", 5: "Version 1.0",
             6: f"{family}-{style}"}),
         b"post": struct.pack(">IIhhIIIII", 0x30000, 0, -PIXEL, PIXEL, int(fixed), 0, 0, 0, 0),
     }

@@ -7,8 +7,8 @@
 #include "ShellProtocol.h"
 #include "Toplevel.h"
 
-#include <LibSereneCore/ConfigFile.h>
-#include <LibSereneCore/XdgPaths.h>
+#include <LibVitre32Core/ConfigFile.h>
+#include <LibVitre32Core/XdgPaths.h>
 
 #include <algorithm>
 #include <span>
@@ -16,7 +16,7 @@
 #include <linux/input-event-codes.h>
 #include <xkbcommon/xkbcommon-keysyms.h>
 
-namespace Serene {
+namespace Vitre32 {
 
 static constexpr std::uint32_t s_doubleClickTime = 400; // milliseconds
 static constexpr int s_dragPollInterval = 30; // milliseconds

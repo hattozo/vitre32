@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-#include <LibSereneTheme/Canvas.h>
+#include <LibVitre32Theme/Canvas.h>
 
 #include <memory>
 #include <string>
 
 typedef struct _PangoFontDescription PangoFontDescription;
 
-namespace Serene {
+namespace Vitre32 {
 
 class TextRenderer {
 public:

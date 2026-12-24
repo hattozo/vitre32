@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-#include <LibSereneTheme/Theme.h>
+#include <LibVitre32Theme/Theme.h>
 
 #include <QFrame>
 #include <QList>
 
 #include <functional>
 
-namespace Serene {
+namespace Vitre32 {
 
 // Values over time. The newest is at the right.
 class GraphWidget final : public QFrame {

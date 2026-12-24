@@ -9,6 +9,6 @@ add_executable(SystemMonitor
     StorageTab.cpp
     Tabs.h)
 set_target_properties(SystemMonitor PROPERTIES AUTOMOC ON)
-target_link_libraries(SystemMonitor PRIVATE LibSereneShell LibSereneCore LibSereneQtTheme Qt6::Network Qt6::Widgets)
-install(TARGETS SystemMonitor RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Serene")
-serene_add_desktop_entry(SystemMonitor)
+target_link_libraries(SystemMonitor PRIVATE LibVitre32Shell LibVitre32Core LibVitre32QtTheme Qt6::Network Qt6::Widgets)
+install(TARGETS SystemMonitor RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
+vitre32_add_desktop_entry(SystemMonitor)

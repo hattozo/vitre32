@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Runs the real desktop session, and uses it as a person would:
 //   TestTaskbar path/to/SessionManager path/to/TrayProgram
-#define SERENE_TEST_OWN_MAIN
+#define VITRE32_TEST_OWN_MAIN
 #include "TestHarness.h"
 
 #include "WindowServer/TestClient.h"
@@ -12,7 +12,7 @@
 #include <linux/input-event-codes.h>
 #include <sys/wait.h>
 
-using namespace Serene::Test;
+using namespace Vitre32::Test;
 namespace fs = std::filesystem;
 
 namespace {
@@ -264,7 +264,7 @@ TEST(QuickLaunchCanBeChanged)
 {
     Client client;
     client.StartInput();
-    auto const settings = fs::path(std::getenv("XDG_CONFIG_HOME")) / "Serene/Settings.ini";
+    auto const settings = fs::path(std::getenv("XDG_CONFIG_HOME")) / "Vitre32/Settings.ini";
     auto const read = [&] {
         std::ifstream file(settings);
         return std::string(std::istreambuf_iterator<char>(file), {});
@@ -293,7 +293,7 @@ TEST(QuickLaunchCanBeRearranged)
 {
     Client client;
     client.StartInput();
-    auto const settings = fs::path(std::getenv("XDG_CONFIG_HOME")) / "Serene/Settings.ini";
+    auto const settings = fs::path(std::getenv("XDG_CONFIG_HOME")) / "Vitre32/Settings.ini";
     auto const read = [&] {
         std::ifstream file(settings);
         return std::string(std::istreambuf_iterator<char>(file), {});
@@ -368,7 +368,7 @@ int main(int argc, char** argv)
     ::setenv("HOME", s_directory.c_str(), 1);
     ::setenv("XDG_DATA_HOME", (s_directory / "data").c_str(), 1);
     ::setenv("XDG_DATA_DIRS", "/nonexistent", 1);
-    ::setenv("SERENE_NESTED", "1", 1); // leaves the message bus alone
+    ::setenv("VITRE32_NESTED", "1", 1); // leaves the message bus alone
 
     // Stands in for the sound system, whose volume must not change.
     fs::create_directories(s_directory / "bin");

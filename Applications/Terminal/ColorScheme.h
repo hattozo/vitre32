@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-#include <LibSereneVT/Terminal.h>
+#include <LibVitre32VT/Terminal.h>
 
 #include <QRgb>
 
 #include <array>
 
-namespace Serene {
+namespace Vitre32 {
 
 // The colors of a terminal, from SerenityOS's files in ColorSchemes/.
 struct ColorScheme {

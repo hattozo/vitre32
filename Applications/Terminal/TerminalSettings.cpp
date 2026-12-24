@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "TerminalSettings.h"
 
-#include <LibSereneCore/ConfigFile.h>
-#include <LibSereneCore/XdgPaths.h>
-#include <LibSereneQtTheme/QtTheme.h>
+#include <LibVitre32Core/ConfigFile.h>
+#include <LibVitre32Core/XdgPaths.h>
+#include <LibVitre32QtTheme/QtTheme.h>
 
 #include <algorithm>
 
-namespace Serene {
+namespace Vitre32 {
 
 TerminalSettings TerminalSettings::Load()
 {

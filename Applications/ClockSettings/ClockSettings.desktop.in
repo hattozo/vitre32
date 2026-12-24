@@ -2,9 +2,9 @@
 Type=Application
 Name=Clock Settings
 Comment=Configure the taskbar's clock
-Exec="@SERENE_PROGRAM@"
+Exec="@VITRE32_PROGRAM@"
 Icon=preferences-system-time
 Categories=Settings;
-StartupWMClass=org.serene.ClockSettings
-OnlyShowIn=Serene;
+StartupWMClass=org.vitre32.ClockSettings
+OnlyShowIn=Vitre32;
 NoDisplay=true

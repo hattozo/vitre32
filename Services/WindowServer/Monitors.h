@@ -3,9 +3,9 @@
 
 #include "Server.h"
 
-#include <LibSereneCore/ConfigFile.h>
+#include <LibVitre32Core/ConfigFile.h>
 
-namespace Serene {
+namespace Vitre32 {
 
 // Which screen is the main one, and how each is set up and arranged:
 //

@@ -4,7 +4,7 @@
 #include "Server.h"
 #include "Shadow.h"
 
-namespace Serene {
+namespace Vitre32 {
 
 // A client's menu, tooltip or the like. Deletes itself with its xdg_popup.
 class Popup {

@@ -10,6 +10,6 @@ add_executable(DisplaySettings
     ThemesTab.cpp
     WorkspacesTab.cpp)
 set_target_properties(DisplaySettings PROPERTIES AUTOMOC ON)
-target_link_libraries(DisplaySettings PRIVATE LibSereneSettings LibSereneWayland LibSereneQtTheme LibSereneFont Qt6::Widgets)
-install(TARGETS DisplaySettings RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Serene")
-serene_add_desktop_entry(DisplaySettings)
+target_link_libraries(DisplaySettings PRIVATE LibVitre32Settings LibVitre32Wayland LibVitre32QtTheme LibVitre32Font Qt6::Widgets)
+install(TARGETS DisplaySettings RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
+vitre32_add_desktop_entry(DisplaySettings)

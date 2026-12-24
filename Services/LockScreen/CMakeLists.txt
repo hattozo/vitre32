@@ -10,7 +10,7 @@ add_executable(CheckPassword CheckPassword${implementation}.cpp)
 if(PAM_LIBRARY)
     target_link_libraries(CheckPassword PRIVATE "${PAM_LIBRARY}")
 endif()
-install(TARGETS CheckPassword RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Serene")
+install(TARGETS CheckPassword RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
 
 find_package(Qt6 REQUIRED COMPONENTS DBus)
 add_executable(LockScreen
@@ -19,6 +19,6 @@ add_executable(LockScreen
     Main.cpp
     SleepWatcher.cpp)
 set_target_properties(LockScreen PROPERTIES AUTOMOC ON)
-target_link_libraries(LockScreen PRIVATE LibSereneWayland LibSereneQtTheme Qt6::DBus Qt6::Widgets)
+target_link_libraries(LockScreen PRIVATE LibVitre32Wayland LibVitre32QtTheme Qt6::DBus Qt6::Widgets)
 add_dependencies(LockScreen CheckPassword)
-install(TARGETS LockScreen RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Serene")
+install(TARGETS LockScreen RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")

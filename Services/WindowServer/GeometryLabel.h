@@ -4,7 +4,7 @@
 #include "Server.h"
 #include "Shadow.h"
 
-namespace Serene {
+namespace Vitre32 {
 
 // Shows a window's position and size in its middle while the user moves or
 // resizes it, as SerenityOS's WindowGeometryOverlay does.

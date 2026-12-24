@@ -16,13 +16,13 @@
 
 int main(int argc, char** argv)
 {
-    using namespace Serene;
+    using namespace Vitre32;
     if (argc == 3 && std::strcmp(argv[1], "--own-clipboard") == 0)
         return OwnClipboard(argv[2]);
 
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("Screenshot"));
-    app.setDesktopFileName(QStringLiteral("org.serene.Shot"));
+    app.setDesktopFileName(QStringLiteral("org.vitre32.Shot"));
     QCommandLineParser parser;
     parser.addHelpOption();
     QCommandLineOption const clipboard({ QStringLiteral("c"), QStringLiteral("clipboard") }, QStringLiteral("Output to clipboard"));

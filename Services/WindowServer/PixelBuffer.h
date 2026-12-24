@@ -3,9 +3,9 @@
 
 #include "Wlr.h"
 
-#include <LibSereneTheme/Canvas.h>
+#include <LibVitre32Theme/Canvas.h>
 
-namespace Serene {
+namespace Vitre32 {
 
 // Shows what `draw` paints in a scene buffer. `draw` gets width * height
 // transparent, premultiplied ARGB32 pixels.

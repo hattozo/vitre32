@@ -7,7 +7,7 @@
 #include <QFrame>
 #include <QLabel>
 
-namespace Serene {
+namespace Vitre32 {
 
 QCheckBox* EffectsTab::Add(QLayout& layout, char const* key, QString const& text)
 {

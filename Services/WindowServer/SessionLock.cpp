@@ -4,7 +4,7 @@
 #include "Input.h"
 #include "Output.h"
 
-namespace Serene {
+namespace Vitre32 {
 
 static constexpr int s_lockTimeout = 1000; // milliseconds
 

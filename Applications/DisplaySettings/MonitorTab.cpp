@@ -2,8 +2,8 @@
 #include "MonitorPicture.h"
 #include "Tabs.h"
 
-#include <LibSereneQtTheme/QtCanvas.h>
-#include <LibSereneQtTheme/ThemeWatcher.h>
+#include <LibVitre32QtTheme/QtCanvas.h>
+#include <LibVitre32QtTheme/ThemeWatcher.h>
 
 #include <QBoxLayout>
 #include <QCheckBox>
@@ -19,7 +19,7 @@
 #include <cmath>
 #include <numeric>
 
-namespace Serene {
+namespace Vitre32 {
 
 enum Side { RightOf, LeftOf, Above, Below };
 

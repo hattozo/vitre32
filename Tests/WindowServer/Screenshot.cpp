@@ -15,7 +15,7 @@ int main(int argc, char** argv)
 {
     if (argc < 2 || (argc % 2 && std::string_view(argv[2]) != "--press" && std::string_view(argv[2]) != "--right" && std::string_view(argv[2]) != "--hover"))
         return 2;
-    Serene::Test::Client client;
+    Vitre32::Test::Client client;
     if (argc > 2)
         client.StartInput();
     bool const altTab = argc == 4 && std::string_view(argv[2]) == "--alt-tab";

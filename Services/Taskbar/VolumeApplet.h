@@ -9,7 +9,7 @@ class QCheckBox;
 class QFrame;
 class QSlider;
 
-namespace Serene {
+namespace Vitre32 {
 
 // The loudspeaker in the tray. A click opens a slider, a right click mutes and
 // the wheel changes the volume, as in SerenityOS's Audio applet.
