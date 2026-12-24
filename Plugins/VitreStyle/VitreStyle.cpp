@@ -613,6 +613,9 @@ void VitreStyle::DrawScrollBarPart(ControlElement element, QStyleOptionSlider co
     StylePainter::DrawArrow(canvas, rect, theme, arrow, StylePainter::ScrollArrowRows(std::min(rect.width, rect.height)), state);
 }
 
+// The thumb lights up while the mouse holds it.
+static bool IsHeld(QStyleOptionSlider const& slider) { return (slider.state & QStyle::State_Sunken) && (slider.activeSubControls & QStyle::SC_SliderHandle); }
+
 void VitreStyle::drawComplexControl(ComplexControl control, QStyleOptionComplex const* option, QPainter* painter, QWidget const* widget) const
 {
     if (!option || !painter)
@@ -625,9 +628,21 @@ void VitreStyle::drawComplexControl(ComplexControl control, QStyleOptionComplex 
         }
         break;
     case CC_Slider:
-        if (auto const* slider = qstyleoption_cast<QStyleOptionSlider const*>(option); slider && slider->tickPosition == QSlider::NoTicks) {
-            DrawSlider(*slider, *painter, widget);
-            return;
+        if (auto const* slider = qstyleoption_cast<QStyleOptionSlider const*>(option)) {
+            if (slider->tickPosition == QSlider::NoTicks) {
+                DrawSlider(*slider, *painter, widget);
+                return;
+            }
+            if (IsHeld(*slider) && (slider->subControls & SC_SliderHandle)) {
+                auto copy = *slider;
+                copy.subControls &= ~SC_SliderHandle;
+                QProxyStyle::drawComplexControl(control, &copy, painter, widget);
+                // Qt draws the thumb like that when it is disabled.
+                copy.subControls = SC_SliderHandle;
+                copy.state &= ~State_Enabled;
+                QProxyStyle::drawComplexControl(control, &copy, painter, widget);
+                return;
+            }
         }
         break;
     case CC_SpinBox:
@@ -721,8 +736,8 @@ void VitreStyle::DrawSlider(QStyleOptionSlider const& slider, QPainter& painter,
     canvas.FillRect({ thumb.x, thumb.y, thumb.width - 1, thumb.height - 1 }, theme[R::ButtonHilight]);
     canvas.FillRect({ thumb.x + 1, thumb.y + 1, thumb.width - 2, thumb.height - 2 }, theme[R::ButtonShadow]);
     canvas.FillRect({ thumb.x + 1, thumb.y + 1, thumb.width - 3, thumb.height - 3 }, theme[R::ButtonFace]);
-    if (!(slider.state & State_Enabled))
-        canvas.FillDither({ thumb.x + 1, thumb.y + 1, thumb.width - 3, thumb.height - 3 }, theme[R::ButtonFace], theme[R::ButtonHilight]);
+    if (!(slider.state & State_Enabled) || IsHeld(slider))
+        canvas.FillDither({ thumb.x + 2, thumb.y + 2, thumb.width - 4, thumb.height - 4 }, theme[R::ButtonHilight], theme[R::ButtonFace]);
     // Only for those who use the keyboard.
     if ((slider.state & State_HasFocus) && (slider.state & State_KeyboardFocusChange)) {
         QStyleOptionFocusRect focus;
@@ -752,11 +767,12 @@ int VitreStyle::pixelMetric(PixelMetric metric, QStyleOption const* option, QWid
         return 12;
     case PM_ScrollBarExtent:
         return CurrentTheme()[MetricRole::ScrollWidth];
+    // Windows derives the size of the thumb from that of the scrollbars.
     case PM_SliderLength:
-        return 11;
+        return CurrentTheme()[MetricRole::ScrollWidth] * 4 / 3 / 2 | 1;
     case PM_SliderThickness:
     case PM_SliderControlThickness:
-        return 21;
+        return CurrentTheme()[MetricRole::ScrollWidth] * 4 / 3;
     case PM_ScrollBarSliderMin:
         return 8;
     case PM_MenuPanelWidth:

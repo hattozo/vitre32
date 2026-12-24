@@ -13,6 +13,7 @@
 #include <QLabel>
 #include <QPainter>
 #include <QSlider>
+#include <QStyle>
 #include <QToolButton>
 
 namespace Vitre {
@@ -27,7 +28,8 @@ public:
         setFixedSize(60, 128);
         m_slider->setRange(0, 100);
         m_slider->setPageStep(10);
-        m_slider->setGeometry(8, 0, 24, 128);
+        int const width = style()->pixelMetric(QStyle::PM_SliderThickness, nullptr, m_slider);
+        m_slider->setGeometry(20 - width / 2, 0, width, 128);
         setFocusProxy(m_slider);
     }
     QSlider& Slider() { return *m_slider; }

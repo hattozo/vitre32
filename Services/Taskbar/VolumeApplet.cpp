@@ -16,6 +16,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QSlider>
+#include <QStyle>
 #include <QContextMenuEvent>
 #include <QCoreApplication>
 #include <QMenu>
@@ -69,7 +70,6 @@ VolumeApplet::VolumeApplet(QWidget* parent)
     title->setGeometry(3, 10, 75, 13);
     (new Wedge(m_popup))->move(11, 34);
     m_slider->setParent(m_popup);
-    m_slider->setGeometry(29, 35, 21, 65);
     m_muteBox->setParent(m_popup);
     m_muteBox->setGeometry(9, 116, 69, 15);
     SetPopupEffect(*m_popup, PopupEffect::None);
@@ -91,6 +91,9 @@ void VolumeApplet::Update()
     setVisible(m_volume.IsAvailable() && settings.GetBool("Taskbar", "ShowVolume").value_or(true));
     if (!m_volume.IsAvailable())
         m_popup->hide();
+    // Its thumb depends on the color scheme.
+    int const width = style()->pixelMetric(QStyle::PM_SliderThickness, nullptr, m_slider);
+    m_slider->setGeometry(39 - width / 2, 35, width, 65);
     // This is not the user moving it.
     m_slider->blockSignals(true);
     m_slider->setValue(m_volume.Percent());

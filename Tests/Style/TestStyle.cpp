@@ -9,6 +9,7 @@
 #include <QFontInfo>
 #include <QLabel>
 #include <QPushButton>
+#include <QSlider>
 #include <QSet>
 #include <QStyle>
 #include <QStyleHints>
@@ -49,6 +50,24 @@ private Q_SLOTS:
         QCOMPARE(QFontInfo(font).family(), QStringLiteral("Tahoma"));
         QVERIFY(font.styleStrategy() & QFont::NoAntialias);
         QVERIFY(!font.kerning());
+    }
+
+    void SliderLightsUpWhileHeld()
+    {
+        QSlider slider(Qt::Vertical);
+        slider.setFixedSize(21, 65);
+        slider.setRange(0, 100);
+        slider.setValue(100); // the thumb is at the top
+        slider.show();
+        auto const isDithered = [&] {
+            auto const image = slider.grab().toImage();
+            return image.pixelColor(5, 4) != image.pixelColor(6, 4) && image.pixelColor(5, 4) == image.pixelColor(6, 5);
+        };
+        QVERIFY(!isDithered());
+        QTest::mousePress(&slider, Qt::LeftButton, {}, QPoint(10, 5));
+        QVERIFY(isDithered());
+        QTest::mouseRelease(&slider, Qt::LeftButton, {}, QPoint(10, 5));
+        QVERIFY(!isDithered());
     }
 
     void ButtonHasTheEdgesOfWindows()
