@@ -1,0 +1,322 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#include "TestHarness.h"
+
+#include <LibVitre32Import/Image.h>
+#include <LibVitre32Import/Importer.h>
+#include <LibVitre32Import/Scheme.h>
+#include <LibVitre32Import/SevenZip.h>
+
+#include <cstdlib>
+#include <fstream>
+#include <random>
+#include <unistd.h>
+
+using namespace Vitre32::Import;
+using PE = PortableExecutable;
+
+namespace {
+
+struct Writer {
+    std::vector<std::uint8_t> data;
+    Writer& U8(unsigned v)
+    {
+        data.push_back(std::uint8_t(v));
+        return *this;
+    }
+    Writer& U16(unsigned v) { return U8(v & 255).U8(v >> 8 & 255); }
+    Writer& U32(std::uint32_t v) { return U16(v & 0xffff).U16(v >> 16); }
+    Writer& Text(std::string_view text)
+    {
+        for (char const c : text)
+            U8(std::uint8_t(c));
+        return *this;
+    }
+    Writer& Wide(std::string_view text, std::size_t units)
+    {
+        for (std::size_t i = 0; i < units; ++i)
+            U16(i < text.size() ? std::uint8_t(text[i]) : 0);
+        return *this;
+    }
+    Writer& Add(std::vector<std::uint8_t> const& other)
+    {
+        data.insert(data.end(), other.begin(), other.end());
+        return *this;
+    }
+    void Put32(std::size_t at, std::uint32_t v)
+    {
+        for (int i = 0; i < 4; ++i)
+            data[at + std::size_t(i)] = std::uint8_t(v >> 8 * i);
+    }
+    Writer& PadTo(std::size_t size)
+    {
+        data.resize(std::max(size, data.size()));
+        return *this;
+    }
+};
+
+// 2x2 pixels in four bits: red, green / blue, transparent.
+std::vector<std::uint8_t> SmallIcon()
+{
+    Writer w;
+    w.U32(40).U32(2).U32(4).U16(1).U16(4).U32(0).U32(0).U32(0).U32(0).U32(4).U32(0);
+    w.U32(0x000000).U32(0xff0000).U32(0x00ff00).U32(0x0000ff);
+    w.U8(0x30).U8(0).U8(0).U8(0); // the bottom row comes first
+    w.U8(0x12).U8(0).U8(0).U8(0);
+    w.U8(0x40).U8(0).U8(0).U8(0); // the mask
+    w.U8(0x00).U8(0).U8(0).U8(0);
+    return w.data;
+}
+
+std::vector<std::uint8_t> SmallCursorFile()
+{
+    auto const icon = SmallIcon();
+    Writer w;
+    w.U16(0).U16(2).U16(1);
+    w.U8(2).U8(2).U8(0).U8(0).U16(1).U16(0).U32(std::uint32_t(icon.size())).U32(22);
+    return w.Add(icon).data;
+}
+
+// A program with one icon, whose group is called 7, and one bitmap called "HI".
+std::vector<std::uint8_t> SmallProgram()
+{
+    static constexpr std::uint32_t address = 0x1000;
+    static constexpr std::uint32_t offset = 0x200;
+    struct Resource {
+        std::uint32_t type;
+        std::uint32_t id; // 0: "HI"
+        std::vector<std::uint8_t> data;
+    };
+    Writer group;
+    group.U16(0).U16(1).U16(1).U8(2).U8(2).U8(0).U8(0).U16(1).U16(4).U32(std::uint32_t(SmallIcon().size())).U16(3);
+    Writer bitmap;
+    bitmap.U32(40).U32(1).U32(1).U16(1).U16(24).U32(0).U32(0).U32(0).U32(0).U32(0).U32(0).U8(0x33).U8(0x22).U8(0x11).U8(0);
+    std::vector<Resource> const resources { { PE::Bitmap, 0, bitmap.data }, { PE::Icon, 3, SmallIcon() }, { PE::GroupIcon, 7, group.data } };
+
+    // The directory, then each type's and name's, the entries, the name and the data.
+    Writer r;
+    auto const count = std::uint32_t(resources.size());
+    std::uint32_t const types = 16 + 8 * count;
+    std::uint32_t const names = types + 24 * count;
+    std::uint32_t const entries = names + 24 * count;
+    std::uint32_t const text = entries + 16 * count;
+    r.U32(0).U32(0).U32(0).U16(0).U16(count);
+    for (std::uint32_t i = 0; i < count; ++i)
+        r.U32(resources[i].type).U32((types + 24 * i) | 0x80000000);
+    for (std::uint32_t i = 0; i < count; ++i)
+        r.U32(0).U32(0).U32(0).U16(resources[i].id ? 0 : 1).U16(resources[i].id ? 1 : 0).U32(resources[i].id ? resources[i].id : text | 0x80000000).U32((names + 24 * i) | 0x80000000);
+    for (std::uint32_t i = 0; i < count; ++i)
+        r.U32(0).U32(0).U32(0).U16(0).U16(1).U32(1033).U32(entries + 16 * i);
+    std::uint32_t data = text + 8;
+    for (auto const& resource : resources) {
+        r.U32(address + data).U32(std::uint32_t(resource.data.size())).U32(0).U32(0);
+        data += std::uint32_t(resource.data.size());
+    }
+    r.U16(2).Wide("HI", 2).U16(0);
+    for (auto const& resource : resources)
+        r.Add(resource.data);
+
+    Writer w;
+    w.Text("MZ").PadTo(0x3c).U32(0x40);
+    w.U32(0x4550).U16(0x14c).U16(1).U32(0).U32(0).U32(0).U16(224).U16(0);
+    std::size_t const optional = w.data.size();
+    w.U16(0x10b).PadTo(optional + 92).U32(16).PadTo(optional + 224);
+    w.Put32(optional + 96 + 16, address);
+    w.Text(".rsrc").PadTo(optional + 224 + 8).U32(std::uint32_t(r.data.size())).U32(address).U32(std::uint32_t(r.data.size())).U32(offset).PadTo(offset);
+    return w.Add(r.data).data;
+}
+
+std::vector<std::uint8_t> SmallAnimation()
+{
+    auto const cursor = SmallCursorFile();
+    Writer frames;
+    frames.Text("fram");
+    for (int i = 0; i < 2; ++i)
+        frames.Text("icon").U32(std::uint32_t(cursor.size())).Add(cursor);
+    Writer w;
+    w.Text("RIFF").U32(0).Text("ACON");
+    w.Text("anih").U32(36).U32(36).U32(2).U32(3).U32(0).U32(0).U32(0).U32(0).U32(6).U32(1);
+    w.Text("rate").U32(12).U32(6).U32(30).U32(60);
+    w.Text("seq ").U32(12).U32(0).U32(1).U32(0);
+    w.Text("LIST").U32(std::uint32_t(frames.data.size())).Add(frames.data);
+    return w.data;
+}
+
+std::vector<std::uint8_t> SmallScheme()
+{
+    auto const font = [](Writer& w, char const* name, int height, unsigned weight) {
+        w.U32(std::uint32_t(height)).U32(0).U32(0).U32(0).U32(weight).U32(0).U32(0).Wide(name, 32);
+    };
+    Writer w;
+    w.U16(2).U16(0).U32(3).U32(1).U32(13).U32(14).U32(18).U32(19);
+    font(w, "Tahoma", -11, 700);
+    w.U32(12).U32(13);
+    font(w, "Tahoma", -11, 700);
+    w.U32(18).U32(20);
+    for (int i = 0; i < 4; ++i)
+        font(w, "Tahoma", -11, 400);
+    for (std::uint32_t i = 0; i < 29; ++i)
+        w.U32(0x030201 * (i + 1));
+    return w.data;
+}
+
+template<typename F>
+bool Throws(F const& f)
+{
+    try {
+        f();
+    } catch (Error const&) {
+        return true;
+    }
+    return false;
+}
+
+// Whatever comes out, it must be an image or an Error, and not a crash.
+template<typename F>
+void Mistreat(std::vector<std::uint8_t> const& good, F const& read)
+{
+    auto const attempt = [&](std::vector<std::uint8_t> const& data) {
+        try {
+            read(data);
+        } catch (Error const&) {
+        }
+    };
+    for (std::size_t size = 0; size < good.size(); ++size)
+        attempt({ good.begin(), good.begin() + std::ptrdiff_t(size) });
+    std::mt19937 random(1);
+    for (int i = 0; i < 3000; ++i) {
+        auto bad = good;
+        for (unsigned n = 1 + random() % 4; n > 0; --n)
+            bad[random() % bad.size()] = std::uint8_t(random() % 3 ? random() : 0xff);
+        attempt(bad);
+    }
+}
+
+void ReadEverything(std::vector<std::uint8_t> const& data)
+{
+    PE const program(data);
+    for (auto const& name : program.Names({ PE::GroupIcon, {} }))
+        ReadGroup(program, name, false);
+    for (auto const& name : program.Names({ PE::Bitmap, {} }))
+        ReadDib(*program.Find({ PE::Bitmap, {} }, name));
+}
+
+}
+
+TEST(ReadsIconsFromPrograms)
+{
+    auto const data = SmallProgram();
+    PE const program(data);
+    CHECK(program.Resources().size() == 3);
+    auto const images = ReadGroup(program, { 7, {} }, false);
+    CHECK(images.size() == 1);
+    auto const& icon = images.at(0);
+    CHECK(icon.width == 2 && icon.height == 2 && icon.depth == 4);
+    CHECK(icon.At(0, 0) == 0xffff0000);
+    CHECK(icon.At(1, 0) == 0xff00ff00);
+    CHECK(icon.At(0, 1) == 0xff0000ff);
+    CHECK(icon.At(1, 1) == 0);
+    CHECK(ReadGroup(program, { 8, {} }, false).empty());
+    CHECK(ReadDib(*program.Find({ PE::Bitmap, {} }, { 0, "HI" })).At(0, 0) == 0xff112233);
+}
+
+TEST(ReadsCompressedBitmaps)
+{
+    // 4x2 in eight bits: a run, then single pixels.
+    Writer w;
+    w.U32(40).U32(4).U32(2).U16(1).U16(8).U32(1).U32(0).U32(0).U32(0).U32(3).U32(0);
+    w.U32(0).U32(0xffffff).U32(0xff0000);
+    w.U8(4).U8(1).U8(0).U8(0);
+    w.U8(0).U8(3).U8(2).U8(1).U8(2).U8(0).U8(0).U8(1);
+    auto const image = ReadDib(w.data);
+    CHECK(image.At(3, 1) == 0xffffffff);
+    CHECK(image.At(0, 0) == 0xffff0000);
+    CHECK(image.At(1, 0) == 0xffffffff);
+    CHECK(image.At(3, 0) == 0xff000000);
+    Mistreat(w.data, [](auto const& data) { ReadDib(data); });
+}
+
+TEST(ReadsAnimatedCursors)
+{
+    auto const animation = ReadAni(SmallAnimation());
+    CHECK(animation.frames.size() == 3);
+    CHECK(animation.frames[0].milliseconds == 100);
+    CHECK(animation.frames[1].milliseconds == 500);
+    CHECK(animation.frames[2].images.at(0).hotX == 1);
+    Mistreat(SmallAnimation(), [](auto const& data) { ReadAni(data); });
+}
+
+TEST(SurvivesBrokenPrograms)
+{
+    Mistreat(SmallProgram(), ReadEverything);
+    CHECK(Throws([] { PE { Bytes() }; }));
+    CHECK(Throws([] { Image(100000, 1); }));
+}
+
+TEST(ReadsSetupFiles)
+{
+    auto const text = std::string_view(
+        "[AddReg]\r\n"
+        "HKCU,\"Control Panel\\Colors\",\"ActiveTitle\",0x00000000,\"10 36 106\" ; blue\r\n"
+        "HKCU,\"Schemes\",\"%name%\",0x00030001,\\\r\n    02,00,\\\r\n    ff\r\n"
+        "HKCU,\"Odd\",\"a \"\"b\"\", c\",,\"x;y\"\r\n"
+        "[SetupData]\r\nMajorVersion = 5\r\n"
+        "[Strings]\r\nNAME=\"Red, White\"\r\n");
+    std::vector<std::uint8_t> const narrow(text.begin(), text.end());
+    Writer wide;
+    wide.U16(0xfeff).Wide(text, text.size());
+    for (auto const& data : { narrow, wide.data }) {
+        auto const inf = SetupInf::Parse(data);
+        CHECK(inf.Text("control panel\\colors", "ACTIVETITLE") == "10 36 106");
+        CHECK(inf.Entry("majorversion") == "5");
+        CHECK(inf.Values().size() == 3);
+        CHECK(inf.Values().at(1).name == "Red, White");
+        CHECK((inf.Values().at(1).binary == std::vector<std::uint8_t> { 2, 0, 255 }));
+        CHECK(inf.Text("Odd", "a \"b\", c") == "x;y");
+        Mistreat(data, [](auto const& bad) { SetupInf::Parse(bad); });
+    }
+}
+
+TEST(ReadsSchemes)
+{
+    auto const scheme = ReadScheme("Mine", SmallScheme());
+    CHECK(scheme.Get("Theme", "Name") == "Mine");
+    CHECK(scheme.Get("Colors", "Scrollbar") == "#010203");
+    CHECK(scheme.Get("Colors", "GradientInactiveTitle") == "#1d3a57");
+    CHECK(scheme.GetInt("Metrics", "CaptionHeight") == 19);
+    CHECK(scheme.GetInt("Metrics", "MenuHeight") == 20);
+    CHECK(scheme.Get("Fonts", "Caption") == "Tahoma,-11,700,0");
+    Mistreat(SmallScheme(), [](auto const& data) { ReadScheme("Bad", data); });
+}
+
+TEST(WritesImagesAndCursors)
+{
+    TemporaryDirectory const directory(std::filesystem::temp_directory_path());
+    auto const icon = ReadIco(SmallCursorFile()).at(0);
+    WritePng(icon, directory.Path() / "a.png");
+    auto const again = ReadPng(ReadFile(directory.Path() / "a.png"));
+    CHECK(again.pixels == icon.pixels);
+    Mistreat(ReadFile(directory.Path() / "a.png"), [](auto const& data) { ReadPng(data); });
+
+    WriteXcursor(ReadAni(SmallAnimation()), directory.Path() / "cursor");
+    auto const cursor = ReadFile(directory.Path() / "cursor");
+    Bytes const bytes(cursor);
+    CHECK(bytes.StartsWith("Xcur"));
+    CHECK(bytes.U32(12) == 6); // three frames in two sizes
+    CHECK(bytes.U32(16 + 4) == 24);
+    auto const first = bytes.From(bytes.U32(16 + 8));
+    CHECK(first.U32(16) == 2 && first.U32(24) == 1 && first.U32(32) == 100);
+    CHECK(first.U32(36) == 0xffff0000);
+}
+
+TEST(RefusesLinksAndOtherFiles)
+{
+    TemporaryDirectory const directory(std::filesystem::temp_directory_path());
+    std::filesystem::create_symlink("/etc/passwd", directory.Path() / "link");
+    CHECK(Throws([&] { ReadFile(directory.Path() / "link"); }));
+    CHECK(Throws([&] { ReadFile(directory.Path()); }));
+    std::ofstream(directory.Path() / "not.iso") << "nonsense";
+    CHECK(Throws([&] { ImportIso(directory.Path() / "not.iso", directory.Path() / "out"); }));
+    CHECK(Throws([&] { ImportIso(directory.Path() / "missing.iso", directory.Path() / "out"); }));
+    // Nothing is left behind.
+    CHECK(std::filesystem::is_empty(directory.Path() / "out"));
+}

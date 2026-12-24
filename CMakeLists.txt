@@ -37,6 +37,7 @@ foreach(component
         Libraries/LibVitre32Core
         Libraries/LibVitre32Theme
         Libraries/LibVitre32Font
+        Libraries/LibVitre32Import
         Libraries/LibVitre32Ext
         Libraries/LibVitre32VT
         Libraries/LibVitre32QtTheme
@@ -59,6 +60,7 @@ foreach(component
         Applications/DisplaySettings
         Applications/FileManager
         Applications/ImageViewer
+        Applications/ImportWindows
         Applications/Settings
         Applications/Shot
         Applications/SoundPlayer

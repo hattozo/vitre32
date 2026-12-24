@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: BSD-2-Clause
+// Imports the real ISOs in $VITRE32_TEST_ISO_DIR, and is skipped without it.
+#define VITRE32_TEST_OWN_MAIN
+#include "TestHarness.h"
+
+#include <LibVitre32Core/ConfigFile.h>
+#include <LibVitre32Import/Image.h>
+#include <LibVitre32Import/Importer.h>
+#include <LibVitre32Import/SevenZip.h>
+
+#include <algorithm>
+#include <cstdlib>
+
+using namespace Vitre32::Import;
+namespace fs = std::filesystem;
+
+static void CheckImport(Result const& result)
+{
+    for (auto const& problem : result.problems)
+        std::cerr << result.edition << ": " << problem << '\n';
+    CHECK(result.problems.empty());
+    auto const& root = result.directory;
+    for (auto const& entry : fs::recursive_directory_iterator(root)) {
+        CHECK(fs::exists(entry.path())); // no broken links
+        if (entry.is_regular_file())
+            CHECK(entry.file_size() > 0);
+    }
+    for (auto const* icon : { "folder", "computer", "user-trash", "text-x-generic", "system-shutdown" }) {
+        auto const image = ReadPng(ReadFile(root / "Icons/Vitre32/32x32" / (std::string(icon) + ".png")));
+        CHECK(image.width == 32 && image.height == 32);
+        CHECK(std::any_of(image.pixels.begin(), image.pixels.end(), [](auto p) { return p >> 24 == 0; }));
+        CHECK(std::any_of(image.pixels.begin(), image.pixels.end(), [](auto p) { return p >> 24 == 255; }));
+    }
+    if (result.edition == "2000") {
+        auto const scheme = Vitre32::ConfigFile::Load(root / "Schemes/Windows Standard.ini");
+        CHECK(scheme && scheme->Get("Colors", "ActiveTitle") == "#0a246a");
+        CHECK(scheme && scheme->GetInt("Metrics", "CaptionHeight") == 18);
+        CHECK(fs::exists(root / "Schemes/Brick.ini"));
+    }
+}
+
+int main()
+{
+    auto const* directory = std::getenv("VITRE32_TEST_ISO_DIR");
+    if (!directory)
+        return 77;
+    TemporaryDirectory const target(fs::temp_directory_path());
+    int imported = 0;
+    for (auto const& entry : fs::directory_iterator(directory)) {
+        try {
+            CheckImport(ImportIso(entry.path(), target.Path()));
+            ++imported;
+        } catch (Error const& error) {
+            std::cout << entry.path().filename() << ": " << error.what() << '\n';
+        }
+    }
+    CHECK(imported > 0);
+    return Vitre32::Test::failures ? 1 : 0;
+}

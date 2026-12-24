@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#pragma once
+
+#include "Bytes.h"
+
+#include <filesystem>
+
+namespace Vitre32::Import {
+
+// Runs 7-Zip, which reads ISO images, cabinets and Windows images. Without a
+// shell, so names can contain anything. All of it throws Error.
+namespace SevenZip {
+
+// Unpacks files, without their directories. Those that the archive doesn't
+// have are left out. "*.??_" and the like also work.
+void Extract(std::filesystem::path const& archive, std::vector<std::string> const& names, std::filesystem::path const& to);
+
+// Unpacks each of the cabinets.
+void ExpandAll(std::vector<std::filesystem::path> const& cabinets, std::filesystem::path const& to);
+
+}
+
+// Nothing but a regular file, up to 64 MiB.
+std::vector<std::uint8_t> ReadFile(std::filesystem::path const&);
+
+// Private to the user, and removed at the end.
+class TemporaryDirectory {
+public:
+    // Within `parent`, so that renaming to there works.
+    explicit TemporaryDirectory(std::filesystem::path const& parent);
+    ~TemporaryDirectory();
+    TemporaryDirectory(TemporaryDirectory const&) = delete;
+    TemporaryDirectory& operator=(TemporaryDirectory const&) = delete;
+    std::filesystem::path const& Path() const { return m_path; }
+
+private:
+    std::filesystem::path m_path;
+};
+
+}

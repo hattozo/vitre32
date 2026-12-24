@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#include <LibVitre32Import/Importer.h>
+
+#include <iostream>
+#include <string_view>
+
+using namespace Vitre32;
+
+int main(int argc, char** argv)
+{
+    std::vector<std::string_view> const arguments(argv + 1, argv + argc);
+    try {
+        if (arguments.size() == 3 && arguments[0] == "--dump") {
+            Import::DumpResources(arguments[1], arguments[2]);
+            return 0;
+        }
+        std::filesystem::path target;
+        std::size_t next = 0;
+        if (arguments.size() == 3 && arguments[0] == "--to") {
+            target = arguments[1];
+            next = 2;
+        }
+        if (arguments.size() != next + 1 || arguments[next].starts_with("--")) {
+            std::cerr << "Usage: ImportWindows [--to DIRECTORY] WINDOWS.ISO\n"
+                         "       ImportWindows --dump PROGRAM.EXE DIRECTORY\n";
+            return 2;
+        }
+        auto const result = Import::ImportIso(arguments[next], target, [](std::string const& what, int percent) {
+            std::cout << percent << "% " << what << std::endl;
+        });
+        for (auto const& problem : result.problems)
+            std::cerr << "Left out " << problem << '\n';
+        std::cout << "Windows " << result.edition << " is now in " << result.directory.string() << '\n';
+    } catch (Import::Error const& error) {
+        std::cerr << "ImportWindows: " << error.what() << '\n';
+        return 1;
+    }
+}
