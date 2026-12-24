@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "ShellProtocol.h"
 
+#include "Popup.h"
+
 #include "Input.h"
 #include "Output.h"
 #include "SessionLock.h"
@@ -89,6 +91,10 @@ static struct vitre_shell_v1_interface const s_implementation = {
         auto* shell = From(resource);
         if (auto* toplevel = shell ? shell->GetServer().ToplevelFor(wlr_surface_from_resource(surface)) : nullptr)
             toplevel->MarkAsDialog();
+    },
+    .set_popup_effect = [](wl_client*, wl_resource*, wl_resource* surface, std::uint32_t effect) {
+        if (auto* popup = Popup::For(wlr_surface_from_resource(surface)))
+            popup->SetEffect(effect == VITRE_SHELL_V1_POPUP_EFFECT_DROPDOWN ? Popup::Effect::Dropdown : Popup::Effect::None);
     },
     .arrange_windows = [](wl_client*, wl_resource* resource, std::uint32_t arrangement) {
         auto* shell = From(resource);

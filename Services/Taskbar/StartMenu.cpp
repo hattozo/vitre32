@@ -93,7 +93,6 @@ StartMenu::StartMenu(Launcher& launcher, ShellClient& shell, QWidget* parent)
     , m_shell(shell)
 {
     setProperty(s_shellMenu, s_largeIcon);
-    setContentsMargins(s_bannerWidth, 0, 0, 0);
     Fill();
     connect(&launcher, &Launcher::Changed, this, [this] {
         if (isVisible())
@@ -153,6 +152,8 @@ void StartMenu::LoadBanner()
 void StartMenu::paintEvent(QPaintEvent* event)
 {
     QMenu::paintEvent(event);
+    if (!m_hasBanner)
+        return;
     QPainter painter(this);
     int const frame = style()->pixelMetric(QStyle::PM_MenuPanelWidth, nullptr, this);
     QRect const space(frame, frame, s_bannerWidth, height() - 2 * frame);
@@ -179,7 +180,10 @@ void StartMenu::Fill()
     m_options = Options();
     auto const options = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
     auto const isOn = [&](char const* key) { return options.GetBool("StartMenu", key).value_or(false); };
-    setProperty(s_shellMenu, isOn("SmallIcons") ? s_smallIcon : s_largeIcon);
+    // With small icons, there is no banner.
+    m_hasBanner = !isOn("SmallIcons");
+    setContentsMargins(m_hasBanner ? s_bannerWidth : 0, 0, 0, 0);
+    setProperty(s_shellMenu, m_hasBanner ? s_largeIcon : s_smallIcon);
     m_programs = AddLargeMenu("programs", tr("&Programs"));
     m_programs->setToolTipsVisible(true);
     if (isOn("ShowFavorites")) {

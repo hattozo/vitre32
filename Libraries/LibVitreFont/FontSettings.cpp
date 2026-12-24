@@ -6,7 +6,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <filesystem>
 #include <fontconfig/fontconfig.h>
+#include <fstream>
 
 namespace Vitre {
 
@@ -36,14 +39,69 @@ FontSettings FontSettings::Load(Theme const& theme)
     return fonts;
 }
 
-void RegisterFonts()
+bool RegisterFonts()
 {
-    static bool const once = [] {
-        if (auto const directory = XdgPaths::FindResource("Fonts"))
-            FcConfigAppFontAddDir(nullptr, reinterpret_cast<FcChar8 const*>(directory->c_str()));
-        return true;
-    }();
-    (void)once;
+    static std::filesystem::path s_registered;
+    auto const directory = XdgPaths::FindResource("Fonts");
+    if (!directory || *directory == s_registered)
+        return false;
+    // Others take their place, for example after the first import.
+    bool const again = !s_registered.empty();
+    if (again)
+        FcInitReinitialize();
+    FcConfigAppFontAddDir(nullptr, reinterpret_cast<FcChar8 const*>(directory->c_str()));
+    s_registered = *directory;
+    return again;
+}
+
+static std::string Escaped(std::string const& text)
+{
+    std::string escaped;
+    for (char const c : text)
+        escaped += c == '&' ? std::string("&amp;") : c == '<' ? std::string("&lt;") : std::string(1, c);
+    return escaped;
+}
+
+void UseOwnFontConfiguration()
+{
+    auto const* runtime = std::getenv("XDG_RUNTIME_DIR");
+    if (!runtime || *runtime != '/')
+        return;
+    auto const file = std::filesystem::path(runtime) / "vitre32-fonts.conf";
+    // What it would be without us. A nested session must not include itself.
+    if (auto const* current = std::getenv("FONTCONFIG_FILE"); current && file == current)
+        ::unsetenv("FONTCONFIG_FILE");
+    std::string usual = "/etc/fonts/fonts.conf";
+    if (auto* found = FcConfigGetFilename(nullptr, nullptr)) {
+        usual = reinterpret_cast<char const*>(found);
+        FcStrFree(found);
+    }
+    std::string text = "<?xml version=\"1.0\"?>\n<!DOCTYPE fontconfig SYSTEM \"urn:fontconfig:fonts.dtd\">\n"
+                       "<!-- Written by Vitre32 at the start of each session. -->\n<fontconfig>\n";
+    text += "<include ignore_missing=\"yes\">" + Escaped(usual) + "</include>\n";
+    if (auto const directory = XdgPaths::FindResource("Fonts"))
+        text += "<dir>" + Escaped(directory->string()) + "</dir>\n";
+    text += "<alias binding=\"same\"><family>MS Sans Serif</family><prefer><family>Microsoft Sans Serif</family></prefer></alias>\n";
+    // Last, and so stronger than what other desktops have set for all fonts.
+    if (!FontSettings::Load(Theme {}).antialias) {
+        for (auto const* family : { "Tahoma", "Microsoft Sans Serif", "MS Sans Serif", "Arial", "Verdana", "Times New Roman", "Courier New", "Lucida Console", "Marlett" })
+            text += std::string("<match target=\"font\"><test name=\"family\"><string>") + family
+                + "</string></test>"
+                  "<edit name=\"antialias\" mode=\"assign\"><bool>false</bool></edit>"
+                  "<edit name=\"hinting\" mode=\"assign\"><bool>true</bool></edit>"
+                  "<edit name=\"autohint\" mode=\"assign\"><bool>false</bool></edit>"
+                  "<edit name=\"hintstyle\" mode=\"assign\"><const>hintfull</const></edit>"
+                  "<edit name=\"rgba\" mode=\"assign\"><const>none</const></edit></match>\n";
+    }
+    text += "</fontconfig>\n";
+
+    std::error_code ec;
+    auto const unfinished = file.string() + ".new";
+    if (!(std::ofstream(unfinished) << text).flush())
+        return;
+    std::filesystem::rename(unfinished, file, ec);
+    if (!ec)
+        ::setenv("FONTCONFIG_FILE", file.c_str(), 1);
 }
 
 }

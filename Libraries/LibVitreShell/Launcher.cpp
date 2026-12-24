@@ -106,16 +106,16 @@ QIcon Launcher::ToolbarIcon(char const* name, char const* fallback)
     icon.addPixmap(hot, QIcon::Active, QIcon::On);
     // Windows embosses them, in the colors of the scheme.
     auto const palette = QGuiApplication::palette();
-    QPixmap disabled(normal.size());
+    QPixmap disabled(17, 17); // with room for the light edge
     disabled.fill(Qt::transparent);
     QPainter painter(&disabled);
     for (auto const& [offset, role] : { std::pair { 1, QPalette::Light }, { 0, QPalette::Dark } }) {
-        // Everything that is not bright counts as the shape.
+        // Everything that is not white counts as the shape.
         auto shape = normal.toImage().convertToFormat(QImage::Format_ARGB32);
         for (int y = 0; y < shape.height(); ++y) {
             for (int x = 0; x < shape.width(); ++x) {
                 auto const pixel = shape.pixel(x, y);
-                shape.setPixel(x, y, qAlpha(pixel) && qGray(pixel) < 200 ? palette.color(QPalette::Active, role).rgba() : 0);
+                shape.setPixel(x, y, qAlpha(pixel) && (pixel & 0xffffff) != 0xffffff ? palette.color(QPalette::Active, role).rgba() : 0);
             }
         }
         painter.drawImage(offset, offset, shape);

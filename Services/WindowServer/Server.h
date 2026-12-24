@@ -16,6 +16,7 @@ class Input;
 class LayerSurface;
 class Monitors;
 class Output;
+class PopupEffects;
 class PopupMenu;
 class SessionLock;
 class ShellProtocol;
@@ -107,6 +108,7 @@ public:
     ShellProtocol& Shell() const { return *m_shell; }
     PopupMenu* Menu() const { return m_menu.get(); }
     void CloseMenu();
+    PopupEffects& Effects() const { return *m_effects; }
 
     // Layer surfaces
     std::vector<std::unique_ptr<LayerSurface>> const& LayerSurfaces() const { return m_layerSurfaces; }
@@ -181,6 +183,7 @@ private:
     std::unique_ptr<WindowSwitcher> m_switcher;
     bool m_animateWindows { true };
     std::vector<std::unique_ptr<Wireframe>> m_wireframes;
+    std::unique_ptr<PopupEffects> m_effects;
     wl_event_source* m_wireframeTimer { nullptr };
     timespec m_wireframeStart {};
     std::vector<Toplevel*> m_hiddenForDesktop; // the topmost comes last

@@ -28,6 +28,8 @@ struct Image {
 Image ReadDib(Bytes, bool masked = false);
 Image ReadBmp(Bytes);
 Image ReadPng(Bytes);
+// With a soft shadow to the lower right, and room for it on all sides.
+Image WithShadow(Image const&);
 void WritePng(Image const&, std::filesystem::path const&);
 
 // All sizes and color depths of an icon or cursor.

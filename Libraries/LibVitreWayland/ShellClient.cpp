@@ -28,11 +28,13 @@ namespace {
 
 // Tells the compositor once the window has a surface, which is right after it
 // was shown but before it is visible.
-class DialogMarker final : public QObject {
+class SurfaceMarker final : public QObject {
 public:
-    explicit DialogMarker(QWidget& window)
+    using Request = void (*)(vitre_shell_v1*, wl_surface*);
+    SurfaceMarker(QWidget& window, Request request)
         : QObject(&window)
         , m_window(window)
+        , m_request(request)
     {
         window.installEventFilter(this);
     }
@@ -48,20 +50,31 @@ protected:
 private:
     void Mark()
     {
-        static auto* const shell = static_cast<vitre_shell_v1*>(BindGlobal(&vitre_shell_v1_interface, 6));
         auto* surface = WaylandSurface(m_window);
+        if (!surface)
+            return; // not on Wayland, or hidden again
+        static auto* const shell = static_cast<vitre_shell_v1*>(BindGlobal(&vitre_shell_v1_interface, 6));
         if (!shell || !surface || vitre_shell_v1_get_version(shell) < VITRE_SHELL_V1_MARK_DIALOG_SINCE_VERSION)
             return;
-        vitre_shell_v1_mark_dialog(shell, surface);
+        m_request(shell, surface);
         Flush();
     }
 
     QWidget& m_window;
+    Request m_request;
 };
 
 }
 
-void MarkAsDialog(QWidget& window) { new DialogMarker(window); }
+void MarkAsDialog(QWidget& window) { new SurfaceMarker(window, vitre_shell_v1_mark_dialog); }
+
+void SetPopupEffect(QWidget& popup, PopupEffect effect)
+{
+    if (effect == PopupEffect::Dropdown)
+        new SurfaceMarker(popup, [](vitre_shell_v1* shell, wl_surface* surface) { vitre_shell_v1_set_popup_effect(shell, surface, VITRE_SHELL_V1_POPUP_EFFECT_DROPDOWN); });
+    else
+        new SurfaceMarker(popup, [](vitre_shell_v1* shell, wl_surface* surface) { vitre_shell_v1_set_popup_effect(shell, surface, VITRE_SHELL_V1_POPUP_EFFECT_NONE); });
+}
 
 ShellWindow::ShellWindow(ShellClient& client, zwlr_foreign_toplevel_handle_v1* handle)
     : QObject(&client)

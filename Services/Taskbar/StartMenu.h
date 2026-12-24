@@ -31,6 +31,7 @@ private:
     QMenu* m_programs { nullptr };
     QMenu* m_documents { nullptr };
     QPixmap m_banner;
+    bool m_hasBanner { true };
     std::string m_options; // the settings that it was filled with
     bool m_stale { false }; // the programs changed while it was open
 };

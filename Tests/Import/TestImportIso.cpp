@@ -41,6 +41,7 @@ static void CheckImport(Result const& result)
         CHECK(sounds && sounds->Get("Sounds", "SystemDefault") == "ding.wav");
         for (auto const* event : { "SystemStart", "SystemExit", "SystemDefault", "SystemHand", "EmptyRecycleBin" })
             CHECK(sounds && fs::exists(root / "Sounds" / sounds->Get("Sounds", event).value_or("missing")));
+        CHECK(fs::exists(root / "Fonts/microssbd.ttf"));
         auto const utopia = Vitre::ConfigFile::Load(root / "SoundSchemes/Utopia Sound Scheme.ini");
         CHECK(utopia && fs::exists(root / "Sounds" / utopia->Get("Sounds", "Minimize").value_or("missing")));
     }

@@ -69,6 +69,7 @@ QFont ToQFont(ThemeFont const& wanted)
     font.setPixelSize(wanted.pixels);
     font.setBold(wanted.bold);
     font.setItalic(wanted.italic);
+    font.setKerning(LoadFont(FontKind::System).kerning());
     auto const usual = LoadFont(FontKind::System);
     font.setHintingPreference(usual.hintingPreference());
     font.setStyleStrategy(usual.styleStrategy());
@@ -79,7 +80,7 @@ QFont ToQFont(ThemeFont const& wanted)
 
 AppearancePreview::AppearancePreview()
 {
-    setFixedSize(364, 178);
+    setFixedSize(364, 195);
     setFrameStyle(int(QFrame::StyledPanel) | int(QFrame::Sunken));
 }
 
@@ -114,37 +115,39 @@ void AppearancePreview::paintEvent(QPaintEvent* event)
         painter.fillRect(inner, color(C::Background));
         Add(inner, "Desktop");
         auto const title = ToQFont(theme[F::Caption]);
-        auto const icon = QIcon::fromTheme(QStringLiteral("application-x-executable"));
         int const caption = theme[M::CaptionHeight];
-        auto const window = [&](QPoint corner, QSize size, WindowState state, QString const& text, QIcon const& image, int buttons, bool active) {
-            auto const content = DrawWindow(painter, corner, size, theme, state, text, image, title, buttons);
-            int const border = StylePainter::FrameWidth(theme, !image.isNull());
+        // The places are those of Windows 2000, as far as the sizes allow.
+        auto const window = [&](QPoint corner, QSize outside, WindowState state, QString const& text, int buttons, bool resizable) {
+            int const border = StylePainter::FrameWidth(theme, resizable);
+            QSize const size(outside.width() - 2 * border, outside.height() - 2 * border - caption - 1);
+            auto const content = DrawWindow(painter, corner, size, theme, state, text, QIcon(), title, buttons, resizable);
+            bool const active = state == WindowState::Active;
             Add(QRect(corner, content.bottomRight() + QPoint(border, border)), active ? "Active Window Border" : "Inactive Window Border");
             Add(QRect(content.left(), content.top() - caption - 1, content.width(), caption), active ? "Active Title Bar" : "Inactive Title Bar");
             return content;
         };
-        window(QPoint(inner.x() + 10, inner.y() + 8), QSize(310, 60), WindowState::Inactive, tr("Inactive Window"), icon, 3, false);
-        auto const active = window(QPoint(inner.x() + 16, inner.y() + 14 + caption), QSize(316, 92), WindowState::Active, tr("Active Window"), icon, 3, true);
+        window(inner.topLeft() + QPoint(6, 8), QSize(316, 151), WindowState::Inactive, tr("Inactive Window"), 3, true);
+        auto const active = window(inner.topLeft() + QPoint(10, 13 + caption), QSize(335, 151 - caption), WindowState::Active, tr("Active Window"), 3, true);
         // The menu
-        auto const menuFont = ToQFont(theme[F::Menu]);
-        painter.setFont(menuFont);
+        painter.setFont(ToQFont(theme[F::Menu]));
         QRect const menu(active.x(), active.y(), active.width(), theme[M::MenuHeight]);
         painter.fillRect(menu, color(C::Menu));
         Add(menu, "Menu");
         int x = menu.x();
         int number = 0;
         for (auto const& text : { tr("Normal"), tr("Disabled"), tr("Selected") }) {
-            QRect const cell(x, menu.y(), painter.fontMetrics().horizontalAdvance(text) + 12, menu.height());
-            if (number == 2) {
-                painter.fillRect(cell, color(C::Hilight));
+            QRect const cell(x, menu.y(), painter.fontMetrics().horizontalAdvance(text) + 12, menu.height() - 1);
+            bool const selected = number == 2;
+            if (selected) {
+                StylePainter::DrawFrame(canvas, FromQRect(cell), theme, FrameStyle::SunkenPanel);
                 Add(cell, "Selected Items");
             }
             if (number == 1) {
                 painter.setPen(color(C::ButtonHilight));
                 painter.drawText(cell.translated(1, 1), Qt::AlignCenter, text);
             }
-            painter.setPen(color(number == 0 ? C::MenuText : number == 1 ? C::GrayText : C::HilightText));
-            painter.drawText(cell, Qt::AlignCenter, text);
+            painter.setPen(color(number == 1 ? C::GrayText : C::MenuText));
+            painter.drawText(cell.translated(selected, selected), Qt::AlignCenter, text);
             x += cell.width();
             ++number;
         }
@@ -154,25 +157,24 @@ void AppearancePreview::paintEvent(QPaintEvent* event)
         StylePainter::DrawFrame(canvas, FromQRect(text), theme, FrameStyle::SunkenContainer);
         Add(text, "Window");
         painter.setPen(color(C::WindowText));
-        painter.setFont(ToQFont(theme[F::Message]));
-        painter.drawText(text.adjusted(6, 4, 0, 0), Qt::AlignLeft | Qt::AlignTop, tr("Window Text"));
+        painter.setFont(title);
+        painter.drawText(text.adjusted(4, 4, 0, 0), Qt::AlignLeft | Qt::AlignTop, tr("Window Text"));
         int const bar = theme[M::ScrollWidth];
         QRect const scroll(text.right() - 1 - bar, text.y() + 2, bar, text.height() - 4);
         StylePainter::DrawScrollTrack(canvas, FromQRect(scroll), theme, false);
         for (auto const& [y, arrow] : { std::pair { scroll.y(), Arrow::Up }, { scroll.bottom() + 1 - bar, Arrow::Down } }) {
             Rect const button { scroll.x(), y, bar, bar };
             StylePainter::DrawButton(canvas, button, theme, ButtonStyle::Scroll, {});
-            StylePainter::DrawArrow(canvas, button, theme, arrow, 4, ButtonState {});
+            StylePainter::DrawArrow(canvas, button, theme, arrow, StylePainter::ScrollArrowRows(bar), ButtonState {});
         }
         Add(scroll, "Scrollbar");
         // The message box
-        auto const box = window(QPoint(active.x() + 8, active.y() + 34), QSize(150, 44), WindowState::Active, tr("Message Box"), QIcon(), 1, true);
+        auto const box = window(QPoint(inner.x() + 18, text.y() + 44), QSize(213, 51 + caption), WindowState::Active, tr("Message Box"), 1, false);
         Add(box, "Message Box");
         painter.setPen(color(C::ButtonText));
         painter.setFont(ToQFont(theme[F::Message]));
-        painter.drawText(box.adjusted(6, 3, 0, 0), Qt::AlignLeft | Qt::AlignTop, tr("Message Text"));
-        QRect button(0, 0, 60, 20);
-        button.moveCenter(QPoint(box.center().x(), box.bottom() - 13));
+        painter.drawText(box.adjusted(3, 3, 0, 0), Qt::AlignLeft | Qt::AlignTop, tr("Message Text"));
+        QRect const button(box.x() + 67, box.y() + 17, 72, 24);
         StylePainter::DrawButton(canvas, FromQRect(button), theme, ButtonStyle::Push, {});
         painter.drawText(button, Qt::AlignCenter, tr("OK"));
         Add(button, "3D Objects");

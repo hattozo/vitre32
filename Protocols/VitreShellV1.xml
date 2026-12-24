@@ -227,6 +227,20 @@
       <arg name="surface" type="object" interface="wl_surface"/>
     </request>
 
+    <enum name="popup_effect">
+      <entry name="none" value="0" summary="come and go at once"/>
+      <entry name="dropdown" value="1" summary="slide open, and go at once"/>
+    </enum>
+
+    <request name="set_popup_effect" since="6">
+      <description summary="show and hide a popup in another way than menus">
+        Must come before the popup is mapped. Nothing moves if the user turned
+        such effects off.
+      </description>
+      <arg name="surface" type="object" interface="wl_surface"/>
+      <arg name="effect" type="uint" enum="popup_effect"/>
+    </request>
+
     <enum name="arrangement">
       <entry name="cascade" value="0"/>
       <entry name="tile_horizontally" value="1" summary="above each other"/>

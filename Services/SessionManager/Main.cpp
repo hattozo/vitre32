@@ -10,6 +10,7 @@
 #include <LibVitreCore/Log.h>
 #include <LibVitreCore/Sound.h>
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreFont/FontSettings.h>
 
 #include <algorithm>
 #include <cerrno>
@@ -153,6 +154,9 @@ int StartSession(char const* self, std::vector<std::string> const& serverOptions
         ::setenv("XDG_SESSION_TYPE", "wayland", 1);
     }
 
+    // Before the compositor loads anything.
+    ::waitpid(Start({ programs / "ImportWindows", "--update" }), nullptr, 0);
+
     std::vector<std::string> command { programs / "WindowServer" };
     command.insert(command.end(), serverOptions.begin(), serverOptions.end());
     command.insert(command.end(), { "--", programs / "SessionManager", "--components" });
@@ -229,7 +233,7 @@ public:
 
 private:
     static constexpr char const* s_names[] = { "WAYLAND_DISPLAY", "DISPLAY", "XDG_CURRENT_DESKTOP", "KDE_SESSION_VERSION", "GNOME_DESKTOP_SESSION_ID",
-        "QT_QPA_PLATFORM", "QT_QPA_PLATFORMTHEME", "QT_PLUGIN_PATH", "XDG_DATA_DIRS", "VITRE_RES_DIR", "XCURSOR_THEME", "XCURSOR_PATH", "XCURSOR_SIZE" };
+        "QT_QPA_PLATFORM", "QT_QPA_PLATFORMTHEME", "QT_PLUGIN_PATH", "XDG_DATA_DIRS", "VITRE_RES_DIR", "XCURSOR_THEME", "XCURSOR_PATH", "XCURSOR_SIZE", "FONTCONFIG_FILE" };
 
     static std::vector<std::string> Output(char const* command)
     {
@@ -325,6 +329,8 @@ int RunComponents(char const* self)
         }
         XdgPaths::SetCursorEnvironment();
     }
+    // The setup may have brought other fonts.
+    UseOwnFontConfiguration();
 
     std::vector<Component> components { { .program = "Desktop" }, { .program = "Taskbar" } };
     // Always comes back, or a locked screen would stay locked.

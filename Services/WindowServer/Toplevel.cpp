@@ -224,6 +224,7 @@ void Toplevel::Unmapped()
     m_mapped = false;
     m_minimized = false;
     m_isLeaving = false;
+    m_flyingTo.reset();
     m_onTop = false;
     UpdateLayer();
     m_grabbed = false;
@@ -283,23 +284,42 @@ void Toplevel::MoveTo(int x, int y)
 
 void Toplevel::SetPlacement(Placement placement)
 {
+    if (placement == m_flyingTo) {
+        Acknowledge(); // it is on its way
+        return;
+    }
+    m_flyingTo.reset();
     if (placement == m_placement) {
         // The protocol wants an answer to every request.
         Acknowledge();
         return;
     }
+    bool const maximizes = placement == Placement::Maximized && m_placement == Placement::Floating;
+    bool const restores = placement == Placement::Floating && m_placement == Placement::Maximized;
+    if (m_mapped && !m_minimized && IsOnCurrentWorkspace() && (maximizes || restores)) {
+        Sound::Play(maximizes ? "Maximize" : "RestoreDown");
+        auto to = m_floating;
+        if (auto const* output = CurrentOutput(); output && maximizes) {
+            auto const area = output->UsableArea();
+            to = { area.x, area.y + Frame::InsetsFor(m_server.CurrentTheme(), true, IsResizable()).top, area.width, 1 };
+        }
+        // The window waits until its titlebar has arrived: see HasFlown().
+        if (!wlr_box_empty(&to) && m_server.AnimateWindow(TitleBarOf(Geometry()), TitleBarOf(to), Title(), m_server.Icons().For(AppId()))) {
+            m_flyingTo = placement;
+            Acknowledge();
+            return;
+        }
+    }
+    ChangePlacement(placement);
+}
+
+void Toplevel::ChangePlacement(Placement placement)
+{
     if (m_mapped && m_placement == Placement::Floating)
         m_floating = Geometry();
-    auto const barBefore = TitleBarOf(Geometry());
-    bool const flies = m_mapped && !m_minimized && IsOnCurrentWorkspace()
-        && ((placement == Placement::Maximized && m_placement == Placement::Floating) || (placement == Placement::Floating && m_placement == Placement::Maximized));
     if (placement == Placement::Fullscreen)
         m_beforeFullscreen = m_placement;
     m_resizeEdges = WLR_EDGE_NONE;
-    if (m_mapped && placement == Placement::Maximized && m_placement == Placement::Floating)
-        Sound::Play("Maximize");
-    else if (m_mapped && placement == Placement::Floating && m_placement == Placement::Maximized)
-        Sound::Play("RestoreDown");
     m_placement = placement;
 
     UpdateLayer();
@@ -309,16 +329,6 @@ void Toplevel::SetPlacement(Placement placement)
     }
     ApplyPlacement();
     RefreshFrame();
-    if (!flies)
-        return;
-    // The window itself only follows once the program has drawn it.
-    auto to = m_floating;
-    if (placement == Placement::Maximized) {
-        if (auto const* output = CurrentOutput())
-            to = { output->UsableArea().x, output->UsableArea().y + Insets().top, output->UsableArea().width, 1 };
-    }
-    if (!wlr_box_empty(&to))
-        m_server.AnimateWindow(barBefore, TitleBarOf(to), Title(), m_server.Icons().For(AppId()));
 }
 
 void Toplevel::ApplyPlacement()
@@ -391,8 +401,9 @@ wlr_box Toplevel::TitleBarOf(wlr_box const& content) const
 
 void Toplevel::PlaceFrame(wlr_box const& frame)
 {
+    m_flyingTo.reset();
     if (m_placement != Placement::Floating)
-        SetPlacement(Placement::Floating);
+        ChangePlacement(Placement::Floating);
     auto const insets = Insets();
     MoveTo(frame.x + insets.left, frame.y + insets.top);
     if (IsResizable())
@@ -403,6 +414,8 @@ void Toplevel::HasFlown()
 {
     if (std::exchange(m_isLeaving, false))
         UpdateVisibility();
+    if (auto const placement = std::exchange(m_flyingTo, std::nullopt); placement && m_mapped)
+        ChangePlacement(*placement);
 }
 
 void Toplevel::SetMinimized(bool minimized)
@@ -410,6 +423,8 @@ void Toplevel::SetMinimized(bool minimized)
     if (!m_mapped || m_minimized == minimized)
         return;
     m_minimized = minimized;
+    if (auto const placement = std::exchange(m_flyingTo, std::nullopt))
+        ChangePlacement(*placement);
     Sound::Play(minimized ? "Minimize" : "RestoreUp");
     if (IsOnCurrentWorkspace()) {
         auto const bar = TitleBarOf(Geometry());

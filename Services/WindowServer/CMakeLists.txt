@@ -16,6 +16,7 @@ add_executable(WindowServer
     Output.cpp
     PixelBuffer.cpp
     Popup.cpp
+    PopupEffects.cpp
     PopupMenu.cpp
     Server.cpp
     SessionLock.cpp

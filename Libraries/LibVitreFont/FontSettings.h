@@ -26,6 +26,10 @@ struct FontSettings {
 };
 
 // Makes the fonts that were imported from Windows available to this process.
-void RegisterFonts();
+bool RegisterFonts();
+
+// Points FONTCONFIG_FILE, and so all programs of the session, to a configuration
+// that adds these fonts to the system's and draws them as Windows does.
+void UseOwnFontConfiguration();
 
 }

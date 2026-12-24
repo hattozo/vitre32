@@ -1,5 +1,6 @@
 find_package(PNG REQUIRED)
 add_library(LibVitreImport STATIC
+    BitmapFont.cpp
     Bytes.cpp
     Image.cpp
     Importer.cpp

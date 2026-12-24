@@ -62,15 +62,14 @@ foreach(component
         Applications/FileManager
         Applications/ImageViewer
         Applications/ImportWindows
+        Applications/MediaPlayer
         Applications/Setup
         Applications/Shot
-        Applications/SoundPlayer
         Applications/SoundSettings
         Applications/SystemMonitor
         Applications/SystemProperties
         Applications/TaskbarSettings
         Applications/Terminal
-        Applications/VideoPlayer
         Applications/VolumeMixer)
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${component}/CMakeLists.txt")
         add_subdirectory(${component})

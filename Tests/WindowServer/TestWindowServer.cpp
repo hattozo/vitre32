@@ -204,6 +204,11 @@ TEST(MaximizeRespectsPanels)
     CHECK(panel.width == 1280 && panel.height == 28);
 
     client.Click(MaximizeX, TitleY, BTN_LEFT);
+    // The window waits while its titlebar flies.
+    ::usleep(80000);
+    client.Sync();
+    CHECK(window.width == 300 && !window.Has(XDG_TOPLEVEL_STATE_MAXIMIZED));
+    CHECK(client.Screenshot()->At(X, Y + 100) == Green);
     CHECK(client.WaitFor([&] { return window.width == 1280 && window.height == 720 - 28 - 19; }));
     CHECK(window.Has(XDG_TOPLEVEL_STATE_MAXIMIZED));
     client.Sync();
@@ -576,6 +581,12 @@ TEST(WindowMenu)
     client.Click(X + 150, TitleY, BTN_RIGHT);
     int const left = X + 150;
     int const top = TitleY;
+    // It fades in, and is half transparent on the way.
+    CHECK(client.WaitFor([&] {
+        auto const color = client.Screenshot()->At(left + 1, top + 25);
+        return color != Green && color != 0xffffff;
+    }));
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(left + 1, top + 5) == 0xffffff; }));
     auto const image = client.Screenshot();
     CHECK(image->At(left, top + 5) == 0xd4d0c8);
     CHECK(image->At(left + 1, top + 5) == 0xffffff);

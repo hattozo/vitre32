@@ -4,6 +4,7 @@
 #include "QtCanvas.h"
 #include "ThemeWatcher.h"
 
+#include <LibVitreCore/XdgPaths.h>
 #include <LibVitreFont/FontSettings.h>
 
 namespace Vitre {
@@ -73,14 +74,17 @@ QFont LoadFont(FontKind kind)
         : kind == FontKind::Title                ? settings.title
         : kind == FontKind::Menu                 ? settings.menu
                                                  : settings.system;
+    // Without an ISO, there is no such font for the Terminal.
+    bool const smooth = settings.antialias || (kind == FontKind::Fixed && wanted.family == "Lucida Console" && !XdgPaths::FindResource("Fonts/lucon.ttf"));
     QFont font(QString::fromStdString(wanted.family));
     font.setPixelSize(wanted.pixels);
     font.setBold(wanted.bold);
     font.setItalic(wanted.italic);
+    font.setKerning(smooth); // which Windows does not do
     font.setStyleHint(kind == FontKind::Fixed ? QFont::Monospace : QFont::SansSerif);
     // Windows' fonts are made to be adjusted to the pixels.
-    font.setHintingPreference(settings.antialias ? QFont::PreferDefaultHinting : QFont::PreferFullHinting);
-    font.setStyleStrategy(settings.antialias ? QFont::PreferAntialias : QFont::NoAntialias);
+    font.setHintingPreference(smooth ? QFont::PreferDefaultHinting : QFont::PreferFullHinting);
+    font.setStyleStrategy(smooth ? QFont::PreferAntialias : QFont::NoAntialias);
     return font;
 }
 

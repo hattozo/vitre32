@@ -133,6 +133,8 @@ private:
     QCheckBox* Add(QLayout&, char const* key, QString const& text);
     QList<std::pair<char const*, QCheckBox*>> m_switches;
     QComboBox* m_geometry;
+    QCheckBox* m_menus;
+    QComboBox* m_menuEffect;
 };
 
 }

@@ -2,6 +2,7 @@
 #include "MainWindow.h"
 
 #include "AddressBar.h"
+#include "BarButton.h"
 #include "BandLines.h"
 #include "FileOperation.h"
 #include "InfoPanel.h"
@@ -450,7 +451,8 @@ void MainWindow::CreateToolBars()
         flag->setFixedSize(box.size());
         menuBar()->setCornerWidget(flag);
     }
-    menuBar()->setContentsMargins(4, 2, 2, 0);
+    menuBar()->setContentsMargins(7, 2, 2, 0);
+    menuBar()->setProperty("vitreMenuBand", true); // its items are wider: see VitreStyle
     new BandLines(menuBar(), false);
 
     auto* tools = m_tools = addToolBar(tr("Standard Buttons"));
@@ -462,10 +464,8 @@ void MainWindow::CreateToolBars()
     tools->layout()->setSpacing(0);
     new BandLines(tools, false);
     auto const add = [tools](QAction* action, char const* icon, char const* fallback, bool withText) {
-        auto* button = new QToolButton;
+        auto* button = new BarButton(withText);
         button->setDefaultAction(action);
-        button->setAutoRaise(true);
-        button->setToolButtonStyle(withText ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonIconOnly);
         // The menus show the smaller icons of the actions.
         QObject::connect(action, &QAction::changed, button, [button, icon, fallback] { button->setIcon(Launcher::ToolbarIcon(icon, fallback)); });
         button->setIcon(Launcher::ToolbarIcon(icon, fallback));
@@ -485,11 +485,11 @@ void MainWindow::CreateToolBars()
     withHistory(add(m_back, "back", "go-previous", true), -1);
     withHistory(add(m_forward, "forward", "go-next", false), 1);
     add(m_up, "up", "go-up", false);
-    tools->addSeparator();
+    tools->addWidget(new BarSeparator);
     add(m_searchHere, "search", "system-search", true)->setText(tr("Search"));
     add(m_showFolders, "folders", "folder", true);
-    auto* history = new QToolButton;
-    history->setAutoRaise(true);
+    auto* history = new BarButton;
+    history->HideArrow();
     history->setIcon(Launcher::ToolbarIcon("history", "document-open-recent"));
     history->setToolTip(tr("History"));
     history->setPopupMode(QToolButton::InstantPopup);
@@ -501,14 +501,13 @@ void MainWindow::CreateToolBars()
             places->addAction(IconOfPlace(m_history[i]), NameOfPlace(m_history[i]), this, [this, step = i - m_position] { GoInHistory(step); });
     });
     tools->addWidget(history);
-    tools->addSeparator();
+    tools->addWidget(new BarSeparator);
     add(m_moveTo, "move-to", "edit-cut", false);
     add(m_copyTo, "copy-to", "edit-copy", false);
     add(m_trash, "delete", "edit-delete", false);
     add(m_undo, "undo", "edit-undo", false);
-    tools->addSeparator();
-    auto* views = new QToolButton;
-    views->setAutoRaise(true);
+    tools->addWidget(new BarSeparator);
+    auto* views = new BarButton;
     views->setIcon(Launcher::ToolbarIcon("views", "view-list-icons"));
     views->setToolTip(tr("Views"));
     views->setPopupMode(QToolButton::InstantPopup);

@@ -82,6 +82,7 @@ MixerWindow::MixerWindow()
     device->setFocusProxy(m_device.slider);
     layout->addWidget(device);
     connect(&m_device.slider->Slider(), &QSlider::valueChanged, &m_volume, &Volume::Set);
+    DingAfterChanges(m_device.slider->Slider());
     connect(m_device.mute, &QToolButton::clicked, this, [this] { m_volume.SetMuted(!m_volume.IsMuted()); });
     connect(&m_volume, &Volume::Changed, this, &MixerWindow::UpdateDevice);
 
@@ -99,7 +100,7 @@ MixerWindow::MixerWindow()
     };
     connect(&m_system.slider->Slider(), &QSlider::valueChanged, this, set);
     // As Windows does, to hear how loud it is.
-    connect(&m_system.slider->Slider(), &QSlider::sliderReleased, this, [] { Sound::Play("SystemDefault"); });
+    DingAfterChanges(m_system.slider->Slider());
     connect(m_system.mute, &QToolButton::clicked, this, [set] { set(Sound::VolumePercent() == 0 ? 100 : 0); });
 
     connect(&m_streams, &Streams::Changed, this, &MixerWindow::UpdateStreams);

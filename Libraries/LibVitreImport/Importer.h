@@ -29,6 +29,10 @@ struct Result {
 Result ImportIso(std::filesystem::path const& iso, std::filesystem::path const& target = {},
     std::function<void(std::string const&, int)> const& progress = {});
 
+// Imports the current edition again if that was done by an older version of this
+// program and the ISO is still there. Returns whether it did. Throws Error.
+bool Update();
+
 // Writes all icons, cursors and bitmaps of a program for Windows as PNG files.
 // This is how the numbers in Base/Res/Import were found.
 void DumpResources(std::filesystem::path const& program, std::filesystem::path const& directory);

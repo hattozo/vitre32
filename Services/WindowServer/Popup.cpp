@@ -2,6 +2,7 @@
 #include "Popup.h"
 
 #include "Output.h"
+#include "PopupEffects.h"
 
 namespace Vitre {
 
@@ -9,12 +10,21 @@ Popup::Popup(Server& server, wlr_xdg_popup* popup)
     : m_server(server)
     , m_popup(popup)
 {
+    popup->base->data = this;
+    // Before the scene listens, which hides it right away.
+    m_unmap.Connect(popup->base->surface->events.unmap, [this](void*) {
+        if (auto* tree = Tree(); tree && m_effect == Effect::AsMenus)
+            m_server.Effects().Vanish(&tree->node);
+    });
     if (auto* parent = static_cast<wlr_scene_tree*>(popup->parent ? popup->parent->data : nullptr))
         popup->base->surface->data = wlr_scene_xdg_surface_create(parent, popup->base);
 
+    m_map.Connect(popup->base->surface->events.map, [this](void*) { Mapped(); });
     m_commit.Connect(popup->base->surface->events.commit, [this](void*) {
         if (!m_popup->base->initial_commit) {
             UpdateShadow();
+            if (auto* tree = Tree())
+                m_server.Effects().Refresh(&tree->node);
             return;
         }
         KeepOnOutput();
@@ -22,6 +32,43 @@ Popup::Popup(Server& server, wlr_xdg_popup* popup)
     });
     m_reposition.Connect(popup->events.reposition, [this](void*) { KeepOnOutput(); });
     m_destroy.Connect(popup->events.destroy, [this](void*) { delete this; });
+}
+
+Popup* Popup::For(wlr_surface* surface)
+{
+    auto* popup = surface ? wlr_xdg_popup_try_from_wlr_surface(surface) : nullptr;
+    return popup ? static_cast<Popup*>(popup->base->data) : nullptr;
+}
+
+void Popup::Mapped()
+{
+    auto* tree = Tree();
+    if (!tree || m_effect == Effect::None)
+        return;
+    // Its first child has the surface.
+    wlr_scene_node* content = nullptr;
+    wlr_scene_node* child = nullptr;
+    wl_list_for_each(child, &tree->children, link)
+    {
+        if (child->type == WLR_SCENE_NODE_TREE) {
+            content = child;
+            break;
+        }
+    }
+    if (!content)
+        return;
+    // A context menu rolls out from the pointer, a submenu to the side, and
+    // others away from what they belong to.
+    auto const& anchor = m_popup->current.geometry;
+    auto const& rules = m_popup->scheduled.rules;
+    PopupEffects::Direction direction;
+    if (m_popup->parent && wlr_xdg_popup_try_from_wlr_surface(m_popup->parent))
+        direction = { anchor.x < rules.anchor_rect.x ? -1 : 1, 0 };
+    else
+        direction = { rules.anchor_rect.width <= 1 ? (anchor.x < rules.anchor_rect.x ? -1 : 1) : 0, anchor.y < rules.anchor_rect.y ? -1 : 1 };
+    if (m_effect == Effect::Dropdown)
+        direction.x = 0;
+    m_server.Effects().Appear(&tree->node, content, m_popup->base->geometry, direction, m_effect == Effect::Dropdown);
 }
 
 void Popup::UpdateShadow()

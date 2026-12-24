@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Importer.h"
 
+#include "BitmapFont.h"
 #include "Image.h"
 #include "Scheme.h"
 #include "SevenZip.h"
@@ -19,7 +20,7 @@ namespace Vitre::Import {
 namespace fs = std::filesystem;
 
 // Raise it when an earlier import lacks something that programs rely on.
-static constexpr char const* FormatVersion = "1";
+static constexpr char const* FormatVersion = "3"; // raise it when an import gives more than before
 
 static std::optional<fs::path> FindIn(fs::path const& directory, std::string_view name)
 {
@@ -100,6 +101,7 @@ public:
         Report("Copying sounds, fonts and wallpapers", 75);
         Files("Sounds");
         Files("Fonts");
+        BoldFonts();
         Wallpapers();
         Bitmaps();
         Report("Reading color schemes", 90);
@@ -313,6 +315,10 @@ private:
     {
         auto const directory = IconTheme() / "cursors";
         fs::create_directories(directory);
+        // For those who want no shadows: see XdgPaths::CursorTheme().
+        auto const plain = fs::path(IconTheme().string() + "-NoShadow") / "cursors";
+        fs::create_directories(plain);
+        Write(plain.parent_path() / "index.theme", "[Icon Theme]\nName=Windows " + m_result.edition + " (no shadow)\nInherits=Vitre32-" + m_result.edition + "\n");
         ForEach("Cursors", [&](Item const& item) {
             Animation animation;
             if (!item.resource.empty()) {
@@ -323,6 +329,17 @@ private:
                     animation = ReadAni(data);
                 else
                     animation.frames.push_back({ ReadIco(data), 0 });
+            }
+            WriteXcursor(animation, plain / item.names[0]);
+            Link(plain, item.names, "");
+            // Those that Windows inverts what is below with have none.
+            if (item.names[0] != "text" && item.names[0] != "crosshair") {
+                for (auto& frame : animation.frames) {
+                    if (frame.images.empty())
+                        continue;
+                    auto const* best = Best(frame.images, 32);
+                    frame.images = { WithShadow(best ? *best : frame.images.front()) };
+                }
             }
             WriteXcursor(animation, directory / item.names[0]);
             Link(directory, item.names, "");
@@ -339,6 +356,20 @@ private:
     void Files(char const* section)
     {
         ForEach(section, [&](Item const& item) { Copy(item.file, m_out / section / item.names[0]); });
+    }
+
+    // Windows makes the bold letters of these itself, in a way of its own.
+    void BoldFonts()
+    {
+        ForEach("BoldFonts", [&](Item const& item) {
+            for (auto const& font : ReadFon(Read(item.file))) {
+                if (std::to_string(font.points) == item.resource) {
+                    WriteTrueType(Emboldened(font), "Microsoft Sans Serif", true, m_out / "Fonts" / item.names[0]);
+                    return;
+                }
+            }
+            throw Error(item.file + " has no size of " + item.resource + " points");
+        });
     }
 
     void Wallpapers()
@@ -442,6 +473,8 @@ private:
         ConfigFile manifest;
         manifest.Set("Import", "Edition", m_result.edition);
         manifest.Set("Import", "Format", FormatVersion);
+        std::error_code absolute;
+        manifest.Set("Import", "Iso", fs::absolute(m_iso, absolute).string());
         if (!manifest.Save(m_out / "Manifest.ini"))
             throw Error("could not write to " + m_out.string());
         m_result.directory = m_target / m_result.edition;
@@ -484,6 +517,48 @@ Result ImportIso(fs::path const& iso, fs::path const& target, std::function<void
     } catch (fs::filesystem_error const& error) {
         throw Error(error.what());
     }
+}
+
+static std::vector<fs::path> FindIsos()
+{
+    std::vector<fs::path> found;
+    auto const home = XdgPaths::Home();
+    auto const look = [&](fs::path const& directory, auto const& self, int depth) -> void {
+        std::error_code ec;
+        for (fs::directory_iterator it(directory, ec), end; !ec && it != end; it.increment(ec)) {
+            std::error_code ignored;
+            if (ToLower(it->path().extension().string()) == ".iso" && it->is_regular_file(ignored))
+                found.push_back(it->path());
+            else if (depth > 0 && it->is_directory(ignored) && !it->is_symlink(ignored))
+                self(it->path(), self, depth - 1);
+        }
+    };
+    for (auto const* place : { "", "Documents", "Downloads", "Desktop" })
+        look(home / place, look, *place ? 1 : 0);
+    return found;
+}
+
+bool Update()
+{
+    auto const edition = XdgPaths::Edition();
+    auto const directory = XdgPaths::DataHome() / "Vitre32/Windows" / edition;
+    auto const manifest = ConfigFile::Load(directory / "Manifest.ini");
+    if (!manifest || manifest->Get("Import", "Format") == FormatVersion || !IsSupported(edition))
+        return false;
+    // Older ones do not say where the ISO is.
+    std::vector<fs::path> isos;
+    if (auto const iso = manifest->Get("Import", "Iso"))
+        isos.emplace_back(*iso);
+    std::error_code ec;
+    if (isos.empty() || !fs::is_regular_file(isos.front(), ec))
+        isos = FindIsos();
+    for (auto const& iso : isos) {
+        if (Identify(iso) != edition)
+            continue;
+        ImportIso(iso);
+        return true;
+    }
+    return false;
 }
 
 void DumpResources(fs::path const& program, fs::path const& directory)

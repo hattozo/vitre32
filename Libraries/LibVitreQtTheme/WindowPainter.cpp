@@ -7,15 +7,16 @@
 
 namespace Vitre {
 
-QRect DrawWindow(QPainter& painter, QPoint corner, QSize content, Theme const& theme, WindowState state, QString const& title, QIcon const& icon, QFont const& font, int buttons)
+QRect DrawWindow(QPainter& painter, QPoint corner, QSize content, Theme const& theme, WindowState state, QString const& title, QIcon const& icon, QFont const& font, int buttons, std::optional<bool> resizable)
 {
+    bool const canResize = resizable.value_or(!icon.isNull());
     painter.save();
     painter.translate(corner);
     painter.setFont(font);
     QtCanvas canvas(painter);
-    auto const layout = StylePainter::LayoutWindow(content.width(), content.height(), buttons, theme, !icon.isNull(), !icon.isNull());
+    auto const layout = StylePainter::LayoutWindow(content.width(), content.height(), buttons, theme, canResize, !icon.isNull());
     auto const text = painter.fontMetrics().elidedText(title, Qt::ElideRight, layout.text.width);
-    StylePainter::DrawWindowFrame(canvas, layout.frame, theme, state, !icon.isNull());
+    StylePainter::DrawWindowFrame(canvas, layout.frame, theme, state, canResize);
     StylePainter::DrawTitleBar(canvas, layout, theme, state);
     icon.paint(&painter, ToQRect(layout.icon));
     auto const colors = StylePainter::ColorsFor(state, theme);

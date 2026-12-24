@@ -45,7 +45,7 @@ SettingsWindow::SettingsWindow(QString const& title, QWidget* parent, DefaultsBu
     MarkAsDialog(*this);
 
     auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(6, 7, 6, 7);
+    layout->setContentsMargins(6, 6, 6, 7);
     layout->setSpacing(7);
     layout->addWidget(m_tabs, 1);
 

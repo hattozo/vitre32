@@ -2,7 +2,8 @@ add_executable(SessionManager Main.cpp)
 target_compile_definitions(SessionManager PRIVATE
     VITRE_LIBEXEC_DIR="${CMAKE_INSTALL_FULL_LIBEXECDIR}/Vitre32"
     VITRE_QT_PLUGIN_INSTALL_DIR="${CMAKE_INSTALL_PREFIX}/${VITRE_QT_PLUGIN_DIR}")
-target_link_libraries(SessionManager PRIVATE LibVitreCore)
+target_link_libraries(SessionManager PRIVATE LibVitreCore LibVitreFont)
+add_dependencies(SessionManager ImportWindows)
 install(TARGETS SessionManager RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
 
 # For login screens.

@@ -7,10 +7,10 @@
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreShell/Launcher.h>
+#include <LibVitreWayland/ShellClient.h>
 
 #include <QCheckBox>
 #include <QFrame>
-#include <QHBoxLayout>
 #include <QIcon>
 #include <QLabel>
 #include <QMouseEvent>
@@ -19,7 +19,6 @@
 #include <QContextMenuEvent>
 #include <QCoreApplication>
 #include <QMenu>
-#include <QVBoxLayout>
 
 namespace Vitre {
 
@@ -30,7 +29,11 @@ namespace {
 // The wedge that shows which end is louder.
 class Wedge final : public QWidget {
 public:
-    Wedge() { setFixedSize(12, 66); }
+    explicit Wedge(QWidget* parent)
+        : QWidget(parent)
+    {
+        setFixedSize(11, 66);
+    }
 
 protected:
     void paintEvent(QPaintEvent*) override
@@ -38,10 +41,11 @@ protected:
         QPainter painter(this);
         auto const& theme = ThemeWatcher::Instance().Current();
         painter.setPen(ToQColor(theme[ColorRole::ButtonHilight]));
-        painter.drawLine(0, 0, 10, 0);
+        painter.drawLine(0, 0, 9, 0);
         painter.drawLine(0, 0, 9, 65);
+        painter.drawPoint(10, 65);
         painter.setPen(ToQColor(theme[ColorRole::ButtonShadow]));
-        painter.drawLine(10, 0, 10, 65);
+        painter.drawLine(10, 0, 10, 64);
     }
 };
 
@@ -51,7 +55,7 @@ VolumeApplet::VolumeApplet(QWidget* parent)
     : QWidget(parent)
     , m_popup(new QFrame(this, Qt::Popup))
     , m_slider(new QSlider(Qt::Vertical))
-    , m_muteBox(new QCheckBox(tr("&Mute")))
+    , m_muteBox(new QCheckBox(tr("Mute")))
 {
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
     m_showPercent = settings.GetBool("Taskbar", "ShowVolumePercent").value_or(false);
@@ -59,25 +63,23 @@ VolumeApplet::VolumeApplet(QWidget* parent)
 
     m_popup->setFrameStyle(int(QFrame::StyledPanel) | int(QFrame::Raised));
     m_popup->setFixedSize(81, 136);
-    auto* layout = new QVBoxLayout(m_popup);
-    layout->setContentsMargins(6, 8, 6, 2);
-    layout->setSpacing(8);
-    auto* title = new QLabel(tr("Volume"));
+    // Where the dialog in SndVol32.exe has them.
+    auto* title = new QLabel(tr("Volume"), m_popup);
     title->setAlignment(Qt::AlignCenter);
-    layout->addWidget(title);
-    auto* middle = new QHBoxLayout;
-    middle->setSpacing(4);
-    middle->setContentsMargins(4, 0, 18, 0);
-    middle->addWidget(new Wedge, 0, Qt::AlignTop);
-    middle->addWidget(m_slider, 1, Qt::AlignHCenter);
-    layout->addLayout(middle, 1);
+    title->setGeometry(3, 10, 75, 13);
+    (new Wedge(m_popup))->move(11, 34);
+    m_slider->setParent(m_popup);
+    m_slider->setGeometry(29, 35, 21, 65);
+    m_muteBox->setParent(m_popup);
+    m_muteBox->setGeometry(9, 116, 69, 15);
+    SetPopupEffect(*m_popup, PopupEffect::None);
     m_slider->setRange(0, 100);
     m_slider->setSingleStep(s_step);
     m_slider->setPageStep(s_step);
-    layout->addWidget(m_muteBox);
 
     connect(m_muteBox, &QCheckBox::clicked, &m_volume, &Volume::SetMuted);
     connect(m_slider, &QSlider::valueChanged, &m_volume, &Volume::Set);
+    DingAfterChanges(*m_slider);
     connect(&m_volume, &Volume::Changed, this, &VolumeApplet::Update);
     connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, &VolumeApplet::Update);
     Update();

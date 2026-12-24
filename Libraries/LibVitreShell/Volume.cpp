@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Volume.h"
 
+#include <LibVitreCore/Sound.h>
+
 #include <QRegularExpression>
+#include <QSlider>
 #include <QStandardPaths>
+#include <QTimer>
 
 #include <algorithm>
 
@@ -171,6 +175,20 @@ void Volume::Send()
     if (m_waiting.isEmpty() || m_writer.state() != QProcess::NotRunning)
         return;
     m_writer.start(QStringLiteral("/bin/sh"), { QStringLiteral("-c"), m_waiting.takeFirst().last() });
+}
+
+void DingAfterChanges(QSlider& slider)
+{
+    // Setting the volume takes the sound system a moment.
+    auto* timer = new QTimer(&slider);
+    timer->setSingleShot(true);
+    timer->setInterval(120);
+    QObject::connect(timer, &QTimer::timeout, &slider, [] { Sound::Play("SystemDefault"); });
+    QObject::connect(&slider, &QSlider::sliderReleased, timer, qOverload<>(&QTimer::start));
+    QObject::connect(&slider, &QSlider::actionTriggered, timer, [timer](int action) {
+        if (action != QAbstractSlider::SliderMove && action != QAbstractSlider::SliderNoAction)
+            timer->start();
+    });
 }
 
 }

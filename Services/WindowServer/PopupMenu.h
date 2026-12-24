@@ -11,6 +11,9 @@ namespace Vitre {
 // A menu that the compositor itself draws, such as a titlebar's.
 class PopupMenu final : public SceneOwner {
 public:
+    wlr_scene_tree* Tree() const { return m_tree; }
+    wlr_scene_buffer* Buffer() const { return m_buffer; }
+    wlr_box const& Box() const { return m_box; }
     struct Item {
         std::string label; // empty for a separator
         std::function<void()> action;

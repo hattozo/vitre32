@@ -6,6 +6,8 @@
 #include <QStringList>
 #include <QTimer>
 
+class QSlider;
+
 namespace Vitre {
 
 // The volume of the default output. There are too many sound systems to link
@@ -53,5 +55,9 @@ private:
     QTimer m_readTimer;
     QList<QStringList> m_waiting; // one for the volume and one for muting
 };
+
+// Lets the user hear how loud it is now, as Windows does: once the slider is let
+// go, or was moved by a click or a key.
+void DingAfterChanges(QSlider&);
 
 }

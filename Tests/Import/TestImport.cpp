@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "TestHarness.h"
 
+#include <LibVitreImport/BitmapFont.h>
 #include <LibVitreImport/Image.h>
 #include <LibVitreImport/Importer.h>
 #include <LibVitreImport/Scheme.h>
@@ -250,6 +251,47 @@ TEST(SurvivesBrokenPrograms)
     Mistreat(SmallProgram(), ReadEverything);
     CHECK(Throws([] { PE { Bytes() }; }));
     CHECK(Throws([] { Image(100000, 1); }));
+}
+
+TEST(ReadsFontsOfPixels)
+{
+    // Two letters, A and B, of 3x4 and 9x4 pixels.
+    Writer font;
+    font.U16(0x200).PadTo(66).U16(0).U16(8).PadTo(74).U16(3).U16(1).PadTo(88).U16(4).PadTo(95);
+    font.data.push_back('A');
+    font.data.push_back('B');
+    std::uint16_t const bitmaps = 118 + 4 * 2;
+    font.PadTo(118).U16(3).U16(bitmaps).U16(9).U16(bitmaps + 4);
+    for (int const row : { 0x40, 0xa0, 0xe0, 0xa0, /* B, left */ 0xff, 0, 0, 0, /* and right */ 0x80, 0, 0, 0x80 })
+        font.data.push_back(std::uint8_t(row));
+    font.PadTo((font.data.size() + 15) / 16 * 16);
+    Writer file;
+    file.Text("MZ").PadTo(0x3c).U32(0x40).Text("NE").PadTo(0x40 + 0x24).U16(0x40);
+    file.PadTo(0x80).U16(4).U16(0x8008).U16(1).U32(0).U16(0xb).U16(std::uint16_t(font.data.size() / 16)).U32(0).U32(0).U16(0);
+    file.PadTo(0xb0).Add(font.data);
+
+    auto const fonts = ReadFon(file.data);
+    CHECK(fonts.size() == 1 && fonts.at(0).points == 8 && fonts.at(0).glyphs.size() == 2);
+    auto const& a = fonts.at(0).glyphs.at(0);
+    CHECK(a.width == 3 && (a.pixels == std::vector<bool> { 0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 0, 1 }));
+    auto const& b = fonts.at(0).glyphs.at(1);
+    CHECK(b.width == 9 && b.pixels.at(8) && !b.pixels.at(9) && b.pixels.at(35));
+    auto const bold = Emboldened(fonts.at(0));
+    CHECK(bold.glyphs.at(0).width == 4 && (bold.glyphs.at(0).pixels == std::vector<bool> { 0, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 }));
+    Mistreat(file.data, [](auto const& bad) { ReadFon(bad); });
+}
+
+TEST(CursorsGetAShadow)
+{
+    Image image(8, 8);
+    for (auto& pixel : image.pixels)
+        pixel = 0xffffffff;
+    image.hotX = 2;
+    auto const shadowed = WithShadow(image);
+    CHECK(shadowed.width == 20 && shadowed.hotX == 8 && shadowed.hotY == 6);
+    CHECK(shadowed.At(8, 8) == 0xffffffff);            // the image itself
+    CHECK(shadowed.At(0, 10) == 0);                    // nothing at the left
+    CHECK((shadowed.At(15, 10) & 0xffffff) == 0 && shadowed.At(15, 10) >> 24 > 60); // dark at the right
 }
 
 TEST(ReadsSetupFiles)

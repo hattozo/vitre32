@@ -11,14 +11,24 @@ class Popup {
 public:
     Popup(Server&, wlr_xdg_popup*);
 
+    // The one of a surface, if it is a popup.
+    static Popup* For(wlr_surface*);
+    enum class Effect { AsMenus, Dropdown, None };
+    void SetEffect(Effect effect) { m_effect = effect; }
+
 private:
     ~Popup() = default;
     void KeepOnOutput();
     void UpdateShadow();
+    void Mapped();
+    wlr_scene_tree* Tree() const { return static_cast<wlr_scene_tree*>(m_popup->base->surface->data); }
 
     Server& m_server;
     wlr_xdg_popup* m_popup;
     std::unique_ptr<Shadow> m_shadow;
+    Effect m_effect { Effect::AsMenus };
+    WlListener m_map;
+    WlListener m_unmap;
     WlListener m_commit;
     WlListener m_reposition;
     WlListener m_destroy;

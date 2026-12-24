@@ -2,6 +2,7 @@
 #include "Xwayland.h"
 
 #include "Input.h"
+#include "PopupEffects.h"
 #include "Output.h"
 #include "Toplevel.h"
 
@@ -310,6 +311,11 @@ private:
         auto* tree = m_scene.Show(m_server.LayerTree(Layer::Overlay), m_window->surface);
         tree->node.data = this;
         wlr_scene_node_set_position(&tree->node, m_window->x, m_window->y);
+        m_server.Effects().Appear(&tree->node, &tree->node, { 0, 0, m_window->surface->current.width, m_window->surface->current.height }, {});
+        m_commit.Connect(m_window->surface->events.commit, [this](void*) {
+            if (auto* shown = m_scene.Tree())
+                m_server.Effects().Refresh(&shown->node);
+        });
         if (wlr_xwayland_surface_override_redirect_wants_focus(m_window)
             && wlr_xwayland_surface_icccm_input_model(m_window) != WLR_ICCCM_INPUT_MODEL_NONE) {
             m_tookFocus = true;
@@ -320,6 +326,9 @@ private:
 
     void Unmapped()
     {
+        m_commit.Disconnect();
+        if (auto* tree = m_scene.Tree())
+            m_server.Effects().Vanish(&tree->node);
         m_scene.Hide();
         if (m_tookFocus)
             m_server.Focus(m_server.FocusedToplevel());
@@ -330,6 +339,7 @@ private:
     wlr_xwayland_surface* m_window;
     SurfaceNode m_scene;
     bool m_tookFocus { false };
+    WlListener m_commit;
     WlListener m_associate;
     WlListener m_dissociate;
     WlListener m_destroy;

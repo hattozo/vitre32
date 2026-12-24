@@ -4,6 +4,8 @@
 #include <png.h>
 
 #include <algorithm>
+#include <cmath>
+#include <array>
 #include <bit>
 #include <fstream>
 
@@ -303,6 +305,51 @@ Image const* Best(std::vector<Image> const& images, int size)
             best = &image;
     }
     return best;
+}
+
+Image WithShadow(Image const& image)
+{
+    // The values are those of the older project Vitre.
+    static constexpr int room = 6;
+    static constexpr int offsetX = 3;
+    static constexpr int offsetY = 1;
+    static constexpr double opacity = 0.32;
+    static constexpr double sigma = 1.2;
+    static constexpr int reach = 4;
+
+    std::array<double, 2 * reach + 1> weights {};
+    double sum = 0;
+    for (int i = -reach; i <= reach; ++i)
+        sum += weights[std::size_t(i + reach)] = std::exp(-i * i / (2 * sigma * sigma));
+    int const width = image.width + 2 * room;
+    int const height = image.height + 2 * room;
+    auto const alphaAt = [&](int x, int y) {
+        bool const inside = x >= 0 && y >= 0 && x < image.width && y < image.height;
+        return inside ? double(image.At(x, y) >> 24) : 0.0;
+    };
+    Image result(width, height);
+    result.depth = image.depth;
+    result.hotX = image.hotX + room;
+    result.hotY = image.hotY + room;
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            double blurred = 0;
+            for (int j = -reach; j <= reach; ++j) {
+                for (int i = -reach; i <= reach; ++i)
+                    blurred += weights[std::size_t(i + reach)] * weights[std::size_t(j + reach)] * alphaAt(x - room - offsetX + i, y - room - offsetY + j);
+            }
+            double const shadow = blurred / (sum * sum) * opacity;
+            double const own = alphaAt(x - room, y - room);
+            double const alpha = own + shadow * (255 - own) / 255;
+            if (alpha < 0.5)
+                continue;
+            auto const pixel = own > 0 ? image.At(x - room, y - room) : 0;
+            // The shadow below is black, and colors are not premultiplied.
+            auto const mixed = [&](int shift) { return std::uint32_t(std::lround((pixel >> shift & 0xff) * own / alpha)) << shift; };
+            result.At(x, y) = std::uint32_t(std::lround(alpha)) << 24 | mixed(16) | mixed(8) | mixed(0);
+        }
+    }
+    return result;
 }
 
 void WriteXcursor(Animation const& animation, std::filesystem::path const& path)

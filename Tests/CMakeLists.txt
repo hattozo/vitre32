@@ -240,3 +240,9 @@ foreach(name TestShot TestTaskbar TestPortal)
     set_tests_properties(${name}Gpu PROPERTIES TIMEOUT 90 SKIP_RETURN_CODE 77
         ENVIRONMENT "${environment};VITRE_TEST_RENDERER=gles2")
 endforeach()
+
+# Whatever the user has imported must not matter.
+get_property(tests DIRECTORY PROPERTY TESTS)
+foreach(name IN LISTS tests)
+    set_property(TEST ${name} APPEND PROPERTY ENVIRONMENT "XDG_DATA_HOME=${CMAKE_CURRENT_BINARY_DIR}/NoData")
+endforeach()

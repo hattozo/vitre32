@@ -61,6 +61,9 @@ private:
 // Gives a window without a parent the titlebar of a dialog, with nothing but the
 // button that closes it. Call it before showing the window.
 void MarkAsDialog(QWidget&);
+// For popups that are no menus: they come and go at once, or slide open.
+enum class PopupEffect { None, Dropdown };
+void SetPopupEffect(QWidget&, PopupEffect);
 
 // The compositor's windows and workspaces, for the taskbar.
 class ShellClient final : public QObject {

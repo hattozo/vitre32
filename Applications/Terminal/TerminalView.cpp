@@ -52,7 +52,7 @@ TerminalView::TerminalView(QWidget* parent)
     setFocusPolicy(Qt::StrongFocus);
     setAttribute(Qt::WA_InputMethodEnabled);
     setAcceptDrops(true);
-    viewport()->setCursor(Qt::IBeamCursor);
+    viewport()->setCursor(Qt::ArrowCursor); // as in Windows' console
     viewport()->setMouseTracking(true);
     viewport()->setAttribute(Qt::WA_OpaquePaintEvent);
     ApplySettings();
@@ -838,7 +838,7 @@ void TerminalView::UpdateHover(QPoint point)
     if (link == m_hoveredLink)
         return;
     m_hoveredLink = link;
-    viewport()->setCursor(link ? Qt::PointingHandCursor : Qt::IBeamCursor);
+    viewport()->setCursor(link ? Qt::PointingHandCursor : Qt::ArrowCursor);
     viewport()->setToolTip(link ? tr("%1\nCtrl+click to open").arg(QString::fromStdString(m_terminal.Link(link)).toHtmlEscaped()) : QString());
     viewport()->update();
 }

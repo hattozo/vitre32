@@ -22,7 +22,7 @@ struct RegistryValue {
 
 // What makes programs look like a color scheme. It always lists the same
 // values, so those from before can be saved.
-std::vector<RegistryValue> ValuesFor(Theme const&, std::filesystem::path const& fonts);
+std::vector<RegistryValue> ValuesFor(Theme const&, std::filesystem::path const& fonts, bool smoothFonts = false);
 
 // Reads what `regedit /E` writes: by key and name, both in lower case.
 std::map<std::pair<std::string, std::string>, std::string> ParseExport(std::string_view);

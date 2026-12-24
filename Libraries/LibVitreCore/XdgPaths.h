@@ -24,6 +24,8 @@ std::string EditionName();
 // The icon theme with the artwork of that version, which falls back to "Vitre32"
 // for anything it lacks. That one also stands in if nothing was imported.
 std::string IconTheme();
+// The same, or one with cursors that have no shadow: [Appearance] CursorShadow.
+std::string CursorTheme();
 
 // Directories that may hold Vitre32's resources, highest priority first: what
 // ImportWindows made of the user's ISO, $VITRE_RES_DIR, the user's data directory, the system data directories and

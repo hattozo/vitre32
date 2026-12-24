@@ -94,6 +94,15 @@ std::optional<fs::path> FindResource(fs::path const& relative)
     return {};
 }
 
+std::string CursorTheme()
+{
+    auto const settings = ConfigFile::Load(SettingsFile());
+    auto const theme = IconTheme();
+    auto const plain = theme + "-NoShadow";
+    bool const shadow = !settings || settings->GetBool("Appearance", "CursorShadow").value_or(true);
+    return !shadow && FindResource("Icons/" + plain) ? plain : theme;
+}
+
 void SetCursorEnvironment()
 {
     // Setting the path replaces the usual one.
@@ -109,7 +118,7 @@ void SetCursorEnvironment()
     for (auto const& directory : ResourceDirs())
         path += (directory / "Icons").string() + ":";
     ::setenv("XCURSOR_PATH", (path + usual).c_str(), 1);
-    ::setenv("XCURSOR_THEME", IconTheme().c_str(), 1);
+    ::setenv("XCURSOR_THEME", CursorTheme().c_str(), 1);
     ::setenv("XCURSOR_SIZE", "24", 1);
 }
 

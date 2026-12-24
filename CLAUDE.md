@@ -33,7 +33,7 @@ cmake -B BuildSan -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
 cmake --build BuildSan && ASAN_OPTIONS=detect_leaks=0 ctest --test-dir BuildSan --output-on-failure
 ```
 
-To see something without a screen, run any command as the session of a headless compositor, usually a script that starts programs, waits and takes a picture. `Build/Bin/Screenshot file.ppm [x y]...` clicks at the points, then captures; it can also hover, right-click, press keys and hold Alt+Tab (options at the top of `Tests/WindowServer/Screenshot.cpp`).
+To see something without a screen, run any command as the session of a headless compositor, usually a script that starts programs, waits and takes a picture. `Build/Bin/Screenshot file.ppm [x y]...` clicks at the points, then captures; it can also hover, right-click, press keys hold Alt+Tab, and record an effect in several frames (options at the top of `Tests/WindowServer/Screenshot.cpp`).
 
 ```sh
 VITRE_RES_DIR=$PWD/Base/Res QT_PLUGIN_PATH=$PWD/Build/QtPlugins XDG_DATA_DIRS=$PWD/Build/Share:/usr/share \
@@ -57,7 +57,11 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 
 **Sounds.** `LibVitreCore/Sound.h` plays the sound of an event, under Windows' names for them (`SystemHand`). A scheme in `SoundSchemes/` maps events to files in `Sounds/`; the importer makes them from `HIVEDEF.INF` and `MMOPT.INF`. The compositor, the style plugin (message boxes) and SessionManager play them. Logging out waits for the end of the sound (`Server::LogOut`).
 
-**Artwork.** `ImportWindows ISO` (`LibVitreImport`) writes to `~/.local/share/Vitre32/Windows/<edition>/`, which `XdgPaths::ResourceDirs()` lists first. `Base/Res/Import/<edition>.ini` says which resource of which file becomes what. ISOs are untrusted: all parsing goes through `Bytes`, which checks every read. Without an import, `Base/Res/Icons/Vitre32` has icons of ReactOS and Tango under licenses of their own (`Licenses/ReactOSIcons`), made by `Tools/ImportReactOSIcons.py`. The imported icon theme is called `Vitre32-<edition>` and inherits it; two themes of one name would not work, as Qt then prefers the last.
+**Artwork.** `ImportWindows ISO` (`LibVitreImport`) writes to `~/.local/share/Vitre32/Windows/<edition>/`, which `XdgPaths::ResourceDirs()` lists first. `Base/Res/Import/<edition>.ini` says which resource of which file becomes what. ISOs are untrusted: all parsing goes through `Bytes`, which checks every read. Without an import, `Base/Res/Icons/Vitre32` has icons of ReactOS and Tango under licenses of their own (`Licenses/ReactOSIcons`), made by `Tools/ImportReactOSIcons.py`. Raise `FormatVersion` in `Importer.cpp` when an import gives more than before: `ImportWindows --update` then repeats it at the next start. The imported icon theme is called `Vitre32-<edition>` and inherits it; two themes of one name would not work, as Qt then prefers the last.
+
+**Fonts.** `UseOwnFontConfiguration()` writes a fontconfig file for the session, on top of the system's and the user's: it adds the fonts of the ISO, and turns off the smoothing and slight hinting that desktops like KDE set for all fonts. Without an ISO, `Base/Res/Fonts` has Wine's Tahoma (`Licenses/WineFonts`). Microsoft Sans Serif has no bold letters, so the importer makes them from `sserife.fon` (`BitmapFont`) as Windows would. Windows does not kern.
+
+**Popups.** The compositor fades or scrolls menus of all programs (`PopupEffects`). Dropdowns always slide open and the volume window has no effect, which programs ask for with `SetPopupEffect()`.
 
 **Wine.** `Services/WineStyle` writes the color scheme to the registry of Wine with `regedit`, and restores the values from before when the session ends. It does nothing in a nested session unless `[Wine] Restyle=true`. Never test it on the user's `~/.wine`: set `WINEPREFIX` and `HOME`.
 
@@ -76,7 +80,7 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 | `[Theme]` | `Scheme` (a file in `Schemes/`), `ColorScheme` (of the Terminal) |
 | `[Wine]` | `Restyle`, `Prefixes` (separated by colons) |
 | `[Fonts]` | `Family`, `Size`, `TitleFamily`, `TitleSize`, `FixedFamily`, `FixedSize`, `Antialias` |
-| `[Appearance]` | `WindowShadows`, `MenuShadows`, `TooltipShadows` (`Shadows` for all), `IconLabelShadows`, `AnimateWindows`, `Tooltips`, `ShowGeometry` (`OnMoveAndResize`, `OnMoveOnly`, `OnResizeOnly`, `Never`) |
+| `[Appearance]` | `WindowShadows`, `MenuShadows`, `TooltipShadows` (`Shadows` for all), `IconLabelShadows`, `AnimateWindows`, `MenuEffect` (`Fade`, `Scroll`, `None`), `CursorShadow`, `Tooltips`, `ShowGeometry` (`OnMoveAndResize`, `OnMoveOnly`, `OnResizeOnly`, `Never`) |
 | `[Desktop]` | `Wallpaper`, `WallpaperMode` (`Fill`, `Stretched`, `Centered`, `Tiled`), `Color` |
 | `[Display]` | `Main` (the main screen, such as `DP-2`) |
 | `[Monitor DP-2]` | `Mode` (`1920x1080@200000`, in mHz), `Scale`, `Position` (`0,0`) |
@@ -89,7 +93,7 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 | `[Keyboard]` | `Layout`, `Variant`, `Options` |
 | `[Workspaces]` | `Rows`, `Columns` |
 | `[FileManager]` | `View` (0 to 2), `ShowDotfiles`, `ShowToolbar`, `ShowLocationBar`, `ShowStatusBar`, `ShowFolderPane`, `FullAddress` |
-| `[SoundPlayer]`, `[VideoPlayer]` | `Volume`; `Visualization` (`Bars`, `Samples`, `AlbumCover`) |
+| `[MediaPlayer]` | `Volume`; `Visualization` (`Bars`, `Samples`, `AlbumCover`) |
 | `[SystemMonitor]` | `Frequency` (seconds, 0 for paused), `Column1` and so on |
 
 `Shortcuts.ini` beside it holds the global hotkeys that the user allowed. The log of a session is `~/.local/state/Vitre32/Session.log`.
@@ -98,7 +102,7 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 
 **Explorer.** `FileManager` also shows My Computer (`computer:/`) and the Control Panel (`control:/`), which lists programs of the category `Settings`. The dialogs there are programs of their own, whose measures are those of Windows 2000. Setting the time goes through `org.freedesktop.timedate1`.
 
-**Programs.** `LibVitreVT` is the terminal emulation, without Qt and with its own tests (`TestVT`). `LibVitreSettings` is the window of all settings programs. `LibVitreCapture` takes images for the portal and for `Shot`. `LibVitreMedia` is what the players share. `Launcher` finds the program for a file and asks with `OpenWithDialog`; the portal shows the same dialog to other programs (`AppChooser`). Programs that open a new type of file need a line in `vitre32-mimeapps.list`. `vitre_add_desktop_entry` puts a program into the start menu, also when it runs from `Build/`.
+**Programs.** `LibVitreVT` is the terminal emulation, without Qt and with its own tests (`TestVT`). `LibVitreSettings` is the window of all settings programs. `LibVitreCapture` takes images for the portal and for `Shot`. `LibVitreMedia` is what `MediaPlayer` uses for files and playlists. `Launcher` finds the program for a file and asks with `OpenWithDialog`; the portal shows the same dialog to other programs (`AppChooser`). Programs that open a new type of file need a line in `vitre32-mimeapps.list`. `vitre_add_desktop_entry` puts a program into the start menu, also when it runs from `Build/`.
 
 **Locking.** `SessionLock` hides every layer but `Layer::Lock` and alone decides about the keyboard focus while locked. `LockScreen` draws the password window and asks `CheckPassword`, a separate process. If it dies, the screen stays locked and SessionManager starts another. Never test wrong passwords against real PAM: `pam_faillock` can lock the user's account.
 
@@ -129,7 +133,7 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 - With `AUTOMOC`, a header with `Q_OBJECT` but no source file of the same name must be listed in `CMakeLists.txt`.
 
 - `QFileSystemModel` reports changes only for its own four columns, and `FileModel` has others.
-- Tests must set `XDG_CONFIG_HOME` and `XDG_DATA_HOME`, or they change the user's settings and trash.
+- Tests must set `XDG_CONFIG_HOME` and `XDG_DATA_HOME`, or they change the user's settings and trash. `Tests/CMakeLists.txt` hides the user's imported artwork from all of them.
 
 ## Not done or not tested yet
 

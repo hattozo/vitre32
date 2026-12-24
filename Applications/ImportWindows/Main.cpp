@@ -14,6 +14,11 @@ int main(int argc, char** argv)
             Import::DumpResources(arguments[1], arguments[2]);
             return 0;
         }
+        if (arguments.size() == 1 && arguments[0] == "--update") {
+            if (Import::Update())
+                std::cout << "Imported again, as this version of Vitre32 uses more of the ISO\n";
+            return 0;
+        }
         std::filesystem::path target;
         std::size_t next = 0;
         if (arguments.size() == 3 && arguments[0] == "--to") {
@@ -22,6 +27,7 @@ int main(int argc, char** argv)
         }
         if (arguments.size() != next + 1 || arguments[next].starts_with("--")) {
             std::cerr << "Usage: ImportWindows [--to DIRECTORY] WINDOWS.ISO\n"
+                         "       ImportWindows --update\n"
                          "       ImportWindows --dump PROGRAM.EXE DIRECTORY\n";
             return 2;
         }

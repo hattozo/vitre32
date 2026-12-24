@@ -36,6 +36,14 @@ TEST(WritesColorsSizesAndFonts)
 
 TEST(ReadsWhatItWrites)
 {
+    auto const smoothing = [](bool smooth) {
+        for (auto const& value : Wine::ValuesFor(Theme(), "/fonts", smooth)) {
+            if (value.name == "FontSmoothing")
+                return value.data;
+        }
+        return std::string();
+    };
+    CHECK(smoothing(false) == "\"0\"" && smoothing(true) == "\"2\"");
     auto const values = Wine::ValuesFor(Theme(), "/fonts");
     auto const parsed = Wine::ParseExport(Wine::ToRegFile(values));
     CHECK(parsed.size() == values.size());

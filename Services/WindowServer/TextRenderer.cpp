@@ -12,7 +12,8 @@ void TextRenderer::Deleter::operator()(PangoFontDescription* font) const { pango
 TextRenderer::TextRenderer(Theme const& theme, bool title)
     : m_font(pango_font_description_new())
 {
-    RegisterFonts();
+    if (RegisterFonts())
+        pango_cairo_font_map_set_default(nullptr); // it remembers the old ones
     auto const settings = FontSettings::Load(theme);
     auto const& wanted = title ? settings.title : settings.menu;
     pango_font_description_set_family(m_font.get(), wanted.family.c_str());
@@ -44,6 +45,13 @@ struct Layout {
         pango_cairo_context_set_resolution(pango_layout_get_context(layout), 96);
         pango_layout_set_font_description(layout, font);
         pango_layout_set_single_paragraph_mode(layout, true);
+        if (!antialias) {
+            // Windows does not move letters closer to each other.
+            auto* attributes = pango_attr_list_new();
+            pango_attr_list_insert(attributes, pango_attr_font_features_new("kern=0"));
+            pango_layout_set_attributes(layout, attributes);
+            pango_attr_list_unref(attributes);
+        }
         // Titles come from clients, which may send anything.
         auto* valid = g_utf8_make_valid(text.c_str(), gssize(text.size()));
         pango_layout_set_text(layout, valid, -1);

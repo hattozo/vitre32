@@ -2,6 +2,7 @@
 #include "Server.h"
 
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreFont/FontSettings.h>
 
 #include <csignal>
 #include <cstdlib>
@@ -54,6 +55,7 @@ int main(int argc, char** argv)
     // A client that disappears must not take the compositor along.
     std::signal(SIGPIPE, SIG_IGN);
     Vitre::XdgPaths::SetCursorEnvironment();
+    Vitre::UseOwnFontConfiguration(); // before anything uses a font
     Vitre::Server server(std::move(options));
     if (!server.Start())
         return 1;

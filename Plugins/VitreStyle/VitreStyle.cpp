@@ -15,6 +15,7 @@
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/QtTheme.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
+#include <LibVitreWayland/ShellClient.h>
 
 #include <QAbstractButton>
 #include <QAbstractItemView>
@@ -23,11 +24,14 @@
 #include <QComboBox>
 #include <QEvent>
 #include <QHeaderView>
+#include <QKeyEvent>
 #include <QMenu>
+#include <QMenuBar>
 #include <QMessageBox>
 #include <QPainter>
 #include <QPixmapCache>
 #include <QScrollBar>
+#include <QSlider>
 #include <QStyleOption>
 #include <QTabBar>
 #include <QToolTip>
@@ -100,6 +104,15 @@ bool VitreStyle::eventFilter(QObject* object, QEvent* event)
 {
     if (event->type() == QEvent::ToolTip && !m_effects.tooltips)
         return true;
+    // Menus show which keys they have once the user reaches for the keyboard.
+    bool const byKeyboard = event->type() == QEvent::KeyPress && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Alt;
+    if ((byKeyboard && !m_showsMenuKeys) || (event->type() == QEvent::MouseButtonPress && m_showsMenuKeys)) {
+        m_showsMenuKeys = byKeyboard;
+        for (auto* bar : QApplication::allWidgets()) {
+            if (qobject_cast<QMenuBar*>(bar))
+                bar->update();
+        }
+    }
     if (event->type() == QEvent::Show) {
         if (auto const* box = qobject_cast<QMessageBox*>(object)) {
             static constexpr char const* events[] = { nullptr, "SystemAsterisk", "SystemExclamation", "SystemHand", "SystemQuestion" };
@@ -138,6 +151,8 @@ static bool WantsHover(QWidget const* widget)
         || qobject_cast<QTabBar const*>(widget) || qobject_cast<QHeaderView const*>(widget);
 }
 
+static constexpr char const* s_marked = "vitrePopupEffect";
+
 void VitreStyle::polish(QWidget* widget)
 {
     QProxyStyle::polish(widget);
@@ -145,6 +160,10 @@ void VitreStyle::polish(QWidget* widget)
         widget->setAttribute(Qt::WA_Hover);
     if (widget->inherits("QTipLabel"))
         widget->setContentsMargins(2, 1, 2, 1);
+    if (widget->inherits("QComboBoxPrivateContainer") && !widget->property(s_marked).toBool()) {
+        widget->setProperty(s_marked, true);
+        SetPopupEffect(*widget, PopupEffect::Dropdown);
+    }
     if (qobject_cast<QMessageBox*>(widget) || qobject_cast<QMenu*>(widget))
         widget->installEventFilter(this);
 }
@@ -222,7 +241,12 @@ void VitreStyle::drawPrimitive(PrimitiveElement element, QStyleOption const* opt
         return;
 
     case PE_FrameTabWidget:
-        StylePainter::DrawFrame(canvas, rect, theme, FrameStyle::RaisedContainer);
+        // One light pixel at the left and the top, where the tabs begin, and
+        // two dark ones at the other edges.
+        canvas.FillRect(rect, theme[R::ButtonDkShadow]);
+        canvas.FillRect({ rect.x, rect.y, rect.width - 1, rect.height - 1 }, theme[R::ButtonHilight]);
+        canvas.FillRect({ rect.x + 1, rect.y + 1, rect.width - 2, rect.height - 2 }, theme[R::ButtonShadow]);
+        canvas.FillRect({ rect.x + 1, rect.y + 1, rect.width - 3, rect.height - 3 }, theme[R::ButtonFace]);
         return;
 
     case PE_FrameStatusBarItem:
@@ -364,7 +388,7 @@ void VitreStyle::drawControl(ControlElement element, QStyleOption const* option,
             state.hovered = option->state & State_Selected;
             StylePainter::DrawButton(canvas, rect, theme, ButtonStyle::Tool, state);
             int const shift = state.pressed ? 1 : 0;
-            int const flags = Qt::AlignCenter | Qt::TextShowMnemonic | Qt::TextDontClip | Qt::TextSingleLine;
+            int const flags = Qt::AlignCenter | (proxy()->styleHint(SH_UnderlineShortcut, option, widget) ? Qt::TextShowMnemonic : Qt::TextHideMnemonic) | Qt::TextDontClip | Qt::TextSingleLine;
             drawItemText(painter, option->rect.translated(shift, shift), flags, option->palette, state.enabled, item->text, QPalette::WindowText);
             return;
         }
@@ -377,6 +401,16 @@ void VitreStyle::drawControl(ControlElement element, QStyleOption const* option,
     case CE_ScrollBarSlider:
         if (auto const* bar = qstyleoption_cast<QStyleOptionSlider const*>(option)) {
             DrawScrollBarPart(element, *bar, *painter);
+            return;
+        }
+        break;
+
+    case CE_TabBarTabLabel:
+        // Windows only shows the focus to those who use the keyboard.
+        if (auto const* tab = qstyleoption_cast<QStyleOptionTab const*>(option); tab && !(tab->state & State_KeyboardFocusChange)) {
+            auto copy = *tab;
+            copy.state &= ~State_HasFocus;
+            QProxyStyle::drawControl(element, &copy, painter, widget);
             return;
         }
         break;
@@ -576,7 +610,7 @@ void VitreStyle::DrawScrollBarPart(ControlElement element, QStyleOptionSlider co
     bool const horizontal = bar.state & State_Horizontal;
     bool const forward = horizontal && bar.direction == Qt::RightToLeft ? !add : add;
     auto const arrow = horizontal ? (forward ? Arrow::Right : Arrow::Left) : (forward ? Arrow::Down : Arrow::Up);
-    StylePainter::DrawArrow(canvas, rect, theme, arrow, 4, state);
+    StylePainter::DrawArrow(canvas, rect, theme, arrow, StylePainter::ScrollArrowRows(std::min(rect.width, rect.height)), state);
 }
 
 void VitreStyle::drawComplexControl(ComplexControl control, QStyleOptionComplex const* option, QPainter* painter, QWidget const* widget) const
@@ -587,6 +621,12 @@ void VitreStyle::drawComplexControl(ComplexControl control, QStyleOptionComplex 
     case CC_ComboBox:
         if (auto const* combo = qstyleoption_cast<QStyleOptionComboBox const*>(option)) {
             DrawComboBox(*combo, *painter, widget);
+            return;
+        }
+        break;
+    case CC_Slider:
+        if (auto const* slider = qstyleoption_cast<QStyleOptionSlider const*>(option); slider && slider->tickPosition == QSlider::NoTicks) {
+            DrawSlider(*slider, *painter, widget);
             return;
         }
         break;
@@ -660,6 +700,38 @@ void VitreStyle::DrawSpinBox(QStyleOptionSpinBox const& spin, QPainter& painter,
     }
 }
 
+// The control of Windows 2000: a groove, and a thumb without a point.
+void VitreStyle::DrawSlider(QStyleOptionSlider const& slider, QPainter& painter, QWidget const* widget) const
+{
+    auto const& theme = CurrentTheme();
+    QtCanvas canvas(painter);
+    auto const thumb = FromQRect(proxy()->subControlRect(CC_Slider, &slider, SC_SliderHandle, widget));
+    auto const area = FromQRect(slider.rect);
+    bool const horizontal = slider.orientation == Qt::Horizontal;
+    Rect const groove = horizontal ? Rect { area.x, thumb.y + thumb.height / 2 - 2, area.width, 4 } : Rect { thumb.x + thumb.width / 2 - 2, area.y, 4, area.height };
+    canvas.FillRect(groove, theme[R::ButtonHilight]);
+    canvas.FillRect({ groove.x, groove.y, groove.width - 1, groove.height - 1 }, theme[R::ButtonShadow]);
+    canvas.FillRect({ groove.x + 1, groove.y + 1, groove.width - 2, groove.height - 2 }, theme[R::ButtonFace]);
+    if (horizontal)
+        canvas.FillRect({ groove.x + 1, groove.y + 1, groove.width - 2, 1 }, theme[R::ButtonDkShadow]);
+    else
+        canvas.FillRect({ groove.x + 1, groove.y + 1, 1, groove.height - 2 }, theme[R::ButtonDkShadow]);
+
+    canvas.FillRect(thumb, theme[R::ButtonDkShadow]);
+    canvas.FillRect({ thumb.x, thumb.y, thumb.width - 1, thumb.height - 1 }, theme[R::ButtonHilight]);
+    canvas.FillRect({ thumb.x + 1, thumb.y + 1, thumb.width - 2, thumb.height - 2 }, theme[R::ButtonShadow]);
+    canvas.FillRect({ thumb.x + 1, thumb.y + 1, thumb.width - 3, thumb.height - 3 }, theme[R::ButtonFace]);
+    if (!(slider.state & State_Enabled))
+        canvas.FillDither({ thumb.x + 1, thumb.y + 1, thumb.width - 3, thumb.height - 3 }, theme[R::ButtonFace], theme[R::ButtonHilight]);
+    // Only for those who use the keyboard.
+    if ((slider.state & State_HasFocus) && (slider.state & State_KeyboardFocusChange)) {
+        QStyleOptionFocusRect focus;
+        focus.QStyleOption::operator=(slider);
+        focus.rect = slider.rect;
+        proxy()->drawPrimitive(PE_FrameFocusRect, &focus, &painter, widget);
+    }
+}
+
 int VitreStyle::pixelMetric(PixelMetric metric, QStyleOption const* option, QWidget const* widget) const
 {
     switch (metric) {
@@ -680,6 +752,11 @@ int VitreStyle::pixelMetric(PixelMetric metric, QStyleOption const* option, QWid
         return 12;
     case PM_ScrollBarExtent:
         return CurrentTheme()[MetricRole::ScrollWidth];
+    case PM_SliderLength:
+        return 11;
+    case PM_SliderThickness:
+    case PM_SliderControlThickness:
+        return 21;
     case PM_ScrollBarSliderMin:
         return 8;
     case PM_MenuPanelWidth:
@@ -698,9 +775,9 @@ int VitreStyle::pixelMetric(PixelMetric metric, QStyleOption const* option, QWid
     case PM_TabBarBaseOverlap:
         return 2;
     case PM_TabBarTabHSpace:
-        return 12;
+        return 13;
     case PM_TabBarTabVSpace:
-        return 6;
+        return 9;
     case PM_TabBarTabOverlap:
         return 0;
     case PM_TabBarTabShiftHorizontal:
@@ -724,9 +801,11 @@ int VitreStyle::styleHint(StyleHint hint, QStyleOption const* option, QWidget co
     case SH_EtchDisabledText:
     case SH_MenuBar_MouseTracking:
     case SH_Menu_MouseTracking:
-    case SH_UnderlineShortcut:
     case SH_ComboBox_ListMouseTracking:
         return 1;
+    case SH_UnderlineShortcut:
+        // Those of the shell always do.
+        return m_showsMenuKeys || !(qobject_cast<QMenuBar const*>(widget) || qobject_cast<QMenu const*>(widget)) || widget->property("vitreShellMenu").isValid();
     case SH_DitherDisabledText:
     case SH_ComboBox_Popup:
     case SH_DrawMenuBarSeparator:
@@ -739,6 +818,13 @@ int VitreStyle::styleHint(StyleHint hint, QStyleOption const* option, QWidget co
     default:
         return QProxyStyle::styleHint(hint, option, widget, data);
     }
+}
+
+QRect VitreStyle::subElementRect(SubElement element, QStyleOption const* option, QWidget const* widget) const
+{
+    auto const rect = QProxyStyle::subElementRect(element, option, widget);
+    // The edge above a page is only one pixel high.
+    return element == SE_TabWidgetTabContents ? rect.adjusted(0, -1, 0, 0) : rect;
 }
 
 QSize VitreStyle::sizeFromContents(ContentsType type, QStyleOption const* option, QSize const& contents, QWidget const* widget) const
@@ -754,6 +840,9 @@ QSize VitreStyle::sizeFromContents(ContentsType type, QStyleOption const* option
         }
     }
     auto size = QProxyStyle::sizeFromContents(type, option, contents, widget);
+    // Explorer has more space between its menus than other programs.
+    if (type == CT_MenuBarItem && widget && widget->property("vitreMenuBand").toBool())
+        size = { size.width() + 4, 22 };
     // Rows of lists and trees are a pixel higher than their icons.
     if (type == CT_ItemViewItem && size.height() == 18 && qobject_cast<QAbstractItemView const*>(widget))
         size.setHeight(17);

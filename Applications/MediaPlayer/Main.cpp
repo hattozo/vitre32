@@ -9,7 +9,7 @@ int main(int argc, char** argv)
 {
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("Media Player"));
-    app.setDesktopFileName(QStringLiteral("org.vitre32.VideoPlayer"));
+    app.setDesktopFileName(QStringLiteral("org.vitre32.MediaPlayer"));
     QStringList files;
     for (auto const& argument : app.arguments().mid(1))
         files << QUrl::fromUserInput(argument, QDir::currentPath(), QUrl::AssumeLocalFile).toLocalFile();

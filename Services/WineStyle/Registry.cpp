@@ -7,6 +7,7 @@
 namespace Vitre::Wine {
 
 static constexpr char const* s_colors = "HKEY_CURRENT_USER\\Control Panel\\Colors";
+static constexpr char const* s_desktop = "HKEY_CURRENT_USER\\Control Panel\\Desktop";
 static constexpr char const* s_metrics = "HKEY_CURRENT_USER\\Control Panel\\Desktop\\WindowMetrics";
 static constexpr char const* s_theme = "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\ThemeManager";
 static constexpr char const* s_fonts = "HKEY_CURRENT_USER\\Software\\Wine\\Fonts";
@@ -56,7 +57,7 @@ static std::string FontData(ThemeFont const& font)
     return text;
 }
 
-std::vector<RegistryValue> ValuesFor(Theme const& theme, std::filesystem::path const& fonts)
+std::vector<RegistryValue> ValuesFor(Theme const& theme, std::filesystem::path const& fonts, bool smoothFonts)
 {
     std::vector<RegistryValue> values;
     for (int i = 0; i < int(ColorRole::Count); ++i) {
@@ -77,6 +78,10 @@ std::vector<RegistryValue> ValuesFor(Theme const& theme, std::filesystem::path c
     values.push_back({ s_metrics, "PaddedBorderWidth", "\"0\"" });
     for (int i = 0; i < int(FontRole::Count); ++i)
         values.push_back({ s_metrics, std::string(ToString(FontRole(i))) + "Font", FontData(theme[FontRole(i)]) });
+
+    // Otherwise Wine smooths fonts as the user wants them on other desktops.
+    values.push_back({ s_desktop, "FontSmoothing", smoothFonts ? "\"2\"" : "\"0\"" });
+    values.push_back({ s_desktop, "FontSmoothingType", smoothFonts ? "dword:00000002" : "dword:00000000" });
 
     // Without a visual style, so that the colors count.
     values.push_back({ s_theme, "ThemeActive", "\"0\"" });

@@ -45,8 +45,10 @@ private Q_SLOTS:
         QCOMPARE(font.family(), QStringLiteral("Tahoma"));
         QCOMPARE(font.pixelSize(), 11);
         QVERIFY(!font.bold());
-        // It is not imported here, and others need smoothing.
-        QVERIFY(!(font.styleStrategy() & QFont::NoAntialias));
+        // Without an import, it is that of Wine. Windows does not smooth it.
+        QCOMPARE(QFontInfo(font).family(), QStringLiteral("Tahoma"));
+        QVERIFY(font.styleStrategy() & QFont::NoAntialias);
+        QVERIFY(!font.kerning());
     }
 
     void ButtonHasTheEdgesOfWindows()

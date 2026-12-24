@@ -126,6 +126,7 @@ SoundsTab::SoundsTab()
     connect(saveAs, &QPushButton::clicked, this, &SoundsTab::SaveAs);
     connect(m_delete, &QPushButton::clicked, this, &SoundsTab::DeleteScheme);
     connect(m_slider, &QSlider::valueChanged, &m_volume, &Volume::Set);
+    DingAfterChanges(*m_slider);
     auto const showVolume = [this] {
         QSignalBlocker const blocker(m_slider);
         m_slider->setValue(m_volume.Percent());

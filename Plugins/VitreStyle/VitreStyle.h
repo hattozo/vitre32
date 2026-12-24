@@ -21,6 +21,7 @@ public:
     int pixelMetric(PixelMetric, QStyleOption const*, QWidget const*) const override;
     int styleHint(StyleHint, QStyleOption const*, QWidget const*, QStyleHintReturn*) const override;
     QSize sizeFromContents(ContentsType, QStyleOption const*, QSize const&, QWidget const*) const override;
+    QRect subElementRect(SubElement, QStyleOption const*, QWidget const*) const override;
     QPalette standardPalette() const override;
 
     using QProxyStyle::polish;
@@ -32,9 +33,11 @@ public:
     bool eventFilter(QObject*, QEvent*) override;
 
 private:
+    bool m_showsMenuKeys { false };
     void LoadEffects();
     void ThemeChanged();
     void DrawMenuItem(QStyleOptionMenuItem const&, QPainter&, QWidget const*) const;
+    void DrawSlider(QStyleOptionSlider const&, QPainter&, QWidget const*) const;
     bool DrawTab(QStyleOptionTab const&, QPainter&) const;
     void DrawScrollBarPart(ControlElement, QStyleOptionSlider const&, QPainter&) const;
     void DrawComboBox(QStyleOptionComboBox const&, QPainter&, QWidget const*) const;

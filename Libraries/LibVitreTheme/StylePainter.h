@@ -82,6 +82,8 @@ void DrawRadioButton(Canvas&, int x, int y, Theme const&, bool checked, bool ena
 void DrawArrow(Canvas&, Rect const& centeredIn, Arrow, int rows, Color);
 // The same on a button, embossed if disabled.
 void DrawArrow(Canvas&, Rect const& button, Theme const&, Arrow, int rows, ButtonState const&);
+// How large the arrows of a scrollbar are.
+inline int ScrollArrowRows(int barWidth) { return barWidth < 16 ? 3 : 4; }
 void DrawPixelGlyph(Canvas&, Rect const& centeredIn, PixelGlyph, Color, int scale = 1);
 void DrawScrollTrack(Canvas&, Rect const&, Theme const&, bool pressed);
 // Tabs above or below a page. `r` is only for this tab.

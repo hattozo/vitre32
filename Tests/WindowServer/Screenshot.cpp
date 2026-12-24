@@ -5,19 +5,34 @@
 //   Screenshot file.ppm --right X Y          a right click
 //   Screenshot file.ppm --hover X Y          long enough for a tooltip
 //   Screenshot file.ppm --press CODE...      keys of input-event-codes.h, together
+//   Screenshot file.ppm --frames X Y         eight pictures below each other, with
+//                                            the cursor, during the 200 ms after a click
 // Clicking needs WindowServer --allow-virtual-input and a 1280x720 output.
 #include "TestClient.h"
 
 #include <fstream>
+#include <span>
 #include <linux/input-event-codes.h>
 
 int main(int argc, char** argv)
 {
-    if (argc < 2 || (argc % 2 && std::string_view(argv[2]) != "--press" && std::string_view(argv[2]) != "--right" && std::string_view(argv[2]) != "--hover"))
+    if (argc < 2 || (argc % 2 && std::string_view(argv[2]) != "--press" && std::string_view(argv[2]) != "--right" && std::string_view(argv[2]) != "--hover" && std::string_view(argv[2]) != "--frames"))
         return 2;
     Vitre::Test::Client client;
     if (argc > 2)
         client.StartInput();
+    if (argc == 5 && std::string_view(argv[2]) == "--frames") {
+        client.Click(std::atoi(argv[3]), std::atoi(argv[4]), BTN_LEFT);
+        std::ofstream out(argv[1], std::ios::binary);
+        out << "P6\n1280 5760\n255\n";
+        for (int i = 0; i < 8; ++i) {
+            auto const frame = client.Screenshot(true);
+            for (auto const pixel : std::span(frame->pixels, 1280 * 720))
+                out.put(char(pixel >> 16)).put(char(pixel >> 8)).put(char(pixel));
+            ::usleep(25000);
+        }
+        return out ? 0 : 1;
+    }
     bool const altTab = argc == 4 && std::string_view(argv[2]) == "--alt-tab";
     if (altTab) {
         client.Key(KEY_LEFTALT, true);

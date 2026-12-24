@@ -14,6 +14,7 @@
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/Log.h>
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreFont/FontSettings.h>
 
 #include <csignal>
 #include <cstdlib>
@@ -73,7 +74,8 @@ int main(int argc, char** argv)
             last = now;
             if (IsWanted()) {
                 auto const fonts = XdgPaths::FindResource("Fonts").value_or(std::filesystem::path {});
-                auto const values = Wine::ValuesFor(Theme::Load(Theme::ActivePath()).value_or(Theme {}), fonts);
+                auto const theme = Theme::Load(Theme::ActivePath()).value_or(Theme {});
+                auto const values = Wine::ValuesFor(theme, fonts, FontSettings::Load(theme).antialias);
                 for (auto& prefix : Wine::Prefix::All()) {
                     if (!s_stop)
                         prefix.Apply(values);

@@ -6,6 +6,7 @@
 #include "Monitors.h"
 #include "Output.h"
 #include "Popup.h"
+#include "PopupEffects.h"
 #include "PopupMenu.h"
 #include "SessionLock.h"
 #include "Shadow.h"
@@ -53,6 +54,7 @@ Server::~Server()
     m_switcher.reset();
     for (auto* source : m_eventSources)
         wl_event_source_remove(source);
+    m_effects.reset();
     m_wireframes.clear();
     m_lock.reset();
     m_shell.reset();
@@ -117,6 +119,8 @@ bool Server::Start()
     wl_event_source_timer_update(m_themeTimer, s_themePollInterval);
     m_eventSources.push_back(m_themeTimer);
 
+    m_effects = std::make_unique<PopupEffects>(*this);
+    m_effects->Load(ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}));
     m_wireframeTimer = wl_event_loop_add_timer(loop, [](void* data) {
         static_cast<Server*>(data)->UpdateWireframes();
         return 0; }, this);
@@ -332,7 +336,7 @@ void Server::LoadAppearance()
 {
     m_themeSignature = ThemeSignature();
     // Setup may just have imported others.
-    if (auto const* cursors = std::getenv("XCURSOR_THEME"); m_input && cursors && XdgPaths::IconTheme() != cursors) {
+    if (auto const* cursors = std::getenv("XCURSOR_THEME"); m_input && cursors && XdgPaths::CursorTheme() != cursors) {
         XdgPaths::SetCursorEnvironment();
         m_input->ReloadCursorTheme();
     }
@@ -353,6 +357,8 @@ void Server::LoadAppearance()
         : geometry == "OnResizeOnly"               ? ShowGeometry::Resize
                                                    : ShowGeometry::Never;
     m_animateWindows = settings.GetBool("Appearance", "AnimateWindows").value_or(true);
+    if (m_effects)
+        m_effects->Load(settings);
 }
 
 void Server::ReloadTheme()
@@ -636,7 +642,7 @@ void Server::UpdateWireframes()
     if (!m_wireframes.empty())
         wl_event_source_timer_update(m_wireframeTimer, 8);
     else
-        for (auto* toplevel : m_recent)
+        for (auto* toplevel : std::vector(m_recent))
             toplevel->HasFlown();
 }
 
@@ -750,6 +756,8 @@ void Server::ShowWindowMenu(Toplevel& toplevel, int x, int y)
     items.push_back({});
     items.push_back({ "Close", [window] { window->Close(); }, true, nullptr, {}, PixelGlyph::Close });
     m_menu = std::make_unique<PopupMenu>(LayerTree(Layer::Menu), std::move(items), x, y, output->Area(), *this);
+    auto const& menu = m_menu->Box();
+    m_effects->Appear(&m_menu->Tree()->node, &m_menu->Buffer()->node, { 0, 0, menu.width, menu.height }, { 1, 1 });
     m_input->MenuOpened();
 }
 
@@ -757,6 +765,8 @@ void Server::CloseMenu()
 {
     if (!m_menu)
         return;
+    if (m_effects)
+        m_effects->Vanish(&m_menu->Tree()->node);
     m_menu.reset();
     if (m_input)
         m_input->MenuClosed();
