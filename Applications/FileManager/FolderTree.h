@@ -17,7 +17,7 @@ inline QString const ControlPlace = QStringLiteral("control:/");
 inline QString const TrashPlace = QStringLiteral("trash:/");
 
 // A disk or the like, as shown in My Computer.
-struct Volume {
+struct MountedVolume {
     QString path;
     QString name;
     QIcon icon;
@@ -25,7 +25,7 @@ struct Volume {
     qint64 free { 0 };
     QString type;
 };
-QList<Volume> Volumes();
+QList<MountedVolume> Volumes();
 
 // "My Documents" instead of the name of its directory, and so on.
 QString NameOfPlace(QString const& path);

@@ -5,7 +5,7 @@
 //   Screenshot file.ppm --right X Y          a right click
 //   Screenshot file.ppm --hover X Y          long enough for a tooltip
 //   Screenshot file.ppm --press CODE...      keys of input-event-codes.h, together
-//   Screenshot file.ppm --frames X Y         eight pictures below each other, with
+//   Screenshot file.ppm --frames [X Y]... X Y       eight pictures below each other, with
 //                                            the cursor, during the 200 ms after a click
 // Clicking needs WindowServer --allow-virtual-input and a 1280x720 output.
 #include "TestClient.h"
@@ -21,8 +21,12 @@ int main(int argc, char** argv)
     Vitre::Test::Client client;
     if (argc > 2)
         client.StartInput();
-    if (argc == 5 && std::string_view(argv[2]) == "--frames") {
-        client.Click(std::atoi(argv[3]), std::atoi(argv[4]), BTN_LEFT);
+    if (argc >= 5 && std::string_view(argv[2]) == "--frames") {
+        for (int i = 3; i + 1 < argc; i += 2) {
+            client.Click(std::atoi(argv[i]), std::atoi(argv[i + 1]), BTN_LEFT);
+            if (i + 3 < argc)
+                ::usleep(700000);
+        }
         std::ofstream out(argv[1], std::ios::binary);
         out << "P6\n1280 5760\n255\n";
         for (int i = 0; i < 8; ++i) {

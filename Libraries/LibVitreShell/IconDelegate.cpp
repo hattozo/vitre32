@@ -58,7 +58,7 @@ void IconDelegate::paint(QPainter* painter, QStyleOptionViewItem const& option, 
     bool const selected = option.state & QStyle::State_Selected;
     auto const icon = IconArea(option.rect);
     auto const image = index.data(Qt::DecorationRole).value<QIcon>();
-    if (selected) {
+    if (selected && !index.data(PaleRole).toBool()) {
         // Half of the selection's color, as ImageList_Draw() has it.
         auto pixmap = image.pixmap(icon.size(), painter->device()->devicePixelRatio());
         QPainter blend(&pixmap);

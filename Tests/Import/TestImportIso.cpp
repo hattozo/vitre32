@@ -39,7 +39,7 @@ static void CheckImport(Result const& result)
         auto const sounds = Vitre::ConfigFile::Load(root / "SoundSchemes/Windows Default.ini");
         CHECK(sounds && sounds->Get("Sounds", "SystemStart") == "Windows Logon Sound.wav");
         CHECK(sounds && sounds->Get("Sounds", "SystemDefault") == "ding.wav");
-        for (auto const* event : { "SystemStart", "SystemExit", "SystemDefault", "SystemHand", "EmptyRecycleBin" })
+        for (auto const* event : { "SystemStart", "SystemExit", "Navigating", "SystemDefault", "SystemHand", "EmptyRecycleBin" })
             CHECK(sounds && fs::exists(root / "Sounds" / sounds->Get("Sounds", event).value_or("missing")));
         CHECK(fs::exists(root / "Fonts/microssbd.ttf"));
         auto const utopia = Vitre::ConfigFile::Load(root / "SoundSchemes/Utopia Sound Scheme.ini");

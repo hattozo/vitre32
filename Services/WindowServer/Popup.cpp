@@ -14,7 +14,14 @@ Popup::Popup(Server& server, wlr_xdg_popup* popup)
     // Before the scene listens, which hides it right away.
     m_unmap.Connect(popup->base->surface->events.unmap, [this](void*) {
         if (auto* tree = Tree(); tree && m_effect == Effect::AsMenus)
-            m_server.Effects().Vanish(&tree->node);
+        {
+            // It counts from the corner of the surface.
+            auto item = m_choice;
+            item.x -= m_popup->base->geometry.x;
+            item.y -= m_popup->base->geometry.y;
+            bool const isRecent = std::chrono::steady_clock::now() - m_choiceTime < std::chrono::milliseconds(500);
+            m_server.Effects().Vanish(&tree->node, isRecent ? item : wlr_box {});
+        }
     });
     if (auto* parent = static_cast<wlr_scene_tree*>(popup->parent ? popup->parent->data : nullptr))
         popup->base->surface->data = wlr_scene_xdg_surface_create(parent, popup->base);
@@ -38,6 +45,12 @@ Popup* Popup::For(wlr_surface* surface)
 {
     auto* popup = surface ? wlr_xdg_popup_try_from_wlr_surface(surface) : nullptr;
     return popup ? static_cast<Popup*>(popup->base->data) : nullptr;
+}
+
+void Popup::SetChoice(wlr_box const& item)
+{
+    m_choice = item;
+    m_choiceTime = std::chrono::steady_clock::now();
 }
 
 void Popup::Mapped()

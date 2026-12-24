@@ -28,6 +28,7 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPixmapCache>
 #include <QScrollBar>
@@ -112,6 +113,16 @@ bool VitreStyle::eventFilter(QObject* object, QEvent* event)
             if (qobject_cast<QMenuBar*>(bar))
                 bar->update();
         }
+    }
+    if (auto* menu = qobject_cast<QMenu*>(object); menu && (event->type() == QEvent::MouseButtonRelease || event->type() == QEvent::KeyPress)) {
+        // The menu closes when it gets this, if it is about an item.
+        QAction const* chosen = nullptr;
+        if (event->type() == QEvent::MouseButtonRelease)
+            chosen = menu->actionAt(static_cast<QMouseEvent*>(event)->position().toPoint());
+        else if (int const key = static_cast<QKeyEvent*>(event)->key(); key == Qt::Key_Return || key == Qt::Key_Enter)
+            chosen = menu->activeAction();
+        if (chosen && chosen->isEnabled() && !chosen->isSeparator() && !chosen->menu())
+            SetPopupChoice(*menu, menu->actionGeometry(const_cast<QAction*>(chosen)));
     }
     if (event->type() == QEvent::Show) {
         if (auto const* box = qobject_cast<QMessageBox*>(object)) {
@@ -819,6 +830,8 @@ int VitreStyle::styleHint(StyleHint hint, QStyleOption const* option, QWidget co
     case SH_Menu_MouseTracking:
     case SH_ComboBox_ListMouseTracking:
         return 1;
+    case SH_ItemView_ActivateItemOnSingleClick:
+        return widget && widget->property("vitreSingleClick").toBool();
     case SH_UnderlineShortcut:
         // Those of the shell always do.
         return m_showsMenuKeys || !(qobject_cast<QMenuBar const*>(widget) || qobject_cast<QMenu const*>(widget)) || widget->property("vitreShellMenu").isValid();
@@ -852,7 +865,8 @@ QSize VitreStyle::sizeFromContents(ContentsType type, QStyleOption const* option
                 return { contents.width(), metrics.separator };
             // Qt adds the width of the shortcut column itself, and counts the
             // icon's width into the contents if there is one.
-            return { metrics.textLeft + contents.width() + StylePainter::MenuEndWidth, metrics.height };
+            int const gap = item->reservedShortcutWidth > 0 ? 12 : 0;
+            return { metrics.textLeft + contents.width() + gap + StylePainter::MenuEndWidth, metrics.height };
         }
     }
     auto size = QProxyStyle::sizeFromContents(type, option, contents, widget);

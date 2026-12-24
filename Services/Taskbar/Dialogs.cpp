@@ -11,6 +11,9 @@
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QDialog>
+#include <QTimer>
+#include <QFile>
+#include <QDateTime>
 #include <QDir>
 #include <QFileDialog>
 #include <QGridLayout>
@@ -25,6 +28,8 @@
 #include <QUrl>
 #include <QVBoxLayout>
 
+#include <functional>
+
 namespace Vitre {
 
 static QString Tr(char const* text) { return QCoreApplication::translate("Dialogs", text); }
@@ -34,6 +39,8 @@ static bool ShowExisting(QPointer<QDialog> const& dialog)
 {
     if (!dialog)
         return false;
+    if (!dialog->isVisible())
+        return true; // busy, see ShowRunDialog()
     dialog->raise();
     dialog->activateWindow();
     return true;
@@ -119,7 +126,39 @@ static void RememberCommand(QString const& command)
     settings.Save(XdgPaths::SettingsFile());
 }
 
-static bool RunText(Launcher& launcher, QString const& text)
+// Tells after a moment whether the command exists. The shell writes that into a
+// file, since only it knows how to read the text: it may use ~, $VARIABLES,
+// pipes and the like.
+static void RunCommand(QString const& text, QObject* context, std::function<void(bool found)> done)
+{
+    auto const file = QStringLiteral("%1/vitre32-run-%2").arg(QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation)).arg(QDateTime::currentMSecsSinceEpoch());
+    if (QFile note(file); !note.open(QIODevice::WriteOnly)) {
+        done(Launcher::Run({ QStringLiteral("/bin/sh"), QStringLiteral("-c"), text }));
+        return;
+    }
+    // 127 stands for a command that was not found, 126 for one that cannot run.
+    auto const script = QStringLiteral("(eval \"$1\"); s=$?; if [ $s = 126 ] || [ $s = 127 ]; then [ -e \"$2\" ] && echo no > \"$2\"; fi");
+    if (!Launcher::Run({ QStringLiteral("/bin/sh"), QStringLiteral("-c"), script, QStringLiteral("sh"), text, file })) {
+        QFile::remove(file);
+        done(false);
+        return;
+    }
+    auto* timer = new QTimer(context);
+    timer->setInterval(50);
+    QObject::connect(timer, &QTimer::timeout, context, [timer, file, done = std::move(done), tries = 0]() mutable {
+        bool const failed = QFileInfo(file).size() > 0;
+        if (!failed && ++tries < 20)
+            return;
+        timer->deleteLater();
+        timer->stop();
+        QFile::remove(file);
+        done(!failed);
+    });
+    timer->start();
+}
+
+// Returns false if that is up to RunCommand().
+static bool OpenText(Launcher& launcher, QString const& text)
 {
     auto path = text;
     if (path == QLatin1Char('~') || path.startsWith(QLatin1String("~/")))
@@ -129,10 +168,8 @@ static bool RunText(Launcher& launcher, QString const& text)
         launcher.OpenFile(file);
         return true;
     }
-    if (QUrl const url(text, QUrl::StrictMode); url.isValid() && (url.scheme() == QLatin1String("http") || url.scheme() == QLatin1String("https")))
-        return Launcher::Run({ QStringLiteral("xdg-open"), text });
-    // Through a shell, as in a terminal: arguments, ~ and $VARIABLES work.
-    return Launcher::Run({ QStringLiteral("/bin/sh"), QStringLiteral("-c"), text });
+    QUrl const url(text, QUrl::StrictMode);
+    return url.isValid() && (url.scheme() == QLatin1String("http") || url.scheme() == QLatin1String("https")) && Launcher::Run({ QStringLiteral("xdg-open"), text });
 }
 
 void ShowRunDialog(Launcher& launcher)
@@ -142,29 +179,29 @@ void ShowRunDialog(Launcher& launcher)
         return;
     auto* dialog = new QDialog;
     dialog->setWindowTitle(Tr("Run"));
-    auto* grid = new QGridLayout(dialog);
-    grid->setContentsMargins(11, 14, 11, 14);
-    grid->setHorizontalSpacing(8);
-    grid->setVerticalSpacing(14);
-    grid->addWidget(Picture("system-run"), 0, 0);
-    auto* text = new QLabel(Tr("Type the name of a program, folder, document, or\nInternet resource, and it will be opened for you."));
-    grid->addWidget(text, 0, 1);
-    auto* label = new QLabel(Tr("&Open:"));
-    auto* input = new QComboBox;
+    // The places are those of Windows 2000.
+    auto* picture = Picture("system-run");
+    picture->setParent(dialog);
+    picture->setGeometry(11, 18, 32, 32);
+    auto* text = new QLabel(Tr("Type the name of a program, folder, document, or Internet resource, and Vitre32 will open it for you."), dialog);
+    text->setWordWrap(true);
+    text->setGeometry(54, 18, 270, 28);
+    auto* label = new QLabel(Tr("&Open:"), dialog);
+    label->setGeometry(11, 63, 40, 15);
+    auto* input = new QComboBox(dialog);
+    input->setGeometry(55, 60, 274, 21);
     input->setEditable(true);
-    input->setMinimumWidth(280);
     input->addItems(RunHistory());
     input->lineEdit()->selectAll();
     label->setBuddy(input);
-    grid->addWidget(label, 1, 0);
-    grid->addWidget(input, 1, 1);
-    auto* row = new QHBoxLayout;
-    row->setSpacing(6);
-    row->addStretch(1);
-    auto* ok = AddButton(*row, Tr("OK"));
-    auto* cancel = AddButton(*row, Tr("Cancel"));
-    auto* browse = AddButton(*row, Tr("&Browse..."));
-    grid->addLayout(row, 2, 0, 1, 2);
+    auto const button = [dialog](QString const& name, int x) {
+        auto* push = new QPushButton(name, dialog);
+        push->setGeometry(x, 114, 75, 23);
+        return push;
+    };
+    auto* ok = button(Tr("OK"), 93);
+    auto* cancel = button(Tr("Cancel"), 174);
+    auto* browse = button(Tr("&Browse..."), 255);
     ok->setDefault(true);
     auto const update = [ok, input] { ok->setEnabled(!input->currentText().trimmed().isEmpty()); };
     QObject::connect(input, &QComboBox::editTextChanged, ok, update);
@@ -178,14 +215,37 @@ void ShowRunDialog(Launcher& launcher)
         auto const command = input->currentText().trimmed();
         if (command.isEmpty())
             return;
-        if (!RunText(launcher, command)) {
-            QMessageBox::critical(dialog, command, Tr("Cannot find \"%1\". Make sure the name is correct, and then try again.").arg(command));
+        if (OpenText(launcher, command)) {
+            RememberCommand(command);
+            dialog->accept();
             return;
         }
-        RememberCommand(command);
-        dialog->accept();
+        // It hides while the command starts, and comes back if that failed.
+        dialog->setAttribute(Qt::WA_DeleteOnClose, false);
+        dialog->hide();
+        RunCommand(command, dialog, [dialog, input, command](bool found) {
+            if (found) {
+                RememberCommand(command);
+                dialog->deleteLater();
+                return;
+            }
+            QMessageBox box(QMessageBox::Critical, command,
+                Tr("Cannot find the file '%1' (or one of its components). Make sure the path and filename are correct and that all required libraries are available.").arg(command.toHtmlEscaped()), QMessageBox::Ok);
+            box.setTextFormat(Qt::RichText);
+            MarkAsDialog(box);
+            box.exec();
+            dialog->setAttribute(Qt::WA_DeleteOnClose);
+            dialog->show();
+            input->setFocus();
+            input->lineEdit()->selectAll();
+        });
     });
-    Show(open, dialog);
+    open = dialog;
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setFixedSize(340, 153);
+    MarkAsDialog(*dialog);
+    PlaceInCorner(*dialog);
+    dialog->show();
     input->setFocus();
 }
 

@@ -64,6 +64,11 @@ void MarkAsDialog(QWidget&);
 // For popups that are no menus: they come and go at once, or slide open.
 enum class PopupEffect { None, Dropdown };
 void SetPopupEffect(QWidget&, PopupEffect);
+// The item of a menu that was chosen fades out. Call it right before the menu
+// closes.
+void SetPopupChoice(QWidget&, QRect const& item);
+// Above the start button, where Windows has Run. Call it before it is shown.
+void PlaceInCorner(QWidget&);
 
 // The compositor's windows and workspaces, for the taskbar.
 class ShellClient final : public QObject {
@@ -84,6 +89,7 @@ public:
     void ToggleShowDesktop();
     enum class Arrangement { Cascade, TileHorizontally, TileVertically };
     void ArrangeWindows(Arrangement);
+    enum class Shortcut { Run, Explorer, Search }; // with the Super key
     void Lock();
 
     // Hears of a key wherever the focus is, as KeyChanged(). Modifiers are
@@ -98,6 +104,8 @@ Q_SIGNALS:
     void SystemMenuRequested();
     void VolumeKeyPressed(int step); // 1 or -1, and 0 to mute
     void LockRequested();
+    void ShortcutPressed(Vitre::ShellClient::Shortcut);
+    void LoggingOut(); // in a moment
     void KeyChanged(int id, bool pressed, uint time);
     void ScreenshotRequested(int kind); // the desktop, a region or a window
 

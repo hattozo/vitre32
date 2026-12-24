@@ -36,9 +36,9 @@ set_property(TEST TestStyle APPEND PROPERTY ENVIRONMENT
 set(file_manager "${PROJECT_SOURCE_DIR}/Applications/FileManager")
 vitre_add_test(TestFileManager
     SOURCES FileManager/TestFileManager.cpp ${file_manager}/FileModel.cpp ${file_manager}/FileOperation.cpp ${file_manager}/FileTable.cpp
-        ${file_manager}/FileTransfer.cpp ${file_manager}/InfoPanel.cpp ${file_manager}/UndoHistory.cpp ${file_manager}/MainWindow.cpp ${file_manager}/AddressBar.cpp ${file_manager}/FolderTree.cpp
+        ${file_manager}/FileTransfer.cpp ${file_manager}/FolderOptions.cpp ${file_manager}/InfoPanel.cpp ${file_manager}/UndoHistory.cpp ${file_manager}/MainWindow.cpp ${file_manager}/AddressBar.cpp ${file_manager}/FolderTree.cpp
         ${file_manager}/PropertiesDialog.cpp ${file_manager}/SearchWindow.cpp ${file_manager}/TrashWindow.cpp
-    LIBRARIES LibVitreShell LibVitreQtTheme Qt6::Widgets Qt6::Test)
+    LIBRARIES LibVitreSettings LibVitreShell LibVitreQtTheme Qt6::Widgets Qt6::Test)
 target_include_directories(TestFileManager PRIVATE "${file_manager}")
 set_target_properties(TestFileManager PROPERTIES AUTOMOC ON)
 add_dependencies(TestFileManager VitreStyle VitrePlatformTheme)
@@ -148,12 +148,14 @@ add_executable(TestDisplaySettings DisplaySettings/TestDisplaySettings.cpp ${dis
     ${display_settings}/BackgroundTab.cpp ${display_settings}/EffectsTab.cpp ${display_settings}/AppearanceTab.cpp ${display_settings}/MonitorPicture.cpp
     ${display_settings}/MonitorTab.cpp ${display_settings}/ScreenSaverTab.cpp
     "${PROJECT_SOURCE_DIR}/Applications/TaskbarSettings/ClockTab.cpp"
+    "${PROJECT_SOURCE_DIR}/Applications/MouseSettings/MouseTabs.cpp"
+    "${PROJECT_SOURCE_DIR}/Applications/MouseSettings/XCursorFile.cpp"
     "${PROJECT_SOURCE_DIR}/Applications/SoundSettings/SoundsTab.cpp"
     "${PROJECT_SOURCE_DIR}/Applications/TaskbarSettings/StartButtonTab.cpp"
     "${PROJECT_SOURCE_DIR}/Applications/VolumeMixer/Streams.cpp"
     "${PROJECT_SOURCE_DIR}/Applications/TaskbarSettings/WorkspacesTab.cpp")
 target_include_directories(TestDisplaySettings PRIVATE "${display_settings}"
-    "${PROJECT_SOURCE_DIR}/Applications/SoundSettings" "${PROJECT_SOURCE_DIR}/Applications/TaskbarSettings" "${PROJECT_SOURCE_DIR}/Applications/VolumeMixer")
+    "${PROJECT_SOURCE_DIR}/Applications/MouseSettings" "${PROJECT_SOURCE_DIR}/Applications/SoundSettings" "${PROJECT_SOURCE_DIR}/Applications/TaskbarSettings" "${PROJECT_SOURCE_DIR}/Applications/VolumeMixer")
 target_link_libraries(TestDisplaySettings PRIVATE LibVitreShell LibVitreSettings LibVitreWayland LibVitreQtTheme LibVitreFont Qt6::Widgets Qt6::Test)
 set_target_properties(TestDisplaySettings PROPERTIES AUTOMOC ON)
 add_dependencies(TestDisplaySettings WindowServer VitreStyle VitrePlatformTheme)
@@ -241,8 +243,10 @@ foreach(name TestShot TestTaskbar TestPortal)
         ENVIRONMENT "${environment};VITRE_TEST_RENDERER=gles2")
 endforeach()
 
-# Whatever the user has imported must not matter.
+# Whatever the user has imported must not matter, nor that the tests may run
+# inside of Vitre32.
 get_property(tests DIRECTORY PROPERTY TESTS)
 foreach(name IN LISTS tests)
     set_property(TEST ${name} APPEND PROPERTY ENVIRONMENT "XDG_DATA_HOME=${CMAKE_CURRENT_BINARY_DIR}/NoData")
+    set_property(TEST ${name} APPEND PROPERTY ENVIRONMENT_MODIFICATION "FONTCONFIG_FILE=unset:")
 endforeach()

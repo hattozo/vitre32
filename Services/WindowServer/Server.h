@@ -107,7 +107,7 @@ public:
     void ShowWindowMenu(Toplevel&, int x, int y);
     ShellProtocol& Shell() const { return *m_shell; }
     PopupMenu* Menu() const { return m_menu.get(); }
-    void CloseMenu();
+    void CloseMenu(bool chosen = false); // whether the user picked something
     PopupEffects& Effects() const { return *m_effects; }
 
     // Layer surfaces

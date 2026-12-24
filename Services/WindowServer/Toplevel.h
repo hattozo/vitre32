@@ -46,6 +46,8 @@ public:
     // Dialogs only have a Close button, and need no other.
     bool CanMinimize() const { return !m_dialog && !HasParent(); }
     void MarkAsDialog();
+    // Above the start button and without one in the taskbar, before it is mapped.
+    void PlaceInCorner() { m_inCorner = true; }
     bool CanMaximize() const;
     bool IsResizable() const;
 
@@ -145,6 +147,7 @@ private:
     int m_workspace;
     bool m_mapped { false };
     std::optional<Placement> m_flyingTo; // the titlebar is on its way there
+    bool m_inCorner { false };
     bool m_isLeaving { false }; // minimized, but its titlebar still flies
     bool m_minimized { false };
     bool m_onTop { false };

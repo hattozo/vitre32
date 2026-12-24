@@ -4,6 +4,8 @@
 #include "Server.h"
 #include "Shadow.h"
 
+#include <chrono>
+
 namespace Vitre {
 
 // A client's menu, tooltip or the like. Deletes itself with its xdg_popup.
@@ -15,6 +17,8 @@ public:
     static Popup* For(wlr_surface*);
     enum class Effect { AsMenus, Dropdown, None };
     void SetEffect(Effect effect) { m_effect = effect; }
+    // Where the chosen item is, right before the menu closes.
+    void SetChoice(wlr_box const& item);
 
 private:
     ~Popup() = default;
@@ -27,6 +31,8 @@ private:
     wlr_xdg_popup* m_popup;
     std::unique_ptr<Shadow> m_shadow;
     Effect m_effect { Effect::AsMenus };
+    wlr_box m_choice {};
+    std::chrono::steady_clock::time_point m_choiceTime {};
     WlListener m_map;
     WlListener m_unmap;
     WlListener m_commit;

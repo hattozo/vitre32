@@ -101,11 +101,20 @@ static struct vitre_shell_v1_interface const s_implementation = {
         if (shell && arrangement <= VITRE_SHELL_V1_ARRANGEMENT_TILE_VERTICALLY)
             shell->GetServer().ArrangeWindows(Server::Arrangement(arrangement));
     },
+    .set_popup_choice = [](wl_client*, wl_resource*, wl_resource* surface, std::int32_t x, std::int32_t y, std::int32_t width, std::int32_t height) {
+        if (auto* popup = Popup::For(wlr_surface_from_resource(surface)))
+            popup->SetChoice({ x, y, width, height });
+    },
+    .place_in_corner = [](wl_client*, wl_resource* resource, wl_resource* surface) {
+        auto* shell = From(resource);
+        if (auto* toplevel = shell ? shell->GetServer().ToplevelFor(wlr_surface_from_resource(surface)) : nullptr)
+            toplevel->PlaceInCorner();
+    },
 };
 
 ShellProtocol::ShellProtocol(Server& server)
     : m_server(server)
-    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 6, this, Bind))
+    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 7, this, Bind))
 {
 }
 
@@ -230,6 +239,22 @@ void ShellProtocol::RequestSystemMenu()
 {
     for (auto* resource : m_resources)
         vitre_shell_v1_send_system_menu_requested(resource);
+}
+
+void ShellProtocol::SendShortcut(Shortcut shortcut)
+{
+    for (auto* resource : m_resources) {
+        if (wl_resource_get_version(resource) >= VITRE_SHELL_V1_SHORTCUT_PRESSED_SINCE_VERSION)
+            vitre_shell_v1_send_shortcut_pressed(resource, std::uint32_t(shortcut));
+    }
+}
+
+void ShellProtocol::LoggingOut()
+{
+    for (auto* resource : m_resources) {
+        if (wl_resource_get_version(resource) >= VITRE_SHELL_V1_LOGGING_OUT_SINCE_VERSION)
+            vitre_shell_v1_send_logging_out(resource);
+    }
 }
 
 bool ShellProtocol::SendVolumeKey(VolumeKey key)

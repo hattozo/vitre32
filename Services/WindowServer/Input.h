@@ -4,6 +4,8 @@
 #include "Frame.h"
 #include "Server.h"
 
+#include <LibVitreCore/ConfigFile.h>
+
 #include <set>
 
 namespace Vitre {
@@ -29,6 +31,7 @@ public:
     Input& operator=(Input const&) = delete;
 
     void AddDevice(wlr_input_device*);
+    void LoadSettings(ConfigFile const&); // [Mouse]
 
     wlr_seat* Seat() const { return m_seat; }
     wlr_xcursor_manager* CursorTheme() const { return m_cursorTheme; }
@@ -68,10 +71,15 @@ private:
         double x { 0 };
         double y { 0 };
     };
+    struct Mouse {
+        wlr_input_device* device;
+        WlListener destroy;
+    };
     enum class Grab { None, Move, Resize, TitleButton, Menu };
 
     void AddKeyboard(wlr_keyboard*);
     static void ApplyLayout(wlr_keyboard*);
+    void Configure(wlr_input_device&) const;
     void Key(Keyboard&, wlr_keyboard_key_event const&);
     bool HandleBinding(std::uint32_t modifiers, xkb_keysym_t);
     bool HandleMenuKey(xkb_keysym_t);
@@ -95,6 +103,13 @@ private:
     wlr_cursor* m_cursor;
     wlr_xcursor_manager* m_cursorTheme;
     std::vector<std::unique_ptr<Keyboard>> m_keyboards;
+    std::vector<std::unique_ptr<Mouse>> m_mice; // that libinput can configure
+    int m_speed { 0 };                          // -5 to 5
+    bool m_accelerated { true };
+    bool m_leftHanded { false };
+    bool m_swapped { false }; // the same, but not changed while a button is down
+    std::set<std::uint32_t> m_buttonsDown;
+    std::uint32_t m_doubleClickTime { 500 };
     wlr_keyboard m_noKeyboard {}; // stands in while there is no real one
     std::string m_cursorName; // empty while a client sets the cursor
 
@@ -105,6 +120,9 @@ private:
     wlr_box m_grabBox {};
     std::uint32_t m_grabEdges { 0 };
     int m_grabButton { -1 };
+    wlr_surface* m_pressedSurface { nullptr }; // that got the last click
+    double m_pressedX { 0 };                   // where its corner is
+    double m_pressedY { 0 };
     bool m_superAlone { false }; // Super went down, and nothing else happened since
     bool m_menuArmed { false }; // releasing the button now picks an item
     Toplevel* m_hovered { nullptr };

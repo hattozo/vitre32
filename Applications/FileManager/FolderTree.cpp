@@ -18,9 +18,9 @@ static QString Documents() { return QStandardPaths::writableLocation(QStandardPa
 static QString Desktop() { return QStandardPaths::writableLocation(QStandardPaths::DesktopLocation); }
 static QString Tr(char const* text) { return QCoreApplication::translate("Vitre::FolderTree", text); }
 
-QList<Volume> Volumes()
+QList<MountedVolume> Volumes()
 {
-    QList<Volume> volumes;
+    QList<MountedVolume> volumes;
     for (auto const& storage : QStorageInfo::mountedVolumes()) {
         auto const path = storage.rootPath();
         auto const device = QString::fromUtf8(storage.device());
@@ -37,7 +37,7 @@ QList<Volume> Volumes()
             continue;
         bool const isOptical = type == QLatin1String("iso9660") || type == QLatin1String("udf");
         auto const label = storage.name();
-        Volume volume;
+        MountedVolume volume;
         volume.path = path;
         auto const base = !label.isEmpty() ? label : isOptical ? Tr("Compact Disc") : isNetwork ? Tr("Network Drive") : Tr("Local Disk");
         volume.name = QStringLiteral("%1 (%2)").arg(base, path);

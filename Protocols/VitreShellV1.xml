@@ -5,7 +5,7 @@
     SPDX-License-Identifier: BSD-2-Clause
   </copyright>
 
-  <interface name="vitre_shell_v1" version="6">
+  <interface name="vitre_shell_v1" version="7">
     <description summary="workspaces and theme of the Vitre32 desktop">
       For Vitre32's own shell components, such as the taskbar's workspace
       picker. On binding, the compositor sends workspace_count and
@@ -254,6 +254,42 @@
       </description>
       <arg name="arrangement" type="uint" enum="arrangement"/>
     </request>
+
+    <request name="set_popup_choice" since="7">
+      <description summary="tell which item of a menu was chosen">
+        Must come right before the menu closes. The item, whose place is given
+        in surface coordinates, then fades out where it was.
+      </description>
+      <arg name="surface" type="object" interface="wl_surface"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+    </request>
+
+    <request name="place_in_corner" since="7">
+      <description summary="put a window above the start button">
+        Must come before the window is mapped. It gets no taskbar button.
+      </description>
+      <arg name="surface" type="object" interface="wl_surface"/>
+    </request>
+
+    <enum name="shortcut">
+      <entry name="run" value="0"/>
+      <entry name="explorer" value="1"/>
+      <entry name="search" value="2"/>
+    </enum>
+
+    <event name="shortcut_pressed" since="7">
+      <description summary="the user pressed Super together with another key"/>
+      <arg name="shortcut" type="uint" enum="shortcut"/>
+    </event>
+
+    <event name="logging_out" since="7">
+      <description summary="the session ends in a moment">
+        Everything but the background is hidden already.
+      </description>
+    </event>
 
     <enum name="modifiers" bitfield="true">
       <entry name="shift" value="1"/>

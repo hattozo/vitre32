@@ -3,6 +3,8 @@
 
 #include "FileModel.h"
 
+#include "FolderOptions.h"
+
 #include <LibVitreShell/Launcher.h>
 
 #include <QMainWindow>
@@ -64,6 +66,7 @@ private:
     void Rename();
     void CopyToClipboard(bool cut);
     void Paste();
+    void ShowCut();
     void Trash();
     void UndoOrRedo(bool undo);
     void DeleteForever();
@@ -75,9 +78,12 @@ private:
     void UpdateStatus();
     void UpdateInfo();
     void FitInfo();
+    void ApplyOptions();
+    void OpenFolder(QString const& path);
 
     Launcher m_launcher;
     bool m_startWithFolders;
+    FolderOptions m_options;
     FileModel* m_model;
     QItemSelectionModel* m_selection;
     QTreeView* m_tree;

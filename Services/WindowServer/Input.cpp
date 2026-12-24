@@ -19,7 +19,6 @@
 
 namespace Vitre {
 
-static constexpr std::uint32_t s_doubleClickTime = 400; // milliseconds
 static constexpr int s_dragPollInterval = 30; // milliseconds
 
 Input::Input(Server& server)
@@ -156,8 +155,35 @@ void Input::AddDevice(wlr_input_device* device)
         auto* libinput = wlr_libinput_get_device_handle(device);
         if (libinput_device_config_tap_get_finger_count(libinput) > 0)
             libinput_device_config_tap_set_enabled(libinput, LIBINPUT_CONFIG_TAP_ENABLED);
+        auto& mouse = *m_mice.emplace_back(std::make_unique<Mouse>());
+        mouse.device = device;
+        mouse.destroy.Connect(device->events.destroy, [this, device](void*) {
+            std::erase_if(m_mice, [&](auto const& other) { return other->device == device; });
+        });
+        Configure(*device);
     }
     wlr_cursor_attach_input_device(m_cursor, device);
+}
+
+void Input::Configure(wlr_input_device& device) const
+{
+    auto* libinput = wlr_libinput_get_device_handle(&device);
+    if (!libinput_device_config_accel_is_available(libinput))
+        return;
+    auto const profile = m_accelerated ? libinput_device_config_accel_get_default_profile(libinput) : LIBINPUT_CONFIG_ACCEL_PROFILE_FLAT;
+    if (libinput_device_config_accel_get_profiles(libinput) & profile)
+        libinput_device_config_accel_set_profile(libinput, profile);
+    libinput_device_config_accel_set_speed(libinput, m_speed / 5.0);
+}
+
+void Input::LoadSettings(ConfigFile const& settings)
+{
+    m_leftHanded = settings.GetBool("Mouse", "LeftHanded").value_or(false);
+    m_doubleClickTime = std::uint32_t(std::clamp(settings.GetInt("Mouse", "DoubleClickTime").value_or(500), 100, 2000));
+    m_speed = std::clamp(settings.GetInt("Mouse", "Speed").value_or(0), -5, 5);
+    m_accelerated = settings.GetBool("Mouse", "Acceleration").value_or(true);
+    for (auto const& mouse : m_mice)
+        Configure(*mouse->device);
 }
 
 void Input::ApplyLayout(wlr_keyboard* keyboard)
@@ -278,6 +304,8 @@ bool Input::HandleMenuKey(xkb_keysym_t key)
     case XKB_KEY_Return:
     case XKB_KEY_KP_Enter: {
         auto const action = m_server.Menu()->SelectedAction();
+        if (action)
+            m_server.CloseMenu(true);
         EndGrab();
         if (action)
             action();
@@ -368,6 +396,11 @@ bool Input::HandleBinding(std::uint32_t modifiers, xkb_keysym_t key)
     }
     if (key == XKB_KEY_Escape && m_grab == Grab::Move) {
         EndGrab();
+        return true;
+    }
+    if (modifiers == WLR_MODIFIER_LOGO && (key == XKB_KEY_r || key == XKB_KEY_e || key == XKB_KEY_f)) {
+        using Shortcut = ShellProtocol::Shortcut;
+        m_server.Shell().SendShortcut(key == XKB_KEY_r ? Shortcut::Run : key == XKB_KEY_e ? Shortcut::Explorer : Shortcut::Search);
         return true;
     }
     if (modifiers == WLR_MODIFIER_LOGO && key == XKB_KEY_l) {
@@ -534,6 +567,12 @@ void Input::Motion(std::uint32_t time)
     }
 
     // While a client holds a button down, it keeps getting the motion.
+    if (m_seat->pointer_state.button_count > 0 && !m_seat->drag && m_pressedSurface && m_seat->pointer_state.focused_surface == m_pressedSurface
+        && !m_server.ToplevelFor(m_pressedSurface)) {
+        // Panels and menus do not move meanwhile.
+        wlr_seat_pointer_notify_motion(m_seat, time, x - m_pressedX, y - m_pressedY);
+        return;
+    }
     if (m_seat->pointer_state.button_count > 0 && !m_seat->drag && m_seat->pointer_state.focused_surface) {
         auto const* tree = static_cast<wlr_scene_tree*>(wlr_surface_get_root_surface(m_seat->pointer_state.focused_surface)->data);
         if (auto* toplevel = m_server.ToplevelFor(m_seat->pointer_state.focused_surface); tree && toplevel) {
@@ -563,9 +602,20 @@ void Input::Motion(std::uint32_t time)
         SetCursor(CursorForEdges(hit.edges));
 }
 
-void Input::ButtonEvent(wlr_pointer_button_event const& event)
+void Input::ButtonEvent(wlr_pointer_button_event const& original)
 {
     m_server.NotifyActivity();
+    // For all devices, also those that libinput does not know. A button that is
+    // down must be released as the same one.
+    if (m_buttonsDown.empty())
+        m_swapped = m_leftHanded;
+    if (original.state == WL_POINTER_BUTTON_STATE_PRESSED)
+        m_buttonsDown.insert(original.button);
+    else
+        m_buttonsDown.erase(original.button);
+    auto event = original;
+    if (m_swapped && (event.button == BTN_LEFT || event.button == BTN_RIGHT))
+        event.button = event.button == BTN_LEFT ? BTN_RIGHT : BTN_LEFT;
     if (event.state == WL_POINTER_BUTTON_STATE_PRESSED)
         Pressed(event);
     else
@@ -607,6 +657,10 @@ void Input::Pressed(wlr_pointer_button_event const& event)
         }
     }
 
+    // Only compared, never used: it may be gone later.
+    m_pressedSurface = target.surface;
+    m_pressedX = m_cursor->x - target.x;
+    m_pressedY = m_cursor->y - target.y;
     // First the click: outside of an open popup it closes that, which must
     // happen before the keyboard focus can move.
     wlr_seat_pointer_notify_button(m_seat, event.time_msec, event.button, event.state);
@@ -632,7 +686,7 @@ void Input::Pressed(wlr_pointer_button_event const& event)
 void Input::PressedOnFrame(Toplevel& toplevel, Frame::Hit const& hit, wlr_pointer_button_event const& event)
 {
     using Part = Frame::Hit::Part;
-    bool const doubleClick = m_lastClicked == &toplevel && event.time_msec - m_lastClickTime < s_doubleClickTime;
+    bool const doubleClick = m_lastClicked == &toplevel && event.time_msec - m_lastClickTime <= m_doubleClickTime;
     m_lastClicked = nullptr;
     int const menuX = int(m_cursor->x);
     int const menuY = int(m_cursor->y);
@@ -693,6 +747,7 @@ void Input::Released(wlr_pointer_button_event const& event)
         auto const action = m_server.Menu()->SelectedAction();
         if (!action)
             return;
+        m_server.CloseMenu(true);
         EndGrab();
         action();
         return;

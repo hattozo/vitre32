@@ -127,6 +127,46 @@ TEST(StartMenuLaunchesProgramByKeyboard)
     CHECK(client.WaitFor([&] { return !MenuIsOpen(client); }));
 }
 
+TEST(RunCommands)
+{
+    Client client;
+    client.StartInput();
+    auto const type = [&](std::string const& text) {
+        static constexpr std::uint32_t letters[] = { KEY_A, KEY_B, KEY_C, KEY_D, KEY_E, KEY_F, KEY_G, KEY_H, KEY_I, KEY_J, KEY_K, KEY_L, KEY_M,
+            KEY_N, KEY_O, KEY_P, KEY_Q, KEY_R, KEY_S, KEY_T, KEY_U, KEY_V, KEY_W, KEY_X, KEY_Y, KEY_Z };
+        for (char const c : text)
+            client.Shortcut({ letters[c - 'a'] });
+        client.Shortcut({ KEY_ENTER });
+    };
+    // It is right above the start button, and has no button in the taskbar.
+    auto const isOpen = [&] {
+        auto const image = client.Screenshot();
+        return image->At(100, PanelTop - 10) == Panel && image->At(100, PanelTop - 2) == Desktop && image->At(2, PanelTop - 10) == Desktop;
+    };
+    auto const hasError = [&] { return client.Screenshot()->At(640, 360) != Desktop; };
+    client.Shortcut({ KEY_LEFTMETA, KEY_R });
+    CHECK(client.WaitFor(isOpen));
+    CHECK(client.WaitFor([&] { return client.foreign.empty(); }));
+    ::usleep(200000);
+    type("vitretestcommand"); // see main()
+    CHECK(client.WaitFor([] { return fs::exists(s_directory / "ran"); }));
+    CHECK(client.WaitFor([&] { return !isOpen(); }));
+    ::usleep(1300000);
+    CHECK(!hasError() && !isOpen());
+
+    client.Shortcut({ KEY_LEFTMETA, KEY_R });
+    CHECK(client.WaitFor(isOpen));
+    ::usleep(200000);
+    type("asdfqwer");
+    CHECK(client.WaitFor([&] { return hasError() && !isOpen(); }));
+    ::usleep(200000);
+    client.Shortcut({ KEY_ENTER });
+    CHECK(client.WaitFor([&] { return !hasError() && isOpen(); }));
+    ::usleep(200000);
+    client.Shortcut({ KEY_ESC });
+    CHECK(client.WaitFor([&] { return !isOpen(); }));
+}
+
 TEST(WindowButtonMinimizesAndRestores)
 {
     Client client;
@@ -481,6 +521,12 @@ echo "$volume $muted" > "$state.new" && mv "$state.new" "$state"
     pid_t const bus = StartProgram({ "dbus-daemon", "--session", "--nofork", "--nopidfile", ("--address=" + address).c_str() });
     for (int i = 0; i < 100 && !fs::exists(s_directory / "bus"); ++i)
         ::usleep(20000);
+
+    // For RunCommands
+    fs::create_directories(s_directory / "bin");
+    std::ofstream(s_directory / "bin/vitretestcommand") << "#!/bin/sh\ntouch '" << (s_directory / "ran").string() << "'\n";
+    fs::permissions(s_directory / "bin/vitretestcommand", fs::perms::owner_all);
+    ::setenv("PATH", ((s_directory / "bin").string() + ":" + std::getenv("PATH")).c_str(), 1);
 
     s_trayProgram = argv[2];
     s_session = StartProgram({ argv[1], "--components" });

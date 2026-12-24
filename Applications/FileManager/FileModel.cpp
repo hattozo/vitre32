@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "FileModel.h"
 
+#include <LibVitreShell/IconDelegate.h>
 #include <LibVitreShell/HumanSize.h>
 #include <LibVitreShell/Launcher.h>
 
@@ -17,6 +18,7 @@
 #include <grp.h>
 #include <pwd.h>
 #include <sys/stat.h>
+#include <utility>
 
 namespace Vitre {
 
@@ -68,6 +70,8 @@ FileModel::FileModel(QObject* parent)
     connect(this, &QFileSystemModel::rootPathChanged, this, forget);
 }
 
+bool FileModel::SetCut(QStringList const& paths) { return std::exchange(m_cut, paths) != paths; }
+
 QIcon FileModel::IconFor(QFileInfo const& file) const
 {
     auto const path = file.absoluteFilePath();
@@ -92,10 +96,13 @@ QVariant FileModel::data(QModelIndex const& index, int role) const
         return {};
     int const column = index.column();
     if (column == Name) {
-        if (role != Qt::DecorationRole)
+        if (role != Qt::DecorationRole && role != IconDelegate::PaleRole)
             return QFileSystemModel::data(index, role);
+        bool const pale = fileName(index).startsWith(QLatin1Char('.')) || (!m_cut.isEmpty() && m_cut.contains(filePath(index)));
+        if (role == IconDelegate::PaleRole)
+            return pale;
         auto const icon = IconFor(fileInfo(index));
-        return fileName(index).startsWith(QLatin1Char('.')) ? Faded(icon) : icon;
+        return pale ? Faded(icon) : icon;
     }
     if (role == Qt::TextAlignmentRole)
         return headerData(column, Qt::Horizontal, role);

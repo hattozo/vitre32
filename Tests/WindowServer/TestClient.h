@@ -130,6 +130,7 @@ struct Client {
     int workspace { -1 };
     int themeChanges { 0 };
     int menuRequests { 0 };
+    int lastShortcut { -1 }; // of Super with another key
 
     // What the seat last reported.
     wl_surface* pointerSurface { nullptr };
@@ -188,7 +189,7 @@ struct Client {
         bind(screencopy, zwlr_screencopy_manager_v1_interface, 1);
         bind(pointerManager, zwlr_virtual_pointer_manager_v1_interface, 1);
         bind(keyboardManager, zwp_virtual_keyboard_manager_v1_interface, 1);
-        bind(shell, vitre_shell_v1_interface, 1);
+        bind(shell, vitre_shell_v1_interface, 7);
 
         if (interface == xdg_wm_base_interface.name) {
             static xdg_wm_base_listener const listener = {
@@ -203,6 +204,21 @@ struct Client {
                 .current_workspace = [](void* data, vitre_shell_v1*, std::uint32_t n) { static_cast<Client*>(data)->workspace = int(n); },
                 .theme_changed = [](void* data, vitre_shell_v1*) { ++static_cast<Client*>(data)->themeChanges; },
                 .system_menu_requested = [](void* data, vitre_shell_v1*) { ++static_cast<Client*>(data)->menuRequests; },
+                .volume_key = [](void*, vitre_shell_v1*, std::uint32_t) {},
+                .lock_requested = [](void*, vitre_shell_v1*) {},
+                .workspace_grid = [](void*, vitre_shell_v1*, std::uint32_t, std::uint32_t) {},
+                .main_output = [](void*, vitre_shell_v1*, char const*) {},
+                .screenshot_requested = [](void*, vitre_shell_v1*, std::uint32_t) {},
+                .monitor = [](void*, vitre_shell_v1*, char const*, char const*, std::int32_t, std::int32_t) {},
+                .monitor_mode = [](void*, vitre_shell_v1*, std::int32_t, std::int32_t, std::int32_t) {},
+                .monitor_state = [](void*, vitre_shell_v1*, std::int32_t, std::int32_t, std::int32_t, wl_fixed_t, std::int32_t, std::int32_t) {},
+                .monitors_done = [](void*, vitre_shell_v1*) {},
+                .monitors_applied = [](void*, vitre_shell_v1*, std::uint32_t) {},
+                .active_output = [](void*, vitre_shell_v1*, char const*) {},
+                .toplevel_state = [](void*, vitre_shell_v1*, zwlr_foreign_toplevel_handle_v1*, std::uint32_t) {},
+                .grabbed_key = [](void*, vitre_shell_v1*, std::uint32_t, std::uint32_t, std::uint32_t) {},
+                .shortcut_pressed = [](void* data, vitre_shell_v1*, std::uint32_t shortcut) { static_cast<Client*>(data)->lastShortcut = int(shortcut); },
+                .logging_out = [](void*, vitre_shell_v1*) {},
             };
             vitre_shell_v1_add_listener(shell, &listener, this);
         }

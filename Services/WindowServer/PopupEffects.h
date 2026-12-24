@@ -35,8 +35,10 @@ public:
     void Appear(wlr_scene_node* node, wlr_scene_node* content, wlr_box const& size, Direction, bool alwaysScroll = false);
     // It was drawn again, which undoes the effect.
     void Refresh(wlr_scene_node* node);
-    // `node` is about to disappear. A picture of it stays for a moment.
-    void Vanish(wlr_scene_node* node);
+    // `node` is about to disappear. Menus are gone at once, as in Windows, but
+    // the item that was chosen stays for a moment and fades. `item` is relative
+    // to the node, and empty if there is none.
+    void Vanish(wlr_scene_node* node, wlr_box const& item = {});
 
 private:
     class Appearing;

@@ -4,6 +4,7 @@
 #include "ClockWidget.h"
 #include "Logo.h"
 #include "ButtonSorter.h"
+#include "Dialogs.h"
 #include "Gripper.h"
 #include "QuickLaunch.h"
 #include "TrayWidget.h"
@@ -66,6 +67,12 @@ TaskbarWindow::TaskbarWindow()
     connect(m_startButton, &QAbstractButton::pressed, this, &TaskbarWindow::OpenSystemMenu);
     connect(m_menu, &QMenu::aboutToHide, this, [this] { m_startButton->setDown(false); });
     connect(&m_shell, &ShellClient::SystemMenuRequested, this, &TaskbarWindow::OpenSystemMenu);
+    connect(&m_shell, &ShellClient::ShortcutPressed, this, [this](ShellClient::Shortcut shortcut) {
+        if (shortcut == ShellClient::Shortcut::Run)
+            ShowRunDialog(m_launcher);
+        else
+            Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager"), shortcut == ShellClient::Shortcut::Explorer ? QStringLiteral("computer:/") : QStringLiteral("--search") });
+    });
     layout->addWidget(m_startButton);
     connect(&m_shell, &ShellClient::ScreenshotRequested, this, [](int kind) {
         static char const* const kinds[] = { "desktop", "region", "window", "screen" };

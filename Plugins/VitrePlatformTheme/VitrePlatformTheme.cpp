@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
+#include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtTheme.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
@@ -102,6 +103,8 @@ public:
             return 16;
         case DialogButtonBoxButtonsHaveIcons:
             return false;
+        case MouseDoubleClickInterval:
+            return m_doubleClickTime;
         case UiEffects:
             return 0; // no fades or slides
         default:
@@ -112,6 +115,8 @@ public:
 private:
     void Load()
     {
+        auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+        m_doubleClickTime = settings.GetInt("Mouse", "DoubleClickTime").value_or(500);
         auto const& theme = ThemeWatcher::Instance().Current();
         m_palette = MakePalette(theme);
         m_toolTipPalette = MakeToolTipPalette(theme);
@@ -122,6 +127,7 @@ private:
         m_fixedFont = std::make_unique<QFont>(LoadFont(FontKind::Fixed));
     }
 
+    int m_doubleClickTime { 500 };
     QPalette m_palette;
     QPalette m_toolTipPalette;
     QPalette m_menuPalette;

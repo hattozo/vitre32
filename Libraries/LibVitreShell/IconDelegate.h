@@ -11,6 +11,8 @@ class IconDelegate final : public QStyledItemDelegate {
 public:
     static constexpr int CellSize = 75; // of Windows 2000
     static constexpr int IconSize = 32;
+    // Of an item whose icon is pale, and stays so when it is selected.
+    static constexpr int PaleRole = 0x1a00;
 
     // On the desktop, labels have the color of what is behind them.
     IconDelegate(bool onDesktop, QObject* parent)

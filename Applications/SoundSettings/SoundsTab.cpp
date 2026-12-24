@@ -39,6 +39,7 @@ static constexpr struct {
     { "RestoreUp", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Restore Up") },
     { "SystemStart", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Start Windows") },
     { "EmptyRecycleBin", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Empty Recycle Bin") },
+    { "Navigating", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Start Navigation") },
 };
 
 static std::filesystem::path OwnSchemes() { return XdgPaths::DataHome() / "Vitre32/SoundSchemes"; }
@@ -62,7 +63,7 @@ SoundsTab::SoundsTab()
     auto* explorer = new QTreeWidgetItem(m_events, { tr("Windows Explorer") });
     explorer->setIcon(0, QIcon::fromTheme(QStringLiteral("system-file-manager")));
     for (auto const& [id, name] : s_events) {
-        auto* item = new QTreeWidgetItem(qstrcmp(id, "EmptyRecycleBin") == 0 ? explorer : windows, { tr(name) });
+        auto* item = new QTreeWidgetItem(qstrcmp(id, "EmptyRecycleBin") == 0 || qstrcmp(id, "Navigating") == 0 ? explorer : windows, { tr(name) });
         item->setData(0, Qt::UserRole, QString::fromLatin1(id));
     }
     m_events->expandAll();

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copying and moving files, where mistakes lose data; and the window.
 #include "FileModel.h"
+#include "InfoPanel.h"
 #include "FileTable.h"
 #include "FileOperation.h"
 #include "FileTransfer.h"
@@ -10,6 +11,9 @@
 #include "FolderTree.h"
 #include "SearchWindow.h"
 
+#include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/XdgPaths.h>
+#include <LibVitreShell/IconDelegate.h>
 #include <LibVitreShell/IconView.h>
 #include <LibVitreShell/Launcher.h>
 #include <LibVitreShell/OpenWithDialog.h>
@@ -24,6 +28,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListView>
+#include <QMimeData>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QStatusBar>
@@ -78,6 +83,79 @@ private Q_SLOTS:
         m_dir = std::make_unique<QTemporaryDir>();
         QDir().mkpath(Path("target"));
         qputenv("XDG_CONFIG_HOME", Path("config").toUtf8()); // never the user's own settings
+    }
+
+    void CutFilesArePale()
+    {
+        Write("cut/a", "1");
+        Write("cut/b", "2");
+        FileModel model;
+        model.setRootPath(Path("cut"));
+        auto const pale = [&](char const* name) { return model.index(Path(name)).data(IconDelegate::PaleRole).toBool(); };
+        QVERIFY(!pale("cut/a"));
+        QVERIFY(model.SetCut({ Path("cut/a") }));
+        QVERIFY(!model.SetCut({ Path("cut/a") }));
+        QVERIFY(pale("cut/a") && !pale("cut/b"));
+        QVERIFY(model.SetCut({}));
+        QVERIFY(!pale("cut/a"));
+
+        // The window takes them from the clipboard, whoever cut them.
+        MainWindow window(Path("cut"));
+        window.setAttribute(Qt::WA_DeleteOnClose, false);
+        window.show();
+        auto* view = window.findChild<IconView*>(QStringLiteral("files"));
+        QTRY_COMPARE(view->model()->rowCount(view->rootIndex()), 2);
+        auto const isPale = [&] { return view->model()->index(0, 0, view->rootIndex()).data(IconDelegate::PaleRole).toBool(); };
+        auto* data = new QMimeData;
+        data->setUrls({ QUrl::fromLocalFile(Path("cut/a")) });
+        data->setData(QStringLiteral("application/x-kde-cutselection"), "1");
+        QApplication::clipboard()->setMimeData(data);
+        QTRY_VERIFY(isPale());
+        QApplication::clipboard()->setText(QStringLiteral("x"));
+        QTRY_VERIFY(!isPale());
+    }
+
+    void FolderOptionsApply()
+    {
+        Write("options/sub/a", "1");
+        auto const save = [&](char const* key, char const* value) {
+            auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+            settings.Set("FileManager", key, value);
+            QVERIFY(settings.Save(XdgPaths::SettingsFile()));
+        };
+        auto const open = [&] {
+            auto window = std::make_unique<MainWindow>(Path("options"));
+            window->setAttribute(Qt::WA_DeleteOnClose, false);
+            window->show();
+            return window;
+        };
+        auto window = open();
+        auto* info = window->findChild<InfoPanel*>();
+        QVERIFY(info);
+        QTRY_VERIFY(info->isVisible());
+        save("WebView", "false");
+        save("OwnWindow", "true");
+        save("SingleClick", "true");
+        window = open();
+        info = window->findChild<InfoPanel*>();
+        QVERIFY(!info->isVisible());
+
+        auto* view = window->findChild<IconView*>(QStringLiteral("files"));
+        QTRY_COMPARE(view->model()->rowCount(view->rootIndex()), 1);
+        auto const windows = [] {
+            int count = 0;
+            for (auto* widget : QApplication::topLevelWidgets())
+                count += qobject_cast<MainWindow*>(widget) && widget->isVisible();
+            return count;
+        };
+        int const before = windows();
+        QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, view->visualRect(view->model()->index(0, 0, view->rootIndex())).center() - QPoint(0, 15));
+        QTRY_COMPARE(windows(), before + 1);
+        QCOMPARE(window->windowTitle(), QStringLiteral("options"));
+        for (auto* widget : QApplication::topLevelWidgets()) {
+            if (widget != window.get() && qobject_cast<MainWindow*>(widget))
+                widget->close();
+        }
     }
 
     void CopiesTree()

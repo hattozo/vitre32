@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Mouse
+Comment=Customizes your mouse settings
+Exec="@VITRE_PROGRAM@"
+Icon=preferences-desktop-mouse
+Categories=Settings;
+StartupWMClass=org.vitre32.MouseSettings
+OnlyShowIn=Vitre32;
+NoDisplay=true

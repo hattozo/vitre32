@@ -1,0 +1,5 @@
+add_executable(MouseSettings Main.cpp MouseTabs.cpp XCursorFile.cpp)
+set_target_properties(MouseSettings PROPERTIES AUTOMOC ON)
+target_link_libraries(MouseSettings PRIVATE LibVitreShell LibVitreSettings Qt6::Widgets)
+install(TARGETS MouseSettings RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
+vitre_add_desktop_entry(MouseSettings)

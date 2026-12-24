@@ -10,6 +10,7 @@ namespace Vitre {
 // The page beside the files that Windows 2000 calls a web view: where one is,
 // what is selected, and for a disk how full it is.
 class InfoPanel final : public QWidget {
+    Q_OBJECT
 public:
     InfoPanel();
 

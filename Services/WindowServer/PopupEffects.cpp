@@ -10,6 +10,7 @@
 namespace Vitre {
 
 static constexpr double s_duration = 165; // milliseconds, as in Windows
+static constexpr double s_itemDuration = 350;
 static constexpr int s_interval = 8;
 
 static double Now()
@@ -89,19 +90,18 @@ private:
 // Holds the images, as the program may be gone already.
 class PopupEffects::Vanishing {
 public:
-    Vanishing(wlr_scene_tree* parent, wlr_scene_node* node, double opacity)
+    Vanishing(wlr_scene_tree* parent, wlr_scene_node* node, wlr_box const& item)
         : m_tree(wlr_scene_tree_create(parent))
-        , m_opacity(opacity)
+        , m_item(item)
     {
-        wlr_scene_node_for_each_buffer(node, [](wlr_scene_buffer* buffer, int x, int y, void* data) {
-            if (!buffer->buffer)
-                return;
-            auto* copy = wlr_scene_buffer_create(static_cast<wlr_scene_tree*>(data), buffer->buffer);
-            wlr_scene_buffer_set_source_box(copy, &buffer->src_box);
-            wlr_scene_buffer_set_dest_size(copy, buffer->dst_width, buffer->dst_height);
-            wlr_scene_buffer_set_transform(copy, buffer->transform);
-            copy->point_accepts_input = [](wlr_scene_buffer*, double*, double*) { return false; };
-            wlr_scene_node_set_position(&copy->node, x, y); }, m_tree);
+        // The positions below count from the parent of the node.
+        int x = 0;
+        int y = 0;
+        wlr_scene_node_coords(node, &x, &y);
+        m_item.x += node->x;
+        m_item.y += node->y;
+        wlr_scene_node_set_position(&m_tree->node, x - node->x, y - node->y);
+        wlr_scene_node_for_each_buffer(node, [](wlr_scene_buffer* buffer, int bufferX, int bufferY, void* data) { static_cast<Vanishing*>(data)->Copy(*buffer, bufferX, bufferY); }, this);
         Update();
     }
     ~Vanishing() { wlr_scene_node_destroy(&m_tree->node); }
@@ -110,14 +110,36 @@ public:
 
     bool Update()
     {
-        double const left = m_opacity - (Now() - m_start) / s_duration;
+        double const left = 1 - (Now() - m_start) / s_itemDuration;
         SetOpacity(&m_tree->node, float(std::max(left, 0.0)));
         return left > 0;
     }
 
 private:
+    // The part of it that belongs to the item.
+    void Copy(wlr_scene_buffer& buffer, int x, int y)
+    {
+        if (!buffer.buffer)
+            return;
+        wlr_box const whole { x, y, buffer.dst_width ? buffer.dst_width : buffer.buffer->width, buffer.dst_height ? buffer.dst_height : buffer.buffer->height };
+        wlr_box part {};
+        if (!wlr_box_intersection(&part, &whole, &m_item))
+            return;
+        auto source = buffer.src_box;
+        if (wlr_fbox_empty(&source))
+            source = { 0, 0, double(buffer.buffer->width), double(buffer.buffer->height) };
+        double const scaleX = source.width / whole.width;
+        double const scaleY = source.height / whole.height;
+        source = { source.x + (part.x - x) * scaleX, source.y + (part.y - y) * scaleY, part.width * scaleX, part.height * scaleY };
+        auto* copy = wlr_scene_buffer_create(m_tree, buffer.buffer);
+        wlr_scene_buffer_set_source_box(copy, &source);
+        wlr_scene_buffer_set_dest_size(copy, part.width, part.height);
+        copy->point_accepts_input = [](wlr_scene_buffer*, double*, double*) { return false; };
+        wlr_scene_node_set_position(&copy->node, part.x, part.y);
+    }
+
     wlr_scene_tree* m_tree;
-    double m_opacity;
+    wlr_box m_item;
     double m_start { Now() };
 };
 
@@ -153,19 +175,13 @@ void PopupEffects::Refresh(wlr_scene_node* node)
     }
 }
 
-void PopupEffects::Vanish(wlr_scene_node* node)
+void PopupEffects::Vanish(wlr_scene_node* node, wlr_box const& item)
 {
-    double opacity = 1;
-    std::erase_if(m_appearing, [&](auto const& effect) {
-        if (effect->Node() != node)
-            return false;
-        opacity = effect->Progress();
-        return true;
-    });
-    // Those of Windows 98 were gone at once.
-    if (m_style != Style::Fade)
+    std::erase_if(m_appearing, [&](auto const& effect) { return effect->Node() == node; });
+    // In Windows 98, nothing stayed.
+    if (m_style != Style::Fade || wlr_box_empty(&item))
         return;
-    m_vanishing.push_back(std::make_unique<Vanishing>(m_server.LayerTree(Layer::Menu), node, opacity));
+    m_vanishing.push_back(std::make_unique<Vanishing>(m_server.LayerTree(Layer::Menu), node, item));
     wl_event_source_timer_update(m_timer, s_interval);
 }
 

@@ -7,6 +7,7 @@
 
 #include <QGuiApplication>
 #include <QWidget>
+#include <QWindow>
 
 #include <algorithm>
 #include <string_view>
@@ -26,8 +27,14 @@ static void Flush()
 
 namespace {
 
-// Tells the compositor once the window has a surface, which is right after it
-// was shown but before it is visible.
+static vitre_shell_v1* Shell()
+{
+    static auto* const shell = static_cast<vitre_shell_v1*>(BindGlobal(&vitre_shell_v1_interface, 7));
+    return shell;
+}
+
+// Tells the compositor when the window has a surface but no content yet, as it
+// is too late once it is visible. That is when Qt wants to paint it first.
 class SurfaceMarker final : public QObject {
 public:
     using Request = void (*)(vitre_shell_v1*, wl_surface*);
@@ -40,10 +47,15 @@ public:
     }
 
 protected:
-    bool eventFilter(QObject*, QEvent* event) override
+    bool eventFilter(QObject* object, QEvent* event) override
     {
-        if (event->type() == QEvent::Show)
-            QMetaObject::invokeMethod(this, [this] { Mark(); }, Qt::QueuedConnection);
+        if (object == &m_window && event->type() == QEvent::Show) {
+            m_isPending = true;
+            if (auto* handle = m_window.windowHandle())
+                handle->installEventFilter(this); // harmless to repeat
+        } else if (object != &m_window && event->type() == QEvent::Expose && m_isPending) {
+            Mark();
+        }
         return false;
     }
 
@@ -53,8 +65,9 @@ private:
         auto* surface = WaylandSurface(m_window);
         if (!surface)
             return; // not on Wayland, or hidden again
-        static auto* const shell = static_cast<vitre_shell_v1*>(BindGlobal(&vitre_shell_v1_interface, 6));
-        if (!shell || !surface || vitre_shell_v1_get_version(shell) < VITRE_SHELL_V1_MARK_DIALOG_SINCE_VERSION)
+        m_isPending = false;
+        auto* shell = Shell();
+        if (!shell || vitre_shell_v1_get_version(shell) < VITRE_SHELL_V1_PLACE_IN_CORNER_SINCE_VERSION)
             return;
         m_request(shell, surface);
         Flush();
@@ -62,11 +75,24 @@ private:
 
     QWidget& m_window;
     Request m_request;
+    bool m_isPending { false };
 };
 
 }
 
 void MarkAsDialog(QWidget& window) { new SurfaceMarker(window, vitre_shell_v1_mark_dialog); }
+
+void PlaceInCorner(QWidget& window) { new SurfaceMarker(window, vitre_shell_v1_place_in_corner); }
+
+void SetPopupChoice(QWidget& popup, QRect const& item)
+{
+    auto* surface = WaylandSurface(popup);
+    auto* shell = surface ? Shell() : nullptr;
+    if (!shell || vitre_shell_v1_get_version(shell) < VITRE_SHELL_V1_SET_POPUP_CHOICE_SINCE_VERSION)
+        return;
+    vitre_shell_v1_set_popup_choice(shell, surface, item.x(), item.y(), item.width(), item.height());
+    Flush();
+}
 
 void SetPopupEffect(QWidget& popup, PopupEffect effect)
 {
@@ -205,7 +231,7 @@ ShellClient::ShellClient(QObject* parent)
             auto* self = static_cast<ShellClient*>(data);
             std::string_view const interface(type);
             if (interface == vitre_shell_v1_interface.name) {
-                self->m_shell = static_cast<vitre_shell_v1*>(wl_registry_bind(registry, name, &vitre_shell_v1_interface, std::min(version, 6u)));
+                self->m_shell = static_cast<vitre_shell_v1*>(wl_registry_bind(registry, name, &vitre_shell_v1_interface, std::min(version, 7u)));
                 static auto const shellListener = [] {
                     auto l = EmptyShellListener();
                     l.workspace_count = [](void* d, vitre_shell_v1*, std::uint32_t count) {
@@ -221,6 +247,8 @@ ShellClient::ShellClient(QObject* parent)
                     l.volume_key = [](void* d, vitre_shell_v1*, std::uint32_t key) {
                         Q_EMIT static_cast<ShellClient*>(d)->VolumeKeyPressed(key == VITRE_SHELL_V1_VOLUME_KEY_UP ? 1 : key == VITRE_SHELL_V1_VOLUME_KEY_DOWN ? -1 : 0);
                     };
+                    l.shortcut_pressed = [](void* d, vitre_shell_v1*, std::uint32_t shortcut) { Q_EMIT static_cast<ShellClient*>(d)->ShortcutPressed(Shortcut(shortcut)); };
+                    l.logging_out = [](void* d, vitre_shell_v1*) { Q_EMIT static_cast<ShellClient*>(d)->LoggingOut(); };
                     l.lock_requested = [](void* d, vitre_shell_v1*) { Q_EMIT static_cast<ShellClient*>(d)->LockRequested(); };
                     l.screenshot_requested = [](void* d, vitre_shell_v1*, std::uint32_t kind) { Q_EMIT static_cast<ShellClient*>(d)->ScreenshotRequested(int(kind)); };
                     l.toplevel_state = [](void* d, vitre_shell_v1*, zwlr_foreign_toplevel_handle_v1* handle, std::uint32_t onTop) {

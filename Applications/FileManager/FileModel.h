@@ -22,6 +22,9 @@ public:
     void sort(int column, Qt::SortOrder) override;
     // What the file itself takes, also for directories and links.
     qint64 SizeOf(QModelIndex const&) const;
+    // The files that are waiting to be moved are pale. Returns whether there are
+    // others than before.
+    bool SetCut(QStringList const& paths);
 
     QVariant data(QModelIndex const&, int role) const override;
     Qt::DropActions supportedDropActions() const override { return Qt::CopyAction | Qt::MoveAction; }
@@ -34,6 +37,7 @@ private:
     QIcon IconFor(QFileInfo const&) const;
     QIcon Faded(QIcon const&) const;
 
+    QStringList m_cut;
     QIcon m_restricted; // a directory that the user may not enter
     mutable QHash<QString, QIcon> m_icons; // by path, for files
     mutable QHash<qint64, QIcon> m_faded;                  // by the original

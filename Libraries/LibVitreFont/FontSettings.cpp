@@ -92,6 +92,11 @@ void UseOwnFontConfiguration()
                   "<edit name=\"autohint\" mode=\"assign\"><bool>false</bool></edit>"
                   "<edit name=\"hintstyle\" mode=\"assign\"><const>hintfull</const></edit>"
                   "<edit name=\"rgba\" mode=\"assign\"><const>none</const></edit></match>\n";
+        // Wine asks how to draw fonts without naming one, and prefers the answer
+        // to what its registry says. A test for "all" only holds without a name.
+        text += "<match target=\"font\"><test name=\"family\" qual=\"all\"><string>no font has this name</string></test>"
+                "<edit name=\"antialias\" mode=\"assign\"><bool>false</bool></edit>"
+                "<edit name=\"rgba\" mode=\"assign\"><const>none</const></edit></match>\n";
     }
     text += "</fontconfig>\n";
 

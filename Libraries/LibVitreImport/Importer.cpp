@@ -20,7 +20,7 @@ namespace Vitre::Import {
 namespace fs = std::filesystem;
 
 // Raise it when an earlier import lacks something that programs rely on.
-static constexpr char const* FormatVersion = "3"; // raise it when an import gives more than before
+static constexpr char const* FormatVersion = "4"; // raise it when an import gives more than before
 
 static std::optional<fs::path> FindIn(fs::path const& directory, std::string_view name)
 {
@@ -451,6 +451,9 @@ private:
         // Windows 2000 has a sound for this, but does not use it by default.
         if (auto const logoff = "Windows Logoff Sound.wav"; fs::exists(m_out / "Sounds" / logoff) && !schemes[".Default"].Get("Sounds", "SystemExit"))
             schemes[".Default"].Set("Sounds", "SystemExit", logoff);
+        // Browseui.dll registers this one itself.
+        if (fs::exists(m_out / "Sounds/start.wav") && !schemes[".Default"].Get("Sounds", "Navigating"))
+            schemes[".Default"].Set("Sounds", "Navigating", "start.wav");
         fs::create_directories(m_out / "SoundSchemes");
         for (auto const& [id, scheme] : schemes) {
             auto const name = names.find(id);

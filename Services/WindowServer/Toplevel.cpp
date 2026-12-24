@@ -112,7 +112,7 @@ void Toplevel::Mapped()
     if (CanMinimize())
         Sound::Play("Open");
 
-    if (IsInTaskbar())
+    if (IsInTaskbar() && !m_inCorner)
         CreateForeignHandle();
 
     if (m_placement == Placement::Floating)
@@ -257,6 +257,11 @@ void Toplevel::CenterOnOutput()
     int const height = box.height + insets.top + insets.bottom;
     int x = area.x + (area.width - width) / 2;
     int y = area.y + (area.height - height) / 2;
+    if (m_inCorner) {
+        static constexpr int gap = 5; // as Windows 2000 has it
+        MoveTo(area.x + gap + insets.left, area.y + area.height - gap - height + insets.top);
+        return;
+    }
     // Don't cover another window's titlebar completely.
     int const step = insets.top ? insets.top : 24;
     auto const taken = [&] {

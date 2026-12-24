@@ -3,6 +3,7 @@
 
 #include "DesktopMenu.h"
 
+#include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
@@ -38,14 +39,23 @@ DesktopView::DesktopView()
     setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     viewport()->setAutoFillBackground(false);
 
-    connect(this, &QAbstractItemView::doubleClicked, this, &DesktopView::Open);
-    connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, &DesktopView::LoadWallpaper);
-    LoadWallpaper();
+    connect(this, &QAbstractItemView::doubleClicked, this, [this](QModelIndex const& index) {
+        if (!m_singleClick)
+            Open(index);
+    });
+    connect(this, &QAbstractItemView::clicked, this, [this](QModelIndex const& index) {
+        if (m_singleClick && !(QApplication::keyboardModifiers() & (Qt::ControlModifier | Qt::ShiftModifier)))
+            Open(index);
+    });
+    connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, &DesktopView::LoadSettings);
+    LoadSettings();
 }
 
-void DesktopView::LoadWallpaper()
+void DesktopView::LoadSettings()
 {
     m_wallpaper.Load();
+    auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    m_singleClick = settings.GetBool("FileManager", "SingleClick").value_or(false);
     static_cast<IconDelegate*>(itemDelegate())->SetLabels(m_wallpaper.Color(), m_wallpaper.HasLabelShadows());
     viewport()->update();
 }
@@ -57,7 +67,14 @@ void DesktopView::paintEvent(QPaintEvent* event)
         painter.setClipRegion(event->region());
         m_wallpaper.Paint(painter, viewport()->rect());
     }
-    IconView::paintEvent(event);
+    if (!m_iconsHidden)
+        IconView::paintEvent(event);
+}
+
+void DesktopView::HideIcons()
+{
+    m_iconsHidden = true;
+    viewport()->repaint(); // the session is about to end
 }
 
 static void RunFileManager(QString const& argument) { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager"), argument }); }

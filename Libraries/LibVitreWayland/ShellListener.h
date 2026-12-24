@@ -28,6 +28,8 @@ inline vitre_shell_v1_listener EmptyShellListener()
         .active_output = [](void*, Shell*, char const*) {},
         .toplevel_state = [](void*, Shell*, zwlr_foreign_toplevel_handle_v1*, std::uint32_t) {},
         .grabbed_key = [](void*, Shell*, std::uint32_t, std::uint32_t, std::uint32_t) {},
+        .shortcut_pressed = [](void*, Shell*, std::uint32_t) {},
+        .logging_out = [](void*, Shell*) {},
     };
 }
 

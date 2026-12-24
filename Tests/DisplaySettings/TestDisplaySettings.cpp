@@ -3,6 +3,8 @@
 #include <ClockTab.h>
 #include <SoundsTab.h>
 #include <Streams.h>
+#include "MouseTabs.h"
+#include "XCursorFile.h"
 #include "StartButtonTab.h"
 #include "WorkspacesTab.h"
 #include <Tabs.h>
@@ -24,6 +26,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QScreen>
+#include <QSlider>
 #include <QSpinBox>
 #include <QTreeWidget>
 #include <QTabWidget>
@@ -75,6 +78,38 @@ private Q_SLOTS:
         QTRY_COMPARE(shell.WorkspaceCount(), 6);
         QTRY_COMPARE(shell.WorkspaceColumns(), 3);
         QCOMPARE(Settings().GetInt("Workspaces", "Columns"), 3);
+    }
+
+    void changesMouse()
+    {
+        SettingsWindow window(QStringLiteral("Test"));
+        window.AddTab(new ButtonsTab, QStringLiteral("Buttons"), QStringLiteral("b"));
+        window.AddTab(new PointersTab, QStringLiteral("Pointers"), QStringLiteral("p"));
+        window.AddTab(new MotionTab, QStringLiteral("Motion"), QStringLiteral("m"));
+        window.show();
+        auto* apply = Button(window, QStringLiteral("Apply"));
+        QVERIFY(!apply->isEnabled());
+        auto const slider = [&](char const* name) {
+            for (auto* candidate : window.findChildren<QSlider*>()) {
+                if (candidate->accessibleName() == QLatin1String(name))
+                    return candidate;
+            }
+            return static_cast<QSlider*>(nullptr);
+        };
+        QCOMPARE(slider("Double-click speed")->value(), (900 - 500) / 50);
+        QCOMPARE(slider("Speed")->value(), 5);
+        slider("Double-click speed")->setValue(2);
+        slider("Speed")->setValue(8);
+        QVERIFY(apply->isEnabled());
+        apply->click();
+        QCOMPARE(Settings().GetInt("Mouse", "DoubleClickTime"), 800);
+        QCOMPARE(Settings().GetInt("Mouse", "Speed"), 3);
+        QCOMPARE(Settings().GetBool("Mouse", "LeftHanded"), false);
+        // Qt programs follow.
+        QTRY_COMPARE(QApplication::doubleClickInterval(), 800);
+        // The pointers are those of the desktop.
+        QVERIFY(!LoadPointer(QString::fromStdString(XdgPaths::IconTheme()), QStringLiteral("left_ptr")).isNull());
+        QVERIFY(LoadPointer(QStringLiteral("no such theme"), QStringLiteral("left_ptr")).isNull());
     }
 
     void changesBackgroundAndTheme()

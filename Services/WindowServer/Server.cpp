@@ -218,6 +218,7 @@ void Server::CreateGlobals()
     });
 
     m_input = std::make_unique<Input>(*this);
+    m_input->LoadSettings(ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}));
     if (m_options.allowVirtualInput)
         m_input->EnableVirtualDevices();
 
@@ -359,6 +360,8 @@ void Server::LoadAppearance()
     m_animateWindows = settings.GetBool("Appearance", "AnimateWindows").value_or(true);
     if (m_effects)
         m_effects->Load(settings);
+    if (m_input)
+        m_input->LoadSettings(settings);
 }
 
 void Server::ReloadTheme()
@@ -614,6 +617,7 @@ void Server::LogOut()
     }
     for (auto const layer : { Layer::Windows, Layer::WindowsOnTop, Layer::Top, Layer::Fullscreen, Layer::Overlay, Layer::Menu })
         wlr_scene_node_set_enabled(&m_layers[std::size_t(layer)]->node, false);
+    m_shell->LoggingOut();
     auto* timer = wl_event_loop_add_timer(wl_display_get_event_loop(m_display), [](void* data) {
         static_cast<Server*>(data)->Quit();
         return 0; }, this);
@@ -761,12 +765,14 @@ void Server::ShowWindowMenu(Toplevel& toplevel, int x, int y)
     m_input->MenuOpened();
 }
 
-void Server::CloseMenu()
+void Server::CloseMenu(bool chosen)
 {
     if (!m_menu)
         return;
-    if (m_effects)
-        m_effects->Vanish(&m_menu->Tree()->node);
+    if (m_effects) {
+        auto const item = chosen ? m_menu->SelectedItem() : Rect {};
+        m_effects->Vanish(&m_menu->Tree()->node, { item.x, item.y, item.width, item.height });
+    }
     m_menu.reset();
     if (m_input)
         m_input->MenuClosed();

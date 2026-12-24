@@ -6,6 +6,7 @@ add_executable(FileManager
     FileTransfer.cpp
     FolderTree.cpp
     Main.cpp
+    FolderOptions.cpp
     InfoPanel.cpp
     UndoHistory.cpp
     MainWindow.cpp
@@ -13,7 +14,7 @@ add_executable(FileManager
     SearchWindow.cpp
     TrashWindow.cpp)
 set_target_properties(FileManager PROPERTIES AUTOMOC ON)
-target_link_libraries(FileManager PRIVATE LibVitreShell LibVitreQtTheme Qt6::Widgets)
+target_link_libraries(FileManager PRIVATE LibVitreSettings LibVitreShell LibVitreQtTheme Qt6::Widgets)
 install(TARGETS FileManager RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
 
 vitre_add_desktop_entry(FileManager)

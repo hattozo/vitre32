@@ -15,6 +15,7 @@ class DesktopView final : public IconView {
     Q_OBJECT
 public:
     DesktopView();
+    void HideIcons(); // but not the wallpaper
 
 protected:
     void paintEvent(QPaintEvent*) override;
@@ -25,11 +26,13 @@ private:
     void Open(QModelIndex const&);
     void MoveSelectionToTrash();
     void EditName(QString const& file);
-    void LoadWallpaper();
+    void LoadSettings();
 
     DesktopModel m_model;
     Launcher m_launcher;
     Wallpaper m_wallpaper;
+    bool m_singleClick { false }; // is enough to open something
+    bool m_iconsHidden { false };
 };
 
 }

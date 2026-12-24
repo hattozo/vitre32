@@ -25,6 +25,7 @@ std::string EditionName();
 // for anything it lacks. That one also stands in if nothing was imported.
 std::string IconTheme();
 // The same, or one with cursors that have no shadow: [Appearance] CursorShadow.
+// The user may also choose another: [Mouse] Pointers.
 std::string CursorTheme();
 
 // Directories that may hold Vitre32's resources, highest priority first: what

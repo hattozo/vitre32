@@ -32,6 +32,7 @@ public:
     void MoveSelection(int direction);
     // The selected item's action, or an empty function.
     std::function<void()> SelectedAction() const;
+    Rect SelectedItem() const { return m_selected < 0 ? Rect {} : ItemRect(m_selected); }
 
 private:
     int HeightOf(Item const&) const;

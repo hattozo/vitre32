@@ -592,17 +592,82 @@ TEST(WindowMenu)
     CHECK(image->At(left + 1, top + 5) == 0xffffff);
     CHECK(image->At(left + 2, top + 50) == 0xd4d0c8);
 
-    // A click elsewhere only closes the menu.
+    // A click elsewhere only closes the menu, at once.
     client.Click(20, 20, BTN_LEFT);
     client.Sync();
     CHECK(client.Screenshot()->At(left + 1, top + 5) != 0xffffff);
+    CHECK(client.Screenshot()->At(left + 1, top + 50) == Green);
     CHECK(!window.closed);
 
     // By keyboard, the last item is Close.
     client.Click(X + 150, TitleY, BTN_RIGHT);
     client.Shortcut({ KEY_UP });
+    auto const isSelected = [&](Buffer const& picture, int y) { return picture.At(left + 5, y) == 0x0a246a; };
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(left + 1, top + 5) == 0xffffff; }));
+    int item = top;
+    auto const open = client.Screenshot();
+    while (item < 700 && !isSelected(*open, item))
+        ++item;
+    CHECK(item < 700);
     client.Shortcut({ KEY_ENTER });
+    // The item stays where it was for a moment, and nothing else does.
+    auto const fading = client.Screenshot();
+    CHECK(fading->At(left + 5, item + 2) != 0xd4d0c8 && fading->At(left + 5, item + 2) != Green);
+    CHECK(fading->At(left + 5, item - 8) == Green);
     CHECK(client.WaitFor([&] { return window.closed; }));
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(left + 5, item + 2) == Green; }));
+}
+
+// The thumb of a slider must learn where the pointer goes, and that the button
+// was released.
+TEST(HeldButtonKeepsPanel)
+{
+    Client client;
+    client.StartInput();
+    TestPanel panel(client, 28, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE, Blue);
+    client.MovePointer(100, 700);
+    CHECK(client.WaitFor([&] { return client.pointerSurface == panel.surface; }));
+    client.Button(BTN_LEFT, true);
+    client.MovePointer(130, 500);
+    CHECK(client.WaitFor([&] { return client.pointerX == 130 && client.pointerY == 500 - 692; }));
+    CHECK(client.pointerSurface == panel.surface);
+    client.Button(BTN_LEFT, false);
+    client.MovePointer(131, 500);
+    CHECK(client.WaitFor([&] { return client.pointerSurface == nullptr; }));
+}
+
+TEST(ShortcutsOfTheShell)
+{
+    Client client;
+    client.StartInput();
+    for (auto const& [key, shortcut] : { std::pair { KEY_R, 0 }, { KEY_E, 1 }, { KEY_F, 2 } }) {
+        client.Shortcut({ KEY_LEFTMETA, std::uint32_t(key) });
+        CHECK(client.WaitFor([&] { return client.lastShortcut == shortcut; }));
+    }
+    CHECK(client.menuRequests == 0);
+}
+
+TEST(LeftHandedMouse)
+{
+    Client client;
+    client.StartInput();
+    TestWindow window(client, "Left", Green);
+    ConfigFile settings;
+    settings.Set("Mouse", "LeftHanded", "true");
+    CHECK(settings.Save(XdgPaths::SettingsFile()));
+    int const before = client.themeChanges;
+    vitre_shell_v1_reload_theme(client.shell);
+    CHECK(client.WaitFor([&] { return client.themeChanges > before; }));
+    client.Click(CloseX, TitleY, BTN_LEFT);
+    client.Shortcut({ KEY_ESC }); // the menu
+    client.Sync();
+    CHECK(!window.closed);
+    client.Click(CloseX, TitleY, BTN_RIGHT);
+    CHECK(client.WaitFor([&] { return window.closed; }));
+    int const swapped = client.themeChanges;
+    CHECK(ConfigFile {}.Save(XdgPaths::SettingsFile()));
+    vitre_shell_v1_reload_theme(client.shell);
+    CHECK(client.WaitFor([&] { return client.themeChanges > swapped; }));
 }
 
 TEST(ThemeReloads)

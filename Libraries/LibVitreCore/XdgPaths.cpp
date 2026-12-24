@@ -97,6 +97,8 @@ std::optional<fs::path> FindResource(fs::path const& relative)
 std::string CursorTheme()
 {
     auto const settings = ConfigFile::Load(SettingsFile());
+    if (auto const chosen = settings ? settings->Get("Mouse", "Pointers").value_or("") : ""; !chosen.empty())
+        return chosen;
     auto const theme = IconTheme();
     auto const plain = theme + "-NoShadow";
     bool const shadow = !settings || settings->GetBool("Appearance", "CursorShadow").value_or(true);

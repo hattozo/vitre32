@@ -14,7 +14,9 @@
 #include "UndoHistory.h"
 
 #include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/Sound.h>
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreShell/Banner.h>
 #include <LibVitreShell/HumanSize.h>
 #include <LibVitreShell/IconView.h>
@@ -127,10 +129,12 @@ MainWindow::MainWindow(QString const& path, bool withFolders)
     connect(m_model, &QAbstractItemModel::layoutChanged, timer, later);
     connect(m_selection, &QItemSelectionModel::selectionChanged, timer, later);
     connect(QApplication::clipboard(), &QClipboard::dataChanged, this, &MainWindow::UpdateActions);
+    connect(QApplication::clipboard(), &QClipboard::dataChanged, this, &MainWindow::ShowCut);
+    ShowCut();
 
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
-    if (settings.GetBool("FileManager", "ShowDotfiles").value_or(false))
-        m_showHidden->trigger();
+    ApplyOptions();
+    connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, &MainWindow::ApplyOptions);
     SetView(std::clamp(settings.GetInt("FileManager", "View").value_or(0), 0, 2), false);
     Navigate(path);
 }
@@ -202,7 +206,7 @@ void MainWindow::CreateViews()
     m_computer->setModel(m_computerModel);
     m_computer->setMovement(QListView::Static);
     m_computer->setSelectionMode(QAbstractItemView::SingleSelection);
-    connect(m_computer, &QAbstractItemView::activated, this, [this](QModelIndex const& index) { Navigate(index.data(Qt::UserRole).toString()); });
+    connect(m_computer, &QAbstractItemView::activated, this, [this](QModelIndex const& index) { OpenFolder(index.data(Qt::UserRole).toString()); });
     connect(m_computer->selectionModel(), &QItemSelectionModel::selectionChanged, this, &MainWindow::UpdateStatus);
 
     m_controlModel = new QStandardItemModel(this);
@@ -431,6 +435,8 @@ void MainWindow::CreateActions()
     tools->addAction(m_searchHere);
     tools->addSeparator();
     tools->addAction(m_showHidden);
+    tools->addSeparator();
+    tools->addAction(make(tr("Folder &Options..."), "", {}, [this] { ShowFolderOptions(this); }));
     auto* help = menuBar()->addMenu(tr("&Help"));
     help->addAction(tr("&About Vitre32"), this, [this] {
         QMessageBox::about(this, tr("About Vitre32"), tr("Windows Explorer\nPart of Vitre32 %1").arg(QStringLiteral(VITRE_VERSION)));
@@ -631,6 +637,8 @@ void MainWindow::ShowControlPanel()
 
 void MainWindow::Navigate(QString const& wanted, bool remember)
 {
+    if (isVisible() && wanted != m_path)
+        Sound::Play("Navigating");
     if (wanted == ComputerPlace || wanted == ControlPlace) {
         m_path = wanted;
         m_toSelect.clear();
@@ -735,11 +743,34 @@ QStringList MainWindow::Selection() const
     return paths;
 }
 
+// In this window, unless the user wants one for each.
+void MainWindow::OpenFolder(QString const& path)
+{
+    if (!m_options.ownWindow) {
+        Navigate(path);
+        return;
+    }
+    Sound::Play("Navigating");
+    (new MainWindow(path))->show();
+}
+
+void MainWindow::ApplyOptions()
+{
+    m_options = FolderOptions::Load();
+    // Read by VitreStyle
+    for (auto* view : m_views->findChildren<QAbstractItemView*>())
+        view->setProperty("vitreSingleClick", m_options.singleClick);
+    auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    if (settings.GetBool("FileManager", "ShowDotfiles").value_or(false) != m_showHidden->isChecked())
+        m_showHidden->trigger();
+    FitInfo();
+}
+
 void MainWindow::Open(QModelIndex const& index)
 {
     auto const file = m_model->fileInfo(index);
     if (file.isDir())
-        Navigate(file.absoluteFilePath());
+        OpenFolder(file.absoluteFilePath());
     else
         m_launcher.OpenFile(file);
 }
@@ -791,6 +822,21 @@ void MainWindow::PasteOnceActive()
     }, Qt::SingleShotConnection);
 }
 
+static bool IsCut(QMimeData const& data) { return data.data(s_kdeCut) == "1" || data.data(s_gnomeFiles).startsWith("cut\n"); }
+
+void MainWindow::ShowCut()
+{
+    QStringList files;
+    if (auto const* data = QApplication::clipboard()->mimeData(); data && IsCut(*data)) {
+        for (auto const& url : data->urls())
+            files << url.toLocalFile();
+    }
+    if (!m_model->SetCut(files))
+        return;
+    for (auto* view : { static_cast<QAbstractItemView*>(m_icons), static_cast<QAbstractItemView*>(m_table), static_cast<QAbstractItemView*>(m_list) })
+        view->viewport()->update();
+}
+
 void MainWindow::Paste()
 {
     auto const* data = QApplication::clipboard()->mimeData();
@@ -803,7 +849,7 @@ void MainWindow::Paste()
     }
     if (files.isEmpty())
         return;
-    bool const cut = data->data(s_kdeCut) == "1" || data->data(s_gnomeFiles).startsWith("cut\n");
+    bool const cut = IsCut(*data);
     FileOperation::Start(cut ? FileTransfer::Kind::Move : FileTransfer::Kind::Copy, files, m_path);
     if (cut)
         QApplication::clipboard()->clear(); // they will be gone from there
@@ -1003,7 +1049,7 @@ void MainWindow::resizeEvent(QResizeEvent* event)
 // The panel needs room, which the files need more.
 void MainWindow::FitInfo()
 {
-    m_info->setVisible(width() - (m_pane->isHidden() ? 0 : m_pane->width()) >= 420);
+    m_info->setVisible(m_options.webView && width() - (m_pane->isHidden() ? 0 : m_pane->width()) >= 420);
 }
 
 }

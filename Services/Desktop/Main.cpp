@@ -3,6 +3,7 @@
 
 #include <LibVitreCore/Log.h>
 #include <LibVitreWayland/LayerShell.h>
+#include <LibVitreWayland/ShellClient.h>
 
 #include <QApplication>
 #include <QScreen>
@@ -36,5 +37,13 @@ int main(int argc, char** argv)
         [&](QScreen& screen, std::function<void()> closed) { return show(std::make_unique<DesktopView>(), screen, std::move(closed)); });
     LayerKeeper const others(LayerKeeper::On::OtherScreens,
         [&](QScreen& screen, std::function<void()> closed) { return show(std::make_unique<WallpaperView>(), screen, std::move(closed)); });
+    // Only the wallpaper stays while the user logs out.
+    ShellClient shell;
+    QObject::connect(&shell, &ShellClient::LoggingOut, &app, [] {
+        for (auto* widget : QApplication::topLevelWidgets()) {
+            if (auto* view = qobject_cast<DesktopView*>(widget))
+                view->HideIcons();
+        }
+    });
     return app.exec();
 }

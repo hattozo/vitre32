@@ -23,6 +23,9 @@ public:
     void WorkspaceChanged();
     void ThemeChanged();
     void RequestSystemMenu();
+    enum class Shortcut { Run, Explorer, Search };
+    void SendShortcut(Shortcut);
+    void LoggingOut();
     enum class VolumeKey : std::uint32_t { Up, Down, Mute };
     // False if nobody handles it.
     bool SendVolumeKey(VolumeKey);
