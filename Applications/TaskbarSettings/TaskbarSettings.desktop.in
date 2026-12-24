@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Taskbar Settings
+Comment=Configure the start button
+Exec="@SERENE_PROGRAM@"
+Icon=user-desktop
+Categories=Settings;
+StartupWMClass=org.serene.TaskbarSettings
+OnlyShowIn=Serene;
+NoDisplay=true

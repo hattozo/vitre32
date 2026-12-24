@@ -3,6 +3,7 @@
 
 #include "Input.h"
 #include "Output.h"
+#include "ShellProtocol.h"
 
 #include <algorithm>
 
@@ -22,8 +23,8 @@ Toplevel::Toplevel(Server& server)
 
 Toplevel::~Toplevel()
 {
-    if (m_foreign)
-        wlr_foreign_toplevel_handle_v1_destroy(m_foreign);
+    DestroyForeignHandle();
+    m_geometryLabel.reset();
     m_frame.reset();
     m_shadow.reset();
     wlr_scene_node_destroy(&m_tree->node);
@@ -39,6 +40,7 @@ void Toplevel::TitleChanged()
 {
     if (m_foreign)
         wlr_foreign_toplevel_handle_v1_set_title(m_foreign, Title().c_str());
+    UpdateCapturable();
     RefreshFrame();
 }
 
@@ -46,6 +48,9 @@ void Toplevel::AppIdChanged()
 {
     if (m_foreign)
         wlr_foreign_toplevel_handle_v1_set_app_id(m_foreign, AppId().c_str());
+    UpdateCapturable();
+    if (m_mapped)
+        RefreshFrame();
 }
 
 void Toplevel::RequestedMaximized(bool maximized) { SetPlacement(maximized ? Placement::Maximized : Placement::Floating); }
@@ -90,6 +95,10 @@ void Toplevel::Committed()
         if (!m_resizing && HasReached(m_resizeSerial))
             m_resizeEdges = WLR_EDGE_NONE;
     }
+    if (m_captureTree) {
+        auto const geometry = SurfaceGeometry();
+        wlr_scene_subsurface_tree_set_clip(&m_captureTree->node, &geometry);
+    }
     RefreshFrame();
 }
 
@@ -123,25 +132,100 @@ void Toplevel::CreateForeignHandle()
     m_foreignMinimize.Connect(m_foreign->events.request_minimize, [this](void* data) {
         SetMinimized(static_cast<wlr_foreign_toplevel_handle_v1_minimized_event*>(data)->minimized);
     });
+    m_foreignRectangle.Connect(m_foreign->events.set_rectangle, [this](void* data) {
+        auto const* event = static_cast<wlr_foreign_toplevel_handle_v1_set_rectangle_event*>(data);
+        // Relative to the taskbar's surface.
+        auto* tree = static_cast<wlr_scene_tree*>(event->surface->data);
+        int x = 0;
+        int y = 0;
+        if (tree && wlr_scene_node_coords(&tree->node, &x, &y))
+            m_taskbarButton = { x + event->x, y + event->y, event->width, event->height };
+    });
     m_foreignActivate.Connect(m_foreign->events.request_activate, [this](void*) { m_server.Focus(this); });
     m_foreignFullscreen.Connect(m_foreign->events.request_fullscreen, [this](void* data) {
         RequestedFullscreen(static_cast<wlr_foreign_toplevel_handle_v1_fullscreen_event*>(data)->fullscreen);
     });
     m_foreignClose.Connect(m_foreign->events.request_close, [this](void*) { Close(); });
+
+    auto const title = Title();
+    auto const appId = AppId();
+    wlr_ext_foreign_toplevel_handle_v1_state const state { .title = title.c_str(), .app_id = appId.c_str() };
+    m_capturable = wlr_ext_foreign_toplevel_handle_v1_create(m_server.CapturableToplevels(), &state);
+    if (m_capturable)
+        m_capturable->data = this;
 }
 
-void Toplevel::Unmapped()
+void Toplevel::DestroyForeignHandle()
 {
-    m_mapped = false;
-    m_minimized = false;
-    m_placement = Placement::Floating;
-    m_floating = {};
-    m_server.GetInput().Forget(this);
-    for (auto* listener : { &m_foreignMaximize, &m_foreignMinimize, &m_foreignActivate, &m_foreignFullscreen, &m_foreignClose })
+    for (auto* listener : { &m_foreignRectangle, &m_foreignMaximize, &m_foreignMinimize, &m_foreignActivate, &m_foreignFullscreen, &m_foreignClose })
         listener->Disconnect();
     if (m_foreign)
         wlr_foreign_toplevel_handle_v1_destroy(m_foreign);
     m_foreign = nullptr;
+    if (m_capturable)
+        wlr_ext_foreign_toplevel_handle_v1_destroy(m_capturable);
+    m_capturable = nullptr;
+    // This also ends the captures.
+    if (m_captureScene)
+        wlr_scene_node_destroy(&m_captureScene->tree.node);
+    m_captureScene = nullptr;
+}
+
+void Toplevel::UpdateCapturable()
+{
+    if (!m_capturable)
+        return;
+    auto const title = Title();
+    auto const appId = AppId();
+    wlr_ext_foreign_toplevel_handle_v1_state const state { .title = title.c_str(), .app_id = appId.c_str() };
+    wlr_ext_foreign_toplevel_handle_v1_update_state(m_capturable, &state);
+}
+
+wlr_ext_image_capture_source_v1* Toplevel::CaptureSource()
+{
+    if (!m_mapped || !Surface())
+        return nullptr;
+    // A scene of its own shows the window even while it is minimized or on
+    // another workspace.
+    if (!m_captureScene)
+        m_captureScene = wlr_scene_create();
+    if (!m_captureTree) {
+        m_captureTree = wlr_scene_subsurface_tree_create(&m_captureScene->tree, Surface());
+        auto const geometry = SurfaceGeometry();
+        wlr_scene_subsurface_tree_set_clip(&m_captureTree->node, &geometry);
+        m_captureTreeDestroy.Connect(m_captureTree->node.events.destroy, [this](void*) {
+            m_captureTreeDestroy.Disconnect();
+            m_captureTree = nullptr;
+        });
+    }
+    if (!m_captureSource) {
+        m_captureSource = wlr_ext_image_capture_source_v1_create_with_scene_node(&m_captureTree->node,
+            wl_display_get_event_loop(m_server.Display()), m_server.Allocator(), m_server.Renderer());
+        if (!m_captureSource)
+            return nullptr;
+        m_captureSourceDestroy.Connect(m_captureSource->events.destroy, [this](void*) {
+            m_captureSourceDestroy.Disconnect();
+            m_captureSource = nullptr;
+        });
+    }
+    return m_captureSource;
+}
+
+void Toplevel::Unmapped()
+{
+    m_server.WindowGone(this);
+    m_mapped = false;
+    m_minimized = false;
+    m_onTop = false;
+    UpdateLayer();
+    m_grabbed = false;
+    m_resizing = false;
+    m_resizeEdges = WLR_EDGE_NONE;
+    m_geometryLabel.reset();
+    m_placement = Placement::Floating;
+    m_floating = {};
+    m_server.GetInput().Forget(this);
+    DestroyForeignHandle();
     UpdateVisibility();
     if (m_server.FocusedToplevel() == this)
         m_server.FocusMostRecent();
@@ -185,6 +269,7 @@ void Toplevel::MoveTo(int x, int y)
     m_x = x;
     m_y = y;
     wlr_scene_node_set_position(&m_tree->node, x, y);
+    UpdateGeometryLabel();
     SendPosition();
 }
 
@@ -202,7 +287,7 @@ void Toplevel::SetPlacement(Placement placement)
     m_resizeEdges = WLR_EDGE_NONE;
     m_placement = placement;
 
-    wlr_scene_node_reparent(&m_tree->node, m_server.LayerTree(placement == Placement::Fullscreen ? Layer::Fullscreen : Layer::Windows));
+    UpdateLayer();
     if (m_foreign) {
         wlr_foreign_toplevel_handle_v1_set_maximized(m_foreign, placement == Placement::Maximized);
         wlr_foreign_toplevel_handle_v1_set_fullscreen(m_foreign, placement == Placement::Fullscreen);
@@ -256,11 +341,34 @@ void Toplevel::OutputArranged()
         CenterOnOutput();
 }
 
+void Toplevel::UpdateLayer()
+{
+    auto const layer = m_placement == Placement::Fullscreen ? Layer::Fullscreen : m_onTop ? Layer::WindowsOnTop : Layer::Windows;
+    wlr_scene_node_reparent(&m_tree->node, m_server.LayerTree(layer));
+}
+
+void Toplevel::SetAlwaysOnTop(bool onTop)
+{
+    if (m_onTop == onTop)
+        return;
+    m_onTop = onTop;
+    UpdateLayer();
+    Raise();
+    m_server.GetInput().Refresh();
+    m_server.Shell().ToplevelChanged(*this);
+}
+
 void Toplevel::SetMinimized(bool minimized)
 {
     if (!m_mapped || m_minimized == minimized)
         return;
     m_minimized = minimized;
+    if (IsOnCurrentWorkspace()) {
+        auto box = Geometry();
+        auto const insets = Insets();
+        box = { box.x - insets.left, box.y - insets.top, box.width + insets.left + insets.right, box.height + insets.top + insets.bottom };
+        m_server.AnimateWindow(minimized ? box : m_taskbarButton, minimized ? m_taskbarButton : box);
+    }
     if (m_foreign)
         wlr_foreign_toplevel_handle_v1_set_minimized(m_foreign, minimized);
     UpdateVisibility();
@@ -313,11 +421,20 @@ void Toplevel::SetActivated(bool activated)
     RefreshFrame();
 }
 
+void Toplevel::DecorationChanged()
+{
+    // The frame's space belongs to the content now, or the other way round.
+    if (m_mapped && m_placement != Placement::Floating)
+        ApplyPlacement();
+    RefreshFrame();
+}
+
 void Toplevel::RefreshFrame(bool force)
 {
     if (!m_mapped)
         return;
     UpdateShadow();
+    UpdateGeometryLabel(force);
     if (!HasFrame()) {
         m_frame.reset();
         return;
@@ -331,17 +448,28 @@ void Toplevel::RefreshFrame(bool force)
     look.width = box.width;
     look.height = box.height;
     look.title = Title();
+    look.icon = m_server.Icons().For(AppId());
     look.state = m_grabbed ? WindowState::Moving : m_activated ? WindowState::Active : WindowState::Inactive;
     look.maximized = m_placement == Placement::Maximized;
+    look.canMinimize = CanMinimize();
+    look.canMaximize = CanMaximize();
     look.hovered = m_hoveredButton;
     look.pressed = m_pressedButton;
     m_frame->Update(look, m_server.CurrentTheme(), m_server.TitleText(), force);
 }
 
+bool Toplevel::CanMaximize() const
+{
+    auto const limits = SizeLimits();
+    bool const fixed = limits.maxWidth > 0 && limits.maxHeight > 0 && limits.maxWidth <= limits.minWidth && limits.maxHeight <= limits.minHeight;
+    // It may have become one while maximized, and must have a way back.
+    return m_placement == Placement::Maximized || (!fixed && !HasParent());
+}
+
 void Toplevel::UpdateShadow()
 {
     // Clients that draw their own frame also draw their own shadow.
-    if (!m_server.Shadows() || !HasFrame() || m_placement == Placement::Maximized) {
+    if (!m_server.Shadows(Server::ShadowOf::Window) || !HasFrame() || m_placement == Placement::Maximized) {
         m_shadow.reset();
         return;
     }
@@ -349,8 +477,18 @@ void Toplevel::UpdateShadow()
         m_shadow = std::make_unique<Shadow>(m_tree);
     auto const box = Geometry();
     auto const insets = Insets();
-    m_shadow->Update(*m_server.Shadows(),
-        { -insets.left, -insets.top, box.width + insets.left + insets.right, box.height + insets.top + insets.bottom }, m_activated);
+    m_shadow->Update(m_server.Shadows(Server::ShadowOf::Window)->For(m_activated),
+        { -insets.left, -insets.top, box.width + insets.left + insets.right, box.height + insets.top + insets.bottom });
+}
+
+void Toplevel::UpdateGeometryLabel(bool force)
+{
+    if (!m_geometryLabel)
+        return;
+    auto const box = Geometry();
+    auto const insets = Insets();
+    m_geometryLabel->Update(box,
+        { box.x - insets.left, box.y - insets.top, box.width + insets.left + insets.right, box.height + insets.top + insets.bottom }, force);
 }
 
 Frame::Hit Toplevel::HitTest(double x, double y) const
@@ -368,6 +506,9 @@ void Toplevel::SetButtons(int hovered, int pressed)
 void Toplevel::SetGrabbed(bool grabbed)
 {
     m_grabbed = grabbed;
+    auto const when = m_server.WhenToShowGeometry();
+    bool const show = grabbed && (when == Server::ShowGeometry::MoveAndResize || when == (m_resizing ? Server::ShowGeometry::Resize : Server::ShowGeometry::Move));
+    m_geometryLabel = show ? std::make_unique<GeometryLabel>(m_server) : nullptr;
     RefreshFrame();
 }
 

@@ -28,12 +28,16 @@ public:
     };
     Image const& For(bool strong) const { return strong ? m_dark : m_light; }
 
+    // Reads one such bitmap from the resources.
+    static bool Read(char const* name, Image&);
+
 private:
     Image m_dark;
     Image m_light;
 };
 
-// The shadow around a rectangle. Input passes through it.
+// The shadow around a rectangle, or a frame drawn the same way. Input passes
+// through it.
 class Shadow {
 public:
     explicit Shadow(wlr_scene_tree* parent); // goes below everything else in it
@@ -41,14 +45,13 @@ public:
     Shadow(Shadow const&) = delete;
     Shadow& operator=(Shadow const&) = delete;
 
-    void Update(ShadowImages const&, Rect const& around, bool strong);
+    void Update(ShadowImages::Image const&, Rect const& around);
 
 private:
     wlr_scene_tree* m_tree;
     std::array<wlr_scene_buffer*, 4> m_strips {}; // top, bottom, left, right
-    ShadowImages const* m_images { nullptr };
+    ShadowImages::Image const* m_image { nullptr };
     Rect m_rect;
-    bool m_strong { false };
 };
 
 }

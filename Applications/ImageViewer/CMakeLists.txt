@@ -1,0 +1,5 @@
+add_executable(ImageViewer ImageView.cpp Main.cpp ViewerWindow.cpp)
+set_target_properties(ImageViewer PROPERTIES AUTOMOC ON)
+target_link_libraries(ImageViewer PRIVATE LibSereneShell LibSereneCore Qt6::Widgets)
+install(TARGETS ImageViewer RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Serene")
+serene_add_desktop_entry(ImageViewer)

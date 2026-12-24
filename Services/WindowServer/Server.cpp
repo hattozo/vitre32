@@ -3,12 +3,16 @@
 
 #include "Input.h"
 #include "LayerSurface.h"
+#include "Monitors.h"
 #include "Output.h"
 #include "Popup.h"
 #include "PopupMenu.h"
+#include "SessionLock.h"
 #include "Shadow.h"
 #include "ShellProtocol.h"
 #include "Toplevel.h"
+#include "WindowSwitcher.h"
+#include "Wireframe.h"
 #include "XdgToplevel.h"
 #include "Xwayland.h"
 
@@ -21,6 +25,7 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <utility>
 
 namespace Serene {
 
@@ -30,8 +35,9 @@ Server::Server(Options options)
     : m_options(std::move(options))
 {
     LoadAppearance();
-    auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
-    m_workspaceCount = std::clamp(settings.GetInt("Workspaces", "Count").value_or(4), 1, 16);
+    LoadWorkspaces();
+    m_monitors = std::make_unique<Monitors>(*this);
+    m_monitors->Load(ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}));
 }
 
 Server::~Server()
@@ -43,12 +49,15 @@ Server::~Server()
     m_xwayland.reset();
     wl_display_destroy_clients(m_display);
     CloseMenu();
+    m_switcher.reset();
     for (auto* source : m_eventSources)
         wl_event_source_remove(source);
+    m_wireframes.clear();
+    m_lock.reset();
     m_shell.reset();
     m_input.reset();
     for (auto* listener : { &m_newOutput, &m_layoutChange, &m_newToplevel, &m_newPopup, &m_newLayerSurface, &m_newDecoration,
-             &m_newLegacyDecoration, &m_requestActivate, &m_applyOutputs, &m_testOutputs })
+             &m_newLegacyDecoration, &m_requestActivate, &m_applyOutputs, &m_testOutputs, &m_captureToplevel, &m_newIdleInhibitor })
         listener->Disconnect();
     // The backend destroys the outputs, which then remove themselves.
     if (m_backend)
@@ -106,6 +115,11 @@ bool Server::Start()
         return 0; }, this);
     wl_event_source_timer_update(m_themeTimer, s_themePollInterval);
     m_eventSources.push_back(m_themeTimer);
+
+    m_wireframeTimer = wl_event_loop_add_timer(loop, [](void* data) {
+        static_cast<Server*>(data)->UpdateWireframes();
+        return 0; }, this);
+    m_eventSources.push_back(m_wireframeTimer);
 
     if (m_options.allowVirtualInput) {
         // For tests: SIGUSR1 unplugs the headless outputs for a moment, as
@@ -186,6 +200,7 @@ void Server::CreateGlobals()
 
     m_newOutput.Connect(m_backend->events.new_output, [this](void* data) {
         m_outputs.push_back(std::make_unique<Output>(*this, static_cast<wlr_output*>(data)));
+        m_monitors->Arrange();
         OutputsChanged();
     });
     m_layoutChange.Connect(m_outputLayout->events.change, [this](void*) { OutputsChanged(); });
@@ -202,6 +217,7 @@ void Server::CreateGlobals()
         m_input->EnableVirtualDevices();
 
     m_foreignToplevels = wlr_foreign_toplevel_manager_v1_create(m_display);
+    CreateCaptureGlobals();
     auto* xdgShell = wlr_xdg_shell_create(m_display, 6);
     m_newToplevel.Connect(xdgShell->events.new_toplevel, [this](void* data) {
         AddToplevel(std::make_unique<XdgToplevel>(*this, static_cast<wlr_xdg_toplevel*>(data)));
@@ -260,6 +276,19 @@ void Server::CreateGlobals()
             Focus(toplevel);
     });
 
+    m_lock = std::make_unique<SessionLock>(*this);
+    m_idleNotifier = wlr_idle_notifier_v1_create(m_display);
+    auto* inhibit = wlr_idle_inhibit_v1_create(m_display);
+    m_newIdleInhibitor.Connect(inhibit->events.new_inhibitor, [this](void* data) {
+        // A video plays, for example.
+        auto* destroyed = new WlListener;
+        wlr_idle_notifier_v1_set_inhibited(m_idleNotifier, ++m_idleInhibitors > 0);
+        destroyed->Connect(static_cast<wlr_idle_inhibitor_v1*>(data)->events.destroy, [this, destroyed](void*) {
+            delete destroyed;
+            wlr_idle_notifier_v1_set_inhibited(m_idleNotifier, --m_idleInhibitors > 0);
+        });
+    });
+
     m_shell = std::make_unique<ShellProtocol>(*this);
     m_xwayland = Xwayland::Create(*this, compositor, [this] { StartCommand(); });
 }
@@ -281,6 +310,23 @@ std::string Server::ThemeSignature() const
     return signature;
 }
 
+// For sharing the screen or a single window, see Services/Portal.
+void Server::CreateCaptureGlobals()
+{
+    wlr_ext_image_copy_capture_manager_v1_create(m_display, 1);
+    wlr_ext_output_image_capture_source_manager_v1_create(m_display, 1);
+    m_capturableToplevels = wlr_ext_foreign_toplevel_list_v1_create(m_display, 1);
+    auto* toplevels = wlr_ext_foreign_toplevel_image_capture_source_manager_v1_create(m_display, 1);
+    m_captureToplevel.Connect(toplevels->events.new_request, [](void* data) {
+        auto* request = static_cast<wlr_ext_foreign_toplevel_image_capture_source_manager_v1_request*>(data);
+        // The window is gone if there is no handle any more.
+        if (!request->toplevel_handle)
+            return;
+        if (auto* source = static_cast<Toplevel*>(request->toplevel_handle->data)->CaptureSource())
+            wlr_ext_foreign_toplevel_image_capture_source_manager_v1_request_accept(request, source);
+    });
+}
+
 void Server::LoadAppearance()
 {
     m_themeSignature = ThemeSignature();
@@ -289,18 +335,64 @@ void Server::LoadAppearance()
     m_titleText = std::make_unique<TextRenderer>(true);
     m_menuText = std::make_unique<TextRenderer>(false);
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
-    m_shadows = settings.GetBool("Appearance", "Shadows").value_or(true) ? ShadowImages::Load() : nullptr;
+    m_shadows = ShadowImages::Load();
+    // One switch for all, unless there is one for the kind.
+    bool const shadows = settings.GetBool("Appearance", "Shadows").value_or(true);
+    m_hasShadow[std::size_t(ShadowOf::Window)] = settings.GetBool("Appearance", "WindowShadows").value_or(shadows);
+    m_hasShadow[std::size_t(ShadowOf::Menu)] = settings.GetBool("Appearance", "MenuShadows").value_or(shadows);
+    m_hasShadow[std::size_t(ShadowOf::Tooltip)] = settings.GetBool("Appearance", "TooltipShadows").value_or(shadows);
+    auto const geometry = settings.Get("Appearance", "ShowGeometry").value_or("");
+    m_showGeometry = geometry == "Never" ? ShowGeometry::Never
+        : geometry == "OnMoveOnly"       ? ShowGeometry::Move
+        : geometry == "OnResizeOnly"     ? ShowGeometry::Resize
+                                         : ShowGeometry::MoveAndResize;
+    m_animateWindows = settings.GetBool("Appearance", "AnimateWindows").value_or(true);
+    m_overlayFrame.reset();
+    if (auto image = std::make_unique<ShadowImages::Image>(); m_theme.HasOverlayFrame() && ShadowImages::Read("Shadows/Overlay.png", *image))
+        m_overlayFrame = std::move(image);
 }
 
 void Server::ReloadTheme()
 {
     CloseMenu(); // it uses the old font
+    m_switcher.reset();
     LoadAppearance();
+    LoadWorkspaces();
+    m_monitors->Reload(ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}));
     for (auto const& toplevel : m_toplevels)
         toplevel->RefreshFrame(true);
     for (auto const& output : m_outputs)
         output->Arrange();
     m_shell->ThemeChanged();
+}
+
+void Server::LoadWorkspaces()
+{
+    auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    int rows = 2;
+    int columns = 2;
+    // Before there were rows and columns, there was only a number.
+    if (auto const count = settings.GetInt("Workspaces", "Count")) {
+        rows = *count > 1 && *count % 2 == 0 ? 2 : 1;
+        columns = *count / rows;
+    }
+    rows = std::clamp(settings.GetInt("Workspaces", "Rows").value_or(rows), 1, 16);
+    columns = std::clamp(settings.GetInt("Workspaces", "Columns").value_or(columns), 1, 16);
+    if (rows == m_workspaceRows && columns == m_workspaceColumns)
+        return;
+    m_workspaceRows = rows;
+    m_workspaceColumns = columns;
+    if (!m_shell)
+        return;
+    // Nothing may stay behind on a workspace that is gone.
+    int const last = WorkspaceCount() - 1;
+    for (auto const& toplevel : m_toplevels) {
+        if (toplevel->Workspace() > last)
+            toplevel->SetWorkspace(last);
+    }
+    if (m_workspace > last)
+        SwitchWorkspace(last);
+    m_shell->WorkspacesChanged();
 }
 
 // Outputs
@@ -315,7 +407,7 @@ Output* Server::OutputUnderCursor() const
 {
     if (auto* output = OutputAt(m_input->X(), m_input->Y()))
         return output;
-    return m_outputs.empty() ? nullptr : m_outputs.front().get();
+    return m_monitors->Main();
 }
 
 void Server::RemoveOutput(Output* output)
@@ -328,6 +420,8 @@ void Server::RemoveOutput(Output* output)
     }
     for (auto* surface : surfaces)
         wlr_layer_surface_v1_destroy(surface);
+    if (m_lock)
+        m_lock->OutputRemoved(output->Handle());
     std::erase_if(m_outputs, [&](auto const& other) { return other.get() == output; });
     OutputsChanged();
 }
@@ -357,8 +451,12 @@ void Server::OutputsChanged()
         head->state.enabled = output->Handle()->enabled;
     }
     wlr_output_manager_v1_set_configuration(m_outputManager, configuration);
+    if (m_shell)
+        m_shell->OutputsChanged();
     if (m_xwayland)
         m_xwayland->UpdateWorkArea();
+    if (m_lock)
+        m_lock->OutputsChanged();
 }
 
 void Server::ApplyOutputConfiguration(wlr_output_configuration_v1* configuration, bool testOnly)
@@ -409,7 +507,7 @@ Toplevel* Server::ToplevelFor(wlr_surface* surface) const
     return nullptr;
 }
 
-void Server::Focus(Toplevel* toplevel, bool reorder)
+void Server::Focus(Toplevel* toplevel)
 {
     if (toplevel) {
         if (!toplevel->IsMapped())
@@ -421,10 +519,8 @@ void Server::Focus(Toplevel* toplevel, bool reorder)
         }
         if (!toplevel->IsOnCurrentWorkspace())
             SwitchWorkspace(toplevel->Workspace());
-        if (reorder) {
-            std::erase(m_recent, toplevel);
-            m_recent.insert(m_recent.begin(), toplevel);
-        }
+        std::erase(m_recent, toplevel);
+        m_recent.insert(m_recent.begin(), toplevel);
         toplevel->Raise();
     }
 
@@ -449,42 +545,120 @@ void Server::FocusMostRecent()
     Focus(it == m_recent.end() ? nullptr : *it);
 }
 
-void Server::CycleFocus(int direction)
+void Server::RestoreKeyboardFocus()
 {
-    std::vector<Toplevel*> candidates;
-    for (auto* toplevel : m_recent) {
-        if (toplevel->IsMapped() && toplevel->IsOnCurrentWorkspace())
-            candidates.push_back(toplevel);
-    }
-    if (candidates.empty())
-        return;
-    m_cycling = true;
-    int const count = int(candidates.size());
-    auto const current = std::find(candidates.begin(), candidates.end(), m_focused);
-    int const index = current == candidates.end() ? (direction > 0 ? -1 : 0) : int(current - candidates.begin());
-    auto* next = candidates[std::size_t((index + direction + count) % count)];
-    if (next->IsMinimized())
-        next->SetMinimized(false);
+    if (m_focusedLayer)
+        m_input->FocusKeyboard(m_focusedLayer->Handle()->surface);
+    else if (m_focused)
+        m_input->FocusKeyboard(m_focused->Surface());
     else
-        Focus(next, false);
+        FocusMostRecent();
 }
 
-void Server::EndCycle()
+void Server::NotifyActivity() { wlr_idle_notifier_v1_notify_activity(m_idleNotifier, m_input->Seat()); }
+
+void Server::CycleFocus(int direction)
 {
-    if (!m_cycling)
+    if (!m_switcher) {
+        std::vector<Toplevel*> windows;
+        for (auto* toplevel : m_recent) {
+            if (toplevel->IsMapped() && toplevel->IsOnCurrentWorkspace() && toplevel->IsInTaskbar())
+                windows.push_back(toplevel);
+        }
+        auto const* output = OutputUnderCursor();
+        if (windows.empty() || !output)
+            return;
+        // Without a focused window, the first one is already another.
+        bool const skipsFirst = windows.front() == m_focused || direction < 0;
+        m_switcher = std::make_unique<WindowSwitcher>(*this, std::move(windows), output->Area());
+        if (skipsFirst)
+            m_switcher->Move(direction);
         return;
-    m_cycling = false;
-    if (m_focused)
-        Focus(m_focused);
+    }
+    m_switcher->Move(direction);
+}
+
+void Server::EndCycle(bool accept)
+{
+    if (!m_switcher)
+        return;
+    auto* selected = m_switcher->Selected();
+    m_switcher.reset();
+    if (accept)
+        Focus(selected);
+}
+
+void Server::WindowGone(Toplevel* toplevel)
+{
+    if (m_switcher && !m_switcher->Remove(toplevel))
+        m_switcher.reset();
+}
+
+void Server::AnimateWindow(wlr_box const& from, wlr_box const& to)
+{
+    if (!m_animateWindows || m_outputs.empty() || wlr_box_empty(&from) || wlr_box_empty(&to))
+        return;
+    m_wireframes.push_back(std::make_unique<Wireframe>(*this, from, to));
+    if (m_wireframes.size() > 1)
+        return; // "Show Desktop" moves many at once
+    // They invert what is behind them, which takes a picture without them.
+    m_wireframeStart = {};
+    m_screenImages.clear();
+    for (auto const& output : m_outputs)
+        output->ReadNextImage();
+    // In case a screen shows nothing new.
+    wl_event_source_timer_update(m_wireframeTimer, 50);
+}
+
+void Server::ScreenImageRead(ScreenImage image)
+{
+    m_screenImages.push_back(std::move(image));
+    if (!m_wireframes.empty() && m_screenImages.size() >= m_outputs.size())
+        wl_event_source_timer_update(m_wireframeTimer, 1);
+}
+
+void Server::UpdateWireframes()
+{
+    timespec now {};
+    ::clock_gettime(CLOCK_MONOTONIC, &now);
+    if (m_wireframeStart.tv_sec == 0)
+        m_wireframeStart = now;
+    double const elapsed = double(now.tv_sec - m_wireframeStart.tv_sec) * 1000 + double(now.tv_nsec - m_wireframeStart.tv_nsec) / 1e6;
+    std::erase_if(m_wireframes, [&](auto const& wireframe) { return !wireframe->Update(elapsed, m_screenImages); });
+    if (m_wireframes.empty())
+        m_screenImages.clear();
+    else
+        wl_event_source_timer_update(m_wireframeTimer, 8);
+}
+
+void Server::ToggleShowDesktop()
+{
+    std::vector<Toplevel*> visible;
+    for (auto it = m_recent.rbegin(); it != m_recent.rend(); ++it) {
+        if ((*it)->IsVisible() && (*it)->IsInTaskbar())
+            visible.push_back(*it);
+    }
+    if (!visible.empty()) {
+        m_hiddenForDesktop = visible;
+        for (auto* toplevel : visible)
+            toplevel->SetMinimized(true);
+        return;
+    }
+    for (auto* toplevel : std::exchange(m_hiddenForDesktop, {})) {
+        if (toplevel->IsMinimized() && toplevel->IsOnCurrentWorkspace())
+            toplevel->SetMinimized(false);
+    }
 }
 
 void Server::AddToplevel(std::unique_ptr<Toplevel> toplevel) { m_toplevels.push_back(std::move(toplevel)); }
 
 void Server::RemoveToplevel(Toplevel* toplevel)
 {
+    WindowGone(toplevel);
     m_input->Forget(toplevel);
     CloseMenu(); // its actions may refer to the window
     std::erase(m_recent, toplevel);
+    std::erase(m_hiddenForDesktop, toplevel);
     if (m_focused == toplevel) {
         m_focused = nullptr;
         FocusMostRecent();
@@ -504,16 +678,22 @@ void Server::ShowWindowMenu(Toplevel& toplevel, int x, int y)
     auto* window = &toplevel;
     bool const maximized = toplevel.GetPlacement() == Toplevel::Placement::Maximized;
     std::vector<PopupMenu::Item> items;
-    items.push_back({ "Minimize", [window] { window->SetMinimized(true); } });
-    items.push_back({ maximized ? "Restore" : "Maximize", [window] { window->ToggleMaximized(); } });
-    if (m_workspaceCount > 1) {
+    // The same as the taskbar's.
+    if (toplevel.CanMinimize())
+        items.push_back({ "Minimize", [window] { window->SetMinimized(true); }, true, "window-minimize" });
+    if (toplevel.CanMaximize())
+        items.push_back({ maximized ? "Restore" : "Maximize", [window] { window->ToggleMaximized(); }, true, maximized ? "window-restore" : "window-maximize" });
+    items.push_back({ "Move", [this, window] { m_input->MoveWithPointer(*window); }, toplevel.GetPlacement() != Toplevel::Placement::Fullscreen, "transform-move" });
+    items.push_back({});
+    items.push_back({ "Always on Top", [window] { window->SetAlwaysOnTop(!window->IsAlwaysOnTop()); }, true, nullptr, toplevel.IsAlwaysOnTop() });
+    if (WorkspaceCount() > 1) {
         items.push_back({});
-        for (int i = 0; i < m_workspaceCount; ++i) {
+        for (int i = 0; i < WorkspaceCount(); ++i) {
             items.push_back({ "Move to Workspace " + std::to_string(i + 1), [window, i] { window->SetWorkspace(i); }, i != toplevel.Workspace() });
         }
     }
     items.push_back({});
-    items.push_back({ "Close", [window] { window->Close(); } });
+    items.push_back({ "Close", [window] { window->Close(); }, true, "window-close" });
     m_menu = std::make_unique<PopupMenu>(LayerTree(Layer::Menu), std::move(items), x, y, output->Area(), *this);
     m_input->MenuOpened();
 }
@@ -579,7 +759,7 @@ void Server::RemoveLayerSurface(LayerSurface* layer)
 
 void Server::SwitchWorkspace(int workspace)
 {
-    if (workspace < 0 || workspace >= m_workspaceCount || workspace == m_workspace)
+    if (workspace < 0 || workspace >= WorkspaceCount() || workspace == m_workspace)
         return;
     CloseMenu();
     m_workspace = workspace;
@@ -601,6 +781,11 @@ void Server::StartCommand()
         return;
     if (m_startTimer)
         wl_event_source_timer_update(m_startTimer, 0);
+    // Where the user is expected to look.
+    if (auto const* main = m_monitors->Main()) {
+        auto const area = main->Area();
+        m_input->MovePointerTo(area.x + area.width / 2, area.y + area.height / 2);
+    }
     std::vector<char*> arguments;
     for (auto& argument : m_options.command)
         arguments.push_back(argument.data());

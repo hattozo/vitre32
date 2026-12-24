@@ -12,11 +12,14 @@ namespace Serene {
 FontSettings FontSettings::Load()
 {
     FontSettings fonts;
+    fonts.titleFamily = fonts.family;
     auto const file = ConfigFile::Load(XdgPaths::SettingsFile());
     if (!file)
         return fonts;
     fonts.family = file->Get("Fonts", "Family").value_or(fonts.family);
     fonts.size = std::clamp(file->GetInt("Fonts", "Size").value_or(fonts.size), 4, 72);
+    fonts.titleFamily = file->Get("Fonts", "TitleFamily").value_or(fonts.family);
+    fonts.titleSize = std::clamp(file->GetInt("Fonts", "TitleSize").value_or(fonts.size), 4, 72);
     fonts.fixedFamily = file->Get("Fonts", "FixedFamily").value_or(fonts.fixedFamily);
     fonts.fixedSize = std::clamp(file->GetInt("Fonts", "FixedSize").value_or(fonts.fixedSize), 4, 72);
     fonts.antialias = file->GetBool("Fonts", "Antialias").value_or(fonts.antialias);

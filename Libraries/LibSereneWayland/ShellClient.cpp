@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "ShellClient.h"
 
-#include "Protocols.h"
+#include "LayerShell.h"
+#include "ShellListener.h"
 
 #include <QGuiApplication>
+#include <QWidget>
 
 #include <algorithm>
 #include <string_view>
@@ -45,6 +47,8 @@ ShellWindow::ShellWindow(ShellClient& client, zwlr_foreign_toplevel_handle_v1* h
             if (!self->m_announced) {
                 self->m_announced = true;
                 self->m_client.m_windows.append(self);
+                if (auto* shell = self->m_client.m_shell; shell && serene_shell_v1_get_version(shell) >= SERENE_SHELL_V1_GET_TOPLEVEL_STATE_SINCE_VERSION)
+                    serene_shell_v1_get_toplevel_state(shell, self->m_handle);
                 Q_EMIT self->m_client.WindowAdded(self);
             }
             Q_EMIT self->Changed();
@@ -61,6 +65,19 @@ ShellWindow::ShellWindow(ShellClient& client, zwlr_foreign_toplevel_handle_v1* h
 }
 
 ShellWindow::~ShellWindow() { zwlr_foreign_toplevel_handle_v1_destroy(m_handle); }
+
+void ShellWindow::SetButton(QWidget const& button)
+{
+    auto* surface = WaylandSurface(*button.window());
+    if (!surface)
+        return;
+    QRect const area(button.mapTo(button.window(), QPoint(0, 0)), button.size());
+    if (area == m_buttonArea)
+        return;
+    m_buttonArea = area;
+    zwlr_foreign_toplevel_handle_v1_set_rectangle(m_handle, surface, area.x(), area.y(), area.width(), area.height());
+    Flush();
+}
 
 void ShellWindow::Activate()
 {
@@ -94,6 +111,34 @@ void ShellWindow::MoveToWorkspace(int workspace)
     Flush();
 }
 
+void ShellWindow::SetAlwaysOnTop(bool onTop)
+{
+    if (auto* shell = m_client.m_shell; shell && serene_shell_v1_get_version(shell) >= SERENE_SHELL_V1_SET_TOPLEVEL_ALWAYS_ON_TOP_SINCE_VERSION)
+        serene_shell_v1_set_toplevel_always_on_top(shell, m_handle, onTop);
+    Flush();
+}
+
+void ShellWindow::Move()
+{
+    if (auto* shell = m_client.m_shell; shell && serene_shell_v1_get_version(shell) >= SERENE_SHELL_V1_MOVE_TOPLEVEL_SINCE_VERSION)
+        serene_shell_v1_move_toplevel(shell, m_handle);
+    Flush();
+}
+
+void ShellClient::GrabKey(int id, std::uint32_t modifiers, std::uint32_t keysym)
+{
+    if (m_shell && serene_shell_v1_get_version(m_shell) >= SERENE_SHELL_V1_GRAB_KEY_SINCE_VERSION)
+        serene_shell_v1_grab_key(m_shell, std::uint32_t(id), modifiers, keysym);
+    Flush();
+}
+
+void ShellClient::UngrabKey(int id)
+{
+    if (m_shell && serene_shell_v1_get_version(m_shell) >= SERENE_SHELL_V1_UNGRAB_KEY_SINCE_VERSION)
+        serene_shell_v1_ungrab_key(m_shell, std::uint32_t(id));
+    Flush();
+}
+
 ShellClient::ShellClient(QObject* parent)
     : QObject(parent)
 {
@@ -107,29 +152,49 @@ ShellClient::ShellClient(QObject* parent)
             auto* self = static_cast<ShellClient*>(data);
             std::string_view const interface(type);
             if (interface == serene_shell_v1_interface.name) {
-                self->m_shell = static_cast<serene_shell_v1*>(wl_registry_bind(registry, name, &serene_shell_v1_interface, 1));
-                static serene_shell_v1_listener const shellListener = {
-                    .workspace_count = [](void* d, serene_shell_v1*, std::uint32_t count) {
+                self->m_shell = static_cast<serene_shell_v1*>(wl_registry_bind(registry, name, &serene_shell_v1_interface, std::min(version, 5u)));
+                static auto const shellListener = [] {
+                    auto l = EmptyShellListener();
+                    l.workspace_count = [](void* d, serene_shell_v1*, std::uint32_t count) {
                         static_cast<ShellClient*>(d)->m_workspaceCount = int(count);
                         Q_EMIT static_cast<ShellClient*>(d)->WorkspacesChanged();
-                    },
-                    .current_workspace = [](void* d, serene_shell_v1*, std::uint32_t index) {
+                    };
+                    l.current_workspace = [](void* d, serene_shell_v1*, std::uint32_t index) {
                         static_cast<ShellClient*>(d)->m_workspace = int(index);
                         Q_EMIT static_cast<ShellClient*>(d)->WorkspacesChanged();
-                    },
-                    // The Qt plugins notice by themselves.
-                    .theme_changed = [](void*, serene_shell_v1*) {},
-                    .system_menu_requested = [](void* d, serene_shell_v1*) { Q_EMIT static_cast<ShellClient*>(d)->SystemMenuRequested(); },
-                };
+                    };
+                    l.workspace_grid = [](void* d, serene_shell_v1*, std::uint32_t, std::uint32_t columns) { static_cast<ShellClient*>(d)->m_workspaceColumns = int(columns); };
+                    l.system_menu_requested = [](void* d, serene_shell_v1*) { Q_EMIT static_cast<ShellClient*>(d)->SystemMenuRequested(); };
+                    l.volume_key = [](void* d, serene_shell_v1*, std::uint32_t key) {
+                        Q_EMIT static_cast<ShellClient*>(d)->VolumeKeyPressed(key == SERENE_SHELL_V1_VOLUME_KEY_UP ? 1 : key == SERENE_SHELL_V1_VOLUME_KEY_DOWN ? -1 : 0);
+                    };
+                    l.lock_requested = [](void* d, serene_shell_v1*) { Q_EMIT static_cast<ShellClient*>(d)->LockRequested(); };
+                    l.screenshot_requested = [](void* d, serene_shell_v1*, std::uint32_t kind) { Q_EMIT static_cast<ShellClient*>(d)->ScreenshotRequested(int(kind)); };
+                    l.toplevel_state = [](void* d, serene_shell_v1*, zwlr_foreign_toplevel_handle_v1* handle, std::uint32_t onTop) {
+                        for (auto* window : static_cast<ShellClient*>(d)->m_windows) {
+                            if (window->m_handle == handle)
+                                window->m_onTop = onTop;
+                        }
+                    };
+                    l.grabbed_key = [](void* d, serene_shell_v1*, std::uint32_t id, std::uint32_t pressed, std::uint32_t time) { Q_EMIT static_cast<ShellClient*>(d)->KeyChanged(int(id), pressed, time); };
+                    return l;
+                }();
                 serene_shell_v1_add_listener(self->m_shell, &shellListener, self);
             } else if (interface == zwlr_foreign_toplevel_manager_v1_interface.name) {
                 self->m_manager = static_cast<zwlr_foreign_toplevel_manager_v1*>(
                     wl_registry_bind(registry, name, &zwlr_foreign_toplevel_manager_v1_interface, std::min(version, 3u)));
                 static zwlr_foreign_toplevel_manager_v1_listener const managerListener = {
                     .toplevel = [](void* d, zwlr_foreign_toplevel_manager_v1*, zwlr_foreign_toplevel_handle_v1* handle) {
-                        static_cast<ShellClient*>(d)->AddWindow(handle);
+                        if (d)
+                            static_cast<ShellClient*>(d)->AddWindow(handle);
+                        else
+                            zwlr_foreign_toplevel_handle_v1_destroy(handle);
                     },
-                    .finished = [](void*, zwlr_foreign_toplevel_manager_v1*) {},
+                    .finished = [](void* d, zwlr_foreign_toplevel_manager_v1* manager) {
+                        zwlr_foreign_toplevel_manager_v1_destroy(manager);
+                        if (d)
+                            static_cast<ShellClient*>(d)->m_manager = nullptr;
+                    },
                 };
                 zwlr_foreign_toplevel_manager_v1_add_listener(self->m_manager, &managerListener, self);
             }
@@ -145,12 +210,17 @@ ShellClient::~ShellClient()
     // While the connection still exists.
     for (auto* window : findChildren<ShellWindow*>(Qt::FindDirectChildrenOnly))
         delete window;
-    if (m_manager)
-        zwlr_foreign_toplevel_manager_v1_destroy(m_manager);
+    if (m_manager) {
+        // It announces windows until it is told to stop. Destroying it earlier
+        // would lose their object numbers, which breaks the connection.
+        wl_proxy_set_user_data(reinterpret_cast<wl_proxy*>(m_manager), nullptr);
+        zwlr_foreign_toplevel_manager_v1_stop(m_manager);
+    }
     if (m_shell)
         serene_shell_v1_destroy(m_shell);
     if (m_registry)
         wl_registry_destroy(m_registry);
+    Flush();
 }
 
 void ShellClient::AddWindow(zwlr_foreign_toplevel_handle_v1* handle) { new ShellWindow(*this, handle); }
@@ -173,6 +243,20 @@ void ShellClient::LogOut()
 {
     if (m_shell)
         serene_shell_v1_log_out(m_shell);
+    Flush();
+}
+
+void ShellClient::ToggleShowDesktop()
+{
+    if (m_shell && serene_shell_v1_get_version(m_shell) >= SERENE_SHELL_V1_TOGGLE_SHOW_DESKTOP_SINCE_VERSION)
+        serene_shell_v1_toggle_show_desktop(m_shell);
+    Flush();
+}
+
+void ShellClient::Lock()
+{
+    if (m_shell && serene_shell_v1_get_version(m_shell) >= SERENE_SHELL_V1_LOCK_SINCE_VERSION)
+        serene_shell_v1_lock(m_shell);
     Flush();
 }
 

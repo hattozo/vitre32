@@ -10,6 +10,7 @@
  */
 #include "SereneStyle.h"
 
+#include <LibSereneCore/XdgPaths.h>
 #include <LibSereneQtTheme/QtCanvas.h>
 #include <LibSereneQtTheme/QtTheme.h>
 #include <LibSereneQtTheme/ThemeWatcher.h>
@@ -101,6 +102,7 @@ SereneStyle::SereneStyle()
     : QProxyStyle(QStringLiteral("windows"))
 {
     setObjectName(QStringLiteral("serene"));
+    LoadEffects();
     auto& watcher = ThemeWatcher::Instance();
     connect(&watcher, &ThemeWatcher::Changed, this, &SereneStyle::ThemeChanged);
     watcher.Start();
@@ -108,8 +110,35 @@ SereneStyle::SereneStyle()
 
 QPalette SereneStyle::standardPalette() const { return MakePalette(CurrentTheme()); }
 
+void SereneStyle::LoadEffects()
+{
+    auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    auto const get = [&](char const* key) { return settings.GetBool("Appearance", key).value_or(true); };
+    m_effects = { get("FlashMenus"), get("TabAccents"), get("SplitterKnurls"), get("Tooltips") };
+}
+
+void SereneStyle::polish(QApplication* application)
+{
+    QProxyStyle::polish(application);
+    application->installEventFilter(this);
+}
+
+void SereneStyle::unpolish(QApplication* application)
+{
+    application->removeEventFilter(this);
+    QProxyStyle::unpolish(application);
+}
+
+bool SereneStyle::eventFilter(QObject* object, QEvent* event)
+{
+    if (event->type() == QEvent::ToolTip && !m_effects.tooltips)
+        return true;
+    return QProxyStyle::eventFilter(object, event);
+}
+
 void SereneStyle::ThemeChanged()
 {
+    LoadEffects();
     if (!qApp || QApplication::style() != this)
         return;
     QPixmapCache::clear();
@@ -138,6 +167,9 @@ void SereneStyle::polish(QWidget* widget)
     QProxyStyle::polish(widget);
     if (WantsHover(widget))
         widget->setAttribute(Qt::WA_Hover);
+    // Together with Qt's own margins, a line is 18 pixels high as in SerenityOS.
+    if (widget->inherits("QTipLabel"))
+        widget->setContentsMargins(1, 1, 2, 0);
 }
 
 void SereneStyle::unpolish(QWidget* widget)
@@ -242,7 +274,7 @@ void SereneStyle::drawPrimitive(PrimitiveElement element, QStyleOption const* op
         return;
 
     case PE_PanelTipLabel:
-        canvas.FillRect(rect, theme[R::ThreedShadow2]);
+        canvas.FillRect(rect, theme[R::ThreedShadow1]);
         canvas.FillRect(rect.Shrunken(1), theme[R::Tooltip]);
         return;
 
@@ -320,6 +352,28 @@ void SereneStyle::DrawTreeBranch(QStyleOption const& option, QPainter& painter) 
     }
 }
 
+void SereneStyle::DrawSplitter(QStyleOption const& option, QPainter& painter) const
+{
+    auto const& theme = CurrentTheme();
+    QtCanvas canvas(painter);
+    if (option.state & State_MouseOver)
+        canvas.FillRect(FromQRect(option.rect), theme[R::HoverHighlight]);
+    if (!m_effects.splitterKnurls)
+        return;
+    // The handle of a horizontal splitter stands upright.
+    bool const upright = option.state & State_Horizontal;
+    auto const center = option.rect.center();
+    static constexpr int count = 10;
+    static constexpr int step = 3;
+    for (int i = 0; i < count; ++i) {
+        int const along = i * step - count * step / 2;
+        int const x = upright ? center.x() - 1 : center.x() + along;
+        int const y = upright ? center.y() + along : center.y() - 1;
+        canvas.FillRect({ x, y, 2, 2 }, theme[R::ThreedShadow1]);
+        canvas.FillRect({ x + 1, y + 1, 1, 1 }, theme[R::ThreedHighlight]);
+    }
+}
+
 void SereneStyle::drawControl(ControlElement element, QStyleOption const* option, QPainter* painter, QWidget const* widget) const
 {
     if (!option || !painter)
@@ -336,8 +390,26 @@ void SereneStyle::drawControl(ControlElement element, QStyleOption const* option
         }
         break;
 
+    case CE_Splitter:
+        DrawSplitter(*option, *painter);
+        return;
+
     case CE_MenuEmptyArea:
         return; // PE_PanelMenu covered it
+
+    case CE_ToolButtonLabel:
+        if (auto const* button = qstyleoption_cast<QStyleOptionToolButton const*>(option)) {
+            auto const wanted = State_Enabled | State_MouseOver | State_AutoRaise;
+            bool const iconOnly = button->toolButtonStyle == Qt::ToolButtonIconOnly || button->text.isEmpty();
+            if ((button->state & wanted) != wanted || (button->state & (State_Sunken | State_On)) || !iconOnly || button->icon.isNull())
+                break;
+            auto const pixmap = button->icon.pixmap(button->iconSize, painter->device()->devicePixelRatio());
+            auto const size = pixmap.deviceIndependentSize().toSize();
+            auto const at = button->rect.topLeft() + QPoint((button->rect.width() - size.width()) / 2, (button->rect.height() - size.height()) / 2);
+            DrawLiftedIcon(*painter, at, pixmap, theme[R::Button], true);
+            return;
+        }
+        break;
 
     case CE_MenuBarEmptyArea:
         canvas.FillRect(rect, theme[R::Window]);
@@ -496,19 +568,15 @@ void SereneStyle::DrawMenuItem(QStyleOptionMenuItem const& item, QPainter& paint
             BevelPainter::DrawCheckBox(canvas, FromQRect(mark), theme, item.checked, enabled, false);
         }
     } else if (!item.icon.isNull()) {
-        auto target = visual(rect.x + 3, rect.y + (rect.height - 16) / 2, 16, 16);
+        auto const target = visual(rect.x + 3, rect.y + (rect.height - 16) / 2, 16, 16);
         auto const pixmap = item.icon.pixmap(QSize(16, 16), painter.device()->devicePixelRatio(), enabled ? QIcon::Normal : QIcon::Disabled);
         if (selected && !pixmap.isNull()) {
-            // The icon lifts off and leaves a shadow.
-            auto shadow = pixmap;
-            QPainter shadowPainter(&shadow);
-            shadowPainter.setCompositionMode(QPainter::CompositionMode_SourceIn);
-            shadowPainter.fillRect(QRect(0, 0, 16, 16), ToQColor(theme[R::MenuSelection].Darkened(0.7f)));
-            shadowPainter.end();
-            drawItemPixmap(&painter, target.translated(1, 1), Qt::AlignCenter, shadow);
-            target.translate(-1, -1);
+            auto const size = pixmap.deviceIndependentSize().toSize();
+            auto const at = target.topLeft() + QPoint((target.width() - size.width()) / 2, (target.height() - size.height()) / 2);
+            DrawLiftedIcon(painter, at, pixmap, theme[R::MenuSelection], false);
+        } else {
+            drawItemPixmap(&painter, target, Qt::AlignCenter, pixmap);
         }
-        drawItemPixmap(&painter, target, Qt::AlignCenter, pixmap);
     }
 
     painter.save();
@@ -571,7 +639,7 @@ bool SereneStyle::DrawTab(QStyleOptionTab const& tab, QPainter& painter) const
     if (top) {
         canvas.FillRect({ r.x + 1, r.y + 1, r.width - 2, r.height - 1 }, base);
         canvas.FillRect({ r.x + 2, r.y, r.width - 4, 1 }, light);
-        if (active) {
+        if (active && m_effects.tabAccents) {
             canvas.FillRect({ r.x + 3, r.y, r.width - 5, 1 }, accent.Darkened());
             canvas.FillHorizontalGradient({ r.x + 1, r.y + 1, r.width - 2, 2 }, accent, accent.Lightened(1.5f));
         }
@@ -582,8 +650,8 @@ bool SereneStyle::DrawTab(QStyleOptionTab const& tab, QPainter& painter) const
         canvas.FillRect({ right - 2, r.y + 1, 1, 1 }, dark);
     } else {
         canvas.FillRect({ r.x + 1, r.y, r.width - 2, r.height - 1 }, base);
-        canvas.FillRect({ r.x + 2, r.Bottom() - 1, r.width - 4, 1 }, active ? accent.Darkened() : dark);
-        if (active)
+        canvas.FillRect({ r.x + 2, r.Bottom() - 1, r.width - 4, 1 }, active && m_effects.tabAccents ? accent.Darkened() : dark);
+        if (active && m_effects.tabAccents)
             canvas.FillHorizontalGradient({ r.x + 1, r.Bottom() - 3, r.width - 2, 2 }, accent, accent.Lightened(1.5f));
         canvas.FillRect({ r.x, r.y, 1, r.height - 2 }, light);
         canvas.FillRect({ r.x + 1, r.Bottom() - 2, 1, 1 }, light);
@@ -790,6 +858,8 @@ int SereneStyle::pixelMetric(PixelMetric metric, QStyleOption const* option, QWi
         return 16;
     case PM_TabBarBaseOverlap:
         return 2;
+    case PM_TabBarTabHSpace:
+        return 16;
     case PM_TabBarTabOverlap:
         return 0;
     case PM_TabBarTabShiftHorizontal:
@@ -798,6 +868,8 @@ int SereneStyle::pixelMetric(PixelMetric metric, QStyleOption const* option, QWi
         return 2;
     case PM_ToolTipLabelFrameWidth:
         return 1;
+    case PM_SplitterWidth:
+        return 3;
     case PM_SizeGripSize:
         return 18;
     default:
@@ -820,6 +892,8 @@ int SereneStyle::styleHint(StyleHint hint, QStyleOption const* option, QWidget c
     case SH_DialogButtonBox_ButtonsHaveIcons:
     case SH_Widget_Animation_Duration:
         return 0;
+    case SH_Menu_FlashTriggeredItem:
+        return m_effects.flashMenus;
     case SH_ToolTipLabel_Opacity:
         return 255;
     default:

@@ -3,6 +3,7 @@
 
 #include <LibSereneCore/DesktopEntry.h>
 
+#include <QFileInfo>
 #include <QIcon>
 #include <QObject>
 
@@ -23,9 +24,24 @@ public:
     DesktopEntry const* FirstInCategory(char const* category);
 
     static QIcon IconFor(DesktopEntry const*);
+    static QIcon IconForFile(QFileInfo const&);
+    static bool IsLauncher(QFileInfo const& file) { return file.isFile() && file.suffix() == QLatin1String("desktop"); }
     // These report failures in a message box.
-    void Launch(DesktopEntry const&);
+    void Launch(DesktopEntry const&, QStringList const& files = {});
+    // Shows a directory, starts a launcher that the user trusts, or opens
+    // anything else in the program chosen for its type.
+    void OpenFile(QFileInfo const&);
+    void OpenTerminal(QString const& directory);
+    // The visible programs that say they can open such files.
+    std::vector<DesktopEntry> ProgramsFor(QFileInfo const&);
+    // The one that the user or the desktop has chosen for this type.
+    DesktopEntry const* DefaultFor(QFileInfo const&);
+    static bool SetDefault(QString const& mimeType, QString const& id);
+    void AskAndOpen(QFileInfo const&, QWidget* parent = nullptr);
     static bool Run(QStringList command, QString const& workingDirectory = {});
+
+Q_SIGNALS:
+    void Changed(); // programs were installed or removed
 
 private:
     std::vector<DesktopEntry> m_entries;

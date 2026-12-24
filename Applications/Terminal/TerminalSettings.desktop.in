@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Terminal Settings
+Comment=Configure the Terminal appearance and behavior
+Exec="@SERENE_PROGRAM@" --settings
+Icon=utilities-terminal
+Categories=Settings;
+OnlyShowIn=Serene;
+NoDisplay=true

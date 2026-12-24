@@ -31,7 +31,8 @@ private:
     std::uint32_t SendResizing(bool resizing) override { return wlr_xdg_toplevel_set_resizing(m_toplevel, resizing); }
     void Acknowledge() override { wlr_xdg_surface_schedule_configure(m_toplevel->base); }
     Limits SizeLimits() const override;
-    bool IsDecorated() const override { return m_decoration || m_legacyDecoration; }
+    bool HasParent() const override { return m_toplevel->parent; }
+    bool IsDecorated() const override;
 
     void FirstCommit();
     void ApplyDecorationMode();
@@ -52,6 +53,7 @@ private:
     WlListener m_requestMenu;
     WlListener m_setTitle;
     WlListener m_setAppId;
+    WlListener m_setParent;
     WlListener m_decorationRequest;
     WlListener m_decorationDestroy;
 };

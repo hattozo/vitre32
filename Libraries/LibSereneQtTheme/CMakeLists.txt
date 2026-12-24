@@ -1,6 +1,6 @@
 # Shared, not static: the style and the platform theme are separate plugins in
 # one process, and must see the same ThemeWatcher.
-add_library(LibSereneQtTheme SHARED QtCanvas.cpp QtTheme.cpp ThemeWatcher.cpp)
+add_library(LibSereneQtTheme SHARED QtCanvas.cpp QtTheme.cpp ThemeWatcher.cpp WindowPainter.cpp)
 set_target_properties(LibSereneQtTheme PROPERTIES
     OUTPUT_NAME SereneQtTheme
     AUTOMOC ON

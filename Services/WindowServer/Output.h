@@ -5,6 +5,8 @@
 
 namespace Serene {
 
+struct ScreenImage;
+
 class Output {
 public:
     Output(Server&, wlr_output*);
@@ -16,6 +18,10 @@ public:
 
     // Places the background and the layer surfaces, then refits the windows.
     void Arrange();
+    void MoveTo(int x, int y); // in layout coordinates
+
+    // Hands the next image that is shown to Server::ScreenImageRead().
+    void ReadNextImage();
 
 private:
     Server& m_server;
@@ -24,6 +30,8 @@ private:
     wlr_scene_rect* m_background { nullptr };
     wlr_box m_usable {};
     WlListener m_frame;
+    WlListener m_commit;
+    bool m_readImage { false };
     WlListener m_requestState;
     WlListener m_destroy;
 };

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Settings
+Comment=Configure the system
+Exec="@SERENE_PROGRAM@"
+Icon=preferences-system
+Categories=System;
+StartupWMClass=org.serene.Settings
+OnlyShowIn=Serene;
+NoDisplay=true

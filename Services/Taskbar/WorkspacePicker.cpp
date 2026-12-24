@@ -19,8 +19,11 @@ WorkspacePicker::WorkspacePicker(ShellClient& shell, QWidget* parent)
 {
     auto const update = [this] {
         int const count = m_shell.WorkspaceCount();
-        int const columns = (count + 1) / 2;
-        setFixedSize(columns * (s_cellWidth + s_gap) - s_gap, 2 * s_cellHeight + s_gap);
+        int const columns = m_shell.WorkspaceColumns();
+        int const rows = count / columns;
+        // The panel has room for two rows, more of them become thinner.
+        m_cellHeight = rows <= 2 ? s_cellHeight : std::max(1, (2 * s_cellHeight + s_gap + s_gap) / rows - s_gap);
+        setFixedSize(columns * (s_cellWidth + s_gap) - s_gap, rows * (m_cellHeight + s_gap) - s_gap);
         setVisible(count > 1);
         setToolTip(tr("Workspace %1").arg(m_shell.CurrentWorkspace() + 1));
         QWidget::update();
@@ -31,8 +34,8 @@ WorkspacePicker::WorkspacePicker(ShellClient& shell, QWidget* parent)
 
 QRect WorkspacePicker::CellRect(int index) const
 {
-    int const columns = (m_shell.WorkspaceCount() + 1) / 2;
-    return { (index % columns) * (s_cellWidth + s_gap), (index / columns) * (s_cellHeight + s_gap), s_cellWidth, s_cellHeight };
+    int const columns = m_shell.WorkspaceColumns();
+    return { (index % columns) * (s_cellWidth + s_gap), (index / columns) * (m_cellHeight + s_gap), s_cellWidth, m_cellHeight };
 }
 
 void WorkspacePicker::paintEvent(QPaintEvent*)

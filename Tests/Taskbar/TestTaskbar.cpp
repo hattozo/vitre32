@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Runs the real desktop session, and uses it as a person would:
-//   TestTaskbar path/to/SessionManager
+//   TestTaskbar path/to/SessionManager path/to/TrayProgram
 #define SERENE_TEST_OWN_MAIN
 #include "TestHarness.h"
 
@@ -23,10 +23,32 @@ constexpr std::uint32_t Panel = 0xd4d0c8;
 constexpr std::uint32_t Green = 0x00aa00;
 fs::path s_directory;
 pid_t s_session { -1 };
+char const* s_trayProgram;
+
+pid_t StartProgram(std::vector<char const*> arguments)
+{
+    arguments.push_back(nullptr);
+    pid_t const pid = ::fork();
+    if (pid == 0) {
+        ::execvp(arguments[0], const_cast<char**>(arguments.data()));
+        ::_exit(127);
+    }
+    return pid;
+}
 
 bool WaitForPixel(Client& client, int x, int y, std::uint32_t color)
 {
     return client.WaitFor([&] { return client.Screenshot()->At(x, y) == color; });
+}
+
+int CountColor(auto const& image, std::uint32_t color)
+{
+    int count = 0;
+    for (int y = 0; y < PanelTop; ++y) {
+        for (int x = 0; x < 1280; ++x)
+            count += image.At(x, y) == color;
+    }
+    return count;
 }
 
 // The left border of the start menu, just above the panel.
@@ -47,10 +69,10 @@ TEST(DesktopIconLaunchesProgram)
 {
     Client client;
     client.StartInput();
-    // "Home" comes first, so the launcher is in the second cell.
+    // "Home" and "Trash" come first, so the launcher is in the third cell.
     CHECK(client.WaitFor([&] {
         auto const image = client.Screenshot();
-        for (int y = 88; y < 120; ++y) {
+        for (int y = 168; y < 200; ++y) {
             for (int x = 24; x < 56; ++x) {
                 if (image->At(x, y) != Desktop)
                     return true;
@@ -59,7 +81,7 @@ TEST(DesktopIconLaunchesProgram)
         return false;
     }));
     client.time += 1000;
-    client.MovePointer(40, 104);
+    client.MovePointer(40, 184);
     for (bool down : { true, false, true, false })
         client.Button(BTN_LEFT, down);
     CHECK(client.WaitFor([] { return fs::exists(s_directory / "desktop-launched"); }));
@@ -112,11 +134,81 @@ TEST(WindowButtonMinimizesAndRestores)
         return false;
     }));
     client.Click(left + 40, 706, BTN_LEFT);
+    // Its outline flies to the button, in the inverted color of the desktop.
+    CHECK(client.WaitFor([&] { return CountColor(*client.Screenshot(), 0xafafaf) > 50; }));
+    CHECK(client.WaitFor([&] { return CountColor(*client.Screenshot(), 0xafafaf) == 0; }));
     CHECK(WaitForPixel(client, 640, 400, Desktop));
     CHECK(WaitForPixel(client, left, 700, 0xffffff));
     client.Click(left + 40, 706, BTN_LEFT);
     CHECK(WaitForPixel(client, 640, 400, Green));
     CHECK(client.WaitFor([&] { return client.keyboardSurface == window.surface; }));
+}
+
+TEST(ShowDesktopButton)
+{
+    Client client;
+    client.StartInput();
+    TestWindow window(client, "A Window", Green);
+    CHECK(WaitForPixel(client, 640, 400, Green));
+    // Flat until the pointer is over it.
+    CHECK(client.Screenshot()->At(1254, 700) == Panel);
+    client.Click(1265, 706, BTN_LEFT);
+    CHECK(WaitForPixel(client, 640, 400, Desktop));
+    CHECK(WaitForPixel(client, 1254, 700, 0xffffff));
+    client.Click(1265, 706, BTN_LEFT);
+    CHECK(WaitForPixel(client, 640, 400, Green));
+}
+
+TEST(VolumeKeysAndPopup)
+{
+    auto const volumeIs = [](std::string const& expected) {
+        std::string line;
+        std::getline(std::ifstream(s_directory / "volume") >> std::ws, line);
+        return line.starts_with(expected);
+    };
+    Client client;
+    client.StartInput();
+    CHECK(client.WaitFor([&] { return volumeIs("0.40"); }));
+    // Both the taskbar and the program that sets the volume need a moment.
+    CHECK(client.WaitFor([&] {
+        client.Shortcut({ KEY_VOLUMEUP });
+        ::usleep(100000);
+        return !volumeIs("0.40");
+    }));
+    client.Shortcut({ KEY_MUTE });
+    CHECK(client.WaitFor([&] { std::ifstream file(s_directory / "volume"); std::string text; std::getline(file, text); return text.ends_with("[MUTED]"); }));
+    client.Shortcut({ KEY_MUTE });
+    CHECK(client.WaitFor([&] { std::ifstream file(s_directory / "volume"); std::string text; std::getline(file, text); return !text.empty() && !text.ends_with("[MUTED]"); }));
+}
+
+TEST(TrayIcon)
+{
+    Client client;
+    client.StartInput();
+    auto const directory = s_directory.string();
+    pid_t const program = StartProgram({ s_trayProgram, directory.c_str() });
+    int x = 0;
+    auto const find = [&] {
+        auto const image = client.Screenshot();
+        for (x = 1279; x > 640; --x) {
+            if (image->At(x, 706) == 0x00ff00)
+                return true;
+        }
+        return false;
+    };
+    CHECK(client.WaitFor(find));
+    x -= 6;
+    client.Click(x, 706, BTN_LEFT);
+    CHECK(client.WaitFor([] { return fs::exists(s_directory / "tray-clicked"); }));
+    // Its menu comes from the other program, and opens above the panel.
+    client.Click(x, 706, BTN_RIGHT);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(x - 20, PanelTop - 10) != Desktop; }));
+    client.Shortcut({ KEY_DOWN });
+    client.Shortcut({ KEY_ENTER });
+    CHECK(client.WaitFor([] { return fs::exists(s_directory / "tray-chosen"); }));
+    ::kill(program, SIGKILL);
+    ::waitpid(program, nullptr, 0);
+    CHECK(client.WaitFor([&] { return !find(); }));
 }
 
 TEST(TaskbarSurvivesScreenChange)
@@ -137,6 +229,121 @@ TEST(TaskbarSurvivesScreenChange)
     CHECK(client.WaitFor([&] { return !MenuIsOpen(client); }));
 }
 
+TEST(ButtonsCanBeRearranged)
+{
+    Client client;
+    client.StartInput();
+    TestWindow first(client, "AAAA", Green, 200, 200);
+    TestWindow second(client, "MMMMMMMM", Green, 200, 200);
+    // Clicking a button activates its window, which tells them apart. The
+    // others may have disappeared a moment ago.
+    auto const focusedBy = [&](int x) {
+        client.Click(x, 706, BTN_LEFT);
+        client.WaitFor([&] { return client.keyboardSurface == first.surface || client.keyboardSurface == second.surface; });
+        ::usleep(150000);
+        client.Sync();
+        return client.keyboardSurface;
+    };
+    // Right after the start button, as there are no quick launch icons.
+    int const one = 120;
+    int const two = one + 143;
+    CHECK(client.WaitFor([&] { return client.Window("MMMMMMMM") != nullptr; }));
+    CHECK(focusedBy(one) == first.surface);
+    CHECK(focusedBy(two) == second.surface);
+    client.Drag(one, 706, two + 60, 706, BTN_LEFT);
+    ::usleep(150000);
+    CHECK(client.WaitFor([&] { return client.keyboardSurface == second.surface; })); // dragging is no click
+    CHECK(focusedBy(two) == first.surface);
+    CHECK(focusedBy(one) == second.surface);
+    client.Drag(two, 706, one - 30, 706, BTN_LEFT);
+    ::usleep(150000);
+    CHECK(focusedBy(one) == first.surface);
+}
+
+TEST(QuickLaunchCanBeChanged)
+{
+    Client client;
+    client.StartInput();
+    auto const settings = fs::path(std::getenv("XDG_CONFIG_HOME")) / "Serene/Settings.ini";
+    auto const read = [&] {
+        std::ifstream file(settings);
+        return std::string(std::istreambuf_iterator<char>(file), {});
+    };
+    fs::create_directories(settings.parent_path());
+    std::ofstream(settings) << "[Taskbar]\nQuickLaunch=test.desktop\n";
+    // Its icon appears without a restart.
+    CHECK(client.WaitFor([&] {
+        auto const image = client.Screenshot();
+        for (int x = 82; x < 98; ++x) {
+            if (image->At(x, 706) != Panel)
+                return true;
+        }
+        return false;
+    }));
+    client.Click(90, 706, BTN_RIGHT);
+    ::usleep(400000);
+    client.Shortcut({ KEY_DOWN });
+    client.Shortcut({ KEY_ENTER });
+    CHECK(client.WaitFor([&] { return read().find("QuickLaunch=\n") != std::string::npos; }));
+    CHECK(WaitForPixel(client, 90, 706, Panel));
+    fs::remove(settings);
+}
+
+TEST(QuickLaunchCanBeRearranged)
+{
+    Client client;
+    client.StartInput();
+    auto const settings = fs::path(std::getenv("XDG_CONFIG_HOME")) / "Serene/Settings.ini";
+    auto const read = [&] {
+        std::ifstream file(settings);
+        return std::string(std::istreambuf_iterator<char>(file), {});
+    };
+    auto const applications = s_directory / "data/applications";
+    std::ofstream(applications / "second.desktop") << "[Desktop Entry]\nType=Application\nName=Second\nExec=true\nIcon=help-browser\n";
+    // One that is not installed keeps its place.
+    std::ofstream(settings) << "[Taskbar]\nQuickLaunch=test.desktop,missing.desktop,second.desktop\n";
+    auto const hasIcon = [&](int x) {
+        auto const image = client.Screenshot();
+        for (int i = x - 7; i < x + 7; ++i) {
+            if (image->At(i, 706) != Panel)
+                return true;
+        }
+        return false;
+    };
+    CHECK(client.WaitFor([&] { return hasIcon(90) && hasIcon(114); }));
+    client.Drag(90, 706, 122, 706, BTN_LEFT);
+    CHECK(client.WaitFor([&] { return read().find("QuickLaunch=second.desktop,missing.desktop,test.desktop\n") != std::string::npos; }));
+    client.Drag(114, 706, 80, 706, BTN_LEFT);
+    CHECK(client.WaitFor([&] { return read().find("QuickLaunch=test.desktop,missing.desktop,second.desktop\n") != std::string::npos; }));
+    fs::remove(applications / "second.desktop");
+    fs::remove(settings);
+}
+
+TEST(ScreenshotOfARegion)
+{
+    Client client;
+    client.StartInput();
+    TestWindow window(client, "Subject", Green, 600, 300);
+    CHECK(client.WaitFor([&] { return CountColor(*client.Screenshot(), Green) > 0; }));
+    client.MovePointer(20, 400);
+    client.Shortcut({ KEY_LEFTSHIFT, KEY_SYSRQ });
+    // Everything becomes paler until a region is marked.
+    CHECK(client.WaitFor([&] { return CountColor(*client.Screenshot(), Green) == 0; }));
+    CHECK(client.Screenshot()->At(500, PanelTop + 10) != Panel);
+    client.Drag(600, 300, 700, 380, BTN_LEFT);
+    // The window that shows it has a picture of the green part.
+    CHECK(client.WaitFor([&] { return client.Window("Screenshot") != nullptr; }));
+    CHECK(client.WaitFor([&] { return CountColor(*client.Screenshot(), Green) > 101 * 81 / 2; }));
+    client.Shortcut({ KEY_ESC });
+    CHECK(client.WaitFor([&] { return client.Window("Screenshot") == nullptr; }));
+
+    // Escape cancels.
+    client.Shortcut({ KEY_LEFTSHIFT, KEY_SYSRQ });
+    CHECK(client.WaitFor([&] { return CountColor(*client.Screenshot(), Green) == 0; }));
+    client.Shortcut({ KEY_ESC });
+    CHECK(client.WaitFor([&] { return CountColor(*client.Screenshot(), Green) == 600 * 300; }));
+}
+
 TEST(CrashedTaskbarComesBack)
 {
     Client client;
@@ -147,7 +354,7 @@ TEST(CrashedTaskbarComesBack)
 
 int main(int argc, char** argv)
 {
-    if (argc != 2)
+    if (argc != 3)
         return 2;
     // One program is installed, and nothing from the real system.
     s_directory = std::getenv("XDG_RUNTIME_DIR");
@@ -163,12 +370,36 @@ int main(int argc, char** argv)
     ::setenv("XDG_DATA_DIRS", "/nonexistent", 1);
     ::setenv("SERENE_NESTED", "1", 1); // leaves the message bus alone
 
-    s_session = ::fork();
-    if (s_session == 0) {
-        ::execl(argv[1], argv[1], "--components", nullptr);
-        ::_exit(127);
-    }
+    // Stands in for the sound system, whose volume must not change.
+    fs::create_directories(s_directory / "bin");
+    std::ofstream(s_directory / "bin/wpctl") << R"(#!/bin/sh
+state=$XDG_RUNTIME_DIR/volume
+[ -e "$state" ] || echo "0.40 " > "$state"
+read -r volume muted < "$state"
+case $1 in
+get-volume) echo "Volume: $volume $muted"; exit ;;
+set-volume) volume=$(echo "$3" | awk '{ printf "%.2f", $1 / 100 }') ;;
+set-mute) [ "$3" = 1 ] && muted="[MUTED]" || muted= ;;
+esac
+echo "$volume $muted" > "$state.new" && mv "$state.new" "$state"
+)";
+    std::ofstream(s_directory / "bin/pactl") << "#!/bin/sh\nexit 1\n";
+    for (auto const* name : { "bin/wpctl", "bin/pactl" })
+        fs::permissions(s_directory / name, fs::perms::owner_all);
+    ::setenv("PATH", ((s_directory / "bin").string() + ":" + std::getenv("PATH")).c_str(), 1);
+
+    // A message bus of our own: tray icons must not reach the user's desktop.
+    auto const address = "unix:path=" + (s_directory / "bus").string();
+    ::setenv("DBUS_SESSION_BUS_ADDRESS", address.c_str(), 1);
+    pid_t const bus = StartProgram({ "dbus-daemon", "--session", "--nofork", "--nopidfile", ("--address=" + address).c_str() });
+    for (int i = 0; i < 100 && !fs::exists(s_directory / "bus"); ++i)
+        ::usleep(20000);
+
+    s_trayProgram = argv[2];
+    s_session = StartProgram({ argv[1], "--components" });
     int const result = RunAll();
+    ::kill(bus, SIGTERM);
+    ::waitpid(bus, nullptr, 0);
     ::kill(s_session, SIGTERM);
     int status = 0;
     ::waitpid(s_session, &status, 0);

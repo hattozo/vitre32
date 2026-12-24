@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#pragma once
+
+#include <QObject>
+#include <QProcess>
+#include <QStringList>
+#include <QTimer>
+
+namespace Serene {
+
+// The volume of the default output. There are too many sound systems to link
+// to, but each comes with a command for scripts, so those are used.
+class Volume final : public QObject {
+    Q_OBJECT
+public:
+    explicit Volume(QObject* parent = nullptr);
+    ~Volume() override;
+
+    bool IsAvailable() const { return m_system; }
+    int Percent() const { return m_percent; }
+    bool IsMuted() const { return m_muted; }
+
+    void Set(int percent);
+    void SetMuted(bool);
+
+    struct State {
+        int percent;
+        bool muted;
+    };
+    // Understands what all of the commands print.
+    static std::optional<State> Parse(QString const& output);
+
+Q_SIGNALS:
+    void Changed(); // also whether it is available
+
+private:
+    struct System;
+    static System const s_systems[];
+
+    void Read();
+    void ReadFinished();
+    void Send();
+    void Monitor();
+
+    System const* m_system { nullptr };
+    System const* m_candidate;
+    int m_percent { 0 };
+    bool m_muted { false };
+
+    QProcess m_reader;
+    QProcess m_writer;
+    QProcess m_monitor;
+    QTimer m_readTimer;
+    QList<QStringList> m_waiting; // one for the volume and one for muting
+};
+
+}

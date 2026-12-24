@@ -68,7 +68,9 @@ QFont LoadFont(FontKind kind)
     RegisterFonts();
     auto const settings = FontSettings::Load();
     bool const fixed = kind == FontKind::Fixed;
-    QFont font(QString::fromStdString(fixed ? settings.fixedFamily : settings.family), fixed ? settings.fixedSize : settings.size);
+    bool const title = kind == FontKind::Title;
+    QFont font(QString::fromStdString(fixed ? settings.fixedFamily : title ? settings.titleFamily : settings.family),
+        fixed ? settings.fixedSize : title ? settings.titleSize : settings.size);
     font.setStyleHint(fixed ? QFont::Monospace : QFont::SansSerif);
     // Hinting would only distort the pixel fonts.
     font.setHintingPreference(settings.antialias ? QFont::PreferDefaultHinting : QFont::PreferNoHinting);

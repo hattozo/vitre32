@@ -3,6 +3,8 @@
 
 #include <LibSereneFont/FontSettings.h>
 
+#include <cmath>
+
 #include <pango/pangocairo.h>
 
 namespace Serene {
@@ -14,8 +16,10 @@ TextRenderer::TextRenderer(bool bold)
 {
     RegisterFonts();
     auto const settings = FontSettings::Load();
-    pango_font_description_set_family(m_font.get(), settings.family.c_str());
-    pango_font_description_set_size(m_font.get(), settings.size * PANGO_SCALE);
+    pango_font_description_set_family(m_font.get(), (bold ? settings.titleFamily : settings.family).c_str());
+    // In pixels, rounded like Qt does. The pixel fonts are only exact then.
+    int const points = bold ? settings.titleSize : settings.size;
+    pango_font_description_set_absolute_size(m_font.get(), std::round(points * 96 / 72.0) * PANGO_SCALE);
     pango_font_description_set_weight(m_font.get(), bold ? PANGO_WEIGHT_BOLD : PANGO_WEIGHT_NORMAL);
     m_antialias = settings.antialias;
 }
@@ -64,6 +68,14 @@ int TextRenderer::Measure(std::string const& text) const
     int width = 0;
     pango_layout_get_pixel_size(l.layout, &width, nullptr);
     return width;
+}
+
+int TextRenderer::Height() const
+{
+    Layout const l(cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 1, 1), m_font.get(), "0", m_antialias);
+    int height = 0;
+    pango_layout_get_pixel_size(l.layout, nullptr, &height);
+    return height;
 }
 
 void TextRenderer::Draw(std::uint32_t* pixels, int width, int height, Rect const& rect, std::string const& text, Color color) const

@@ -4,6 +4,9 @@
 #include <wayland-client.h>
 
 #include "SereneShellV1-client-protocol.h"
+#include "ext-idle-notify-v1-client-protocol.h"
+#include "idle-inhibit-unstable-v1-client-protocol.h"
+#include "ext-session-lock-v1-client-protocol.h"
 #include "wlr-foreign-toplevel-management-unstable-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
 

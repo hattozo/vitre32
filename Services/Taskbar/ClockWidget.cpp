@@ -5,12 +5,15 @@
 #include <LibSereneCore/XdgPaths.h>
 #include <LibSereneQtTheme/QtCanvas.h>
 #include <LibSereneQtTheme/ThemeWatcher.h>
+#include <LibSereneShell/Launcher.h>
 #include <LibSereneTheme/BevelPainter.h>
 
 #include <QCalendarWidget>
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QFrame>
 #include <QLocale>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QTimer>
@@ -21,11 +24,30 @@ namespace Serene {
 ClockWidget::ClockWidget(QWidget* parent)
     : QWidget(parent)
 {
+    LoadFormat();
+    connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, &ClockWidget::LoadFormat);
+    setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    Tick();
+}
+
+void ClockWidget::LoadFormat()
+{
     // As for QDateTime::toString().
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
     m_format = QString::fromStdString(settings.Get("Taskbar", "ClockFormat").value_or("HH:mm"));
-    setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-    Tick();
+    m_time = QDateTime::currentDateTime().toString(m_format);
+    updateGeometry();
+    update();
+}
+
+void ClockWidget::contextMenuEvent(QContextMenuEvent*)
+{
+    auto* menu = new QMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    menu->addAction(QIcon::fromTheme(QStringLiteral("preferences-system-time")), tr("Clock &Settings"), this,
+        [] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/ClockSettings") }); });
+    auto const size = menu->sizeHint();
+    menu->popup(window()->mapToGlobal(QPoint(mapTo(window(), QPoint(width(), 0)).x() - size.width(), -size.height())));
 }
 
 void ClockWidget::Tick()
@@ -38,7 +60,14 @@ void ClockWidget::Tick()
     QTimer::singleShot(1000 - now.time().msec(), Qt::PreciseTimer, this, &ClockWidget::Tick);
 }
 
-QSize ClockWidget::sizeHint() const { return { fontMetrics().horizontalAdvance(QTime(0, 0).toString(m_format)) + 20, 21 }; }
+QSize ClockWidget::sizeHint() const
+{
+    // A day with long names, in the morning and in the evening.
+    int text = 0;
+    for (int const hour : { 0, 20 })
+        text = std::max(text, fontMetrics().horizontalAdvance(QDateTime(QDate(2026, 9, 30), QTime(hour, 0)).toString(m_format)));
+    return { text + 20, 21 };
+}
 
 void ClockWidget::paintEvent(QPaintEvent*)
 {

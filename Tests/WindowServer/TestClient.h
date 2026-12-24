@@ -55,16 +55,18 @@ struct Buffer {
     std::size_t size;
     std::uint32_t* pixels;
     wl_buffer* buffer;
+    std::uint32_t format;
 
-    Buffer(wl_shm* shm, int w, int h, std::uint32_t format)
+    Buffer(wl_shm* shm, int w, int h, std::uint32_t f)
         : width(w)
         , height(h)
         , size(std::size_t(w) * std::size_t(h) * 4)
+        , format(f)
     {
         int const fd = CreateSharedFile(size);
         pixels = static_cast<std::uint32_t*>(::mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0));
         auto* pool = wl_shm_create_pool(shm, fd, int(size));
-        buffer = wl_shm_pool_create_buffer(pool, 0, w, h, w * 4, format);
+        buffer = wl_shm_pool_create_buffer(pool, 0, w, h, w * (f == WL_SHM_FORMAT_BGR888 ? 3 : 4), f);
         wl_shm_pool_destroy(pool);
         ::close(fd);
     }
@@ -75,6 +77,19 @@ struct Buffer {
     }
     Buffer(Buffer const&) = delete;
     Buffer& operator=(Buffer const&) = delete;
+
+    // Graphics drivers prefer other formats than software rendering does.
+    void Normalize()
+    {
+        auto const* bytes = reinterpret_cast<unsigned char const*>(pixels);
+        if (format == WL_SHM_FORMAT_BGR888) {
+            for (std::size_t i = std::size_t(width) * std::size_t(height); i-- > 0;)
+                pixels[i] = std::uint32_t(bytes[3 * i] << 16 | bytes[3 * i + 1] << 8 | bytes[3 * i + 2]);
+        } else if (format == WL_SHM_FORMAT_XBGR8888 || format == WL_SHM_FORMAT_ABGR8888) {
+            for (std::size_t i = 0; i < std::size_t(width) * std::size_t(height); ++i)
+                pixels[i] = (pixels[i] & 0xff00ff00) | (pixels[i] & 0xff) << 16 | (pixels[i] >> 16 & 0xff);
+        }
+    }
 
     std::uint32_t At(int x, int y) const { return pixels[y * width + x] & 0xffffff; }
 };
@@ -94,6 +109,8 @@ struct Client {
     wl_shm* shm { nullptr };
     wl_seat* seat { nullptr };
     wl_output* output { nullptr };
+    int outputsSkipped { 0 };
+    wl_data_device_manager* dataManager { nullptr };
     xdg_wm_base* wmBase { nullptr };
     zxdg_decoration_manager_v1* decorations { nullptr };
     zwlr_layer_shell_v1* layerShell { nullptr };
@@ -119,6 +136,7 @@ struct Client {
     double pointerX { 0 };
     double pointerY { 0 };
     int clicks { 0 };
+    std::uint32_t clickSerial { 0 };
     wl_surface* keyboardSurface { nullptr };
     std::vector<std::uint32_t> keys;
 
@@ -159,8 +177,10 @@ struct Client {
         bind(compositor, wl_compositor_interface, 4);
         bind(shm, wl_shm_interface, 1);
         bind(seat, wl_seat_interface, 5);
-        if (!output)
+        // The first one, or another for Screenshot.
+        if (static char const* const skip = std::getenv("SERENE_TEST_OUTPUT"); interface == wl_output_interface.name && !output && outputsSkipped++ == (skip ? std::atoi(skip) : 0))
             bind(output, wl_output_interface, 1);
+        bind(dataManager, wl_data_device_manager_interface, 3);
         bind(wmBase, xdg_wm_base_interface, 5);
         bind(decorations, zxdg_decoration_manager_v1_interface, 1);
         bind(layerShell, zwlr_layer_shell_v1_interface, 4);
@@ -280,8 +300,9 @@ struct Client {
                 self->pointerX = wl_fixed_to_double(x);
                 self->pointerY = wl_fixed_to_double(y);
             },
-            .button = [](void* data, wl_pointer*, std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t state) {
+            .button = [](void* data, wl_pointer*, std::uint32_t serial, std::uint32_t, std::uint32_t, std::uint32_t state) {
                 static_cast<Client*>(data)->clicks += state == WL_POINTER_BUTTON_STATE_PRESSED;
+                static_cast<Client*>(data)->clickSerial = serial;
             },
             .axis = [](void*, wl_pointer*, std::uint32_t, std::uint32_t, wl_fixed_t) {},
             .frame = [](void*, wl_pointer*) {},
@@ -351,7 +372,7 @@ struct Client {
             Key(*it, false);
     }
 
-    std::unique_ptr<Buffer> Screenshot()
+    std::unique_ptr<Buffer> Screenshot(bool withCursor = false)
     {
         struct State {
             Client* client;
@@ -366,13 +387,16 @@ struct Client {
                 zwlr_screencopy_frame_v1_copy(frame, s->buffer->buffer);
             },
             .flags = [](void*, zwlr_screencopy_frame_v1*, std::uint32_t) {},
-            .ready = [](void* data, zwlr_screencopy_frame_v1*, std::uint32_t, std::uint32_t, std::uint32_t) { static_cast<State*>(data)->done = true; },
+            .ready = [](void* data, zwlr_screencopy_frame_v1*, std::uint32_t, std::uint32_t, std::uint32_t) {
+                auto* st = static_cast<State*>(data);
+                st->buffer->Normalize();
+                st->done = true; },
             .failed = [](void* data, zwlr_screencopy_frame_v1*) { static_cast<State*>(data)->failed = true; },
             .damage = nullptr,
             .linux_dmabuf = nullptr,
             .buffer_done = nullptr,
         };
-        auto* frame = zwlr_screencopy_manager_v1_capture_output(screencopy, 0, output);
+        auto* frame = zwlr_screencopy_manager_v1_capture_output(screencopy, withCursor, output);
         zwlr_screencopy_frame_v1_add_listener(frame, &listener, &state);
         WaitFor([&] { return state.done || state.failed; });
         zwlr_screencopy_frame_v1_destroy(frame);

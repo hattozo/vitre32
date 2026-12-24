@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Clock Settings
+Comment=Configure the taskbar's clock
+Exec="@SERENE_PROGRAM@"
+Icon=preferences-system-time
+Categories=Settings;
+StartupWMClass=org.serene.ClockSettings
+OnlyShowIn=Serene;
+NoDisplay=true

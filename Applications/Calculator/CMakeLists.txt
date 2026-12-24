@@ -1,0 +1,5 @@
+add_executable(Calculator Calculator.cpp CalculatorWindow.cpp Main.cpp)
+set_target_properties(Calculator PROPERTIES AUTOMOC ON)
+target_link_libraries(Calculator PRIVATE LibSereneShell LibSereneQtTheme Qt6::Widgets)
+install(TARGETS Calculator RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Serene")
+serene_add_desktop_entry(Calculator)

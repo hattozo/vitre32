@@ -15,8 +15,10 @@ public:
 protected:
     void paintEvent(QPaintEvent*) override;
     void mousePressEvent(QMouseEvent*) override;
+    void contextMenuEvent(QContextMenuEvent*) override;
 
 private:
+    void LoadFormat();
     void Tick();
     QString m_format;
     QString m_time;

@@ -95,6 +95,21 @@ std::optional<bool> ConfigFile::GetBool(std::string_view section, std::string_vi
     return {};
 }
 
+std::vector<std::string> ConfigFile::Sections() const
+{
+    std::vector<std::string> sections;
+    for (auto const& line : m_lines) {
+        if (line.kind != Kind::Other && std::find(sections.begin(), sections.end(), line.section) == sections.end())
+            sections.push_back(line.section);
+    }
+    return sections;
+}
+
+void ConfigFile::Remove(std::string_view section, std::string_view key)
+{
+    std::erase_if(m_lines, [&](auto const& line) { return line.kind == Kind::Entry && line.section == section && line.key == key; });
+}
+
 void ConfigFile::Set(std::string_view section, std::string_view key, std::string_view value)
 {
     std::string clean(value);

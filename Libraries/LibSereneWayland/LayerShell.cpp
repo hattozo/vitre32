@@ -3,9 +3,12 @@
 // theme that does. A Qt update may require changes here.
 #include "LayerShell.h"
 
+#include "Global.h"
+#include "MainScreen.h"
 #include "Protocols.h"
 
 #include <QGuiApplication>
+#include <QPointer>
 #include <QScreen>
 #include <QWidget>
 #include <QWindow>
@@ -14,8 +17,6 @@
 #include <QtWaylandClient/private/qwaylandshellintegration_p.h>
 #include <QtWaylandClient/private/qwaylandshellsurface_p.h>
 #include <QtWaylandClient/private/qwaylandwindow_p.h>
-
-#include <cstring>
 
 namespace Serene {
 
@@ -30,7 +31,8 @@ public:
         : QWaylandShellSurface(window)
         , m_options(options)
     {
-        auto* screen = window->waylandScreen();
+        // Qt may believe that the window is on another screen.
+        auto* screen = options.screen ? options.screen->nativeInterface<QNativeInterface::QWaylandScreen>() : nullptr;
         m_surface = zwlr_layer_shell_v1_get_layer_surface(shell, wlSurface(), screen ? screen->output() : nullptr,
             std::uint32_t(options.layer), options.name.toUtf8().constData());
         static zwlr_layer_surface_v1_listener const listener = {
@@ -72,7 +74,7 @@ public:
             zwlr_layer_surface_v1_ack_configure(m_surface, m_serial);
         m_serial = 0;
         // Tell Qt where the surface is, or it would place menus wrongly.
-        auto const screen = window()->window()->screen()->geometry();
+        auto const screen = (m_options.screen ? m_options.screen.data() : window()->window()->screen())->geometry();
         QPoint position = screen.topLeft();
         if (!(m_options.anchors & Qt::LeftEdge) && (m_options.anchors & Qt::RightEdge))
             position.setX(screen.right() + 1 - m_size.width());
@@ -128,37 +130,79 @@ private:
     LayerOptions m_options;
 };
 
+// A surface of the lock screen, which covers a whole screen.
+class LockSurface final : public QWaylandShellSurface {
+public:
+    // Qt may believe that the window is on another screen.
+    LockSurface(ext_session_lock_v1* lock, QScreen* screen, QWaylandWindow* window)
+        : QWaylandShellSurface(window)
+        , m_surface(ext_session_lock_v1_get_lock_surface(lock, wlSurface(), Output(screen)))
+        , m_screen(screen)
+    {
+        static ext_session_lock_surface_v1_listener const listener = {
+            .configure = [](void* data, ext_session_lock_surface_v1*, std::uint32_t serial, std::uint32_t width, std::uint32_t height) {
+                auto* self = static_cast<LockSurface*>(data);
+                self->m_serial = serial;
+                self->m_size = QSize(int(width), int(height));
+                if (self->m_configured) {
+                    self->applyConfigureWhenPossible();
+                    return;
+                }
+                self->m_configured = true;
+                self->applyConfigure();
+                self->window()->updateExposure(); },
+        };
+        ext_session_lock_surface_v1_add_listener(m_surface, &listener, this);
+    }
+
+    ~LockSurface() override { ext_session_lock_surface_v1_destroy(m_surface); }
+
+    bool isExposed() const override { return m_configured; }
+    // Committing before the first configure event is an error here.
+    bool commitSurfaceRole() const override { return false; }
+
+    void applyConfigure() override
+    {
+        if (m_serial)
+            ext_session_lock_surface_v1_ack_configure(m_surface, m_serial);
+        m_serial = 0;
+        auto const position = m_screen ? m_screen->geometry().topLeft() : QPoint();
+        setGeometryFromApplyConfigure(position, m_size);
+        QWindowSystemInterface::handleGeometryChange(window()->window(), QRect(position, m_size));
+    }
+
+    static wl_output* Output(QScreen* screen)
+    {
+        auto* wayland = screen->nativeInterface<QNativeInterface::QWaylandScreen>();
+        return wayland ? wayland->output() : nullptr;
+    }
+
+private:
+    ext_session_lock_surface_v1* m_surface;
+    QPointer<QScreen> m_screen;
+    QSize m_size;
+    std::uint32_t m_serial { 0 };
+    bool m_configured { false };
+};
+
+class LockIntegration final : public QtWaylandClient::QWaylandShellIntegration {
+public:
+    LockIntegration(ext_session_lock_v1* lock, QScreen* screen)
+        : m_lock(lock)
+        , m_screen(screen)
+    {
+    }
+    bool initialize(QtWaylandClient::QWaylandDisplay*) override { return true; }
+    QWaylandShellSurface* createShellSurface(QWaylandWindow* window) override { return new LockSurface(m_lock, m_screen, window); }
+
+private:
+    ext_session_lock_v1* m_lock;
+    QScreen* m_screen;
+};
+
 zwlr_layer_shell_v1* FindLayerShell()
 {
-    static auto* const shell = [] {
-        zwlr_layer_shell_v1* found = nullptr;
-        auto* wayland = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>();
-        if (!wayland)
-            return found;
-        // A queue of its own, to not run other listeners from here.
-        auto* display = wayland->display();
-        auto* queue = wl_display_create_queue(display);
-        auto* wrapper = static_cast<wl_display*>(wl_proxy_create_wrapper(display));
-        wl_proxy_set_queue(reinterpret_cast<wl_proxy*>(wrapper), queue);
-        auto* registry = wl_display_get_registry(wrapper);
-        wl_proxy_wrapper_destroy(wrapper);
-        static wl_registry_listener const listener = {
-            .global = [](void* data, wl_registry* r, std::uint32_t name, char const* interface, std::uint32_t version) {
-                if (std::strcmp(interface, zwlr_layer_shell_v1_interface.name) == 0)
-                    *static_cast<zwlr_layer_shell_v1**>(data) = static_cast<zwlr_layer_shell_v1*>(
-                        wl_registry_bind(r, name, &zwlr_layer_shell_v1_interface, std::min(version, 4u)));
-            },
-            .global_remove = [](void*, wl_registry*, std::uint32_t) {},
-        };
-        wl_registry_add_listener(registry, &listener, &found);
-        wl_display_roundtrip_queue(display, queue);
-        wl_registry_destroy(registry);
-        // Its surfaces' events must arrive on Qt's queue.
-        if (found)
-            wl_proxy_set_queue(reinterpret_cast<wl_proxy*>(found), nullptr);
-        wl_event_queue_destroy(queue);
-        return found;
-    }();
+    static auto* const shell = static_cast<zwlr_layer_shell_v1*>(BindGlobal(&zwlr_layer_shell_v1_interface, 4));
     return shell;
 }
 
@@ -169,6 +213,8 @@ bool MakeLayerSurface(QWidget& widget, LayerOptions const& options)
     auto* shell = FindLayerShell();
     if (!shell)
         return false;
+    if (options.screen)
+        widget.setScreen(options.screen);
     widget.setAttribute(Qt::WA_NativeWindow);
     widget.winId(); // creates the platform window, but not its surface role
     auto* window = dynamic_cast<QWaylandWindow*>(widget.windowHandle()->handle());
@@ -182,42 +228,82 @@ bool MakeLayerSurface(QWidget& widget, LayerOptions const& options)
     return true;
 }
 
-LayerKeeper::LayerKeeper(std::function<QWidget*(std::function<void()>)> create)
-    : m_create(std::move(create))
+bool MakeLockSurface(QWidget& widget, ext_session_lock_v1* lock, QScreen& screen)
 {
-    // When a screen is added, Qt's placeholder may still be the primary one, so
-    // this waits until that has been sorted out.
-    auto const check = [this] { CreateIfPossible(); };
-    QObject::connect(qGuiApp, &QGuiApplication::screenAdded, qGuiApp, check, Qt::QueuedConnection);
-    QObject::connect(qGuiApp, &QGuiApplication::primaryScreenChanged, qGuiApp, check, Qt::QueuedConnection);
-    CreateIfPossible();
+    if (!LockSurface::Output(&screen))
+        return false;
+    widget.setAttribute(Qt::WA_NativeWindow);
+    widget.winId();
+    auto* window = dynamic_cast<QWaylandWindow*>(widget.windowHandle()->handle());
+    if (!window)
+        return false;
+    window->setShellIntegration(new LockIntegration(lock, &screen));
+    return true;
 }
 
-LayerKeeper::~LayerKeeper() { delete m_widget; }
-
-void LayerKeeper::Closed()
+wl_surface* WaylandSurface(QWidget const& widget)
 {
-    if (m_pending)
-        return;
-    m_pending = true;
+    auto* window = widget.windowHandle();
+    auto* wayland = window ? dynamic_cast<QWaylandWindow*>(window->handle()) : nullptr;
+    return wayland ? wayland->wlSurface() : nullptr;
+}
+
+LayerKeeper::LayerKeeper(On on, Create create)
+    : m_on(on)
+    , m_create(std::move(create))
+{
+    QObject::connect(&MainScreen::Instance(), &MainScreen::Changed, qGuiApp, [this] { Update(); });
+    Update();
+}
+
+LayerKeeper::~LayerKeeper()
+{
+    for (auto const& [screen, widget] : m_widgets)
+        delete widget;
+}
+
+void LayerKeeper::Closed(QScreen* screen)
+{
     // Not from inside the event that reports it.
-    QMetaObject::invokeMethod(qGuiApp, [this] {
-        m_pending = false;
-        delete m_widget;
-        m_widget = nullptr;
-        CreateIfPossible(); }, Qt::QueuedConnection);
+    QMetaObject::invokeMethod(qGuiApp, [this, screen] {
+        if (auto const it = m_widgets.find(screen); it != m_widgets.end()) {
+            delete it->second;
+            m_widgets.erase(it);
+        }
+        Update(); }, Qt::QueuedConnection);
 }
 
-void LayerKeeper::CreateIfPossible()
+void LayerKeeper::Update()
 {
-    // Without any screen Qt has a placeholder, which has no wl_output.
-    auto const* screen = QGuiApplication::primaryScreen();
-    auto const* wayland = screen ? screen->nativeInterface<QNativeInterface::QWaylandScreen>() : nullptr;
-    if (m_widget || m_pending || !wayland || !wayland->output())
-        return;
-    m_widget = m_create([this] { Closed(); });
-    if (!m_widget)
-        QMetaObject::invokeMethod(qGuiApp, [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
+    auto* main = MainScreen::Instance().Get();
+    QList<QScreen*> wanted;
+    if (m_on == On::MainScreen) {
+        if (main)
+            wanted << main;
+    } else {
+        for (auto* screen : QGuiApplication::screens()) {
+            if (screen != main && MainScreen::IsReal(screen))
+                wanted << screen;
+        }
+    }
+    for (auto it = m_widgets.begin(); it != m_widgets.end();) {
+        if (wanted.contains(it->first)) {
+            ++it;
+            continue;
+        }
+        delete it->second;
+        it = m_widgets.erase(it);
+    }
+    for (auto* screen : wanted) {
+        if (m_widgets.contains(screen))
+            continue;
+        auto* widget = m_create(*screen, [this, screen] { Closed(screen); });
+        if (!widget) {
+            QMetaObject::invokeMethod(qGuiApp, [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
+            return;
+        }
+        m_widgets.emplace(screen, widget);
+    }
 }
 
 }

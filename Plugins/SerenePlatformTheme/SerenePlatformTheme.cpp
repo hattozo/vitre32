@@ -6,7 +6,9 @@
 #include <QVariant>
 #include <qpa/qplatformtheme.h>
 #include <qpa/qplatformthemeplugin.h>
+#include <qpa/qplatformsystemtrayicon.h>
 #include <qpa/qwindowsysteminterface.h>
+#include <QtGui/private/qgenericunixtheme_p.h>
 
 #include <memory>
 
@@ -47,16 +49,26 @@ public:
     {
         switch (type) {
         case SystemFont:
+        case TipLabelFont: // else Qt loses the settings that keep it sharp
             return m_font.get();
         case TitleBarFont:
         case MdiSubWindowTitleFont:
         case DockWidgetTitleFont:
+        case HeaderViewFont:
             return m_titleFont.get();
         case FixedFont:
             return m_fixedFont.get();
         default:
             return nullptr;
         }
+    }
+
+    // Qt's own implementation of tray icons over D-Bus. Null without a tray.
+    QPlatformSystemTrayIcon* createPlatformSystemTrayIcon() const override
+    {
+        if (!m_generic)
+            m_generic = std::make_unique<QGenericUnixTheme>();
+        return m_generic->createPlatformSystemTrayIcon();
     }
 
     Qt::ColorScheme colorScheme() const override
@@ -114,6 +126,7 @@ private:
     std::unique_ptr<QFont> m_font;
     std::unique_ptr<QFont> m_titleFont;
     std::unique_ptr<QFont> m_fixedFont;
+    mutable std::unique_ptr<QGenericUnixTheme> m_generic;
 };
 
 class PlatformThemePlugin final : public QPlatformThemePlugin {

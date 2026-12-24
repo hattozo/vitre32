@@ -2,7 +2,9 @@
 #include "QtCanvas.h"
 
 #include <QImage>
+#include <QImage>
 #include <QPainter>
+#include <QPixmap>
 
 namespace Serene {
 
@@ -26,6 +28,34 @@ void QtCanvas::FillDither(Rect const& rect, Color a, Color b)
     m_painter.setBrushOrigin(rect.x, rect.y);
     m_painter.fillRect(ToQRect(rect), QBrush(tile));
     m_painter.setBrushOrigin(origin);
+}
+
+QPixmap Brightened(QPixmap const& icon)
+{
+    auto image = icon.toImage().convertToFormat(QImage::Format_ARGB32);
+    for (int y = 0; y < image.height(); ++y) {
+        auto* line = reinterpret_cast<QRgb*>(image.scanLine(y));
+        for (int x = 0; x < image.width(); ++x) {
+            auto const lighter = [](int value) { return qMin(255, int(float(value) * 1.2f)); };
+            line[x] = qRgba(lighter(qRed(line[x])), lighter(qGreen(line[x])), lighter(qBlue(line[x])), qAlpha(line[x]));
+        }
+    }
+    return QPixmap::fromImage(image); // keeps the device pixel ratio
+}
+
+void DrawLiftedIcon(QPainter& painter, QPoint at, QPixmap const& icon, Color behind, bool brighten)
+{
+    auto shadow = icon;
+    QPainter shadowPainter(&shadow);
+    shadowPainter.setCompositionMode(QPainter::CompositionMode_SourceIn);
+    shadowPainter.fillRect(shadow.rect(), ToQColor(behind.Darkened(0.7f)));
+    shadowPainter.end();
+    painter.drawPixmap(at + QPoint(1, 1), shadow);
+    if (!brighten) {
+        painter.drawPixmap(at - QPoint(1, 1), icon);
+        return;
+    }
+    painter.drawPixmap(at - QPoint(1, 1), Brightened(icon));
 }
 
 }

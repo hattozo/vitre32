@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Server.h"
 
+#include <LibSereneCore/XdgPaths.h>
+
 #include <csignal>
 #include <cstdlib>
 #include <cstring>
@@ -19,6 +21,28 @@ static void PrintUsage(std::ostream& out)
            "                          control\n"
            "  --debug                 log more\n"
            "  --help                  show this text\n";
+}
+
+// Cursors are drawn by the compositor, Xwayland and many programs, which all
+// find them this way.
+static void UseSereneCursors()
+{
+    namespace XdgPaths = Serene::XdgPaths;
+    auto const cursors = XdgPaths::FindResource("Icons/Serene/cursors");
+    if (!cursors)
+        return;
+    std::string path = cursors->parent_path().parent_path();
+    // Setting the path replaces the usual one.
+    if (auto const* existing = std::getenv("XCURSOR_PATH"); existing && *existing) {
+        path += std::string(":") + existing;
+    } else {
+        path += ":" + (XdgPaths::DataHome() / "icons").string() + ":" + (XdgPaths::Home() / ".icons").string();
+        for (auto const& directory : XdgPaths::DataDirs())
+            path += ":" + (directory / "icons").string();
+    }
+    ::setenv("XCURSOR_PATH", path.c_str(), 1);
+    ::setenv("XCURSOR_THEME", "Serene", 1);
+    ::setenv("XCURSOR_SIZE", "24", 1);
 }
 
 int main(int argc, char** argv)
@@ -51,6 +75,7 @@ int main(int argc, char** argv)
     wlr_log_init(importance, nullptr);
     // A client that disappears must not take the compositor along.
     std::signal(SIGPIPE, SIG_IGN);
+    UseSereneCursors();
     Serene::Server server(std::move(options));
     if (!server.Start())
         return 1;

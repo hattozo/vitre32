@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-#include "Server.h"
+#include "Monitors.h"
+
+#include <map>
 
 namespace Serene {
 
 // Implements serene_shell_v1.
 class ShellProtocol {
 public:
+    // The requests of a client
+    void WatchMonitors(wl_resource*);
+    void PrepareMonitor(wl_resource*, Monitors::Setup);
+    void ApplyMonitors(wl_resource*, std::string const& main);
+
     explicit ShellProtocol(Server&);
     ~ShellProtocol();
     ShellProtocol(ShellProtocol const&) = delete;
@@ -16,15 +23,49 @@ public:
     void WorkspaceChanged();
     void ThemeChanged();
     void RequestSystemMenu();
+    enum class VolumeKey : std::uint32_t { Up, Down, Mute };
+    // False if nobody handles it.
+    bool SendVolumeKey(VolumeKey);
+    bool RequestLock();
+
+    // Keys that programs hear of wherever the focus is. True if the windows
+    // must not get it as well.
+    bool KeyPressed(std::uint32_t code, std::uint32_t modifiers, std::uint32_t keysym, std::uint32_t time);
+    void KeyReleased(std::uint32_t code, std::uint32_t time);
+    void ReleaseGrabbedKeys();
+    void GrabKey(wl_resource*, std::uint32_t id, std::uint32_t modifiers, std::uint32_t keysym);
+    void UngrabKey(wl_resource*, std::uint32_t id);
+
+    void ToplevelChanged(Toplevel const&);
+    void SendToplevelState(wl_resource*, wl_resource* handle, Toplevel const&);
+    Toplevel* ToplevelOf(wl_resource* handle) const; // null once it is gone
+    enum class Screenshot : std::uint32_t { Desktop, Region, Window, Screen };
+    bool RequestScreenshot(Screenshot);
+    void WorkspacesChanged(); // their number
+    void OutputsChanged();
 
     Server& GetServer() const { return m_server; }
 
 private:
+    void Forget(wl_resource*);
+    void SendWorkspaces(wl_resource*);
+    void SendMonitors(wl_resource*);
     static void Bind(wl_client*, void* data, std::uint32_t version, std::uint32_t id);
 
     Server& m_server;
     wl_global* m_global;
     std::vector<wl_resource*> m_resources;
+    std::vector<wl_resource*> m_monitorWatchers;
+    std::map<wl_resource*, std::vector<Monitors::Setup>> m_preparedMonitors;
+    std::string m_mainOutput;
+    struct KeyGrab {
+        wl_resource* resource;
+        std::uint32_t id;
+        std::uint32_t modifiers;
+        std::uint32_t keysym;
+        std::uint32_t pressedCode { 0 }; // while it is down
+    };
+    std::vector<KeyGrab> m_keyGrabs;
 };
 
 }

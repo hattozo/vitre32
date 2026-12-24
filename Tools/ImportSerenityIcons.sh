@@ -38,6 +38,8 @@ app-system-monitor utilities-system-monitor
 app-sound-player audio-player
 app-video-player video-player
 app-user-settings system-users
+key dialog-password
+key system-lock-screen
 demos applications-science
 development applications-development
 games applications-games
@@ -50,6 +52,11 @@ utilities applications-utilities applications-accessories
 gear applications-system
 themes preferences-desktop-theme
 theming-effects preferences-desktop-theme
+workspaces preferences-desktop-workspaces
+app-analog-clock preferences-system-time clock
+animation-effects preferences-desktop-effects
+no-wallpaper serene-no-wallpaper
+app-screenshot applets-screenshooter
 desktop user-desktop
 power system-shutdown
 shutdown system-shutdown
@@ -83,7 +90,20 @@ open-recent document-open-recent
 save document-save
 save-as document-save-as
 properties document-properties
-stop process-stop
+stop process-stop media-playback-stop
+play media-playback-start
+pause media-playback-pause
+edit-rotate-ccw object-rotate-left
+edit-rotate-cw object-rotate-right
+edit-flip-horizontal object-flip-horizontal
+edit-flip-vertical object-flip-vertical
+fit-image-to-view zoom-fit-best
+scale serene-scale
+kill serene-kill
+stop-hand serene-stop
+continue serene-continue
+network-connected network-idle
+network-disconnected network-offline
 zoom-in zoom-in
 zoom-out zoom-out
 zoom-reset zoom-original
@@ -92,12 +112,16 @@ icon-view view-list-icons
 table-view view-list-details
 columns-view view-list-columns
 window-close window-close
+window-restore window-restore
+downward-triangle window-minimize
+upward-triangle window-maximize
+move transform-move
 filetype-folder folder inode-directory
 filetype-folder-open folder-open
 home-directory user-home
 hard-disk drive-harddisk
-trash-can user-trash
-recycle-bin user-trash
+trash-can user-trash user-trash-full
+recycle-bin user-trash user-trash-full
 downloads folder-download
 filetype-text text-x-generic text-plain
 filetype-executable application-x-executable
@@ -123,6 +147,10 @@ msgbox-information dialog-information
 msgbox-question dialog-question
 msgbox-warning dialog-warning
 MAP
+done
+
+for name in pi eulers_number phi; do
+    cp "$source/calculator/$name.png" "$target/16x16/serene-$name.png"
 done
 
 cat > "$target/index.theme" <<'THEME'

@@ -5,14 +5,15 @@
     ConvertSerenityFont.py KaticaRegular10.font Katica-Regular.ttf
 
 Every pixel becomes a square outline. One of them is exactly one screen pixel
-at 10 points and 96 DPI, where the result equals the original bitmap.
+at a size of 13 pixels, where the result equals the original bitmap. That is
+what Qt makes of 10 points at 96 DPI (13.33), as it rounds.
 Only needs Python itself. Characters beyond U+FFFF are left out.
 """
 import struct
 import sys
 
-UNITS_PER_EM = 1000
-PIXEL = 75  # 10pt at 96 DPI is 13.33 pixels per em, and 1000 / 13.33 = 75
+PIXEL = 100
+UNITS_PER_EM = 13 * PIXEL
 # Room around the 10 pixel high glyphs, for comfortable line spacing.
 EXTRA_ASCENT = 1
 EXTRA_DESCENT = 2
@@ -151,7 +152,7 @@ def convert(source, target):
 
     tables = {
         b"OS/2": struct.pack(">HhHHH10hh10s4I4sHHHhhhHH2I2hHHH", 4, sum(advances) // len(advances), weight, 5, 0,
-                             650, 600, 0, 75, 650, 600, 0, 350, 50, 250, 0,
+                             850, 800, 0, 100, 850, 800, 0, 450, 65, 325, 0,
                              bytes([2, 0, 5 if not bold else 8, 9 if fixed else 0] + [0] * 6), 1, 0, 0, 0, b"SERE",
                              0x20 if bold else 0x40, codes[0], codes[-1], ascent, -descent, 0, ascent, descent, 1, 0,
                              6 * PIXEL, 9 * PIXEL, 0, 32, 1),

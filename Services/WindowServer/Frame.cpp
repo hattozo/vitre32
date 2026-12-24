@@ -26,29 +26,41 @@ Frame::Insets Frame::InsetsFor(Theme const& theme, bool maximized)
     return { border, border + title, border, border };
 }
 
+std::vector<Frame::Button> Frame::Buttons() const
+{
+    std::vector<Button> buttons { Button::Close };
+    if (m_look.canMaximize)
+        buttons.push_back(Button::Maximize);
+    if (m_look.canMinimize)
+        buttons.push_back(Button::Minimize);
+    return buttons;
+}
+
 void Frame::DrawAll(Canvas& canvas, Theme const& theme) const
 {
     BevelPainter::DrawWindowFrame(canvas, m_layout.frame, theme);
     BevelPainter::DrawTitleBar(canvas, m_layout, theme, m_look.state, m_titleWidth);
 
-    // Until clients' own icons are supported: a tiny window.
-    auto const icon = m_layout.icon;
-    Rect const window { icon.x + 1, icon.y + 2, 14, 12 };
-    canvas.FillRect(window, theme[ColorRole::ThreedShadow2]);
-    canvas.FillRect(window.Shrunken(1), theme[ColorRole::Base]);
-    canvas.FillHorizontalGradient({ window.x + 1, window.y + 1, 12, 3 },
-        theme[ColorRole::ActiveWindowBorder1], theme[ColorRole::ActiveWindowBorder2]);
+    if (!m_look.icon) {
+        // A tiny window.
+        auto const icon = m_layout.icon;
+        Rect const window { icon.x + 1, icon.y + 2, 14, 12 };
+        canvas.FillRect(window, theme[ColorRole::ThreedShadow2]);
+        canvas.FillRect(window.Shrunken(1), theme[ColorRole::Base]);
+        canvas.FillHorizontalGradient({ window.x + 1, window.y + 1, 12, 3 },
+            theme[ColorRole::ActiveWindowBorder1], theme[ColorRole::ActiveWindowBorder2]);
+    }
 
-    PixelGlyph const glyphs[] = {
-        PixelGlyph::Close,
-        m_look.maximized ? PixelGlyph::Restore : PixelGlyph::Maximize,
-        PixelGlyph::Minimize,
-    };
-    for (int i = 0; i < ButtonCount; ++i) {
+    auto const buttons = Buttons();
+    for (std::size_t i = 0; i < buttons.size(); ++i) {
+        auto const glyph = buttons[i] == Button::Close ? PixelGlyph::Close
+            : buttons[i] == Button::Minimize           ? PixelGlyph::Minimize
+            : m_look.maximized                         ? PixelGlyph::Restore
+                                                       : PixelGlyph::Maximize;
         ButtonState state;
-        state.hovered = m_look.hovered == i;
-        state.pressed = m_look.pressed == i;
-        BevelPainter::DrawTitleButton(canvas, m_layout.buttons[std::size_t(i)], theme, glyphs[i], state);
+        state.hovered = m_look.hovered == int(buttons[i]);
+        state.pressed = m_look.pressed == int(buttons[i]);
+        BevelPainter::DrawTitleButton(canvas, m_layout.buttons[i], theme, glyph, state);
     }
 }
 
@@ -57,7 +69,7 @@ void Frame::Update(Look const& look, Theme const& theme, TextRenderer const& tex
     if (look == m_look && !force)
         return;
     m_look = look;
-    m_layout = BevelPainter::LayoutWindow(look.width, look.height, ButtonCount, theme);
+    m_layout = BevelPainter::LayoutWindow(look.width, look.height, int(Buttons().size()), theme);
     m_titleWidth = std::min(text.Measure(look.title), m_layout.text.width);
 
     auto const& frame = m_layout.frame;
@@ -79,6 +91,9 @@ void Frame::Update(Look const& look, Theme const& theme, TextRenderer const& tex
             DrawAll(canvas, theme);
             if (i != 0)
                 return;
+            if (look.icon)
+                BlendIcon(pixels, strip.width, strip.height,
+                    { m_layout.icon.x - strip.x, m_layout.icon.y - strip.y, WindowIcons::Size, WindowIcons::Size }, *look.icon);
             auto const colors = BevelPainter::ColorsFor(look.state, theme);
             auto const rect = m_layout.text.Translated(-strip.x, -strip.y);
             text.Draw(pixels, strip.width, strip.height, rect.Translated(1, 1), look.title, colors.shadow);
@@ -94,9 +109,10 @@ Frame::Hit Frame::HitTest(double contentX, double contentY) const
     int const y = int(std::floor(contentY)) + m_layout.content.y;
     auto const inside = [&](Rect const& r) { return x >= r.x && x < r.Right() && y >= r.y && y < r.Bottom(); };
 
-    for (int i = 0; i < int(m_layout.buttons.size()); ++i) {
-        if (inside(m_layout.buttons[std::size_t(i)]))
-            return { Hit::Part::Button, i, WLR_EDGE_NONE };
+    auto const buttons = Buttons();
+    for (std::size_t i = 0; i < m_layout.buttons.size(); ++i) {
+        if (inside(m_layout.buttons[i]))
+            return { Hit::Part::Button, int(buttons[i]), WLR_EDGE_NONE };
     }
     if (inside(m_layout.icon))
         return { Hit::Part::Icon };

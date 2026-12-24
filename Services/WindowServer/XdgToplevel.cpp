@@ -46,6 +46,10 @@ XdgToplevel::XdgToplevel(Server& server, wlr_xdg_toplevel* toplevel)
         GetServer().ShowWindowMenu(*this, X() + event->x, Y() + event->y);
     });
     m_setTitle.Connect(events.set_title, [this](void*) { TitleChanged(); });
+    m_setParent.Connect(events.set_parent, [this](void*) {
+        if (IsMapped())
+            RefreshFrame();
+    });
     m_setAppId.Connect(events.set_app_id, [this](void*) { AppIdChanged(); });
 }
 
@@ -102,28 +106,41 @@ Toplevel::Limits XdgToplevel::SizeLimits() const
 void XdgToplevel::SetDecoration(wlr_xdg_toplevel_decoration_v1* decoration)
 {
     m_decoration = decoration;
-    m_decorationRequest.Connect(decoration->events.request_mode, [this](void*) { ApplyDecorationMode(); });
+    m_decorationRequest.Connect(decoration->events.request_mode, [this](void*) {
+        ApplyDecorationMode();
+        DecorationChanged();
+    });
     m_decorationDestroy.Connect(decoration->events.destroy, [this](void*) {
         m_decorationRequest.Disconnect();
         m_decorationDestroy.Disconnect();
         m_decoration = nullptr;
-        RefreshFrame();
+        DecorationChanged();
     });
     ApplyDecorationMode();
-    RefreshFrame();
+    DecorationChanged();
+}
+
+// Windows have a frame unless they ask for none, because they draw their own or
+// are meant to have none.
+bool XdgToplevel::IsDecorated() const
+{
+    if (m_decoration)
+        return m_decoration->requested_mode != WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE;
+    return m_legacyDecoration;
 }
 
 void XdgToplevel::ApplyDecorationMode()
 {
-    // Always ours, whatever the client asks for.
-    if (m_decoration && IsReady())
-        wlr_xdg_toplevel_decoration_v1_set_mode(m_decoration, WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
+    if (m_decoration && IsReady()) {
+        wlr_xdg_toplevel_decoration_v1_set_mode(m_decoration,
+            IsDecorated() ? WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE : WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE);
+    }
 }
 
 void XdgToplevel::SetHasLegacyDecoration(bool value)
 {
     m_legacyDecoration = value;
-    RefreshFrame();
+    DecorationChanged();
 }
 
 }

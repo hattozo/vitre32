@@ -16,6 +16,7 @@ public:
     explicit TextRenderer(bool bold);
 
     int Measure(std::string const&) const;
+    int Height() const; // of a line
 
     // Draws one line, vertically centered and cut off with an ellipsis, on
     // premultiplied ARGB32 pixels.

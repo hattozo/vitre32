@@ -14,6 +14,7 @@ include(GNUInstallDirs)
 include(CTest)
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/CMake")
 include(SerenePlatform)
+include(SereneProgram)
 include(SereneWayland)
 
 # Serene's programs look for each other in their own directory.
@@ -37,15 +38,34 @@ foreach(component
         Libraries/LibSereneTheme
         Libraries/LibSereneFont
         Libraries/LibSereneExt
+        Libraries/LibSereneVT
         Libraries/LibSereneQtTheme
         Plugins/SereneStyle
         Plugins/SerenePlatformTheme
         Libraries/LibSereneShell
         Libraries/LibSereneWayland
+        Libraries/LibSereneSettings
+        Libraries/LibSereneCapture
+        Libraries/LibSereneMedia
         Services/WindowServer
         Services/SessionManager
         Services/Taskbar
-        Services/Desktop)
+        Services/Desktop
+        Services/LockScreen
+        Services/Notifications
+        Services/Portal
+        Applications/Calculator
+        Applications/ClockSettings
+        Applications/DisplaySettings
+        Applications/FileManager
+        Applications/ImageViewer
+        Applications/Settings
+        Applications/Shot
+        Applications/SoundPlayer
+        Applications/SystemMonitor
+        Applications/TaskbarSettings
+        Applications/Terminal
+        Applications/VideoPlayer)
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${component}/CMakeLists.txt")
         add_subdirectory(${component})
     endif()

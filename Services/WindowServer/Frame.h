@@ -2,6 +2,7 @@
 #pragma once
 
 #include "TextRenderer.h"
+#include "WindowIcons.h"
 #include "Wlr.h"
 
 #include <LibSereneTheme/BevelPainter.h>
@@ -15,13 +16,15 @@ namespace Serene {
 class Frame {
 public:
     enum class Button { Close, Maximize, Minimize }; // from right to left
-    static constexpr int ButtonCount = 3;
 
     struct Look {
         int width { 0 }; // of the content
         int height { 0 };
         std::string title;
+        WindowIcons::Pixels const* icon { nullptr }; // null for a generic one
         WindowState state { WindowState::Inactive };
+        bool canMinimize { true };
+        bool canMaximize { true };
         bool maximized { false }; // no borders, and a Restore button
         int hovered { -1 };       // a Button, or -1
         int pressed { -1 };
@@ -52,6 +55,7 @@ public:
     Hit HitTest(double x, double y) const;
 
 private:
+    std::vector<Button> Buttons() const;
     void DrawAll(Canvas&, Theme const&) const;
 
     wlr_scene_tree* m_tree;

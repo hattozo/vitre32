@@ -29,7 +29,9 @@ namespace Serene {
     C(MovingWindowBorder1) C(MovingWindowBorder2) C(MovingWindowTitle)                         \
     C(MovingWindowTitleShadow) C(MovingWindowTitleStripes)                                     \
     C(OverlayBackground) C(OverlayText) C(PlaceholderText)                                     \
-    C(RubberBandBorder) C(RubberBandFill) C(Selection) C(SelectionText) C(TextCursor)          \
+    C(RubberBandBorder) C(RubberBandFill) C(Selection) C(SelectionText)                         \
+    C(SyntaxComment) C(SyntaxControlKeyword) C(SyntaxFunction) C(SyntaxNumber)                 \
+    C(SyntaxOperator) C(SyntaxPreprocessorStatement) C(SyntaxPreprocessorValue) C(TextCursor)  \
     C(ThreedHighlight) C(ThreedShadow1) C(ThreedShadow2)                                       \
     C(Tooltip) C(TooltipText) C(Tray) C(TrayText) C(VisitedLink) C(Window) C(WindowText)
 
@@ -72,6 +74,13 @@ public:
     int operator[](MetricRole role) const { return m_metrics[std::size_t(role)]; }
     bool operator[](FlagRole role) const { return m_flags[std::size_t(role)]; }
 
+    // Whether windows show their geometry in a translucent frame while they are
+    // moved. Serene has only the one image, whatever path the theme gives.
+    bool HasOverlayFrame() const { return m_hasOverlayFrame; }
+
+    // The name of the terminal colors that go with it, from ColorSchemes/.
+    std::string const& ColorScheme() const { return m_colorScheme; }
+
     void Set(ColorRole role, Color value) { m_colors[std::size_t(role)] = value; }
     void Set(MetricRole, int value);
     void Set(FlagRole role, bool value) { m_flags[std::size_t(role)] = value; }
@@ -88,6 +97,8 @@ private:
     std::array<Color, std::size_t(ColorRole::Count)> m_colors {};
     std::array<int, std::size_t(MetricRole::Count)> m_metrics {};
     std::array<bool, std::size_t(FlagRole::Count)> m_flags {};
+    bool m_hasOverlayFrame { false };
+    std::string m_colorScheme { "Default" };
 };
 
 }

@@ -30,13 +30,15 @@ void Popup::UpdateShadow()
     auto const& geometry = m_popup->base->geometry;
     auto const& surface = m_popup->base->surface->current;
     // A surface larger than its geometry already has a shadow of its own.
-    if (!tree || !m_server.Shadows() || geometry.width != surface.width || geometry.height != surface.height) {
+    // Menus take the input, which tooltips don't.
+    auto const* images = m_server.Shadows(m_popup->seat ? Server::ShadowOf::Menu : Server::ShadowOf::Tooltip);
+    if (!tree || !images || geometry.width != surface.width || geometry.height != surface.height) {
         m_shadow.reset();
         return;
     }
     if (!m_shadow)
         m_shadow = std::make_unique<Shadow>(tree);
-    m_shadow->Update(*m_server.Shadows(), { 0, 0, geometry.width, geometry.height }, false);
+    m_shadow->Update(images->For(false), { 0, 0, geometry.width, geometry.height });
 }
 
 void Popup::KeepOnOutput()

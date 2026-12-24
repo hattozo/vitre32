@@ -106,7 +106,7 @@ public:
         });
         m_setTitle.Connect(events.set_title, [this](void*) { TitleChanged(); });
         m_setClass.Connect(events.set_class, [this](void*) { AppIdChanged(); });
-        m_setDecorations.Connect(events.set_decorations, [this](void*) { RefreshFrame(); });
+        m_setDecorations.Connect(events.set_decorations, [this](void*) { DecorationChanged(); });
         if (window->surface)
             Associated();
     }
@@ -218,6 +218,8 @@ private:
         }
         return limits;
     }
+
+    bool HasParent() const override { return m_window->parent; }
 
     bool IsDecorated() const override
     {

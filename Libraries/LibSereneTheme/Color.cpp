@@ -18,8 +18,10 @@ std::optional<Color> Color::Parse(std::string_view text)
         { "blue", 0x0000ff }, { "yellow", 0xffff00 }, { "magenta", 0xff00ff }, { "cyan", 0x00ffff },
         { "orange", 0xffa500 }, { "gray", 0x808080 }
     };
+    // Some of SerenityOS's themes say "#black".
+    auto const name = text.starts_with('#') ? text.substr(1) : text;
     for (auto const& entry : names) {
-        if (text == entry.name)
+        if (name == entry.name)
             return FromRgb(entry.rgb);
     }
 

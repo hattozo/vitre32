@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=System Monitor
+Comment=See what the computer is doing
+Exec="@SERENE_PROGRAM@"
+Icon=utilities-system-monitor
+Categories=System;Monitor;
+StartupWMClass=org.serene.SystemMonitor
+OnlyShowIn=Serene;

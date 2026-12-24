@@ -3,12 +3,15 @@
 
 #include "LayerSurface.h"
 #include "PopupMenu.h"
+#include "SessionLock.h"
+#include "ShellProtocol.h"
 #include "Toplevel.h"
 
 #include <LibSereneCore/ConfigFile.h>
 #include <LibSereneCore/XdgPaths.h>
 
 #include <algorithm>
+#include <span>
 #include <cstdlib>
 #include <linux/input-event-codes.h>
 #include <xkbcommon/xkbcommon-keysyms.h>
@@ -16,29 +19,33 @@
 namespace Serene {
 
 static constexpr std::uint32_t s_doubleClickTime = 400; // milliseconds
+static constexpr int s_dragPollInterval = 30; // milliseconds
 
 Input::Input(Server& server)
     : m_server(server)
     , m_seat(wlr_seat_create(server.Display(), "seat0"))
     , m_cursor(wlr_cursor_create())
-    , m_cursorTheme(wlr_xcursor_manager_create(nullptr, 24))
+    , m_cursorTheme(wlr_xcursor_manager_create(std::getenv("XCURSOR_THEME"), 24)) // set in Main.cpp
 {
     wlr_cursor_attach_output_layout(m_cursor, server.OutputLayout());
 
     m_newInput.Connect(server.Backend()->events.new_input, [this](void* data) { AddDevice(static_cast<wlr_input_device*>(data)); });
     m_motion.Connect(m_cursor->events.motion, [this](void* data) {
         auto const* event = static_cast<wlr_pointer_motion_event*>(data);
+        m_server.NotifyActivity();
         wlr_cursor_move(m_cursor, &event->pointer->base, event->delta_x, event->delta_y);
         Motion(event->time_msec);
     });
     m_motionAbsolute.Connect(m_cursor->events.motion_absolute, [this](void* data) {
         auto const* event = static_cast<wlr_pointer_motion_absolute_event*>(data);
+        m_server.NotifyActivity();
         wlr_cursor_warp_absolute(m_cursor, &event->pointer->base, event->x, event->y);
         Motion(event->time_msec);
     });
     m_button.Connect(m_cursor->events.button, [this](void* data) { ButtonEvent(*static_cast<wlr_pointer_button_event*>(data)); });
     m_axis.Connect(m_cursor->events.axis, [this](void* data) {
         auto const* event = static_cast<wlr_pointer_axis_event*>(data);
+        m_server.NotifyActivity();
         wlr_seat_pointer_notify_axis(m_seat, event->time_msec, event->orientation, event->delta,
             event->delta_discrete, event->source, event->relative_direction);
     });
@@ -47,7 +54,7 @@ Input::Input(Server& server)
     m_requestCursor.Connect(m_seat->events.request_set_cursor, [this](void* data) {
         auto const* event = static_cast<wlr_seat_pointer_request_set_cursor_event*>(data);
         // Only the client under the pointer may, and not during a grab.
-        if (m_grab != Grab::None || event->seat_client != m_seat->pointer_state.focused_client)
+        if (m_grab != Grab::None || m_seat->drag || event->seat_client != m_seat->pointer_state.focused_client)
             return;
         m_cursorName.clear();
         wlr_cursor_set_surface(m_cursor, event->surface, event->hotspot_x, event->hotspot_y);
@@ -55,7 +62,7 @@ Input::Input(Server& server)
     auto* shapes = wlr_cursor_shape_manager_v1_create(server.Display(), 1);
     m_requestCursorShape.Connect(shapes->events.request_set_shape, [this](void* data) {
         auto const* event = static_cast<wlr_cursor_shape_manager_v1_request_set_shape_event*>(data);
-        if (m_grab != Grab::None || event->seat_client != m_seat->pointer_state.focused_client)
+        if (m_grab != Grab::None || m_seat->drag || event->seat_client != m_seat->pointer_state.focused_client)
             return;
         m_cursorName.clear();
         wlr_cursor_set_xcursor(m_cursor, m_cursorTheme, wlr_cursor_shape_v1_name(event->shape));
@@ -76,28 +83,47 @@ Input::Input(Server& server)
         else
             wlr_data_source_destroy(event->drag->source);
     });
+    // The program under the pointer answers whether it takes the data only after
+    // the pointer moved, and wlroots doesn't tell when it does.
+    m_dragTimer = wl_event_loop_add_timer(wl_display_get_event_loop(server.Display()), [](void* data) {
+        auto* self = static_cast<Input*>(data);
+        if (self->m_seat->drag) {
+            self->UpdateDragCursor();
+            wl_event_source_timer_update(self->m_dragTimer, s_dragPollInterval);
+        }
+        return 0; }, this);
     m_startDrag.Connect(m_seat->events.start_drag, [this](void* data) {
         auto* drag = static_cast<wlr_drag*>(data);
         auto* tree = m_server.LayerTree(Layer::DragIcon);
         if (drag->icon)
             wlr_scene_drag_icon_create(tree, drag->icon);
         wlr_scene_node_set_position(&tree->node, int(m_cursor->x), int(m_cursor->y));
+        UpdateDragCursor();
+        wl_event_source_timer_update(m_dragTimer, s_dragPollInterval);
         m_dragDestroy.Connect(drag->events.destroy, [this](void*) {
             m_dragDestroy.Disconnect();
+            wl_event_source_timer_update(m_dragTimer, 0);
             Refresh();
         });
     });
 
     m_keyboardGrabEnd.Connect(m_seat->events.keyboard_grab_end, [this](void*) { m_server.PopupGrabEnded(); });
 
-    // Always both: programs handle a keyboard that comes and goes badly.
+    // Always both: programs handle a keyboard that comes and goes badly. They
+    // also expect to learn its layout, and Electron crashes otherwise.
+    static constexpr wlr_keyboard_impl none { .name = "none", .led_update = nullptr };
+    wlr_keyboard_init(&m_noKeyboard, &none, "none");
+    ApplyLayout(&m_noKeyboard);
+    wlr_seat_set_keyboard(m_seat, &m_noKeyboard);
     wlr_seat_set_capabilities(m_seat, WL_SEAT_CAPABILITY_POINTER | WL_SEAT_CAPABILITY_KEYBOARD);
     SetCursor("default");
 }
 
 Input::~Input()
 {
+    wl_event_source_remove(m_dragTimer);
     m_keyboards.clear();
+    wlr_keyboard_finish(&m_noKeyboard);
     // wlroots insists that nobody listens to a cursor that it destroys.
     for (auto* listener : { &m_motion, &m_motionAbsolute, &m_button, &m_axis, &m_frame })
         listener->Disconnect();
@@ -133,30 +159,34 @@ void Input::AddDevice(wlr_input_device* device)
     wlr_cursor_attach_input_device(m_cursor, device);
 }
 
+void Input::ApplyLayout(wlr_keyboard* keyboard)
+{
+    auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    auto const layout = settings.Get("Keyboard", "Layout").value_or("");
+    auto const variant = settings.Get("Keyboard", "Variant").value_or("");
+    auto const options = settings.Get("Keyboard", "Options").value_or("");
+    xkb_rule_names names {};
+    // Null means the system's default, or $XKB_DEFAULT_LAYOUT and so on.
+    names.layout = layout.empty() ? nullptr : layout.c_str();
+    names.variant = variant.empty() ? nullptr : variant.c_str();
+    names.options = options.empty() ? nullptr : options.c_str();
+    auto* context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+    auto* keymap = xkb_keymap_new_from_names(context, &names, XKB_KEYMAP_COMPILE_NO_FLAGS);
+    if (!keymap) {
+        wlr_log(WLR_ERROR, "Invalid keyboard layout '%s', using the default", layout.c_str());
+        keymap = xkb_keymap_new_from_names(context, nullptr, XKB_KEYMAP_COMPILE_NO_FLAGS);
+    }
+    wlr_keyboard_set_keymap(keyboard, keymap);
+    xkb_keymap_unref(keymap);
+    xkb_context_unref(context);
+    wlr_keyboard_set_repeat_info(keyboard, 25, 600);
+}
+
 void Input::AddKeyboard(wlr_keyboard* keyboard)
 {
     // A virtual keyboard brings its own keymap.
-    if (!wlr_input_device_get_virtual_keyboard(&keyboard->base)) {
-        auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
-        auto const layout = settings.Get("Keyboard", "Layout").value_or("");
-        auto const variant = settings.Get("Keyboard", "Variant").value_or("");
-        auto const options = settings.Get("Keyboard", "Options").value_or("");
-        xkb_rule_names names {};
-        // Null means the system's default, or $XKB_DEFAULT_LAYOUT and so on.
-        names.layout = layout.empty() ? nullptr : layout.c_str();
-        names.variant = variant.empty() ? nullptr : variant.c_str();
-        names.options = options.empty() ? nullptr : options.c_str();
-        auto* context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
-        auto* keymap = xkb_keymap_new_from_names(context, &names, XKB_KEYMAP_COMPILE_NO_FLAGS);
-        if (!keymap) {
-            wlr_log(WLR_ERROR, "Invalid keyboard layout '%s', using the default", layout.c_str());
-            keymap = xkb_keymap_new_from_names(context, nullptr, XKB_KEYMAP_COMPILE_NO_FLAGS);
-        }
-        wlr_keyboard_set_keymap(keyboard, keymap);
-        xkb_keymap_unref(keymap);
-        xkb_context_unref(context);
-        wlr_keyboard_set_repeat_info(keyboard, 25, 600);
-    }
+    if (!wlr_input_device_get_virtual_keyboard(&keyboard->base))
+        ApplyLayout(keyboard);
 
     auto entry = std::make_unique<Keyboard>();
     auto* k = entry.get();
@@ -166,10 +196,13 @@ void Input::AddKeyboard(wlr_keyboard* keyboard)
         wlr_seat_set_keyboard(m_seat, k->keyboard);
         wlr_seat_keyboard_notify_modifiers(m_seat, &k->keyboard->modifiers);
         if (!(wlr_keyboard_get_modifiers(k->keyboard) & WLR_MODIFIER_ALT))
-            m_server.EndCycle();
+            m_server.EndCycle(true);
     });
     k->destroy.Connect(keyboard->base.events.destroy, [this, k](void*) {
+        bool const current = wlr_seat_get_keyboard(m_seat) == k->keyboard;
         std::erase_if(m_keyboards, [k](auto const& other) { return other.get() == k; });
+        if (current)
+            wlr_seat_set_keyboard(m_seat, m_keyboards.empty() ? &m_noKeyboard : m_keyboards.back()->keyboard);
     });
     m_keyboards.push_back(std::move(entry));
     wlr_seat_set_keyboard(m_seat, keyboard);
@@ -177,6 +210,12 @@ void Input::AddKeyboard(wlr_keyboard* keyboard)
 
 void Input::FocusKeyboard(wlr_surface* surface)
 {
+    if (m_server.Lock().IsLocked()) {
+        // Windows still come and go behind it, but must not see any keys.
+        surface = m_server.Lock().KeyboardSurface();
+        if (wlr_seat_keyboard_has_grab(m_seat))
+            wlr_seat_keyboard_end_grab(m_seat);
+    }
     if (!surface) {
         wlr_seat_keyboard_notify_clear_focus(m_seat);
         return;
@@ -188,10 +227,12 @@ void Input::FocusKeyboard(wlr_surface* surface)
 
 void Input::Key(Keyboard& keyboard, wlr_keyboard_key_event const& event)
 {
+    m_server.NotifyActivity();
     bool const isSuper = event.keycode == KEY_LEFTMETA || event.keycode == KEY_RIGHTMETA;
     bool const openMenu = isSuper && m_superAlone && event.state == WL_KEYBOARD_KEY_STATE_RELEASED;
     m_superAlone = isSuper && event.state == WL_KEYBOARD_KEY_STATE_PRESSED && m_grab == Grab::None;
     if (event.state == WL_KEYBOARD_KEY_STATE_RELEASED) {
+        m_server.Shell().KeyReleased(event.keycode, event.time_msec);
         if (keyboard.swallowed.erase(event.keycode))
             return;
     } else if (keyboard.keyboard->xkb_state) {
@@ -207,6 +248,12 @@ void Input::Key(Keyboard& keyboard, wlr_keyboard_key_event const& event)
             handled = HandleBinding(modifiers, typed[i]);
         for (int i = 0; i < plainCount && !handled; ++i)
             handled = HandleBinding(modifiers, plain[i]);
+        if (!handled && !m_server.Lock().IsLocked()) {
+            for (auto const symbols : { std::span(typed, std::size_t(std::max(0, count))), std::span(plain, std::size_t(std::max(0, plainCount))) }) {
+                for (auto const symbol : symbols)
+                    handled = handled || m_server.Shell().KeyPressed(event.keycode, modifiers, symbol, event.time_msec);
+            }
+        }
         if (handled) {
             keyboard.swallowed.insert(event.keycode);
             return;
@@ -214,7 +261,7 @@ void Input::Key(Keyboard& keyboard, wlr_keyboard_key_event const& event)
     }
     wlr_seat_set_keyboard(m_seat, keyboard.keyboard);
     wlr_seat_keyboard_notify_key(m_seat, event.time_msec, event.keycode, event.state);
-    if (openMenu)
+    if (openMenu && !m_server.Lock().IsLocked())
         m_server.RequestSystemMenu();
 }
 
@@ -251,6 +298,14 @@ bool Input::HandleBinding(std::uint32_t modifiers, xkb_keysym_t key)
             wlr_session_change_vt(m_server.Session(), key - XKB_KEY_XF86Switch_VT_1 + 1);
         return true;
     }
+    if (key == XKB_KEY_XF86AudioRaiseVolume)
+        return m_server.Shell().SendVolumeKey(ShellProtocol::VolumeKey::Up);
+    if (key == XKB_KEY_XF86AudioLowerVolume)
+        return m_server.Shell().SendVolumeKey(ShellProtocol::VolumeKey::Down);
+    if (key == XKB_KEY_XF86AudioMute)
+        return m_server.Shell().SendVolumeKey(ShellProtocol::VolumeKey::Mute);
+    if (m_server.Lock().IsLocked())
+        return false;
     if (m_server.Menu())
         return HandleMenuKey(key);
 
@@ -260,9 +315,16 @@ bool Input::HandleBinding(std::uint32_t modifiers, xkb_keysym_t key)
     auto const withoutShift = modifiers & ~std::uint32_t(WLR_MODIFIER_SHIFT);
     auto* window = m_server.FocusedToplevel();
 
-    if (withoutShift == WLR_MODIFIER_ALT && key == XKB_KEY_Tab) {
+    if (withoutShift == WLR_MODIFIER_ALT && (key == XKB_KEY_Tab || key == XKB_KEY_ISO_Left_Tab)) {
         m_server.CycleFocus(shift ? -1 : 1);
         return true;
+    }
+    if (m_server.IsCycling()) {
+        if (key == XKB_KEY_Escape)
+            m_server.EndCycle(false);
+        else if (key == XKB_KEY_Left || key == XKB_KEY_Right)
+            m_server.CycleFocus(key == XKB_KEY_Left ? -1 : 1);
+        return true; // no other key does anything
     }
     if (modifiers == WLR_MODIFIER_ALT && key == XKB_KEY_F4) {
         if (window)
@@ -274,9 +336,14 @@ bool Input::HandleBinding(std::uint32_t modifiers, xkb_keysym_t key)
             m_server.Quit();
             return true;
         }
-        if (key == XKB_KEY_Left || key == XKB_KEY_Right) {
-            int const count = m_server.WorkspaceCount();
-            int const target = (m_server.CurrentWorkspace() + (key == XKB_KEY_Right ? 1 : count - 1)) % count;
+        if (key == XKB_KEY_Left || key == XKB_KEY_Right || key == XKB_KEY_Up || key == XKB_KEY_Down) {
+            // As in SerenityOS, it ends at the edges.
+            int const columns = m_server.WorkspaceColumns();
+            int const row = m_server.CurrentWorkspace() / columns + (key == XKB_KEY_Down) - (key == XKB_KEY_Up);
+            int const column = m_server.CurrentWorkspace() % columns + (key == XKB_KEY_Right) - (key == XKB_KEY_Left);
+            if (row < 0 || row >= m_server.WorkspaceRows() || column < 0 || column >= columns)
+                return true;
+            int const target = row * columns + column;
             if (shift && window)
                 window->SetWorkspace(target);
             m_server.SwitchWorkspace(target);
@@ -284,6 +351,27 @@ bool Input::HandleBinding(std::uint32_t modifiers, xkb_keysym_t key)
                 m_server.Focus(window);
             return true;
         }
+    }
+    if (key == XKB_KEY_Print) {
+        // The whole desktop, the screen with the pointer, a part or the current
+        // window.
+        using Kind = ShellProtocol::Screenshot;
+        if (modifiers == WLR_MODIFIER_CTRL)
+            return m_server.Shell().RequestScreenshot(Kind::Screen);
+        if (modifiers == 0 || modifiers == WLR_MODIFIER_SHIFT || modifiers == WLR_MODIFIER_ALT)
+            return m_server.Shell().RequestScreenshot(modifiers == 0 ? Kind::Desktop : shift ? Kind::Region : Kind::Window);
+    }
+    if (modifiers == WLR_MODIFIER_LOGO && key == XKB_KEY_d) {
+        m_server.ToggleShowDesktop();
+        return true;
+    }
+    if (key == XKB_KEY_Escape && m_grab == Grab::Move) {
+        EndGrab();
+        return true;
+    }
+    if (modifiers == WLR_MODIFIER_LOGO && key == XKB_KEY_l) {
+        m_server.Shell().RequestLock();
+        return true;
     }
     if (modifiers == WLR_MODIFIER_LOGO && window) {
         using P = Toplevel::Placement;
@@ -333,6 +421,13 @@ void Input::SetCursor(char const* name)
         return;
     m_cursorName = name;
     wlr_cursor_set_xcursor(m_cursor, m_cursorTheme, name);
+}
+
+void Input::UpdateDragCursor()
+{
+    auto const* source = m_seat->drag->source;
+    bool const accepted = source && source->accepted && source->current_dnd_action != WL_DATA_DEVICE_MANAGER_DND_ACTION_NONE;
+    SetCursor(accepted ? "copy" : "grabbing");
 }
 
 void Input::HoverFrame(Toplevel* toplevel, Frame::Hit const& hit)
@@ -424,8 +519,10 @@ void Input::Motion(std::uint32_t time)
         break;
     }
 
-    if (m_seat->drag)
+    if (m_seat->drag) {
         wlr_scene_node_set_position(&m_server.LayerTree(Layer::DragIcon)->node, int(x), int(y));
+        UpdateDragCursor();
+    }
 
     // While a client holds a button down, it keeps getting the motion.
     if (m_seat->pointer_state.button_count > 0 && !m_seat->drag && m_seat->pointer_state.focused_surface) {
@@ -440,6 +537,8 @@ void Input::Motion(std::uint32_t time)
         }
     }
 
+    if (m_server.Lock().IsLocked())
+        m_server.Lock().PointerMoved(x, y);
     auto const target = TargetAt(x, y);
     auto* toplevel = dynamic_cast<Toplevel*>(target.owner);
     if (target.surface) {
@@ -451,11 +550,13 @@ void Input::Motion(std::uint32_t time)
     wlr_seat_pointer_notify_clear_focus(m_seat);
     auto const hit = toplevel ? toplevel->HitTest(x, y) : Frame::Hit {};
     HoverFrame(toplevel, hit);
-    SetCursor(CursorForEdges(hit.edges));
+    if (!m_seat->drag)
+        SetCursor(CursorForEdges(hit.edges));
 }
 
 void Input::ButtonEvent(wlr_pointer_button_event const& event)
 {
+    m_server.NotifyActivity();
     if (event.state == WL_POINTER_BUTTON_STATE_PRESSED)
         Pressed(event);
     else
@@ -464,7 +565,7 @@ void Input::ButtonEvent(wlr_pointer_button_event const& event)
 
 void Input::Pressed(wlr_pointer_button_event const& event)
 {
-    m_server.EndCycle();
+    m_server.EndCycle(false);
     m_superAlone = false;
     if (m_grab == Grab::Menu) {
         if (m_server.Menu()->Contains(m_cursor->x, m_cursor->y))
@@ -550,7 +651,8 @@ void Input::PressedOnFrame(Toplevel& toplevel, Frame::Hit const& hit, wlr_pointe
         break;
     case Part::Title:
         if (doubleClick) {
-            toplevel.ToggleMaximized();
+            if (toplevel.CanMaximize())
+                toplevel.ToggleMaximized();
             break;
         }
         m_lastClicked = &toplevel;
@@ -624,6 +726,7 @@ void Input::BeginMove(Toplevel& toplevel)
     m_grabY = m_cursor->y;
     m_grabBox = toplevel.Geometry();
     toplevel.BeginMove();
+    SetCursor("move");
 }
 
 void Input::BeginResize(Toplevel& toplevel, std::uint32_t edges)
@@ -654,6 +757,37 @@ static void ReleaseButtons(wlr_seat* seat)
 {
     wlr_seat_pointer_notify_clear_focus(seat);
     seat->pointer_state.button_count = 0;
+}
+
+void Input::MovePointerTo(double x, double y)
+{
+    wlr_cursor_warp(m_cursor, nullptr, x, y);
+    Refresh();
+}
+
+void Input::MoveWithPointer(Toplevel& toplevel)
+{
+    if (m_grab != Grab::None || !toplevel.IsMapped())
+        return;
+    m_server.Focus(&toplevel);
+    // Hold it by its titlebar.
+    auto const box = toplevel.Geometry();
+    wlr_cursor_warp(m_cursor, nullptr, box.x + box.width / 2, box.y - 10);
+    BeginMove(toplevel);
+}
+
+void Input::CancelEverything()
+{
+    m_server.Shell().ReleaseGrabbedKeys();
+    EndGrab();
+    m_server.EndCycle(false);
+    m_superAlone = false;
+    HoverFrame(nullptr, {});
+    if (wlr_seat_pointer_has_grab(m_seat))
+        wlr_seat_pointer_end_grab(m_seat); // also ends dragging
+    if (wlr_seat_keyboard_has_grab(m_seat))
+        wlr_seat_keyboard_end_grab(m_seat);
+    ReleaseButtons(m_seat);
 }
 
 void Input::ClientRequestedMove(Toplevel& toplevel)

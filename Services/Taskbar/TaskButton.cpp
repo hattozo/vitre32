@@ -6,7 +6,9 @@
 #include <LibSereneTheme/BevelPainter.h>
 
 #include <QEvent>
+#include <QHelpEvent>
 #include <QPainter>
+#include <QToolTip>
 
 namespace Serene {
 
@@ -34,6 +36,12 @@ QSize TaskButton::sizeHint() const
 
 bool TaskButton::event(QEvent* event)
 {
+    if (event->type() == QEvent::ToolTip) {
+        // Right above the pointer, where SerenityOS shows it. Qt adds an offset.
+        auto const* help = static_cast<QHelpEvent*>(event);
+        QToolTip::showText(help->globalPos() + QPoint(-2, 4), toolTip(), this);
+        return true;
+    }
     if (event->type() == QEvent::HoverEnter || event->type() == QEvent::HoverLeave)
         update();
     return QAbstractButton::event(event);
@@ -53,7 +61,11 @@ void TaskButton::paintEvent(QPaintEvent*)
 
     int const shift = state.pressed || state.checked ? 1 : 0;
     int const iconX = text().isEmpty() ? (width() - 16) / 2 : 4;
-    icon().paint(&painter, QRect(iconX + shift, (height() - 16) / 2 + shift, 16, 16));
+    QPoint const at(iconX + shift, (height() - 16) / 2 + shift);
+    if (m_flat && state.hovered && state.enabled && !shift)
+        DrawLiftedIcon(painter, at, icon().pixmap(QSize(16, 16), devicePixelRatio()), theme[ColorRole::Button], true);
+    else
+        icon().paint(&painter, QRect(at, QSize(16, 16)));
     if (text().isEmpty())
         return;
     painter.setFont(LabelFont());

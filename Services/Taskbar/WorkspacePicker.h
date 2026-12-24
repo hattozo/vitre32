@@ -21,6 +21,7 @@ protected:
 private:
     QRect CellRect(int index) const;
     ShellClient& m_shell;
+    int m_cellHeight { 0 };
 };
 
 }

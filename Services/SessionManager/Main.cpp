@@ -9,18 +9,22 @@
 #include <LibSereneCore/Log.h>
 #include <LibSereneCore/XdgPaths.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <chrono>
 #include <csignal>
 #include <cstdlib>
+#include <cstdio>
 #include <cstring>
 #include <fcntl.h>
 #include <filesystem>
 #include <iostream>
+#include <map>
 #include <string>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -150,8 +154,117 @@ int StartSession(char const* self, std::vector<std::string> const& serverOptions
     Execute(command);
 }
 
+// Programs based on Chromium, such as Claude, Discord and most browsers, only
+// know a few desktops by name. On others they save passwords unprotected or not
+// at all, so point them to the password store that this user has.
+void ChoosePasswordStore()
+{
+    std::error_code ec;
+    bool hasWallet = false; // the directory alone means nothing
+    for (fs::directory_iterator it(XdgPaths::DataHome() / "kwalletd", ec), end; !ec && it != end; it.increment(ec))
+        hasWallet = hasWallet || it->path().extension() == ".kwl";
+    if (IsInstalled("kwalletd6") && hasWallet) {
+        // The same as in KDE, so that everything saved there is found.
+        ::setenv("XDG_CURRENT_DESKTOP", "Serene:KDE", 1);
+        ::setenv("KDE_SESSION_VERSION", "6", 1);
+    } else {
+        // Any implementation of the Secret Service, such as gnome-keyring.
+        ::setenv("GNOME_DESKTOP_SESSION_ID", "this-is-deprecated", 1);
+    }
+}
+
+// The environment of the programs that the message bus starts. Another desktop
+// may be running on the same bus, and gets its own back afterwards.
+class ActivationEnvironment {
+public:
+    void Set()
+    {
+        if (!IsInstalled("dbus-update-activation-environment"))
+            return;
+        // Only systemd can tell what it was before.
+        if (IsInstalled("systemctl")) {
+            for (auto const& line : Output("systemctl --user show-environment 2>/dev/null")) {
+                auto const equals = line.find('=');
+                auto const name = line.substr(0, equals);
+                if (equals != std::string::npos && std::find(std::begin(s_names), std::end(s_names), name) != std::end(s_names))
+                    m_before[name] = Unquoted(line.substr(equals + 1));
+            }
+        }
+        // Left over from a session of ours that crashed.
+        if (auto const it = m_before.find("XDG_CURRENT_DESKTOP"); it != m_before.end() && it->second.starts_with("Serene"))
+            m_before.clear();
+        std::vector<std::string> command { "dbus-update-activation-environment" };
+        for (auto const* name : s_names) {
+            if (std::getenv(name))
+                command.emplace_back(name);
+        }
+        ::waitpid(Start(command), nullptr, 0);
+        m_isSet = true;
+    }
+
+    void Restore() const
+    {
+        if (!m_isSet)
+            return;
+        std::vector<std::string> set { "dbus-update-activation-environment" };
+        std::vector<std::string> unset { "systemctl", "--user", "unset-environment" };
+        for (auto const* name : s_names) {
+            if (auto const it = m_before.find(name); it != m_before.end())
+                set.push_back(it->first + '=' + it->second);
+            else
+                unset.emplace_back(name);
+        }
+        if (IsInstalled("systemctl"))
+            ::waitpid(Start(unset), nullptr, 0);
+        if (set.size() > 1)
+            ::waitpid(Start(set), nullptr, 0);
+    }
+
+private:
+    static constexpr char const* s_names[] = { "WAYLAND_DISPLAY", "DISPLAY", "XDG_CURRENT_DESKTOP", "KDE_SESSION_VERSION", "GNOME_DESKTOP_SESSION_ID",
+        "QT_QPA_PLATFORM", "QT_QPA_PLATFORMTHEME", "QT_PLUGIN_PATH", "XDG_DATA_DIRS", "SERENE_RES_DIR", "XCURSOR_THEME", "XCURSOR_PATH", "XCURSOR_SIZE" };
+
+    static std::vector<std::string> Output(char const* command)
+    {
+        std::vector<std::string> lines;
+        auto* pipe = ::popen(command, "r");
+        if (!pipe)
+            return lines;
+        std::string line;
+        for (int c = std::fgetc(pipe); c != EOF; c = std::fgetc(pipe)) {
+            if (c != '\n') {
+                line.push_back(char(c));
+                continue;
+            }
+            lines.push_back(std::exchange(line, {}));
+        }
+        ::pclose(pipe);
+        return lines;
+    }
+
+    // systemd writes unusual values as $'...'.
+    static std::string Unquoted(std::string const& value)
+    {
+        if (value.size() < 3 || !value.starts_with("$'") || !value.ends_with('\''))
+            return value;
+        std::string plain;
+        for (std::size_t i = 2; i + 1 < value.size(); ++i) {
+            if (value[i] == '\\' && i + 2 < value.size())
+                ++i;
+            plain.push_back(value[i]);
+        }
+        return plain;
+    }
+
+    std::map<std::string, std::string> m_before;
+    bool m_isSet { false };
+};
+
 struct Component {
     std::string program;
+    std::string firstArgument {}; // only when it is not started again
+    bool isSession { true }; // the session ends when all of these are gone
+    bool isVital { false };  // never give up on it
     pid_t pid { -1 };
     int failures { 0 };
     std::chrono::steady_clock::time_point started {};
@@ -163,6 +276,7 @@ int RunComponents(char const* self)
 {
     auto const programs = ProgramDir(self);
     ::setenv("XDG_CURRENT_DESKTOP", "Serene", 1);
+    ChoosePasswordStore();
     ::setenv("QT_QPA_PLATFORM", "wayland;xcb", 1);
     ::setenv("QT_QPA_PLATFORMTHEME", "serene", 1);
     ::setenv("GDK_BACKEND", "wayland,x11", 1);
@@ -177,11 +291,9 @@ int RunComponents(char const* self)
 
     // Programs that the message bus starts need these too. A nested session
     // shares the bus with the desktop around it, which must keep its own.
-    if (!std::getenv("SERENE_NESTED") && IsInstalled("dbus-update-activation-environment")) {
-        pid_t const pid = Start({ "dbus-update-activation-environment", "WAYLAND_DISPLAY", "DISPLAY", "XDG_CURRENT_DESKTOP",
-            "QT_QPA_PLATFORM", "QT_QPA_PLATFORMTHEME", "QT_PLUGIN_PATH" });
-        ::waitpid(pid, nullptr, 0);
-    }
+    ActivationEnvironment activation;
+    if (!std::getenv("SERENE_NESTED"))
+        activation.Set();
 
     struct sigaction action {};
     action.sa_handler = [](int) { s_stop = 1; };
@@ -190,12 +302,24 @@ int RunComponents(char const* self)
     ::sigaction(SIGHUP, &action, nullptr);
 
     std::vector<Component> components { { .program = "Desktop" }, { .program = "Taskbar" } };
+    // Always comes back, or a locked screen would stay locked.
+    components.push_back({ .program = "LockScreen", .isSession = false, .isVital = true });
+    // In a nested session, the desktop around it shows them.
+    if (!std::getenv("SERENE_NESTED"))
+        components.push_back({ .program = "Notifications", .isSession = false });
+    // It is only built where there is PipeWire. In a nested session, programs
+    // ask the desktop around it.
+    if (std::error_code ec; !std::getenv("SERENE_NESTED") && fs::exists(programs / "Portal", ec))
+        components.push_back({ .program = "Portal", .firstArgument = "--take-over", .isSession = false });
     using Clock = std::chrono::steady_clock;
     int running = 0;
     auto const start = [&](Component& component) {
-        component.pid = Start({ programs / component.program });
+        std::vector<std::string> command { programs / component.program };
+        if (auto const argument = std::exchange(component.firstArgument, {}); !argument.empty())
+            command.push_back(argument);
+        component.pid = Start(command);
         component.started = Clock::now();
-        running += component.pid > 0;
+        running += component.isSession && component.pid > 0;
     };
     for (auto& component : components)
         start(component);
@@ -209,17 +333,17 @@ int RunComponents(char const* self)
             if (component.pid != pid)
                 continue;
             component.pid = -1;
-            --running;
+            running -= component.isSession;
             if (s_stop)
                 break;
             // Give up on a component that keeps failing right away.
             component.failures = Clock::now() - component.started < std::chrono::seconds(10) ? component.failures + 1 : 1;
-            if (component.failures >= 5) {
+            if (component.failures >= 5 && !component.isVital) {
                 Log(LogLevel::Error, s_name, component.program + " failed five times in a row, giving up");
                 break;
             }
             Log(LogLevel::Warning, s_name, component.program + " ended, restarting it");
-            ::usleep(200000);
+            ::usleep(component.failures >= 5 ? 2000000 : 200000);
             start(component);
         }
     }
@@ -228,6 +352,9 @@ int RunComponents(char const* self)
         if (component.pid > 0)
             ::kill(component.pid, SIGTERM);
     }
+    activation.Restore();
+    if (std::error_code ec; !std::getenv("SERENE_NESTED") && fs::exists(programs / "Portal", ec))
+        ::waitpid(Start({ programs / "Portal", "--release" }), nullptr, 0);
     // Ending here ends the compositor, so a session without a taskbar doesn't
     // leave the user stuck.
     return s_stop ? 0 : 1;

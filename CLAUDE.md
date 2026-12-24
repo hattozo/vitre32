@@ -2,17 +2,22 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Serene is a Wayland desktop environment that replicates SerenityOS's look and userland on Unix-like systems (C++20, Qt 6, wlroots 0.20). `handoff.md` lists what is done, untested and left to do.
+Serene is a Wayland desktop environment that replicates SerenityOS's look and userland on Unix-like systems (C++20, Qt 6, wlroots 0.20).
 
 ## Commands
+
+Needed on Arch Linux: `base-devel git cmake ninja qt6-base wlroots0.20 wayland wayland-protocols libxkbcommon libinput libdrm pango fontconfig libxcb xcb-util-wm xorg-xwayland seatd dbus adwaita-icon-theme pam`. Optional parts are left out without `pipewire wireplumber xdg-desktop-portal` (screen sharing, global hotkeys), `qt6-multimedia` (the players), `qt6-svg`, and `python-gobject gst-plugin-pipewire` (tests of the portal). wlroots must be 0.20.x.
 
 ```sh
 cmake -B Build -G Ninja && cmake --build Build      # programs go to Build/Bin, Qt plugins to Build/QtPlugins
 ctest --test-dir Build -j4 --output-on-failure      # everything; needs no screen
 ctest --test-dir Build -R TestTaskbar --output-on-failure   # one test program
 ctest --test-dir Build -R TestXwayland --repeat until-fail:20   # look for races
+SERENE_TEST_RENDERER=gles2 ctest --test-dir Build -R TestWindowServer   # on the graphics card
 ./Run.sh                                            # the desktop: a window under X11/Wayland, full screen on a console
 ```
+
+A test that exits with 77 is skipped, for example without a graphics card (`...Gpu`) or `gdbus`: look for that before trusting a pass.
 
 The Qt-free test programs always run all their `TEST()` cases. `TestStyle` is a Qt Test and takes a case name, but needs the environment that `Tests/CMakeLists.txt` sets.
 
@@ -24,26 +29,64 @@ cmake -B BuildSan -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
 cmake --build BuildSan && ASAN_OPTIONS=detect_leaks=0 ctest --test-dir BuildSan --output-on-failure
 ```
 
-To see something without a screen, run any command as the session of a headless compositor. `Build/Bin/Screenshot file.ppm [x y]...` clicks at the points, then captures:
+To see something without a screen, run any command as the session of a headless compositor, usually a script that starts programs, waits and takes a picture. `Build/Bin/Screenshot file.ppm [x y]...` clicks at the points, then captures; it can also hover, right-click, press keys and hold Alt+Tab (options at the top of `Tests/WindowServer/Screenshot.cpp`).
 
 ```sh
-SERENE_RES_DIR=$PWD/Base/Res QT_PLUGIN_PATH=$PWD/Build/QtPlugins \
+SERENE_RES_DIR=$PWD/Base/Res QT_PLUGIN_PATH=$PWD/Build/QtPlugins XDG_DATA_DIRS=$PWD/Build/Share:/usr/share \
+    QT_QPA_PLATFORM=wayland QT_QPA_PLATFORMTHEME=serene \
     Tests/WindowServer/RunHeadless.sh $PWD/Build/Bin/WindowServer COMMAND...
 ```
 
-`SERENE_TEST_SERVER_OPTIONS=--debug` makes the compositor log more there. `build/` is VSCodium's own build directory, separate from `Build/`.
+For the desktop and taskbar too, let the script start `SessionManager --components` with `SERENE_NESTED=1`, which leaves out `Notifications` and `Portal`. The settings and runtime directories are private there, but the message bus is the user's: put `dbus-run-session --` before the command, or test programs answer for the real desktop.
+
+`SERENE_TEST_SERVER_OPTIONS=--debug` makes the compositor log more. `build/` is VSCodium's own build directory, separate from `Build/`.
 
 **You may be running inside Serene.** Check for a live `WindowServer` before stopping processes, and never kill Serene's programs by name: that ends the user's desktop and this session.
 
 ## Architecture
 
-**Process structure.** `SessionManager` sets up the environment and message bus, then becomes `WindowServer -- SessionManager --components`. The compositor starts that command once Xwayland is ready and exits when it does. The second SessionManager keeps `Desktop` and `Taskbar` running. They find each other by being in the same directory.
+**Process structure.** `SessionManager` sets up the environment and message bus, then becomes `WindowServer -- SessionManager --components`. The compositor starts that command once Xwayland is ready and exits when it does. The second SessionManager keeps `Desktop`, `Taskbar`, `LockScreen`, `Notifications` and `Portal` running. They find each other by being in the same directory.
 
 **One painter for everything.** `LibSereneTheme` has no Qt dependency. `BevelPainter` draws on an abstract `Canvas`; the compositor implements it with raw pixels (`PixelCanvas`) and Qt code with `QtCanvas`. Geometry shared by titlebars and widgets belongs there. Themes use SerenityOS's key names, so its theme files load unchanged. `Default.ini` is compiled in as the fallback and must define every role.
 
-**Live reload has no IPC.** Each process watches the settings and theme files: Qt processes through `ThemeWatcher`, WindowServer by polling once a second. `serene_shell_v1` (`Protocols/SereneShellV1.xml`) carries workspaces, an immediate reload, logging out and the Super key. `LibSereneQtTheme` is a shared library because the style and platform theme plugins must share one `ThemeWatcher`.
+**Live reload has no IPC.** Each process watches the settings and theme files: Qt processes through `ThemeWatcher`, WindowServer by polling once a second. `serene_shell_v1` (`Protocols/SereneShellV1.xml`) carries workspaces, an immediate reload, logging out, locking, monitors, always on top, global hotkeys, and the Super, volume and screenshot keys. `LibSereneQtTheme` is a shared library because the style and platform theme plugins must share one `ThemeWatcher`.
 
-**WindowServer.** `Server` owns everything. `Toplevel` holds the window behaviour; `XdgToplevel` and the class in `Xwayland.cpp` connect it to the two kinds of clients. A window's position and size are those of its content; `Frame` and `Shadow` lie around that at negative coordinates. Input finds its target through scene nodes, whose `data` must only ever point to a `SceneOwner`. `wlr_surface::data` is the scene tree that popups attach to.
+**WindowServer.** `Server` owns everything. `Toplevel` holds the window behaviour; `XdgToplevel` and the class in `Xwayland.cpp` connect it to the two kinds of clients. A window's position and size are those of its content; `Frame` and `Shadow` lie around that at negative coordinates. Windows get a frame unless they ask for none (`IsDecorated`). Input finds its target through scene nodes, whose `data` must only ever point to a `SceneOwner`. `wlr_surface::data` is the scene tree that popups attach to.
+
+**Settings** are all in `~/.config/Serene/Settings.ini`. Most take effect while running; `[Keyboard]`, `[ScreenLock]` and `ShowVolumePercent` need a new session. Add new keys here:
+
+| Section | Keys |
+|---|---|
+| `[Theme]` | `Name` (a file in `Themes/`), `ColorScheme` (of the Terminal; by default the theme's) |
+| `[Fonts]` | `Family`, `Size`, `TitleFamily`, `TitleSize`, `FixedFamily`, `FixedSize`, `Antialias` |
+| `[Appearance]` | `WindowShadows`, `MenuShadows`, `TooltipShadows` (`Shadows` for all), `AnimateWindows`, `FlashMenus`, `TabAccents`, `SplitterKnurls`, `Tooltips`, `ShowGeometry` (`OnMoveAndResize`, `OnMoveOnly`, `OnResizeOnly`, `Never`) |
+| `[Desktop]` | `Wallpaper`, `WallpaperMode` (`Fill`, `Stretched`, `Centered`, `Tiled`), `Color` |
+| `[Display]` | `Main` (the main screen, such as `DP-2`) |
+| `[Monitor DP-2]` | `Mode` (`1920x1080@200000`, in mHz), `Scale`, `Position` (`0,0`) |
+| `[Terminal]` | see `Applications/Terminal/TerminalSettings.h` |
+| `[Taskbar]` | `QuickLaunch` (.desktop ids), `ClockFormat`, `ShowVolumePercent`, `StartText`, `StartIcon` |
+| `[ScreenLock]` | `Minutes` (0 for never), `BeforeSleep` |
+| `[Keyboard]` | `Layout`, `Variant`, `Options` |
+| `[Workspaces]` | `Rows`, `Columns` |
+| `[FileManager]` | `View` (0 to 2), `ShowDotfiles`, `ShowToolbar`, `ShowLocationBar`, `ShowStatusBar`, `ShowFolderPane`, `FullAddress` |
+| `[SoundPlayer]`, `[VideoPlayer]` | `Volume`; `Visualization` (`Bars`, `Samples`, `AlbumCover`) |
+| `[SystemMonitor]` | `Frequency` (seconds, 0 for paused), `Column1` and so on |
+
+`Shortcuts.ini` beside it holds the global hotkeys that the user allowed. The log of a session is `~/.local/state/Serene/Session.log`.
+
+**Screens.** `Monitors` chooses the main screen and applies `[Display]` and `[Monitor NAME]`. The order in which drivers report screens means nothing, and Qt's primary screen is only the first of them: use `MainScreen`. Pass the screen in `LayerOptions` too, as Qt may believe that a window is on another.
+
+**Programs.** `LibSereneVT` is the terminal emulation, without Qt and with its own tests (`TestVT`). `LibSereneSettings` is the window of all settings programs. `LibSereneCapture` takes images for the portal and for `Shot`. `LibSereneMedia` is what the players share. `Launcher` finds the program for a file and asks with `OpenWithDialog`; the portal shows the same dialog to other programs (`AppChooser`). Programs that open a new type of file need a line in `serene-mimeapps.list`. `serene_add_desktop_entry` puts a program into the start menu, also when it runs from `Build/`.
+
+**Locking.** `SessionLock` hides every layer but `Layer::Lock` and alone decides about the keyboard focus while locked. `LockScreen` draws the password window and asks `CheckPassword`, a separate process. If it dies, the screen stays locked and SessionManager starts another. Never test wrong passwords against real PAM: `pam_faillock` can lock the user's account.
+
+**Screen sharing.** `Services/Portal` is a backend for xdg-desktop-portal, built only with PipeWire. The compositor sends an image only after a change and counts a cancelled one as sent, hence `Capture::StartOver()`. Run `TestPortal` several times at once after touching it. Image formats depend on the graphics driver (NVIDIA offers only three bytes per pixel), so use `SharedImage` and the `...Gpu` tests.
+
+**Global hotkeys.** The portal's `GlobalShortcuts` asks the user and then grabs keys with `grab_key`, which the compositor allows only to programs from its own directory. Keys without a modifier still reach the windows.
+
+**Notifications.** `Services/Notifications` owns `org.freedesktop.Notifications`. All notifications share one layer surface, whose mask lets the mouse through beside them.
+
+**Other desktops.** All sessions of a user share one message bus. SessionManager sets the environment of the programs that the bus starts and restores it afterwards, and `Portal --take-over` ends the xdg-desktop-portal of the desktop before. Chromium-based programs choose their password store by desktop name, hence `XDG_CURRENT_DESKTOP=Serene:KDE` for users of KWallet.
 
 **Qt shell programs.** `LibSereneWayland` turns a `QWidget` into a layer surface and wraps the window list (`ShellClient`). `LayerKeeper` recreates the widget when its screen goes away, which happens on console switches; use it for every panel-like window. `LibSereneShell` starts programs and finds their icons.
 
@@ -55,7 +98,26 @@ SERENE_RES_DIR=$PWD/Base/Res QT_PLUGIN_PATH=$PWD/Build/QtPlugins \
 - Private Qt API is confined to `LayerShell.cpp` and `SerenePlatformTheme.cpp`, and ties the build to the exact Qt version.
 - Do not create an empty `QFont` in the platform theme: Qt then settles on its default font before the theme can provide one.
 - Qt may log to the journal; set `QT_FORCE_STDERR_LOGGING=1` to see its messages.
-- Katica and Csilla are bitmap fonts converted by `Tools/ConvertSerenityFont.py`. They are only sharp at 10pt and its multiples at 96 DPI. `Tools/ImportSerenityIcons.sh` regenerates the icon theme from a SerenityOS source tree.
+- Katica and Csilla are bitmap fonts converted by `Tools/ConvertSerenityFont.py`. They are only exact at 13 pixels and its multiples, which is what 10pt at 96 DPI becomes after rounding; round sizes to whole pixels wherever text is drawn without Qt. `Tools/ImportSerenityIcons.sh` regenerates the icon theme from a SerenityOS source tree, and `Tools/ImportSerenityThemes.sh` the themes, color schemes and wallpapers. `Tools/ImportSerenityCursors.py` does the cursors.
+- A Wayland object that the compositor sends new objects through, such as the window list, must be stopped and not just destroyed: a lost object number breaks the connection later.
+- Qt sends exported D-Bus signals later. One emitted right before its object is deleted gets lost: send the message directly, as in `PortalHandle`.
+- `QWidget::setMask()` on a translucent window also stops the area outside from being repainted. To let only the mouse through, use `windowHandle()->setMask()`.
+- With `AUTOMOC`, a header with `Q_OBJECT` but no source file of the same name must be listed in `CMakeLists.txt`.
+
+- `QFileSystemModel` reports changes only for its own four columns, and `FileModel` has others.
+- Tests must set `XDG_CONFIG_HOME` and `XDG_DATA_HOME`, or they change the user's settings and trash.
+
+## Not done or not tested yet
+
+- Not tried for real: unlocking with a real password, locking before sleep, logging out of KDE from `Run.sh`, global hotkeys and notifications of real programs, scaled monitors, installing with `cmake --install`. The code for the BSDs has never been compiled.
+- Missing in the compositor: input methods, touchscreens and tablets, pointer constraints and relative motion (for games), dmabuf for screen sharing, SVG icons in titlebars, `xdg-toplevel-icon-v1`.
+- Missing elsewhere: Mouse and Keyboard Settings, ThemeEditor, ClipboardHistory, CrashReporter, a taskbar on every monitor, desktop icons at places of their own, a history of notifications, a theme for GTK, a time zone in Clock Settings (needs root), sorting by User, Group or Mode in the File Manager.
+
+## Decisions
+
+- Keep Qt; do not port SerenityOS's LibGUI, which is tied to its window server. Artwork, themes, geometry and self-contained logic are reused.
+- No LibSereneIPC, although the original plan (`git show 27c328d:AGENT_HANDOFF.md`) had it. Programs watch files, and `serene_shell_v1` covers the rest.
+- A window that asks for no frame gets none, as in KDE.
 
 ## Conventions
 

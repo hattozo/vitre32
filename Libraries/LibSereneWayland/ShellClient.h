@@ -3,8 +3,10 @@
 
 #include <QList>
 #include <QObject>
+#include <QRect>
 #include <QString>
 
+class QWidget;
 struct serene_shell_v1;
 struct wl_registry;
 struct zwlr_foreign_toplevel_handle_v1;
@@ -25,12 +27,17 @@ public:
     bool IsActive() const { return m_active; }
     bool IsMinimized() const { return m_minimized; }
     bool IsMaximized() const { return m_maximized; }
+    bool IsAlwaysOnTop() const { return m_onTop; }
 
     void Activate();
     void SetMinimized(bool);
     void SetMaximized(bool);
     void Close();
     void MoveToWorkspace(int);
+    void SetAlwaysOnTop(bool);
+    void Move(); // with the pointer, until the user clicks
+    // Where the window goes when it is minimized. Only once it is shown.
+    void SetButton(QWidget const&);
 
 Q_SIGNALS:
     void Changed();
@@ -43,9 +50,11 @@ private:
     zwlr_foreign_toplevel_handle_v1* m_handle;
     QString m_title;
     QString m_appId;
+    QRect m_buttonArea;
     bool m_active { false };
     bool m_minimized { false };
     bool m_maximized { false };
+    bool m_onTop { false };
     bool m_announced { false };
 };
 
@@ -59,17 +68,29 @@ public:
     bool IsAvailable() const { return m_shell; }
     QList<ShellWindow*> const& Windows() const { return m_windows; }
     int WorkspaceCount() const { return m_workspaceCount; }
+    int WorkspaceColumns() const { return m_workspaceColumns; }
     int CurrentWorkspace() const { return m_workspace; }
 
     void SwitchWorkspace(int);
     void ReloadTheme();
     void LogOut();
+    void ToggleShowDesktop();
+    void Lock();
+
+    // Hears of a key wherever the focus is, as KeyChanged(). Modifiers are
+    // those of the protocol, and the key is an XKB one.
+    void GrabKey(int id, std::uint32_t modifiers, std::uint32_t keysym);
+    void UngrabKey(int id);
 
 Q_SIGNALS:
     void WindowAdded(Serene::ShellWindow*);
     void WindowRemoved(Serene::ShellWindow*); // deleted afterwards
     void WorkspacesChanged();
     void SystemMenuRequested();
+    void VolumeKeyPressed(int step); // 1 or -1, and 0 to mute
+    void LockRequested();
+    void KeyChanged(int id, bool pressed, uint time);
+    void ScreenshotRequested(int kind); // the desktop, a region or a window
 
 private:
     friend class ShellWindow;
@@ -80,6 +101,7 @@ private:
     zwlr_foreign_toplevel_manager_v1* m_manager { nullptr };
     QList<ShellWindow*> m_windows;
     int m_workspaceCount { 1 };
+    int m_workspaceColumns { 1 };
     int m_workspace { 0 };
 };
 

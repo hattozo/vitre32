@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
+#include <QPointer>
+#include <QScreen>
 #include <QString>
 
 #include <functional>
+#include <map>
 
-class QScreen;
 class QWidget;
+struct ext_session_lock_v1;
+struct wl_surface;
 
 namespace Serene {
 
@@ -15,6 +19,7 @@ struct LayerOptions {
     enum class Keyboard { None, Exclusive, OnDemand } keyboard { Keyboard::None };
     Qt::Edges anchors {};    // stretched between opposite edges
     int exclusiveZone { 0 }; // space that windows leave free; -1 ignores panels
+    QPointer<QScreen> screen; // null: the compositor chooses
     QString name;
     // The compositor closed the surface, usually because its screen is gone.
     // The widget is of no use any more, but must not be deleted from here.
@@ -25,24 +30,34 @@ struct LayerOptions {
 // before the widget is shown. Returns false if the compositor can't do it.
 bool MakeLayerSurface(QWidget&, LayerOptions const&);
 
-// Keeps a part of the desktop on the primary screen. `create` makes and shows
-// it. It is deleted when its screen goes away, and created again as soon as
-// there is a screen, for example after switching to another console and back.
+// For SessionLocker: makes a widget cover its screen while that is locked.
+bool MakeLockSurface(QWidget&, ext_session_lock_v1*, QScreen&);
+
+// Null until the widget is shown.
+wl_surface* WaylandSurface(QWidget const&);
+
+// Keeps a part of the desktop on the main screen or on all others. `create`
+// makes and shows it for a screen. It is deleted when its screen goes away or
+// another one becomes the main screen, and created again as soon as there is a
+// screen, for example after switching to another console and back.
 class LayerKeeper {
 public:
+    enum class On { MainScreen, OtherScreens };
+    using Create = std::function<QWidget*(QScreen&, std::function<void()> closed)>;
+
     // `create` returns null on failure, which ends the application.
-    explicit LayerKeeper(std::function<QWidget*(std::function<void()> closed)> create);
+    LayerKeeper(On, Create);
     ~LayerKeeper();
     LayerKeeper(LayerKeeper const&) = delete;
     LayerKeeper& operator=(LayerKeeper const&) = delete;
 
 private:
-    void Closed();
-    void CreateIfPossible();
+    void Closed(QScreen*);
+    void Update();
 
-    std::function<QWidget*(std::function<void()>)> m_create;
-    QWidget* m_widget { nullptr };
-    bool m_pending { false };
+    On m_on;
+    Create m_create;
+    std::map<QScreen*, QWidget*> m_widgets;
 };
 
 }

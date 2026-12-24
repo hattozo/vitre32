@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Display Settings
+Comment=Configure your display hardware, desktop wallpaper, fonts, etc.
+Exec="@SERENE_PROGRAM@"
+Icon=preferences-desktop-display
+Categories=Settings;
+StartupWMClass=org.serene.DisplaySettings
+OnlyShowIn=Serene;
+NoDisplay=true

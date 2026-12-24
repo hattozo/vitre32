@@ -10,6 +10,8 @@ namespace Serene {
 //   [Fonts]
 //   Family=Katica
 //   Size=10
+//   TitleFamily=Katica    for titlebars, always bold
+//   TitleSize=10
 //   FixedFamily=Csilla
 //   FixedSize=10
 //   Antialias=false
@@ -19,6 +21,8 @@ namespace Serene {
 struct FontSettings {
     std::string family { "Katica" };
     int size { 10 }; // in points
+    std::string titleFamily; // the same as the others by default
+    int titleSize { 10 };
     std::string fixedFamily { "Csilla" };
     int fixedSize { 10 };
     bool antialias { false };

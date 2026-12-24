@@ -12,8 +12,12 @@
 #include <QWidget>
 
 class QHBoxLayout;
+class QMouseEvent;
 
 namespace Serene {
+
+class ButtonSorter;
+class QuickLaunch;
 
 class TaskbarWindow final : public QWidget {
     Q_OBJECT
@@ -24,11 +28,15 @@ public:
 
 protected:
     void paintEvent(QPaintEvent*) override;
+    bool eventFilter(QObject*, QEvent*) override;
+    void dragEnterEvent(QDragEnterEvent*) override;
+    void dropEvent(QDropEvent*) override;
 
 private:
-    void AddQuickLaunch(QHBoxLayout&);
     void AddTray(QHBoxLayout&);
     void AddWindow(ShellWindow*);
+    void ReturnFocus();
+    void LoadStartButton();
     void RemoveWindow(ShellWindow*);
     void ShowWindowMenu(ShellWindow*, QPoint);
     void OpenSystemMenu();
@@ -38,7 +46,9 @@ private:
     SystemApplets m_applets;
     TaskButton* m_startButton;
     SystemMenu* m_menu;
+    QuickLaunch* m_quickLaunch;
     QHBoxLayout* m_windowLayout;
+    ButtonSorter* m_sorter;
     QHash<ShellWindow*, TaskButton*> m_buttons;
 };
 

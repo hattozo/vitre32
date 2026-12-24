@@ -3,6 +3,8 @@
 
 #include "PixelBuffer.h"
 
+#include <LibSereneTheme/BevelPainter.h>
+
 #include <algorithm>
 
 namespace Serene {
@@ -15,10 +17,11 @@ static constexpr int s_separatorHeight = 8;
 
 static int HeightOf(PopupMenu::Item const& item) { return item.label.empty() ? s_separatorHeight : s_itemHeight; }
 
-PopupMenu::PopupMenu(wlr_scene_tree* parent, std::vector<Item> items, int x, int y, wlr_box const& area, Server const& server)
+PopupMenu::PopupMenu(wlr_scene_tree* parent, std::vector<Item> items, int x, int y, wlr_box const& area, Server& server)
     : m_items(std::move(items))
     , m_theme(server.CurrentTheme())
     , m_text(server.MenuText())
+    , m_icons(server.Icons())
     , m_tree(wlr_scene_tree_create(parent))
     , m_buffer(wlr_scene_buffer_create(m_tree, nullptr))
 {
@@ -33,9 +36,9 @@ PopupMenu::PopupMenu(wlr_scene_tree* parent, std::vector<Item> items, int x, int
         std::max(area.y, std::min(y, area.y + area.height - height)), width, height };
     m_tree->node.data = this;
     wlr_scene_node_set_position(&m_tree->node, m_box.x, m_box.y);
-    if (server.Shadows()) {
+    if (server.Shadows(Server::ShadowOf::Menu)) {
         m_shadow = std::make_unique<Shadow>(m_tree);
-        m_shadow->Update(*server.Shadows(), { 0, 0, width, height }, false);
+        m_shadow->Update(server.Shadows(Server::ShadowOf::Menu)->For(false), { 0, 0, width, height });
     }
     Draw();
 }
@@ -120,6 +123,11 @@ void PopupMenu::Draw()
             if (selected) {
                 canvas.FillRect(rect, m_theme[R::MenuSelection].Darkened());
                 canvas.FillRect(rect.Shrunken(1), m_theme[R::MenuSelection]);
+            }
+            if (item.checked) {
+                BevelPainter::DrawCheckBox(canvas, { rect.x + 5, rect.y + (rect.height - 13) / 2, 13, 13 }, m_theme, *item.checked, item.enabled, false);
+            } else if (auto const* icon = item.icon && item.enabled ? m_icons.Named(item.icon) : nullptr) {
+                BlendIcon(pixels, width, height, { rect.x + 3, rect.y + (rect.height - WindowIcons::Size) / 2, WindowIcons::Size, WindowIcons::Size }, *icon);
             }
             auto const color = m_theme[!item.enabled ? R::DisabledTextFront : selected ? R::MenuSelectionText : R::MenuBaseText];
             // Measured widths can be a pixel short of what drawing needs.

@@ -1,0 +1,5 @@
+add_executable(TaskbarSettings Main.cpp StartButtonTab.cpp)
+set_target_properties(TaskbarSettings PROPERTIES AUTOMOC ON)
+target_link_libraries(TaskbarSettings PRIVATE LibSereneSettings Qt6::Widgets)
+install(TARGETS TaskbarSettings RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Serene")
+serene_add_desktop_entry(TaskbarSettings)

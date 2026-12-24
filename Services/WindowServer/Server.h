@@ -2,6 +2,8 @@
 #pragma once
 
 #include "TextRenderer.h"
+#include "Shadow.h"
+#include "WindowIcons.h"
 #include "Wlr.h"
 
 #include <LibSereneTheme/Theme.h>
@@ -12,15 +14,19 @@ namespace Serene {
 
 class Input;
 class LayerSurface;
+class Monitors;
 class Output;
 class PopupMenu;
-class ShadowImages;
+class SessionLock;
 class ShellProtocol;
+struct ScreenImage;
 class Toplevel;
+class WindowSwitcher;
+class Wireframe;
 class Xwayland;
 
 // From back to front.
-enum class Layer { Background, Bottom, Windows, Top, Fullscreen, Overlay, Menu, DragIcon, Count };
+enum class Layer { Background, Bottom, Windows, WindowsOnTop, Top, Fullscreen, Overlay, Menu, DragIcon, Lock, Count };
 
 struct Options {
     std::string socket; // empty: choose a free name
@@ -42,8 +48,14 @@ public:
     Theme const& CurrentTheme() const { return m_theme; }
     TextRenderer const& TitleText() const { return *m_titleText; }
     TextRenderer const& MenuText() const { return *m_menuText; }
-    // Null if the user turned shadows off.
-    ShadowImages const* Shadows() const { return m_shadows.get(); }
+    // Null if the user turned these shadows off.
+    enum class ShadowOf { Window, Menu, Tooltip };
+    ShadowImages const* Shadows(ShadowOf what) const { return m_hasShadow[std::size_t(what)] ? m_shadows.get() : nullptr; }
+    enum class ShowGeometry { Never, Move, Resize, MoveAndResize };
+    ShowGeometry WhenToShowGeometry() const { return m_showGeometry; }
+    // The frame of GeometryLabel. Null if the theme has none.
+    ShadowImages::Image const* OverlayFrame() const { return m_overlayFrame.get(); }
+    WindowIcons& Icons() { return m_icons; }
     void ReloadTheme();
 
     wl_display* Display() const { return m_display; }
@@ -56,27 +68,41 @@ public:
     wlr_output_layout* OutputLayout() const { return m_outputLayout; }
     wlr_scene_output_layout* SceneLayout() const { return m_sceneLayout; }
     wlr_foreign_toplevel_manager_v1* ForeignToplevels() const { return m_foreignToplevels; }
+    wlr_ext_foreign_toplevel_list_v1* CapturableToplevels() const { return m_capturableToplevels; }
     Input& GetInput() const { return *m_input; }
+    SessionLock& Lock() const { return *m_lock; }
+    void NotifyActivity(); // the user is there
 
     // Outputs
+    std::vector<std::unique_ptr<Output>> const& Outputs() const { return m_outputs; }
     Output* OutputAt(double x, double y) const;
     Output* OutputUnderCursor() const;
     void RemoveOutput(Output*);
     void OutputsChanged();
+    Monitors& GetMonitors() const { return *m_monitors; }
 
     // Windows
     std::vector<std::unique_ptr<Toplevel>> const& Toplevels() const { return m_toplevels; }
     Toplevel* ToplevelFor(wlr_surface*) const;
     Toplevel* FocusedToplevel() const { return m_focused; }
-    // Null takes the focus away. With `reorder` off the window does not become
-    // the most recently used one, for Alt+Tab.
-    void Focus(Toplevel*, bool reorder = true);
+    // Null takes the focus away.
+    void Focus(Toplevel*);
     void FocusMostRecent();
+    void RestoreKeyboardFocus(); // after unlocking
+    // Opens the window for Alt+Tab, or moves on in it.
     void CycleFocus(int direction);
-    void EndCycle();
+    bool IsCycling() const { return m_switcher != nullptr; }
+    void EndCycle(bool accept);
+    void WindowGone(Toplevel*); // it is about to unmap
+    // Hides all windows of the workspace, or brings them back.
+    void ToggleShowDesktop();
+    // Shows a window going to its taskbar button, or coming back.
+    void AnimateWindow(wlr_box const& from, wlr_box const& to);
+    void ScreenImageRead(ScreenImage);
     void AddToplevel(std::unique_ptr<Toplevel>);
     void RemoveToplevel(Toplevel*);
     void ShowWindowMenu(Toplevel&, int x, int y);
+    ShellProtocol& Shell() const { return *m_shell; }
     PopupMenu* Menu() const { return m_menu.get(); }
     void CloseMenu();
 
@@ -89,25 +115,35 @@ public:
     void RemoveLayerSurface(LayerSurface*);
 
     // Workspaces
-    int WorkspaceCount() const { return m_workspaceCount; }
+    // Numbered row by row.
+    int WorkspaceRows() const { return m_workspaceRows; }
+    int WorkspaceColumns() const { return m_workspaceColumns; }
+    int WorkspaceCount() const { return m_workspaceRows * m_workspaceColumns; }
     int CurrentWorkspace() const { return m_workspace; }
     void SwitchWorkspace(int);
 
 private:
     void CreateGlobals();
+    void CreateCaptureGlobals();
     void ApplyOutputConfiguration(wlr_output_configuration_v1*, bool testOnly);
     void StartCommand();
     void ChildExited();
     void ReplugOutputs();
     std::string ThemeSignature() const;
     void LoadAppearance();
+    void LoadWorkspaces();
+    void UpdateWireframes();
 
     Options m_options;
     Theme m_theme;
     std::unique_ptr<TextRenderer> m_titleText;
     std::unique_ptr<TextRenderer> m_menuText;
     std::unique_ptr<ShadowImages> m_shadows;
+    bool m_hasShadow[3] {};
+    ShowGeometry m_showGeometry { ShowGeometry::MoveAndResize };
+    std::unique_ptr<ShadowImages::Image> m_overlayFrame;
     std::string m_themeSignature;
+    WindowIcons m_icons;
 
     wl_display* m_display { nullptr };
     wlr_session* m_session { nullptr };
@@ -120,23 +156,35 @@ private:
     wlr_output_layout* m_outputLayout { nullptr };
     wlr_output_manager_v1* m_outputManager { nullptr };
     wlr_foreign_toplevel_manager_v1* m_foreignToplevels { nullptr };
+    wlr_ext_foreign_toplevel_list_v1* m_capturableToplevels { nullptr };
     std::vector<wl_event_source*> m_eventSources;
     wl_event_source* m_themeTimer { nullptr };
     wl_event_source* m_replugTimer { nullptr };
     wl_event_source* m_startTimer { nullptr };
 
+    std::unique_ptr<Monitors> m_monitors;
     std::vector<std::unique_ptr<Output>> m_outputs;
     std::vector<std::unique_ptr<Toplevel>> m_toplevels;
     std::vector<Toplevel*> m_recent; // most recently used first
     std::vector<std::unique_ptr<LayerSurface>> m_layerSurfaces;
     std::unique_ptr<Input> m_input;
     std::unique_ptr<ShellProtocol> m_shell;
+    std::unique_ptr<SessionLock> m_lock;
+    wlr_idle_notifier_v1* m_idleNotifier { nullptr };
+    int m_idleInhibitors { 0 };
     std::unique_ptr<Xwayland> m_xwayland;
     std::unique_ptr<PopupMenu> m_menu;
     Toplevel* m_focused { nullptr };
     LayerSurface* m_focusedLayer { nullptr };
-    bool m_cycling { false };
-    int m_workspaceCount { 4 };
+    std::unique_ptr<WindowSwitcher> m_switcher;
+    bool m_animateWindows { true };
+    std::vector<std::unique_ptr<Wireframe>> m_wireframes;
+    std::vector<ScreenImage> m_screenImages; // what is behind them
+    wl_event_source* m_wireframeTimer { nullptr };
+    timespec m_wireframeStart {};
+    std::vector<Toplevel*> m_hiddenForDesktop; // the topmost comes last
+    int m_workspaceRows { 2 };
+    int m_workspaceColumns { 2 };
     int m_workspace { 0 };
 
     pid_t m_child { -1 };
@@ -151,7 +199,9 @@ private:
     WlListener m_newLegacyDecoration;
     WlListener m_requestActivate;
     WlListener m_applyOutputs;
+    WlListener m_captureToplevel;
     WlListener m_testOutputs;
+    WlListener m_newIdleInhibitor;
 };
 
 }

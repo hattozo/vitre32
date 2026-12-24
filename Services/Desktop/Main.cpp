@@ -14,10 +14,10 @@ int main(int argc, char** argv)
     app.setApplicationName(QStringLiteral("Desktop"));
     app.setQuitOnLastWindowClosed(false);
 
-    LayerKeeper const keeper([](std::function<void()> closed) -> QWidget* {
-        auto view = std::make_unique<DesktopView>();
-        view->resize(QGuiApplication::primaryScreen()->size());
+    auto const show = [](std::unique_ptr<QWidget> view, QScreen& screen, std::function<void()> closed) -> QWidget* {
+        view->resize(screen.size());
         LayerOptions options;
+        options.screen = &screen;
         options.layer = LayerOptions::Layer::Background;
         // Zero, not -1: the icons must not lie behind the taskbar.
         options.exclusiveZone = 0;
@@ -31,6 +31,10 @@ int main(int argc, char** argv)
         }
         view->show();
         return view.release();
-    });
+    };
+    LayerKeeper const icons(LayerKeeper::On::MainScreen,
+        [&](QScreen& screen, std::function<void()> closed) { return show(std::make_unique<DesktopView>(), screen, std::move(closed)); });
+    LayerKeeper const others(LayerKeeper::On::OtherScreens,
+        [&](QScreen& screen, std::function<void()> closed) { return show(std::make_unique<WallpaperView>(), screen, std::move(closed)); });
     return app.exec();
 }

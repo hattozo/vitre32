@@ -4,10 +4,12 @@
 #include <LibSereneCore/ConfigFile.h>
 #include <LibSereneCore/DesktopEntry.h>
 #include <LibSereneCore/PortablePty.h>
+#include <LibSereneCore/ProcessList.h>
 #include <LibSereneCore/SysInfo.h>
 #include <LibSereneCore/XdgPaths.h>
 
 #include <cerrno>
+#include <csignal>
 #include <cstdlib>
 #include <poll.h>
 #include <sys/stat.h>
@@ -147,6 +149,10 @@ TEST(DesktopEntryParses)
     CHECK(!parse("Name=A\nExec=a\nTryExec=no-such-program-serene\n"));
     CHECK(!parse("Name=A\n"));
     CHECK(parse("Name=A\nExec=\"unfinished\n")->Command().empty());
+    std::vector<std::string> const files { "/a b", "/c" };
+    CHECK((parse("Name=A\nExec=view %F --end\n")->Command(files) == std::vector<std::string> { "view", "/a b", "/c", "--end" }));
+    CHECK((parse("Name=A\nExec=view --file=%f\n")->Command(files) == std::vector<std::string> { "view", "--file=/a b" }));
+    CHECK((parse("Name=A\nExec=view %U\n")->Command() == std::vector<std::string> { "view" }));
 }
 
 TEST(PtyRunsProgram)
@@ -207,12 +213,42 @@ TEST(PtyReportsFailures)
     CHECK(!PortablePty::Spawn(options, error));
 }
 
+TEST(ProcessesAreListed)
+{
+    // Something with a strange name
+    TempDir const dir;
+    auto const program = dir.path / "a) long name (x";
+    fs::copy_file("/bin/sleep", program);
+    pid_t const pid = ::fork();
+    if (pid == 0) {
+        ::execl(program.c_str(), program.c_str(), "30", nullptr);
+        ::_exit(1);
+    }
+    bool found = false;
+    for (int i = 0; i < 50 && !found; ++i) {
+        ::usleep(20000);
+        for (auto const& process : ReadProcesses()) {
+            if (process.pid != pid || !process.command.ends_with(" 30"))
+                continue;
+            found = true;
+            CHECK(process.parent == ::getpid());
+            CHECK(!process.user.empty() && process.virtualBytes > 0);
+            CHECK(process.state == 'S');
+        }
+    }
+    CHECK(found);
+    ::kill(pid, SIGKILL);
+    ::waitpid(pid, nullptr, 0);
+}
+
 TEST(SysInfoReadsMetrics)
 {
     auto const cpu = SysInfo::ReadCpuTimes();
     CHECK(cpu && cpu->total > 0 && cpu->busy <= cpu->total);
     auto const memory = SysInfo::ReadMemory();
     CHECK(memory && memory->totalBytes > 0 && memory->availableBytes <= memory->totalBytes);
+    if (auto const cores = SysInfo::ReadCoreTimes(); !cores.empty())
+        CHECK(cores.size() == std::size_t(::sysconf(_SC_NPROCESSORS_ONLN)) && cores.front().total < cpu->total);
     CHECK(SysInfo::CpuUsage({ 10, 100 }, { 35, 200 }) == 0.25);
     CHECK(SysInfo::CpuUsage({ 10, 100 }, { 10, 100 }) == 0);
 }

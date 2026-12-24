@@ -9,8 +9,10 @@
 
 #include <QActionGroup>
 #include <QMessageBox>
+#include <QTimer>
 
 #include <map>
+#include <utility>
 
 namespace Serene {
 
@@ -51,9 +53,21 @@ SystemMenu::SystemMenu(Launcher& launcher, ShellClient& shell, QWidget* parent)
     , m_launcher(launcher)
     , m_shell(shell)
 {
+    // Finding all the icons takes a while, so this happens before the user
+    // wants to see it.
     Fill();
-    // Programs may be installed or removed at any time.
-    connect(this, &QMenu::aboutToShow, this, &SystemMenu::Fill);
+    connect(&launcher, &Launcher::Changed, this, [this] {
+        if (isVisible())
+            m_stale = true;
+        else
+            Fill();
+    });
+    connect(this, &QMenu::aboutToHide, this, [this] {
+        // Not at once: the chosen action belongs to the old contents.
+        if (std::exchange(m_stale, false))
+            QTimer::singleShot(1000, this, [this] { isVisible() ? void(m_stale = true) : Fill(); });
+    });
+    connect(this, &QMenu::aboutToShow, this, &SystemMenu::CheckTheme);
 }
 
 void SystemMenu::Fill()
@@ -70,20 +84,14 @@ void SystemMenu::Fill()
         if (!entry.hidden)
             groups[GroupOf(entry)].push_back(entry);
     }
-    // In alphabetical order, with Settings after the programs.
+    // In alphabetical order. Settings have a window of their own.
     QList<int> order;
     for (auto const& [group, entries] : groups) {
         if (group != 0)
             order << group;
     }
     std::sort(order.begin(), order.end(), [](int a, int b) { return tr(s_groups[a].title) < tr(s_groups[b].title); });
-    if (groups.contains(0))
-        order << 0;
     for (int const group : order) {
-        if (group == 0)
-            addSeparator();
-        if (group == 0)
-            AddThemes();
         auto* menu = addMenu(QIcon::fromTheme(QLatin1String(s_groups[group].icon)), tr(s_groups[group].title));
         for (auto const& entry : groups[group]) {
             auto* action = menu->addAction(Launcher::IconFor(&entry), Escaped(entry.name));
@@ -91,21 +99,32 @@ void SystemMenu::Fill()
             connect(action, &QAction::triggered, &m_launcher, [this, entry] { m_launcher.Launch(entry); });
         }
     }
-    if (!groups.contains(0)) {
-        addSeparator();
-        AddThemes();
+    addSeparator();
+    AddThemes();
+    // It shows what is in the group of the same name.
+    if (auto const* settings = m_launcher.Find(QStringLiteral("org.serene.Settings.desktop"))) {
+        auto* action = addAction(QIcon::fromTheme(QStringLiteral("preferences-system")), tr("&Settings"));
+        connect(action, &QAction::triggered, &m_launcher, [this, entry = *settings] { m_launcher.Launch(entry); });
     }
 
     addSeparator();
     addAction(QIcon::fromTheme(QStringLiteral("system-run")), tr("&Run..."), this, [] { ShowRunDialog(); });
     addSeparator();
+    addAction(QIcon::fromTheme(QStringLiteral("system-lock-screen")), tr("&Lock"), this, [this] { m_shell.Lock(); });
     addAction(QIcon::fromTheme(QStringLiteral("system-shutdown")), tr("E&xit..."), this, [this] { ShowExitDialog(m_shell); });
+}
+
+void SystemMenu::CheckTheme()
+{
+    auto const current = QString::fromStdString(ThemeWatcher::Instance().Current().Name());
+    for (auto* action : m_themes->actions())
+        action->setChecked(action->data().toString() == current);
 }
 
 void SystemMenu::AddThemes()
 {
     auto* menu = addMenu(QIcon::fromTheme(QStringLiteral("preferences-desktop-theme")), tr("&Themes"));
-    auto* group = new QActionGroup(menu);
+    m_themes = new QActionGroup(menu);
     std::map<std::string, std::string> themes; // title to file name
     for (auto const& dir : XdgPaths::ResourceDirs()) {
         std::error_code ec;
@@ -119,8 +138,8 @@ void SystemMenu::AddThemes()
     for (auto const& [title, file] : themes) {
         auto* action = menu->addAction(Escaped(title));
         action->setCheckable(true);
-        action->setChecked(title == ThemeWatcher::Instance().Current().Name());
-        group->addAction(action);
+        action->setData(QString::fromStdString(title));
+        m_themes->addAction(action);
         connect(action, &QAction::triggered, this, [this, file] {
             auto const path = XdgPaths::SettingsFile();
             auto settings = ConfigFile::Load(path).value_or(ConfigFile {});

@@ -7,6 +7,8 @@
 
 #include <QMenu>
 
+class QActionGroup;
+
 namespace Serene {
 
 // The start menu.
@@ -17,10 +19,13 @@ public:
 
 private:
     void Fill();
+    void CheckTheme();
     void AddThemes();
 
     Launcher& m_launcher;
     ShellClient& m_shell;
+    QActionGroup* m_themes { nullptr };
+    bool m_stale { false }; // the programs changed while it was open
 };
 
 }

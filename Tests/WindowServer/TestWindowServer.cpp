@@ -27,6 +27,115 @@ constexpr std::uint32_t Desktop = 0x505050;
 constexpr std::uint32_t Green = 0x00aa00;
 constexpr std::uint32_t Blue = 0x0000aa;
 
+// SerenityOS's cursors: # is black, o is white, and anything else is not
+// compared. The position is that of the hot spot in the image.
+struct CursorShape {
+    int hotX;
+    int hotY;
+    std::vector<std::string_view> rows;
+};
+
+CursorShape const ArrowCursor { 2, 2, {
+    "",
+    "",
+    "  #",
+    "  ##",
+    "  #o#",
+    "  #oo#",
+    "  #ooo#",
+    "  #oooo#",
+    "  #ooooo#",
+    "  #oooooo#",
+    "  #ooooooo#",
+    "  #oooooooo#",
+    "  #ooooo####",
+    "  #oo#oo#",
+    "  #o# #oo#",
+    "  ##  #oo#",
+    "       #oo#",
+    "       #oo#",
+    "        ##",
+} };
+CursorShape const MoveCursor { 12, 12, {
+    "",
+    "",
+    "            #",
+    "           #o#",
+    "          #ooo#",
+    "         #ooooo#",
+    "        #ooooooo#",
+    "        ####o####",
+    "      ##   #o#   ##",
+    "     #o#   #o#   #o#",
+    "    #oo#   #o#   #oo#",
+    "   #ooo#####o#####ooo#",
+    "  #ooooooooooooooooooo#",
+    "   #ooo#####o#####ooo#",
+    "    #oo#   #o#   #oo#",
+    "     #o#   #o#   #o#",
+    "      ##   #o#   ##",
+    "        ####o####",
+    "        #ooooooo#",
+    "         #ooooo#",
+    "          #ooo#",
+    "           #o#",
+    "            #",
+} };
+CursorShape const VerticalCursor { 6, 11, {
+    "",
+    "",
+    "      #",
+    "     #o#",
+    "    #ooo#",
+    "   #ooooo#",
+    "  #ooooooo#",
+    "  ####o####",
+    "     #o#",
+} };
+CursorShape const DiagonalCursor { 10, 10, {
+    "",
+    "",
+    "  ########",
+    "  #oooooo#",
+    "  #ooooo#",
+    "  #oooo#",
+    "  #ooooo#",
+    "  #oo#ooo#",
+    "  #o# #ooo#",
+} };
+CursorShape const DragCursor { 9, 9, {
+    "",
+    "",
+    "",
+    "       #####",
+    "      #oo#oo##",
+    "    ###oo#oo#o#",
+    "   #oo#ooooo#oo#",
+    "   #oo#oooooooo#",
+} };
+CursorShape const DragCopyCursor { 7, 7, {
+    "",
+    "     #####",
+    "    #oo#oo##",
+    "  ###oo#oo#o#",
+    " #oo#ooooo#oo#",
+} };
+
+bool HasCursor(Client& client, int x, int y, CursorShape const& shape)
+{
+    auto const image = client.Screenshot(true);
+    for (int row = 0; row < int(shape.rows.size()); ++row) {
+        for (int column = 0; column < int(shape.rows[row].size()); ++column) {
+            char const wanted = shape.rows[row][column];
+            if (wanted == ' ')
+                continue;
+            if (image->At(x - shape.hotX + column, y - shape.hotY + row) != (wanted == '#' ? 0x000000 : 0xffffff))
+                return false;
+        }
+    }
+    return true;
+}
+
 }
 
 TEST(WindowHasSerenityFrame)
@@ -86,6 +195,27 @@ TEST(UndecoratedWindowHasNoFrame)
     CHECK(image->At(490, 259) == Desktop);
 }
 
+TEST(WindowsMayAskForNoFrame)
+{
+    Client client;
+    TestWindow window(client, "Frameless", Green);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(X, Y - 20) == 0x6e2209; }));
+    zxdg_toplevel_decoration_v1_set_mode(window.decoration, ZXDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE);
+    CHECK(client.WaitFor([&] { return window.decorationMode == ZXDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE; }));
+    // Neither a frame nor a shadow is left.
+    CHECK(client.WaitFor([&] {
+        auto const image = client.Screenshot();
+        return image->At(X, Y) == Green && image->At(X, Y - 1) == Desktop && image->At(X - 1, Y + 100) == Desktop && image->At(X + 300, Y + 199) == Desktop;
+    }));
+    // Maximized, it gets the frame's space too, and loses it with the frame.
+    xdg_toplevel_set_maximized(window.toplevel);
+    CHECK(client.WaitFor([&] { return window.width == 1280 && window.height == 720; }));
+    zxdg_toplevel_decoration_v1_set_mode(window.decoration, ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
+    CHECK(client.WaitFor([&] { return window.height < 720; }));
+    xdg_toplevel_unset_maximized(window.toplevel);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(X, Y - 20) == 0x6e2209; }));
+}
+
 TEST(CloseButton)
 {
     Client client;
@@ -97,6 +227,40 @@ TEST(CloseButton)
     CHECK(!window.closed);
     client.Click(CloseX, TitleY, BTN_LEFT);
     CHECK(client.WaitFor([&] { return window.closed; }));
+}
+
+TEST(DialogsOnlyHaveCloseButton)
+{
+    Client client;
+    client.StartInput();
+    TestWindow owner(client, "Owner", Blue, 500, 400);
+    TestWindow dialog(client, "Dialog", Green);
+    xdg_toplevel_set_parent(dialog.toplevel, owner.toplevel);
+    client.Sync();
+    client.Click(MaximizeX, TitleY, BTN_LEFT);
+    client.Click(MinimizeX, TitleY, BTN_LEFT);
+    client.Sync();
+    CHECK(!dialog.Has(XDG_TOPLEVEL_STATE_MAXIMIZED));
+    auto const at = client.Screenshot()->At(MaximizeX, TitleY - 5);
+    CHECK(at != 0xd4d0c8 && at != 0xffffff); // the titlebar's gradient
+    CHECK(client.Window("Dialog") && !client.Window("Dialog")->Has(ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_MINIMIZED));
+    client.Click(CloseX, TitleY, BTN_LEFT);
+    CHECK(client.WaitFor([&] { return dialog.closed; }));
+}
+
+TEST(FixedSizeWindowsDoNotMaximize)
+{
+    Client client;
+    client.StartInput();
+    TestWindow window(client, "Fixed", Green);
+    xdg_toplevel_set_min_size(window.toplevel, 300, 200);
+    xdg_toplevel_set_max_size(window.toplevel, 300, 200);
+    wl_surface_commit(window.surface);
+    client.Sync();
+    // Minimize is where Maximize was.
+    client.Click(MaximizeX, TitleY, BTN_LEFT);
+    CHECK(client.WaitFor([&] { return client.Window("Fixed")->Has(ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_MINIMIZED); }));
+    CHECK(!window.Has(XDG_TOPLEVEL_STATE_MAXIMIZED));
 }
 
 TEST(MaximizeRespectsPanels)
@@ -153,6 +317,39 @@ TEST(DragMovesWindow)
     CHECK(image->At(X - 70, Y + 120) == Green);
     CHECK(image->At(X - 71, Y + 120) == 0xd4d0c8);
     CHECK(image->At(X + 280, Y + 100) == Desktop);
+}
+
+TEST(DraggingShowsGeometry)
+{
+    Client client;
+    client.StartInput();
+    TestWindow window(client, "Geometry", 0xffffff);
+    // The middle of the window with its frame, which is 308x228 pixels large
+    // and begins at 486,246. The label's bright frame is 30 pixels high.
+    constexpr int CenterX = 486 + 154;
+    constexpr int Top = 246 + 114 - 27 + 12;
+    auto const isShown = [&](int dx, int dy) {
+        auto const image = client.Screenshot();
+        // Renderers may round differently.
+        auto const is = [&](int row, int gray) { return std::abs(int(image->At(CenterX + dx, Top + dy + row) & 0xff) - gray) <= 2; };
+        return is(0, 0xd6) && is(1, 0xcb) && is(3, 0x47) && is(26, 0x47) && is(28, 0xcb) && is(29, 0xd6);
+    };
+    CHECK(!isShown(0, 0));
+    client.MovePointer(X + 100, TitleY);
+    client.Button(BTN_LEFT, true);
+    CHECK(isShown(0, 0));
+    client.MovePointer(X + 60, TitleY + 50);
+    CHECK(isShown(-40, 50));
+    client.Button(BTN_LEFT, false);
+    CHECK(!isShown(-40, 50));
+
+    // Also while resizing, where it stays in the middle.
+    client.MovePointer(X - 40 + 302, Y + 50 + 202);
+    client.Button(BTN_LEFT, true);
+    client.MovePointer(X - 40 + 322, Y + 50 + 222);
+    CHECK(client.WaitFor([&] { return window.width == 320 && isShown(-30, 60); }));
+    client.Button(BTN_LEFT, false);
+    CHECK(client.WaitFor([&] { return !isShown(-30, 60); }));
 }
 
 TEST(DragResizesWindow)
@@ -230,6 +427,90 @@ TEST(KeyboardFocusAndShortcuts)
     CHECK(client.WaitFor([&] { return first.width == 640 - 8 && first.height == 720 - 28; }));
 }
 
+TEST(WindowSwitcher)
+{
+    Client client;
+    client.StartInput();
+    TestWindow first(client, "First", Green);
+    TestWindow second(client, "Second", Blue);
+    TestWindow third(client, "Third", Green);
+    CHECK(client.WaitFor([&] { return client.keyboardSurface == third.surface; }));
+    // The middle of the screen shows the last window, or the switcher over it.
+    // It has a frame in the selection's color around the second of the icons.
+    auto const selected = [&] {
+        auto const image = client.Screenshot();
+        for (int x = 480; x < 800; ++x) {
+            if (image->At(x, 360 - 12) == 0x84351a)
+                return x;
+        }
+        return -1;
+    };
+    CHECK(selected() == -1);
+    client.Key(KEY_LEFTALT, true);
+    client.Shortcut({ KEY_TAB });
+    int const at = selected();
+    CHECK(at > 0);
+    // Nothing has changed yet, and other keys do nothing.
+    CHECK(client.keyboardSurface == third.surface);
+    client.Shortcut({ KEY_F4 });
+    client.Sync();
+    CHECK(!first.closed && !second.closed && !third.closed);
+    client.Shortcut({ KEY_TAB });
+    CHECK(selected() == at + 43);
+    client.Shortcut({ KEY_LEFTSHIFT, KEY_TAB });
+    CHECK(selected() == at);
+    client.Shortcut({ KEY_TAB });
+    client.Key(KEY_LEFTALT, false);
+    CHECK(client.WaitFor([&] { return client.keyboardSurface == first.surface; }));
+    CHECK(selected() == -1);
+
+    // Escape keeps the window, and only the order of use counts next time.
+    client.Key(KEY_LEFTALT, true);
+    client.Shortcut({ KEY_TAB });
+    client.Shortcut({ KEY_ESC });
+    CHECK(selected() == -1);
+    client.Key(KEY_LEFTALT, false);
+    client.Sync();
+    CHECK(client.keyboardSurface == first.surface);
+
+    // It brings minimized windows back.
+    xdg_toplevel_set_minimized(third.toplevel);
+    client.Sync();
+    client.Shortcut({ KEY_LEFTALT, KEY_TAB });
+    CHECK(client.WaitFor([&] { return client.keyboardSurface == third.surface; }));
+
+    // One of the windows goes away while it is open.
+    client.Key(KEY_LEFTALT, true);
+    client.Shortcut({ KEY_TAB });
+    {
+        TestWindow late(client, "Late", Blue);
+    }
+    wl_surface_attach(first.surface, nullptr, 0, 0);
+    wl_surface_commit(first.surface);
+    client.Sync();
+    client.Key(KEY_LEFTALT, false);
+    CHECK(client.WaitFor([&] { return client.keyboardSurface == second.surface; }));
+}
+
+// Electron crashes if it hears of modifiers before it knows the layout.
+TEST(LayoutIsKnownWithoutKeyboard)
+{
+    Client client;
+    static std::uint32_t size;
+    size = 0;
+    static wl_keyboard_listener const listener = {
+        .keymap = [](void*, wl_keyboard*, std::uint32_t, int fd, std::uint32_t bytes) { ::close(fd); size = bytes; },
+        .enter = [](void*, wl_keyboard*, std::uint32_t, wl_surface*, wl_array*) {},
+        .leave = [](void*, wl_keyboard*, std::uint32_t, wl_surface*) {},
+        .key = [](void*, wl_keyboard*, std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t) {},
+        .modifiers = [](void*, wl_keyboard*, std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t) { CHECK(size > 0); },
+        .repeat_info = [](void*, wl_keyboard*, std::int32_t, std::int32_t) {},
+    };
+    wl_keyboard_add_listener(wl_seat_get_keyboard(client.seat), &listener, nullptr);
+    TestWindow window(client, "No Keyboard", Green);
+    CHECK(size > 0);
+}
+
 TEST(ClosingFocusesPreviousWindow)
 {
     Client client;
@@ -297,6 +578,47 @@ TEST(Workspaces)
     CHECK(client.WaitFor([&] { return client.workspace == 0; }));
 }
 
+TEST(AlwaysOnTopAndMoveFromMenu)
+{
+    Client client;
+    client.StartInput();
+    TestWindow low(client, "Low", Green);
+    TestWindow high(client, "High", Blue, 200, 100);
+    // Its menu is Minimize, Maximize, Move, Always on Top.
+    auto const choose = [&](int steps) {
+        client.Click(X + 150, Y + 50 - 10, BTN_RIGHT);
+        for (int i = 0; i < steps; ++i)
+            client.Shortcut({ KEY_DOWN });
+        client.Shortcut({ KEY_ENTER });
+        client.Sync();
+    };
+    int const x = X + 60;
+    int const y = Y + 70;
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(x, y) == Blue; }));
+    choose(4);
+    client.Click(X + 5, Y + 190, BTN_LEFT); // the lower window comes to the front
+    CHECK(client.WaitFor([&] { return client.keyboardSurface == low.surface; }));
+    CHECK(client.Screenshot()->At(x, y) == Blue);
+    choose(4);
+    client.Click(X + 5, Y + 190, BTN_LEFT);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(x, y) == Green; }));
+
+    // Moving follows the pointer without a button, until a click.
+    client.Shortcut({ KEY_LEFTALT, KEY_TAB });
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(x, y) == Blue; }));
+    choose(3);
+    client.MovePointer(200, 100);
+    client.Sync();
+    auto const image = client.Screenshot();
+    CHECK(image->At(120, 130) == Blue); // beside the label with its position
+    CHECK(image->At(x, y) == Green);
+    client.Click(200, 100, BTN_LEFT);
+    client.MovePointer(600, 600);
+    client.Sync();
+    CHECK(client.Screenshot()->At(200, 150) == Blue);
+    CHECK(!high.closed && !low.closed);
+}
+
 TEST(WindowMenu)
 {
     Client client;
@@ -345,4 +667,101 @@ TEST(ThemeReloads)
     CHECK(client.WaitFor([&] { return client.themeChanges == 2; }));
     image = client.Screenshot();
     CHECK(image->At(5, 5) == Desktop);
+}
+
+// These come last: once the pointer was captured, wlroots goes on drawing it
+// into the picture, where the other tests would see it.
+TEST(CursorsFollowTheAction)
+{
+    Client client;
+    client.StartInput();
+    TestWindow window(client, "Cursors", Green);
+    client.MovePointer(100, 100);
+    CHECK(HasCursor(client, 100, 100, ArrowCursor));
+    client.MovePointer(X + 100, TitleY);
+    CHECK(HasCursor(client, X + 100, TitleY, ArrowCursor));
+
+    // It changes with the press already, as in SerenityOS.
+    client.Button(BTN_LEFT, true);
+    CHECK(HasCursor(client, X + 100, TitleY, MoveCursor));
+    client.MovePointer(X + 60, TitleY + 50);
+    CHECK(HasCursor(client, X + 60, TitleY + 50, MoveCursor));
+    client.Button(BTN_LEFT, false);
+    CHECK(HasCursor(client, X + 60, TitleY + 50, ArrowCursor));
+    client.time += 1000;
+    client.Drag(X + 60, TitleY + 50, X + 100, TitleY, BTN_LEFT);
+
+    client.MovePointer(X + 150, Y + 202);
+    CHECK(HasCursor(client, X + 150, Y + 202, VerticalCursor));
+    client.MovePointer(X + 302, Y + 202);
+    CHECK(HasCursor(client, X + 302, Y + 202, DiagonalCursor));
+    client.Button(BTN_LEFT, true);
+    client.MovePointer(X + 322, Y + 222);
+    CHECK(HasCursor(client, X + 322, Y + 222, DiagonalCursor));
+    client.Button(BTN_LEFT, false);
+}
+
+TEST(CursorsForDragAndDrop)
+{
+    Client client;
+    client.StartInput();
+    TestWindow window(client, "Drag", Green);
+    auto* device = wl_data_device_manager_get_data_device(client.dataManager, client.seat);
+    static wl_data_offer_listener const offerListener = {
+        .offer = [](void*, wl_data_offer*, char const*) {},
+        .source_actions = [](void*, wl_data_offer*, std::uint32_t) {},
+        .action = [](void*, wl_data_offer*, std::uint32_t) {},
+    };
+    // Takes what is dropped on the left half of the window.
+    struct State {
+        wl_data_offer* offer { nullptr };
+        std::uint32_t serial { 0 };
+        bool left { false };
+        void Answer()
+        {
+            wl_data_offer_accept(offer, serial, left ? "text/plain" : nullptr);
+            wl_data_offer_set_actions(offer, left ? WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY : 0, left ? WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY : 0);
+        }
+    } state;
+    static wl_data_device_listener const deviceListener = {
+        .data_offer = [](void*, wl_data_device*, wl_data_offer* offer) { wl_data_offer_add_listener(offer, &offerListener, nullptr); },
+        .enter = [](void* data, wl_data_device*, std::uint32_t serial, wl_surface*, wl_fixed_t x, wl_fixed_t, wl_data_offer* offer) {
+            *static_cast<State*>(data) = { offer, serial, wl_fixed_to_int(x) < 150 };
+            static_cast<State*>(data)->Answer(); },
+        .leave = [](void*, wl_data_device*) {},
+        .motion = [](void* data, wl_data_device*, std::uint32_t, wl_fixed_t x, wl_fixed_t) {
+            static_cast<State*>(data)->left = wl_fixed_to_int(x) < 150;
+            static_cast<State*>(data)->Answer(); },
+        .drop = [](void*, wl_data_device*) {},
+        .selection = [](void*, wl_data_device*, wl_data_offer*) {},
+    };
+    wl_data_device_add_listener(device, &deviceListener, &state);
+    auto* source = wl_data_device_manager_create_data_source(client.dataManager);
+    static wl_data_source_listener const sourceListener = {
+        .target = [](void*, wl_data_source*, char const*) {},
+        .send = [](void*, wl_data_source*, char const*, int fd) { ::close(fd); },
+        .cancelled = [](void*, wl_data_source*) {},
+        .dnd_drop_performed = [](void*, wl_data_source*) {},
+        .dnd_finished = [](void*, wl_data_source*) {},
+        .action = [](void*, wl_data_source*, std::uint32_t) {},
+    };
+    wl_data_source_add_listener(source, &sourceListener, nullptr);
+    wl_data_source_offer(source, "text/plain");
+    wl_data_source_set_actions(source, WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
+
+    client.MovePointer(X + 200, Y + 50);
+    client.Button(BTN_LEFT, true);
+    CHECK(client.WaitFor([&] { return client.clicks == 1; }));
+    wl_data_device_start_drag(device, source, window.surface, nullptr, client.clickSerial);
+    client.Sync();
+    // The hand appears without waiting for the pointer to move.
+    CHECK(HasCursor(client, X + 200, Y + 50, DragCursor));
+    client.MovePointer(X + 60, Y + 50);
+    CHECK(client.WaitFor([&] { return HasCursor(client, X + 60, Y + 50, DragCopyCursor); }));
+    client.MovePointer(X + 210, Y + 50);
+    CHECK(client.WaitFor([&] { return HasCursor(client, X + 210, Y + 50, DragCursor); }));
+    client.MovePointer(100, 100);
+    CHECK(HasCursor(client, 100, 100, DragCursor));
+    client.Button(BTN_LEFT, false);
+    CHECK(client.WaitFor([&] { return HasCursor(client, 100, 100, ArrowCursor); }));
 }

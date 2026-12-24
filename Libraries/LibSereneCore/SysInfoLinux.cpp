@@ -7,13 +7,11 @@
 
 namespace Serene::SysInfo {
 
-std::optional<CpuTimes> ReadCpuTimes()
+// The next line, if it is about the processors.
+static std::optional<CpuTimes> ReadLine(std::istream& in, std::string& label)
 {
-    std::ifstream in("/proc/stat");
-    std::string label;
-    if (!(in >> label) || label != "cpu")
+    if (!(in >> label) || !label.starts_with("cpu"))
         return {};
-
     // user nice system idle iowait irq softirq steal. The guest fields that
     // follow are already counted in user and nice.
     std::uint64_t ticks[8] {};
@@ -24,26 +22,52 @@ std::optional<CpuTimes> ReadCpuTimes()
         times.total += t;
     }
     times.busy = times.total - ticks[3] - ticks[4];
+    times.system = ticks[2] + ticks[5] + ticks[6];
+    in.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
     return times;
+}
+
+std::optional<CpuTimes> ReadCpuTimes()
+{
+    std::ifstream in("/proc/stat");
+    std::string label;
+    return ReadLine(in, label);
+}
+
+std::vector<CpuTimes> ReadCoreTimes()
+{
+    std::ifstream in("/proc/stat");
+    std::string label;
+    ReadLine(in, label); // all together
+    std::vector<CpuTimes> cores;
+    while (auto const times = ReadLine(in, label))
+        cores.push_back(*times);
+    return cores;
 }
 
 std::optional<Memory> ReadMemory()
 {
     std::ifstream in("/proc/meminfo");
-    std::optional<std::uint64_t> total;
-    std::optional<std::uint64_t> available;
+    Memory memory;
     std::string key;
     std::uint64_t kib = 0;
     while (in >> key >> kib) {
+        auto const bytes = kib * 1024;
         if (key == "MemTotal:")
-            total = kib * 1024;
+            memory.totalBytes = bytes;
         else if (key == "MemAvailable:")
-            available = kib * 1024;
-        if (total && available)
-            return Memory { *total, *available };
+            memory.availableBytes = bytes;
+        else if (key == "Cached:" || key == "Buffers:" || key == "SReclaimable:")
+            memory.cachedBytes += bytes;
+        else if (key == "SwapTotal:")
+            memory.swapTotalBytes = bytes;
+        else if (key == "SwapFree:")
+            memory.swapFreeBytes = bytes;
         in.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
     }
-    return {};
+    if (!memory.totalBytes || !memory.availableBytes)
+        return {};
+    return memory;
 }
 
 }

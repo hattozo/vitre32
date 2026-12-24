@@ -20,6 +20,11 @@ public:
     std::optional<int> GetInt(std::string_view section, std::string_view key) const;
     std::optional<bool> GetBool(std::string_view section, std::string_view key) const;
 
+    // Every section that has a header or an entry, in order.
+    std::vector<std::string> Sections() const;
+    // Takes an entry out, if there is one.
+    void Remove(std::string_view section, std::string_view key);
+
     // Line breaks in the value become spaces, so a value cannot add entries.
     void Set(std::string_view section, std::string_view key, std::string_view value);
 

@@ -8,22 +8,28 @@ set(WAYLAND_PROTOCOLS_DIR "${WAYLAND_PROTOCOLS_DIR}" CACHE INTERNAL "")
 
 add_executable(WindowServer
     Frame.cpp
+    GeometryLabel.cpp
     Input.cpp
     LayerSurface.cpp
     Main.cpp
+    Monitors.cpp
     Output.cpp
     PixelBuffer.cpp
     Popup.cpp
     PopupMenu.cpp
     Server.cpp
+    SessionLock.cpp
     Shadow.cpp
     ShellProtocol.cpp
     TextRenderer.cpp
     Toplevel.cpp
+    WindowIcons.cpp
+    WindowSwitcher.cpp
+    Wireframe.cpp
     XdgToplevel.cpp
     Xwayland.cpp)
 target_compile_definitions(WindowServer PRIVATE WLR_USE_UNSTABLE)
-target_link_libraries(WindowServer PRIVATE LibSereneFont LibSereneTheme PkgConfig::Wlroots PkgConfig::WindowServerDeps)
+target_link_libraries(WindowServer PRIVATE LibSereneCore LibSereneFont LibSereneTheme PkgConfig::Wlroots PkgConfig::WindowServerDeps)
 
 serene_add_wayland_protocol(WindowServer SERVER "${PROJECT_SOURCE_DIR}/Protocols/SereneShellV1.xml")
 foreach(name wlr-layer-shell-unstable-v1 wlr-foreign-toplevel-management-unstable-v1)

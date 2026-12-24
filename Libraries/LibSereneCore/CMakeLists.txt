@@ -3,6 +3,7 @@ add_library(LibSereneCore STATIC
     DesktopEntry.cpp
     Log.cpp
     PortablePty.cpp
+    ProcessList$<IF:$<PLATFORM_ID:Linux>,Linux,Ps>.cpp
     SysInfo${SERENE_SYSINFO_IMPL}.cpp
     XdgPaths.cpp)
 set_target_properties(LibSereneCore PROPERTIES OUTPUT_NAME SereneCore)

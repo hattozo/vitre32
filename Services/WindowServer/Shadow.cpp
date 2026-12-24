@@ -11,7 +11,7 @@
 
 namespace Serene {
 
-static bool LoadImage(char const* name, ShadowImages::Image& image)
+bool ShadowImages::Read(char const* name, Image& image)
 {
     auto const path = XdgPaths::FindResource(name);
     if (!path)
@@ -39,7 +39,7 @@ static bool LoadImage(char const* name, ShadowImages::Image& image)
 std::unique_ptr<ShadowImages> ShadowImages::Load()
 {
     auto images = std::make_unique<ShadowImages>();
-    if (!LoadImage("Shadows/Dark.png", images->m_dark) || !LoadImage("Shadows/Light.png", images->m_light)) {
+    if (!Read("Shadows/Dark.png", images->m_dark) || !Read("Shadows/Light.png", images->m_light)) {
         wlr_log(WLR_ERROR, "Could not load the shadow images");
         return nullptr;
     }
@@ -58,19 +58,17 @@ Shadow::Shadow(wlr_scene_tree* parent)
 
 Shadow::~Shadow() { wlr_scene_node_destroy(&m_tree->node); }
 
-void Shadow::Update(ShadowImages const& images, Rect const& around, bool strong)
+void Shadow::Update(ShadowImages::Image const& image, Rect const& around)
 {
-    if (m_images == &images && m_rect == around && m_strong == strong)
+    if (m_image == &image && m_rect == around)
         return;
-    bool const redraw = m_images != &images || m_strong != strong || m_rect.width != around.width || m_rect.height != around.height;
-    m_images = &images;
+    bool const redraw = m_image != &image || m_rect.width != around.width || m_rect.height != around.height;
+    m_image = &image;
     m_rect = around;
-    m_strong = strong;
     wlr_scene_node_set_position(&m_tree->node, around.x, around.y);
     if (!redraw)
         return;
 
-    auto const& image = images.For(strong);
     int const cell = image.cell;
     int const width = around.width + 2 * cell;
     int const height = around.height;

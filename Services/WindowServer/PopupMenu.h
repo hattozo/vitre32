@@ -13,10 +13,12 @@ public:
         std::string label; // empty for a separator
         std::function<void()> action;
         bool enabled { true };
+        char const* icon { nullptr }; // of the icon theme
+        std::optional<bool> checked {}; // instead of an icon
     };
 
     // Opens at (x, y), or as close as `area` allows.
-    PopupMenu(wlr_scene_tree* parent, std::vector<Item>, int x, int y, wlr_box const& area, Server const&);
+    PopupMenu(wlr_scene_tree* parent, std::vector<Item>, int x, int y, wlr_box const& area, Server&);
     ~PopupMenu() override;
 
     bool Contains(double x, double y) const;
@@ -33,6 +35,7 @@ private:
     std::vector<Item> m_items;
     Theme m_theme;
     TextRenderer const& m_text;
+    WindowIcons& m_icons;
     wlr_scene_tree* m_tree;
     std::unique_ptr<Shadow> m_shadow;
     wlr_scene_buffer* m_buffer;

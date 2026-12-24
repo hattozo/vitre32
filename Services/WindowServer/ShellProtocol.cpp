@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "ShellProtocol.h"
 
+#include "Input.h"
+#include "Output.h"
+#include "SessionLock.h"
 #include "Toplevel.h"
 
 #include "SereneShellV1-protocol.h"
+
+#include <algorithm>
+#include <filesystem>
+#include <utility>
 
 namespace Serene {
 
@@ -19,12 +26,8 @@ static struct serene_shell_v1_interface const s_implementation = {
         auto* shell = From(resource);
         if (!shell || index >= std::uint32_t(shell->GetServer().WorkspaceCount()))
             return;
-        // Null once the window is gone; the client may not know yet.
-        auto const* foreign = wl_resource_get_user_data(handle);
-        for (auto const& toplevel : shell->GetServer().Toplevels()) {
-            if (foreign && toplevel->ForeignHandle() == foreign)
-                toplevel->SetWorkspace(int(index));
-        }
+        if (auto* toplevel = shell->ToplevelOf(handle))
+            toplevel->SetWorkspace(int(index));
     },
     .reload_theme = [](wl_client*, wl_resource* resource) {
         if (auto* shell = From(resource))
@@ -34,11 +37,59 @@ static struct serene_shell_v1_interface const s_implementation = {
         if (auto* shell = From(resource))
             shell->GetServer().Quit();
     },
+    .toggle_show_desktop = [](wl_client*, wl_resource* resource) {
+        if (auto* shell = From(resource))
+            shell->GetServer().ToggleShowDesktop();
+    },
+    .lock = [](wl_client*, wl_resource* resource) {
+        if (auto* shell = From(resource))
+            shell->RequestLock();
+    },
+    .watch_monitors = [](wl_client*, wl_resource* resource) {
+        if (auto* shell = From(resource))
+            shell->WatchMonitors(resource);
+    },
+    .set_monitor = [](wl_client*, wl_resource* resource, char const* name, std::int32_t width, std::int32_t height, std::int32_t refresh, wl_fixed_t scale, std::int32_t x, std::int32_t y) {
+        if (auto* shell = From(resource))
+            shell->PrepareMonitor(resource, { name, width, height, refresh, float(wl_fixed_to_double(scale)), std::pair(x, y) });
+    },
+    .apply_monitors = [](wl_client*, wl_resource* resource, char const* main) {
+        if (auto* shell = From(resource))
+            shell->ApplyMonitors(resource, main);
+    },
+    .get_active_output = [](wl_client*, wl_resource* resource) {
+        auto* shell = From(resource);
+        auto const* output = shell ? shell->GetServer().OutputUnderCursor() : nullptr;
+        serene_shell_v1_send_active_output(resource, output ? output->Handle()->name : "");
+    },
+    .set_toplevel_always_on_top = [](wl_client*, wl_resource* resource, wl_resource* handle, std::uint32_t on) {
+        auto* shell = From(resource);
+        if (auto* toplevel = shell ? shell->ToplevelOf(handle) : nullptr)
+            toplevel->SetAlwaysOnTop(on);
+    },
+    .move_toplevel = [](wl_client*, wl_resource* resource, wl_resource* handle) {
+        auto* shell = From(resource);
+        if (auto* toplevel = shell ? shell->ToplevelOf(handle) : nullptr)
+            shell->GetServer().GetInput().MoveWithPointer(*toplevel);
+    },
+    .get_toplevel_state = [](wl_client*, wl_resource* resource, wl_resource* handle) {
+        auto* shell = From(resource);
+        if (auto const* toplevel = shell ? shell->ToplevelOf(handle) : nullptr)
+            shell->SendToplevelState(resource, handle, *toplevel);
+    },
+    .grab_key = [](wl_client*, wl_resource* resource, std::uint32_t id, std::uint32_t modifiers, std::uint32_t keysym) {
+        if (auto* shell = From(resource))
+            shell->GrabKey(resource, id, modifiers, keysym);
+    },
+    .ungrab_key = [](wl_client*, wl_resource* resource, std::uint32_t id) {
+        if (auto* shell = From(resource))
+            shell->UngrabKey(resource, id);
+    },
 };
 
 ShellProtocol::ShellProtocol(Server& server)
     : m_server(server)
-    , m_global(wl_global_create(server.Display(), &serene_shell_v1_interface, 1, this, Bind))
+    , m_global(wl_global_create(server.Display(), &serene_shell_v1_interface, 5, this, Bind))
 {
 }
 
@@ -59,11 +110,98 @@ void ShellProtocol::Bind(wl_client* client, void* data, std::uint32_t version, s
     }
     wl_resource_set_implementation(resource, &s_implementation, self, [](wl_resource* r) {
         if (auto* shell = From(r))
-            std::erase(shell->m_resources, r);
+            shell->Forget(r);
     });
     self->m_resources.push_back(resource);
-    serene_shell_v1_send_workspace_count(resource, std::uint32_t(self->m_server.WorkspaceCount()));
-    serene_shell_v1_send_current_workspace(resource, std::uint32_t(self->m_server.CurrentWorkspace()));
+    self->SendWorkspaces(resource);
+    if (version >= SERENE_SHELL_V1_MAIN_OUTPUT_SINCE_VERSION && !self->m_mainOutput.empty())
+        serene_shell_v1_send_main_output(resource, self->m_mainOutput.c_str());
+    // The lock program crashed, and this may be the next one.
+    if (version >= SERENE_SHELL_V1_LOCK_REQUESTED_SINCE_VERSION && self->m_server.Lock().IsAbandoned())
+        serene_shell_v1_send_lock_requested(resource);
+}
+
+void ShellProtocol::Forget(wl_resource* resource)
+{
+    std::erase(m_resources, resource);
+    std::erase(m_monitorWatchers, resource);
+    m_preparedMonitors.erase(resource);
+    std::erase_if(m_keyGrabs, [&](auto const& grab) { return grab.resource == resource; });
+}
+
+void ShellProtocol::SendWorkspaces(wl_resource* resource)
+{
+    if (wl_resource_get_version(resource) >= SERENE_SHELL_V1_WORKSPACE_GRID_SINCE_VERSION)
+        serene_shell_v1_send_workspace_grid(resource, std::uint32_t(m_server.WorkspaceRows()), std::uint32_t(m_server.WorkspaceColumns()));
+    serene_shell_v1_send_workspace_count(resource, std::uint32_t(m_server.WorkspaceCount()));
+    serene_shell_v1_send_current_workspace(resource, std::uint32_t(m_server.CurrentWorkspace()));
+}
+
+void ShellProtocol::WorkspacesChanged()
+{
+    for (auto* resource : m_resources)
+        SendWorkspaces(resource);
+}
+
+void ShellProtocol::OutputsChanged()
+{
+    auto const* main = m_server.GetMonitors().Main();
+    if (std::string const name = main ? main->Handle()->name : ""; name != m_mainOutput) {
+        m_mainOutput = name;
+        for (auto* resource : m_resources) {
+            if (main && wl_resource_get_version(resource) >= SERENE_SHELL_V1_MAIN_OUTPUT_SINCE_VERSION)
+                serene_shell_v1_send_main_output(resource, name.c_str());
+        }
+    }
+    for (auto* resource : m_monitorWatchers)
+        SendMonitors(resource);
+}
+
+void ShellProtocol::WatchMonitors(wl_resource* resource)
+{
+    if (std::find(m_monitorWatchers.begin(), m_monitorWatchers.end(), resource) == m_monitorWatchers.end())
+        m_monitorWatchers.push_back(resource);
+    SendMonitors(resource);
+}
+
+void ShellProtocol::SendMonitors(wl_resource* resource)
+{
+    for (auto const& output : m_server.Outputs()) {
+        auto const* handle = output->Handle();
+        serene_shell_v1_send_monitor(resource, handle->name, handle->description ? handle->description : handle->name, handle->phys_width, handle->phys_height);
+        wlr_output_mode* mode = nullptr;
+        wl_list_for_each(mode, &handle->modes, link)
+            serene_shell_v1_send_monitor_mode(resource, mode->width, mode->height, mode->refresh);
+        auto const now = Monitors::Current(*output);
+        serene_shell_v1_send_monitor_state(resource, now.width, now.height, now.refresh, wl_fixed_from_double(double(now.scale)), now.position->first, now.position->second);
+    }
+    serene_shell_v1_send_monitors_done(resource);
+}
+
+void ShellProtocol::PrepareMonitor(wl_resource* resource, Monitors::Setup setup)
+{
+    setup.scale = setup.scale >= 0.5f && setup.scale <= 4 ? setup.scale : 1;
+    auto& prepared = m_preparedMonitors[resource];
+    if (prepared.size() < 32)
+        prepared.push_back(std::move(setup));
+}
+
+void ShellProtocol::ApplyMonitors(wl_resource* resource, std::string const& main)
+{
+    auto const prepared = std::exchange(m_preparedMonitors[resource], {});
+    serene_shell_v1_send_monitors_applied(resource, m_server.GetMonitors().Apply(prepared, main));
+}
+
+bool ShellProtocol::RequestScreenshot(Screenshot kind)
+{
+    bool sent = false;
+    for (auto* resource : m_resources) {
+        if (wl_resource_get_version(resource) < SERENE_SHELL_V1_SCREENSHOT_REQUESTED_SINCE_VERSION)
+            continue;
+        serene_shell_v1_send_screenshot_requested(resource, std::uint32_t(kind));
+        sent = true;
+    }
+    return sent;
 }
 
 void ShellProtocol::WorkspaceChanged()
@@ -78,10 +216,140 @@ void ShellProtocol::RequestSystemMenu()
         serene_shell_v1_send_system_menu_requested(resource);
 }
 
+bool ShellProtocol::SendVolumeKey(VolumeKey key)
+{
+    bool sent = false;
+    for (auto* resource : m_resources) {
+        if (wl_resource_get_version(resource) < SERENE_SHELL_V1_VOLUME_KEY_SINCE_VERSION)
+            continue;
+        serene_shell_v1_send_volume_key(resource, std::uint32_t(key));
+        sent = true;
+    }
+    return sent;
+}
+
+bool ShellProtocol::RequestLock()
+{
+    bool sent = false;
+    for (auto* resource : m_resources) {
+        if (wl_resource_get_version(resource) < SERENE_SHELL_V1_LOCK_REQUESTED_SINCE_VERSION)
+            continue;
+        serene_shell_v1_send_lock_requested(resource);
+        sent = true;
+    }
+    return sent;
+}
+
 void ShellProtocol::ThemeChanged()
 {
     for (auto* resource : m_resources)
         serene_shell_v1_send_theme_changed(resource);
+}
+
+Toplevel* ShellProtocol::ToplevelOf(wl_resource* handle) const
+{
+    // Null once the window is gone; the client may not know yet.
+    auto const* foreign = wl_resource_get_user_data(handle);
+    for (auto const& toplevel : m_server.Toplevels()) {
+        if (foreign && toplevel->ForeignHandle() == foreign)
+            return toplevel.get();
+    }
+    return nullptr;
+}
+
+void ShellProtocol::SendToplevelState(wl_resource* resource, wl_resource* handle, Toplevel const& toplevel)
+{
+    serene_shell_v1_send_toplevel_state(resource, handle, toplevel.IsAlwaysOnTop());
+}
+
+void ShellProtocol::ToplevelChanged(Toplevel const& toplevel)
+{
+    if (!toplevel.ForeignHandle())
+        return;
+    wl_resource* handle = nullptr;
+    wl_resource_for_each(handle, &toplevel.ForeignHandle()->resources)
+    {
+        for (auto* resource : m_resources) {
+            if (wl_resource_get_client(resource) == wl_resource_get_client(handle) && wl_resource_get_version(resource) >= SERENE_SHELL_V1_TOPLEVEL_STATE_SINCE_VERSION)
+                SendToplevelState(resource, handle, toplevel);
+        }
+    }
+}
+
+// Anything else could listen to all typing, unnoticed. Without a way to tell,
+// everyone may, as on X11.
+static bool IsOwnProgram([[maybe_unused]] wl_client* client)
+{
+#ifdef __linux__
+    pid_t pid = 0;
+    wl_client_get_credentials(client, &pid, nullptr, nullptr);
+    std::error_code ec;
+    auto const own = std::filesystem::read_symlink("/proc/self/exe", ec);
+    auto const other = std::filesystem::read_symlink("/proc/" + std::to_string(pid) + "/exe", ec);
+    return !ec && own.parent_path() == other.parent_path();
+#else
+    return true;
+#endif
+}
+
+void ShellProtocol::GrabKey(wl_resource* resource, std::uint32_t id, std::uint32_t modifiers, std::uint32_t keysym)
+{
+    UngrabKey(resource, id);
+    if (!keysym || m_keyGrabs.size() >= 1000)
+        return;
+    if (!IsOwnProgram(wl_resource_get_client(resource))) {
+        wlr_log(WLR_ERROR, "Refused to let another program listen to keys");
+        return;
+    }
+    std::uint32_t wanted = 0;
+    for (auto const& [flag, modifier] : { std::pair(SERENE_SHELL_V1_MODIFIERS_SHIFT, WLR_MODIFIER_SHIFT), std::pair(SERENE_SHELL_V1_MODIFIERS_CONTROL, WLR_MODIFIER_CTRL),
+             std::pair(SERENE_SHELL_V1_MODIFIERS_ALT, WLR_MODIFIER_ALT), std::pair(SERENE_SHELL_V1_MODIFIERS_SUPER, WLR_MODIFIER_LOGO) }) {
+        if (modifiers & std::uint32_t(flag))
+            wanted |= std::uint32_t(modifier);
+    }
+    m_keyGrabs.push_back({ resource, id, wanted, xkb_keysym_to_lower(keysym) });
+}
+
+void ShellProtocol::UngrabKey(wl_resource* resource, std::uint32_t id)
+{
+    std::erase_if(m_keyGrabs, [&](auto const& grab) { return grab.resource == resource && grab.id == id; });
+}
+
+bool ShellProtocol::KeyPressed(std::uint32_t code, std::uint32_t modifiers, std::uint32_t keysym, std::uint32_t time)
+{
+    modifiers &= WLR_MODIFIER_SHIFT | WLR_MODIFIER_CTRL | WLR_MODIFIER_ALT | WLR_MODIFIER_LOGO;
+    bool found = false;
+    for (auto& grab : m_keyGrabs) {
+        if (grab.modifiers != modifiers || grab.keysym != xkb_keysym_to_lower(keysym))
+            continue;
+        found = true;
+        if (grab.pressedCode)
+            continue; // known by its other name already
+        grab.pressedCode = code;
+        serene_shell_v1_send_grabbed_key(grab.resource, grab.id, 1, time);
+    }
+    // Push to talk may be a letter or Ctrl, which must still work elsewhere.
+    bool const isModifier = keysym >= XKB_KEY_Shift_L && keysym <= XKB_KEY_Hyper_R;
+    bool const types = !(modifiers & ~std::uint32_t(WLR_MODIFIER_SHIFT)) && xkb_keysym_to_utf32(keysym) >= 0x20 && xkb_keysym_to_utf32(keysym) != 0x7f;
+    return found && !isModifier && !types;
+}
+
+void ShellProtocol::KeyReleased(std::uint32_t code, std::uint32_t time)
+{
+    for (auto& grab : m_keyGrabs) {
+        if (grab.pressedCode == code && code) {
+            grab.pressedCode = 0;
+            serene_shell_v1_send_grabbed_key(grab.resource, grab.id, 0, time);
+        }
+    }
+}
+
+void ShellProtocol::ReleaseGrabbedKeys()
+{
+    timespec now {};
+    ::clock_gettime(CLOCK_MONOTONIC, &now);
+    for (auto const& grab : std::vector(m_keyGrabs))
+        KeyReleased(grab.pressedCode, std::uint32_t(now.tv_sec * 1000 + now.tv_nsec / 1000000));
 }
 
 }

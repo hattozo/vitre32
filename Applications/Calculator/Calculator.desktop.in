@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Calculator
+Comment=Add, subtract, multiply and divide
+Exec="@SERENE_PROGRAM@"
+Icon=accessories-calculator
+Categories=Utility;Calculator;
+StartupWMClass=org.serene.Calculator
+OnlyShowIn=Serene;

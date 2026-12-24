@@ -9,7 +9,7 @@ class QFileSystemWatcher;
 
 namespace Serene {
 
-// What is on the desktop: the home directory, then the files of the user's
+// What is on the desktop: the home directory and the trash, then the files of the user's
 // desktop directory.
 class DesktopModel final : public QAbstractListModel {
     Q_OBJECT
@@ -18,15 +18,22 @@ public:
 
     static QString Directory();
     QFileInfo FileAt(QModelIndex const&) const;
-    // The home directory can't be renamed or deleted from here.
+    bool IsTrash(QModelIndex const& index) const { return index.isValid() && index.row() == 1; }
+    // The first two can't be renamed or deleted from here.
     bool IsRemovable(QModelIndex const&) const;
-    static bool IsLauncher(QFileInfo const& file) { return file.isFile() && file.suffix() == QLatin1String("desktop"); }
 
     int rowCount(QModelIndex const& parent = {}) const override;
     QVariant data(QModelIndex const&, int role) const override;
     bool setData(QModelIndex const&, QVariant const&, int role) override;
     Qt::ItemFlags flags(QModelIndex const&) const override;
 
+    QStringList mimeTypes() const override;
+    QMimeData* mimeData(QModelIndexList const&) const override;
+    Qt::DropActions supportedDropActions() const override { return Qt::MoveAction | Qt::CopyAction; }
+    bool canDropMimeData(QMimeData const*, Qt::DropAction, int row, int column, QModelIndex const& parent) const override;
+    bool dropMimeData(QMimeData const*, Qt::DropAction, int row, int column, QModelIndex const& parent) override;
+
+    static void MoveToTrash(QStringList const& paths);
     void Reload();
 
 private:

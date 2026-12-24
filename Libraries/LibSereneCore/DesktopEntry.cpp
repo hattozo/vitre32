@@ -102,6 +102,7 @@ std::optional<DesktopEntry> DesktopEntry::FromConfig(ConfigFile const& file, std
     entry.workingDirectory = get("Path");
     entry.windowClass = get("StartupWMClass");
     entry.categories = SplitList(get("Categories"));
+    entry.mimeTypes = SplitList(get("MimeType"));
     entry.terminal = file.GetBool(s_section, "Terminal").value_or(false);
     if (entry.name.empty() || entry.exec.empty())
         return {};
@@ -119,7 +120,7 @@ bool DesktopEntry::HasCategory(std::string_view category) const
     return std::find(categories.begin(), categories.end(), category) != categories.end();
 }
 
-std::vector<std::string> DesktopEntry::Command() const
+std::vector<std::string> DesktopEntry::Command(std::vector<std::string> const& files) const
 {
     std::vector<std::string> words;
     std::string word;
@@ -161,6 +162,23 @@ std::vector<std::string> DesktopEntry::Command() const
                 } else {
                     drop = true;
                 }
+                break;
+            case 'f':
+            case 'u':
+                if (files.empty())
+                    drop = true;
+                else
+                    word += files.front();
+                break;
+            case 'F':
+            case 'U':
+                // These stand alone, and become one argument for each file.
+                for (std::size_t file = 0; file + 1 < files.size(); ++file)
+                    words.push_back(files[file]);
+                if (files.empty())
+                    drop = true;
+                else
+                    word += files.back();
                 break;
             default:
                 drop = true;
@@ -223,6 +241,36 @@ std::vector<DesktopEntry> LoadDesktopEntries()
         return order ? order < 0 : a.id < b.id;
     });
     return entries;
+}
+
+DesktopEntry const* FindEntryForWindow(std::vector<DesktopEntry> const& entries, std::string_view appId)
+{
+    if (appId.empty())
+        return nullptr;
+    auto const equal = [](std::string_view a, std::string_view b) {
+        return std::equal(a.begin(), a.end(), b.begin(), b.end(),
+            [](unsigned char x, unsigned char y) { return std::tolower(x) == std::tolower(y); });
+    };
+    static constexpr std::string_view suffix = ".desktop";
+    auto const name = [](DesktopEntry const& entry) {
+        std::string_view const id = entry.id;
+        return id.ends_with(suffix) ? id.substr(0, id.size() - suffix.size()) : id;
+    };
+    for (auto const& entry : entries) {
+        if (name(entry) == appId)
+            return &entry;
+    }
+    for (auto const& entry : entries) {
+        if (equal(entry.windowClass, appId))
+            return &entry;
+    }
+    // "thunar" for "org.xfce.thunar.desktop".
+    for (auto const& entry : entries) {
+        auto const id = name(entry);
+        if (equal(id.substr(id.rfind('.') + 1), appId))
+            return &entry;
+    }
+    return nullptr;
 }
 
 }

@@ -84,6 +84,10 @@ void Theme::Apply(ConfigFile const& file)
         if (auto const value = file.GetBool("Flags", s_flagNames[i]))
             m_flags[i] = *value;
     }
+    // SerenityOS gives the whole path.
+    if (auto const scheme = file.Get("Paths", "ColorScheme"))
+        m_colorScheme = std::filesystem::path(*scheme).stem().string();
+    m_hasOverlayFrame = !file.Get("Paths", "OverlayRectShadow").value_or("").empty();
 }
 
 void Theme::Set(MetricRole role, int value)
@@ -104,6 +108,11 @@ void Theme::WriteTo(ConfigFile& file) const
         file.Set("Metrics", s_metricNames[i], std::to_string(m_metrics[i]));
     for (std::size_t i = 0; i < m_flags.size(); ++i)
         file.Set("Flags", s_flagNames[i], m_flags[i] ? "true" : "false");
+    if (std::filesystem::path(file.Get("Paths", "ColorScheme").value_or("Default.ini")).stem().string() != m_colorScheme)
+        file.Set("Paths", "ColorScheme", "/res/color-schemes/" + m_colorScheme + ".ini");
+    // Any path means the same here, so an existing one can stay.
+    if (file.Get("Paths", "OverlayRectShadow").value_or("").empty() == m_hasOverlayFrame)
+        file.Set("Paths", "OverlayRectShadow", m_hasOverlayFrame ? "/res/icons/themes/Default/overlay-rect-shadow.png" : "");
 }
 
 std::filesystem::path Theme::ActivePath()

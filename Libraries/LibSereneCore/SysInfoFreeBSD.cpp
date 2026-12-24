@@ -40,4 +40,6 @@ std::optional<Memory> ReadMemory()
     return Memory { physical, (std::uint64_t(freePages) + inactivePages) * pageSize };
 }
 
+std::vector<CpuTimes> ReadCoreTimes() { return {}; }
+
 }

@@ -2,7 +2,10 @@
 #include "Output.h"
 
 #include "LayerSurface.h"
+#include "Monitors.h"
+#include "SessionLock.h"
 #include "Toplevel.h"
+#include "Wireframe.h"
 
 namespace Serene {
 
@@ -13,14 +16,7 @@ Output::Output(Server& server, wlr_output* output)
     output->data = this;
     wlr_output_init_render(output, server.Allocator(), server.Renderer());
 
-    wlr_output_state state;
-    wlr_output_state_init(&state);
-    wlr_output_state_set_enabled(&state, true);
-    if (auto* mode = wlr_output_preferred_mode(output))
-        wlr_output_state_set_mode(&state, mode);
-    if (!wlr_output_commit_state(output, &state))
-        wlr_log(WLR_ERROR, "Could not enable output %s", output->name);
-    wlr_output_state_finish(&state);
+    server.GetMonitors().Enable(output);
 
     m_frame.Connect(output->events.frame, [this](void*) {
         wlr_scene_output_commit(m_sceneOutput, nullptr);
@@ -28,9 +24,41 @@ Output::Output(Server& server, wlr_output* output)
         clock_gettime(CLOCK_MONOTONIC, &now);
         wlr_scene_output_send_frame_done(m_sceneOutput, &now);
     });
+    m_commit.Connect(output->events.commit, [this](void* data) {
+        auto const* state = static_cast<wlr_output_event_commit*>(data)->state;
+        if (!(state->committed & WLR_OUTPUT_STATE_BUFFER))
+            return;
+        m_server.Lock().OutputShowedImage(m_output);
+        if (!m_readImage)
+            return;
+        m_readImage = false;
+        ScreenImage image;
+        image.area = Area();
+        image.scale = double(m_output->scale);
+        // The coordinates would need translating on a rotated screen.
+        auto* texture = m_output->transform == WL_OUTPUT_TRANSFORM_NORMAL ? wlr_texture_from_buffer(m_server.Renderer(), state->buffer) : nullptr;
+        if (texture) {
+            image.width = int(texture->width);
+            image.height = int(texture->height);
+            image.pixels.resize(std::size_t(image.width) * std::size_t(image.height));
+            wlr_texture_read_pixels_options const options {
+                .data = image.pixels.data(),
+                .format = DRM_FORMAT_XRGB8888,
+                .stride = std::uint32_t(image.width) * 4,
+                .dst_x = 0,
+                .dst_y = 0,
+                .src_box = {},
+            };
+            if (!wlr_texture_read_pixels(texture, &options))
+                image.pixels.clear();
+            wlr_texture_destroy(texture);
+        }
+        m_server.ScreenImageRead(std::move(image));
+    });
     m_requestState.Connect(output->events.request_state, [this](void* data) {
         // A nested window was resized, for example.
         wlr_output_commit_state(m_output, static_cast<wlr_output_event_request_state*>(data)->state);
+        m_server.GetMonitors().Arrange();
         m_server.OutputsChanged();
     });
     m_destroy.Connect(output->events.destroy, [this](void*) { m_server.RemoveOutput(this); });
@@ -48,6 +76,19 @@ Output::~Output()
 {
     m_output->data = nullptr;
     wlr_scene_node_destroy(&m_background->node);
+}
+
+void Output::MoveTo(int x, int y)
+{
+    auto const area = Area();
+    if (area.x != x || area.y != y)
+        wlr_output_layout_add(m_server.OutputLayout(), m_output, x, y);
+}
+
+void Output::ReadNextImage()
+{
+    m_readImage = true;
+    wlr_output_schedule_frame(m_output);
 }
 
 wlr_box Output::Area() const

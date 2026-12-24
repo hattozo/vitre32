@@ -18,6 +18,8 @@ namespace Serene {
 //   Super+Left / Super+Right        fill half of the screen
 //   Ctrl+Alt+Left / Right           switch workspace; with Shift, take the window along
 //   Ctrl+Alt+Backspace              end the session
+//   Super+D                         hide all windows, or bring them back
+//   Super+L                         lock the screen
 //   Super+drag                      move a window, or resize it with the right button
 class Input {
 public:
@@ -38,6 +40,12 @@ public:
     void Refresh();
     // The window can't be interacted with any more.
     void Forget(Toplevel*);
+
+    // Ends all grabs, menus and drags, because the screen gets locked.
+    void CancelEverything();
+    // From a menu: the window follows until the next click.
+    void MoveWithPointer(Toplevel&);
+    void MovePointerTo(double x, double y); // in layout coordinates
 
     void EnableVirtualDevices();
     void MenuOpened();
@@ -62,6 +70,7 @@ private:
     enum class Grab { None, Move, Resize, TitleButton, Menu };
 
     void AddKeyboard(wlr_keyboard*);
+    static void ApplyLayout(wlr_keyboard*);
     void Key(Keyboard&, wlr_keyboard_key_event const&);
     bool HandleBinding(std::uint32_t modifiers, xkb_keysym_t);
     bool HandleMenuKey(xkb_keysym_t);
@@ -77,6 +86,7 @@ private:
     void BeginResize(Toplevel&, std::uint32_t edges);
     void EndGrab();
     void SetCursor(char const* name);
+    void UpdateDragCursor();
     bool ClientHoldsPointer(Toplevel const&) const;
 
     Server& m_server;
@@ -84,6 +94,7 @@ private:
     wlr_cursor* m_cursor;
     wlr_xcursor_manager* m_cursorTheme;
     std::vector<std::unique_ptr<Keyboard>> m_keyboards;
+    wlr_keyboard m_noKeyboard {}; // stands in while there is no real one
     std::string m_cursorName; // empty while a client sets the cursor
 
     Grab m_grab { Grab::None };
@@ -112,6 +123,7 @@ private:
     WlListener m_requestDrag;
     WlListener m_startDrag;
     WlListener m_dragDestroy;
+    wl_event_source* m_dragTimer { nullptr };
     WlListener m_keyboardGrabEnd;
     WlListener m_newInput;
     WlListener m_newVirtualPointer;

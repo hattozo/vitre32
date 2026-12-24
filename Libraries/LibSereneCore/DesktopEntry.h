@@ -19,6 +19,7 @@ struct DesktopEntry {
     std::string workingDirectory;
     std::string windowClass;
     std::vector<std::string> categories;
+    std::vector<std::string> mimeTypes;
     bool terminal { false };
     bool hidden { false }; // not for menus, but it may still name a window
 
@@ -26,13 +27,16 @@ struct DesktopEntry {
     static std::optional<DesktopEntry> FromConfig(ConfigFile const&, std::string id, std::string const& locale);
 
     bool HasCategory(std::string_view) const;
-    // The command line without a file to open. Empty if Exec is malformed.
-    std::vector<std::string> Command() const;
+    // The command line, with the given files if the program takes any. Empty if
+    // Exec is malformed.
+    std::vector<std::string> Command(std::vector<std::string> const& files = {}) const;
 };
 
 // All programs, sorted by name. An entry in the user's directory replaces the
 // system's one with the same id.
 std::vector<DesktopEntry> LoadDesktopEntries();
 std::vector<std::filesystem::path> ApplicationDirs();
+// The program that a window belongs to, by its app id or X11 class. May be null.
+DesktopEntry const* FindEntryForWindow(std::vector<DesktopEntry> const&, std::string_view appId);
 
 }

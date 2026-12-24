@@ -27,8 +27,12 @@ public:
     using QProxyStyle::unpolish;
     void polish(QWidget*) override;
     void unpolish(QWidget*) override;
+    void polish(QApplication*) override;
+    void unpolish(QApplication*) override;
+    bool eventFilter(QObject*, QEvent*) override;
 
 private:
+    void LoadEffects();
     void ThemeChanged();
     void DrawMenuItem(QStyleOptionMenuItem const&, QPainter&, QWidget const*) const;
     bool DrawTab(QStyleOptionTab const&, QPainter&) const;
@@ -37,6 +41,15 @@ private:
     void DrawSpinBox(QStyleOptionSpinBox const&, QPainter&, QWidget const*) const;
     void DrawSlider(QStyleOptionSlider const&, QPainter&, QWidget const*) const;
     void DrawTreeBranch(QStyleOption const&, QPainter&) const;
+    void DrawSplitter(QStyleOption const&, QPainter&) const;
+
+    // From [Appearance] in the settings file.
+    struct Effects {
+        bool flashMenus { true };
+        bool tabAccents { true };
+        bool splitterKnurls { true };
+        bool tooltips { true };
+    } m_effects;
 };
 
 }

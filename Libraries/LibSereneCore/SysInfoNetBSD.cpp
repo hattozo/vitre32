@@ -34,4 +34,6 @@ std::optional<Memory> ReadMemory()
         (std::uint64_t(uvm.free) + std::uint64_t(uvm.inactive)) * pageSize };
 }
 
+std::vector<CpuTimes> ReadCoreTimes() { return {}; }
+
 }

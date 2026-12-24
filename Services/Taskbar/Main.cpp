@@ -14,10 +14,11 @@ int main(int argc, char** argv)
     app.setApplicationName(QStringLiteral("Taskbar"));
     app.setQuitOnLastWindowClosed(false);
 
-    LayerKeeper const keeper([](std::function<void()> closed) -> QWidget* {
+    LayerKeeper const keeper(LayerKeeper::On::MainScreen, [](QScreen& screen, std::function<void()> closed) -> QWidget* {
         auto taskbar = std::make_unique<TaskbarWindow>();
-        taskbar->resize(QGuiApplication::primaryScreen()->size().width(), TaskbarWindow::Height);
+        taskbar->resize(screen.size().width(), TaskbarWindow::Height);
         LayerOptions options;
+        options.screen = &screen;
         options.anchors = Qt::BottomEdge | Qt::LeftEdge | Qt::RightEdge;
         options.exclusiveZone = TaskbarWindow::Height;
         options.keyboard = LayerOptions::Keyboard::OnDemand;

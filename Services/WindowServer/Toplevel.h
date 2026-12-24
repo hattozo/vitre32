@@ -2,6 +2,7 @@
 #pragma once
 
 #include "Frame.h"
+#include "GeometryLabel.h"
 #include "Server.h"
 #include "Shadow.h"
 
@@ -19,12 +20,16 @@ public:
     virtual wlr_surface* Surface() const = 0; // never null while mapped
     virtual std::string Title() const = 0;
     virtual std::string AppId() const = 0;
+    virtual bool IsInTaskbar() const { return true; }
     virtual Toplevel const* Parent() const = 0;
     // Where the content begins within the surface.
     virtual wlr_box SurfaceGeometry() const = 0;
     virtual void Close() = 0;
 
     wlr_foreign_toplevel_handle_v1* ForeignHandle() const { return m_foreign; }
+    // The window's content on its own, whatever covers it on the screen. Only
+    // while mapped.
+    wlr_ext_image_capture_source_v1* CaptureSource();
 
     bool IsMapped() const { return m_mapped; }
     bool IsMinimized() const { return m_minimized; }
@@ -38,11 +43,17 @@ public:
     int X() const { return m_x; }
     int Y() const { return m_y; }
 
+    // Dialogs only have a Close button, and need no other.
+    bool CanMinimize() const { return !HasParent(); }
+    bool CanMaximize() const;
+
     Frame::Hit HitTest(double x, double y) const; // in layout coordinates
 
     void SetPlacement(Placement);
     void ToggleMaximized() { SetPlacement(m_placement == Placement::Maximized ? Placement::Floating : Placement::Maximized); }
     void SetMinimized(bool);
+    void SetAlwaysOnTop(bool);
+    bool IsAlwaysOnTop() const { return m_onTop; }
     void SetWorkspace(int);
     void Raise();
 
@@ -82,13 +93,14 @@ protected:
     virtual void Acknowledge() = 0; // a request that changes nothing
     virtual Limits SizeLimits() const = 0;
     virtual bool IsDecorated() const = 0;
-    virtual bool IsInTaskbar() const { return true; }
+    virtual bool HasParent() const = 0;
 
     // From the client
     void Committed();
     void Mapped();
     void Unmapped();
     void TitleChanged();
+    void DecorationChanged();
     void AppIdChanged();
     void RequestedMaximized(bool);
     void RequestedFullscreen(bool);
@@ -101,22 +113,32 @@ protected:
 private:
     void SetGrabbed(bool);
     void ApplyPlacement();
+    void UpdateLayer();
     void CenterOnOutput();
     void CreateForeignHandle();
+    void DestroyForeignHandle();
+    void UpdateCapturable();
     void UpdateShadow();
+    void UpdateGeometryLabel(bool force = false);
     bool HasFrame() const { return IsDecorated() && m_placement != Placement::Fullscreen; }
 
     Server& m_server;
     wlr_scene_tree* m_tree;
     wlr_foreign_toplevel_handle_v1* m_foreign { nullptr };
+    wlr_ext_foreign_toplevel_handle_v1* m_capturable { nullptr };
+    wlr_scene* m_captureScene { nullptr }; // once someone captured it
+    wlr_scene_tree* m_captureTree { nullptr };
+    wlr_ext_image_capture_source_v1* m_captureSource { nullptr };
     std::unique_ptr<Frame> m_frame;
     std::unique_ptr<Shadow> m_shadow;
+    std::unique_ptr<GeometryLabel> m_geometryLabel; // while grabbed
 
     int m_x { 0 };
     int m_y { 0 };
     int m_workspace;
     bool m_mapped { false };
     bool m_minimized { false };
+    bool m_onTop { false };
     bool m_activated { false };
     bool m_grabbed { false };
     int m_hoveredButton { -1 };
@@ -132,11 +154,15 @@ private:
     int m_anchorRight { 0 };
     int m_anchorBottom { 0 };
 
+    WlListener m_foreignRectangle;
     WlListener m_foreignMaximize;
+    wlr_box m_taskbarButton {}; // on the screen
     WlListener m_foreignMinimize;
     WlListener m_foreignActivate;
     WlListener m_foreignFullscreen;
     WlListener m_foreignClose;
+    WlListener m_captureTreeDestroy;
+    WlListener m_captureSourceDestroy;
 };
 
 }
