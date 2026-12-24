@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "TrashWindow.h"
 
+#include <LibVitreCore/Sound.h>
 #include <LibVitreShell/HumanSize.h>
 #include <LibVitreShell/HelpMenu.h>
 #include <LibVitreShell/Launcher.h>
@@ -51,7 +52,7 @@ TrashWindow::TrashWindow()
     , m_watcher(new QFileSystemWatcher(this))
 {
     setAttribute(Qt::WA_DeleteOnClose);
-    setWindowTitle(tr("Trash"));
+    setWindowTitle(tr("Recycle Bin"));
     setWindowIcon(QIcon::fromTheme(QStringLiteral("user-trash")));
     resize(640, 400);
 
@@ -78,7 +79,7 @@ TrashWindow::TrashWindow()
     };
     m_restore = make(tr("&Restore"), "edit-undo", QKeySequence(Qt::CTRL | Qt::Key_R), &TrashWindow::Restore);
     m_delete = make(tr("&Delete Permanently..."), "edit-delete", QKeySequence(Qt::Key_Delete), &TrashWindow::DeleteSelected);
-    m_empty = new QAction(QIcon::fromTheme(QStringLiteral("user-trash")), tr("&Empty Trash..."), this);
+    m_empty = new QAction(QIcon::fromTheme(QStringLiteral("user-trash")), tr("Empty Recycle &Bin"), this);
     connect(m_empty, &QAction::triggered, this, [this] { Empty(this); });
 
     auto* file = menuBar()->addMenu(tr("&File"));
@@ -151,7 +152,7 @@ void TrashWindow::Load()
         row->setTextAlignment(3, Qt::AlignRight | Qt::AlignVCenter);
         row->setSelected(selected.contains(item.path));
     }
-    m_status->setText(m_items.isEmpty() ? tr("The trash is empty") : m_items.size() == 1 ? tr("1 item") : tr("%1 items").arg(m_items.size()));
+    m_status->setText(m_items.isEmpty() ? tr("0 object(s)") : m_items.size() == 1 ? tr("1 item") : tr("%1 items").arg(m_items.size()));
     UpdateActions();
 }
 
@@ -200,16 +201,18 @@ void TrashWindow::Empty(QWidget* parent)
     auto const items = TrashCan::Items();
     if (items.isEmpty())
         return;
-    if (QMessageBox::warning(parent, tr("Empty Trash"), tr("Do you want to delete everything in the trash (%1 items) permanently? This can't be undone.").arg(items.size()),
+    if (QMessageBox::warning(parent, tr("Confirm Multiple File Delete"), tr("Are you sure you want to delete these %1 items? This can't be undone.").arg(items.size()),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
-        == QMessageBox::Yes)
+        == QMessageBox::Yes) {
         Delete(items, parent);
+        Sound::Play("EmptyRecycleBin");
+    }
 }
 
 void TrashWindow::Delete(QList<TrashCan::Item> const& items, QWidget* parent)
 {
     QProgressDialog progress(tr("Deleting..."), tr("Cancel"), 0, int(items.size()), parent);
-    progress.setWindowTitle(tr("Trash"));
+    progress.setWindowTitle(tr("Recycle Bin"));
     progress.setWindowModality(Qt::WindowModal);
     progress.setMinimumDuration(500);
     QStringList errors; // only of the thread, until it ends
@@ -235,7 +238,7 @@ void TrashWindow::Delete(QList<TrashCan::Item> const& items, QWidget* parent)
     thread->wait();
     progress.reset();
     if (!errors.isEmpty())
-        QMessageBox::warning(parent, tr("Trash"), errors.mid(0, 10).join(QLatin1Char('\n')));
+        QMessageBox::warning(parent, tr("Recycle Bin"), errors.mid(0, 10).join(QLatin1Char('\n')));
 }
 
 }

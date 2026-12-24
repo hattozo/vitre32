@@ -9,8 +9,8 @@ class QFileSystemWatcher;
 
 namespace Vitre {
 
-// What is on the desktop: the home directory and the trash, then the files of the user's
-// desktop directory.
+// What is on the desktop: My Documents, My Computer and the Recycle Bin, then the
+// files of the user's desktop directory.
 class DesktopModel final : public QAbstractListModel {
     Q_OBJECT
 public:
@@ -18,8 +18,9 @@ public:
 
     static QString Directory();
     QFileInfo FileAt(QModelIndex const&) const;
-    bool IsTrash(QModelIndex const& index) const { return index.isValid() && index.row() == 1; }
-    // The first two can't be renamed or deleted from here.
+    bool IsTrash(QModelIndex const& index) const { return KindOf(index) == Kind::Trash; }
+    bool IsComputer(QModelIndex const& index) const { return KindOf(index) == Kind::Computer; }
+    // Only files can be renamed or deleted from here.
     bool IsRemovable(QModelIndex const&) const;
 
     int rowCount(QModelIndex const& parent = {}) const override;
@@ -37,13 +38,18 @@ public:
     void Reload();
 
 private:
+    enum class Kind { None, Documents, Computer, Trash, File };
+    Kind KindOf(QModelIndex const& index) const { return index.isValid() ? m_items.at(index.row()).kind : Kind::None; }
+
     struct Item {
+        Kind kind;
         QFileInfo file;
         QString name;
         QIcon icon;
+        bool full { false }; // the trash
         bool operator==(Item const& other) const
         {
-            return file == other.file && name == other.name && file.lastModified() == other.file.lastModified();
+            return kind == other.kind && full == other.full && file == other.file && name == other.name && file.lastModified() == other.file.lastModified();
         }
     };
     QList<Item> m_items;

@@ -1,76 +1,92 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Layout and behavior follow SerenityOS's Userland/Applets/Audio.
+// Looks like SndVol32's small window in Windows 2000.
 #include "VolumeApplet.h"
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
+#include <LibVitreShell/Launcher.h>
 
 #include <QCheckBox>
 #include <QFrame>
+#include <QHBoxLayout>
 #include <QIcon>
+#include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QSlider>
+#include <QContextMenuEvent>
+#include <QCoreApplication>
+#include <QMenu>
 #include <QVBoxLayout>
 
 namespace Vitre {
 
 static constexpr int s_step = 5; // percent
 
-static QIcon Emoji(char const* name)
-{
-    auto const path = XdgPaths::FindResource(std::string("Emoji/") + name);
-    return path ? QIcon(QString::fromStdString(path->string())) : QIcon();
+namespace {
+
+// The wedge that shows which end is louder.
+class Wedge final : public QWidget {
+public:
+    Wedge() { setFixedSize(12, 66); }
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        auto const& theme = ThemeWatcher::Instance().Current();
+        painter.setPen(ToQColor(theme[ColorRole::ButtonHilight]));
+        painter.drawLine(0, 0, 10, 0);
+        painter.drawLine(0, 0, 9, 65);
+        painter.setPen(ToQColor(theme[ColorRole::ButtonShadow]));
+        painter.drawLine(10, 0, 10, 65);
+    }
+};
+
 }
 
 VolumeApplet::VolumeApplet(QWidget* parent)
     : QWidget(parent)
     , m_popup(new QFrame(this, Qt::Popup))
-    , m_percentBox(new QCheckBox)
     , m_slider(new QSlider(Qt::Vertical))
-    , m_muteBox(new QCheckBox)
+    , m_muteBox(new QCheckBox(tr("&Mute")))
 {
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
     m_showPercent = settings.GetBool("Taskbar", "ShowVolumePercent").value_or(false);
     setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
 
     m_popup->setFrameStyle(int(QFrame::StyledPanel) | int(QFrame::Raised));
-    m_popup->setFixedSize(50, 125);
+    m_popup->setFixedSize(81, 136);
     auto* layout = new QVBoxLayout(m_popup);
-    layout->setContentsMargins(6, 6, 6, 6);
-    layout->setSpacing(4);
-    for (auto* box : { m_percentBox, m_muteBox })
-        box->setIconSize({ 7, 10 });
-    m_percentBox->setIcon(Emoji("U+2139.png"));
-    m_percentBox->setToolTip(tr("Show percent"));
-    m_percentBox->setChecked(m_showPercent);
-    m_muteBox->setIcon(Emoji("U+274C.png"));
-    m_muteBox->setToolTip(tr("Mute"));
+    layout->setContentsMargins(6, 8, 6, 2);
+    layout->setSpacing(8);
+    auto* title = new QLabel(tr("Volume"));
+    title->setAlignment(Qt::AlignCenter);
+    layout->addWidget(title);
+    auto* middle = new QHBoxLayout;
+    middle->setSpacing(4);
+    middle->setContentsMargins(4, 0, 18, 0);
+    middle->addWidget(new Wedge, 0, Qt::AlignTop);
+    middle->addWidget(m_slider, 1, Qt::AlignHCenter);
+    layout->addLayout(middle, 1);
     m_slider->setRange(0, 100);
     m_slider->setSingleStep(s_step);
     m_slider->setPageStep(s_step);
-    layout->addWidget(m_percentBox);
-    layout->addWidget(m_slider, 1, Qt::AlignHCenter);
     layout->addWidget(m_muteBox);
 
-    connect(m_percentBox, &QCheckBox::clicked, this, [this](bool show) {
-        m_showPercent = show;
-        auto config = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
-        config.Set("Taskbar", "ShowVolumePercent", show ? "true" : "false");
-        config.Save(XdgPaths::SettingsFile());
-        Update();
-    });
     connect(m_muteBox, &QCheckBox::clicked, &m_volume, &Volume::SetMuted);
     connect(m_slider, &QSlider::valueChanged, &m_volume, &Volume::Set);
     connect(&m_volume, &Volume::Changed, this, &VolumeApplet::Update);
+    connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, &VolumeApplet::Update);
     Update();
 }
 
 void VolumeApplet::Update()
 {
-    setVisible(m_volume.IsAvailable());
+    auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    setVisible(m_volume.IsAvailable() && settings.GetBool("Taskbar", "ShowVolume").value_or(true));
     if (!m_volume.IsAvailable())
         m_popup->hide();
     // This is not the user moving it.
@@ -111,14 +127,35 @@ void VolumeApplet::paintEvent(QPaintEvent*)
 
 void VolumeApplet::mousePressEvent(QMouseEvent* event)
 {
-    if (event->button() == Qt::RightButton) {
-        Step(0);
-    } else if (event->button() == Qt::LeftButton) {
+    if (event->button() == Qt::LeftButton) {
         auto const panel = window()->mapToGlobal(QPoint(0, 0));
         auto const icon = mapToGlobal(QPoint(0, 0));
-        m_popup->move(icon.x() - (m_popup->width() - 16) / 2, panel.y() - m_popup->height());
+        m_popup->move(icon.x() - 4, panel.y() - m_popup->height());
         m_popup->show();
     }
+}
+
+static void RunOwn(QString const& program) { Launcher::Run({ QCoreApplication::applicationDirPath() + QLatin1Char('/') + program }); }
+
+void VolumeApplet::mouseDoubleClickEvent(QMouseEvent* event)
+{
+    if (event->button() != Qt::LeftButton)
+        return;
+    m_popup->hide();
+    RunOwn(QStringLiteral("VolumeMixer"));
+}
+
+void VolumeApplet::contextMenuEvent(QContextMenuEvent* event)
+{
+    auto* menu = new QMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    menu->setDefaultAction(menu->addAction(tr("&Open Volume Mixer"), this, [] { RunOwn(QStringLiteral("VolumeMixer")); }));
+    menu->addAction(tr("&Adjust Audio Properties"), this, [] { RunOwn(QStringLiteral("SoundSettings")); });
+    auto* mute = menu->addAction(tr("&Mute"), this, [this] { Step(0); });
+    mute->setCheckable(true);
+    mute->setChecked(m_volume.IsMuted());
+    menu->popup(event->globalPos());
+    event->accept();
 }
 
 void VolumeApplet::wheelEvent(QWheelEvent* event)

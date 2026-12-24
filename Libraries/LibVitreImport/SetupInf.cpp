@@ -161,6 +161,7 @@ SetupInf SetupInf::Parse(Bytes data)
         where = result + (at < where.size() ? where.substr(at) : "");
     };
     for (auto& value : inf.m_values) {
+        expand(value.key);
         expand(value.name);
         expand(value.text);
     }

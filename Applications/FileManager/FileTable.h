@@ -5,7 +5,7 @@
 
 namespace Vitre {
 
-// Files with their details, painted like SerenityOS's tables. Dragging a name
+// Files with their details, Dragging a name
 // moves the file, and dragging from anywhere else marks several.
 class FileTable final : public QTreeView {
     Q_OBJECT
@@ -14,7 +14,7 @@ public:
 
     void FitColumns();
 
-    static constexpr int Padding = 6;
+    static constexpr int Padding = 3;
     static constexpr int IconWidth = 16 + 2 * Padding; // before the name
 
 protected:

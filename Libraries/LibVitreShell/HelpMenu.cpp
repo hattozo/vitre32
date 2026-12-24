@@ -14,7 +14,7 @@ void AddHelpMenu(QMainWindow& window, QString const& program)
     auto* menu = window.menuBar()->addMenu(translate("&Help"));
     menu->addAction(translate("&About %1").arg(program), &window, [&window, program, translate] {
         QMessageBox::about(&window, translate("About %1").arg(program),
-            translate("%1\nPart of Vitre32 %2, in the style of SerenityOS.").arg(program, QStringLiteral(VITRE_VERSION)));
+            translate("%1\nPart of Vitre32 %2").arg(program, QStringLiteral(VITRE_VERSION)));
     });
 }
 

@@ -21,6 +21,61 @@ namespace fs = std::filesystem;
 // Raise it when an earlier import lacks something that programs rely on.
 static constexpr char const* FormatVersion = "1";
 
+static std::optional<fs::path> FindIn(fs::path const& directory, std::string_view name)
+{
+    std::error_code ec;
+    for (fs::directory_iterator it(directory, ec), end; !ec && it != end; it.increment(ec)) {
+        if (EqualsIgnoringCase(it->path().filename().string(), name))
+            return it->path();
+    }
+    return {};
+}
+
+// The version in the resources of a program, such as 6.1.
+static std::pair<int, int> VersionOf(Bytes data)
+{
+    PortableExecutable const program(data);
+    for (auto const& resource : program.Resources()) {
+        if (resource.type.id != 16)
+            continue;
+        // VS_FIXEDFILEINFO begins with this, after a name of 32 bytes.
+        for (std::size_t at = 0; at + 24 <= resource.data.Size(); at += 4) {
+            if (resource.data.U32(at) == 0xfeef04bd)
+                return { resource.data.U16(at + 18), resource.data.U16(at + 16) };
+        }
+    }
+    return {};
+}
+
+static std::string EditionOf(fs::path const& iso, fs::path const& directory)
+{
+    // One for the versions up to XP, the other for those since Vista.
+    SevenZip::Extract(iso, { "I386/TXTSETUP.SIF", "sources/setup.exe" }, directory);
+    if (auto const file = FindIn(directory, "txtsetup.sif")) {
+        auto const setup = SetupInf::Parse(ReadFile(*file));
+        auto const version = setup.Entry("MajorVersion").value_or("") + "." + setup.Entry("MinorVersion").value_or("");
+        return version == "5.0" ? "2000" : version == "5.1" ? "XP" : "";
+    }
+    if (auto const file = FindIn(directory, "setup.exe")) {
+        auto const data = ReadFile(*file);
+        auto const version = VersionOf(data);
+        return version == std::pair(6, 0) ? "Vista" : version == std::pair(6, 1) ? "7" : "";
+    }
+    return {};
+}
+
+bool IsSupported(std::string_view edition) { return edition == "2000"; }
+
+std::string Identify(fs::path const& iso)
+{
+    try {
+        TemporaryDirectory const directory(fs::temp_directory_path());
+        return EditionOf(iso, directory.Path());
+    } catch (std::exception const&) {
+        return {};
+    }
+}
+
 namespace {
 
 class Importer {
@@ -49,6 +104,7 @@ public:
         Bitmaps();
         Report("Reading color schemes", 90);
         Schemes();
+        SoundSchemes();
         Finish();
         Report("Done", 100);
         return std::move(m_result);
@@ -72,16 +128,11 @@ private:
         Report("Looking at the ISO", 0);
         if (!fs::is_regular_file(m_iso))
             throw Error(m_iso.string() + " is not a file");
-        auto const directory = m_work.Path() / "Version";
-        SevenZip::Extract(m_iso, { "I386/TXTSETUP.SIF" }, directory);
-        auto const file = FindIn(directory, "txtsetup.sif");
-        if (!file)
-            throw Error("this is no ISO of Windows 2000. Other versions are not supported yet");
-        auto const setup = SetupInf::Parse(ReadFile(*file));
-        auto const version = setup.Entry("MajorVersion").value_or("?") + "." + setup.Entry("MinorVersion").value_or("?");
-        if (version != "5.0")
-            throw Error("this is Windows " + version + ", which is not supported yet");
-        m_result.edition = "2000";
+        m_result.edition = EditionOf(m_iso, m_work.Path() / "Version");
+        if (m_result.edition.empty())
+            throw Error("this is no ISO of a known version of Windows");
+        if (!IsSupported(m_result.edition))
+            throw Error("this is Windows " + m_result.edition + ", which is not supported yet");
 
         auto const table = XdgPaths::FindResource("Import/" + m_result.edition + ".ini");
         if (auto config = table ? ConfigFile::Load(*table) : std::nullopt)
@@ -113,7 +164,7 @@ private:
             for (std::string name; names >> name;)
                 item.names.push_back(name);
             std::istringstream source(line.substr(equals + 1));
-            source >> item.file >> item.resource >> item.position;
+            source >> item.file >> item.resource >> item.position >> item.last;
             // Long names may contain spaces.
             if (section == "Sounds" || section == "Wallpapers" || section == "Fonts")
                 item.names = { line.substr(0, line.find_last_not_of(' ', equals - 1) + 1) };
@@ -122,9 +173,9 @@ private:
     }
 
     // HIVEDEF.INF, or the compressed name of a file: SHELL32.DL_.
-    static std::string PackedName(std::string name)
+    static std::string PackedName(std::string name, bool plainInf)
     {
-        if (!name.ends_with(".inf") && !name.empty())
+        if (!(plainInf && name.ends_with(".inf")) && !name.empty())
             name.back() = '_';
         std::transform(name.begin(), name.end(), name.begin(), [](char c) { return c >= 'a' && c <= 'z' ? char(c - 32) : c; });
         return name;
@@ -136,7 +187,7 @@ private:
         std::set<std::string> names { "I386/HIVEDEF.INF" };
         for (auto const& [section, items] : m_items) {
             for (auto const& item : items)
-                names.insert("I386/" + PackedName(item.file));
+                names.insert("I386/" + PackedName(item.file, section != "SoundSchemes"));
         }
         auto const packed = m_work.Path() / "Packed";
         SevenZip::Extract(m_iso, { names.begin(), names.end() }, packed);
@@ -152,16 +203,6 @@ private:
             for (fs::directory_iterator it(m_work.Path() / directory, ec), end; !ec && it != end; it.increment(ec))
                 m_files.emplace(ToLower(it->path().filename().string()), it->path());
         }
-    }
-
-    static std::optional<fs::path> FindIn(fs::path const& directory, std::string_view name)
-    {
-        std::error_code ec;
-        for (fs::directory_iterator it(directory, ec), end; !ec && it != end; it.increment(ec)) {
-            if (EqualsIgnoringCase(it->path().filename().string(), name))
-                return it->path();
-        }
-        return {};
     }
 
     std::vector<std::uint8_t> Read(std::string const& name) const
@@ -213,6 +254,25 @@ private:
     // See XdgPaths::IconTheme().
     fs::path IconTheme() const { return m_out / "Icons" / ("Vitre32-" + m_result.edition); }
 
+    // One picture out of a row of them.
+    Image FromStrip(std::string const& file, std::string const& resource, int position, int size)
+    {
+        auto const data = Open(file).Find({ PortableExecutable::Bitmap, {} }, ResourceName(resource));
+        if (!data)
+            throw Error(file + " has no bitmap " + resource);
+        auto const strip = ReadDib(*data);
+        if (strip.height != size || position < 0 || (position + 1) * size > strip.width)
+            throw Error(file + " has another bitmap " + resource + " than expected");
+        Image image(size, size);
+        for (int y = 0; y < size; ++y) {
+            for (int x = 0; x < size; ++x) {
+                auto const pixel = strip.At(position * size + x, y);
+                image.At(x, y) = pixel == 0xffff00ff ? 0 : pixel; // magenta stands for nothing
+            }
+        }
+        return image;
+    }
+
     void Icons()
     {
         static constexpr int sizes[] = { 16, 32, 48 };
@@ -239,22 +299,12 @@ private:
             }
         });
         ForEach("Strips", [&](Item const& item) {
-            auto const data = Open(item.file).Find({ PortableExecutable::Bitmap, {} }, ResourceName(item.resource));
-            if (!data)
-                throw Error(item.file + " has no bitmap " + item.resource);
-            auto const strip = ReadDib(*data);
-            int const size = strip.height;
-            if (size != 16 || item.position < 0 || (item.position + 1) * size > strip.width)
-                throw Error(item.file + " has another bitmap " + item.resource + " than expected");
-            Image image(size, size);
-            for (int y = 0; y < size; ++y) {
-                for (int x = 0; x < size; ++x) {
-                    auto const pixel = strip.At(item.position * size + x, y);
-                    image.At(x, y) = pixel == 0xffff00ff ? 0 : pixel; // magenta stands for nothing
-                }
-            }
-            WritePng(image, theme / "16x16" / (item.names[0] + ".png"));
+            WritePng(FromStrip(item.file, item.resource, item.position, 16), theme / "16x16" / (item.names[0] + ".png"));
             Link(theme / "16x16", item.names, ".png");
+        });
+        ForEach("Toolbar", [&](Item const& item) {
+            WritePng(FromStrip(item.file, item.resource, item.last, 16), theme / "16x16" / (item.names[0] + ".png"));
+            WritePng(FromStrip(item.file, std::to_string(item.position), item.last, 16), theme / "16x16" / (item.names[0] + "-hot.png"));
         });
         Write(theme / "index.theme", "[Icon Theme]\nName=Windows " + m_result.edition + "\nInherits=Vitre32,Adwaita,hicolor\nDirectories=" + directories + "\n" + sections);
     }
@@ -307,10 +357,12 @@ private:
     {
         fs::create_directories(m_out / "Bitmaps");
         ForEach("Bitmaps", [&](Item const& item) {
-            auto const data = Open(item.file).Find({ PortableExecutable::Bitmap, {} }, ResourceName(item.resource));
+            // Those for web pages are whole files.
+            bool const isFile = item.resource.ends_with(".BMP");
+            auto const data = Open(item.file).Find({ isFile ? PortableExecutable::Html : PortableExecutable::Bitmap, {} }, ResourceName(item.resource));
             if (!data)
                 throw Error(item.file + " has no bitmap " + item.resource);
-            WritePng(ReadDib(*data), m_out / "Bitmaps" / (item.names[0] + ".png"));
+            WritePng(isFile ? ReadBmp(*data) : ReadDib(*data), m_out / "Bitmaps" / (item.names[0] + ".png"));
         });
     }
 
@@ -337,6 +389,45 @@ private:
         }
         // After the others, as one of them has the same name.
         save("Windows Standard", ReadDefaultScheme("Windows Standard", inf));
+    }
+
+    // Windows keeps AppEvents\Schemes\Apps\<program>\<event>\<scheme>, with
+    // the name of a file, and AppEvents\Schemes\Names\<scheme>.
+    void SoundSchemes()
+    {
+        std::map<std::string, std::string> names;
+        std::map<std::string, ConfigFile> schemes;
+        auto const read = [&](std::string const& file) {
+            auto const contents = Read(file);
+            auto const inf = SetupInf::Parse(contents);
+            for (auto const& value : inf.Values()) {
+                std::vector<std::string> parts;
+                std::istringstream key(value.key);
+                for (std::string part; std::getline(key, part, '\\');)
+                    parts.push_back(part);
+                if (parts.size() < 4 || !EqualsIgnoringCase(parts[0], "AppEvents") || !EqualsIgnoringCase(parts[1], "Schemes") || value.text.empty())
+                    continue;
+                if (parts.size() == 4 && EqualsIgnoringCase(parts[2], "Names")) {
+                    names[parts[3]] = value.text;
+                } else if (parts.size() == 6 && EqualsIgnoringCase(parts[2], "Apps") && (parts[3] == ".Default" || EqualsIgnoringCase(parts[3], "Explorer"))) {
+                    auto const event = parts[4] == ".Default" ? "SystemDefault" : parts[4];
+                    schemes[parts[5]].Set("Sounds", event, value.text.substr(value.text.find_last_of('\\') + 1));
+                }
+            }
+        };
+        read("hivedef.inf");
+        ForEach("SoundSchemes", [&](Item const& item) { read(item.file); });
+        // Windows 2000 has a sound for this, but does not use it by default.
+        if (auto const logoff = "Windows Logoff Sound.wav"; fs::exists(m_out / "Sounds" / logoff) && !schemes[".Default"].Get("Sounds", "SystemExit"))
+            schemes[".Default"].Set("Sounds", "SystemExit", logoff);
+        fs::create_directories(m_out / "SoundSchemes");
+        for (auto const& [id, scheme] : schemes) {
+            auto const name = names.find(id);
+            if (name == names.end())
+                continue; // .Current, the one in use
+            if (name->second[0] == '.' || name->second.find('/') != std::string::npos || !scheme.Save(m_out / "SoundSchemes" / (name->second + ".ini")))
+                Problem("the sound scheme " + name->second + " could not be saved");
+        }
     }
 
     static void Write(fs::path const& path, std::string_view text)
@@ -368,7 +459,8 @@ private:
         std::vector<std::string> names;
         std::string file;
         std::string resource;
-        int position { 0 }; // in a strip
+        int position { 0 }; // in a strip; for toolbars, the other strip
+        int last { 0 };     // for toolbars, the position
     };
 
     fs::path m_iso;

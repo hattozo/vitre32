@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-#include "Volume.h"
+#include <LibVitreShell/Volume.h>
 
 #include <QWidget>
 
@@ -11,8 +11,8 @@ class QSlider;
 
 namespace Vitre {
 
-// The loudspeaker in the tray. A click opens a slider, a right click mutes and
-// the wheel changes the volume, as in SerenityOS's Audio applet.
+// The loudspeaker in the tray. A click opens a slider, a double click the
+// mixer, and the wheel changes the volume.
 class VolumeApplet final : public QWidget {
     Q_OBJECT
 public:
@@ -26,6 +26,8 @@ public:
 protected:
     void paintEvent(QPaintEvent*) override;
     void mousePressEvent(QMouseEvent*) override;
+    void mouseDoubleClickEvent(QMouseEvent*) override;
+    void contextMenuEvent(QContextMenuEvent*) override;
     void wheelEvent(QWheelEvent*) override;
 
 private:
@@ -33,7 +35,6 @@ private:
 
     Volume m_volume;
     QFrame* m_popup;
-    QCheckBox* m_percentBox;
     QSlider* m_slider;
     QCheckBox* m_muteBox;
     bool m_showPercent { false };

@@ -10,17 +10,21 @@
  */
 #include "VitreStyle.h"
 
+#include <LibVitreCore/Sound.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/QtTheme.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 
 #include <QAbstractButton>
+#include <QAbstractItemView>
 #include <QAbstractSpinBox>
 #include <QApplication>
 #include <QComboBox>
 #include <QEvent>
 #include <QHeaderView>
+#include <QMenu>
+#include <QMessageBox>
 #include <QPainter>
 #include <QPixmapCache>
 #include <QScrollBar>
@@ -96,6 +100,15 @@ bool VitreStyle::eventFilter(QObject* object, QEvent* event)
 {
     if (event->type() == QEvent::ToolTip && !m_effects.tooltips)
         return true;
+    if (event->type() == QEvent::Show) {
+        if (auto const* box = qobject_cast<QMessageBox*>(object)) {
+            static constexpr char const* events[] = { nullptr, "SystemAsterisk", "SystemExclamation", "SystemHand", "SystemQuestion" };
+            if (auto const icon = std::size_t(box->icon()); icon > 0 && icon < std::size(events))
+                Sound::Play(events[icon]);
+        } else if (qobject_cast<QMenu*>(object)) {
+            Sound::Play("MenuPopup");
+        }
+    }
     return QProxyStyle::eventFilter(object, event);
 }
 
@@ -132,10 +145,13 @@ void VitreStyle::polish(QWidget* widget)
         widget->setAttribute(Qt::WA_Hover);
     if (widget->inherits("QTipLabel"))
         widget->setContentsMargins(2, 1, 2, 1);
+    if (qobject_cast<QMessageBox*>(widget) || qobject_cast<QMenu*>(widget))
+        widget->installEventFilter(this);
 }
 
 void VitreStyle::unpolish(QWidget* widget)
 {
+    widget->removeEventFilter(this);
     if (WantsHover(widget))
         widget->setAttribute(Qt::WA_Hover, false);
     QProxyStyle::unpolish(widget);
@@ -420,6 +436,27 @@ void VitreStyle::drawControl(ControlElement element, QStyleOption const* option,
     QProxyStyle::drawControl(element, option, painter, widget);
 }
 
+// The start menu and its submenus are not ordinary menus, and say so with the
+// size of their icons. The numbers are from Windows 2000.
+struct MenuMetrics {
+    int icon { 16 };
+    int iconLeft { 2 };
+    int textLeft { StylePainter::MenuCheckWidth };
+    int height { 0 };
+    int separator { StylePainter::MenuSeparatorHeight };
+};
+
+static MenuMetrics MetricsFor(QWidget const* menu, int textHeight)
+{
+    int const icon = menu ? menu->property("vitreShellMenu").toInt() : 0;
+    int const height = StylePainter::MenuItemHeight(textHeight);
+    if (icon >= 32)
+        return { icon, 2, icon + 10, qMax(height, icon), 8 };
+    if (icon > 0)
+        return { icon, 2, icon + 9, qMax(height, icon + 4), 8 };
+    return { 16, 2, StylePainter::MenuCheckWidth, height, StylePainter::MenuSeparatorHeight };
+}
+
 void VitreStyle::DrawMenuItem(QStyleOptionMenuItem const& item, QPainter& painter, QWidget const* widget) const
 {
     using namespace StylePainter;
@@ -441,12 +478,13 @@ void VitreStyle::DrawMenuItem(QStyleOptionMenuItem const& item, QPainter& painte
         DrawMenuSelection(canvas, rect, theme);
     auto const color = theme[!enabled ? (selected ? R::ButtonShadow : R::GrayText) : selected ? R::HilightText : R::MenuText];
 
-    auto const mark = visual(rect.x + 2, rect.y, 16, rect.height);
+    auto const metrics = MetricsFor(widget, item.fontMetrics.height());
+    auto const mark = visual(rect.x + metrics.iconLeft, rect.y, metrics.icon, rect.height);
     if (item.checkType != QStyleOptionMenuItem::NotCheckable && item.checked) {
         auto const glyph = item.checkType == QStyleOptionMenuItem::Exclusive ? PixelGlyph::Bullet : PixelGlyph::CheckMark;
         DrawPixelGlyph(canvas, FromQRect(mark), glyph, color);
     } else if (!item.icon.isNull()) {
-        auto const pixmap = item.icon.pixmap(QSize(16, 16), painter.device()->devicePixelRatio(), enabled ? QIcon::Normal : QIcon::Disabled);
+        auto const pixmap = item.icon.pixmap(QSize(metrics.icon, metrics.icon), painter.device()->devicePixelRatio(), enabled ? QIcon::Normal : QIcon::Disabled);
         drawItemPixmap(&painter, mark, Qt::AlignCenter, pixmap);
     }
 
@@ -459,7 +497,7 @@ void VitreStyle::DrawMenuItem(QStyleOptionMenuItem const& item, QPainter& painte
     if (!proxy()->styleHint(SH_UnderlineShortcut, &item, widget))
         flags |= Qt::TextHideMnemonic;
     auto const tab = item.text.indexOf(QLatin1Char('\t'));
-    auto const textRect = visual(rect.x + MenuCheckWidth, rect.y, rect.width - MenuCheckWidth - MenuEndWidth, rect.height);
+    auto const textRect = visual(rect.x + metrics.textLeft, rect.y, rect.width - metrics.textLeft - MenuEndWidth, rect.height);
     auto const draw = [&](QRect const& where, Color with) {
         painter.setPen(ToQColor(with));
         painter.drawText(where, flags | int(visualAlignment(item.direction, Qt::AlignLeft)), item.text.left(tab));
@@ -472,7 +510,7 @@ void VitreStyle::DrawMenuItem(QStyleOptionMenuItem const& item, QPainter& painte
     painter.restore();
 
     if (item.menuItemType == QStyleOptionMenuItem::SubMenu) {
-        auto const arrow = visual(rect.Right() - 14, rect.y, 9, rect.height);
+        auto const arrow = visual(rect.Right() - 11, rect.y, 9, rect.height);
         DrawArrow(canvas, FromQRect(arrow), item.direction == Qt::RightToLeft ? Arrow::Left : Arrow::Right, 4, color);
     }
 }
@@ -707,13 +745,19 @@ QSize VitreStyle::sizeFromContents(ContentsType type, QStyleOption const* option
 {
     if (type == CT_MenuItem) {
         if (auto const* item = qstyleoption_cast<QStyleOptionMenuItem const*>(option)) {
+            auto const metrics = MetricsFor(widget, item->fontMetrics.height());
             if (item->menuItemType == QStyleOptionMenuItem::Separator)
-                return { contents.width(), StylePainter::MenuSeparatorHeight };
-            // Qt adds the width of the shortcut column itself.
-            return { StylePainter::MenuCheckWidth + contents.width() + StylePainter::MenuEndWidth, StylePainter::MenuItemHeight(item->fontMetrics.height()) };
+                return { contents.width(), metrics.separator };
+            // Qt adds the width of the shortcut column itself, and counts the
+            // icon's width into the contents if there is one.
+            return { metrics.textLeft + contents.width() + StylePainter::MenuEndWidth, metrics.height };
         }
     }
-    return QProxyStyle::sizeFromContents(type, option, contents, widget);
+    auto size = QProxyStyle::sizeFromContents(type, option, contents, widget);
+    // Rows of lists and trees are a pixel higher than their icons.
+    if (type == CT_ItemViewItem && size.height() == 18 && qobject_cast<QAbstractItemView const*>(widget))
+        size.setHeight(17);
+    return size;
 }
 
 }

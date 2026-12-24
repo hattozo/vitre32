@@ -62,7 +62,7 @@ int StartEnd(Client& client)
 }
 
 // The left edge of the start menu, just above the panel.
-bool MenuIsOpen(Client& client) { return client.Screenshot()->At(4, PanelTop - 5) == 0xffffff; }
+bool MenuIsOpen(Client& client) { return client.Screenshot()->At(3, PanelTop - 5) == 0xffffff; }
 
 }
 
@@ -79,10 +79,11 @@ TEST(DesktopIconLaunchesProgram)
 {
     Client client;
     client.StartInput();
-    // "Home" and "Trash" come first, so the launcher is in the third cell.
+    // My Documents, My Computer and the Recycle Bin come first, so the
+    // launcher is in the fourth cell.
     CHECK(client.WaitFor([&] {
         auto const image = client.Screenshot();
-        for (int y = 168; y < 200; ++y) {
+        for (int y = 228; y < 258; ++y) {
             for (int x = 24; x < 56; ++x) {
                 if (image->At(x, y) != Desktop)
                     return true;
@@ -91,7 +92,7 @@ TEST(DesktopIconLaunchesProgram)
         return false;
     }));
     client.time += 1000;
-    client.MovePointer(40, 184);
+    client.MovePointer(37, 243);
     for (bool down : { true, false, true, false })
         client.Button(BTN_LEFT, down);
     CHECK(client.WaitFor([] { return fs::exists(s_directory / "desktop-launched"); }));
@@ -117,8 +118,8 @@ TEST(StartMenuLaunchesProgramByKeyboard)
     client.StartInput();
     client.Shortcut({ KEY_LEFTMETA });
     CHECK(client.WaitFor([&] { return MenuIsOpen(client); }));
-    // Down to "About", down to "Utilities", which holds the only program.
-    for (auto key : { KEY_DOWN, KEY_DOWN, KEY_RIGHT, KEY_ENTER }) {
+    // Programs, and its only folder, which holds the only program.
+    for (auto key : { KEY_P, KEY_RIGHT, KEY_ENTER }) {
         client.Shortcut({ std::uint32_t(key) });
         ::usleep(150000);
     }
@@ -134,8 +135,7 @@ TEST(WindowButtonMinimizesAndRestores)
     int const usual = CountColor(*client.Screenshot(), 0x0a246a);
     TestWindow window(client, "A Window", Green);
     CHECK(WaitForPixel(client, 640, 400, Green));
-    // Next to the start button, as there are no quick launch programs. The
-    // active window's button is pushed in: its corner is dark.
+    // After the quick launch bar. The active window's button is pushed in: its corner is dark.
     int left = 0;
     CHECK(client.WaitFor([&] {
         auto const image = client.Screenshot();
@@ -145,11 +145,12 @@ TEST(WindowButtonMinimizesAndRestores)
         }
         return false;
     }));
+    int const active = CountColor(*client.Screenshot(), 0x0a246a);
     client.Click(left + 40, 706, BTN_LEFT);
-    // Its titlebar flies to the button, without the window.
+    // Its titlebar flies to the button, and the window waits for that.
     CHECK(client.WaitFor([&] {
         auto const image = client.Screenshot();
-        return CountColor(*image, Green) == 0 && CountColor(*image, 0x0a246a) > usual + 5;
+        return CountColor(*image, Green) > 0 && CountColor(*image, 0x0a246a) > active + 5;
     }));
     CHECK(client.WaitFor([&] { return CountColor(*client.Screenshot(), 0x0a246a) == usual; }));
     CHECK(WaitForPixel(client, 640, 400, Desktop));
@@ -165,12 +166,22 @@ TEST(ShowDesktopButton)
     client.StartInput();
     TestWindow window(client, "A Window", Green);
     CHECK(WaitForPixel(client, 640, 400, Green));
-    // Flat until the pointer is over it.
-    CHECK(client.Screenshot()->At(1253, 700) == Panel);
-    client.Click(1265, 706, BTN_LEFT);
+    // In the quick launch bar, where nothing else is. Flat until the pointer
+    // is over it.
+    int const button = StartEnd(client) + 24;
+    auto const isRaised = [&] {
+        auto const image = client.Screenshot();
+        for (int x = button - 13; x < button - 8; ++x) {
+            if (image->At(x, 706) == 0xffffff)
+                return true;
+        }
+        return false;
+    };
+    CHECK(!isRaised());
+    client.Click(button, 706, BTN_LEFT);
     CHECK(WaitForPixel(client, 640, 400, Desktop));
-    CHECK(WaitForPixel(client, 1253, 700, 0xffffff));
-    client.Click(1265, 706, BTN_LEFT);
+    CHECK(client.WaitFor(isRaised));
+    client.Click(button, 706, BTN_LEFT);
     CHECK(WaitForPixel(client, 640, 400, Green));
 }
 
@@ -259,9 +270,9 @@ TEST(ButtonsCanBeRearranged)
         client.Sync();
         return client.keyboardSurface;
     };
-    // Right after the start button, as there are no quick launch icons.
-    int const one = 120;
-    int const two = one + 143;
+    // After the quick launch bar
+    int const one = 160;
+    int const two = one + 163;
     CHECK(client.WaitFor([&] { return client.Window("MMMMMMMM") != nullptr; }));
     CHECK(focusedBy(one) == first.surface);
     CHECK(focusedBy(two) == second.surface);
@@ -279,13 +290,16 @@ TEST(QuickLaunchCanBeChanged)
 {
     Client client;
     client.StartInput();
-    int const icon = StartEnd(client) + 16;
+    int const icon = StartEnd(client) + 24;
     auto const settings = fs::path(std::getenv("XDG_CONFIG_HOME")) / "Vitre32/Settings.ini";
     auto const read = [&] {
         std::ifstream file(settings);
         return std::string(std::istreambuf_iterator<char>(file), {});
     };
     fs::create_directories(settings.parent_path());
+    // Without the button that is there by default.
+    std::ofstream(settings) << "[Taskbar]\nQuickLaunch=\n";
+    CHECK(WaitForPixel(client, icon, 706, Panel));
     std::ofstream(settings) << "[Taskbar]\nQuickLaunch=test.desktop\n";
     // Its icon appears without a restart.
     CHECK(client.WaitFor([&] {
@@ -296,6 +310,7 @@ TEST(QuickLaunchCanBeChanged)
         }
         return false;
     }));
+    ::usleep(400000); // it may be replaced once more, as the file was written in two steps
     client.Click(icon, 706, BTN_RIGHT);
     ::usleep(400000);
     client.Shortcut({ KEY_DOWN });
@@ -309,7 +324,7 @@ TEST(QuickLaunchCanBeRearranged)
 {
     Client client;
     client.StartInput();
-    int const first = StartEnd(client) + 16;
+    int const first = StartEnd(client) + 24;
     int const second = first + 24;
     auto const settings = fs::path(std::getenv("XDG_CONFIG_HOME")) / "Vitre32/Settings.ini";
     auto const read = [&] {
@@ -335,6 +350,60 @@ TEST(QuickLaunchCanBeRearranged)
     CHECK(client.WaitFor([&] { return read().find("QuickLaunch=test.desktop,missing.desktop,second.desktop\n") != std::string::npos; }));
     fs::remove(applications / "second.desktop");
     fs::remove(settings);
+}
+
+TEST(HidesByItself)
+{
+    Client client;
+    client.StartInput();
+    client.MovePointer(640, 300);
+    auto const settings = fs::path(std::getenv("XDG_CONFIG_HOME")) / "Vitre32/Settings.ini";
+    std::ofstream(settings) << "[Taskbar]\nAutoHide=true\n";
+    CHECK(WaitForPixel(client, 500, 700, Desktop));
+    CHECK(client.Screenshot()->At(500, 719) != Desktop); // enough for the pointer
+    client.MovePointer(500, 719);
+    CHECK(WaitForPixel(client, 500, 700, Panel));
+    client.MovePointer(500, 300);
+    CHECK(WaitForPixel(client, 500, 700, Desktop));
+    // The start menu brings it back.
+    client.Shortcut({ KEY_LEFTMETA });
+    CHECK(client.WaitFor([&] { return MenuIsOpen(client); }));
+    CHECK(WaitForPixel(client, 500, 700, Panel));
+    client.Shortcut({ KEY_ESC });
+    CHECK(WaitForPixel(client, 500, 700, Desktop));
+    fs::remove(settings);
+    CHECK(WaitForPixel(client, 500, 700, Panel));
+}
+
+TEST(ArrangesWindows)
+{
+    Client client;
+    client.StartInput();
+    TestWindow first(client, "First", 0xaa0000, 200, 200);
+    TestWindow second(client, "Second", Green, 200, 200);
+    CHECK(client.WaitFor([&] { return CountColor(*client.Screenshot(), Green) > 0; }));
+    // The menu of the taskbar: Tile Windows Vertically.
+    auto const choose = [&](std::uint32_t key) {
+        client.Click(900, 706, BTN_RIGHT);
+        ::usleep(400000);
+        client.Shortcut({ key });
+    };
+    choose(KEY_E);
+    CHECK(client.WaitFor([&] {
+        auto const image = client.Screenshot();
+        return image->At(320, 100) == Green && image->At(320, 650) == Green && image->At(960, 100) == 0xaa0000 && image->At(960, 650) == 0xaa0000;
+    }));
+    choose(KEY_H);
+    CHECK(client.WaitFor([&] {
+        auto const image = client.Screenshot();
+        return image->At(100, 100) == Green && image->At(1200, 100) == Green && image->At(100, 600) == 0xaa0000 && image->At(1200, 600) == 0xaa0000;
+    }));
+    // The active one is in front of the others.
+    choose(KEY_S);
+    CHECK(client.WaitFor([&] {
+        auto const image = client.Screenshot();
+        return image->At(500, 300) == Green && image->At(10, 300) == 0xaa0000 && image->At(1200, 300) == Desktop;
+    }));
 }
 
 TEST(ScreenshotOfARegion)

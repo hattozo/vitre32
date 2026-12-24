@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=System
+Comment=Provides information about your computer and changes environment variables
+Exec="@VITRE_PROGRAM@"
+Icon=my-computer
+Categories=Settings;
+StartupWMClass=org.vitre32.SystemProperties
+OnlyShowIn=Vitre32;
+NoDisplay=true

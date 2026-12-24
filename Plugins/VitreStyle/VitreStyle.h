@@ -8,7 +8,7 @@
 
 namespace Vitre {
 
-// SerenityOS's look for Qt widgets. Whatever is not drawn here falls back to
+// The look of Windows for Qt widgets. Whatever is not drawn here falls back to
 // Qt's own classic "windows" style.
 class VitreStyle final : public QProxyStyle {
     Q_OBJECT

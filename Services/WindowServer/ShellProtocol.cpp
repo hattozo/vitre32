@@ -35,7 +35,7 @@ static struct vitre_shell_v1_interface const s_implementation = {
     },
     .log_out = [](wl_client*, wl_resource* resource) {
         if (auto* shell = From(resource))
-            shell->GetServer().Quit();
+            shell->GetServer().LogOut();
     },
     .toggle_show_desktop = [](wl_client*, wl_resource* resource) {
         if (auto* shell = From(resource))
@@ -85,11 +85,21 @@ static struct vitre_shell_v1_interface const s_implementation = {
         if (auto* shell = From(resource))
             shell->UngrabKey(resource, id);
     },
+    .mark_dialog = [](wl_client*, wl_resource* resource, wl_resource* surface) {
+        auto* shell = From(resource);
+        if (auto* toplevel = shell ? shell->GetServer().ToplevelFor(wlr_surface_from_resource(surface)) : nullptr)
+            toplevel->MarkAsDialog();
+    },
+    .arrange_windows = [](wl_client*, wl_resource* resource, std::uint32_t arrangement) {
+        auto* shell = From(resource);
+        if (shell && arrangement <= VITRE_SHELL_V1_ARRANGEMENT_TILE_VERTICALLY)
+            shell->GetServer().ArrangeWindows(Server::Arrangement(arrangement));
+    },
 };
 
 ShellProtocol::ShellProtocol(Server& server)
     : m_server(server)
-    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 5, this, Bind))
+    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 6, this, Bind))
 {
 }
 

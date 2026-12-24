@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "ShellClient.h"
 
+#include "Global.h"
 #include "LayerShell.h"
 #include "ShellListener.h"
 
@@ -22,6 +23,45 @@ static void Flush()
     if (auto* wayland = Wayland())
         wl_display_flush(wayland->display());
 }
+
+namespace {
+
+// Tells the compositor once the window has a surface, which is right after it
+// was shown but before it is visible.
+class DialogMarker final : public QObject {
+public:
+    explicit DialogMarker(QWidget& window)
+        : QObject(&window)
+        , m_window(window)
+    {
+        window.installEventFilter(this);
+    }
+
+protected:
+    bool eventFilter(QObject*, QEvent* event) override
+    {
+        if (event->type() == QEvent::Show)
+            QMetaObject::invokeMethod(this, [this] { Mark(); }, Qt::QueuedConnection);
+        return false;
+    }
+
+private:
+    void Mark()
+    {
+        static auto* const shell = static_cast<vitre_shell_v1*>(BindGlobal(&vitre_shell_v1_interface, 6));
+        auto* surface = WaylandSurface(m_window);
+        if (!shell || !surface || vitre_shell_v1_get_version(shell) < VITRE_SHELL_V1_MARK_DIALOG_SINCE_VERSION)
+            return;
+        vitre_shell_v1_mark_dialog(shell, surface);
+        Flush();
+    }
+
+    QWidget& m_window;
+};
+
+}
+
+void MarkAsDialog(QWidget& window) { new DialogMarker(window); }
 
 ShellWindow::ShellWindow(ShellClient& client, zwlr_foreign_toplevel_handle_v1* handle)
     : QObject(&client)
@@ -152,7 +192,7 @@ ShellClient::ShellClient(QObject* parent)
             auto* self = static_cast<ShellClient*>(data);
             std::string_view const interface(type);
             if (interface == vitre_shell_v1_interface.name) {
-                self->m_shell = static_cast<vitre_shell_v1*>(wl_registry_bind(registry, name, &vitre_shell_v1_interface, std::min(version, 5u)));
+                self->m_shell = static_cast<vitre_shell_v1*>(wl_registry_bind(registry, name, &vitre_shell_v1_interface, std::min(version, 6u)));
                 static auto const shellListener = [] {
                     auto l = EmptyShellListener();
                     l.workspace_count = [](void* d, vitre_shell_v1*, std::uint32_t count) {
@@ -243,6 +283,13 @@ void ShellClient::LogOut()
 {
     if (m_shell)
         vitre_shell_v1_log_out(m_shell);
+    Flush();
+}
+
+void ShellClient::ArrangeWindows(Arrangement arrangement)
+{
+    if (m_shell && vitre_shell_v1_get_version(m_shell) >= VITRE_SHELL_V1_ARRANGE_WINDOWS_SINCE_VERSION)
+        vitre_shell_v1_arrange_windows(m_shell, std::uint32_t(arrangement));
     Flush();
 }
 

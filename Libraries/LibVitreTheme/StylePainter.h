@@ -33,7 +33,8 @@ enum class FrameStyle {
 
 enum class ButtonStyle {
     Push,    // of dialogs
-    Caption, // in titlebars and the taskbar, looking pushed in while pressed
+    Caption, // in titlebars and headers, looking pushed in while pressed
+    Task,    // of the taskbar, the same with a bright line at the top while pressed
     Scroll,  // of scrollbars, combo boxes and spin boxes
     Tool,    // flat until hovered
 };
@@ -107,6 +108,9 @@ TitleColors ColorsFor(WindowState, Theme const&);
 void DrawWindowFrame(Canvas&, Rect const&, Theme const&, WindowState = WindowState::Active, bool resizable = true);
 // Everything but the icon, the text and the buttons.
 void DrawTitleBar(Canvas&, WindowLayout const&, Theme const&, WindowState);
+// What flies between a window and its taskbar button: the start of a titlebar
+// without buttons, whose gradient would be `fullWidth` long.
+void DrawFlyingTitleBar(Canvas&, Rect const&, int fullWidth, Theme const&);
 void DrawTitleButton(Canvas&, Rect const&, Theme const&, PixelGlyph, ButtonState const&);
 
 }

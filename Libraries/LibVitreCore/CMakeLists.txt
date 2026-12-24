@@ -3,6 +3,7 @@ add_library(LibVitreCore STATIC
     DesktopEntry.cpp
     Log.cpp
     PortablePty.cpp
+    Sound.cpp
     ProcessList$<IF:$<PLATFORM_ID:Linux>,Linux,Ps>.cpp
     SysInfo${VITRE_SYSINFO_IMPL}.cpp
     XdgPaths.cpp)

@@ -2,14 +2,18 @@
 // Copying and moving files, where mistakes lose data; and the window.
 #include "FileModel.h"
 #include "FileTable.h"
+#include "FileOperation.h"
 #include "FileTransfer.h"
 #include "MainWindow.h"
-#include "PathBar.h"
+#include "UndoHistory.h"
+#include "AddressBar.h"
+#include "FolderTree.h"
+#include "SearchWindow.h"
 
 #include <LibVitreShell/IconView.h>
 #include <LibVitreShell/Launcher.h>
 #include <LibVitreShell/OpenWithDialog.h>
-#include <LibVitreShell/Sound.h>
+#include <LibVitreCore/Sound.h>
 #include <LibVitreShell/TrashCan.h>
 
 #include <QAbstractItemView>
@@ -20,11 +24,13 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListView>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QStatusBar>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QToolBar>
+#include <QTreeWidget>
 
 #include <filesystem>
 #include <unistd.h>
@@ -166,6 +172,73 @@ private Q_SLOTS:
         QCOMPARE(Read("target/a/f"), "x");
     }
 
+    void undoesAndRedoes()
+    {
+        using Change = UndoHistory::Change;
+        QVERIFY(QDir().mkpath(Path("data")));
+        // For the trash, which Qt only uses for files on the disk of the home
+        // directory.
+        QList<std::pair<char const*, QByteArray>> before;
+        for (auto const& [name, value] : { std::pair { "XDG_DATA_HOME", Path("data") }, { "HOME", m_dir->path() } }) {
+            before.append({ name, qgetenv(name) });
+            qputenv(name, value.toUtf8());
+        }
+        auto const restore = qScopeGuard([&] {
+            for (auto const& [name, value] : before)
+                value.isNull() ? void(qunsetenv(name)) : void(qputenv(name, value));
+        });
+        auto& history = UndoHistory::Instance();
+        auto const steps = [&](auto method) { return (history.*method)(); };
+
+        // Moving and copying, in the background as the windows do it
+        Write("a", "1");
+        Write("b/c", "2");
+        FileOperation::Start(Kind::Move, { Path("a"), Path("b") }, Path("target"));
+        QTRY_COMPARE(history.UndoName(), QStringLiteral("Move"));
+        QCOMPARE(steps(&UndoHistory::Undo), QStringList());
+        QCOMPARE(Read("a"), "1");
+        QCOMPARE(Read("b/c"), "2");
+        QVERIFY(QDir(Path("target")).isEmpty());
+        QCOMPARE(steps(&UndoHistory::Redo), QStringList());
+        QCOMPARE(Read("target/b/c"), "2");
+        QVERIFY(!QFile::exists(Path("a")));
+        QVERIFY(!history.CanRedo());
+
+        FileOperation::Start(Kind::Copy, { Path("target/a") }, m_dir->path());
+        QTRY_COMPARE(history.UndoName(), QStringLiteral("Copy"));
+        Write("a", "edited"); // must not be lost
+        QCOMPARE(steps(&UndoHistory::Undo), QStringList());
+        QVERIFY(!QFile::exists(Path("a")));
+        QCOMPARE(Read("target/a"), "1");
+        QCOMPARE(steps(&UndoHistory::Redo), QStringList());
+        QCOMPARE(Read("a"), "edited");
+
+        // Deleting, with another file in the way
+        QString inTrash;
+        QVERIFY(QFile::moveToTrash(Path("a"), &inTrash));
+        history.Record(QStringLiteral("Delete"), { { Change::Kind::Trashed, Path("a"), inTrash } });
+        Write("a", "other");
+        QCOMPARE(steps(&UndoHistory::Undo).size(), 1);
+        QCOMPARE(Read("a"), "other");
+        QCOMPARE(history.UndoName(), QStringLiteral("Delete")); // for another try
+        QVERIFY(QFile::remove(Path("a")));
+        QCOMPARE(steps(&UndoHistory::Undo), QStringList());
+        QCOMPARE(Read("a"), "edited");
+
+        // What replaces something is no step, as it can't be undone.
+        FileTransfer replacing(Kind::Copy, { Path("a") }, Path("target"),
+            { .resolve = [](QString const&, QString const&, bool) { return Answer::Replace; }, .progress = [](QString const&, qint64, qint64) {}, .cancelled = [] { return false; } });
+        replacing.Run();
+        QVERIFY(replacing.Results().isEmpty());
+
+        // Something new makes what was undone unreachable.
+        QVERIFY(history.CanRedo());
+        history.Record(QStringLiteral("Rename"), { { Change::Kind::Moved, Path("x"), Path("a") } });
+        QVERIFY(!history.CanRedo());
+        QCOMPARE(steps(&UndoHistory::Undo), QStringList());
+        QCOMPARE(Read("x"), "edited");
+    }
+
     void DeletingKeepsLinkTargets()
     {
         Write("precious/f", "x");
@@ -192,7 +265,7 @@ private Q_SLOTS:
         MainWindow window(Path("marked"));
         window.setAttribute(Qt::WA_DeleteOnClose, false);
         window.show();
-        auto* view = window.findChild<IconView*>();
+        auto* view = window.findChild<IconView*>(QStringLiteral("files"));
         QTRY_COMPARE(view->model()->rowCount(view->rootIndex()), 3);
         auto const cell = [&](int row) { return view->visualRect(view->model()->index(row, 0, view->rootIndex())); };
         QTRY_VERIFY(cell(2).x() > cell(1).x());
@@ -222,7 +295,7 @@ private Q_SLOTS:
         QCOMPARE(QApplication::clipboard()->text(), Path("marked"));
     }
 
-    void showsDetailsLikeSerenityOS()
+    void showsDetails()
     {
         Write("details/.hidden", QByteArray(176, 'x'));
         Write("details/file", QByteArray(9830, 'x'));
@@ -239,7 +312,7 @@ private Q_SLOTS:
         QStringList titles;
         for (int column = 0; column < table->model()->columnCount(); ++column)
             titles << table->model()->headerData(column, Qt::Horizontal).toString();
-        QCOMPARE(titles.join(QLatin1Char(' ')), QStringLiteral("Name Size User Group Mode Modified"));
+        QCOMPARE(titles.join(QLatin1Char(' ')), QStringLiteral("Name Size Type Modified"));
         auto const text = [&](char const* name, int column) {
             for (int row = 0; row < 3; ++row) {
                 if (auto const index = table->model()->index(row, 0, table->rootIndex()); index.data().toString() == QLatin1String(name))
@@ -247,12 +320,10 @@ private Q_SLOTS:
             }
             return QString();
         };
-        QCOMPARE(text(".hidden", FileModel::Size), QStringLiteral("176 B"));
-        QCOMPARE(text("file", FileModel::Size), QStringLiteral("9.6 KiB"));
-        QCOMPARE(text("file", FileModel::Mode), QStringLiteral("-rw-r-----"));
-        QCOMPARE(text("broken", FileModel::Mode), QStringLiteral("lrwxrwxrwx"));
-        QCOMPARE(text("broken", FileModel::Size), QStringLiteral("12 B"));
-        QCOMPARE(QDateTime::fromString(text("file", FileModel::Modified), QStringLiteral("yyyy-MM-dd HH:mm:ss")).date(), QFileInfo(Path("details/file")).lastModified().date());
+        QCOMPARE(text(".hidden", FileModel::Size), QStringLiteral("1 KB"));
+        QCOMPARE(text("file", FileModel::Size), QStringLiteral("10 KB"));
+        QVERIFY(!text("file", FileModel::Type).isEmpty());
+        QCOMPARE(text("file", FileModel::Modified), QLocale().toString(QFileInfo(Path("details/file")).lastModified(), QLocale::ShortFormat));
         // Wide enough for everything
         QTRY_VERIFY(table->columnWidth(FileModel::Modified) >= table->fontMetrics().horizontalAdvance(text("file", FileModel::Modified)));
 
@@ -275,35 +346,115 @@ private Q_SLOTS:
         QVERIFY(std::abs(opacity(".hidden") - 128) <= 1);
     }
 
-    void showsTheFullAddress()
+    void addressCanBeTyped()
     {
-        PathBar bar;
+        AddressBar bar;
         bar.SetPath(QStringLiteral("/usr/share"));
-        bar.show();
         auto* edit = bar.findChild<QLineEdit*>();
-        QVERIFY(!edit->isVisible());
-        bar.SetAlwaysText(true);
-        QVERIFY(edit->isVisible());
         QCOMPARE(edit->text(), QStringLiteral("/usr/share"));
         bar.SetPath(QStringLiteral("/usr"));
-        QVERIFY(edit->isVisible());
-        QCOMPARE(edit->text(), QStringLiteral("/usr"));
-        QSignalSpy spy(&bar, &PathBar::Chosen);
+        QSignalSpy spy(&bar, &AddressBar::Chosen);
         edit->setText(QStringLiteral("share"));
         QTest::keyClick(edit, Qt::Key_Return);
+        QTRY_COMPARE(spy.size(), 1);
         QCOMPARE(spy.value(0).value(0).toString(), QStringLiteral("/usr/share"));
+        // The special places go by their names.
+        edit->setText(QStringLiteral("my computer"));
+        QTest::keyClick(edit, Qt::Key_Return);
+        QTRY_COMPARE(spy.size(), 2);
+        QCOMPARE(spy.value(1).value(0).toString(), ComputerPlace);
+        bar.SetPath(ComputerPlace);
+        QCOMPARE(edit->text(), QStringLiteral("My Computer"));
+    }
+
+    void treeShowsFolders()
+    {
+        Write("tree/a/deep/f", "x");
+        Write("tree/b/f", "x");
+        Write("tree/.c/f", "x");
+        FolderTree tree;
+        auto const desktop = tree.index(0, 0);
+        QCOMPARE(desktop.data().toString(), QStringLiteral("Desktop"));
+        QCOMPARE(tree.rowCount(), 1);
+        QVERIFY(tree.IndexOf(ComputerPlace).isValid());
+        QVERIFY(tree.IndexOf(TrashPlace).isValid());
+        auto const folder = QPersistentModelIndex(tree.IndexOf(Path("tree")));
+        QVERIFY(folder.isValid());
+        QVERIFY(tree.IndexOf(Path("tree/a/deep")).isValid());
+        QCOMPARE(tree.PathOf(tree.IndexOf(Path("tree/a/deep"))), Path("tree/a/deep"));
+        QCOMPARE(tree.rowCount(folder), 2);
+        QVERIFY(!tree.IndexOf(Path("tree/.c")).isValid());
+        QVERIFY(!tree.hasChildren(tree.IndexOf(Path("tree/b")))); // only a file
+        tree.SetShowHidden(true);
+        QVERIFY(tree.IndexOf(Path("tree/.c")).isValid());
+        tree.SetShowHidden(false);
+        // It follows changes, and keeps what was open.
+        auto const deep = QPersistentModelIndex(tree.IndexOf(Path("tree/a/deep")));
+        QVERIFY(QDir().mkpath(Path("tree/aa")));
+        QTRY_COMPARE(tree.rowCount(folder), 3);
+        QCOMPARE(tree.index(1, 0, folder).data().toString(), QStringLiteral("aa"));
+        QVERIFY(deep.isValid());
+        QVERIFY(QDir(Path("tree/aa")).removeRecursively());
+        QTRY_COMPARE(tree.rowCount(folder), 2);
+    }
+
+    void showsTheComputer()
+    {
+        auto* window = new MainWindow(ComputerPlace);
+        window->show();
+        QCOMPARE(window->windowTitle(), QStringLiteral("My Computer"));
+        auto* disks = window->findChild<IconView*>(QStringLiteral("computer"));
+        QVERIFY(disks->isVisible());
+        // The Control Panel is a place in it.
+        for (auto* action : window->findChildren<QAction*>()) {
+            if (action->text() == QLatin1String("Control &Panel"))
+                action->trigger();
+        }
+        QCOMPARE(window->windowTitle(), QStringLiteral("Control Panel"));
+        QVERIFY(!disks->isVisible());
+        for (auto* action : window->findChildren<QAction*>()) {
+            if (action->text() == QLatin1String("&Up"))
+                action->trigger();
+        }
+        QCOMPARE(window->windowTitle(), QStringLiteral("My Computer"));
+        window->close();
+    }
+
+    void searches()
+    {
+        Write("search/one/Report.txt", "Hello World");
+        Write("search/two/report2.txt", "something else");
+        Write("search/two/other.md", "hello there");
+        auto* window = new SearchWindow(Path("search"));
+        window->show();
+        auto const edits = window->findChildren<QLineEdit*>();
+        auto* results = window->findChild<QTreeWidget*>();
+        auto const search = [&](char const* name, char const* text) {
+            edits[0]->setText(QLatin1String(name));
+            edits[1]->setText(QLatin1String(text));
+            QTest::keyClick(edits[0], Qt::Key_Return);
+            for (int i = 0; i < 200 && window->statusBar()->findChild<QLabel*>()->text().startsWith(QLatin1String("Searching")); ++i)
+                QTest::qWait(10);
+            return results->topLevelItemCount();
+        };
+        QCOMPARE(search("report", ""), 2);
+        QCOMPARE(search("report?.txt", ""), 1);
+        QCOMPARE(search("*.txt", "hello"), 1);
+        QCOMPARE(results->topLevelItem(0)->text(0), QStringLiteral("Report.txt"));
+        QCOMPARE(search("", "hello"), 2);
+        window->close();
     }
 
     void beepsWithoutAskingForMuch()
     {
         // Stands in for the sound system's player.
-        Write("bin/pw-play", "#!/bin/sh\necho \"$1\" >> \"$BEEPS\"\n");
+        Write("bin/pw-play", "#!/bin/sh\necho \"$@\" >> \"$BEEPS\"\n");
         QVERIFY(QFile::setPermissions(Path("bin/pw-play"), QFileDevice::ReadOwner | QFileDevice::ExeOwner));
         auto const before = qgetenv("PATH");
         qputenv("PATH", Path("bin").toUtf8());
         qputenv("BEEPS", Path("beeps").toUtf8());
         for (int i = 0; i < 5; ++i)
-            Beep(); // too many at once
+            Sound::Play("SystemDefault"); // too many at once
         QTRY_VERIFY(Read("beeps").endsWith("Beep.wav\n"));
         QTest::qWait(100);
         QCOMPARE(Read("beeps").count('\n'), 1);
@@ -386,7 +537,7 @@ private Q_SLOTS:
         Write("s/one/two/f", "x");
         auto* window = new MainWindow(Path("s"));
         window->show();
-        auto const isAt = [&](char const* end) { return window->windowTitle().endsWith(QLatin1String(end) + QStringLiteral(" - File Manager")); };
+        auto const isAt = [&](char const* end) { return window->windowTitle().compare(QLatin1String(end + 1)) == 0; };
         QVERIFY(isAt("/s"));
         auto const go = [&](char const* where) {
             for (auto* action : window->findChildren<QAction*>()) {
@@ -415,15 +566,15 @@ private Q_SLOTS:
         auto* window = new MainWindow(Path("w"));
         window->show();
         auto* status = window->statusBar()->findChild<QLabel*>();
-        QTRY_VERIFY(status->text().startsWith(QStringLiteral("2 items (")));
-        QVERIFY(window->windowTitle().endsWith(QLatin1String("/w - File Manager")));
+        QTRY_VERIFY(status->text().startsWith(QStringLiteral("2 object(s) (")));
+        QCOMPARE(window->windowTitle(), QStringLiteral("w"));
 
         for (auto* action : window->findChildren<QAction*>()) {
-            if (action->text() == QLatin1String("New &Directory"))
+            if (action->text() == QLatin1String("&Folder"))
                 action->trigger();
         }
         // Its name can be typed at once.
-        QTRY_VERIFY(QFileInfo(Path("w/New Directory")).isDir());
+        QTRY_VERIFY(QFileInfo(Path("w/New Folder")).isDir());
         QTRY_VERIFY(QApplication::focusWidget() && QApplication::focusWidget()->inherits("QLineEdit"));
         QTest::keyClicks(QApplication::focusWidget(), QStringLiteral("Mine"));
         QTest::keyClick(QApplication::focusWidget(), Qt::Key_Return);
@@ -431,7 +582,7 @@ private Q_SLOTS:
 
         // If the directory goes away, the window goes to the one above.
         QVERIFY(QDir(Path("w")).removeRecursively());
-        QTRY_VERIFY(!window->windowTitle().contains(QLatin1String("/w -")));
+        QTRY_VERIFY(window->windowTitle() != QLatin1String("w"));
         window->close();
     }
 };

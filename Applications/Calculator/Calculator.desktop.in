@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Calculator
-Comment=Add, subtract, multiply and divide
+Comment=Performs basic arithmetic tasks
 Exec="@VITRE_PROGRAM@"
 Icon=accessories-calculator
 Categories=Utility;Calculator;

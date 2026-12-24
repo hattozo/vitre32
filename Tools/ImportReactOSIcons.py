@@ -32,6 +32,7 @@ folder-pictures = {SHELL}20
 folder-music = {SHELL}237
 folder-videos = {SHELL}238
 computer my-computer = {SHELL}16
+computer-shutdown = {SHELL}8240
 network-workgroup my-network-places = {SHELL}18
 network-server = {SHELL}19
 user-trash = {SHELL}32

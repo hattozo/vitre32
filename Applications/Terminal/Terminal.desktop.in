@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=Terminal
-Comment=Run commands
+Name=Command Prompt
+Comment=Starts a new command prompt
 Exec="@VITRE_PROGRAM@"
 Icon=utilities-terminal
 Categories=System;TerminalEmulator;

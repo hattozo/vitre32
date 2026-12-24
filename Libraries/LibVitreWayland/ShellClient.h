@@ -58,6 +58,10 @@ private:
     bool m_announced { false };
 };
 
+// Gives a window without a parent the titlebar of a dialog, with nothing but the
+// button that closes it. Call it before showing the window.
+void MarkAsDialog(QWidget&);
+
 // The compositor's windows and workspaces, for the taskbar.
 class ShellClient final : public QObject {
     Q_OBJECT
@@ -75,6 +79,8 @@ public:
     void ReloadTheme();
     void LogOut();
     void ToggleShowDesktop();
+    enum class Arrangement { Cascade, TileHorizontally, TileVertically };
+    void ArrangeWindows(Arrangement);
     void Lock();
 
     // Hears of a key wherever the focus is, as KeyChanged(). Modifiers are

@@ -7,7 +7,7 @@
 
 namespace Vitre {
 
-// A small monitor that shows a wallpaper, like SerenityOS's MonitorWidget.
+// A small monitor that shows a wallpaper.
 class MonitorPicture final : public QWidget {
     Q_OBJECT
 public:
@@ -25,6 +25,7 @@ protected:
 
 private:
     QPixmap m_frame;
+    QRect m_glass;
     QPixmap m_wallpaper;
     QString m_path;
     QString m_mode { QStringLiteral("Fill") };

@@ -17,7 +17,7 @@ int main(int argc, char** argv)
 {
     using namespace Vitre;
     QApplication app(argc, argv);
-    app.setApplicationName(QStringLiteral("Terminal"));
+    app.setApplicationName(QStringLiteral("Command Prompt"));
     app.setDesktopFileName(QStringLiteral("org.vitre32.Terminal"));
 
     auto const arguments = app.arguments();
@@ -44,7 +44,7 @@ int main(int argc, char** argv)
 
     MainWindow window;
     if (auto const error = window.AddTerminal(command, {}, keepOpen); !error.isEmpty()) {
-        QMessageBox::critical(nullptr, QStringLiteral("Terminal"), error);
+        QMessageBox::critical(nullptr, QStringLiteral("Command Prompt"), error);
         return 1;
     }
     window.show();

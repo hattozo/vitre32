@@ -14,8 +14,7 @@ public:
 
 protected:
     void paintEvent(QPaintEvent*) override;
-    void mousePressEvent(QMouseEvent*) override;
-    void contextMenuEvent(QContextMenuEvent*) override;
+    void mouseDoubleClickEvent(QMouseEvent*) override;
 
 private:
     void LoadFormat();

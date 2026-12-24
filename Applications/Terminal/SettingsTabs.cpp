@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "SettingsTabs.h"
 
+#include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtTheme.h>
 
 #include <QBoxLayout>
@@ -8,6 +9,8 @@
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QFontDialog>
+#include <QComboBox>
+#include <QDir>
 #include <QGroupBox>
 #include <QLabel>
 #include <QPushButton>
@@ -41,7 +44,8 @@ static QButtonGroup* AddChoices(QBoxLayout& layout, SettingsTab& tab, QStringLis
 TerminalTab::TerminalTab()
 {
     auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(10, 10, 10, 10);
+    layout->setContentsMargins(8, 8, 8, 8);
+    layout->setSpacing(4);
     m_bell = AddChoices(*AddGroup(*layout, tr("Bell mode")), *this, { tr("&Audible bell"), tr("&Visible bell"), tr("&No bell") });
     m_confirm = new QCheckBox(tr("&Confirm exit when process is active"));
     AddGroup(*layout, tr("Exit behavior"))->addWidget(m_confirm);
@@ -66,13 +70,15 @@ void TerminalTab::Save(ConfigFile& settings)
 ViewTab::ViewTab()
     : m_defaultFont(new QCheckBox(tr("&Use system default")))
     , m_fontName(new QLabel)
+    , m_colors(new QComboBox)
     , m_blink(new QCheckBox(tr("&Blink cursor")))
     , m_history(new QSpinBox)
     , m_scrollBar(new QCheckBox(tr("&Show terminal scrollbar")))
 {
     auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(10, 10, 10, 10);
-    auto* font = AddGroup(*layout, tr("Terminal font"));
+    layout->setContentsMargins(8, 8, 8, 8);
+    layout->setSpacing(4);
+    auto* font = AddGroup(*layout, tr("Font"));
     font->addWidget(m_defaultFont);
     auto* row = new QHBoxLayout;
     m_fontName->setFrameStyle(int(QFrame::StyledPanel) | int(QFrame::Sunken));
@@ -83,6 +89,19 @@ ViewTab::ViewTab()
     row->addWidget(m_fontName, 1);
     row->addWidget(choose);
     font->addLayout(row);
+
+    auto* colors = AddGroup(*layout, tr("Colors"));
+    m_colors->setAccessibleName(tr("Color scheme"));
+    QStringList names;
+    for (auto const& resources : XdgPaths::ResourceDirs()) {
+        for (auto const& file : QDir(QString::fromStdString((resources / "ColorSchemes").string())).entryInfoList({ QStringLiteral("*.ini") }, QDir::Files))
+            names << file.completeBaseName();
+    }
+    names.removeDuplicates();
+    names.sort(Qt::CaseInsensitive);
+    m_colors->addItems(names);
+    colors->addWidget(m_colors);
+    connect(m_colors, &QComboBox::activated, this, &SettingsTab::Modified);
 
     m_shape = AddChoices(*AddGroup(*layout, tr("Cursor shape")), *this, { tr("B&lock"), tr("U&nderline"), tr("&Vertical bar") });
     AddGroup(*layout, tr("Cursor behavior"))->addWidget(m_blink);
@@ -103,7 +122,7 @@ ViewTab::ViewTab()
     connect(m_history, &QSpinBox::valueChanged, this, &SettingsTab::Modified);
     connect(choose, &QPushButton::clicked, this, [this] {
         bool ok = false;
-        auto const chosen = QFontDialog::getFont(&ok, m_font, this, tr("Terminal font"), QFontDialog::MonospacedFonts);
+        auto const chosen = QFontDialog::getFont(&ok, m_font, this, tr("Font"), QFontDialog::MonospacedFonts);
         if (!ok)
             return;
         m_font = chosen;
@@ -120,8 +139,9 @@ void ViewTab::ShowFont()
     m_chooseFont->setEnabled(!m_defaultFont->isChecked());
 }
 
-void ViewTab::Load(ConfigFile const&)
+void ViewTab::Load(ConfigFile const& file)
 {
+    m_colors->setCurrentText(QString::fromStdString(file.Get("Theme", "ColorScheme").value_or("Command Prompt")));
     auto const settings = TerminalSettings::Load();
     QSignalBlocker const blocker(m_history);
     m_font = settings.font;
@@ -142,6 +162,10 @@ void ViewTab::Save(ConfigFile& settings)
         settings.Set("Terminal", "Font", m_font.family().toStdString());
         settings.Set("Terminal", "FontSize", std::to_string(PointSizeOf(m_font)));
     }
+    if (m_colors->currentText() == QLatin1String("Command Prompt"))
+        settings.Remove("Theme", "ColorScheme");
+    else
+        settings.Set("Theme", "ColorScheme", m_colors->currentText().toStdString());
     static constexpr char const* shapes[] = { "Block", "Underline", "Bar" };
     settings.Set("Terminal", "CursorShape", shapes[m_shape->checkedId()]);
     settings.Set("Terminal", "CursorBlink", m_blink->isChecked() ? "true" : "false");
@@ -151,9 +175,9 @@ void ViewTab::Save(ConfigFile& settings)
 
 SettingsWindow* MakeSettingsWindow(QWidget* parent)
 {
-    auto* window = new SettingsWindow(QCoreApplication::translate("Terminal", "Terminal Settings"), parent);
+    auto* window = new SettingsWindow(QCoreApplication::translate("Terminal", "Console Properties"), parent);
     window->AddTab(new ViewTab, QCoreApplication::translate("Terminal", "View"), QStringLiteral("view"));
-    window->AddTab(new TerminalTab, QCoreApplication::translate("Terminal", "Terminal"), QStringLiteral("terminal"));
+    window->AddTab(new TerminalTab, QCoreApplication::translate("Terminal", "Options"), QStringLiteral("terminal"));
     return window;
 }
 

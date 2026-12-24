@@ -6,7 +6,9 @@
 //   dbus-run-session SessionManager   only if there is no message bus yet
 //   WindowServer -- SessionManager --components
 //                                     keeps the taskbar and so on running
+#include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/Log.h>
+#include <LibVitreCore/Sound.h>
 #include <LibVitreCore/XdgPaths.h>
 
 #include <algorithm>
@@ -70,6 +72,12 @@ pid_t Start(std::vector<std::string> const& arguments)
     return pid;
 }
 
+bool IsSet(char const* name)
+{
+    auto const* value = std::getenv(name);
+    return value && *value;
+}
+
 bool IsInstalled(char const* program)
 {
     auto const* path = std::getenv("PATH");
@@ -101,8 +109,7 @@ bool EnsureRuntimeDir()
 
 fs::path LogFile()
 {
-    auto const* state = std::getenv("XDG_STATE_HOME");
-    auto const dir = (state && state[0] == '/' ? fs::path(state) : XdgPaths::Home() / ".local/state") / "Vitre32";
+    auto const dir = XdgPaths::StateHome() / "Vitre32";
     std::error_code ec;
     fs::create_directories(dir, ec);
     return dir / "Session.log";
@@ -275,6 +282,11 @@ volatile std::sig_atomic_t s_stop = 0;
 int RunComponents(char const* self)
 {
     auto const programs = ProgramDir(self);
+    // The user's, before those that the desktop depends on.
+    if (auto const file = ConfigFile::Load(XdgPaths::SettingsFile())) {
+        for (auto const& name : file->Keys("Environment"))
+            ::setenv(name.c_str(), file->Get("Environment", name).value_or("").c_str(), 1);
+    }
     ::setenv("XDG_CURRENT_DESKTOP", "Vitre32", 1);
     ChoosePasswordStore();
     ::setenv("QT_QPA_PLATFORM", "wayland;xcb", 1);
@@ -301,6 +313,19 @@ int RunComponents(char const* self)
     ::sigaction(SIGINT, &action, nullptr);
     ::sigaction(SIGHUP, &action, nullptr);
 
+    // Before anything that it changes the look of.
+    auto const settings = ConfigFile::Load(XdgPaths::SettingsFile());
+    if (!IsSet("VITRE_SKIP_SETUP") && !(settings && settings->GetBool("Setup", "Done").value_or(false))) {
+        pid_t const setup = Start({ programs / "Setup" });
+        while (setup > 0 && ::waitpid(setup, nullptr, 0) < 0 && errno == EINTR) {
+            if (s_stop) {
+                ::kill(setup, SIGTERM);
+                return 0;
+            }
+        }
+        XdgPaths::SetCursorEnvironment();
+    }
+
     std::vector<Component> components { { .program = "Desktop" }, { .program = "Taskbar" } };
     // Always comes back, or a locked screen would stay locked.
     components.push_back({ .program = "LockScreen", .isSession = false, .isVital = true });
@@ -325,6 +350,7 @@ int RunComponents(char const* self)
     };
     for (auto& component : components)
         start(component);
+    Sound::Play("SystemStart");
 
     while (!s_stop && running > 0) {
         int status = 0;

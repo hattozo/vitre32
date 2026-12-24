@@ -4,15 +4,35 @@
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreWayland/MonitorClient.h>
+#include <LibVitreWayland/ShellClient.h>
 
 #include <QBoxLayout>
 #include <QCloseEvent>
+#include <QGroupBox>
+#include <QIcon>
 #include <QKeyEvent>
+#include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QTabWidget>
 
 namespace Vitre {
+
+QVBoxLayout* AddPictureGroup(QLayout& parent, QString const& title, char const* icon)
+{
+    auto* group = new QGroupBox(title);
+    auto* row = new QHBoxLayout(group);
+    row->setSpacing(16);
+    auto* picture = new QLabel;
+    picture->setPixmap(QIcon::fromTheme(QLatin1String(icon)).pixmap(32, 32));
+    row->addWidget(picture, 0, Qt::AlignTop);
+    auto* column = new QVBoxLayout;
+    column->setContentsMargins(0, 4, 0, 0);
+    column->setSpacing(6);
+    row->addLayout(column, 1);
+    parent.addWidget(group);
+    return column;
+}
 
 SettingsWindow::SettingsWindow(QString const& title, QWidget* parent, DefaultsButton defaultsButton)
     : QDialog(parent)
@@ -20,11 +40,13 @@ SettingsWindow::SettingsWindow(QString const& title, QWidget* parent, DefaultsBu
     , m_apply(new QPushButton(tr("&Apply")))
 {
     setWindowTitle(title);
-    setFixedSize(400, 480);
+    // The measures are those of Display Properties in Windows 2000.
+    setFixedSize(398, 422);
+    MarkAsDialog(*this);
 
     auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(4, 4, 4, 4);
-    layout->setSpacing(6);
+    layout->setContentsMargins(6, 7, 6, 7);
+    layout->setSpacing(7);
     layout->addWidget(m_tabs, 1);
 
     auto* ok = new QPushButton(tr("OK"));
@@ -33,7 +55,7 @@ SettingsWindow::SettingsWindow(QString const& title, QWidget* parent, DefaultsBu
     buttons->setSpacing(6);
     if (defaultsButton == DefaultsButton::Yes) {
         auto* defaults = new QPushButton(tr("&Defaults"));
-        defaults->setFixedSize(80, 22);
+        defaults->setFixedSize(75, 23);
         buttons->addWidget(defaults);
         connect(defaults, &QPushButton::clicked, this, [this] {
             for (auto* tab : m_pages)
@@ -42,7 +64,7 @@ SettingsWindow::SettingsWindow(QString const& title, QWidget* parent, DefaultsBu
     }
     buttons->addStretch(1);
     for (auto* button : { ok, cancel, m_apply }) {
-        button->setFixedSize(80, 22);
+        button->setFixedSize(75, 23);
         buttons->addWidget(button);
     }
     layout->addLayout(buttons);

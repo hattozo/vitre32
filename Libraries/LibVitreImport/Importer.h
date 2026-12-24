@@ -8,6 +8,12 @@
 
 namespace Vitre::Import {
 
+// The version of Windows on an ISO: 2000, XP, Vista or 7. Empty for anything
+// else, and never throws.
+std::string Identify(std::filesystem::path const& iso);
+// Whether ImportIso() can read that version.
+bool IsSupported(std::string_view edition);
+
 struct Result {
     std::string edition; // 2000, and later XP, Vista and 7
     std::filesystem::path directory;

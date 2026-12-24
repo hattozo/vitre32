@@ -19,8 +19,7 @@ struct Notification {
     int timeout { 0 };                          // in ms, zero for none
 };
 
-// One notification, as SerenityOS draws them: with its titlebar at the right.
-// It has one line of text, and grows to show everything while the pointer is
+// One notification, in a balloon like those of Windows 2000. It has one line of text, and grows to show everything while the pointer is
 // over it.
 class NotificationView final : public QWidget {
     Q_OBJECT

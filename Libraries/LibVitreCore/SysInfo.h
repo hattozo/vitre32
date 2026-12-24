@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <vector>
 
 // System metrics. Each platform implements these in SysInfo<Platform>.cpp.
@@ -28,6 +29,9 @@ std::optional<CpuTimes> ReadCpuTimes();
 std::optional<Memory> ReadMemory();
 // For each processor, or nothing if that is unknown.
 std::vector<CpuTimes> ReadCoreTimes();
+
+// The model of the processor, or nothing if that is unknown.
+std::string CpuName();
 
 // Fraction of CPU time spent busy between two samples, from 0 to 1.
 inline double CpuUsage(CpuTimes const& before, CpuTimes const& after)

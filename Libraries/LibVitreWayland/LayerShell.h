@@ -30,6 +30,10 @@ struct LayerOptions {
 // before the widget is shown. Returns false if the compositor can't do it.
 bool MakeLayerSurface(QWidget&, LayerOptions const&);
 
+// Changes one that is shown: its layer, the space that windows leave free, and
+// how far it is from the edge that it sticks to, which may be negative.
+void UpdateLayerSurface(QWidget&, LayerOptions::Layer, int exclusiveZone, int margin);
+
 // For SessionLocker: makes a widget cover its screen while that is locked.
 bool MakeLockSurface(QWidget&, ext_session_lock_v1*, QScreen&);
 

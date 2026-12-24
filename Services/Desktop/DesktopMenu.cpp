@@ -3,10 +3,12 @@
 
 #include "DesktopModel.h"
 
-#include <QCoreApplication>
+#include <QApplication>
+#include <QClipboard>
 #include <QDir>
 #include <QMenu>
 #include <QMessageBox>
+#include <QMimeData>
 
 namespace Vitre {
 
@@ -31,16 +33,20 @@ void FillDesktopMenu(QMenu& menu, Launcher& launcher, std::function<void(QString
         if (auto const unique = Create(name, directory); !unique.isEmpty() && created)
             created(unique);
     };
-    menu.addAction(QIcon::fromTheme(QStringLiteral("folder-new")), Translate("New &Folder"), [create] { create(Translate("New Folder"), true); });
-    menu.addAction(QIcon::fromTheme(QStringLiteral("document-new")), Translate("New &Text File"), [create] { create(Translate("New File.txt"), false); });
+    auto* paste = menu.addAction(Translate("&Paste"), [] {
+        QStringList arguments { QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager"), QStringLiteral("--paste"), DesktopModel::Directory() };
+        Launcher::Run(arguments);
+    });
+    auto const* clipboard = QApplication::clipboard()->mimeData();
+    paste->setEnabled(clipboard && clipboard->hasUrls());
+    menu.addAction(Translate("Open Command Pr&ompt Here"), [&launcher] { launcher.OpenTerminal(DesktopModel::Directory()); });
     menu.addSeparator();
-    menu.addAction(QIcon::fromTheme(QStringLiteral("system-file-manager")), Translate("Show in File &Manager"),
-        [&launcher] { launcher.OpenFile(QFileInfo(DesktopModel::Directory())); });
-    menu.addAction(QIcon::fromTheme(QStringLiteral("utilities-terminal")), Translate("Open T&erminal Here"),
-        [&launcher] { launcher.OpenTerminal(DesktopModel::Directory()); });
+    auto* added = menu.addMenu(Translate("Ne&w"));
+    added->addAction(QIcon::fromTheme(QStringLiteral("folder")), Translate("&Folder"), [create] { create(Translate("New Folder"), true); });
+    added->addSeparator();
+    added->addAction(QIcon::fromTheme(QStringLiteral("text-x-generic")), Translate("&Text Document"), [create] { create(Translate("New Text Document.txt"), false); });
     menu.addSeparator();
-    menu.addAction(QIcon::fromTheme(QStringLiteral("preferences-desktop-display")), Translate("&Display Settings"),
-        [] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/DisplaySettings") }); });
+    menu.addAction(Translate("P&roperties"), [] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/DisplaySettings") }); });
 }
 
 }

@@ -1,5 +1,7 @@
-add_executable(ClockSettings ClockTab.cpp Main.cpp)
+find_package(Qt6 REQUIRED COMPONENTS DBus)
+
+add_executable(ClockSettings DateTab.cpp Main.cpp TimeService.cpp ZoneTab.cpp)
 set_target_properties(ClockSettings PROPERTIES AUTOMOC ON)
-target_link_libraries(ClockSettings PRIVATE LibVitreSettings Qt6::Widgets)
+target_link_libraries(ClockSettings PRIVATE LibVitreShell LibVitreSettings Qt6::DBus Qt6::Widgets)
 install(TARGETS ClockSettings RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
 vitre_add_desktop_entry(ClockSettings)

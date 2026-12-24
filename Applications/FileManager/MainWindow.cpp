@@ -1,22 +1,29 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "MainWindow.h"
 
+#include "AddressBar.h"
+#include "BandLines.h"
 #include "FileOperation.h"
+#include "InfoPanel.h"
 #include "FileTable.h"
-#include "PathBar.h"
+#include "FolderTree.h"
 #include "PropertiesDialog.h"
+#include "SearchWindow.h"
 #include "TrashWindow.h"
+#include "UndoHistory.h"
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreShell/Banner.h>
 #include <LibVitreShell/HumanSize.h>
 #include <LibVitreShell/IconView.h>
 
 #include <QActionGroup>
+#include <QBuffer>
 #include <QApplication>
 #include <QClipboard>
-#include <QColumnView>
 #include <QDir>
+#include <QFileDialog>
 #include <QHeaderView>
 #include <QLabel>
 #include <QListView>
@@ -26,10 +33,14 @@
 #include <QMimeData>
 #include <QSplitter>
 #include <QStackedWidget>
+#include <QStandardItemModel>
 #include <QStatusBar>
+#include <QStorageInfo>
 #include <QMouseEvent>
+#include <QPainter>
 #include <QTimer>
 #include <QToolBar>
+#include <QToolButton>
 #include <QTreeView>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -37,7 +48,6 @@
 namespace Vitre {
 
 static constexpr auto s_filter = QDir::AllEntries | QDir::NoDotAndDotDot | QDir::AllDirs | QDir::System;
-static constexpr auto s_directoryFilter = QDir::AllDirs | QDir::NoDotAndDotDot;
 // What other file managers use to tell cutting from copying.
 static QString const s_kdeCut = QStringLiteral("application/x-kde-cutselection");
 static QString const s_gnomeFiles = QStringLiteral("x-special/gnome-copied-files");
@@ -69,32 +79,31 @@ bool MainWindow::eventFilter(QObject* object, QEvent* event)
     return true;
 }
 
-MainWindow::MainWindow(QString const& path)
-    : m_model(new FileModel(this))
-    , m_directories(new FileModel(this))
+MainWindow::MainWindow(QString const& path, bool withFolders)
+    : m_startWithFolders(withFolders)
+    , m_model(new FileModel(this))
     , m_selection(new QItemSelectionModel(m_model, this))
 {
     setAttribute(Qt::WA_DeleteOnClose);
     m_model->setFilter(s_filter);
-    m_directories->setFilter(s_directoryFilter);
-    m_directories->setRootPath(QStringLiteral("/"));
     CreateViews();
     CreateActions();
+    CreateToolBars();
     qApp->installEventFilter(this);
-    resize(640, 480);
+    resize(644, 511);
 
-    for (auto* model : { m_model, m_directories }) {
-        connect(model, &FileModel::Dropped, this, [](QStringList const& files, QString const& directory, bool move) {
-            FileOperation::Start(move ? FileTransfer::Kind::Move : FileTransfer::Kind::Copy, files, directory);
-        });
-    }
+    auto const drop = [](QStringList const& files, QString const& directory, bool move) {
+        FileOperation::Start(move ? FileTransfer::Kind::Move : FileTransfer::Kind::Copy, files, directory);
+    };
+    connect(m_model, &FileModel::Dropped, this, drop);
+    connect(m_folders, &FolderTree::Dropped, this, drop);
     // Several changes in a row need only one update.
     auto* timer = new QTimer(this);
     timer->setSingleShot(true);
     timer->setInterval(0);
     connect(timer, &QTimer::timeout, this, [this] {
         // The directory may have been deleted.
-        if (!QFileInfo(m_path).isDir()) {
+        if (!IsVirtual() && !QFileInfo(m_path).isDir()) {
             Navigate(ParentOf(m_path));
             return;
         }
@@ -127,14 +136,11 @@ MainWindow::MainWindow(QString const& path)
 
 void MainWindow::CreateViews()
 {
+    m_folders = new FolderTree(this);
     m_tree = new QTreeView;
-    m_tree->setModel(m_directories);
+    m_tree->setModel(m_folders);
     m_tree->setHeaderHidden(true);
-    for (int column = 1; column < m_directories->columnCount(); ++column)
-        m_tree->hideColumn(column);
-    // The root directory is an item, too.
-    m_tree->setRootIndex(QModelIndex());
-    m_tree->setIndentation(16);
+    m_tree->setIndentation(19);
     m_tree->setIconSize({ 16, 16 });
     m_tree->setUniformRowHeights(true);
     m_tree->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -144,12 +150,35 @@ void MainWindow::CreateViews()
     m_tree->setDragDropMode(QAbstractItemView::DropOnly);
     m_tree->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
     m_tree->header()->setStretchLastSection(false);
+    m_tree->expand(m_folders->index(0, 0));
     connect(m_tree->selectionModel(), &QItemSelectionModel::currentChanged, this, [this](QModelIndex const& index) {
-        if (auto const path = m_directories->filePath(index); index.isValid() && path != m_path)
+        auto const path = m_folders->PathOf(index);
+        if (path == TrashPlace) {
+            (new TrashWindow)->show();
+            LocationChanged(); // selects the old one again
+        } else if (index.isValid() && path != m_path) {
             Navigate(path);
+        }
     });
+    m_pane = new QWidget;
+    auto* column = new QVBoxLayout(m_pane);
+    column->setContentsMargins(0, 0, 0, 0);
+    column->setSpacing(0);
+    auto* title = new QHBoxLayout;
+    title->setContentsMargins(6, 2, 4, 2);
+    title->addWidget(new QLabel(tr("Folders")), 1);
+    auto* close = new QToolButton;
+    close->setAutoRaise(true);
+    close->setFixedSize(16, 16);
+    close->setText(QStringLiteral("\u00d7"));
+    close->setToolTip(tr("Close"));
+    connect(close, &QAbstractButton::clicked, this, [this] { m_showFolders->trigger(); });
+    title->addWidget(close);
+    column->addLayout(title);
+    column->addWidget(m_tree, 1);
 
     m_icons = new IconView(false);
+    m_icons->setObjectName(QStringLiteral("files"));
     m_icons->setMovement(QListView::Snap);
     m_icons->setUniformItemSizes(true);
     SetUpView(*m_icons);
@@ -160,24 +189,73 @@ void MainWindow::CreateViews()
     m_table->setSortingEnabled(true);
     m_table->sortByColumn(0, Qt::AscendingOrder);
 
-    m_columns = new QColumnView;
-    m_columns->setIconSize({ 16, 16 });
-    SetUpView(*m_columns);
+    m_list = new QListView;
+    m_list->setWrapping(true);
+    m_list->setResizeMode(QListView::Adjust);
+    m_list->setIconSize({ 16, 16 });
+    SetUpView(*m_list);
+
+    m_computerModel = new QStandardItemModel(this);
+    m_computer = new IconView(false);
+    m_computer->setObjectName(QStringLiteral("computer"));
+    m_computer->setModel(m_computerModel);
+    m_computer->setMovement(QListView::Static);
+    m_computer->setSelectionMode(QAbstractItemView::SingleSelection);
+    connect(m_computer, &QAbstractItemView::activated, this, [this](QModelIndex const& index) { Navigate(index.data(Qt::UserRole).toString()); });
+    connect(m_computer->selectionModel(), &QItemSelectionModel::selectionChanged, this, &MainWindow::UpdateStatus);
+
+    m_controlModel = new QStandardItemModel(this);
+    m_control = new IconView(false);
+    m_control->setModel(m_controlModel);
+    m_control->setMovement(QListView::Static);
+    m_control->setSelectionMode(QAbstractItemView::SingleSelection);
+    connect(m_control, &QAbstractItemView::activated, this, [this](QModelIndex const& index) {
+        if (auto const* entry = m_launcher.Find(index.data(Qt::UserRole).toString()))
+            m_launcher.Launch(*entry);
+    });
+    connect(m_control->selectionModel(), &QItemSelectionModel::selectionChanged, this, &MainWindow::UpdateStatus);
+    connect(&m_launcher, &Launcher::Changed, this, [this] {
+        if (m_path == ControlPlace)
+            ShowControlPanel();
+    });
 
     m_views = new QStackedWidget;
-    for (auto* view : { static_cast<QWidget*>(m_icons), static_cast<QWidget*>(m_table), static_cast<QWidget*>(m_columns) })
+    for (auto* view : { static_cast<QWidget*>(m_icons), static_cast<QWidget*>(m_table), static_cast<QWidget*>(m_list), static_cast<QWidget*>(m_computer), static_cast<QWidget*>(m_control) })
         m_views->addWidget(view);
 
     auto* splitter = new QSplitter;
-    splitter->addWidget(m_tree);
-    splitter->addWidget(m_views);
+    splitter->addWidget(m_pane);
+    auto* page = new QFrame;
+    page->setFrameStyle(int(QFrame::Panel) | int(QFrame::Sunken));
+    page->setLineWidth(2);
+    auto* pageRow = new QHBoxLayout(page);
+    pageRow->setContentsMargins(0, 0, 0, 0);
+    pageRow->setSpacing(0);
+    m_info = new InfoPanel;
+    pageRow->addWidget(m_info);
+    pageRow->addWidget(m_views, 1);
+    for (auto* view : m_views->findChildren<QAbstractItemView*>())
+        view->setFrameStyle(QFrame::NoFrame);
+    splitter->addWidget(page);
     splitter->setStretchFactor(1, 1);
-    splitter->setSizes({ 175, 460 });
+    splitter->setSizes({ 200, 444 });
     splitter->setChildrenCollapsible(false);
     setCentralWidget(splitter);
 
     m_status = new QLabel;
+    m_sizes = new QLabel;
+    m_sizes->setFixedWidth(74);
+    m_zone = new QLabel;
+    m_zone->setFixedWidth(148);
     statusBar()->addWidget(m_status, 1);
+    statusBar()->addWidget(m_sizes);
+    statusBar()->addWidget(m_zone);
+    m_zone->setText(QStringLiteral("<img src='data:image/png;base64,%1'> %2").arg([] {
+        QByteArray png;
+        QBuffer buffer(&png);
+        QIcon::fromTheme(QStringLiteral("my-computer")).pixmap(16, 16).save(&buffer, "PNG");
+        return QString::fromLatin1(png.toBase64());
+    }(), tr("My Computer")));
 }
 
 void MainWindow::SetUpView(QAbstractItemView& view)
@@ -214,146 +292,359 @@ void MainWindow::CreateActions()
         Navigate(ParentOf(m_path));
         SelectWhenListed(from);
     });
-    m_home = make(tr("&Home Directory"), "user-home", QKeySequence(Qt::ALT | Qt::Key_Home), [this] { Navigate(QDir::homePath()); });
-    m_terminal = make(tr("Open &Terminal Here"), "utilities-terminal", QKeySequence(Qt::Key_F4), [this] { m_launcher.OpenTerminal(m_path); });
-    m_newFolder = make(tr("New &Directory"), "folder-new", QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N), [this] { Create(tr("New Directory"), true); });
-    m_newFile = make(tr("New &File"), "document-new", QKeySequence(Qt::CTRL | Qt::Key_N), [this] { Create(tr("New File.txt"), false); });
+    m_home = make(tr("&Home Directory"), "go-home", QKeySequence(Qt::ALT | Qt::Key_Home), [this] { Navigate(QDir::homePath()); });
+    m_terminal = make(tr("Open Command &Prompt Here"), "utilities-terminal", QKeySequence(Qt::Key_F4), [this] { m_launcher.OpenTerminal(m_path); });
+    m_newFolder = make(tr("&Folder"), "folder", QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N), [this] { Create(tr("New Folder"), true); });
+    m_newFile = make(tr("&Text Document"), "text-x-generic", QKeySequence(Qt::CTRL | Qt::Key_N), [this] { Create(tr("New Text Document.txt"), false); });
+    m_copyTo = make(tr("Copy To &Folder..."), "", {}, [this] { CopyOrMoveTo(false); });
+    m_moveTo = make(tr("Mo&ve To Folder..."), "", {}, [this] { CopyOrMoveTo(true); });
+    m_searchHere = make(tr("S&earch..."), "system-search-files", QKeySequence(Qt::Key_F3), [this] { (new SearchWindow(IsVirtual() ? QDir::homePath() : m_path))->show(); });
     m_open = make(tr("&Open"), "document-open", QKeySequence(Qt::CTRL | Qt::Key_O), [this] {
         for (auto const& index : m_selection->selectedRows())
             Open(index);
     });
-    m_rename = make(tr("&Rename"), "edit-rename", QKeySequence(Qt::Key_F2), [this] { Rename(); });
-    m_trash = make(tr("Move to T&rash"), "edit-delete", QKeySequence(Qt::Key_Delete), [this] { Trash(); });
-    m_delete = make(tr("&Delete Permanently..."), "", QKeySequence(Qt::SHIFT | Qt::Key_Delete), [this] { DeleteForever(); });
+    m_rename = make(tr("Rena&me"), "", QKeySequence(Qt::Key_F2), [this] { Rename(); });
+    m_trash = make(tr("&Delete"), "edit-delete", QKeySequence(Qt::Key_Delete), [this] { Trash(); });
+    m_delete = make(tr("Delete Per&manently..."), "", QKeySequence(Qt::SHIFT | Qt::Key_Delete), [this] { DeleteForever(); });
+    m_undo = make({}, "edit-undo", QKeySequence(Qt::CTRL | Qt::Key_Z), [this] { UndoOrRedo(true); });
+    m_undo->setStatusTip(tr("Undoes the previous file operation."));
+    m_redo = make({}, "edit-redo", QKeySequence(Qt::CTRL | Qt::Key_Y), [this] { UndoOrRedo(false); });
+    m_redo->setStatusTip(tr("Repeats the file operation that was undone."));
+    auto const updateUndo = [this] {
+        auto const& history = UndoHistory::Instance();
+        m_undo->setText(history.CanUndo() ? tr("&Undo %1").arg(history.UndoName()) : tr("&Undo"));
+        m_undo->setEnabled(history.CanUndo());
+        m_redo->setText(history.CanRedo() ? tr("&Redo %1").arg(history.RedoName()) : tr("&Redo"));
+        m_redo->setEnabled(history.CanRedo());
+    };
+    connect(&UndoHistory::Instance(), &UndoHistory::Changed, this, updateUndo);
+    updateUndo();
+    connect(m_model, &QFileSystemModel::fileRenamed, this, [this](QString const& directory, QString const& before, QString const& after) {
+        QDir const dir(directory);
+        UndoHistory::Instance().Record(tr("Rename"), { { UndoHistory::Change::Kind::Moved, dir.filePath(before), dir.filePath(after) } });
+    });
     m_cut = make(tr("Cu&t"), "edit-cut", QKeySequence::Cut, [this] { CopyToClipboard(true); });
     m_copy = make(tr("&Copy"), "edit-copy", QKeySequence::Copy, [this] { CopyToClipboard(false); });
-    m_copyPath = make(tr("Copy as P&ath"), "edit-copy", QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_C), [this] {
+    m_copyPath = make(tr("Copy as P&ath"), "", QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_C), [this] {
         // Of the directory itself if nothing is selected.
         auto const paths = Selection();
         QApplication::clipboard()->setText(paths.isEmpty() ? m_path : paths.join(QLatin1Char('\n')));
     });
     m_paste = make(tr("&Paste"), "edit-paste", QKeySequence::Paste, [this] { Paste(); });
-    m_selectAll = make(tr("Select &All"), "edit-select-all", QKeySequence::SelectAll, [this] { CurrentView()->selectAll(); });
+    m_selectAll = make(tr("Select &All"), "", QKeySequence::SelectAll, [this] { CurrentView()->selectAll(); });
     m_properties = make(tr("P&roperties"), "document-properties", QKeySequence(Qt::ALT | Qt::Key_Return), [this] { ShowProperties(); });
-    m_showHidden = make(tr("&Show Dotfiles"), "", QKeySequence(Qt::CTRL | Qt::Key_H), [this](bool show) {
+    m_showHidden = make(tr("Show &Hidden Files"), "", QKeySequence(Qt::CTRL | Qt::Key_H), [this](bool show) {
         auto const hidden = show ? QDir::Filters(QDir::Hidden) : QDir::Filters();
         m_model->setFilter(s_filter | hidden);
-        m_directories->setFilter(s_directoryFilter | hidden);
+        m_folders->SetShowHidden(show);
         Remember("ShowDotfiles", show);
     });
     m_showHidden->setCheckable(true);
 
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
     // What is shown around the files
-    auto* layout = new QMenu(tr("&Layout"), this);
-    auto const addToLayout = [&](QString const& text, char const* key, bool byDefault, QKeySequence const& shortcut, std::function<void(bool)> apply) {
-        auto* action = make(text, "", shortcut, [this, key, apply](bool show) {
+    auto const addToLayout = [&](QString const& text, char const* key, QKeySequence const& shortcut, std::function<void(bool)> apply, bool byDefault = true) {
+        auto* action = make(text, "", shortcut, [key, apply](bool show) {
             apply(show);
             Remember(key, show);
         });
         bool const shown = settings.GetBool("FileManager", key).value_or(byDefault);
         action->setCheckable(true);
         action->setChecked(shown);
-        layout->addAction(action);
         // Once everything exists
         QTimer::singleShot(0, this, [apply, shown] { apply(shown); });
+        return action;
     };
-    addToLayout(tr("&Toolbar"), "ShowToolbar", true, {}, [this](bool show) { m_tools->setVisible(show); });
-    addToLayout(tr("&Location Bar"), "ShowLocationBar", true, {}, [this](bool show) { m_location->setVisible(show); });
-    addToLayout(tr("&Status Bar"), "ShowStatusBar", true, {}, [this](bool show) { statusBar()->setVisible(show); });
-    addToLayout(tr("&Folder Pane"), "ShowFolderPane", true, QKeySequence(Qt::CTRL | Qt::Key_P), [this](bool show) { m_tree->setVisible(show); });
-    layout->addSeparator();
-    addToLayout(tr("Full &Address"), "FullAddress", false, {}, [this](bool show) { m_pathBar->SetAlwaysText(show); });
+    auto* bars = new QMenu(tr("&Toolbars"), this);
+    bars->addAction(addToLayout(tr("&Standard Buttons"), "ShowToolbar", {}, [this](bool show) { m_tools->setVisible(show); }));
+    bars->addAction(addToLayout(tr("&Address Bar"), "ShowLocationBar", {}, [this](bool show) { m_location->setVisible(show); }));
+    auto* status = addToLayout(tr("Status &Bar"), "ShowStatusBar", {}, [this](bool show) { statusBar()->setVisible(show); });
+    m_showFolders = addToLayout(tr("&Folders"), "ShowFolderPane", QKeySequence(Qt::CTRL | Qt::Key_P), [this](bool show) {
+        m_pane->setVisible(show);
+        FitInfo();
+    }, m_startWithFolders);
+    m_showFolders->setIcon(Launcher::ToolbarIcon("folders", "folder"));
+    auto* panes = new QMenu(tr("&Explorer Bar"), this);
+    panes->addAction(m_showFolders);
 
     m_viewActions = new QActionGroup(this);
     int number = 0;
-    for (auto const& [text, icon] : { std::pair { tr("View as &Icons"), "view-list-icons" }, std::pair { tr("View as &Table"), "view-list-details" },
-             std::pair { tr("View as &Columns"), "view-list-columns" } }) {
-        auto* action = make(text, icon, QKeySequence(Qt::CTRL | Qt::Key(Qt::Key_1 + number)), [this, number] { SetView(number); });
+    for (auto const& text : { tr("Lar&ge Icons"), tr("&Details"), tr("&List") }) {
+        auto* action = make(text, "", QKeySequence(Qt::CTRL | Qt::Key(Qt::Key_1 + number)), [this, number] { SetView(number); });
         action->setCheckable(true);
         action->setChecked(number == 0);
         m_viewActions->addAction(action);
         ++number;
     }
+    auto* refresh = make(tr("&Refresh"), "", QKeySequence(Qt::Key_F5), [this] {
+        // Reads the directory again.
+        auto const path = m_path;
+        m_model->setRootPath(QString());
+        Navigate(path, false);
+    });
 
     auto* file = menuBar()->addMenu(tr("&File"));
-    file->addActions({ m_newFile, m_newFolder });
+    auto* added = file->addMenu(tr("Ne&w"));
+    added->addActions({ m_newFolder });
+    added->addSeparator();
+    added->addAction(m_newFile);
     file->addSeparator();
-    file->addActions({ m_open, m_terminal, m_properties });
+    file->addActions({ m_open, m_terminal });
     file->addSeparator();
-    file->addAction(make(tr("New &Window"), "window-new", QKeySequence(Qt::CTRL | Qt::Key_T), [this] { (new MainWindow(m_path))->show(); }));
-    file->addAction(make(tr("&Quit"), "", QKeySequence(Qt::CTRL | Qt::Key_Q), [this] { close(); }));
+    file->addActions({ m_trash, m_delete, m_rename, m_properties });
+    file->addSeparator();
+    file->addAction(make(tr("New Wi&ndow"), "", QKeySequence(Qt::CTRL | Qt::Key_T), [this] { (new MainWindow(m_path))->show(); }));
+    file->addAction(make(tr("&Close"), "", QKeySequence(Qt::ALT | Qt::Key_F4), [this] { close(); }));
     auto* edit = menuBar()->addMenu(tr("&Edit"));
-    edit->addActions({ m_cut, m_copy, m_copyPath, m_paste });
+    edit->addActions({ m_undo, m_redo });
+    edit->addSeparator();
+    edit->addActions({ m_cut, m_copy, m_paste, m_copyPath });
+    edit->addSeparator();
+    edit->addActions({ m_copyTo, m_moveTo });
     edit->addSeparator();
     edit->addAction(m_selectAll);
-    edit->addSeparator();
-    edit->addActions({ m_rename, m_trash, m_delete });
+    edit->addAction(make(tr("&Invert Selection"), "", {}, [this] {
+        auto const root = m_icons->rootIndex();
+        QItemSelection const all(m_model->index(0, 0, root), m_model->index(m_model->rowCount(root) - 1, m_model->columnCount() - 1, root));
+        m_selection->select(all, QItemSelectionModel::Toggle);
+    }));
     auto* view = menuBar()->addMenu(tr("&View"));
-    view->addMenu(layout);
+    view->addMenu(bars);
+    view->addAction(status);
+    view->addMenu(panes);
     view->addSeparator();
     view->addActions(m_viewActions->actions());
     view->addSeparator();
-    view->addAction(m_showHidden);
-    auto* go = menuBar()->addMenu(tr("&Go"));
-    go->addActions({ m_back, m_forward, m_up, m_home });
-    auto* trashCan = make(tr("&Trash"), "user-trash", QKeySequence(Qt::ALT | Qt::SHIFT | Qt::Key_T), [] { (new TrashWindow)->show(); });
-    go->addAction(trashCan);
+    auto* go = view->addMenu(tr("G&o To"));
+    go->addActions({ m_back, m_forward, m_up });
     go->addSeparator();
-    go->addAction(make(tr("&Location..."), "", QKeySequence(Qt::CTRL | Qt::Key_L), [this] { m_pathBar->Edit(); }));
+    go->addAction(m_home);
+    go->addAction(make(tr("My &Computer"), "my-computer", {}, [this] { Navigate(ComputerPlace); }));
+    go->addAction(make(tr("Control &Panel"), "control-panel", {}, [this] { Navigate(ControlPlace); }));
+    go->addAction(make(tr("Recycle &Bin"), "user-trash", QKeySequence(Qt::ALT | Qt::SHIFT | Qt::Key_T), [] { (new TrashWindow)->show(); }));
+    go->addAction(make(tr("&Address..."), "", QKeySequence(Qt::CTRL | Qt::Key_L), [this] { m_address->Edit(); }));
+    view->addAction(refresh);
+    auto* favorites = menuBar()->addMenu(tr("F&avorites"));
+    connect(favorites, &QMenu::aboutToShow, this, [this, favorites] { FillFavorites(*favorites); });
+    auto* tools = menuBar()->addMenu(tr("&Tools"));
+    tools->addAction(m_searchHere);
+    tools->addSeparator();
+    tools->addAction(m_showHidden);
     auto* help = menuBar()->addMenu(tr("&Help"));
-    help->addAction(tr("&About File Manager"), this, [this] {
-        QMessageBox::about(this, tr("About File Manager"), tr("File Manager\nPart of Vitre32 %1, in the style of SerenityOS.").arg(QStringLiteral(VITRE_VERSION)));
+    help->addAction(tr("&About Vitre32"), this, [this] {
+        QMessageBox::about(this, tr("About Vitre32"), tr("Windows Explorer\nPart of Vitre32 %1").arg(QStringLiteral(VITRE_VERSION)));
     });
+}
 
-    auto* tools = m_tools = addToolBar(tr("Tools"));
+void MainWindow::CreateToolBars()
+{
+    // The flag at the right of the menu.
+    if (auto const picture = ImportedBitmap("Throbber"); !picture.isNull()) {
+        QPixmap box(38, 22);
+        box.fill(picture.toImage().pixelColor(0, 0));
+        QPainter painter(&box);
+        painter.drawPixmap(8, 0, picture, 0, 0, 22, 22);
+        painter.end();
+        auto* flag = new QLabel;
+        flag->setPixmap(box);
+        flag->setFixedSize(box.size());
+        menuBar()->setCornerWidget(flag);
+    }
+    menuBar()->setContentsMargins(4, 2, 2, 0);
+    new BandLines(menuBar(), false);
+
+    auto* tools = m_tools = addToolBar(tr("Standard Buttons"));
     tools->setObjectName(QStringLiteral("tools"));
     tools->setMovable(false);
     tools->setIconSize({ 16, 16 });
-    for (auto const& group : { QList<QAction*> { m_back, m_forward, m_up, m_home, trashCan }, { m_terminal }, { m_newFolder, m_newFile }, { m_trash, m_rename },
-             { m_cut, m_copy, m_paste }, m_viewActions->actions() }) {
-        if (!tools->actions().isEmpty())
-            tools->addSeparator();
-        tools->addActions(group);
-    }
+    tools->setContentsMargins(4, 2, 2, 0);
+    tools->layout()->setContentsMargins(0, 0, 0, 0);
+    tools->layout()->setSpacing(0);
+    new BandLines(tools, false);
+    auto const add = [tools](QAction* action, char const* icon, char const* fallback, bool withText) {
+        auto* button = new QToolButton;
+        button->setDefaultAction(action);
+        button->setAutoRaise(true);
+        button->setToolButtonStyle(withText ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonIconOnly);
+        // The menus show the smaller icons of the actions.
+        QObject::connect(action, &QAction::changed, button, [button, icon, fallback] { button->setIcon(Launcher::ToolbarIcon(icon, fallback)); });
+        button->setIcon(Launcher::ToolbarIcon(icon, fallback));
+        tools->addWidget(button);
+        return button;
+    };
+    auto const withHistory = [this](QToolButton* button, int direction) {
+        auto* menu = new QMenu(button);
+        button->setPopupMode(QToolButton::MenuButtonPopup);
+        button->setMenu(menu);
+        connect(menu, &QMenu::aboutToShow, this, [this, menu, direction] {
+            menu->clear();
+            for (int step = direction, i = 0; i < 9 && m_position + step >= 0 && m_position + step < m_history.size(); step += direction, ++i)
+                menu->addAction(NameOfPlace(m_history.at(m_position + step)), this, [this, step] { GoInHistory(step); });
+        });
+    };
+    withHistory(add(m_back, "back", "go-previous", true), -1);
+    withHistory(add(m_forward, "forward", "go-next", false), 1);
+    add(m_up, "up", "go-up", false);
+    tools->addSeparator();
+    add(m_searchHere, "search", "system-search", true)->setText(tr("Search"));
+    add(m_showFolders, "folders", "folder", true);
+    auto* history = new QToolButton;
+    history->setAutoRaise(true);
+    history->setIcon(Launcher::ToolbarIcon("history", "document-open-recent"));
+    history->setToolTip(tr("History"));
+    history->setPopupMode(QToolButton::InstantPopup);
+    auto* places = new QMenu(history);
+    history->setMenu(places);
+    connect(places, &QMenu::aboutToShow, this, [this, places] {
+        places->clear();
+        for (int i = int(m_history.size()) - 1; i >= 0 && i >= m_history.size() - 15; --i)
+            places->addAction(IconOfPlace(m_history[i]), NameOfPlace(m_history[i]), this, [this, step = i - m_position] { GoInHistory(step); });
+    });
+    tools->addWidget(history);
+    tools->addSeparator();
+    add(m_moveTo, "move-to", "edit-cut", false);
+    add(m_copyTo, "copy-to", "edit-copy", false);
+    add(m_trash, "delete", "edit-delete", false);
+    add(m_undo, "undo", "edit-undo", false);
+    tools->addSeparator();
+    auto* views = new QToolButton;
+    views->setAutoRaise(true);
+    views->setIcon(Launcher::ToolbarIcon("views", "view-list-icons"));
+    views->setToolTip(tr("Views"));
+    views->setPopupMode(QToolButton::InstantPopup);
+    auto* menu = new QMenu(views);
+    menu->addActions(m_viewActions->actions());
+    views->setMenu(menu);
+    tools->addWidget(views);
+
     setContextMenuPolicy(Qt::NoContextMenu); // which could hide the toolbars
     addToolBarBreak();
-    auto* location = m_location = addToolBar(tr("Location"));
+    auto* location = m_location = addToolBar(tr("Address Bar"));
     location->setMovable(false);
-    m_pathBar = new PathBar;
-    m_pathBar->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    location->addWidget(m_pathBar);
-    connect(m_pathBar, &PathBar::Chosen, this, [this](QString const& path) {
-        if (!QFileInfo::exists(path))
-            QMessageBox::warning(this, tr("Location"), tr("\"%1\" does not exist.").arg(path));
-        else
+    m_address = new AddressBar;
+    m_address->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    location->addWidget(m_address);
+    location->setContentsMargins(2, 2, 2, 2);
+    location->layout()->setContentsMargins(0, 0, 0, 0);
+    new BandLines(location, true);
+    connect(m_address, &AddressBar::Chosen, this, [this](QString const& path) {
+        if (path != ComputerPlace && path != ControlPlace && !QFileInfo::exists(path)) {
+            QMessageBox::critical(this, tr("Address Bar"), tr("Cannot find \"%1\". Make sure the path is correct.").arg(path));
+            m_address->SetPath(m_path);
+        } else {
             Navigate(path);
+        }
     });
+}
+
+// Kept in the settings file as [Favorites] Place1 and so on.
+void MainWindow::FillFavorites(QMenu& menu)
+{
+    menu.clear();
+    auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    QStringList places;
+    for (int i = 1; auto const place = settings.Get("Favorites", "Place" + std::to_string(i)); ++i)
+        places << QString::fromStdString(*place);
+    auto const save = [](QStringList const& all) {
+        auto file = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+        for (int i = 1; file.Get("Favorites", "Place" + std::to_string(i)); ++i)
+            file.Remove("Favorites", "Place" + std::to_string(i));
+        for (int i = 0; i < all.size(); ++i)
+            file.Set("Favorites", "Place" + std::to_string(i + 1), all[i].toStdString());
+        file.Save(XdgPaths::SettingsFile());
+    };
+    bool const known = places.contains(m_path);
+    menu.addAction(known ? tr("&Remove from Favorites") : tr("&Add to Favorites"), this, [this, known, places, save]() mutable {
+        known ? void(places.removeAll(m_path)) : places.append(m_path);
+        save(places);
+    });
+    menu.addSeparator();
+    for (auto const& place : places)
+        menu.addAction(IconOfPlace(place), NameOfPlace(place), this, [this, place] { Navigate(place); });
+    if (places.isEmpty())
+        menu.addAction(tr("(Empty)"))->setEnabled(false);
 }
 
 QAbstractItemView* MainWindow::CurrentView() const { return qobject_cast<QAbstractItemView*>(m_views->currentWidget()); }
 
 void MainWindow::SetView(int number, bool settingsChanged)
 {
-    m_views->setCurrentIndex(number);
+    if (!IsVirtual())
+        m_views->setCurrentIndex(number);
     m_viewActions->actions().at(number)->setChecked(true);
     if (settingsChanged)
         Remember("View", number);
-    CurrentView()->setFocus();
+    m_views->currentWidget()->setFocus();
 }
 
 // Location
 
+bool MainWindow::IsVirtual() const { return m_path == ComputerPlace || m_path == ControlPlace; }
+
 QString MainWindow::ParentOf(QString const& path) const
 {
+    if (path == QLatin1String("/") || path == ControlPlace)
+        return ComputerPlace;
     auto parent = QFileInfo(path).absolutePath();
     while (!QFileInfo(parent).isDir())
         parent = QFileInfo(parent).absolutePath();
     return parent;
 }
 
+void MainWindow::ShowComputer()
+{
+    m_computerModel->clear();
+    auto const add = [this](QIcon const& icon, QString const& name, QString const& path) {
+        auto* item = new QStandardItem(icon, name);
+        item->setEditable(false);
+        item->setData(path, Qt::UserRole);
+        m_computerModel->appendRow(item);
+    };
+    for (auto const& volume : Volumes())
+        add(volume.icon, volume.name, volume.path);
+    add(IconOfPlace(ControlPlace), NameOfPlace(ControlPlace), ControlPlace);
+    m_selection->clear();
+    m_views->setCurrentWidget(m_computer);
+}
+
+void MainWindow::ShowControlPanel()
+{
+    std::vector<DesktopEntry> programs;
+    for (auto const& entry : m_launcher.Entries()) {
+        // Vitre32's own are hidden from the start menu, as they are here.
+        if (entry.HasCategory("Settings") && (!entry.hidden || entry.id.starts_with("org.vitre32.")))
+            programs.push_back(entry);
+    }
+    std::sort(programs.begin(), programs.end(), [](auto const& a, auto const& b) {
+        return QString::fromStdString(a.name).localeAwareCompare(QString::fromStdString(b.name)) < 0;
+    });
+    m_controlModel->clear();
+    for (auto const& entry : programs) {
+        auto* item = new QStandardItem(Launcher::IconFor(&entry), QString::fromStdString(entry.name));
+        item->setEditable(false);
+        item->setToolTip(QString::fromStdString(entry.comment));
+        item->setData(QString::fromStdString(entry.id), Qt::UserRole);
+        m_controlModel->appendRow(item);
+    }
+    m_selection->clear();
+    m_views->setCurrentWidget(m_control);
+}
+
 void MainWindow::Navigate(QString const& wanted, bool remember)
 {
+    if (wanted == ComputerPlace || wanted == ControlPlace) {
+        m_path = wanted;
+        m_toSelect.clear();
+        if (remember) {
+            m_history = m_history.mid(0, m_position + 1);
+            if (m_history.isEmpty() || m_history.last() != wanted)
+                m_history << wanted;
+            m_position = int(m_history.size()) - 1;
+        }
+        wanted == ComputerPlace ? ShowComputer() : ShowControlPanel();
+        LocationChanged();
+        return;
+    }
     auto path = QDir::cleanPath(QFileInfo(wanted.isEmpty() ? QDir::homePath() : wanted).absoluteFilePath());
     QString file;
     if (!QFileInfo(path).isDir()) {
@@ -361,7 +652,7 @@ void MainWindow::Navigate(QString const& wanted, bool remember)
         path = ParentOf(path);
     }
     if (QFileInfo const info(path); !info.isReadable() || !info.isExecutable()) {
-        QMessageBox::warning(this, tr("File Manager"), tr("You are not allowed to open \"%1\".").arg(path));
+        QMessageBox::warning(this, tr("Explorer"), tr("You are not allowed to open \"%1\".").arg(path));
         if (!m_path.isEmpty()) {
             LocationChanged(); // selects the old one in the tree again
             return;
@@ -381,7 +672,8 @@ void MainWindow::Navigate(QString const& wanted, bool remember)
     m_fitColumns = true;
     m_icons->setRootIndex(root);
     m_table->setRootIndex(root);
-    m_columns->setRootIndex(root);
+    m_list->setRootIndex(root);
+    m_views->setCurrentIndex(int(m_viewActions->actions().indexOf(m_viewActions->checkedAction())));
     LocationChanged();
     if (!file.isEmpty())
         SelectWhenListed(file);
@@ -398,19 +690,20 @@ void MainWindow::GoInHistory(int step)
 
 void MainWindow::LocationChanged()
 {
-    setWindowTitle(tr("%1 - File Manager").arg(m_path));
-    m_pathBar->SetPath(m_path);
-    auto const index = m_directories->index(m_path);
+    setWindowTitle(NameOfPlace(m_path));
+    setWindowIcon(m_path == ControlPlace ? QIcon::fromTheme(QStringLiteral("control-panel")) : QIcon::fromTheme(QStringLiteral("system-file-manager")));
+    m_address->SetPath(m_path);
+    auto const index = m_folders->IndexOf(m_path);
     {
         QSignalBlocker const blocker(m_tree->selectionModel());
         m_tree->selectionModel()->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect);
     }
-    for (auto parent = index; parent.isValid(); parent = parent.parent())
+    for (auto parent = index.parent(); parent.isValid(); parent = parent.parent())
         m_tree->expand(parent);
     // Once the directories above it have been read.
     QTimer::singleShot(150, this, [this, path = m_path] {
         if (path == m_path)
-            m_tree->scrollTo(m_directories->index(path));
+            m_tree->scrollTo(m_folders->IndexOf(path));
     });
     m_tree->viewport()->update();
     UpdateActions();
@@ -458,9 +751,10 @@ void MainWindow::Create(QString const& name, bool directory)
     auto const unique = UniqueName(m_path, name);
     QFile file(dir.filePath(unique));
     if (!(directory ? dir.mkdir(unique) : file.open(QIODevice::WriteOnly | QIODevice::NewOnly))) {
-        QMessageBox::warning(this, tr("File Manager"), tr("\"%1\" could not be created.").arg(unique));
+        QMessageBox::warning(this, tr("Explorer"), tr("\"%1\" could not be created.").arg(unique));
         return;
     }
+    UndoHistory::Instance().Record(tr("New"), { { UndoHistory::Change::Kind::Appeared, dir.filePath(unique) } });
     // Let the user name it right away.
     m_editSelected = true;
     SelectWhenListed(dir.filePath(unique));
@@ -490,6 +784,14 @@ void MainWindow::CopyToClipboard(bool cut)
     QApplication::clipboard()->setMimeData(data);
 }
 
+void MainWindow::PasteOnceActive()
+{
+    connect(qApp, &QGuiApplication::focusWindowChanged, this, [this](QWindow* window) {
+        if (window)
+            QTimer::singleShot(100, this, &MainWindow::Paste);
+    }, Qt::SingleShotConnection);
+}
+
 void MainWindow::Paste()
 {
     auto const* data = QApplication::clipboard()->mimeData();
@@ -508,15 +810,37 @@ void MainWindow::Paste()
         QApplication::clipboard()->clear(); // they will be gone from there
 }
 
+void MainWindow::CopyOrMoveTo(bool move)
+{
+    auto const files = Selection();
+    if (files.isEmpty())
+        return;
+    auto const target = QFileDialog::getExistingDirectory(this, move ? tr("Move To Folder") : tr("Copy To Folder"), m_path);
+    if (!target.isEmpty())
+        FileOperation::Start(move ? FileTransfer::Kind::Move : FileTransfer::Kind::Copy, files, target);
+}
+
 void MainWindow::Trash()
 {
     QStringList failed;
+    QList<UndoHistory::Change> changes;
     for (auto const& path : Selection()) {
-        if (!QFile::moveToTrash(path))
+        QString inTrash;
+        if (!QFile::moveToTrash(path, &inTrash))
             failed << QFileInfo(path).fileName();
+        else if (!inTrash.isEmpty())
+            changes.append({ UndoHistory::Change::Kind::Trashed, path, inTrash });
     }
+    UndoHistory::Instance().Record(tr("Delete"), std::move(changes));
     if (!failed.isEmpty())
-        QMessageBox::warning(this, tr("Move to Trash"), tr("These could not be moved to the trash:\n\n%1").arg(failed.join(QLatin1Char('\n'))));
+        QMessageBox::warning(this, tr("Delete"), tr("These could not be moved to the Recycle Bin:\n\n%1").arg(failed.join(QLatin1Char('\n'))));
+}
+
+void MainWindow::UndoOrRedo(bool undo)
+{
+    auto const errors = undo ? UndoHistory::Instance().Undo() : UndoHistory::Instance().Redo();
+    if (!errors.isEmpty())
+        QMessageBox::warning(this, undo ? tr("Undo") : tr("Redo"), errors.mid(0, 10).join(QLatin1Char('\n')));
 }
 
 void MainWindow::DeleteForever()
@@ -547,12 +871,17 @@ void MainWindow::ShowContextMenu(QAbstractItemView& view, QPoint position)
     auto const index = view.indexAt(position);
     if (!index.isValid()) {
         m_selection->clearSelection();
-        menu->addActions({ m_newFolder, m_newFile });
+        auto* views = menu->addMenu(tr("&View"));
+        views->addActions(m_viewActions->actions());
         menu->addSeparator();
-        menu->addActions({ m_paste, m_terminal });
+        menu->addAction(m_paste);
+        menu->addAction(m_terminal);
         menu->addAction(m_copyPath);
         menu->addSeparator();
-        menu->addAction(m_showHidden);
+        auto* added = menu->addMenu(tr("Ne&w"));
+        added->addActions({ m_newFolder });
+        added->addSeparator();
+        added->addAction(m_newFile);
         menu->addSeparator();
         menu->addAction(m_properties);
     } else {
@@ -572,7 +901,7 @@ void MainWindow::ShowContextMenu(QAbstractItemView& view, QPoint position)
         menu->addSeparator();
         menu->addActions({ m_cut, m_copy, m_copyPath });
         menu->addSeparator();
-        menu->addActions({ m_rename, m_trash });
+        menu->addActions({ m_trash, m_rename });
         menu->addSeparator();
         menu->addAction(m_properties);
     }
@@ -583,12 +912,14 @@ void MainWindow::UpdateActions()
 {
     m_back->setEnabled(m_position > 0);
     m_forward->setEnabled(m_position + 1 < m_history.size());
-    m_up->setEnabled(m_path != QLatin1String("/"));
+    m_up->setEnabled(m_path != ComputerPlace);
     auto const selected = Selection();
-    bool const writable = QFileInfo(m_path).isWritable();
-    for (auto* action : { m_open, m_copy })
+    bool const writable = !IsVirtual() && QFileInfo(m_path).isWritable();
+    for (auto* action : { m_open, m_copy, m_copyTo })
         action->setEnabled(!selected.isEmpty());
-    for (auto* action : { m_cut, m_trash, m_delete })
+    for (auto* action : { m_terminal, m_properties, m_copyPath })
+        action->setEnabled(!IsVirtual());
+    for (auto* action : { m_cut, m_trash, m_delete, m_moveTo })
         action->setEnabled(!selected.isEmpty() && writable);
     m_rename->setEnabled(selected.size() == 1 && writable);
     m_newFolder->setEnabled(writable);
@@ -599,6 +930,22 @@ void MainWindow::UpdateActions()
 
 void MainWindow::UpdateStatus()
 {
+    UpdateInfo();
+    if (IsVirtual()) {
+        auto const* view = m_path == ControlPlace ? m_control : m_computer;
+        auto const selection = view->selectionModel()->selectedIndexes();
+        m_status->setText(tr("%1 object(s)").arg(view->model()->rowCount()));
+        if (!selection.isEmpty() && m_path == ControlPlace) {
+            m_status->setText(selection.first().data(Qt::ToolTipRole).toString());
+        } else if (!selection.isEmpty()) {
+            for (auto const& volume : Volumes()) {
+                if (volume.path == selection.first().data(Qt::UserRole).toString())
+                    m_status->setText(tr("Free Space: %1, Capacity: %2").arg(InfoPanel::ThreeDigits(volume.free), InfoPanel::ThreeDigits(volume.total)));
+            }
+        }
+        m_sizes->clear();
+        return;
+    }
     auto const root = m_model->index(m_path);
     auto const selected = Selection();
     qint64 bytes = 0;
@@ -614,11 +961,50 @@ void MainWindow::UpdateStatus()
             bytes += m_model->SizeOf(m_model->index(path));
         }
     }
-    auto const size = HumanSize(bytes);
-    if (!selected.isEmpty())
-        m_status->setText(tr("%1 selected (%2)").arg(count).arg(size));
-    else
-        m_status->setText(count == 1 ? tr("1 item (%1)").arg(size) : tr("%1 items (%2)").arg(count).arg(size));
+    m_sizes->setText(bytes < 1024 ? tr("%1 bytes").arg(bytes) : HumanSize(bytes));
+    m_status->setText(!selected.isEmpty() ? tr("%1 object(s) selected").arg(count)
+                                          : tr("%1 object(s) (Disk free space: %2)").arg(count).arg(QLocale().formattedDataSize(QStorageInfo(m_path).bytesAvailable(), 2, QLocale::DataSizeTraditionalFormat)));
+}
+
+void MainWindow::UpdateInfo()
+{
+    m_info->SetPlace(IconOfPlace(m_path), NameOfPlace(m_path));
+    m_info->SetHint(tr("Select an item to view its description."));
+    if (IsVirtual()) {
+        auto const selection = (m_path == ControlPlace ? m_control : m_computer)->selectionModel()->selectedIndexes();
+        if (selection.isEmpty())
+            return;
+        auto const name = selection.first().data().toString();
+        m_info->SetItem(name, { selection.first().data(Qt::ToolTipRole).toString() });
+        for (auto const& volume : Volumes()) {
+            if (m_path == ComputerPlace && volume.path == selection.first().data(Qt::UserRole).toString())
+                m_info->SetDisk(name, volume.type, volume.total, volume.free);
+        }
+        return;
+    }
+    auto const selected = Selection();
+    if (selected.size() > 1)
+        m_info->SetItem({}, { tr("%1 items selected.").arg(selected.size()) });
+    if (selected.size() != 1)
+        return;
+    auto const index = m_model->index(selected.first());
+    QFileInfo const file(selected.first());
+    QStringList details { index.siblingAtColumn(2).data().toString(), {}, tr("Modified: %1").arg(QLocale().toString(file.lastModified(), QLocale::ShortFormat)) };
+    if (!file.isDir())
+        details << QString() << tr("Size: %1").arg(InfoPanel::ThreeDigits(m_model->SizeOf(index)));
+    m_info->SetItem(file.fileName(), details);
+}
+
+void MainWindow::resizeEvent(QResizeEvent* event)
+{
+    QMainWindow::resizeEvent(event);
+    FitInfo();
+}
+
+// The panel needs room, which the files need more.
+void MainWindow::FitInfo()
+{
+    m_info->setVisible(width() - (m_pane->isHidden() ? 0 : m_pane->width()) >= 420);
 }
 
 }

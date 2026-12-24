@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=Sound Player
-Comment=Play music and sounds
+Name=Media Player
+Comment=Plays music
 Exec="@VITRE_PROGRAM@" %F
 Icon=audio-player
 Categories=AudioVideo;Audio;Player;

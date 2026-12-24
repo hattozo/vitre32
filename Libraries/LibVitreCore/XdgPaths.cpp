@@ -30,6 +30,7 @@ fs::path Home()
 }
 
 fs::path ConfigHome() { return AbsoluteFromEnv("XDG_CONFIG_HOME").value_or(Home() / ".config"); }
+fs::path StateHome() { return AbsoluteFromEnv("XDG_STATE_HOME").value_or(Home() / ".local/state"); }
 fs::path DataHome() { return AbsoluteFromEnv("XDG_DATA_HOME").value_or(Home() / ".local/share"); }
 
 std::vector<fs::path> DataDirs()
@@ -60,6 +61,8 @@ std::string Edition()
     return "2000";
 }
 
+std::string EditionName() { return "Windows " + Edition(); }
+
 std::string IconTheme()
 {
     auto name = "Vitre32-" + Edition();
@@ -89,6 +92,25 @@ std::optional<fs::path> FindResource(fs::path const& relative)
             return path;
     }
     return {};
+}
+
+void SetCursorEnvironment()
+{
+    // Setting the path replaces the usual one.
+    static std::string const usual = [] {
+        if (auto const* existing = std::getenv("XCURSOR_PATH"); existing && *existing)
+            return std::string(existing);
+        auto path = (DataHome() / "icons").string() + ":" + (Home() / ".icons").string();
+        for (auto const& directory : DataDirs())
+            path += ":" + (directory / "icons").string();
+        return path;
+    }();
+    std::string path;
+    for (auto const& directory : ResourceDirs())
+        path += (directory / "Icons").string() + ":";
+    ::setenv("XCURSOR_PATH", (path + usual).c_str(), 1);
+    ::setenv("XCURSOR_THEME", IconTheme().c_str(), 1);
+    ::setenv("XCURSOR_SIZE", "24", 1);
 }
 
 }

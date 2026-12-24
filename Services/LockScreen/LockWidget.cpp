@@ -2,8 +2,10 @@
 #include "LockWidget.h"
 
 #include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreQtTheme/QtTheme.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreQtTheme/WindowPainter.h>
+#include <LibVitreShell/Banner.h>
 
 #include <QGridLayout>
 #include <QIcon>
@@ -11,6 +13,7 @@
 #include <QLineEdit>
 #include <QPainter>
 #include <QPushButton>
+#include <QVBoxLayout>
 
 #include <pwd.h>
 #include <unistd.h>
@@ -33,31 +36,44 @@ LockWidget::LockWidget(Authenticator& authenticator)
     , m_content(new QWidget(this))
     , m_message(new QLabel)
     , m_password(new QLineEdit)
-    , m_unlock(new QPushButton(tr("&Unlock")))
+    , m_unlock(new QPushButton(tr("OK")))
 {
-    setWindowTitle(tr("Locked"));
+    setWindowTitle(tr("Unlock Computer"));
     auto* icon = new QLabel;
-    icon->setPixmap(QIcon::fromTheme(QStringLiteral("system-users")).pixmap(32, 32));
-    auto* text = new QLabel(tr("%1 locked this computer.").arg(UserName()));
+    icon->setPixmap(QIcon::fromTheme(QStringLiteral("unlock-computer")).pixmap(32, 32));
+    icon->setAlignment(Qt::AlignTop);
+    auto const user = UserName();
+    auto* text = new QLabel(tr("This computer is in use and has been locked.\n\nOnly %1 or an administrator can unlock this computer.").arg(user));
     text->setTextFormat(Qt::PlainText);
+    text->setWordWrap(true);
+    auto* name = new QLineEdit(user);
+    name->setEnabled(false);
     m_password->setEchoMode(QLineEdit::Password);
     m_password->setContextMenuPolicy(Qt::NoContextMenu);
     m_password->setAccessibleName(tr("Password"));
     m_unlock->setDefault(true);
-    m_unlock->setFixedWidth(80);
+    m_unlock->setFixedSize(75, 23);
 
-    auto* layout = new QGridLayout(m_content);
-    layout->setContentsMargins(8, 10, 8, 8);
-    layout->setHorizontalSpacing(8);
-    layout->setVerticalSpacing(8);
-    layout->addWidget(icon, 0, 0, 2, 1, Qt::AlignTop);
-    layout->addWidget(text, 0, 1, 1, 3);
-    layout->addWidget(new QLabel(tr("Password:")), 1, 1);
-    layout->addWidget(m_password, 1, 2, 1, 2);
-    layout->addWidget(m_message, 2, 1, 1, 2);
-    layout->addWidget(m_unlock, 2, 3, Qt::AlignRight);
-    layout->setColumnStretch(2, 1);
-    m_content->setFixedSize(340, 98);
+    auto* layout = new QVBoxLayout(m_content);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+    layout->addWidget(new Banner("LogonBanner"));
+    auto* grid = new QGridLayout;
+    grid->setContentsMargins(16, 12, 12, 11);
+    grid->setHorizontalSpacing(12);
+    grid->setVerticalSpacing(8);
+    grid->addWidget(icon, 0, 0);
+    grid->addWidget(text, 0, 1, 1, 2);
+    grid->addWidget(new QLabel(tr("User name:")), 1, 1);
+    grid->addWidget(name, 1, 2);
+    grid->addWidget(new QLabel(tr("Password:")), 2, 1);
+    grid->addWidget(m_password, 2, 2);
+    grid->addWidget(m_message, 3, 1, 1, 2);
+    grid->addWidget(m_unlock, 4, 2, Qt::AlignRight);
+    grid->setColumnStretch(2, 1);
+    m_message->setMinimumHeight(m_message->fontMetrics().height());
+    layout->addLayout(grid);
+    m_content->setFixedSize(413, m_content->sizeHint().height());
 
     connect(m_password, &QLineEdit::returnPressed, this, &LockWidget::Submit);
     connect(m_unlock, &QPushButton::clicked, this, &LockWidget::Submit);
@@ -89,15 +105,15 @@ void LockWidget::Submit()
 
 QRect LockWidget::Window() const
 {
-    auto const layout = StylePainter::LayoutWindow(m_content->width(), m_content->height(), 0, ThemeWatcher::Instance().Current());
+    auto const layout = StylePainter::LayoutWindow(m_content->width(), m_content->height(), 0, ThemeWatcher::Instance().Current(), false, false);
     QRect frame = ToQRect(layout.frame);
-    frame.moveCenter(rect().center());
+    frame.moveTopLeft({ (width() - frame.width()) / 2, (height() - frame.height()) / 3 });
     return frame;
 }
 
 void LockWidget::resizeEvent(QResizeEvent*)
 {
-    auto const layout = StylePainter::LayoutWindow(m_content->width(), m_content->height(), 0, ThemeWatcher::Instance().Current());
+    auto const layout = StylePainter::LayoutWindow(m_content->width(), m_content->height(), 0, ThemeWatcher::Instance().Current(), false, false);
     m_content->move(Window().topLeft() + QPoint(layout.content.x, layout.content.y));
 }
 
@@ -109,9 +125,7 @@ void LockWidget::paintEvent(QPaintEvent*)
     auto const& theme = ThemeWatcher::Instance().Current();
     painter.fillRect(rect(), ToQColor(theme[ColorRole::Background]));
 
-    auto font = this->font();
-    font.setBold(true);
-    DrawWindow(painter, Window().topLeft(), m_content->size(), theme, WindowState::Active, windowTitle(), QIcon::fromTheme(QStringLiteral("dialog-password")), font, 0);
+    DrawWindow(painter, Window().topLeft(), m_content->size(), theme, WindowState::Active, windowTitle(), QIcon(), LoadFont(FontKind::Title), 0);
 }
 
 }

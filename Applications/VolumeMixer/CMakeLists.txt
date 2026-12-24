@@ -1,0 +1,5 @@
+add_executable(VolumeMixer Main.cpp MixerWindow.cpp Streams.cpp)
+set_target_properties(VolumeMixer PROPERTIES AUTOMOC ON)
+target_link_libraries(VolumeMixer PRIVATE LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::Widgets)
+install(TARGETS VolumeMixer RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
+vitre_add_desktop_entry(VolumeMixer)

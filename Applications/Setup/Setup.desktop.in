@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Vitre32 Setup
+Comment=Chooses a version of Windows and copies its artwork from an ISO
+Exec=@VITRE_PROGRAM@
+Icon=add-remove-programs
+Categories=Settings;
+OnlyShowIn=Vitre32;
+StartupWMClass=org.vitre32.Setup

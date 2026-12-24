@@ -105,6 +105,16 @@ std::vector<std::string> ConfigFile::Sections() const
     return sections;
 }
 
+std::vector<std::string> ConfigFile::Keys(std::string_view section) const
+{
+    std::vector<std::string> keys;
+    for (auto const& line : m_lines) {
+        if (line.kind == Kind::Entry && line.section == section)
+            keys.push_back(line.key);
+    }
+    return keys;
+}
+
 void ConfigFile::Remove(std::string_view section, std::string_view key)
 {
     std::erase_if(m_lines, [&](auto const& line) { return line.kind == Kind::Entry && line.section == section && line.key == key; });

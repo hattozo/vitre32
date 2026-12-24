@@ -100,7 +100,11 @@ void FileTransfer::Run()
                 continue; // it is already there
             name = UniqueName(directory, name);
         }
-        Transfer(source, directory + QLatin1Char('/') + name);
+        auto const target = directory + QLatin1Char('/') + name;
+        bool const isNew = !Exists(QFileInfo(target));
+        Transfer(source, target);
+        if (isNew && Exists(QFileInfo(target)) && (m_kind == Kind::Copy || !Exists(QFileInfo(source))))
+            m_results.append({ source, target });
     }
 }
 

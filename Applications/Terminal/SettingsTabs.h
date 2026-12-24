@@ -7,6 +7,7 @@
 
 class QButtonGroup;
 class QCheckBox;
+class QComboBox;
 class QLabel;
 class QSpinBox;
 
@@ -36,6 +37,7 @@ private:
 
     QCheckBox* m_defaultFont;
     QLabel* m_fontName;
+    QComboBox* m_colors;
     QWidget* m_chooseFont;
     QFont m_font;
     QButtonGroup* m_shape;

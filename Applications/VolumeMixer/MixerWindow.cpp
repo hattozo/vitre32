@@ -1,0 +1,199 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#include "MixerWindow.h"
+
+#include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/Sound.h>
+#include <LibVitreCore/XdgPaths.h>
+#include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreQtTheme/ThemeWatcher.h>
+
+#include <QBoxLayout>
+#include <QGroupBox>
+#include <QIcon>
+#include <QLabel>
+#include <QPainter>
+#include <QSlider>
+#include <QToolButton>
+
+namespace Vitre {
+
+// A slider beside the wedge that shows which end is louder, which fills with
+// green as far as the sound is loud.
+class MixerSlider final : public QWidget {
+public:
+    MixerSlider()
+        : m_slider(new QSlider(Qt::Vertical, this))
+    {
+        setFixedSize(60, 128);
+        m_slider->setRange(0, 100);
+        m_slider->setPageStep(10);
+        m_slider->setGeometry(8, 0, 24, 128);
+        setFocusProxy(m_slider);
+    }
+    QSlider& Slider() { return *m_slider; }
+    void SetLevel(double level)
+    {
+        m_level = level;
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        auto const& theme = ThemeWatcher::Instance().Current();
+        QPolygonF const wedge({ { 38, 6 }, { 50, 6 }, { 38, 121 } });
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(ToQColor(theme[ColorRole::ButtonLight]));
+        painter.drawPolygon(wedge);
+        if (m_level > 0) {
+            painter.save();
+            painter.setClipRect(QRectF(0, 121 - 115 * std::min(m_level, 1.0), width(), 128));
+            painter.setBrush(QColor(0, 192, 0));
+            painter.drawPolygon(wedge);
+            painter.restore();
+        }
+        painter.setRenderHint(QPainter::Antialiasing, false);
+        painter.setPen(ToQColor(theme[ColorRole::ButtonShadow]));
+        painter.drawLine(38, 6, 50, 6);
+        painter.drawLine(38, 6, 38, 121);
+        painter.setPen(ToQColor(theme[ColorRole::ButtonHilight]));
+        painter.drawLine(50, 6, 39, 121);
+    }
+
+private:
+    QSlider* m_slider;
+    double m_level { 0 };
+};
+
+MixerWindow::MixerWindow()
+{
+    setWindowTitle(tr("Volume Mixer"));
+    setWindowIcon(QIcon::fromTheme(QStringLiteral("audio-volume-high")));
+    auto* layout = new QHBoxLayout(this);
+    layout->setContentsMargins(11, 11, 11, 11);
+    layout->setSpacing(7);
+    layout->setSizeConstraint(QLayout::SetFixedSize);
+
+    auto* device = new QGroupBox(tr("&Device"));
+    auto* deviceRow = new QHBoxLayout(device);
+    m_device = AddColumn(*deviceRow, tr("Speakers"), QIcon::fromTheme(QStringLiteral("audio-card")));
+    device->setFocusProxy(m_device.slider);
+    layout->addWidget(device);
+    connect(&m_device.slider->Slider(), &QSlider::valueChanged, &m_volume, &Volume::Set);
+    connect(m_device.mute, &QToolButton::clicked, this, [this] { m_volume.SetMuted(!m_volume.IsMuted()); });
+    connect(&m_volume, &Volume::Changed, this, &MixerWindow::UpdateDevice);
+
+    auto* programs = new QGroupBox(tr("Applications"));
+    m_programs = new QHBoxLayout(programs);
+    m_programs->setSpacing(4);
+    layout->addWidget(programs);
+    m_system = AddColumn(*m_programs, tr("System Sounds"), QIcon::fromTheme(QStringLiteral("preferences-desktop-sound")));
+    Show(m_system, Sound::VolumePercent(), Sound::VolumePercent() == 0);
+    auto const set = [this](int percent) {
+        auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+        settings.Set("Sounds", "Volume", std::to_string(percent));
+        settings.Save(XdgPaths::SettingsFile());
+        Show(m_system, percent, percent == 0);
+    };
+    connect(&m_system.slider->Slider(), &QSlider::valueChanged, this, set);
+    // As Windows does, to hear how loud it is.
+    connect(&m_system.slider->Slider(), &QSlider::sliderReleased, this, [] { Sound::Play("SystemDefault"); });
+    connect(m_system.mute, &QToolButton::clicked, this, [set] { set(Sound::VolumePercent() == 0 ? 100 : 0); });
+
+    connect(&m_streams, &Streams::Changed, this, &MixerWindow::UpdateStreams);
+    UpdateDevice();
+    UpdateStreams();
+}
+
+MixerWindow::Column MixerWindow::AddColumn(QHBoxLayout& row, QString const& name, QIcon const& icon)
+{
+    Column column { new QWidget, new QLabel, new QLabel, new MixerSlider, new QToolButton };
+    column.widget->setFixedWidth(96);
+    auto* layout = new QVBoxLayout(column.widget);
+    layout->setContentsMargins(0, 4, 0, 0);
+    layout->setSpacing(4);
+    column.icon->setPixmap(icon.pixmap(32, 32));
+    column.name->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
+    column.name->setTextFormat(Qt::PlainText);
+    column.name->setFixedSize(92, 2 * column.name->fontMetrics().lineSpacing());
+    column.name->setText(column.name->fontMetrics().elidedText(name, Qt::ElideRight, 90));
+    column.name->setToolTip(name);
+    column.slider->Slider().setAccessibleName(tr("Volume of %1").arg(name));
+    column.mute->setAutoRaise(true);
+    column.mute->setIconSize({ 16, 16 });
+    column.mute->setFixedSize(24, 23);
+    column.mute->setAccessibleName(tr("Mute %1").arg(name));
+    for (auto* widget : { static_cast<QWidget*>(column.icon), static_cast<QWidget*>(column.name), static_cast<QWidget*>(column.slider), static_cast<QWidget*>(column.mute) })
+        layout->addWidget(widget, 0, Qt::AlignHCenter);
+    row.addWidget(column.widget);
+    return column;
+}
+
+void MixerWindow::Meter(Column& column, int stream)
+{
+    if (column.meter && column.metered == stream)
+        return;
+    delete column.meter;
+    column.metered = stream;
+    column.meter = new LevelMeter(stream, column.widget);
+    connect(column.meter, &LevelMeter::Changed, column.slider, [slider = column.slider, meter = column.meter] { slider->SetLevel(meter->Level()); });
+}
+
+void MixerWindow::Show(Column const& column, int percent, bool muted)
+{
+    auto& slider = column.slider->Slider();
+    if (!slider.isSliderDown()) {
+        QSignalBlocker const blocker(slider);
+        slider.setValue(percent);
+    }
+    slider.setToolTip(QStringLiteral("%1%").arg(percent));
+    column.mute->setIcon(QIcon::fromTheme(muted ? QStringLiteral("audio-volume-muted") : QStringLiteral("audio-volume-high")));
+    column.mute->setToolTip(muted ? tr("Unmute") : tr("Mute"));
+}
+
+void MixerWindow::UpdateDevice()
+{
+    m_device.widget->setEnabled(m_volume.IsAvailable());
+    Show(m_device, m_volume.Percent(), m_volume.IsMuted());
+    if (m_volume.IsAvailable())
+        Meter(m_device, -1);
+}
+
+void MixerWindow::UpdateStreams()
+{
+    auto const& streams = m_streams.List();
+    m_columns.removeIf([&](auto const& entry) {
+        if (std::any_of(streams.begin(), streams.end(), [&](auto const& stream) { return stream.key == entry.first; }))
+            return false;
+        entry.second.widget->hide();
+        entry.second.widget->deleteLater();
+        return true;
+    });
+    for (auto const& stream : streams) {
+        auto found = std::find_if(m_columns.begin(), m_columns.end(), [&](auto const& entry) { return entry.first == stream.key; });
+        if (found == m_columns.end()) {
+            auto icon = QIcon::fromTheme(stream.icon, QIcon::fromTheme(stream.icon.toLower()));
+            if (icon.isNull())
+                icon = QIcon::fromTheme(QStringLiteral("audio-x-generic"));
+            auto const column = AddColumn(*m_programs, stream.name, icon);
+            connect(&column.slider->Slider(), &QSlider::valueChanged, this, [this, key = stream.key](int percent) { m_streams.SetVolume(key, percent); });
+            connect(column.mute, &QToolButton::clicked, this, [this, key = stream.key] {
+                for (auto const& other : m_streams.List()) {
+                    if (other.key == key) {
+                        m_streams.SetMuted(key, !other.muted);
+                        break;
+                    }
+                }
+                UpdateStreams();
+            });
+            m_columns.append({ stream.key, column });
+            found = m_columns.end() - 1;
+        }
+        Show(found->second, stream.percent, stream.muted);
+        Meter(found->second, stream.ids.first());
+    }
+}
+
+}

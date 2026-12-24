@@ -30,14 +30,14 @@ QFont TaskButton::LabelFont() const
 QSize TaskButton::sizeHint() const
 {
     if (text().isEmpty())
-        return { 24, 24 };
-    return { 4 + 16 + 4 + QFontMetrics(LabelFont()).horizontalAdvance(text()) + 8, 21 };
+        return { 23, 22 };
+    return { 23 + QFontMetrics(LabelFont()).horizontalAdvance(text()) + 3, 22 };
 }
 
 bool TaskButton::event(QEvent* event)
 {
     if (event->type() == QEvent::ToolTip) {
-        // Right above the pointer, where SerenityOS shows it. Qt adds an offset.
+        // Right above the pointer. Qt adds an offset.
         auto const* help = static_cast<QHelpEvent*>(event);
         QToolTip::showText(help->globalPos() + QPoint(-2, 4), toolTip(), this);
         return true;
@@ -57,20 +57,18 @@ void TaskButton::paintEvent(QPaintEvent*)
     state.hovered = underMouse();
     state.pressed = isDown();
     state.checked = isChecked();
-    StylePainter::DrawButton(canvas, FromQRect(rect()), theme, m_flat ? ButtonStyle::Tool : ButtonStyle::Push, state);
+    StylePainter::DrawButton(canvas, FromQRect(rect()), theme, m_flat ? ButtonStyle::Tool : ButtonStyle::Task, state);
 
     int const shift = state.pressed || state.checked ? 1 : 0;
-    int const iconX = text().isEmpty() ? (width() - 16) / 2 : 4;
+    int const iconX = text().isEmpty() ? (width() - 15) / 2 : 4;
     QPoint const at(iconX + shift, (height() - 16) / 2 + shift);
-    if (m_flat && state.hovered && state.enabled && !shift)
-        DrawLiftedIcon(painter, at, icon().pixmap(QSize(16, 16), devicePixelRatio()), theme[ColorRole::ButtonFace], true);
-    else
-        icon().paint(&painter, QRect(at, QSize(16, 16)));
+    icon().paint(&painter, QRect(at, QSize(16, 16)));
     if (text().isEmpty())
         return;
     painter.setFont(LabelFont());
     painter.setPen(ToQColor(theme[ColorRole::ButtonText]));
-    QRect const area(24 + shift, shift, width() - 28, height());
+    int const left = m_bold ? 23 : 22;
+    QRect const area(left + shift, shift, width() - left - 2, height());
     painter.drawText(area, Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine, painter.fontMetrics().elidedText(text(), Qt::ElideRight, area.width()));
 }
 

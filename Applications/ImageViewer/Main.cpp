@@ -8,7 +8,7 @@
 int main(int argc, char** argv)
 {
     QApplication app(argc, argv);
-    app.setApplicationName(QStringLiteral("Image Viewer"));
+    app.setApplicationName(QStringLiteral("Picture Viewer"));
     app.setDesktopFileName(QStringLiteral("org.vitre32.ImageViewer"));
     auto files = app.arguments().mid(1);
     if (files.isEmpty())

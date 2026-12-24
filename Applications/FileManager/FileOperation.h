@@ -18,15 +18,18 @@ namespace Vitre {
 class FileOperation final : public QObject {
     Q_OBJECT
 public:
-    static void Start(FileTransfer::Kind, QStringList sources, QString directory = {});
+    enum class Undoable { No, Yes };
+    static void Start(FileTransfer::Kind, QStringList sources, QString directory = {}, Undoable = Undoable::Yes);
 
 private:
-    FileOperation(FileTransfer::Kind, QStringList sources, QString directory);
+    FileOperation(FileTransfer::Kind, QStringList sources, QString directory, Undoable);
     ~FileOperation() override;
     FileTransfer::Answer Ask(QString const& target, bool directories);
     void Finished();
 
     QEventLoopLocker m_keepRunning;
+    FileTransfer::Kind m_kind;
+    Undoable m_undoable;
     FileTransfer m_transfer;
     QThread* m_thread;
     QProgressDialog* m_dialog;

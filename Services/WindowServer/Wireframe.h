@@ -9,7 +9,7 @@ namespace Vitre {
 // place when maximized, as DrawAnimatedRects() of Windows 2000 shows it.
 class Wireframe {
 public:
-    Wireframe(Server const&, wlr_box const& from, wlr_box const& to, std::string title);
+    Wireframe(Server const&, wlr_box const& from, wlr_box const& to, std::string title, WindowIcons::Pixels const* icon);
     ~Wireframe();
     Wireframe(Wireframe const&) = delete;
     Wireframe& operator=(Wireframe const&) = delete;
@@ -22,6 +22,7 @@ private:
     wlr_box m_from;
     wlr_box m_to;
     std::string m_title;
+    std::optional<WindowIcons::Pixels> m_icon;
     wlr_scene_buffer* m_bar;
 };
 

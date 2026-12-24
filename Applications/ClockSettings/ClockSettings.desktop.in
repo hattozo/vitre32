@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=Clock Settings
-Comment=Configure the taskbar's clock
+Name=Date/Time
+Comment=Sets the date, the time and the time zone
 Exec="@VITRE_PROGRAM@"
 Icon=preferences-system-time
 Categories=Settings;

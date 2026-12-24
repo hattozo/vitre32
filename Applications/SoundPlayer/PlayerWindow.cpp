@@ -55,7 +55,7 @@ PlayerWindow::PlayerWindow()
     , m_time(new QLabel)
     , m_volumeText(new QLabel)
 {
-    setWindowTitle(tr("Sound Player"));
+    setWindowTitle(tr("Media Player"));
     setWindowIcon(QIcon::fromTheme(QStringLiteral("audio-player")));
     setAcceptDrops(true);
     resize(455, 350);
@@ -112,7 +112,7 @@ PlayerWindow::PlayerWindow()
             }
         }
         m_player.stop();
-        QMessageBox::warning(this, tr("Sound Player"), tr("\"%1\" can't be played: %2").arg(QFileInfo(m_playlist.value(m_current)).fileName(), text)); }, Qt::QueuedConnection);
+        QMessageBox::warning(this, tr("Media Player"), tr("\"%1\" can't be played: %2").arg(QFileInfo(m_playlist.value(m_current)).fileName(), text)); }, Qt::QueuedConnection);
     connect(&m_buffers, &QAudioBufferOutput::audioBufferReceived, this, [this](QAudioBuffer const& buffer) {
         if (m_player.isPlaying() && buffer.format().sampleFormat() == QAudioFormat::Float)
             m_visualization->AddSamples(buffer.constData<float>(), buffer.frameCount() * buffer.format().channelCount(), buffer.format().sampleRate());
@@ -200,7 +200,7 @@ void PlayerWindow::CreateActions()
         visualization->addAction(action);
     }
     m_visualization->SetCover({});
-    AddHelpMenu(*this, tr("Sound Player"));
+    AddHelpMenu(*this, tr("Media Player"));
 
     auto* tools = new QToolBar(tr("Playback"));
     addToolBar(Qt::BottomToolBarArea, tools);
@@ -247,7 +247,7 @@ void PlayerWindow::Open(QStringList const& files)
     if (m_playlist.isEmpty()) {
         m_player.stop();
         m_player.setSource({});
-        QMessageBox::warning(this, tr("Sound Player"), tr("There is nothing in this playlist that can be played."));
+        QMessageBox::warning(this, tr("Media Player"), tr("There is nothing in this playlist that can be played."));
         return;
     }
     if (m_playlist.size() > 1)
@@ -373,7 +373,7 @@ void PlayerWindow::UpdateTitle()
         title = QFileInfo(m_playlist[m_current]).fileName();
     else if (!artist.isEmpty())
         title += QStringLiteral(" - ") + artist;
-    setWindowTitle(tr("%1 - Sound Player").arg(title));
+    setWindowTitle(tr("%1 - Media Player").arg(title));
 
     auto cover = data.value(QMediaMetaData::CoverArtImage).value<QImage>();
     for (auto const* name : { "cover.png", "cover.jpg", "folder.jpg" }) {

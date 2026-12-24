@@ -13,9 +13,9 @@ QRect DrawWindow(QPainter& painter, QPoint corner, QSize content, Theme const& t
     painter.translate(corner);
     painter.setFont(font);
     QtCanvas canvas(painter);
-    auto const layout = StylePainter::LayoutWindow(content.width(), content.height(), buttons, theme);
+    auto const layout = StylePainter::LayoutWindow(content.width(), content.height(), buttons, theme, !icon.isNull(), !icon.isNull());
     auto const text = painter.fontMetrics().elidedText(title, Qt::ElideRight, layout.text.width);
-    StylePainter::DrawWindowFrame(canvas, layout.frame, theme);
+    StylePainter::DrawWindowFrame(canvas, layout.frame, theme, state, !icon.isNull());
     StylePainter::DrawTitleBar(canvas, layout, theme, state);
     icon.paint(&painter, ToQRect(layout.icon));
     auto const colors = StylePainter::ColorsFor(state, theme);

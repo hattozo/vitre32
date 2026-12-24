@@ -89,7 +89,7 @@ void MainWindow::AddMenus()
 
     auto* help = menuBar()->addMenu(tr("&Help"));
     help->addAction(icon("utilities-terminal"), tr("&About Terminal"), this,
-        [this] { QMessageBox::about(this, tr("About Terminal"), tr("Terminal\n\nPart of Vitre32 %1").arg(QStringLiteral(VITRE_VERSION))); });
+        [this] { QMessageBox::about(this, tr("About Command Prompt"), tr("Command Prompt\nPart of Vitre32 %1").arg(QStringLiteral(VITRE_VERSION))); });
 
     m_contextMenu->addAction(m_copy);
     m_contextMenu->addAction(paste);
@@ -164,7 +164,7 @@ void MainWindow::Update()
         m_tabs->setTabText(i, title.replace(QLatin1Char('&'), QLatin1String("&&")));
     }
     auto const* terminal = Current();
-    setWindowTitle(terminal ? terminal->Title() : tr("Terminal"));
+    setWindowTitle(terminal ? terminal->Title() : tr("Command Prompt"));
     m_copy->setEnabled(terminal && terminal->HasSelection());
 }
 
@@ -194,7 +194,7 @@ void MainWindow::ShowFind()
 {
     if (!m_find) {
         m_find = new QDialog(this);
-        m_find->setWindowTitle(tr("Find in Terminal"));
+        m_find->setWindowTitle(tr("Find"));
         m_find->setFixedSize(300, 90);
         auto* layout = new QVBoxLayout(m_find);
         layout->setContentsMargins(4, 4, 4, 4);

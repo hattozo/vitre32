@@ -9,33 +9,45 @@
 
 class QAbstractItemView;
 class QActionGroup;
-class QColumnView;
 class QLabel;
+class QMenu;
 class QItemSelectionModel;
 class QListView;
 class QStackedWidget;
+class QStandardItemModel;
 class QToolBar;
 class QTreeView;
-
-class QToolBar;
 
 namespace Vitre {
 
 class FileTable;
 
-class PathBar;
+class AddressBar;
+class FolderTree;
+class InfoPanel;
 
 class MainWindow final : public QMainWindow {
     Q_OBJECT
 public:
-    explicit MainWindow(QString const& path);
+    // Whether the tree is shown is up to the settings, and to `withFolders`
+    // until the user has chosen.
+    explicit MainWindow(QString const& path, bool withFolders = false);
+    // Pastes as soon as the clipboard can be read.
+    void PasteOnceActive();
 
 protected:
     bool eventFilter(QObject*, QEvent*) override;
+    void resizeEvent(QResizeEvent*) override;
 
 private:
     void CreateViews();
     void CreateActions();
+    void CreateToolBars();
+    void ShowComputer();
+    void ShowControlPanel();
+    // My Computer and the Control Panel, which hold no files.
+    bool IsVirtual() const;
+    void CopyOrMoveTo(bool move);
     void SetUpView(QAbstractItemView&);
     void SetView(int number, bool settingsChanged = true);
     QAbstractItemView* CurrentView() const;
@@ -53,27 +65,40 @@ private:
     void CopyToClipboard(bool cut);
     void Paste();
     void Trash();
+    void UndoOrRedo(bool undo);
     void DeleteForever();
     void ShowProperties();
     void ShowContextMenu(QAbstractItemView&, QPoint);
+    void FillFavorites(QMenu&);
     QStringList Selection() const;
     void UpdateActions();
     void UpdateStatus();
+    void UpdateInfo();
+    void FitInfo();
 
     Launcher m_launcher;
+    bool m_startWithFolders;
     FileModel* m_model;
-    FileModel* m_directories; // for the tree, which shows nothing else
     QItemSelectionModel* m_selection;
     QTreeView* m_tree;
+    FolderTree* m_folders;
+    QWidget* m_pane; // around the tree
     QStackedWidget* m_views;
     QListView* m_icons;
     FileTable* m_table;
     bool m_fitColumns { false }; // once the files are listed
     QToolBar* m_tools;
     QToolBar* m_location;
-    QColumnView* m_columns;
-    PathBar* m_pathBar;
+    QListView* m_list;
+    QListView* m_computer; // the disks, and the Control Panel
+    QStandardItemModel* m_computerModel;
+    InfoPanel* m_info;
+    QListView* m_control;    // the programs that change settings
+    QStandardItemModel* m_controlModel;
+    AddressBar* m_address;
     QLabel* m_status;
+    QLabel* m_sizes;
+    QLabel* m_zone;
     QString m_path;
     QString m_toSelect; // once the model has found it
     bool m_editSelected { false };
@@ -89,6 +114,8 @@ private:
     QAction* m_newFile;
     QAction* m_open;
     QAction* m_rename;
+    QAction* m_undo;
+    QAction* m_redo;
     QAction* m_trash;
     QAction* m_delete;
     QAction* m_cut;
@@ -98,6 +125,10 @@ private:
     QAction* m_selectAll;
     QAction* m_properties;
     QAction* m_showHidden;
+    QAction* m_showFolders;
+    QAction* m_copyTo;
+    QAction* m_moveTo;
+    QAction* m_searchHere;
     QActionGroup* m_viewActions;
 };
 

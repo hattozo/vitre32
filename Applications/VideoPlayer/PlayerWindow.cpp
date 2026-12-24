@@ -42,7 +42,7 @@ PlayerWindow::PlayerWindow()
     , m_volume(new JumpSlider)
     , m_time(new QLabel)
 {
-    setWindowTitle(tr("Video Player"));
+    setWindowTitle(tr("Media Player"));
     setWindowIcon(QIcon::fromTheme(QStringLiteral("video-player")));
     setAcceptDrops(true);
     resize(640, 480);
@@ -98,7 +98,7 @@ PlayerWindow::PlayerWindow()
     });
     connect(&m_player, &QMediaPlayer::errorOccurred, this, [this](QMediaPlayer::Error error, QString const& text) {
         if (error != QMediaPlayer::NoError)
-            QMessageBox::warning(this, tr("Video Player"), tr("\"%1\" can't be played: %2").arg(m_player.source().fileName(), text));
+            QMessageBox::warning(this, tr("Media Player"), tr("\"%1\" can't be played: %2").arg(m_player.source().fileName(), text));
     }, Qt::QueuedConnection);
     m_volume->setValue(MediaFiles::LoadVolume(s_section));
     UpdateState();
@@ -153,7 +153,7 @@ void PlayerWindow::CreateActions()
         action->setChecked(mode == Sizing::Fit);
         m_sizings->addAction(action);
     }
-    AddHelpMenu(*this, tr("Video Player"));
+    AddHelpMenu(*this, tr("Media Player"));
 
     auto* column = new QVBoxLayout(m_controls);
     column->setContentsMargins(0, 0, 0, 0);
@@ -188,7 +188,7 @@ void PlayerWindow::Open(QStringList const& files)
         QProcess::startDetached(QCoreApplication::applicationFilePath(), { file });
     QFileInfo const file(files.first());
     m_player.setSource(QUrl::fromLocalFile(file.absoluteFilePath()));
-    setWindowTitle(tr("%1 - Video Player").arg(file.fileName()));
+    setWindowTitle(tr("%1 - Media Player").arg(file.fileName()));
     m_player.play();
     UpdateState();
 }

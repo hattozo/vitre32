@@ -22,12 +22,15 @@ void Wallpaper::Load()
     m_path = path;
     m_mode = QString::fromStdString(settings.Get("Desktop", "WallpaperMode").value_or("Fill"));
     m_color = QColor::fromString(QString::fromStdString(settings.Get("Desktop", "Color").value_or("")));
+    m_labelShadows = settings.GetBool("Appearance", "IconLabelShadows").value_or(false);
     m_fittedTo = {};
 }
 
+QColor Wallpaper::Color() const { return m_color.isValid() ? m_color : ToQColor(ThemeWatcher::Instance().Current()[ColorRole::Background]); }
+
 void Wallpaper::Paint(QPainter& painter, QRect const& area)
 {
-    painter.fillRect(area, m_color.isValid() ? m_color : ToQColor(ThemeWatcher::Instance().Current()[ColorRole::Background]));
+    painter.fillRect(area, Color());
     if (m_original.isNull())
         return;
     if (m_mode == QLatin1String("Tiled")) {

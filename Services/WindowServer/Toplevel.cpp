@@ -5,7 +5,10 @@
 #include "Output.h"
 #include "ShellProtocol.h"
 
+#include <LibVitreCore/Sound.h>
+
 #include <algorithm>
+#include <utility>
 
 namespace Vitre {
 
@@ -106,6 +109,8 @@ void Toplevel::Mapped()
 {
     m_mapped = true;
     m_workspace = m_server.CurrentWorkspace();
+    if (CanMinimize())
+        Sound::Play("Open");
 
     if (IsInTaskbar())
         CreateForeignHandle();
@@ -213,9 +218,12 @@ wlr_ext_image_capture_source_v1* Toplevel::CaptureSource()
 
 void Toplevel::Unmapped()
 {
+    if (m_mapped && CanMinimize())
+        Sound::Play("Close");
     m_server.WindowGone(this);
     m_mapped = false;
     m_minimized = false;
+    m_isLeaving = false;
     m_onTop = false;
     UpdateLayer();
     m_grabbed = false;
@@ -282,9 +290,16 @@ void Toplevel::SetPlacement(Placement placement)
     }
     if (m_mapped && m_placement == Placement::Floating)
         m_floating = Geometry();
+    auto const barBefore = TitleBarOf(Geometry());
+    bool const flies = m_mapped && !m_minimized && IsOnCurrentWorkspace()
+        && ((placement == Placement::Maximized && m_placement == Placement::Floating) || (placement == Placement::Floating && m_placement == Placement::Maximized));
     if (placement == Placement::Fullscreen)
         m_beforeFullscreen = m_placement;
     m_resizeEdges = WLR_EDGE_NONE;
+    if (m_mapped && placement == Placement::Maximized && m_placement == Placement::Floating)
+        Sound::Play("Maximize");
+    else if (m_mapped && placement == Placement::Floating && m_placement == Placement::Maximized)
+        Sound::Play("RestoreDown");
     m_placement = placement;
 
     UpdateLayer();
@@ -294,6 +309,16 @@ void Toplevel::SetPlacement(Placement placement)
     }
     ApplyPlacement();
     RefreshFrame();
+    if (!flies)
+        return;
+    // The window itself only follows once the program has drawn it.
+    auto to = m_floating;
+    if (placement == Placement::Maximized) {
+        if (auto const* output = CurrentOutput())
+            to = { output->UsableArea().x, output->UsableArea().y + Insets().top, output->UsableArea().width, 1 };
+    }
+    if (!wlr_box_empty(&to))
+        m_server.AnimateWindow(barBefore, TitleBarOf(to), Title(), m_server.Icons().For(AppId()));
 }
 
 void Toplevel::ApplyPlacement()
@@ -358,16 +383,37 @@ void Toplevel::SetAlwaysOnTop(bool onTop)
     m_server.Shell().ToplevelChanged(*this);
 }
 
+wlr_box Toplevel::TitleBarOf(wlr_box const& content) const
+{
+    int const height = m_server.CurrentTheme()[MetricRole::CaptionHeight];
+    return { content.x, content.y - height - 1, content.width, height };
+}
+
+void Toplevel::PlaceFrame(wlr_box const& frame)
+{
+    if (m_placement != Placement::Floating)
+        SetPlacement(Placement::Floating);
+    auto const insets = Insets();
+    MoveTo(frame.x + insets.left, frame.y + insets.top);
+    if (IsResizable())
+        RequestSize(std::max(1, frame.width - insets.left - insets.right), std::max(1, frame.height - insets.top - insets.bottom));
+}
+
+void Toplevel::HasFlown()
+{
+    if (std::exchange(m_isLeaving, false))
+        UpdateVisibility();
+}
+
 void Toplevel::SetMinimized(bool minimized)
 {
     if (!m_mapped || m_minimized == minimized)
         return;
     m_minimized = minimized;
+    Sound::Play(minimized ? "Minimize" : "RestoreUp");
     if (IsOnCurrentWorkspace()) {
-        auto box = Geometry();
-        auto const insets = Insets();
-        box = { box.x - insets.left, box.y - insets.top, box.width + insets.left + insets.right, box.height + insets.top + insets.bottom };
-        m_server.AnimateWindow(minimized ? box : m_taskbarButton, minimized ? m_taskbarButton : box, Title());
+        auto const bar = TitleBarOf(Geometry());
+        m_isLeaving = m_server.AnimateWindow(minimized ? bar : m_taskbarButton, minimized ? m_taskbarButton : bar, Title(), m_server.Icons().For(AppId())) && minimized;
     }
     if (m_foreign)
         wlr_foreign_toplevel_handle_v1_set_minimized(m_foreign, minimized);
@@ -396,7 +442,7 @@ void Toplevel::SetWorkspace(int workspace)
 
 void Toplevel::UpdateVisibility()
 {
-    wlr_scene_node_set_enabled(&m_tree->node, IsVisible());
+    wlr_scene_node_set_enabled(&m_tree->node, IsVisible() || (m_isLeaving && IsOnCurrentWorkspace()));
     if (m_mapped)
         SendVisible(IsVisible());
 }
@@ -459,6 +505,12 @@ void Toplevel::RefreshFrame(bool force)
     m_frame->Update(look, m_server.CurrentTheme(), m_server.TitleText(), force);
 }
 
+void Toplevel::MarkAsDialog()
+{
+    m_dialog = true;
+    RefreshFrame();
+}
+
 bool Toplevel::IsResizable() const
 {
     auto const limits = SizeLimits();
@@ -468,7 +520,7 @@ bool Toplevel::IsResizable() const
 bool Toplevel::CanMaximize() const
 {
     // It may have become one while maximized, and must have a way back.
-    return m_placement == Placement::Maximized || (IsResizable() && !HasParent());
+    return m_placement == Placement::Maximized || (IsResizable() && CanMinimize());
 }
 
 void Toplevel::UpdateShadow()

@@ -12,7 +12,9 @@
 
 class QLabel;
 class QLineEdit;
+class QCheckBox;
 class QPushButton;
+class QRadioButton;
 
 namespace Vitre {
 
@@ -31,7 +33,8 @@ private:
     };
     void AddKey(QString const& text, int x, int y, int width, Color, QString const& keys, std::function<void()>);
     void AddMenus();
-    void SetDigits(int);
+    void AddScientificKeys(QWidget&);
+    void SetScientific(bool);
     void UpdateDisplay();
     void UpdateColors();
 
@@ -40,7 +43,11 @@ private:
     QLabel* m_error;
     QList<Key> m_keys;
     QHash<QChar, QPushButton*> m_shortcuts;
-    QAction* m_custom;
+    QWidget* m_scientific;
+    QWidget* m_parent { nullptr }; // of the keys that are added
+    QCheckBox* m_inverse;
+    QRadioButton* m_degrees;
+    QRadioButton* m_radians;
 };
 
 }

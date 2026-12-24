@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=Image Viewer
-Comment=Look at pictures
+Name=Picture Viewer
+Comment=Displays pictures
 Exec="@VITRE_PROGRAM@" %F
 Icon=image-viewer
 Categories=Graphics;Viewer;

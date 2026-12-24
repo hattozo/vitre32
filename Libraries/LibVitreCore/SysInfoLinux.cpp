@@ -70,4 +70,16 @@ std::optional<Memory> ReadMemory()
     return memory;
 }
 
+std::string CpuName()
+{
+    std::ifstream in("/proc/cpuinfo");
+    for (std::string line; std::getline(in, line);) {
+        if (!line.starts_with("model name"))
+            continue;
+        auto const colon = line.find(": ");
+        return colon == std::string::npos ? "" : line.substr(colon + 2);
+    }
+    return {};
+}
+
 }

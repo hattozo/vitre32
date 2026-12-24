@@ -11,20 +11,24 @@
  */
 #include "CalculatorWindow.h"
 
+#include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreShell/HelpMenu.h>
 
 #include <QActionGroup>
 #include <QApplication>
+#include <QCheckBox>
 #include <QClipboard>
 #include <QFontDatabase>
-#include <QInputDialog>
+#include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenuBar>
 #include <QPushButton>
+#include <QRadioButton>
 
 #include <cmath>
 
@@ -42,7 +46,18 @@ CalculatorWindow::CalculatorWindow()
 
     auto* keypad = new QWidget;
     keypad->setFixedSize(254, 215);
-    setCentralWidget(keypad);
+    m_scientific = new QWidget;
+    m_scientific->setFixedSize(166, 215);
+    auto* central = new QWidget;
+    auto* sides = new QHBoxLayout(central);
+    sides->setContentsMargins(0, 0, 0, 0);
+    sides->setSpacing(0);
+    sides->addWidget(m_scientific);
+    sides->addWidget(keypad);
+    setCentralWidget(central);
+    m_calculator.SetDigits(12);
+    AddScientificKeys(*m_scientific);
+    m_parent = keypad;
     m_display = new QLineEdit(keypad);
     m_display->setGeometry(11, 12, 232, 22);
     m_display->setReadOnly(true);
@@ -94,12 +109,13 @@ CalculatorWindow::CalculatorWindow()
     connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, &CalculatorWindow::UpdateColors);
     UpdateColors();
     UpdateDisplay();
-    setFixedSize(254, 215 + menuBar()->sizeHint().height());
+    auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    SetScientific(settings.GetBool("Calculator", "Scientific").value_or(false));
 }
 
 void CalculatorWindow::AddKey(QString const& text, int x, int y, int width, Color color, QString const& keys, std::function<void()> pressed)
 {
-    auto* button = new QPushButton(text, centralWidget());
+    auto* button = new QPushButton(text, m_parent);
     button->setGeometry(x, y, width, 28);
     button->setFocusPolicy(Qt::NoFocus);
     connect(button, &QPushButton::clicked, this, [this, pressed = std::move(pressed)] {
@@ -114,7 +130,7 @@ void CalculatorWindow::AddKey(QString const& text, int x, int y, int width, Colo
 void CalculatorWindow::AddMenus()
 {
     auto* file = menuBar()->addMenu(tr("&File"));
-    file->addAction(tr("&Quit"), QKeySequence(Qt::CTRL | Qt::Key_Q), this, &QWidget::close);
+    file->addAction(tr("E&xit"), QKeySequence(Qt::ALT | Qt::Key_F4), this, &QWidget::close);
     auto* edit = menuBar()->addMenu(tr("&Edit"));
     edit->addAction(QIcon::fromTheme(QStringLiteral("edit-copy")), tr("&Copy"), QKeySequence::Copy, this, [this] { QApplication::clipboard()->setText(m_display->text()); });
     edit->addAction(QIcon::fromTheme(QStringLiteral("edit-paste")), tr("&Paste"), QKeySequence::Paste, this, [this] {
@@ -127,62 +143,83 @@ void CalculatorWindow::AddMenus()
             m_calculator.Enter(value);
         UpdateDisplay();
     });
-    auto* constants = menuBar()->addMenu(tr("&Constants"));
-    for (auto const& [name, icon, value] : { std::tuple { tr("&Pi"), "vitre32-pi", 3.14159265358979323846L }, { tr("&Euler's Number"), "vitre32-eulers_number", 2.71828182845904523536L },
-             { tr("P&hi"), "vitre32-phi", 1.61803398874989484820L } }) {
-        constants->addAction(QIcon::fromTheme(QLatin1String(icon)), name, this, [this, value] {
-            m_calculator.Enter(value);
-            UpdateDisplay();
-        });
-    }
-
-    auto* round = menuBar()->addMenu(tr("&Round"));
+    auto* view = menuBar()->addMenu(tr("&View"));
     auto* group = new QActionGroup(this);
-    auto const ask = [this](QString const& title) {
-        bool ok = false;
-        int const digits = QInputDialog::getInt(this, tr("Calculator"), title, m_calculator.Digits(), 0, Calculator::MaxDigits, 1, &ok);
-        return ok ? digits : -1;
-    };
-    for (int digits : { 0, 2, 4 }) {
-        auto* action = round->addAction(tr("To &%1 Digits").arg(digits), this, [this, digits] { SetDigits(digits); });
+    auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    bool const scientific = settings.GetBool("Calculator", "Scientific").value_or(false);
+    for (bool const which : { false, true }) {
+        auto* action = view->addAction(which ? tr("S&cientific") : tr("S&tandard"), this, [this, which] {
+            SetScientific(which);
+            auto file = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+            file.Set("Calculator", "Scientific", which ? "true" : "false");
+            file.Save(XdgPaths::SettingsFile());
+        });
         action->setCheckable(true);
-        action->setData(digits);
-        action->setChecked(digits == m_calculator.Digits());
+        action->setChecked(which == scientific);
         group->addAction(action);
     }
-    m_custom = round->addAction(QString());
-    m_custom->setCheckable(true);
-    group->addAction(m_custom);
-    auto const set = [this, group](int digits) {
-        for (auto* action : group->actions()) {
-            if (action == m_custom || action->data().toInt() == digits) {
-                action->setChecked(true);
-                break;
-            }
-        }
-        SetDigits(digits);
-    };
-    connect(m_custom, &QAction::triggered, this, [this, ask, set] {
-        int const digits = ask(tr("Digits to round to:"));
-        set(digits < 0 ? m_calculator.Digits() : digits);
-    });
-    round->addSeparator();
-    round->addAction(QIcon::fromTheme(QStringLiteral("edit-cut")), tr("&Shrink..."), this, [this, ask, set] {
-        if (int const digits = ask(tr("Digits to keep:")); digits >= 0) {
-            set(digits);
-            m_calculator.Shrink();
-            UpdateDisplay();
-        }
-    });
-    SetDigits(m_calculator.Digits());
     AddHelpMenu(*this, tr("Calculator"));
 }
 
-void CalculatorWindow::SetDigits(int digits)
+void CalculatorWindow::SetScientific(bool show)
 {
-    m_calculator.SetDigits(digits);
-    m_custom->setText(tr("&Custom - %1...").arg(digits));
-    UpdateDisplay();
+    m_scientific->setVisible(show);
+    setFixedSize((show ? m_scientific->width() : 0) + 254, 215 + menuBar()->sizeHint().height());
+}
+
+void CalculatorWindow::AddScientificKeys(QWidget& parent)
+{
+    static constexpr auto magenta = Color::FromRgb(0x800080);
+    static constexpr auto pi = 3.14159265358979323846264L;
+    m_parent = &parent;
+    m_inverse = new QCheckBox(tr("&Inv"), &parent);
+    m_inverse->move(12, 14);
+    m_degrees = new QRadioButton(tr("&Degrees"), &parent);
+    m_degrees->move(12, 40);
+    m_degrees->setChecked(true);
+    m_radians = new QRadioButton(tr("&Radians"), &parent);
+    m_radians->move(88, 40);
+
+    // Each key has two functions, and Inv chooses the second one once.
+    using F = std::function<Number(Number)>;
+    auto const functions = [this](F direct, F inverse) {
+        return [this, direct = std::move(direct), inverse = std::move(inverse)] {
+            m_calculator.Apply(m_inverse->isChecked() ? inverse : direct);
+            m_inverse->setChecked(false);
+        };
+    };
+    auto const angle = [this, functions](F direct, F inverse) {
+        auto const unit = [this] { return m_degrees->isChecked() ? pi / 180 : Number(1); };
+        // Rounded, so that the sine of 180 degrees is zero.
+        auto const tidy = [](Number x) { return std::abs(x) < 1e-17L ? 0 : x; };
+        return functions([direct, unit, tidy](Number x) { return tidy(direct(x * unit())); }, [inverse, unit](Number x) { return inverse(x) / unit(); });
+    };
+    auto const factorial = [](Number x) -> Number { return x < 0 || x != std::floor(x) ? std::nanl("") : std::roundl(std::tgammal(x + 1)); };
+    auto const tangent = [](Number x) -> Number { return std::abs(std::cosl(x)) < 1e-17L ? std::nanl("") : std::tanl(x); };
+    struct Entry {
+        char const* text;
+        char const* keys;
+        std::function<void()> pressed;
+    };
+    Entry const entries[] = {
+        { "sin", "", angle([](Number x) { return std::sinl(x); }, [](Number x) { return std::asinl(x); }) },
+        { "cos", "o", angle([](Number x) { return std::cosl(x); }, [](Number x) { return std::acosl(x); }) },
+        { "tan", "t", angle(tangent, [](Number x) { return std::atanl(x); }) },
+        { "Int", ";", functions([](Number x) { return std::truncl(x); }, [](Number x) { return x - std::truncl(x); }) },
+        { "ln", "n", functions([](Number x) { return std::logl(x); }, [](Number x) { return std::expl(x); }) },
+        { "log", "l", functions([](Number x) { return std::log10l(x); }, [](Number x) { return std::powl(10, x); }) },
+        { "n!", "!", functions(factorial, factorial) },
+        { "x^y", "y", [this] { m_calculator.Perform(Calculator::Operation::Power); } },
+        { "x^2", "@", functions([](Number x) { return x * x; }, [](Number x) { return std::sqrtl(x); }) },
+        { "x^3", "#", functions([](Number x) { return x * x * x; }, [](Number x) { return std::cbrtl(x); }) },
+        { "pi", "p", [this] { m_calculator.Enter(m_inverse->isChecked() ? 2 * pi : pi); m_inverse->setChecked(false); } },
+        { "e", "e", [this] { m_calculator.Enter(2.71828182845904523536029L); } },
+    };
+    int number = 0;
+    for (auto const& entry : entries) {
+        AddKey(QLatin1String(entry.text), 11 + number % 3 * 50, 72 + number / 3 * 34, 45, magenta, QLatin1String(entry.keys), entry.pressed);
+        ++number;
+    }
 }
 
 void CalculatorWindow::UpdateDisplay()

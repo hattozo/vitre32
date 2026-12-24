@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=System Monitor
-Comment=See what the computer is doing
+Name=Task Manager
+Comment=Shows the programs and processes that run, and how busy the computer is
 Exec="@VITRE_PROGRAM@"
 Icon=utilities-system-monitor
 Categories=System;Monitor;

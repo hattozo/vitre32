@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#include "AddressBar.h"
+
+#include "FolderTree.h"
+
+#include <LibVitreShell/Launcher.h>
+
+#include <QComboBox>
+#include <QCompleter>
+#include <QDir>
+#include <QFileSystemModel>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QStandardPaths>
+#include <QToolButton>
+#include <QUrl>
+
+namespace Vitre {
+
+AddressBar::AddressBar(QWidget* parent)
+    : QWidget(parent)
+    , m_box(new QComboBox)
+{
+    auto* layout = new QHBoxLayout(this);
+    layout->setContentsMargins(4, 0, 4, 0);
+    layout->setSpacing(5);
+    auto* label = new QLabel(tr("A&ddress"));
+    label->setBuddy(m_box);
+    layout->addWidget(label);
+    m_box->setEditable(true);
+    m_box->setInsertPolicy(QComboBox::NoInsert);
+    m_box->setIconSize({ 16, 16 });
+    m_box->setFixedHeight(22);
+    m_box->setMaxVisibleItems(20);
+    m_box->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    layout->addWidget(m_box, 1);
+    auto* completer = new QCompleter(this);
+    auto* model = new QFileSystemModel(completer);
+    model->setFilter(QDir::AllDirs | QDir::NoDotAndDotDot | QDir::Hidden);
+    model->setRootPath(QStringLiteral("/"));
+    completer->setModel(model);
+    m_box->setCompleter(completer);
+    auto* go = new QToolButton;
+    go->setText(tr("Go"));
+    go->setIcon(Launcher::ToolbarIcon("go", "go-next"));
+    go->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    go->setAutoRaise(true);
+    go->setFocusPolicy(Qt::NoFocus);
+    layout->addWidget(go);
+    // Qt passes the Enter key on to the box, which sends it here once more.
+    auto const later = [this] {
+        if (!std::exchange(m_going, true))
+            QMetaObject::invokeMethod(this, [this] { m_going = false; Go(); }, Qt::QueuedConnection);
+    };
+    connect(go, &QAbstractButton::clicked, this, later);
+    connect(m_box->lineEdit(), &QLineEdit::returnPressed, this, later);
+    connect(m_box, &QComboBox::activated, this, [this](int index) {
+        // Pressing Enter in the text also ends up here.
+        if (auto const path = m_box->itemData(index).toString(); !path.isEmpty() && path != m_path)
+            Q_EMIT Chosen(path);
+    });
+}
+
+// The special places have names, and everything else its path.
+QString AddressBar::TextFor(QString const& path)
+{
+    bool const isSpecial = path == ComputerPlace || path == ControlPlace || path == QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    return isSpecial && path != QDir::homePath() ? NameOfPlace(path) : path;
+}
+
+void AddressBar::FillList()
+{
+    m_box->clear();
+    QStringList paths { m_path };
+    for (auto const place : { QStandardPaths::DesktopLocation, QStandardPaths::DocumentsLocation, QStandardPaths::HomeLocation })
+        paths << QStandardPaths::writableLocation(place);
+    paths << ComputerPlace;
+    for (auto const& volume : Volumes())
+        paths << volume.path;
+    paths << ControlPlace;
+    paths.removeDuplicates();
+    for (auto const& path : paths)
+        m_box->addItem(IconOfPlace(path), TextFor(path), path);
+    m_box->setCurrentIndex(0);
+}
+
+void AddressBar::SetPath(QString const& path)
+{
+    m_path = path;
+    FillList();
+    m_box->lineEdit()->setCursorPosition(0);
+}
+
+void AddressBar::Edit()
+{
+    m_box->setFocus();
+    m_box->lineEdit()->selectAll();
+}
+
+void AddressBar::Go()
+{
+    auto text = m_box->currentText().trimmed();
+    if (text.isEmpty() || text == TextFor(m_path)) {
+        SetPath(m_path);
+        return;
+    }
+    for (int i = 0; i < m_box->count(); ++i) {
+        if (m_box->itemText(i).compare(text, Qt::CaseInsensitive) == 0) {
+            Q_EMIT Chosen(m_box->itemData(i).toString());
+            return;
+        }
+    }
+    if (text == QLatin1Char('~') || text.startsWith(QLatin1String("~/")))
+        text.replace(0, 1, QDir::homePath());
+    else if (text.startsWith(QLatin1String("file:")))
+        text = QUrl(text).toLocalFile();
+    auto const base = m_path.startsWith(QLatin1Char('/')) ? m_path : QDir::homePath();
+    Q_EMIT Chosen(QDir::cleanPath(QDir(base).absoluteFilePath(text)));
+}
+
+}

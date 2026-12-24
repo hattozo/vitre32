@@ -22,6 +22,8 @@ class Wallpaper {
 public:
     // Reads the settings again.
     void Load();
+    QColor Color() const; // behind the picture
+    bool HasLabelShadows() const { return m_labelShadows; }
     void Paint(QPainter&, QRect const& area);
     QString const& Path() const { return m_path; }
 
@@ -29,6 +31,7 @@ private:
     QString m_path;
     QString m_mode;
     QColor m_color;
+    bool m_labelShadows { false };
     QPixmap m_original;
     QPixmap m_fitted;
     QSize m_fittedTo;

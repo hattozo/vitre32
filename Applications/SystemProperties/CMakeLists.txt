@@ -1,0 +1,5 @@
+add_executable(SystemProperties AdvancedTab.cpp Main.cpp)
+set_target_properties(SystemProperties PROPERTIES AUTOMOC ON)
+target_link_libraries(SystemProperties PRIVATE LibVitreShell LibVitreSettings Qt6::Widgets)
+install(TARGETS SystemProperties RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
+vitre_add_desktop_entry(SystemProperties)

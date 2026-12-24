@@ -11,7 +11,7 @@ namespace Vitre::Import {
 // looked at, and nothing is run.
 class PortableExecutable {
 public:
-    enum Type { Cursor = 1, Bitmap = 2, Icon = 3, GroupCursor = 12, GroupIcon = 14 };
+    enum Type { Cursor = 1, Bitmap = 2, Icon = 3, GroupCursor = 12, GroupIcon = 14, Html = 23 };
 
     struct Name {
         std::uint32_t id { 0 };

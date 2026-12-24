@@ -8,7 +8,7 @@
 int main(int argc, char** argv)
 {
     QApplication app(argc, argv);
-    app.setApplicationName(QStringLiteral("Sound Player"));
+    app.setApplicationName(QStringLiteral("Media Player"));
     app.setDesktopFileName(QStringLiteral("org.vitre32.SoundPlayer"));
     QStringList files;
     for (auto const& argument : app.arguments().mid(1))

@@ -4,6 +4,7 @@
 #include "ClockWidget.h"
 #include "Logo.h"
 #include "ButtonSorter.h"
+#include "Gripper.h"
 #include "QuickLaunch.h"
 #include "TrayWidget.h"
 #include "VolumeApplet.h"
@@ -13,24 +14,31 @@
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
+#include <LibVitreWayland/LayerShell.h>
 #include <LibVitreTheme/StylePainter.h>
 
 #include <QApplication>
 #include <QCoreApplication>
+#include <QContextMenuEvent>
 #include <QEvent>
 #include <QFrame>
 #include <QDragEnterEvent>
+#include <QApplication>
 #include <QHBoxLayout>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPointer>
 
+#include <algorithm>
+
 namespace Vitre {
+
+static constexpr int s_slideStep = 15; // milliseconds
 
 TaskbarWindow::TaskbarWindow()
     : m_startButton(new TaskButton(this))
-    , m_menu(new SystemMenu(m_launcher, m_shell, this))
+    , m_menu(new StartMenu(m_launcher, m_shell, this))
 {
     setWindowTitle(QStringLiteral("Taskbar"));
     setFixedHeight(Height);
@@ -38,8 +46,9 @@ TaskbarWindow::TaskbarWindow()
     setAttribute(Qt::WA_AlwaysShowToolTips); // a panel is never the active window
 
     auto* layout = new QHBoxLayout(this);
-    layout->setContentsMargins(3, 3, 3, 1);
-    layout->setSpacing(3);
+    // The measures are those of Windows 2000.
+    layout->setContentsMargins(2, 4, 2, 2);
+    layout->setSpacing(0);
 
     m_startButton->SetBold(true);
     LoadStartButton();
@@ -48,8 +57,10 @@ TaskbarWindow::TaskbarWindow()
     connect(m_startButton, &QWidget::customContextMenuRequested, this, [this] {
         auto* menu = new QMenu(this);
         menu->setAttribute(Qt::WA_DeleteOnClose);
-        menu->addAction(QIcon::fromTheme(QStringLiteral("preferences-system")), tr("&Customize..."), this,
-            [] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/TaskbarSettings") }); });
+        menu->addAction(tr("&Open"), this, &TaskbarWindow::OpenSystemMenu, Qt::QueuedConnection);
+        menu->addAction(tr("&Explore"), this, [] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager") }); });
+        menu->addSeparator();
+        menu->addAction(tr("P&roperties"), this, [] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/TaskbarSettings") }); });
         menu->popup(mapToGlobal(QPoint(m_startButton->x(), 0)) - QPoint(0, menu->sizeHint().height()));
     });
     connect(m_startButton, &QAbstractButton::pressed, this, &TaskbarWindow::OpenSystemMenu);
@@ -63,7 +74,14 @@ TaskbarWindow::TaskbarWindow()
     });
 
     m_quickLaunch = new QuickLaunch(m_launcher);
+    connect(m_quickLaunch, &QuickLaunch::ShowDesktopClicked, &m_shell, &ShellClient::ToggleShowDesktop);
+    layout->addSpacing(3);
+    m_quickLaunchGripper = new Gripper;
+    layout->addWidget(m_quickLaunchGripper);
     layout->addWidget(m_quickLaunch);
+    layout->addSpacing(5);
+    layout->addWidget(new Gripper);
+    layout->addSpacing(1);
 
     m_windowLayout = new QHBoxLayout;
     m_windowLayout->setSpacing(3);
@@ -78,6 +96,8 @@ TaskbarWindow::TaskbarWindow()
     connect(&m_shell, &ShellClient::WindowRemoved, this, &TaskbarWindow::RemoveWindow);
 
     AddTray(*layout);
+    connect(&m_slide, &QTimer::timeout, this, &TaskbarWindow::Slide);
+    connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, &TaskbarWindow::PlaceItself);
 }
 
 void TaskbarWindow::AddTray(QHBoxLayout& layout)
@@ -85,26 +105,23 @@ void TaskbarWindow::AddTray(QHBoxLayout& layout)
     auto* tray = new QFrame;
     tray->setFrameStyle(int(QFrame::Panel) | int(QFrame::Sunken));
     tray->setLineWidth(1);
-    tray->setFixedHeight(21);
+    tray->setFixedHeight(22);
     auto* row = new QHBoxLayout(tray);
-    row->setContentsMargins(3, 0, 3, 0);
-    row->setSpacing(3);
+    row->setContentsMargins(3, 0, 0, 0);
+    row->setSpacing(2);
     row->addWidget(new WorkspacePicker(m_shell));
+    auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    if (settings.GetBool("Taskbar", "Graphs").value_or(false)) {
+        for (auto const& info : m_applets.Applets())
+            row->addWidget(new AppletWidget(m_applets.CreateApplet(info.id), 17));
+    }
     row->addWidget(new TrayWidget);
     auto* volume = new VolumeApplet;
     connect(&m_shell, &ShellClient::VolumeKeyPressed, volume, &VolumeApplet::Step);
     row->addWidget(volume);
-    for (auto const& info : m_applets.Applets())
-        row->addWidget(new AppletWidget(m_applets.CreateApplet(info.id), 17));
+    row->addWidget(new ClockWidget);
+    layout.addSpacing(2);
     layout.addWidget(tray);
-    layout.addWidget(new ClockWidget);
-    auto* desktop = new TaskButton;
-    desktop->SetFlat(true);
-    desktop->setFixedSize(24, 24);
-    desktop->setIcon(QIcon::fromTheme(QStringLiteral("user-desktop")));
-    desktop->setToolTip(tr("Show Desktop"));
-    connect(desktop, &QAbstractButton::clicked, &m_shell, &ShellClient::ToggleShowDesktop);
-    layout.addWidget(desktop);
 }
 
 void TaskbarWindow::AddWindow(ShellWindow* window)
@@ -114,8 +131,8 @@ void TaskbarWindow::AddWindow(ShellWindow* window)
     button->setContextMenuPolicy(Qt::CustomContextMenu);
     button->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     button->setMinimumWidth(24);
-    button->setMaximumWidth(140);
-    button->setFixedHeight(21);
+    button->setMaximumWidth(160);
+    button->setFixedHeight(22);
     m_buttons.insert(window, button);
     button->installEventFilter(this);
     m_sorter->Watch(*button);
@@ -206,15 +223,21 @@ void TaskbarWindow::ShowWindowMenu(ShellWindow* window, QPoint position)
     menu->setAttribute(Qt::WA_DeleteOnClose);
     connect(window, &QObject::destroyed, menu, &QWidget::close);
     // `window` as the context: nothing happens if it closes first.
-    // As in SerenityOS, and the same as on a titlebar.
-    auto const icon = [](char const* name) { return QIcon::fromTheme(QLatin1String(name)); };
-    if (window->IsMinimized())
-        menu->addAction(icon("window-restore"), tr("&Unminimize"), window, [window] { window->Activate(); });
-    else
-        menu->addAction(icon("window-minimize"), tr("Mi&nimize"), window, [window] { window->SetMinimized(true); });
-    menu->addAction(icon(window->IsMaximized() ? "window-restore" : "window-maximize"), window->IsMaximized() ? tr("&Restore") : tr("Ma&ximize"), window,
-        [window] { window->SetMaximized(!window->IsMaximized()); });
-    menu->addAction(icon("transform-move"), tr("&Move"), window, [window] { window->Move(); }, Qt::QueuedConnection);
+    // The same as on a titlebar.
+    bool const plain = !window->IsMinimized() && !window->IsMaximized();
+    menu->addAction(tr("&Restore"), window, [window] {
+        if (window->IsMinimized())
+            window->Activate();
+        else
+            window->SetMaximized(false);
+    })->setEnabled(!plain);
+    menu->addAction(tr("&Move"), window, [window] { window->Move(); }, Qt::QueuedConnection)->setEnabled(plain);
+    menu->addAction(tr("Mi&nimize"), window, [window] { window->SetMinimized(true); })->setEnabled(!window->IsMinimized());
+    menu->addAction(tr("Ma&ximize"), window, [window] {
+        if (window->IsMinimized())
+            window->Activate();
+        window->SetMaximized(true);
+    })->setEnabled(!window->IsMaximized());
     menu->addSeparator();
     auto* onTop = menu->addAction(tr("Always on &Top"), window, [window] { window->SetAlwaysOnTop(!window->IsAlwaysOnTop()); });
     onTop->setCheckable(true);
@@ -228,12 +251,100 @@ void TaskbarWindow::ShowWindowMenu(ShellWindow* window, QPoint position)
     if (auto const* entry = m_launcher.FindForWindow(window->AppId()); entry && !m_quickLaunch->Contains(*entry))
         menu->addAction(tr("&Add to Quick Launch"), window, [this, entry = *entry] { m_quickLaunch->Add(entry); });
     menu->addSeparator();
-    menu->addAction(icon("window-close"), tr("&Close"), window, [window] { window->Close(); });
+    menu->addAction(tr("&Close"), window, [window] { window->Close(); });
     menu->popup(QPoint(position.x(), mapToGlobal(QPoint(0, 0)).y() - menu->sizeHint().height()));
+}
+
+void TaskbarWindow::contextMenuEvent(QContextMenuEvent* event)
+{
+    auto const run = [](char const* program) { Launcher::Run({ QCoreApplication::applicationDirPath() + QLatin1Char('/') + QLatin1String(program) }); };
+    auto* menu = new QMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    auto* toolbars = menu->addMenu(tr("&Toolbars"));
+    auto* quickLaunch = toolbars->addAction(tr("Quick Launch"), this, [this] {
+        auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+        settings.Set("Taskbar", "ShowQuickLaunch", m_quickLaunch->isHidden() ? "true" : "false");
+        settings.Save(XdgPaths::SettingsFile());
+    });
+    quickLaunch->setCheckable(true);
+    quickLaunch->setChecked(!m_quickLaunch->isHidden());
+    menu->addSeparator();
+    menu->setDefaultAction(menu->addAction(tr("&Adjust Date/Time"), this, [run] { run("ClockSettings"); }));
+    using Arrangement = ShellClient::Arrangement;
+    bool const hasWindows = !m_shell.Windows().isEmpty();
+    for (auto const& [text, arrangement] : { std::pair { tr("Ca&scade Windows"), Arrangement::Cascade },
+             { tr("Tile Windows &Horizontally"), Arrangement::TileHorizontally }, { tr("Tile Windows V&ertically"), Arrangement::TileVertically } })
+        menu->addAction(text, this, [this, arrangement] { m_shell.ArrangeWindows(arrangement); })->setEnabled(hasWindows);
+    menu->addSeparator();
+    menu->addAction(tr("&Minimize All Windows"), this, [this] {
+        for (auto* window : m_shell.Windows())
+            window->SetMinimized(true);
+    })->setEnabled(hasWindows);
+    menu->addSeparator();
+    menu->addAction(tr("&Task Manager..."), this, [run] { run("SystemMonitor"); });
+    menu->addSeparator();
+    menu->addAction(tr("P&roperties"), this, [run] { run("TaskbarSettings"); });
+    menu->popup(QPoint(event->globalPos().x(), mapToGlobal(QPoint(0, 0)).y() - menu->sizeHint().height()));
+}
+
+void TaskbarWindow::PlaceItself()
+{
+    auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    bool const showQuickLaunch = settings.GetBool("Taskbar", "ShowQuickLaunch").value_or(true);
+    m_quickLaunch->setVisible(showQuickLaunch);
+    m_quickLaunchGripper->setVisible(showQuickLaunch);
+    bool const onTop = settings.GetBool("Taskbar", "AlwaysOnTop").value_or(true);
+    bool const autoHide = settings.GetBool("Taskbar", "AutoHide").value_or(false);
+    if (onTop == m_onTop && autoHide == m_autoHide)
+        return;
+    m_onTop = onTop;
+    m_autoHide = autoHide;
+    if (autoHide)
+        m_slide.start(s_slideStep);
+    else
+        m_hidden = 0;
+    ApplyPlace();
+}
+
+void TaskbarWindow::ApplyPlace()
+{
+    // Out of the way, it takes no space from the windows.
+    bool const takesSpace = m_onTop && !m_autoHide;
+    UpdateLayerSurface(*this, m_onTop ? LayerOptions::Layer::Top : LayerOptions::Layer::Bottom, takesSpace ? Height : 0, -m_hidden);
+    update(); // sends the change
+}
+
+void TaskbarWindow::enterEvent(QEnterEvent* event)
+{
+    QWidget::enterEvent(event);
+    if (m_autoHide)
+        m_slide.start(s_slideStep);
+}
+
+void TaskbarWindow::Slide()
+{
+    bool const wanted = !m_autoHide || underMouse() || QApplication::activePopupWidget() || QApplication::mouseButtons() != Qt::NoButton;
+    int const target = wanted ? 0 : Height - 2; // two rows stay, for the pointer to find
+    if (m_hidden == target) {
+        // Look again later whether the pointer is still there.
+        if (wanted && m_autoHide)
+            m_slide.start(500);
+        else
+            m_slide.stop();
+        return;
+    }
+    m_slide.start(s_slideStep);
+    m_hidden = m_hidden < target ? std::min(target, m_hidden + 5) : std::max(target, m_hidden - 9);
+    ApplyPlace();
 }
 
 void TaskbarWindow::OpenSystemMenu()
 {
+    if (m_hidden > 0) {
+        m_hidden = 0;
+        ApplyPlace();
+        m_slide.start(500);
+    }
     if (m_menu->isVisible()) {
         m_menu->close();
         return;
@@ -242,7 +353,7 @@ void TaskbarWindow::OpenSystemMenu()
     // The menu fills itself when shown; its size is needed before that.
     m_menu->ensurePolished();
     auto const corner = m_startButton->mapToGlobal(QPoint(0, 0));
-    m_menu->popup(QPoint(corner.x(), mapToGlobal(QPoint(0, 0)).y() - m_menu->sizeHint().height() + 1));
+    m_menu->popup(QPoint(corner.x(), mapToGlobal(QPoint(0, 0)).y() - m_menu->sizeHint().height() + 2));
 }
 
 void TaskbarWindow::paintEvent(QPaintEvent*)

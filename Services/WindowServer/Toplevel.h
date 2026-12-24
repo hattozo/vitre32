@@ -44,7 +44,8 @@ public:
     int Y() const { return m_y; }
 
     // Dialogs only have a Close button, and need no other.
-    bool CanMinimize() const { return !HasParent(); }
+    bool CanMinimize() const { return !m_dialog && !HasParent(); }
+    void MarkAsDialog();
     bool CanMaximize() const;
     bool IsResizable() const;
 
@@ -52,7 +53,10 @@ public:
 
     void SetPlacement(Placement);
     void ToggleMaximized() { SetPlacement(m_placement == Placement::Maximized ? Placement::Floating : Placement::Maximized); }
+    // Moves and resizes it, with its frame. Keeps the size if it is fixed.
+    void PlaceFrame(wlr_box const&);
     void SetMinimized(bool);
+    void HasFlown(); // the titlebar has arrived in the taskbar
     void SetAlwaysOnTop(bool);
     bool IsAlwaysOnTop() const { return m_onTop; }
     void SetWorkspace(int);
@@ -113,6 +117,7 @@ protected:
 
 private:
     void SetGrabbed(bool);
+    wlr_box TitleBarOf(wlr_box const& content) const;
     void ApplyPlacement();
     void UpdateLayer();
     void CenterOnOutput();
@@ -138,8 +143,10 @@ private:
     int m_y { 0 };
     int m_workspace;
     bool m_mapped { false };
+    bool m_isLeaving { false }; // minimized, but its titlebar still flies
     bool m_minimized { false };
     bool m_onTop { false };
+    bool m_dialog { false };
     bool m_activated { false };
     bool m_grabbed { false };
     int m_hoveredButton { -1 };

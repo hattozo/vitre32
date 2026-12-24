@@ -12,6 +12,8 @@
 #include <QMainWindow>
 #include <QMessageBox>
 #include <QMimeDatabase>
+#include <QPainter>
+#include <QPalette>
 #include <QProcess>
 #include <QStyle>
 #include <QTimer>
@@ -89,6 +91,38 @@ QIcon Launcher::IconFor(DesktopEntry const* entry)
         return QFileInfo::exists(name) ? QIcon(name) : fallback();
     auto const icon = QIcon::fromTheme(name);
     return icon.isNull() ? fallback() : icon;
+}
+
+QIcon Launcher::ToolbarIcon(char const* name, char const* fallback)
+{
+    auto const base = QStringLiteral("toolbar-") + QLatin1String(name);
+    auto const normal = QIcon::fromTheme(base).pixmap(16, 16);
+    if (normal.isNull())
+        return QIcon::fromTheme(QLatin1String(fallback));
+    QIcon icon(normal);
+    auto const hot = QIcon::fromTheme(base + QStringLiteral("-hot")).pixmap(16, 16);
+    icon.addPixmap(hot, QIcon::Active);
+    icon.addPixmap(hot, QIcon::Normal, QIcon::On);
+    icon.addPixmap(hot, QIcon::Active, QIcon::On);
+    // Windows embosses them, in the colors of the scheme.
+    auto const palette = QGuiApplication::palette();
+    QPixmap disabled(normal.size());
+    disabled.fill(Qt::transparent);
+    QPainter painter(&disabled);
+    for (auto const& [offset, role] : { std::pair { 1, QPalette::Light }, { 0, QPalette::Dark } }) {
+        // Everything that is not bright counts as the shape.
+        auto shape = normal.toImage().convertToFormat(QImage::Format_ARGB32);
+        for (int y = 0; y < shape.height(); ++y) {
+            for (int x = 0; x < shape.width(); ++x) {
+                auto const pixel = shape.pixel(x, y);
+                shape.setPixel(x, y, qAlpha(pixel) && qGray(pixel) < 200 ? palette.color(QPalette::Active, role).rgba() : 0);
+            }
+        }
+        painter.drawImage(offset, offset, shape);
+    }
+    painter.end();
+    icon.addPixmap(disabled, QIcon::Disabled);
+    return icon;
 }
 
 bool Launcher::Run(QStringList command, QString const& workingDirectory)

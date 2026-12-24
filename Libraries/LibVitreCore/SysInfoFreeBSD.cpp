@@ -42,4 +42,12 @@ std::optional<Memory> ReadMemory()
 
 std::vector<CpuTimes> ReadCoreTimes() { return {}; }
 
+std::string CpuName()
+{
+    int const name[] = { CTL_HW, HW_MODEL };
+    char model[256] {};
+    std::size_t size = sizeof(model) - 1;
+    return ::sysctl(name, 2, model, &size, nullptr, 0) == 0 ? model : "";
+}
+
 }

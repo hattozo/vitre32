@@ -16,6 +16,8 @@
 namespace Vitre {
 
 static constexpr char const* s_idProperty = "programId";
+// Not a program, but something like one.
+static QString const s_showDesktop = QStringLiteral("show-desktop");
 
 QuickLaunch::QuickLaunch(Launcher& launcher, QWidget* parent)
     : QWidget(parent)
@@ -25,7 +27,7 @@ QuickLaunch::QuickLaunch(Launcher& launcher, QWidget* parent)
 {
     m_row->setContentsMargins(0, 0, 0, 0);
     m_row->setSpacing(0);
-    setFixedHeight(24);
+    setFixedHeight(22);
     connect(m_sorter, &ButtonSorter::Dropped, this, &QuickLaunch::SaveOrder);
     connect(&launcher, &Launcher::Changed, this, &QuickLaunch::Load);
     connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, &QuickLaunch::Load);
@@ -40,7 +42,8 @@ void QuickLaunch::Load()
         for (auto const& id : QString::fromStdString(*list).split(QLatin1Char(','), Qt::SkipEmptyParts))
             ids << id.trimmed();
     } else {
-        for (auto const* category : { "TerminalEmulator", "FileManager", "WebBrowser", "TextEditor" }) {
+        ids << s_showDesktop;
+        for (auto const* category : { "FileManager", "WebBrowser", "TerminalEmulator" }) {
             if (auto const* entry = m_launcher.FirstInCategory(category))
                 ids << QString::fromStdString(entry->id);
         }
@@ -59,17 +62,20 @@ void QuickLaunch::Load()
         delete item;
     }
     for (auto const& id : ids) {
-        auto const* entry = m_launcher.Find(id);
-        if (!entry)
+        bool const isShowDesktop = id == s_showDesktop;
+        auto const* entry = isShowDesktop ? nullptr : m_launcher.Find(id);
+        if (!entry && !isShowDesktop)
             continue; // not installed at the moment
         auto* button = new TaskButton;
         button->SetFlat(true);
-        button->setFixedSize(24, 24);
-        button->setIcon(Launcher::IconFor(entry));
-        button->setToolTip(QString::fromStdString(entry->name));
+        button->setFixedSize(23, 22);
+        button->setIcon(isShowDesktop ? QIcon::fromTheme(QStringLiteral("user-desktop")) : Launcher::IconFor(entry));
+        button->setToolTip(isShowDesktop ? tr("Show Desktop") : QString::fromStdString(entry->name));
         button->setContextMenuPolicy(Qt::CustomContextMenu);
         connect(button, &QAbstractButton::clicked, this, [this, id] {
-            if (auto const* program = m_launcher.Find(id))
+            if (id == s_showDesktop)
+                Q_EMIT ShowDesktopClicked();
+            else if (auto const* program = m_launcher.Find(id))
                 m_launcher.Launch(*program);
         });
         connect(button, &QWidget::customContextMenuRequested, this, [this, button, id] { ShowMenu(*button, id); });
@@ -83,7 +89,7 @@ void QuickLaunch::ShowMenu(QWidget& button, QString const& id)
 {
     auto* menu = new QMenu(this);
     menu->setAttribute(Qt::WA_DeleteOnClose);
-    auto* remove = menu->addAction(QIcon::fromTheme(QStringLiteral("edit-delete")), tr("&Remove"), this, [this, id] { Remove(id); });
+    auto* remove = menu->addAction(QIcon::fromTheme(QStringLiteral("edit-delete")), tr("&Delete"), this, [this, id] { Remove(id); });
     menu->setDefaultAction(remove);
     auto const corner = button.mapTo(window(), QPoint(0, 0));
     menu->popup(window()->mapToGlobal(QPoint(corner.x() + button.width() / 2, 0)) - QPoint(0, menu->sizeHint().height()));

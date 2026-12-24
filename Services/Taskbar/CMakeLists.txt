@@ -10,11 +10,11 @@ add_executable(Taskbar
     QuickLaunch.cpp
     RemoteMenu.cpp
     StatusNotifier.cpp
-    SystemMenu.cpp
+    ShutDownScreen.cpp
+    StartMenu.cpp
     TaskButton.cpp
     TaskbarWindow.cpp
     TrayWidget.cpp
-    Volume.cpp
     VolumeApplet.cpp
     WorkspacePicker.cpp)
 set_target_properties(Taskbar PROPERTIES AUTOMOC ON)

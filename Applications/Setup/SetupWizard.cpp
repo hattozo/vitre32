@@ -1,0 +1,485 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#include "SetupWizard.h"
+
+#include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/XdgPaths.h>
+#include <LibVitreImport/Importer.h>
+#include <LibVitreTheme/Theme.h>
+
+#include <QButtonGroup>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QCoreApplication>
+#include <QDir>
+#include <QDirIterator>
+#include <QFileDialog>
+#include <QFormLayout>
+#include <QLabel>
+#include <QListWidget>
+#include <QLocale>
+#include <QMessageBox>
+#include <QPainter>
+#include <QPointer>
+#include <QProgressBar>
+#include <QPushButton>
+#include <QRadioButton>
+#include <QStandardPaths>
+#include <QVBoxLayout>
+
+#include <map>
+#include <thread>
+
+namespace Vitre {
+
+static constexpr struct {
+    char const* edition;
+    char const* name;
+    char const* description;
+} s_editions[] = {
+    { "2000", QT_TRANSLATE_NOOP("Setup", "Windows &2000"), QT_TRANSLATE_NOOP("Setup", "The classic look, with all of its color schemes.") },
+    { "XP", QT_TRANSLATE_NOOP("Setup", "Windows &XP"), QT_TRANSLATE_NOOP("Setup", "The colorful Luna style.") },
+    { "Vista", QT_TRANSLATE_NOOP("Setup", "Windows &Vista"), QT_TRANSLATE_NOOP("Setup", "The first Aero style, with a black taskbar.") },
+    { "7", QT_TRANSLATE_NOOP("Setup", "Windows &7"), QT_TRANSLATE_NOOP("Setup", "Aero with large taskbar icons.") },
+};
+
+static QString Tr(char const* text) { return QCoreApplication::translate("Setup", text); }
+
+static QString NameOf(QString const& edition) { return QStringLiteral("Windows ") + edition; }
+
+static bool IsImported(QString const& edition)
+{
+    return QFileInfo::exists(QString::fromStdString((XdgPaths::DataHome() / "Vitre32/Windows" / edition.toStdString() / "Manifest.ini").string()));
+}
+
+// The picture of the first and the last page. Nothing from Windows is here yet.
+static QPixmap Watermark()
+{
+    QPixmap picture(164, 343);
+    QPainter painter(&picture);
+    QLinearGradient gradient(0, 0, 164, 343);
+    gradient.setColorAt(0, QColor(0x0a246a));
+    gradient.setColorAt(1, QColor(0x3a6ea5));
+    painter.fillRect(picture.rect(), gradient);
+    QIcon::fromTheme(QStringLiteral("computer")).paint(&painter, QRect(100, 14, 48, 48));
+    return picture;
+}
+
+// Runs in a thread, and gives the result to the program's own one.
+template<typename Work, typename Done>
+static void InBackground(QObject* receiver, Work work, Done done)
+{
+    std::thread([receiver = QPointer<QObject>(receiver), work = std::move(work), done = std::move(done)]() mutable {
+        auto result = work();
+        // The application outlives the wizard's pages, which may be gone.
+        QMetaObject::invokeMethod(qApp, [receiver, done = std::move(done), result = std::move(result)] {
+            if (receiver)
+                done(result);
+        });
+    }).detach();
+}
+
+SetupWizard::SetupWizard()
+    : Edition(QString::fromStdString(XdgPaths::Edition()))
+{
+    setWindowTitle(tr("Vitre32 Setup"));
+    setWizardStyle(QWizard::ModernStyle);
+    setOption(QWizard::NoBackButtonOnStartPage);
+    setOption(QWizard::NoBackButtonOnLastPage);
+    setOption(QWizard::NoCancelButtonOnLastPage);
+    setTitleFormat(Qt::RichText);
+    setPixmap(QWizard::LogoPixmap, QIcon::fromTheme(QStringLiteral("computer")).pixmap(48, 48));
+    setButtonText(QWizard::BackButton, tr("< &Back"));
+    setButtonText(QWizard::NextButton, tr("&Next >"));
+    setButtonText(QWizard::CancelButton, tr("Cancel"));
+
+    auto const text = [](QString const& title, QString const& body) {
+        auto* page = new QWizardPage;
+        // Qt would make it larger by points, but this font has pixels.
+        page->setTitle(QStringLiteral("<span style=\"font-size:18px\">%1</span>").arg(title));
+        page->setPixmap(QWizard::WatermarkPixmap, Watermark());
+        auto* label = new QLabel(body);
+        label->setWordWrap(true);
+        auto* layout = new QVBoxLayout(page);
+        layout->addWidget(label);
+        layout->addStretch(1);
+        return page;
+    };
+    setPage(Welcome, text(tr("Welcome to Vitre32"), tr("This wizard sets up your desktop. You choose which version of Windows it should look like, and where to take the icons, sounds, fonts and pictures of that version from.\n\n"
+                                                       "Have the ISO of your copy of Windows at hand. You can also go on without one, and run this wizard again later from the Control Panel.\n\nTo continue, click Next.")));
+    setPage(Version, new VersionPage(*this));
+    setPage(Artwork, new ArtworkPage(*this));
+    setPage(Copying, new CopyingPage(*this));
+    setPage(Preferences, new PreferencesPage(*this));
+    auto* finished = text(tr("Setup Is Complete"), tr("Your desktop is ready.\n\nEverything can be changed later in the Control Panel, where you also find this wizard.\n\nTo close this wizard, click Finish."));
+    finished->setFinalPage(true);
+    setPage(Finished, finished);
+    setFixedSize(503, 392);
+}
+
+int SetupWizard::nextId() const
+{
+    switch (currentId()) {
+    case Artwork:
+        return Iso.isEmpty() ? Preferences : Copying;
+    case Finished:
+        return -1;
+    default:
+        return currentId() + 1;
+    }
+}
+
+bool SetupWizard::Save()
+{
+    auto const path = XdgPaths::SettingsFile();
+    auto settings = ConfigFile::Load(path).value_or(ConfigFile {});
+    auto const& preferences = *static_cast<PreferencesPage*>(page(Preferences));
+    settings.Set("Shell", "Edition", Edition.toStdString());
+    settings.Set("Theme", "Scheme", preferences.Scheme().toStdString());
+    settings.Set("Taskbar", "ClockFormat", preferences.ClockFormat().toStdString());
+    if (auto const layout = preferences.KeyboardLayout(); !layout.isEmpty())
+        settings.Set("Keyboard", "Layout", layout.toStdString());
+    if (!preferences.RestyleWine())
+        settings.Set("Wine", "Restyle", "false");
+    else
+        settings.Remove("Wine", "Restyle");
+    settings.Set("Setup", "Done", "true");
+    return settings.Save(path);
+}
+
+void SetupWizard::accept()
+{
+    if (!Save()) {
+        QMessageBox::warning(this, windowTitle(), tr("%1 could not be saved.").arg(QString::fromStdString(XdgPaths::SettingsFile().string())));
+        return;
+    }
+    QWizard::accept();
+}
+
+void SetupWizard::reject()
+{
+    // The ISO is being read, which can't be stopped halfway.
+    if (currentId() == Copying && !currentPage()->isComplete())
+        return;
+    if (QMessageBox::question(this, windowTitle(), tr("Setup is not finished. If you quit now, the desktop starts with its default settings. You can run Setup again from the Control Panel.\n\nDo you want to quit?"))
+        != QMessageBox::Yes)
+        return;
+    // Asking at every login would be a nuisance.
+    auto const path = XdgPaths::SettingsFile();
+    auto settings = ConfigFile::Load(path).value_or(ConfigFile {});
+    settings.Set("Setup", "Done", "true");
+    settings.Save(path);
+    QWizard::reject();
+}
+
+// Which version
+
+VersionPage::VersionPage(SetupWizard& wizard)
+    : m_wizard(wizard)
+{
+    setTitle(tr("Version of Windows"));
+    setSubTitle(tr("Which version of Windows should your desktop look like?"));
+    auto* layout = new QVBoxLayout(this);
+    layout->setSpacing(4);
+    for (auto const& entry : s_editions) {
+        auto const edition = QLatin1String(entry.edition);
+        bool const supported = Import::IsSupported(entry.edition);
+        auto* choice = new QRadioButton(Tr(entry.name));
+        choice->setProperty("edition", edition);
+        choice->setEnabled(supported);
+        choice->setChecked(supported && edition == wizard.Edition);
+        auto* description = new QLabel(supported ? Tr(entry.description) : tr("%1 Not available yet.").arg(Tr(entry.description)));
+        description->setIndent(19);
+        description->setEnabled(supported);
+        layout->addWidget(choice);
+        layout->addWidget(description);
+        layout->addSpacing(6);
+        m_choices << choice;
+    }
+    layout->addStretch(1);
+}
+
+bool VersionPage::validatePage()
+{
+    for (auto const* choice : m_choices) {
+        if (choice->isChecked())
+            m_wizard.Edition = choice->property("edition").toString();
+    }
+    return true;
+}
+
+// Which ISO
+
+QStringList FindIsoFiles()
+{
+    QStringList files;
+    using P = QStandardPaths;
+    QStringList places { QDir::homePath() };
+    for (auto const place : { P::DocumentsLocation, P::DownloadLocation, P::DesktopLocation })
+        places << P::writableLocation(place);
+    for (auto const& place : places) {
+        // One level of subdirectories: ISOs/ or Windows/, but not everything.
+        QStringList directories { place };
+        for (auto const& sub : QDir(place).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks))
+            directories << sub.filePath();
+        for (auto const& directory : directories) {
+            for (auto const& file : QDir(directory).entryInfoList({ QStringLiteral("*.iso") }, QDir::Files | QDir::Readable)) {
+                if (auto const path = file.canonicalFilePath(); !files.contains(path))
+                    files << path;
+            }
+        }
+    }
+    return files;
+}
+
+ArtworkPage::ArtworkPage(SetupWizard& wizard)
+    : m_wizard(wizard)
+    , m_use(new QRadioButton)
+    , m_without(new QRadioButton)
+    , m_files(new QListWidget)
+    , m_status(new QLabel)
+{
+    setTitle(tr("Artwork"));
+    setSubTitle(tr("Icons, sounds, fonts and pictures come from the ISO of your copy of Windows."));
+    auto* layout = new QVBoxLayout(this);
+    layout->addWidget(m_use);
+    auto* row = new QHBoxLayout;
+    row->addSpacing(16);
+    row->addWidget(m_files, 1);
+    auto* browse = new QPushButton(tr("B&rowse..."));
+    browse->setFixedSize(75, 23);
+    row->addWidget(browse, 0, Qt::AlignTop);
+    layout->addLayout(row, 1);
+    m_status->setIndent(16);
+    layout->addWidget(m_status);
+    layout->addWidget(m_without);
+    m_files->setIconSize({ 16, 16 });
+    connect(browse, &QPushButton::clicked, this, &ArtworkPage::Browse);
+    connect(m_files, &QListWidget::itemSelectionChanged, this, [this] {
+        if (!m_files->selectedItems().isEmpty())
+            m_use->setChecked(true);
+        Q_EMIT completeChanged();
+    });
+    connect(m_use, &QRadioButton::toggled, this, &QWizardPage::completeChanged);
+}
+
+void ArtworkPage::initializePage()
+{
+    m_use->setText(tr("&Take them from this ISO of %1:").arg(NameOf(m_wizard.Edition)));
+    bool const imported = IsImported(m_wizard.Edition);
+    m_without->setText(imported ? tr("&Keep those that were copied before") : tr("&Go on without an ISO, with icons from ReactOS"));
+    (imported ? m_without : m_use)->setChecked(true);
+    Search();
+}
+
+void ArtworkPage::Search()
+{
+    m_files->clear();
+    m_status->setText(tr("Searching for ISOs..."));
+    int const search = ++m_search;
+    using Found = QList<std::pair<QString, QString>>;
+    InBackground(
+        this, [] {
+            Found found;
+            for (auto const& path : FindIsoFiles())
+                found.append({ path, QString::fromStdString(Import::Identify(path.toStdString())) });
+            return found;
+        },
+        [this, search](Found const& found) {
+            if (search != m_search)
+                return;
+            for (auto const& [path, edition] : found) {
+                if (edition == m_wizard.Edition)
+                    Add(path, edition, false);
+            }
+            m_status->setText(m_files->count() > 0 ? QString() : tr("None was found. Click Browse to look for it."));
+        });
+}
+
+void ArtworkPage::Add(QString const& path, QString const& edition, bool chosenByUser)
+{
+    for (int i = 0; i < m_files->count(); ++i) {
+        if (m_files->item(i)->data(Qt::UserRole).toString() == path) {
+            m_files->setCurrentRow(i);
+            return;
+        }
+    }
+    auto* item = new QListWidgetItem(QIcon::fromTheme(QStringLiteral("drive-optical")), QFileInfo(path).fileName(), m_files);
+    item->setToolTip(tr("%1 (%2)").arg(path, NameOf(edition)));
+    item->setData(Qt::UserRole, path);
+    // Don't take the choice away from someone who already made one.
+    if (chosenByUser || (m_files->count() == 1 && m_use->isChecked()))
+        m_files->setCurrentItem(item);
+    m_status->clear();
+}
+
+void ArtworkPage::Browse()
+{
+    auto const path = QFileDialog::getOpenFileName(this, tr("ISO of %1").arg(NameOf(m_wizard.Edition)), QDir::homePath(), tr("ISO images (*.iso *.ISO *.img);;All files (*)"));
+    if (path.isEmpty())
+        return;
+    m_status->setText(tr("Looking at %1...").arg(QFileInfo(path).fileName()));
+    InBackground(
+        this, [path] { return QString::fromStdString(Import::Identify(path.toStdString())); },
+        [this, path](QString const& edition) {
+            m_status->clear();
+            if (edition == m_wizard.Edition)
+                Add(path, edition, true);
+            else if (edition.isEmpty())
+                QMessageBox::warning(this, tr("Artwork"), tr("\"%1\" is not an ISO of a known version of Windows. If it should be, make sure that 7-Zip is installed.").arg(QFileInfo(path).fileName()));
+            else
+                QMessageBox::warning(this, tr("Artwork"), tr("This is an ISO of %1, but you chose %2.").arg(NameOf(edition), NameOf(m_wizard.Edition)));
+        });
+}
+
+bool ArtworkPage::isComplete() const { return m_without->isChecked() || !m_files->selectedItems().isEmpty(); }
+
+bool ArtworkPage::validatePage()
+{
+    m_wizard.Iso = m_without->isChecked() ? QString() : m_files->currentItem()->data(Qt::UserRole).toString();
+    return true;
+}
+
+// Copying
+
+CopyingPage::CopyingPage(SetupWizard& wizard)
+    : m_wizard(wizard)
+    , m_what(new QLabel)
+    , m_progress(new QProgressBar)
+{
+    setTitle(tr("Copying Files"));
+    setSubTitle(tr("Please wait while Setup reads the ISO."));
+    setCommitPage(true);
+    setButtonText(QWizard::CommitButton, tr("&Next >"));
+    auto* layout = new QVBoxLayout(this);
+    m_what->setWordWrap(true);
+    m_progress->setTextVisible(false);
+    m_progress->setFixedHeight(18);
+    layout->addWidget(m_progress);
+    layout->addSpacing(8);
+    layout->addWidget(m_what);
+    layout->addStretch(1);
+}
+
+void CopyingPage::initializePage()
+{
+    m_done = false;
+    m_progress->setValue(0);
+    struct Outcome {
+        QString error;
+        QStringList problems;
+    };
+    InBackground(
+        this, [iso = m_wizard.Iso, page = QPointer<CopyingPage>(this)] {
+            Outcome outcome;
+            try {
+                auto const result = Import::ImportIso(iso.toStdString(), {}, [page](std::string const& what, int percent) {
+                    QMetaObject::invokeMethod(qApp, [page, text = QString::fromStdString(what), percent] {
+                        if (!page)
+                            return;
+                        page->m_what->setText(text + QStringLiteral("..."));
+                        page->m_progress->setValue(percent);
+                    });
+                });
+                for (auto const& problem : result.problems)
+                    outcome.problems << QString::fromStdString(problem);
+            } catch (Import::Error const& error) {
+                outcome.error = QString::fromStdString(error.what());
+            }
+            return outcome;
+        },
+        [this](Outcome const& outcome) { Ended(outcome.error, outcome.problems); });
+}
+
+void CopyingPage::Ended(QString const& error, QStringList const& problems)
+{
+    m_progress->setValue(error.isEmpty() ? 100 : 0);
+    if (!error.isEmpty())
+        m_what->setText(tr("The files could not be copied: %1.\n\nThe desktop will use other icons for now. You can run Setup again later.").arg(error));
+    else if (problems.isEmpty())
+        m_what->setText(tr("All files were copied. To continue, click Next."));
+    else
+        m_what->setText(tr("The files were copied, but this ISO lacks some of them:\n\n%1").arg(problems.mid(0, 8).join(QLatin1Char('\n'))));
+    m_done = true;
+    Q_EMIT completeChanged();
+}
+
+// Settings
+
+// Two columns, below a line that says "! layout".
+static std::map<QString, QString> KeyboardLayouts()
+{
+    std::map<QString, QString> layouts; // by name
+    for (auto const* path : { "/usr/share/X11/xkb/rules/base.lst", "/usr/local/share/X11/xkb/rules/base.lst", "/usr/X11R7/lib/X11/xkb/rules/base.lst", "/usr/X11R6/share/X11/xkb/rules/base.lst" }) {
+        QFile file(QString::fromLatin1(path));
+        if (!file.open(QIODevice::ReadOnly))
+            continue;
+        bool inside = false;
+        for (auto const& line : QString::fromUtf8(file.readAll()).split(QLatin1Char('\n'))) {
+            if (line.startsWith(QLatin1Char('!'))) {
+                inside = line.contains(QLatin1String("layout"));
+                continue;
+            }
+            auto const trimmed = line.trimmed();
+            auto const space = trimmed.indexOf(QLatin1Char(' '));
+            if (inside && space > 0)
+                layouts.emplace(trimmed.mid(space).trimmed(), trimmed.left(space));
+        }
+        break;
+    }
+    return layouts;
+}
+
+PreferencesPage::PreferencesPage(SetupWizard&)
+    : m_scheme(new QComboBox)
+    , m_keyboard(new QComboBox)
+    , m_clock12(new QRadioButton(tr("&12 hours (4:26 PM)")))
+    , m_clock24(new QRadioButton(tr("&24 hours (16:26)")))
+    , m_wine(new QCheckBox(tr("&Give programs in Wine the same look while this desktop runs")))
+{
+    setTitle(tr("Your Settings"));
+    setSubTitle(tr("These can all be changed later in the Control Panel."));
+    setCommitPage(false);
+    auto* layout = new QFormLayout(this);
+    layout->setVerticalSpacing(10);
+    layout->addRow(tr("&Color scheme:"), m_scheme);
+    m_keyboard->addItem(tr("The same as in the system"));
+    for (auto const& [name, id] : KeyboardLayouts())
+        m_keyboard->addItem(name, id);
+    layout->addRow(tr("&Keyboard:"), m_keyboard);
+    auto* note = new QLabel(tr("A new keyboard layout is used from the next login on."));
+    note->setEnabled(false);
+    layout->addRow(QString(), note);
+    auto* clock = new QVBoxLayout;
+    clock->addWidget(m_clock12);
+    clock->addWidget(m_clock24);
+    (QLocale().timeFormat(QLocale::ShortFormat).contains(QLatin1String("AP"), Qt::CaseInsensitive) ? m_clock12 : m_clock24)->setChecked(true);
+    layout->addRow(tr("Clock:"), clock);
+    m_wine->setChecked(true);
+    bool const hasWine = !QStandardPaths::findExecutable(QStringLiteral("wine")).isEmpty();
+    m_wine->setVisible(hasWine);
+    if (hasWine)
+        layout->addRow(m_wine);
+}
+
+void PreferencesPage::initializePage()
+{
+    // An import may have brought more.
+    auto const before = Scheme();
+    m_scheme->clear();
+    QStringList names;
+    for (auto const& resources : XdgPaths::ResourceDirs()) {
+        for (auto const& file : QDir(QString::fromStdString((resources / "Schemes").string())).entryInfoList({ QStringLiteral("*.ini") }, QDir::Files))
+            names << file.completeBaseName();
+    }
+    names.removeDuplicates();
+    names.sort(Qt::CaseInsensitive);
+    m_scheme->addItems(names);
+    m_scheme->setCurrentText(before.isEmpty() ? QString::fromStdString(Theme::ActivePath().stem().string()) : before);
+}
+
+QString PreferencesPage::Scheme() const { return m_scheme->currentText(); }
+QString PreferencesPage::ClockFormat() const { return m_clock12->isChecked() ? QStringLiteral("h:mm AP") : QStringLiteral("HH:mm"); }
+QString PreferencesPage::KeyboardLayout() const { return m_keyboard->currentData().toString(); }
+bool PreferencesPage::RestyleWine() const { return m_wine->isChecked(); }
+
+}

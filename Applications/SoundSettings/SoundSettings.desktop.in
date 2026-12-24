@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Sounds and Multimedia
+Comment=Assigns sounds to events and sets the volume
+Exec="@VITRE_PROGRAM@"
+Icon=preferences-desktop-sound
+Categories=Settings;
+StartupWMClass=org.vitre32.SoundSettings
+OnlyShowIn=Vitre32;
+NoDisplay=true

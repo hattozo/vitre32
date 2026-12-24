@@ -1,0 +1,5 @@
+add_executable(Setup Main.cpp SetupWizard.cpp)
+set_target_properties(Setup PROPERTIES AUTOMOC ON)
+target_link_libraries(Setup PRIVATE LibVitreImport LibVitreTheme LibVitreWayland Qt6::Widgets)
+install(TARGETS Setup RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
+vitre_add_desktop_entry(Setup)

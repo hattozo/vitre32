@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Volume Mixer
+Comment=Sets the volume of each program
+Exec="@VITRE_PROGRAM@"
+Icon=audio-volume-high
+Categories=AudioVideo;Audio;Mixer;
+StartupWMClass=org.vitre32.VolumeMixer
+OnlyShowIn=Vitre32;

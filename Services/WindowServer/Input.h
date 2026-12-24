@@ -32,6 +32,7 @@ public:
 
     wlr_seat* Seat() const { return m_seat; }
     wlr_xcursor_manager* CursorTheme() const { return m_cursorTheme; }
+    void ReloadCursorTheme(); // from the environment
     double X() const { return m_cursor->x; }
     double Y() const { return m_cursor->y; }
 

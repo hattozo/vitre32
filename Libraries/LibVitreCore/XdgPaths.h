@@ -11,6 +11,7 @@ namespace Vitre::XdgPaths {
 std::filesystem::path Home();
 std::filesystem::path ConfigHome();
 std::filesystem::path DataHome();
+std::filesystem::path StateHome();
 std::vector<std::filesystem::path> DataDirs();
 
 // Vitre32's user settings: $XDG_CONFIG_HOME/Vitre32/Settings.ini
@@ -18,6 +19,8 @@ std::filesystem::path SettingsFile();
 
 // The version of Windows to look like: 2000, XP, Vista or 7, from [Shell] Edition.
 std::string Edition();
+// "Windows 2000", for texts that say what the desktop looks like.
+std::string EditionName();
 // The icon theme with the artwork of that version, which falls back to "Vitre32"
 // for anything it lacks. That one also stands in if nothing was imported.
 std::string IconTheme();
@@ -26,6 +29,9 @@ std::string IconTheme();
 // ImportWindows made of the user's ISO, $VITRE_RES_DIR, the user's data directory, the system data directories and
 // the install prefix.
 std::vector<std::filesystem::path> ResourceDirs();
+// Cursors are drawn by the compositor, Xwayland and many programs, which all
+// find those of IconTheme() through the environment that this sets.
+void SetCursorEnvironment();
 std::optional<std::filesystem::path> FindResource(std::filesystem::path const& relative);
 
 }

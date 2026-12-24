@@ -7,7 +7,7 @@
 int main(int argc, char** argv)
 {
     QApplication app(argc, argv);
-    app.setApplicationName(QStringLiteral("System Monitor"));
+    app.setApplicationName(QStringLiteral("Task Manager"));
     app.setDesktopFileName(QStringLiteral("org.vitre32.SystemMonitor"));
     QCommandLineParser parser;
     parser.addHelpOption();

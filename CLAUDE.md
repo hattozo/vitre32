@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Vitre32 is a Wayland desktop environment that replicates Windows 2000, XP, Vista and 7 on Unix-like systems (C++20, Qt 6, wlroots 0.20). It is a fork of Serene (`../serene`), which replicates SerenityOS. Windows 2000's look is done; its shell and programs still have Serene's layout.
+Vitre32 is a Wayland desktop environment that replicates Windows 2000, XP, Vista and 7 on Unix-like systems (C++20, Qt 6, wlroots 0.20). It is a fork of Serene (`../serene`), which replicates SerenityOS. Windows 2000 is done; XP, Vista, 7 and a package manager follow.
 
 **Names.** Code says `Vitre` (namespace, `LibVitre...`, `VITRE_...`). What is installed or stored says `Vitre32` (`~/.config/Vitre32`, `org.vitre32.*`, the icon theme), to not clash with the older project `vitre`.
 
@@ -53,11 +53,15 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 
 **One painter for everything.** `LibVitreTheme` has no Qt dependency. `StylePainter` draws on an abstract `Canvas`; the compositor implements it with raw pixels (`PixelCanvas`) and Qt code with `QtCanvas`. Whatever depends on the visual style belongs there, as XP's and later styles will be drawn from bitmaps. A `Theme` is a color scheme of Windows, with its names for colors, sizes and fonts. `Base/Res/Schemes/Windows Standard.ini` is compiled in as the fallback and must define everything.
 
+**First start.** SessionManager runs `Setup`, the wizard that chooses the version and imports the ISO, before anything else until `[Setup] Done=true`. `VITRE_SKIP_SETUP` leaves it out, and `RunHeadless.sh` sets that and `VITRE_NO_SOUNDS`.
+
+**Sounds.** `LibVitreCore/Sound.h` plays the sound of an event, under Windows' names for them (`SystemHand`). A scheme in `SoundSchemes/` maps events to files in `Sounds/`; the importer makes them from `HIVEDEF.INF` and `MMOPT.INF`. The compositor, the style plugin (message boxes) and SessionManager play them. Logging out waits for the end of the sound (`Server::LogOut`).
+
 **Artwork.** `ImportWindows ISO` (`LibVitreImport`) writes to `~/.local/share/Vitre32/Windows/<edition>/`, which `XdgPaths::ResourceDirs()` lists first. `Base/Res/Import/<edition>.ini` says which resource of which file becomes what. ISOs are untrusted: all parsing goes through `Bytes`, which checks every read. Without an import, `Base/Res/Icons/Vitre32` has icons of ReactOS and Tango under licenses of their own (`Licenses/ReactOSIcons`), made by `Tools/ImportReactOSIcons.py`. The imported icon theme is called `Vitre32-<edition>` and inherits it; two themes of one name would not work, as Qt then prefers the last.
 
 **Wine.** `Services/WineStyle` writes the color scheme to the registry of Wine with `regedit`, and restores the values from before when the session ends. It does nothing in a nested session unless `[Wine] Restyle=true`. Never test it on the user's `~/.wine`: set `WINEPREFIX` and `HOME`.
 
-**Live reload has no IPC.** Each process watches the settings and theme files: Qt processes through `ThemeWatcher`, WindowServer by polling once a second. `vitre_shell_v1` (`Protocols/VitreShellV1.xml`) carries workspaces, an immediate reload, logging out, locking, monitors, always on top, global hotkeys, and the Super, volume and screenshot keys. `LibVitreQtTheme` is a shared library because the style and platform theme plugins must share one `ThemeWatcher`.
+**Live reload has no IPC.** Each process watches the settings and theme files: Qt processes through `ThemeWatcher`, WindowServer by polling once a second. `vitre_shell_v1` (`Protocols/VitreShellV1.xml`) carries workspaces, an immediate reload, logging out, locking, monitors, always on top, global hotkeys, arranging windows, dialogs without an icon, and the Super, volume and screenshot keys. A new request needs the version in `ShellProtocol.cpp` and in both places where `ShellClient.cpp` binds it. `LibVitreQtTheme` is a shared library because the style and platform theme plugins must share one `ThemeWatcher`.
 
 **WindowServer.** `Server` owns everything. `Toplevel` holds the window behaviour; `XdgToplevel` and the class in `Xwayland.cpp` connect it to the two kinds of clients. A window's position and size are those of its content; `Frame` and `Shadow` lie around that at negative coordinates. Windows get a frame unless they ask for none (`IsDecorated`). Input finds its target through scene nodes, whose `data` must only ever point to a `SceneOwner`. `wlr_surface::data` is the scene tree that popups attach to.
 
@@ -66,15 +70,21 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 | Section | Keys |
 |---|---|
 | `[Shell]` | `Edition` (`2000`; later `XP`, `Vista`, `7`) |
+| `[Setup]` | `Done` |
+| `[Environment]` | variables that SessionManager sets |
+| `[Sounds]` | `Scheme` (a file in `SoundSchemes/`), `Volume` (0 to 100) |
 | `[Theme]` | `Scheme` (a file in `Schemes/`), `ColorScheme` (of the Terminal) |
 | `[Wine]` | `Restyle`, `Prefixes` (separated by colons) |
 | `[Fonts]` | `Family`, `Size`, `TitleFamily`, `TitleSize`, `FixedFamily`, `FixedSize`, `Antialias` |
-| `[Appearance]` | `WindowShadows`, `MenuShadows`, `TooltipShadows` (`Shadows` for all), `AnimateWindows`, `Tooltips`, `ShowGeometry` (`OnMoveAndResize`, `OnMoveOnly`, `OnResizeOnly`, `Never`) |
+| `[Appearance]` | `WindowShadows`, `MenuShadows`, `TooltipShadows` (`Shadows` for all), `IconLabelShadows`, `AnimateWindows`, `Tooltips`, `ShowGeometry` (`OnMoveAndResize`, `OnMoveOnly`, `OnResizeOnly`, `Never`) |
 | `[Desktop]` | `Wallpaper`, `WallpaperMode` (`Fill`, `Stretched`, `Centered`, `Tiled`), `Color` |
 | `[Display]` | `Main` (the main screen, such as `DP-2`) |
 | `[Monitor DP-2]` | `Mode` (`1920x1080@200000`, in mHz), `Scale`, `Position` (`0,0`) |
 | `[Terminal]` | see `Applications/Terminal/TerminalSettings.h` |
-| `[Taskbar]` | `QuickLaunch` (.desktop ids), `ClockFormat`, `ShowVolumePercent`, `StartText`, `StartIcon` |
+| `[Taskbar]` | `QuickLaunch` (.desktop ids), `ClockFormat`, `ShowVolumePercent`, `StartText`, `StartIcon`, `AlwaysOnTop`, `AutoHide`, `ShowClock`, `ShowQuickLaunch`, `ShowVolume`, `Graphs` (of CPU and memory) |
+| `[StartMenu]` | `SmallIcons`, `ShowFavorites`, `ShowLogOff`, `ExpandControlPanel`, `ExpandDocuments`, `Hidden` (.desktop ids) |
+| `[Run]`, `[Favorites]` | `Command1`, `Place1` and so on |
+| `[Calculator]` | `Scientific` |
 | `[ScreenLock]` | `Minutes` (0 for never), `BeforeSleep` |
 | `[Keyboard]` | `Layout`, `Variant`, `Options` |
 | `[Workspaces]` | `Rows`, `Columns` |
@@ -85,6 +95,8 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 `Shortcuts.ini` beside it holds the global hotkeys that the user allowed. The log of a session is `~/.local/state/Vitre32/Session.log`.
 
 **Screens.** `Monitors` chooses the main screen and applies `[Display]` and `[Monitor NAME]`. The order in which drivers report screens means nothing, and Qt's primary screen is only the first of them: use `MainScreen`. Pass the screen in `LayerOptions` too, as Qt may believe that a window is on another.
+
+**Explorer.** `FileManager` also shows My Computer (`computer:/`) and the Control Panel (`control:/`), which lists programs of the category `Settings`. The dialogs there are programs of their own, whose measures are those of Windows 2000. Setting the time goes through `org.freedesktop.timedate1`.
 
 **Programs.** `LibVitreVT` is the terminal emulation, without Qt and with its own tests (`TestVT`). `LibVitreSettings` is the window of all settings programs. `LibVitreCapture` takes images for the portal and for `Shot`. `LibVitreMedia` is what the players share. `Launcher` finds the program for a file and asks with `OpenWithDialog`; the portal shows the same dialog to other programs (`AppChooser`). Programs that open a new type of file need a line in `vitre32-mimeapps.list`. `vitre_add_desktop_entry` puts a program into the start menu, also when it runs from `Build/`.
 
@@ -121,9 +133,9 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 
 ## Not done or not tested yet
 
-- Not tried for real: unlocking with a real password, locking before sleep, logging out of KDE from `Run.sh`, global hotkeys and notifications of real programs, scaled monitors, installing with `cmake --install`. The code for the BSDs has never been compiled.
+- Not tried for real: unlocking with a real password, locking before sleep, logging out of KDE from `Run.sh`, global hotkeys and notifications of real programs, scaled monitors, installing with `cmake --install`, changing the time or the time zone, the volume mixer with real programs, whether the sounds can be heard. The code for the BSDs has never been compiled.
 - Missing in the compositor: input methods, touchscreens and tablets, pointer constraints and relative motion (for games), dmabuf for screen sharing, SVG icons in titlebars, `xdg-toplevel-icon-v1`.
-- Missing elsewhere: Mouse and Keyboard Settings, ThemeEditor, ClipboardHistory, CrashReporter, a taskbar on every monitor, desktop icons at places of their own, a history of notifications, a theme for GTK, a time zone in Clock Settings (needs root), sorting by User, Group or Mode in the File Manager.
+- Missing elsewhere: Mouse and Keyboard Settings, undo across several Explorer windows (each is a process with its own `UndoHistory`) and on the desktop, My Network Places, a Device Manager, ThemeEditor, ClipboardHistory, CrashReporter, a taskbar on every monitor, desktop icons at places of their own, a history of notifications, a theme for GTK, per-program volumes without PulseAudio or PipeWire.
 
 ## Decisions
 

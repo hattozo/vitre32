@@ -17,6 +17,7 @@
 #include "Xwayland.h"
 
 #include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/Sound.h>
 #include <LibVitreCore/XdgPaths.h>
 
 #include <algorithm>
@@ -330,6 +331,11 @@ void Server::CreateCaptureGlobals()
 void Server::LoadAppearance()
 {
     m_themeSignature = ThemeSignature();
+    // Setup may just have imported others.
+    if (auto const* cursors = std::getenv("XCURSOR_THEME"); m_input && cursors && XdgPaths::IconTheme() != cursors) {
+        XdgPaths::SetCursorEnvironment();
+        m_input->ReloadCursorTheme();
+    }
     // Keep the old theme if the new one can't be read.
     m_theme = Theme::Load(Theme::ActivePath()).value_or(m_theme);
     m_titleText = std::make_unique<TextRenderer>(m_theme, true);
@@ -591,15 +597,34 @@ void Server::WindowGone(Toplevel* toplevel)
         m_switcher.reset();
 }
 
-void Server::AnimateWindow(wlr_box const& from, wlr_box const& to, std::string const& title)
+void Server::LogOut()
+{
+    if (std::exchange(m_loggingOut, true))
+        return;
+    auto const wait = Sound::PlayAtEnd("SystemExit");
+    if (wait.count() == 0) {
+        Quit();
+        return;
+    }
+    for (auto const layer : { Layer::Windows, Layer::WindowsOnTop, Layer::Top, Layer::Fullscreen, Layer::Overlay, Layer::Menu })
+        wlr_scene_node_set_enabled(&m_layers[std::size_t(layer)]->node, false);
+    auto* timer = wl_event_loop_add_timer(wl_display_get_event_loop(m_display), [](void* data) {
+        static_cast<Server*>(data)->Quit();
+        return 0; }, this);
+    m_eventSources.push_back(timer);
+    wl_event_source_timer_update(timer, int(wait.count()));
+}
+
+bool Server::AnimateWindow(wlr_box const& from, wlr_box const& to, std::string const& title, WindowIcons::Pixels const* icon)
 {
     if (!m_animateWindows || m_outputs.empty() || wlr_box_empty(&from) || wlr_box_empty(&to))
-        return;
-    m_wireframes.push_back(std::make_unique<Wireframe>(*this, from, to, title));
+        return false;
+    m_wireframes.push_back(std::make_unique<Wireframe>(*this, from, to, title, icon));
     if (m_wireframes.size() > 1)
-        return; // "Show Desktop" moves many at once
+        return true; // "Show Desktop" moves many at once
     ::clock_gettime(CLOCK_MONOTONIC, &m_wireframeStart);
     UpdateWireframes();
+    return true;
 }
 
 void Server::UpdateWireframes()
@@ -610,6 +635,52 @@ void Server::UpdateWireframes()
     std::erase_if(m_wireframes, [&](auto const& wireframe) { return !wireframe->Update(elapsed); });
     if (!m_wireframes.empty())
         wl_event_source_timer_update(m_wireframeTimer, 8);
+    else
+        for (auto* toplevel : m_recent)
+            toplevel->HasFlown();
+}
+
+void Server::ArrangeWindows(Arrangement arrangement)
+{
+    std::vector<Toplevel*> windows;
+    for (auto* toplevel : m_recent) {
+        if (toplevel->IsVisible() && toplevel->IsInTaskbar() && toplevel->CanMinimize() && toplevel->GetPlacement() != Toplevel::Placement::Fullscreen)
+            windows.push_back(toplevel);
+    }
+    auto const* output = m_monitors->Main();
+    if (windows.empty() || !output)
+        return;
+    auto const area = output->UsableArea();
+    int const count = int(windows.size());
+    if (arrangement == Arrangement::Cascade) {
+        // The active window comes last, in front of the others.
+        int const step = m_theme[MetricRole::CaptionHeight] + 1 + StylePainter::FrameWidth(m_theme, true);
+        int const most = std::max(1, (area.height - area.height * 3 / 4) / step + 1);
+        for (int i = 0; i < count; ++i) {
+            auto* window = windows[std::size_t(count - 1 - i)];
+            int const offset = i % most * step;
+            window->PlaceFrame({ area.x + offset, area.y + offset, area.width * 3 / 4, area.height * 3 / 4 });
+            window->Raise();
+        }
+        return;
+    }
+    // Windows above each other fill whole columns: 5 windows make 2 and 3.
+    bool const sideBySide = arrangement == Arrangement::TileVertically;
+    int lines = 1;
+    while ((lines + 1) * (lines + 1) <= count)
+        ++lines;
+    if (count < 4)
+        lines = 1;
+    int next = 0;
+    for (int line = 0; line < lines; ++line) {
+        int const inLine = count / lines + (line >= lines - count % lines ? 1 : 0);
+        for (int i = 0; i < inLine; ++i) {
+            auto const part = [](int from, int size, int index, int parts) { return std::pair(from + size * index / parts, size * (index + 1) / parts - size * index / parts); };
+            auto const [x, width] = sideBySide ? part(area.x, area.width, i, inLine) : part(area.x, area.width, line, lines);
+            auto const [y, height] = sideBySide ? part(area.y, area.height, line, lines) : part(area.y, area.height, i, inLine);
+            windows[std::size_t(next++)]->PlaceFrame({ x, y, width, height });
+        }
+    }
 }
 
 void Server::ToggleShowDesktop()

@@ -25,6 +25,9 @@ public:
 
     static QIcon IconFor(DesktopEntry const*);
     static QIcon IconForFile(QFileInfo const&);
+    // For toolbars: gray until the pointer is over it. Without the pictures of
+    // Windows, the icon called `fallback`.
+    static QIcon ToolbarIcon(char const* name, char const* fallback);
     static bool IsLauncher(QFileInfo const& file) { return file.isFile() && file.suffix() == QLatin1String("desktop"); }
     // These report failures in a message box.
     void Launch(DesktopEntry const&, QStringList const& files = {});

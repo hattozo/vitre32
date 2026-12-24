@@ -7,6 +7,7 @@
 #include "ShellProtocol.h"
 #include "Toplevel.h"
 
+#include <utility>
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
 
@@ -413,6 +414,14 @@ Input::Target Input::TargetAt(double x, double y) const
         }
     }
     return target;
+}
+
+void Input::ReloadCursorTheme()
+{
+    auto* old = std::exchange(m_cursorTheme, wlr_xcursor_manager_create(std::getenv("XCURSOR_THEME"), 24));
+    if (auto const name = std::exchange(m_cursorName, {}); !name.empty())
+        SetCursor(name.c_str());
+    wlr_xcursor_manager_destroy(old);
 }
 
 void Input::SetCursor(char const* name)

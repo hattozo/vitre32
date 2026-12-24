@@ -8,6 +8,7 @@
 
 class QPushButton;
 class QTabWidget;
+class QVBoxLayout;
 
 namespace Vitre {
 
@@ -28,7 +29,10 @@ Q_SIGNALS:
     void Modified();
 };
 
-// A window with OK, Cancel and Apply, as all of SerenityOS's settings have.
+// A group with a picture at its left, and a column for its widgets.
+QVBoxLayout* AddPictureGroup(QLayout&, QString const& title, char const* icon);
+
+// The dialogs with OK, Cancel and Apply that Windows calls property sheets.
 class SettingsWindow final : public QDialog {
     Q_OBJECT
 public:

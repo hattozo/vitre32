@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=Display Settings
-Comment=Configure your display hardware, desktop wallpaper, fonts, etc.
+Name=Display
+Comment=Customizes your desktop display and screen saver
 Exec="@VITRE_PROGRAM@"
 Icon=preferences-desktop-display
 Categories=Settings;

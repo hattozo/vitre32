@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "FileOperation.h"
 
+#include "UndoHistory.h"
+
 #include <QFileInfo>
 #include <QMessageBox>
 #include <QProgressDialog>
@@ -9,14 +11,16 @@
 
 namespace Vitre {
 
-void FileOperation::Start(FileTransfer::Kind kind, QStringList sources, QString directory)
+void FileOperation::Start(FileTransfer::Kind kind, QStringList sources, QString directory, Undoable undoable)
 {
     if (!sources.isEmpty())
-        new FileOperation(kind, std::move(sources), std::move(directory));
+        new FileOperation(kind, std::move(sources), std::move(directory), undoable);
 }
 
-FileOperation::FileOperation(FileTransfer::Kind kind, QStringList sources, QString directory)
-    : m_transfer(kind, std::move(sources), std::move(directory),
+FileOperation::FileOperation(FileTransfer::Kind kind, QStringList sources, QString directory, Undoable undoable)
+    : m_kind(kind)
+    , m_undoable(undoable)
+    , m_transfer(kind, std::move(sources), std::move(directory),
           {
               .resolve = [this](QString const&, QString const& target, bool directories) {
                   auto answer = FileTransfer::Answer::Cancel;
@@ -93,6 +97,14 @@ void FileOperation::Finished()
 {
     m_thread->wait();
     m_dialog->hide();
+    if (m_undoable == Undoable::Yes) {
+        using Change = UndoHistory::Change;
+        bool const isCopy = m_kind == FileTransfer::Kind::Copy;
+        QList<Change> changes;
+        for (auto const& [source, target] : m_transfer.Results())
+            changes.append(isCopy ? Change { Change::Kind::Appeared, target } : Change { Change::Kind::Moved, source, target });
+        UndoHistory::Instance().Record(isCopy ? tr("Copy") : tr("Move"), std::move(changes));
+    }
     if (auto errors = m_transfer.Errors(); !errors.isEmpty()) {
         auto const count = errors.size();
         errors = errors.mid(0, 10);

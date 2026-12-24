@@ -23,11 +23,6 @@ namespace Vitre {
 
 static constexpr int s_rowPadding = 5;
 
-static QColor Darkened(QColor color, float factor)
-{
-    return QColor::fromRgbF(color.redF() * factor, color.greenF() * factor, color.blueF() * factor);
-}
-
 namespace {
 
 class CellDelegate final : public QStyledItemDelegate {
@@ -91,13 +86,12 @@ void FileTable::drawRow(QPainter* painter, QStyleOptionViewItem const& option, Q
     auto const& theme = ThemeWatcher::Instance().Current();
     bool const selected = selectionModel()->isSelected(index);
     auto const base = ToQColor(theme[ColorRole::Window]);
-    bool const odd = index.row() % 2;
-    auto row = option.rect;
-    row.setWidth(std::max(row.width(), viewport()->width()));
-    painter->fillRect(row, selected ? palette().color(hasFocus() ? QPalette::Active : QPalette::Inactive, QPalette::Highlight) : odd ? Darkened(base, 0.8f) : base);
-    if (!selected) {
-        QRect const name(columnViewportPosition(0) + IconWidth, row.y(), columnWidth(0) - IconWidth, row.height());
-        painter->fillRect(name, Darkened(base, odd ? 0.7f : 0.9f));
+    // Only the name shows that a file is selected.
+    painter->fillRect(option.rect, base);
+    if (selected) {
+        auto const width = std::min(fontMetrics().horizontalAdvance(index.siblingAtColumn(0).data().toString()) + 6, columnWidth(0) - IconWidth);
+        painter->fillRect(QRect(columnViewportPosition(0) + IconWidth, option.rect.y(), width, option.rect.height()),
+            palette().color(hasFocus() ? QPalette::Active : QPalette::Inactive, QPalette::Highlight));
     }
     auto cells = option;
     cells.palette.setColor(QPalette::Highlight, Qt::transparent); // painted already

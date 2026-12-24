@@ -6,8 +6,8 @@
  *
  * SPDX-License-Identifier: BSD-2-Clause
  *
- * The measurements are those of SerenityOS's NotificationServer and
- * ClassicWindowTheme.
+ * Began as a copy of SerenityOS's notifications, and now looks like the balloons
+ * of Windows 2000.
  */
 #include "NotificationView.h"
 
@@ -25,6 +25,7 @@ namespace Vitre {
 static constexpr int s_width = 220; // without the frame
 static constexpr int s_height = 60;
 static constexpr int s_border = 3;
+static constexpr int s_closeSize = 13;
 static constexpr int s_margin = 8;
 static constexpr int s_spacing = 6;
 static constexpr int s_iconSize = 32;
@@ -72,7 +73,7 @@ NotificationView::NotificationView(Notification content, QWidget* parent)
     setFixedSize(FrameWidth(), SmallHeight());
 }
 
-int NotificationView::FrameWidth() { return s_width + 2 * s_border + CurrentTheme()[MetricRole::CaptionHeight]; }
+int NotificationView::FrameWidth() { return s_width + 2 * s_border + s_closeSize + 6; }
 
 void NotificationView::SetContent(Notification content)
 {
@@ -90,12 +91,7 @@ void NotificationView::SetContent(Notification content)
 
 QRect NotificationView::Content(int height) const { return { s_border, s_border, s_width, height - 2 * s_border }; }
 
-QRect NotificationView::CloseButton() const
-{
-    auto const& theme = CurrentTheme();
-    int const size = theme[MetricRole::CaptionHeight] - 4;
-    return { s_border + s_width + (theme[MetricRole::CaptionHeight] - size) / 2, s_border + 2, size, size };
-}
+QRect NotificationView::CloseButton() const { return { width() - s_closeSize - 6, 6, s_closeSize, s_closeSize }; }
 
 int NotificationView::TextHeight() const
 {
@@ -206,18 +202,15 @@ void NotificationView::paintEvent(QPaintEvent*)
     QPainter painter(this);
     QtCanvas canvas(painter);
     auto const& theme = CurrentTheme();
-    StylePainter::DrawWindowFrame(canvas, FromQRect(rect()), theme);
     auto const content = Content(height());
-    painter.fillRect(content, ToQColor(theme[R::ButtonFace]));
-
-    // The titlebar stands upright.
-    QRect const bar(content.right() + 1, content.top(), theme[MetricRole::CaptionHeight], content.height());
-    QLinearGradient gradient(bar.topLeft(), bar.bottomLeft());
-    gradient.setColorAt(0, ToQColor(theme[R::ActiveTitle]));
-    gradient.setColorAt(1, ToQColor(theme[R::GradientActiveTitle]));
-    painter.fillRect(bar, gradient);
+    painter.setPen(ToQColor(theme[R::WindowFrame]));
+    painter.setBrush(ToQColor(theme[R::InfoWindow]));
+    painter.drawRoundedRect(rect().adjusted(0, 0, -1, -1), 7, 7);
     auto const close = CloseButton();
-    StylePainter::DrawTitleButton(canvas, FromQRect(close), theme, PixelGlyph::Close, { .hovered = m_closeHovered, .pressed = m_closePressed });
+    if (m_closeHovered)
+        StylePainter::DrawButton(canvas, FromQRect(close), theme, ButtonStyle::Tool, { .hovered = true, .pressed = m_closePressed });
+    painter.drawLine(close.topLeft() + QPoint(4, 4), close.topLeft() + QPoint(8, 8));
+    painter.drawLine(close.topLeft() + QPoint(4, 8), close.topLeft() + QPoint(8, 4));
 
     if (!m_content.icon.isNull())
         painter.drawPixmap(content.x() + s_margin, content.y() + (TextArea(content.height()).height() + 2 * s_margin - s_iconSize) / 2, m_content.icon);
@@ -234,7 +227,7 @@ void NotificationView::paintEvent(QPaintEvent*)
     else
         area.setTop(area.top() + s_titleOffset); // the same in both sizes
     painter.setClipRect(area.adjusted(0, 0, 1, s_titleOffset));
-    painter.setPen(ToQColor(theme[R::ButtonText]));
+    painter.setPen(ToQColor(theme[R::InfoText]));
     painter.setFont(titleFont);
     painter.drawText(area, Qt::AlignLeft | Qt::AlignTop | Qt::TextSingleLine, titleMetrics.elidedText(m_content.title, Qt::ElideRight, area.width()));
     painter.setFont(textFont);
@@ -248,6 +241,7 @@ void NotificationView::paintEvent(QPaintEvent*)
     painter.setClipping(false);
 
     auto const buttons = ActionButtons();
+    painter.setPen(ToQColor(theme[R::ButtonText]));
     for (int i = 0; i < buttons.size(); ++i) {
         StylePainter::DrawButton(canvas, FromQRect(buttons[i]), theme, ButtonStyle::Push, { .pressed = m_actionPressed == i });
         painter.drawText(buttons[i].adjusted(4, 0, -4, 0), Qt::AlignCenter, textMetrics.elidedText(m_content.actions[i].second, Qt::ElideRight, buttons[i].width() - 8));

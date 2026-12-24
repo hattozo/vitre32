@@ -13,18 +13,17 @@ int main(int argc, char** argv)
     QCommandLineParser parser;
     parser.addHelpOption();
     QCommandLineOption const tab({ QStringLiteral("t"), QStringLiteral("open-tab") },
-        QStringLiteral("Tab: background, themes, fonts, monitor, workspaces or effects"), QStringLiteral("tab"));
+        QStringLiteral("Tab: background, screensaver, appearance, effects or settings"), QStringLiteral("tab"));
     parser.addOption(tab);
     parser.process(app);
 
-    SettingsWindow window(QStringLiteral("Display Settings"));
+    SettingsWindow window(QCoreApplication::translate("DisplaySettings", "Display Properties"));
     auto* background = new BackgroundTab;
     window.AddTab(background, QCoreApplication::translate("DisplaySettings", "Background"), QStringLiteral("background"));
-    window.AddTab(new ThemesTab(*background), QCoreApplication::translate("DisplaySettings", "Themes"), QStringLiteral("themes"));
-    window.AddTab(new FontsTab, QCoreApplication::translate("DisplaySettings", "Fonts"), QStringLiteral("fonts"));
-    window.AddTab(new MonitorTab, QCoreApplication::translate("DisplaySettings", "Monitor"), QStringLiteral("monitor"));
-    window.AddTab(new WorkspacesTab, QCoreApplication::translate("DisplaySettings", "Workspaces"), QStringLiteral("workspaces"));
+    window.AddTab(new ScreenSaverTab, QCoreApplication::translate("DisplaySettings", "Screen Saver"), QStringLiteral("screensaver"));
+    window.AddTab(new AppearanceTab(*background), QCoreApplication::translate("DisplaySettings", "Appearance"), QStringLiteral("appearance"));
     window.AddTab(new EffectsTab, QCoreApplication::translate("DisplaySettings", "Effects"), QStringLiteral("effects"));
+    window.AddTab(new MonitorTab, QCoreApplication::translate("DisplaySettings", "Settings"), QStringLiteral("settings"));
     window.OpenTab(parser.value(tab));
     window.show();
     return app.exec();

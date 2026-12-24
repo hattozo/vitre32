@@ -14,7 +14,7 @@
 namespace Vitre {
 
 static constexpr int s_right = 3;   // to the edge of the screen
-static constexpr int s_top = 4;
+static constexpr int s_bottom = 4; // to the taskbar
 static constexpr int s_gap = 3;
 static constexpr int s_shadow = 16; // room for it
 
@@ -26,7 +26,7 @@ public:
         setAttribute(Qt::WA_TranslucentBackground);
         setAttribute(Qt::WA_ShowWithoutActivating);
         auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
-        if (settings.GetBool("Appearance", "WindowShadows").value_or(settings.GetBool("Appearance", "Shadows").value_or(true))) {
+        if (settings.GetBool("Appearance", "WindowShadows").value_or(settings.GetBool("Appearance", "Shadows").value_or(false))) {
             if (auto const path = XdgPaths::FindResource("Shadows/Light.png"))
                 m_shadow = QImage(QString::fromStdString(path->string()));
         }
@@ -175,11 +175,12 @@ void NotificationStack::Arrange()
 {
     if (!m_surface)
         return;
-    int y = s_top;
+    // The first one is at the bottom, next to the tray.
+    int bottom = m_surface->height() - s_bottom;
     QRegion input;
     for (auto* view : m_surface->views) {
-        view->move(m_surface->width() - s_right - view->width(), y);
-        y += view->height() + s_gap;
+        view->move(m_surface->width() - s_right - view->width(), bottom - view->height());
+        bottom -= view->height() + s_gap;
         input += view->geometry();
     }
     // The rest of the surface lets the mouse through.

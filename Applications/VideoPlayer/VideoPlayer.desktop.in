@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=Video Player
-Comment=Watch videos
+Name=Media Player (Video)
+Comment=Plays videos
 Exec="@VITRE_PROGRAM@" %F
 Icon=video-player
 Categories=AudioVideo;Video;Player;

@@ -20,7 +20,7 @@ static constexpr std::size_t s_longestEntry = 18; // what a Number holds exactly
 static bool IsBinary(Calculator::Operation operation)
 {
     using enum Calculator::Operation;
-    return operation == Add || operation == Subtract || operation == Multiply || operation == Divide;
+    return operation == Add || operation == Subtract || operation == Multiply || operation == Divide || operation == Power;
 }
 
 void Calculator::Digit(int digit)
@@ -88,6 +88,15 @@ void Calculator::Perform(Operation operation)
     }
 }
 
+void Calculator::Apply(std::function<Number(Number)> const& function)
+{
+    auto const result = function(!m_typed.empty() || m_entered ? Value() : m_current);
+    m_typed.clear();
+    m_entered = false;
+    m_error = !std::isfinite(result);
+    m_shown = m_current = m_error ? 0 : result;
+}
+
 std::optional<Number> Calculator::WithArgument(Operation operation, Number argument)
 {
     // Such as 2+3%, which is 2.06
@@ -106,6 +115,7 @@ std::optional<Number> Calculator::WithArgument(Operation operation, Number argum
     case Operation::Subtract:
     case Operation::Multiply:
     case Operation::Divide:
+    case Operation::Power:
         // 1+2+3= is the same as 1+2=+3=
         if (m_operation != Operation::None)
             argument = FinishBinary(m_left, m_operation, argument);
@@ -178,6 +188,8 @@ Number Calculator::FinishBinary(Number left, Operation operation, Number right)
         return left - right;
     case Operation::Multiply:
         return left * right;
+    case Operation::Power:
+        return std::pow(left, right); // Perform() finds errors
     default:
         m_error = right == 0;
         return m_error ? 0 : left / right;

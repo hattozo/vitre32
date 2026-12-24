@@ -2,25 +2,25 @@
 #pragma once
 
 #include <LibVitreSettings/SettingsWindow.h>
+#include <LibVitreTheme/Theme.h>
 #include <LibVitreWayland/MonitorClient.h>
-#include <LibVitreWayland/ShellClient.h>
 
-#include <QFont>
 
 class QCheckBox;
 class QComboBox;
+class QFontComboBox;
 class QGroupBox;
+class QPushButton;
+class QToolButton;
 class QLabel;
-class QLineEdit;
 class QListWidget;
 class QRadioButton;
 class QSpinBox;
-class QVBoxLayout;
 
 namespace Vitre {
 
 class MonitorPicture;
-class ThemePreview;
+class AppearancePreview;
 
 class BackgroundTab final : public SettingsTab {
     Q_OBJECT
@@ -38,44 +38,56 @@ private:
     MonitorPicture* m_picture;
     QListWidget* m_wallpapers;
     QComboBox* m_mode;
-    QLineEdit* m_color;
-    QAction* m_colorButton;
+    QPushButton* m_color;
     bool m_colorChanged { false };
 };
 
-class ThemesTab final : public SettingsTab {
+class ScreenSaverTab final : public SettingsTab {
     Q_OBJECT
 public:
-    explicit ThemesTab(BackgroundTab const&);
+    ScreenSaverTab();
     void Load(ConfigFile const&) override;
     void Save(ConfigFile&) override;
 
 private:
-    BackgroundTab const& m_background;
-    ThemePreview* m_preview;
-    QComboBox* m_themes;
-    QCheckBox* m_customScheme;
-    QComboBox* m_schemes;
-    QString m_active;
+    QCheckBox* m_lock;
+    QSpinBox* m_minutes;
+    QCheckBox* m_beforeSleep;
 };
 
-class FontsTab final : public SettingsTab {
+class AppearanceTab final : public SettingsTab {
     Q_OBJECT
 public:
-    FontsTab();
+    explicit AppearanceTab(BackgroundTab const&);
     void Load(ConfigFile const&) override;
     void Save(ConfigFile&) override;
 
 private:
-    struct Row {
-        char const* familyKey;
-        char const* sizeKey;
-        QLabel* label { nullptr };
-        QFont font;
-        bool changed { false };
-    };
-    void Show(Row&);
-    Row m_rows[3] { { "Family", "Size", nullptr, {}, false }, { "TitleFamily", "TitleSize", nullptr, {}, false }, { "FixedFamily", "FixedSize", nullptr, {}, false } };
+    void ListSchemes(QString const& current);
+    void ShowTheme();
+    void ShowItem();
+    void Edited();
+    void SaveAs();
+    bool Write(QString const& name);
+    void Delete();
+
+    BackgroundTab const& m_background;
+    Theme m_theme;
+    bool m_edited { false }; // it is not that of a file any more
+    bool m_chosen { false }; // another one of the list
+    bool m_showing { false };
+    AppearancePreview* m_preview;
+    QComboBox* m_schemes;
+    QPushButton* m_delete;
+    QComboBox* m_items;
+    QSpinBox* m_size;
+    QToolButton* m_color;
+    QToolButton* m_secondColor;
+    QFontComboBox* m_font;
+    QSpinBox* m_fontSize;
+    QToolButton* m_textColor;
+    QToolButton* m_bold;
+    QToolButton* m_italic;
 };
 
 class MonitorTab final : public SettingsTab {
@@ -110,21 +122,6 @@ private:
     QComboBox* m_other;
 };
 
-class WorkspacesTab final : public SettingsTab {
-    Q_OBJECT
-public:
-    WorkspacesTab();
-    void Load(ConfigFile const&) override;
-    void Save(ConfigFile&) override;
-
-private:
-    void Show();
-    ShellClient m_shell;
-    QSpinBox* m_rows;
-    QSpinBox* m_columns;
-    bool m_changed { false };
-};
-
 class EffectsTab final : public SettingsTab {
     Q_OBJECT
 public:
@@ -137,8 +134,5 @@ private:
     QList<std::pair<char const*, QCheckBox*>> m_switches;
     QComboBox* m_geometry;
 };
-
-// A group with a picture at its left, and a column for its widgets.
-QVBoxLayout* AddPictureGroup(QLayout&, QString const& title, char const* icon);
 
 }

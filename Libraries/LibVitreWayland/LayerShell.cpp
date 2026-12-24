@@ -66,6 +66,15 @@ public:
 
     ~LayerSurface() override { zwlr_layer_surface_v1_destroy(m_surface); }
 
+    void Update(LayerOptions::Layer layer, int exclusiveZone, int margin)
+    {
+        if (zwlr_layer_surface_v1_get_version(m_surface) >= ZWLR_LAYER_SURFACE_V1_SET_LAYER_SINCE_VERSION)
+            zwlr_layer_surface_v1_set_layer(m_surface, std::uint32_t(layer));
+        zwlr_layer_surface_v1_set_exclusive_zone(m_surface, exclusiveZone);
+        zwlr_layer_surface_v1_set_margin(m_surface, margin, margin, margin, margin);
+        wl_surface_commit(wlSurface());
+    }
+
     bool isExposed() const override { return m_configured; }
 
     void applyConfigure() override
@@ -206,6 +215,13 @@ zwlr_layer_shell_v1* FindLayerShell()
     return shell;
 }
 
+}
+
+void UpdateLayerSurface(QWidget& widget, LayerOptions::Layer layer, int exclusiveZone, int margin)
+{
+    auto* window = widget.windowHandle() ? dynamic_cast<QWaylandWindow*>(widget.windowHandle()->handle()) : nullptr;
+    if (auto* surface = window ? dynamic_cast<LayerSurface*>(window->shellSurface()) : nullptr)
+        surface->Update(layer, exclusiveZone, margin);
 }
 
 bool MakeLayerSurface(QWidget& widget, LayerOptions const& options)

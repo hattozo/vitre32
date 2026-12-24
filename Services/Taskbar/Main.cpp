@@ -29,6 +29,7 @@ int main(int argc, char** argv)
             return nullptr;
         }
         taskbar->show();
+        taskbar->PlaceItself();
         return taskbar.release();
     });
     return app.exec();

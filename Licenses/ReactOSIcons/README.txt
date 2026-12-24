@@ -15,6 +15,7 @@ CC BY-SA 2.5
     folder-music: dll/win32/shell32/res/icons/237.ico
     folder-videos: dll/win32/shell32/res/icons/238.ico
     computer: dll/win32/shell32/res/icons/16.ico
+    computer-shutdown: dll/win32/shell32/res/icons/8240.ico
     network-workgroup: dll/win32/shell32/res/icons/18.ico
     network-server: dll/win32/shell32/res/icons/19.ico
     user-trash: dll/win32/shell32/res/icons/32.ico

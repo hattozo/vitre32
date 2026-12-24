@@ -49,9 +49,9 @@ MonitorWindow::MonitorWindow()
     , m_threadCount(new QLabel)
     , m_cpu(new QLabel)
 {
-    setWindowTitle(tr("System Monitor"));
+    setWindowTitle(tr("Windows Task Manager"));
     setWindowIcon(QIcon::fromTheme(QStringLiteral("utilities-system-monitor")));
-    resize(560, 430);
+    resize(420, 440);
 
     m_sorted->setSourceModel(&m_model);
     m_sorted->setSortRole(ProcessModel::SortRole);
@@ -158,7 +158,7 @@ void MonitorWindow::CreateMenus()
     }
     connect(m_processes->header(), &QWidget::customContextMenuRequested, this,
         [this, columns](QPoint position) { columns->popup(m_processes->header()->mapToGlobal(position)); });
-    AddHelpMenu(*this, tr("System Monitor"));
+    AddHelpMenu(*this, tr("Task Manager"));
 
     m_processes->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_processes, &QWidget::customContextMenuRequested, this, [this, kill](QPoint position) {
@@ -213,13 +213,13 @@ void MonitorWindow::Signal(int number, QString const& question)
     auto const time = selected->cpuSeconds;
     auto const name = QString::fromStdString(selected->name);
     if (!question.isEmpty()
-        && QMessageBox::warning(this, tr("System Monitor"), question.arg(name).arg(pid), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+        && QMessageBox::warning(this, tr("Windows Task Manager"), question.arg(name).arg(pid), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
         return;
     for (auto const& process : ReadProcesses()) {
         if (process.pid != pid || process.cpuSeconds + 0.001 < time)
             continue;
         if (::kill(pid, number) != 0)
-            QMessageBox::warning(this, tr("System Monitor"), tr("This is not possible for \"%1\": %2").arg(name, QString::fromLocal8Bit(std::strerror(errno))));
+            QMessageBox::warning(this, tr("Windows Task Manager"), tr("This is not possible for \"%1\": %2").arg(name, QString::fromLocal8Bit(std::strerror(errno))));
         break;
     }
     Refresh();

@@ -15,7 +15,7 @@ class ButtonSorter;
 // The programs next to the start button. From the settings file:
 //
 //   [Taskbar]
-//   QuickLaunch=a.desktop,b.desktop
+//   QuickLaunch=show-desktop,a.desktop,b.desktop
 //
 // Without that, a few common ones. They can be removed with a right click, and
 // added from a window's menu or by dropping a program on the taskbar. Dragging
@@ -31,6 +31,7 @@ public:
 
 Q_SIGNALS:
     void Rearranged();
+    void ShowDesktopClicked();
 
 private:
     void Load();

@@ -5,18 +5,25 @@
 
 namespace Vitre {
 
-// Files as large icons with a label below, as on SerenityOS.
+// Files as large icons with a label below, as in Windows.
 class IconDelegate final : public QStyledItemDelegate {
     Q_OBJECT
 public:
-    static constexpr int CellSize = 80;
+    static constexpr int CellSize = 75; // of Windows 2000
     static constexpr int IconSize = 32;
 
-    // On the desktop, labels are white with a shadow.
+    // On the desktop, labels have the color of what is behind them.
     IconDelegate(bool onDesktop, QObject* parent)
         : QStyledItemDelegate(parent)
         , m_onDesktop(onDesktop)
     {
+    }
+
+    // With a shadow, they show the wallpaper instead.
+    void SetLabels(QColor const& background, bool shadow)
+    {
+        m_background = background;
+        m_shadow = shadow;
     }
 
     // Where these are within a cell of a view.
@@ -29,6 +36,8 @@ public:
 
 private:
     bool m_onDesktop;
+    QColor m_background { 0x3a6ea5 };
+    bool m_shadow { false };
 };
 
 }

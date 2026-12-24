@@ -5,12 +5,15 @@
 #include <LibVitreCore/DesktopEntry.h>
 #include <LibVitreCore/PortablePty.h>
 #include <LibVitreCore/ProcessList.h>
+#include <LibVitreCore/Sound.h>
 #include <LibVitreCore/SysInfo.h>
 #include <LibVitreCore/XdgPaths.h>
 
 #include <cerrno>
 #include <csignal>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <poll.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -239,6 +242,24 @@ TEST(ProcessesAreListed)
     CHECK(found);
     ::kill(pid, SIGKILL);
     ::waitpid(pid, nullptr, 0);
+}
+
+TEST(SoundsKnowTheirLength)
+{
+    auto const path = std::filesystem::temp_directory_path() / ("TestCore-" + std::to_string(::getpid()) + ".wav");
+    auto const write = [&](std::uint32_t bytesPerSecond) {
+        std::string data = "RIFF....WAVEfmt ";
+        for (std::uint32_t const value : { 16u, 0x10001u, 8000u, bytesPerSecond })
+            data.append(reinterpret_cast<char const*>(&value), 4);
+        data.resize(16000);
+        std::ofstream(path, std::ios::binary) << data;
+        return Sound::LengthOf(path).count();
+    };
+    CHECK(write(8000) == 2000);
+    CHECK(write(0) == 0);
+    std::ofstream(path) << "RIFF";
+    CHECK(Sound::LengthOf(path).count() == 0);
+    std::filesystem::remove(path);
 }
 
 TEST(SysInfoReadsMetrics)

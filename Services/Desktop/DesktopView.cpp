@@ -6,6 +6,7 @@
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
+#include <LibVitreShell/IconDelegate.h>
 #include <LibVitreShell/TrashCan.h>
 
 #include <QApplication>
@@ -45,6 +46,7 @@ DesktopView::DesktopView()
 void DesktopView::LoadWallpaper()
 {
     m_wallpaper.Load();
+    static_cast<IconDelegate*>(itemDelegate())->SetLabels(m_wallpaper.Color(), m_wallpaper.HasLabelShadows());
     viewport()->update();
 }
 
@@ -64,6 +66,8 @@ void DesktopView::Open(QModelIndex const& index)
 {
     if (m_model.IsTrash(index))
         RunFileManager(QStringLiteral("trash:/"));
+    else if (m_model.IsComputer(index))
+        RunFileManager(QStringLiteral("computer:/"));
     else
         m_launcher.OpenFile(m_model.FileAt(index));
 }
@@ -95,19 +99,25 @@ void DesktopView::contextMenuEvent(QContextMenuEvent* event)
     auto const index = indexAt(event->pos());
     if (index.isValid()) {
         menu.addAction(tr("&Open"), this, [this, index = QPersistentModelIndex(index)] { Open(index); });
-        if (!m_model.IsTrash(index)) {
-            menu.addAction(QIcon::fromTheme(QStringLiteral("edit-copy")), tr("Copy as P&ath"), this,
-                [path = m_model.FileAt(index).filePath()] { QApplication::clipboard()->setText(path); });
-        }
+        menu.setDefaultAction(menu.actions().first());
         if (m_model.IsTrash(index)) {
             menu.addSeparator();
-            menu.addAction(QIcon::fromTheme(QStringLiteral("user-trash")), tr("&Empty Trash..."), this, [] { RunFileManager(QStringLiteral("--empty-trash")); })
-                ->setEnabled(TrashCan::Count() > 0);
+            menu.addAction(tr("Empty Recycle &Bin"), this, [] { RunFileManager(QStringLiteral("--empty-trash")); })->setEnabled(TrashCan::Count() > 0);
+        }
+        if (m_model.IsComputer(index)) {
+            menu.addSeparator();
+            menu.addAction(tr("P&roperties"), this, [] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/SystemProperties") }); });
         }
         if (m_model.IsRemovable(index)) {
             menu.addSeparator();
-            menu.addAction(QIcon::fromTheme(QStringLiteral("edit-rename")), tr("&Rename"), this, [this, index = QPersistentModelIndex(index)] { edit(index); });
-            menu.addAction(QIcon::fromTheme(QStringLiteral("edit-delete")), tr("Move to &Trash"), this, &DesktopView::MoveSelectionToTrash);
+            menu.addAction(tr("Copy as P&ath"), this, [path = m_model.FileAt(index).filePath()] { QApplication::clipboard()->setText(path); });
+            menu.addSeparator();
+            menu.addAction(tr("&Delete"), this, &DesktopView::MoveSelectionToTrash);
+            menu.addAction(tr("Rena&me"), this, [this, index = QPersistentModelIndex(index)] { edit(index); });
+            menu.addSeparator();
+            menu.addAction(tr("P&roperties"), this, [path = m_model.FileAt(index).filePath()] {
+                Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager"), QStringLiteral("--properties"), path });
+            });
         }
     } else {
         FillDesktopMenu(menu, m_launcher, [this](QString const& file) { EditName(file); });

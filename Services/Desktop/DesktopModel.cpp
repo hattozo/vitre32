@@ -10,6 +10,7 @@
 #include <QLocale>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QPainter>
 #include <QStandardPaths>
 #include <QTimer>
 #include <QUrl>
@@ -24,6 +25,10 @@ DesktopModel::DesktopModel(QObject* parent)
 {
     QDir().mkpath(Directory());
     m_watcher->addPath(Directory());
+    // To know whether there is something in the trash.
+    auto const trash = TrashCan::HomeDirectory() + QStringLiteral("/files");
+    QDir().mkpath(trash);
+    m_watcher->addPath(trash);
     // Copying many files causes many notifications.
     auto* timer = new QTimer(this);
     timer->setSingleShot(true);
@@ -33,15 +38,34 @@ DesktopModel::DesktopModel(QObject* parent)
     Reload();
 }
 
+// The small arrow that marks shortcuts.
+static QIcon WithArrow(QIcon const& icon)
+{
+    static constexpr int size = 32;
+    auto pixmap = icon.pixmap(size, size);
+    if (pixmap.isNull())
+        return icon;
+    QPixmap marked(size, size);
+    marked.fill(Qt::transparent);
+    QPainter painter(&marked);
+    painter.drawPixmap((size - pixmap.width()) / 2, (size - pixmap.height()) / 2, pixmap);
+    painter.drawPixmap(0, 0, QIcon::fromTheme(QStringLiteral("emblem-symbolic-link")).pixmap(size, size));
+    painter.end();
+    return marked;
+}
+
 void DesktopModel::Reload()
 {
     QList<Item> items;
-    items.append({ QFileInfo(QDir::homePath()), tr("Home"), QIcon::fromTheme(QStringLiteral("user-home")) });
-    items.append({ QFileInfo(TrashCan::HomeDirectory() + QStringLiteral("/files")), tr("Trash"), QIcon::fromTheme(QStringLiteral("user-trash")) });
+    bool const full = TrashCan::Count() > 0;
+    items.append({ Kind::Documents, QFileInfo(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)), tr("My Documents"), QIcon::fromTheme(QStringLiteral("my-documents")) });
+    items.append({ Kind::Computer, QFileInfo(QStringLiteral("/")), tr("My Computer"), QIcon::fromTheme(QStringLiteral("my-computer")) });
+    items.append({ Kind::Trash, QFileInfo(TrashCan::HomeDirectory() + QStringLiteral("/files")), tr("Recycle Bin"),
+        QIcon::fromTheme(full ? QStringLiteral("user-trash-full") : QStringLiteral("user-trash")), full });
     auto const files = QDir(Directory()).entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot, QDir::DirsFirst | QDir::Name | QDir::IgnoreCase | QDir::LocaleAware);
     for (auto const& file : files) {
         // The desktop directory may be the home directory itself.
-        Item item { file, file.fileName(), {} };
+        Item item { Kind::File, file, file.fileName(), {} };
         if (Launcher::IsLauncher(file)) {
             if (auto const config = ConfigFile::Load(file.filePath().toStdString())) {
                 if (auto const entry = DesktopEntry::FromConfig(*config, file.fileName().toStdString(), QLocale().name().toStdString())) {
@@ -52,6 +76,8 @@ void DesktopModel::Reload()
         }
         if (item.icon.isNull())
             item.icon = Launcher::IconForFile(file);
+        if (file.isSymLink() || Launcher::IsLauncher(file))
+            item.icon = WithArrow(item.icon);
         items.append(item);
     }
     if (items == m_items)
@@ -62,7 +88,7 @@ void DesktopModel::Reload()
 }
 
 QFileInfo DesktopModel::FileAt(QModelIndex const& index) const { return index.isValid() ? m_items.at(index.row()).file : QFileInfo(); }
-bool DesktopModel::IsRemovable(QModelIndex const& index) const { return index.isValid() && index.row() > 1; }
+bool DesktopModel::IsRemovable(QModelIndex const& index) const { return KindOf(index) == Kind::File; }
 
 int DesktopModel::rowCount(QModelIndex const& parent) const { return parent.isValid() ? 0 : int(m_items.size()); }
 
@@ -81,7 +107,7 @@ QVariant DesktopModel::data(QModelIndex const& index, int role) const
             int const count = TrashCan::Count();
             return count == 0 ? tr("Empty") : count == 1 ? tr("1 item") : tr("%1 items").arg(count);
         }
-        return QDir::toNativeSeparators(item.file.filePath());
+        return item.kind == Kind::File ? item.file.filePath() : QString();
     case Qt::DecorationRole:
         return item.icon;
     default:
@@ -154,7 +180,7 @@ void DesktopModel::MoveToTrash(QStringList const& paths)
             failed << QFileInfo(path).fileName();
     }
     if (!failed.isEmpty())
-        QMessageBox::warning(nullptr, tr("Move to Trash"), tr("These could not be moved to the trash:\n\n%1").arg(failed.join(QLatin1Char('\n'))));
+        QMessageBox::warning(nullptr, tr("Recycle Bin"), tr("These could not be moved to the Recycle Bin:\n\n%1").arg(failed.join(QLatin1Char('\n'))));
 }
 
 }

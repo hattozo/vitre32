@@ -114,7 +114,7 @@ void ViewerWindow::CreateActions()
     }
     view->addSeparator();
     view->addAction(m_showTools);
-    AddHelpMenu(*this, tr("Image Viewer"));
+    AddHelpMenu(*this, tr("Picture Viewer"));
 
     m_tools = addToolBar(tr("Tools"));
     m_tools->setMovable(false);
@@ -225,7 +225,7 @@ void ViewerWindow::Update()
         action->setEnabled(index > 0);
     for (auto* action : m_forward)
         action->setEnabled(index >= 0 && index + 1 < files.size());
-    setWindowTitle(shown ? tr("%1 [%2x%3] %4% - Image Viewer").arg(m_path).arg(m_view->Image().width()).arg(m_view->Image().height()).arg(qRound(m_view->Scale() * 100))
+    setWindowTitle(shown ? tr("%1 [%2x%3] %4% - Picture Viewer").arg(m_path).arg(m_view->Image().width()).arg(m_view->Image().height()).arg(qRound(m_view->Scale() * 100))
                          : tr("Image Viewer"));
 }
 

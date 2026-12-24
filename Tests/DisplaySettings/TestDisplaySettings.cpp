@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Runs as the session of a compositor with two screens.
 #include <ClockTab.h>
+#include <SoundsTab.h>
+#include <Streams.h>
 #include "StartButtonTab.h"
+#include "WorkspacesTab.h"
 #include <Tabs.h>
 
+#include <LibVitreCore/Sound.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreWayland/MainScreen.h>
 #include <LibVitreWayland/ShellClient.h>
@@ -14,12 +18,14 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCheckBox>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QScreen>
 #include <QSpinBox>
+#include <QTreeWidget>
 #include <QTabWidget>
 #include <QTest>
 #include <QTimer>
@@ -88,7 +94,7 @@ private Q_SLOTS:
         auto* background = new BackgroundTab;
         qputenv("VITRE_RES_DIR", resources);
         window.AddTab(background, QStringLiteral("Background"), QStringLiteral("b"));
-        window.AddTab(new ThemesTab(*background), QStringLiteral("Themes"), QStringLiteral("t"));
+        window.AddTab(new AppearanceTab(*background), QStringLiteral("Appearance"), QStringLiteral("t"));
         window.show();
         auto* pictures = window.findChild<QListWidget*>();
         QVERIFY(pictures->count() >= 4);
@@ -96,31 +102,71 @@ private Q_SLOTS:
         QVERIFY(!apply->isEnabled());
 
         pictures->setCurrentRow(1);
-        auto* color = window.findChild<QLineEdit*>();
-        color->setText(QStringLiteral("#112233"));
-        Q_EMIT color->editingFinished();
         apply->click();
         QCOMPARE(QString::fromStdString(Settings().Get("Desktop", "Wallpaper").value_or("")), pictures->item(1)->data(Qt::UserRole).toString());
-        QCOMPARE(Settings().Get("Desktop", "Color"), "#112233");
 
-        // A theme brings its own color.
-        auto* themes = [&] {
+        // A scheme brings its own color.
+        auto settings = Settings();
+        settings.Set("Desktop", "Color", "#112233");
+        QVERIFY(settings.Save(XdgPaths::SettingsFile()));
+        auto* schemes = [&] {
             for (auto* box : window.findChildren<QComboBox*>()) {
-                if (box->accessibleName() == QLatin1String("Theme"))
+                if (box->accessibleName() == QLatin1String("Scheme"))
                     return box;
             }
             return static_cast<QComboBox*>(nullptr);
         }();
-        QVERIFY(themes);
-        QVERIFY(themes->count() >= 2);
-        int const classic = themes->findText(QStringLiteral("Windows Classic"));
+        QVERIFY(schemes);
+        QVERIFY(schemes->count() >= 2);
+        int const classic = schemes->findText(QStringLiteral("Windows Classic"));
         QVERIFY(classic >= 0);
-        themes->setCurrentIndex(classic);
-        Q_EMIT themes->activated(classic);
+        schemes->setCurrentIndex(classic);
+        Q_EMIT schemes->activated(classic);
         apply->click();
         QCOMPARE(Settings().Get("Theme", "Scheme"), "Windows Classic");
         QVERIFY(!Settings().Get("Desktop", "Color"));
-        QTRY_VERIFY(color->text() != QLatin1String("#112233"));
+
+        // Changing a part makes a scheme of its own.
+        QTRY_COMPARE(schemes->currentText(), QStringLiteral("Windows Classic"));
+        auto* items = [&] {
+            for (auto* box : window.findChildren<QComboBox*>()) {
+                if (box->findData(QStringLiteral("Active Title Bar")) >= 0)
+                    return box;
+            }
+            return static_cast<QComboBox*>(nullptr);
+        }();
+        QVERIFY(items);
+        items->setCurrentIndex(items->findData(QStringLiteral("Active Title Bar")));
+        QSpinBox* size = nullptr;
+        for (auto* box : window.findChildren<QSpinBox*>()) {
+            if (box->isEnabled() && box->value() == 18)
+                size = box;
+        }
+        QVERIFY(size);
+        size->setValue(25);
+        QCOMPARE(schemes->currentIndex(), -1);
+        apply->click();
+        QCOMPARE(Settings().Get("Theme", "Scheme"), "Current Settings");
+        auto const own = Theme::Load(XdgPaths::DataHome() / "Vitre32/Schemes/Current Settings.ini");
+        QVERIFY(own);
+        QCOMPARE((*own)[MetricRole::CaptionHeight], 25);
+        QCOMPARE((*own)[ColorRole::ActiveTitle].ToString(), std::string("#000080"));
+    }
+
+    void changesScreenSaver()
+    {
+        SettingsWindow window(QStringLiteral("Test"));
+        window.AddTab(new ScreenSaverTab, QStringLiteral("Screen Saver"), QStringLiteral("s"));
+        window.show();
+        auto* minutes = window.findChild<QSpinBox*>();
+        QCOMPARE(minutes->value(), 10);
+        minutes->setValue(25);
+        Button(window, QStringLiteral("Apply"))->click();
+        QCOMPARE(Settings().GetInt("ScreenLock", "Minutes"), 25);
+        window.findChild<QCheckBox*>()->click();
+        QVERIFY(!minutes->isEnabled());
+        Button(window, QStringLiteral("Apply"))->click();
+        QCOMPARE(Settings().GetInt("ScreenLock", "Minutes"), 0);
     }
 
     void changesClock()
@@ -134,15 +180,16 @@ private Q_SLOTS:
                     button->click();
             }
         };
+        choose(QStringLiteral("24-hour"));
         choose(QStringLiteral("12-hour"));
         choose(QStringLiteral("Apply"));
-        QCOMPARE(Settings().Get("Taskbar", "ClockFormat"), "hh:mm AP");
+        QCOMPARE(Settings().Get("Taskbar", "ClockFormat"), "h:mm AP");
         choose(QStringLiteral("Show seconds"));
         choose(QStringLiteral("Apply"));
-        QCOMPARE(Settings().Get("Taskbar", "ClockFormat"), "hh:mm:ss AP");
+        QCOMPARE(Settings().Get("Taskbar", "ClockFormat"), "h:mm:ss AP");
         choose(QStringLiteral("Defaults"));
         choose(QStringLiteral("Apply"));
-        QCOMPARE(Settings().Get("Taskbar", "ClockFormat"), "HH:mm");
+        QCOMPARE(Settings().Get("Taskbar", "ClockFormat"), "h:mm AP");
     }
 
     void changesStartButton()
@@ -161,6 +208,54 @@ private Q_SLOTS:
         tab.Defaults();
         tab.Save(settings);
         QVERIFY(!settings.Get("Taskbar", "StartText") && !settings.Get("Taskbar", "StartIcon"));
+    }
+
+    void readsTheStreamsOfTheMixer()
+    {
+        auto const streams = Streams::Parse(R"([
+            {"index":7,"mute":false,"volume":{"front-left":{"value_percent":"50%"},"front-right":{"value_percent":" 70%"}},
+             "properties":{"application.name":"Browser","application.process.id":"12","application.icon_name":"browser"}},
+            {"index":9,"mute":true,"volume":{"mono":{"value_percent":"140%"}},
+             "properties":{"application.name":"Browser","application.process.id":"12"}},
+            {"index":10,"volume":{},"properties":{"application.process.binary":"pw-play"}},
+            {"index":11,"mute":true,"volume":{"mono":{"value_percent":"0%"}},"properties":{"application.process.binary":"player"}},
+            {"index":"x"}, 3 ])");
+        QCOMPARE(streams.size(), 2); // the desktop's own sounds are not among them
+        QCOMPARE(streams[0].name, QStringLiteral("Browser"));
+        QCOMPARE(streams[0].ids, (QList<int> { 7, 9 }));
+        QCOMPARE(streams[0].percent, 100);
+        QVERIFY(!streams[0].muted);
+        QCOMPARE(streams[1].icon, QStringLiteral("player"));
+        QVERIFY(streams[1].muted);
+        QVERIFY(Streams::Parse("no json").isEmpty());
+    }
+
+    void soundsFollowTheScheme()
+    {
+        SettingsWindow window(QStringLiteral("Test"));
+        window.AddTab(new SoundsTab, QStringLiteral("Sounds"), QStringLiteral("s"));
+        QCOMPARE(Sound::CurrentScheme(), std::string("Windows Default"));
+        QVERIFY(Sound::FileFor("SystemDefault", Sound::CurrentScheme()));
+        QVERIFY(!Sound::FileFor("SystemHand", Sound::CurrentScheme()));
+        QVERIFY(!Sound::FileFor("SystemDefault", "../Schemes/x"));
+        // Giving one event another sound makes a scheme without a name.
+        auto* events = window.findChild<QTreeWidget*>();
+        auto const found = events->findItems(QStringLiteral("Critical Stop"), Qt::MatchExactly | Qt::MatchRecursive);
+        QCOMPARE(found.size(), 1);
+        events->setCurrentItem(found[0]);
+        QComboBox* files = nullptr;
+        for (auto* box : window.findChildren<QComboBox*>()) {
+            if (box->findData(QStringLiteral("Beep.wav")) >= 0)
+                files = box;
+        }
+        QVERIFY(files);
+        QCOMPARE(files->currentIndex(), 0);
+        files->setCurrentIndex(files->findData(QStringLiteral("Beep.wav")));
+        Q_EMIT files->activated(files->currentIndex());
+        Button(window, QStringLiteral("Apply"))->click();
+        QCOMPARE(Sound::CurrentScheme(), std::string("Current Settings"));
+        QVERIFY(Sound::FileFor("SystemHand", Sound::CurrentScheme()));
+        QVERIFY(Sound::FileFor("SystemDefault", Sound::CurrentScheme()));
     }
 
     void changesMainScreen()

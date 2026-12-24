@@ -259,8 +259,9 @@ TEST(ReadsSetupFiles)
         "HKCU,\"Control Panel\\Colors\",\"ActiveTitle\",0x00000000,\"10 36 106\" ; blue\r\n"
         "HKCU,\"Schemes\",\"%name%\",0x00030001,\\\r\n    02,00,\\\r\n    ff\r\n"
         "HKCU,\"Odd\",\"a \"\"b\"\", c\",,\"x;y\"\r\n"
+        "HKCU,%place%\\Sub,,,\"%SystemRoot%\\%name%.wav\"\r\n"
         "[SetupData]\r\nMajorVersion = 5\r\n"
-        "[Strings]\r\nNAME=\"Red, White\"\r\n");
+        "[Strings]\r\nNAME=\"Red, White\"\r\nPLACE=\"Some\\Where\"\r\n");
     std::vector<std::uint8_t> const narrow(text.begin(), text.end());
     Writer wide;
     wide.U16(0xfeff).Wide(text, text.size());
@@ -268,10 +269,11 @@ TEST(ReadsSetupFiles)
         auto const inf = SetupInf::Parse(data);
         CHECK(inf.Text("control panel\\colors", "ACTIVETITLE") == "10 36 106");
         CHECK(inf.Entry("majorversion") == "5");
-        CHECK(inf.Values().size() == 3);
+        CHECK(inf.Values().size() == 4);
         CHECK(inf.Values().at(1).name == "Red, White");
         CHECK((inf.Values().at(1).binary == std::vector<std::uint8_t> { 2, 0, 255 }));
         CHECK(inf.Text("Odd", "a \"b\", c") == "x;y");
+        CHECK(inf.Text("Some\\Where\\Sub", "") == "%SystemRoot%\\Red, White.wav");
         Mistreat(data, [](auto const& bad) { SetupInf::Parse(bad); });
     }
 }

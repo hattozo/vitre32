@@ -5,6 +5,7 @@
 #include <QStringList>
 
 #include <functional>
+#include <utility>
 
 namespace Vitre {
 
@@ -27,6 +28,9 @@ public:
 
     void Run();
     QStringList const& Errors() const { return m_errors; }
+    // The sources that were copied or moved to a place where nothing was before,
+    // and where that is. Only this can be undone.
+    QList<std::pair<QString, QString>> const& Results() const { return m_results; }
 
 private:
     void Transfer(QString const& source, QString const& target);
@@ -39,6 +43,7 @@ private:
     QString m_directory;
     Callbacks m_callbacks;
     QStringList m_errors;
+    QList<std::pair<QString, QString>> m_results;
     qint64 m_total { 0 };
     qint64 m_done { 0 };
     bool m_stopped { false };

@@ -101,13 +101,15 @@ void DrawButton(Canvas& canvas, Rect const& outer, Theme const& theme, ButtonSty
     auto const inner = rect.Shrunken(1);
     canvas.FillRect(rect, theme[ButtonFace]);
 
-    if (state.pressed && style != ButtonStyle::Caption) {
+    if (state.pressed && style != ButtonStyle::Caption && style != ButtonStyle::Task) {
         DrawEdges(canvas, rect, shadow, shadow); // flat
         return;
     }
     if (state.pressed || state.checked) {
         if (state.checked && !state.pressed)
             FillHalftone(canvas, inner, theme);
+        if (state.checked && style == ButtonStyle::Task)
+            canvas.FillRect({ inner.x + 1, inner.y + 1, inner.width - 2, 1 }, hilight);
         DrawEdges(canvas, rect, dark, hilight);
         DrawEdges(canvas, inner, shadow, light);
         return;
@@ -443,6 +445,17 @@ void DrawTitleBar(Canvas& canvas, WindowLayout const& layout, Theme const& theme
     canvas.FillHorizontalGradient({ bar.x + start, bar.y, end - start, bar.height }, colors.gradientStart, colors.gradientEnd);
     canvas.FillRect({ bar.x + end, bar.y, bar.width - end, bar.height }, colors.gradientEnd);
     canvas.FillRect({ bar.x, bar.Bottom(), bar.width, 1 }, theme[ButtonFace]);
+}
+
+void DrawFlyingTitleBar(Canvas& canvas, Rect const& bar, int fullWidth, Theme const& theme)
+{
+    auto const colors = ColorsFor(WindowState::Active, theme);
+    int const start = std::min(bar.width, theme[MetricRole::CaptionWidth]);
+    int const length = std::max(1, fullWidth - start);
+    canvas.FillRect({ bar.x, bar.y, start, bar.height }, colors.gradientStart);
+    int const width = std::min(length, bar.width - start);
+    canvas.FillHorizontalGradient({ bar.x + start, bar.y, width, bar.height }, colors.gradientStart,
+        colors.gradientStart.MixedWith(colors.gradientEnd, float(width) / float(length)));
 }
 
 void DrawTitleButton(Canvas& canvas, Rect const& rect, Theme const& theme, PixelGlyph glyph, ButtonState const& state)

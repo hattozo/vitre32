@@ -5,7 +5,7 @@
     SPDX-License-Identifier: BSD-2-Clause
   </copyright>
 
-  <interface name="vitre_shell_v1" version="5">
+  <interface name="vitre_shell_v1" version="6">
     <description summary="workspaces and theme of the Vitre32 desktop">
       For Vitre32's own shell components, such as the taskbar's workspace
       picker. On binding, the compositor sends workspace_count and
@@ -218,6 +218,28 @@
       <arg name="pressed" type="uint" summary="zero when it is released"/>
       <arg name="time" type="uint" summary="in ms"/>
     </event>
+
+    <request name="mark_dialog" since="6">
+      <description summary="give a window the titlebar of a dialog">
+        That has no icon, and only the button that closes it. Meant for windows
+        without a parent, as the others are known to be dialogs.
+      </description>
+      <arg name="surface" type="object" interface="wl_surface"/>
+    </request>
+
+    <enum name="arrangement">
+      <entry name="cascade" value="0"/>
+      <entry name="tile_horizontally" value="1" summary="above each other"/>
+      <entry name="tile_vertically" value="2" summary="side by side"/>
+    </enum>
+
+    <request name="arrange_windows" since="6">
+      <description summary="arrange the windows that can be seen">
+        Those on the current workspace and the main screen that have a button in
+        the taskbar. The active one ends up in front or first.
+      </description>
+      <arg name="arrangement" type="uint" enum="arrangement"/>
+    </request>
 
     <enum name="modifiers" bitfield="true">
       <entry name="shift" value="1"/>

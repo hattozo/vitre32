@@ -6,51 +6,28 @@
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 
-#include <QAction>
 #include <QBoxLayout>
 #include <QColorDialog>
 #include <QComboBox>
 #include <QDir>
 #include <QFileDialog>
 #include <QLabel>
-#include <QLineEdit>
 #include <QListWidget>
-#include <QPainter>
 #include <QPushButton>
 #include <QStandardPaths>
 
 namespace Vitre {
 
-static QIcon Thumbnail(QString const& path)
-{
-    QPixmap const picture(path);
-    if (picture.isNull())
-        return QIcon::fromTheme(QStringLiteral("image-x-generic"));
-    QPixmap icon(32, 32);
-    icon.fill(Qt::transparent);
-    QPainter painter(&icon);
-    auto const small = picture.scaled(30, 30, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-    QRect frame(QPoint(), small.size() + QSize(2, 2));
-    frame.moveCenter(QPoint(16, 16));
-    painter.fillRect(frame, Qt::black);
-    painter.drawPixmap(frame.topLeft() + QPoint(1, 1), small);
-    return icon;
-}
-
 BackgroundTab::BackgroundTab()
     : m_picture(new MonitorPicture)
     , m_wallpapers(new QListWidget)
     , m_mode(new QComboBox)
-    , m_color(new QLineEdit)
+    , m_color(new QPushButton(tr("&Color...")))
 {
-    m_wallpapers->setViewMode(QListView::IconMode);
-    m_wallpapers->setIconSize({ 32, 32 });
-    m_wallpapers->setGridSize({ 76, 62 });
-    m_wallpapers->setMovement(QListView::Static);
-    m_wallpapers->setResizeMode(QListView::Adjust);
-    m_wallpapers->setWordWrap(true);
+    m_wallpapers->setIconSize({ 16, 16 });
+    m_wallpapers->setUniformItemSizes(true);
     m_wallpapers->setAccessibleName(tr("Background picture"));
-    auto* none = new QListWidgetItem(QIcon::fromTheme(QStringLiteral("vitre32-no-wallpaper")), tr("None"), m_wallpapers);
+    auto* none = new QListWidgetItem(QIcon::fromTheme(QStringLiteral("no-wallpaper"), QIcon::fromTheme(QStringLiteral("process-stop"))), tr("(None)"), m_wallpapers);
     none->setData(Qt::UserRole, QString());
     for (auto const& directory : XdgPaths::ResourceDirs()) {
         QDir const pictures(QString::fromStdString((directory / "Wallpapers").string()));
@@ -58,33 +35,42 @@ BackgroundTab::BackgroundTab()
             Select(file.absoluteFilePath());
     }
 
-    m_mode->addItem(tr("Tile"), QStringLiteral("Tiled"));
     m_mode->addItem(tr("Center"), QStringLiteral("Centered"));
+    m_mode->addItem(tr("Tile"), QStringLiteral("Tiled"));
     m_mode->addItem(tr("Stretch"), QStringLiteral("Stretched"));
     m_mode->addItem(tr("Fill"), QStringLiteral("Fill"));
-    m_color->setFixedWidth(90);
-    m_color->setAccessibleName(tr("Background color"));
-    m_colorButton = m_color->addAction(QIcon(), QLineEdit::TrailingPosition);
-    m_colorButton->setToolTip(tr("Choose a color"));
+    m_color->setToolTip(tr("The color of the desktop, where no picture covers it"));
     auto* browse = new QPushButton(tr("&Browse..."));
     browse->setToolTip(tr("Select wallpaper from file system"));
+    for (auto* button : { browse, m_color })
+        button->setFixedSize(75, 23);
+    m_mode->setFixedWidth(75);
 
     auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(8, 8, 8, 8);
+    layout->setContentsMargins(14, 13, 12, 14);
+    layout->setSpacing(0);
     layout->addWidget(m_picture, 0, Qt::AlignHCenter);
-    layout->addSpacing(14);
-    layout->addWidget(new QLabel(tr("Select a background picture:")));
+    layout->addSpacing(29);
+    auto* label = new QLabel(tr("&Select a background picture as Wallpaper:"));
+    label->setBuddy(m_wallpapers);
+    layout->addWidget(label);
+    layout->addSpacing(3);
     auto* row = new QHBoxLayout;
-    row->setSpacing(8);
+    row->setSpacing(10);
     row->addWidget(m_wallpapers, 1);
     auto* column = new QVBoxLayout;
+    column->setSpacing(0);
+    column->addSpacing(1);
     column->addWidget(browse);
-    column->addStretch(1);
-    column->addWidget(new QLabel(tr("Mode:")));
+    column->addSpacing(14);
+    auto* mode = new QLabel(tr("&Picture Display:"));
+    mode->setBuddy(m_mode);
+    column->addWidget(mode);
+    column->addSpacing(3);
     column->addWidget(m_mode);
     column->addStretch(1);
-    column->addWidget(new QLabel(tr("Color:")));
     column->addWidget(m_color);
+    column->addSpacing(1);
     row->addLayout(column);
     layout->addLayout(row, 1);
 
@@ -93,27 +79,21 @@ BackgroundTab::BackgroundTab()
         if (!item)
             return;
         m_picture->SetWallpaper(item->data(Qt::UserRole).toString());
+        m_mode->setEnabled(!m_picture->Wallpaper().isEmpty());
         Q_EMIT Modified();
     });
     connect(m_mode, &QComboBox::activated, this, [this] {
         m_picture->SetMode(m_mode->currentData().toString());
         Q_EMIT Modified();
     });
-    auto const chosen = [this](QColor const& color) {
+    connect(m_color, &QPushButton::clicked, this, [this] {
+        auto const color = QColorDialog::getColor(m_picture->Color(), this, tr("Desktop Color"));
         if (!color.isValid())
             return;
         SetColor(color);
         m_colorChanged = true;
         Q_EMIT Modified();
-    };
-    connect(m_color, &QLineEdit::editingFinished, this, [this, chosen] {
-        auto const color = QColor::fromString(m_color->text());
-        if (!color.isValid())
-            SetColor(m_picture->Color());
-        else if (color != m_picture->Color())
-            chosen(color);
     });
-    connect(m_colorButton, &QAction::triggered, this, [this, chosen] { chosen(QColorDialog::getColor(m_picture->Color(), this, tr("Select Desktop Color"))); });
 }
 
 void BackgroundTab::Select(QString const& path)
@@ -124,21 +104,13 @@ void BackgroundTab::Select(QString const& path)
             return;
         }
     }
-    auto* item = new QListWidgetItem(Thumbnail(path), QFileInfo(path).completeBaseName(), m_wallpapers);
+    auto* item = new QListWidgetItem(QIcon::fromTheme(QStringLiteral("image-x-generic")), QFileInfo(path).completeBaseName(), m_wallpapers);
     item->setData(Qt::UserRole, path);
     item->setToolTip(path);
     m_wallpapers->setCurrentItem(item);
 }
 
-void BackgroundTab::SetColor(QColor const& color)
-{
-    m_picture->SetColor(color);
-    m_color->setText(color.name());
-    QPixmap swatch(16, 16);
-    swatch.fill(Qt::black);
-    QPainter(&swatch).fillRect(1, 1, 14, 14, color);
-    m_colorButton->setIcon(swatch);
-}
+void BackgroundTab::SetColor(QColor const& color) { m_picture->SetColor(color); }
 
 void BackgroundTab::Browse()
 {
@@ -155,6 +127,7 @@ void BackgroundTab::Load(ConfigFile const& settings)
     auto const path = QString::fromStdString(settings.Get("Desktop", "Wallpaper").value_or(""));
     Select(path);
     m_picture->SetWallpaper(path);
+    m_mode->setEnabled(!path.isEmpty());
     int const mode = m_mode->findData(QString::fromStdString(settings.Get("Desktop", "WallpaperMode").value_or("Fill")));
     m_mode->setCurrentIndex(mode < 0 ? 3 : mode);
     m_picture->SetMode(m_mode->currentData().toString());

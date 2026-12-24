@@ -7,7 +7,9 @@
 #include <QAbstractFileIconProvider>
 #include <QDateTime>
 #include <QDir>
+#include <QLocale>
 #include <QMimeData>
+#include <QMimeDatabase>
 #include <QPainter>
 #include <QStandardPaths>
 #include <QUrl>
@@ -17,46 +19,6 @@
 #include <sys/stat.h>
 
 namespace Vitre {
-
-static QString OwnerName(uid_t id)
-{
-    static QHash<uid_t, QString> s_names;
-    auto it = s_names.constFind(id);
-    if (it == s_names.constEnd()) {
-        auto const* user = ::getpwuid(id);
-        it = s_names.insert(id, user ? QString::fromLocal8Bit(user->pw_name) : QString::number(id));
-    }
-    return *it;
-}
-
-static QString GroupName(gid_t id)
-{
-    static QHash<gid_t, QString> s_names;
-    auto it = s_names.constFind(id);
-    if (it == s_names.constEnd()) {
-        auto const* group = ::getgrgid(id);
-        it = s_names.insert(id, group ? QString::fromLocal8Bit(group->gr_name) : QString::number(id));
-    }
-    return *it;
-}
-
-// As ls shows it, such as -rw-r--r--
-static QString ModeText(mode_t mode)
-{
-    char text[] = "?rwxrwxrwx";
-    text[0] = S_ISDIR(mode) ? 'd' : S_ISLNK(mode) ? 'l' : S_ISBLK(mode) ? 'b' : S_ISCHR(mode) ? 'c' : S_ISFIFO(mode) ? 'f' : S_ISSOCK(mode) ? 's' : S_ISREG(mode) ? '-' : '?';
-    for (int i = 0; i < 9; ++i) {
-        if (!(mode & (0400 >> i)))
-            text[i + 1] = '-';
-    }
-    if (mode & S_ISUID)
-        text[3] = mode & S_IXUSR ? 's' : 'S';
-    if (mode & S_ISGID)
-        text[6] = mode & S_IXGRP ? 's' : 'S';
-    if (mode & S_ISVTX)
-        text[9] = mode & S_IXOTH ? 't' : 'T';
-    return QString::fromLatin1(text);
-}
 
 namespace {
 
@@ -144,15 +106,12 @@ QVariant FileModel::data(QModelIndex const& index, int role) const
         return {};
     switch (column) {
     case Size:
-        return HumanSize(info.st_size);
-    case User:
-        return OwnerName(info.st_uid);
-    case Group:
-        return GroupName(info.st_gid);
-    case Mode:
-        return ModeText(info.st_mode);
+        // In whole kilobytes, and nothing for directories.
+        return S_ISDIR(info.st_mode) ? QString() : tr("%1 KB").arg(QLocale().toString(qlonglong((info.st_size + 1023) / 1024)));
+    case Type:
+        return S_ISDIR(info.st_mode) ? tr("File Folder") : QMimeDatabase().mimeTypeForFile(filePath(index), QMimeDatabase::MatchExtension).comment();
     case Modified:
-        return QDateTime::fromSecsSinceEpoch(info.st_mtime).toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
+        return QLocale().toString(QDateTime::fromSecsSinceEpoch(info.st_mtime), QLocale::ShortFormat);
     default:
         return {};
     }
@@ -171,12 +130,8 @@ QVariant FileModel::headerData(int section, Qt::Orientation orientation, int rol
         return tr("Name");
     case Size:
         return tr("Size");
-    case User:
-        return tr("User");
-    case Group:
-        return tr("Group");
-    case Mode:
-        return tr("Mode");
+    case Type:
+        return tr("Type");
     case Modified:
         return tr("Modified");
     default:
@@ -187,7 +142,7 @@ QVariant FileModel::headerData(int section, Qt::Orientation orientation, int rol
 void FileModel::sort(int column, Qt::SortOrder order)
 {
     // Qt's numbers for what it can sort by; the others go by the name.
-    QFileSystemModel::sort(column == Size ? 1 : column == Modified ? 3 : 0, order);
+    QFileSystemModel::sort(column == Size ? 1 : column == Type ? 2 : column == Modified ? 3 : 0, order);
 }
 
 qint64 FileModel::SizeOf(QModelIndex const& index) const

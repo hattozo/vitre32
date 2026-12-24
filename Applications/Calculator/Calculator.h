@@ -7,6 +7,7 @@
  */
 #pragma once
 
+#include <functional>
 #include <optional>
 #include <string>
 
@@ -14,10 +15,11 @@ namespace Vitre {
 
 using Number = long double;
 
-// What the keys of a simple calculator do, as in SerenityOS's.
+// What the keys of a simple calculator do, as in SerenityOS's, and the
+// functions of a scientific one.
 class Calculator final {
 public:
-    enum class Operation { None, Add, Subtract, Multiply, Divide, Sqrt, Inverse, Percent, ToggleSign, MemClear, MemRecall, MemSave, MemAdd, Equals };
+    enum class Operation { None, Add, Subtract, Multiply, Divide, Sqrt, Inverse, Percent, ToggleSign, MemClear, MemRecall, MemSave, MemAdd, Equals, Power };
 
     // Typing
     void Digit(int);
@@ -28,6 +30,9 @@ public:
     void Clear();
 
     void Perform(Operation);
+    // Replaces the shown number by the function's result, which is an error
+    // unless it is finite.
+    void Apply(std::function<Number(Number)> const&);
 
     std::string Display() const;
     bool HasError() const { return m_error; }

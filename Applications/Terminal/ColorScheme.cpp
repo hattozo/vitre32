@@ -17,7 +17,7 @@ ColorScheme ColorScheme::Load()
         scheme.palette[std::size_t(232 + i)] = qRgb(8 + 10 * i, 8 + 10 * i, 8 + 10 * i);
 
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
-    auto const name = settings.Get("Theme", "ColorScheme").value_or("Default");
+    auto const name = settings.Get("Theme", "ColorScheme").value_or("Command Prompt");
     auto path = XdgPaths::FindResource("ColorSchemes/" + name + ".ini");
     if (!path)
         path = XdgPaths::FindResource("ColorSchemes/Default.ini");

@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#include "GeneralTab.h"
+
+#include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreQtTheme/ThemeWatcher.h>
+#include <LibVitreShell/Banner.h>
+
+#include <QCheckBox>
+#include <QLabel>
+#include <QPainter>
+
+namespace Vitre {
+
+// The measures of both pages are those of Windows 2000.
+GeneralTab::GeneralTab()
+    : m_preview(new QLabel(this))
+{
+    m_preview->setGeometry(23, 26, 274, 130);
+    int y = 177;
+    auto const add = [&](QString const& text) {
+        auto* box = new QCheckBox(text, this);
+        box->setGeometry(24, y, 260, 17);
+        y += 25;
+        connect(box, &QCheckBox::clicked, this, [this] {
+            ShowPreview();
+            Q_EMIT Modified();
+        });
+        return box;
+    };
+    m_onTop = add(tr("Always on &top"));
+    m_autoHide = add(tr("A&uto hide"));
+    m_smallIcons = add(tr("Show &small icons in Start menu"));
+    m_clock = add(tr("Show &clock"));
+    m_quickLaunch = add(tr("Show &Quick Launch"));
+}
+
+void GeneralTab::Load(ConfigFile const& settings)
+{
+    m_onTop->setChecked(settings.GetBool("Taskbar", "AlwaysOnTop").value_or(true));
+    m_autoHide->setChecked(settings.GetBool("Taskbar", "AutoHide").value_or(false));
+    m_clock->setChecked(settings.GetBool("Taskbar", "ShowClock").value_or(true));
+    m_quickLaunch->setChecked(settings.GetBool("Taskbar", "ShowQuickLaunch").value_or(true));
+    m_smallIcons->setChecked(settings.GetBool("StartMenu", "SmallIcons").value_or(false));
+    ShowPreview();
+}
+
+void GeneralTab::Save(ConfigFile& settings)
+{
+    auto const set = [&](char const* section, char const* key, QCheckBox const* box) { settings.Set(section, key, box->isChecked() ? "true" : "false"); };
+    set("Taskbar", "AlwaysOnTop", m_onTop);
+    set("Taskbar", "AutoHide", m_autoHide);
+    set("Taskbar", "ShowClock", m_clock);
+    set("Taskbar", "ShowQuickLaunch", m_quickLaunch);
+    set("StartMenu", "SmallIcons", m_smallIcons);
+}
+
+// Put together from the pieces that explorer.exe has for this.
+void GeneralTab::ShowPreview()
+{
+    auto const desktop = ImportedBitmap("TaskbarPreview");
+    if (desktop.isNull())
+        return;
+    QImage picture(m_preview->size(), QImage::Format_RGB32);
+    {
+        QPainter painter(&picture);
+        painter.drawPixmap(0, 0, desktop);
+        if (!m_smallIcons->isChecked())
+            painter.drawPixmap(2, 0, ImportedBitmap("TaskbarPreviewMenu"));
+        if (!m_autoHide->isChecked()) {
+            painter.drawPixmap(3, 100, ImportedBitmap("TaskbarPreviewBar"));
+            if (!m_clock->isChecked())
+                painter.drawPixmap(3 + 269 - 79 - 3, 103, ImportedBitmap("TaskbarPreviewTray"));
+        }
+    }
+    // The gray of the time before color schemes had one of their own
+    auto const& theme = ThemeWatcher::Instance().Current();
+    auto const face = ToQColor(theme[ColorRole::ButtonFace]).rgb();
+    for (int y = 0; y < picture.height(); ++y) {
+        for (int x = 0; x < picture.width(); ++x) {
+            if (picture.pixel(x, y) == 0xffc0c0c0)
+                picture.setPixel(x, y, face);
+        }
+    }
+    m_preview->setPixmap(QPixmap::fromImage(picture));
+}
+
+}

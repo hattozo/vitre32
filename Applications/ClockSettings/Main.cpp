@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
-#include "ClockTab.h"
+#include "DateTab.h"
+#include "ZoneTab.h"
 
 #include <QApplication>
 
@@ -9,8 +10,10 @@ int main(int argc, char** argv)
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("Clock Settings"));
     app.setDesktopFileName(QStringLiteral("org.vitre32.ClockSettings"));
-    SettingsWindow window(QCoreApplication::translate("ClockSettings", "Clock Settings"), nullptr, SettingsWindow::DefaultsButton::Yes);
-    window.AddTab(new ClockTab, QCoreApplication::translate("ClockSettings", "Clock"), QStringLiteral("clock"));
+    SettingsWindow window(QCoreApplication::translate("ClockSettings", "Date/Time Properties"));
+    window.setFixedSize(398, 316);
+    window.AddTab(new DateTab, QCoreApplication::translate("ClockSettings", "Date && Time"), QStringLiteral("date"));
+    window.AddTab(new ZoneTab, QCoreApplication::translate("ClockSettings", "Time Zone"), QStringLiteral("zone"));
     window.show();
     return app.exec();
 }

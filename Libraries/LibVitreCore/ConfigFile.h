@@ -22,6 +22,7 @@ public:
 
     // Every section that has a header or an entry, in order.
     std::vector<std::string> Sections() const;
+    std::vector<std::string> Keys(std::string_view section) const;
     // Takes an entry out, if there is one.
     void Remove(std::string_view section, std::string_view key);
 

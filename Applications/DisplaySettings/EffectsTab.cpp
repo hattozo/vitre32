@@ -44,6 +44,7 @@ EffectsTab::EffectsTab()
     line->setFrameStyle(int(QFrame::HLine) | int(QFrame::Sunken));
     title->addWidget(line, 1);
     appearance->addLayout(title);
+    Add(*appearance, "IconLabelShadows", tr("Use drop shadows for icon labels on the desktop"));
     Add(*appearance, "MenuShadows", tr("Show menu shadow"));
     Add(*appearance, "WindowShadows", tr("Show window shadow"));
     Add(*appearance, "TooltipShadows", tr("Show tooltip shadow"));

@@ -3,10 +3,9 @@
 
 namespace Vitre {
 
-class ShellClient;
+class Launcher;
 
 void ShowAboutDialog();
-void ShowRunDialog();
-void ShowExitDialog(ShellClient&);
+void ShowRunDialog(Launcher&);
 
 }

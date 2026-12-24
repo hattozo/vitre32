@@ -2,6 +2,8 @@
 #include "Calculator.h"
 #include "TestHarness.h"
 
+#include <cmath>
+
 #include <string_view>
 
 using Vitre::Calculator;
@@ -92,6 +94,27 @@ TEST(Errors)
     CHECK(Result("4ns") == "-4E");
     CHECK(Result("5/0=C") == "0");
     CHECK(Result("5/0=2+2=") == "4");
+}
+
+TEST(ScientificFunctions)
+{
+    using O = Calculator::Operation;
+    Calculator c;
+    c.SetDigits(6);
+    c.Digit(2);
+    c.Perform(O::Power);
+    c.Digit(8);
+    c.Perform(O::Equals);
+    CHECK(c.Display() == "256");
+    c.Clear();
+    c.Digit(1);
+    c.Perform(O::Add);
+    c.Digit(3);
+    c.Apply([](Vitre::Number x) { return x * x; });
+    c.Perform(O::Equals);
+    CHECK(c.Display() == "10");
+    c.Apply([](Vitre::Number) { return std::nanl(""); });
+    CHECK(c.HasError());
 }
 
 TEST(Shrinking)

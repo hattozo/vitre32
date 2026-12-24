@@ -42,6 +42,8 @@ public:
 
     bool Start();
     int Run(); // the exit status for the process
+    // Hides everything, and quits once the sound for this has been heard.
+    void LogOut();
     void Quit() { wl_display_terminate(m_display); }
 
     Theme const& CurrentTheme() const { return m_theme; }
@@ -93,8 +95,12 @@ public:
     void WindowGone(Toplevel*); // it is about to unmap
     // Hides all windows of the workspace, or brings them back.
     void ToggleShowDesktop();
+    enum class Arrangement { Cascade, TileHorizontally, TileVertically };
+    void ArrangeWindows(Arrangement);
     // Shows a window going to its taskbar button, or coming back.
-    void AnimateWindow(wlr_box const& from, wlr_box const& to, std::string const& title);
+    // The titlebar flies from one place to the other. False if there is nothing
+    // to see; else Toplevel::HasFlown() is called at the end.
+    bool AnimateWindow(wlr_box const& from, wlr_box const& to, std::string const& title, WindowIcons::Pixels const* icon);
     void AddToplevel(std::unique_ptr<Toplevel>);
     void RemoveToplevel(Toplevel*);
     void ShowWindowMenu(Toplevel&, int x, int y);
@@ -154,6 +160,7 @@ private:
     wlr_ext_foreign_toplevel_list_v1* m_capturableToplevels { nullptr };
     std::vector<wl_event_source*> m_eventSources;
     wl_event_source* m_themeTimer { nullptr };
+    bool m_loggingOut { false };
     wl_event_source* m_replugTimer { nullptr };
     wl_event_source* m_startTimer { nullptr };
 

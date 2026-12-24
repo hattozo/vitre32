@@ -36,6 +36,13 @@ static void CheckImport(Result const& result)
         CHECK(scheme && scheme->Get("Colors", "ActiveTitle") == "#0a246a");
         CHECK(scheme && scheme->GetInt("Metrics", "CaptionHeight") == 18);
         CHECK(fs::exists(root / "Schemes/Brick.ini"));
+        auto const sounds = Vitre::ConfigFile::Load(root / "SoundSchemes/Windows Default.ini");
+        CHECK(sounds && sounds->Get("Sounds", "SystemStart") == "Windows Logon Sound.wav");
+        CHECK(sounds && sounds->Get("Sounds", "SystemDefault") == "ding.wav");
+        for (auto const* event : { "SystemStart", "SystemExit", "SystemDefault", "SystemHand", "EmptyRecycleBin" })
+            CHECK(sounds && fs::exists(root / "Sounds" / sounds->Get("Sounds", event).value_or("missing")));
+        auto const utopia = Vitre::ConfigFile::Load(root / "SoundSchemes/Utopia Sound Scheme.ini");
+        CHECK(utopia && fs::exists(root / "Sounds" / utopia->Get("Sounds", "Minimize").value_or("missing")));
     }
 }
 

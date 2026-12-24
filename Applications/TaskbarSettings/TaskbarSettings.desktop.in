@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=Taskbar Settings
-Comment=Configure the start button
+Name=Taskbar and Start Menu
+Comment=Customizes the Start menu and the taskbar
 Exec="@VITRE_PROGRAM@"
-Icon=user-desktop
+Icon=taskbar-settings
 Categories=Settings;
 StartupWMClass=org.vitre32.TaskbarSettings
 OnlyShowIn=Vitre32;

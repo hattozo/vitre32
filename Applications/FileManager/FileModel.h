@@ -12,8 +12,8 @@ namespace Vitre {
 class FileModel final : public QFileSystemModel {
     Q_OBJECT
 public:
-    // Those of SerenityOS, instead of Qt's
-    enum Column { Name, Size, User, Group, Mode, Modified, ColumnCount };
+    // As in Windows
+    enum Column { Name, Size, Type, Modified, ColumnCount };
 
     explicit FileModel(QObject* parent = nullptr);
 

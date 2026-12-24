@@ -13,7 +13,7 @@
 #include "Glyphs.h"
 
 #include <LibVitreQtTheme/QtTheme.h>
-#include <LibVitreShell/Sound.h>
+#include <LibVitreCore/Sound.h>
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 
@@ -200,7 +200,7 @@ void TerminalView::Reply(std::string_view data) { Send(data); }
 void TerminalView::Bell()
 {
     if (m_settings.bell == TerminalSettings::Bell::Beep) {
-        Beep();
+        Sound::Play("SystemDefault");
     } else if (m_settings.bell == TerminalSettings::Bell::Visible) {
         m_bellShown = true;
         m_bellTimer.start(200, this);

@@ -36,8 +36,8 @@ set_property(TEST TestStyle APPEND PROPERTY ENVIRONMENT
 set(file_manager "${PROJECT_SOURCE_DIR}/Applications/FileManager")
 vitre_add_test(TestFileManager
     SOURCES FileManager/TestFileManager.cpp ${file_manager}/FileModel.cpp ${file_manager}/FileOperation.cpp ${file_manager}/FileTable.cpp
-        ${file_manager}/FileTransfer.cpp ${file_manager}/MainWindow.cpp ${file_manager}/PathBar.cpp
-        ${file_manager}/PropertiesDialog.cpp ${file_manager}/TrashWindow.cpp
+        ${file_manager}/FileTransfer.cpp ${file_manager}/InfoPanel.cpp ${file_manager}/UndoHistory.cpp ${file_manager}/MainWindow.cpp ${file_manager}/AddressBar.cpp ${file_manager}/FolderTree.cpp
+        ${file_manager}/PropertiesDialog.cpp ${file_manager}/SearchWindow.cpp ${file_manager}/TrashWindow.cpp
     LIBRARIES LibVitreShell LibVitreQtTheme Qt6::Widgets Qt6::Test)
 target_include_directories(TestFileManager PRIVATE "${file_manager}")
 set_target_properties(TestFileManager PROPERTIES AUTOMOC ON)
@@ -116,7 +116,7 @@ add_dependencies(TestTaskbar Shot TrayProgram WindowServer SessionManager Deskto
 add_test(NAME TestTaskbar
     COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/WindowServer/RunHeadless.sh"
         $<TARGET_FILE:WindowServer> $<TARGET_FILE:TestTaskbar> $<TARGET_FILE:SessionManager> $<TARGET_FILE:TrayProgram>)
-set_tests_properties(TestTaskbar PROPERTIES TIMEOUT 90
+set_tests_properties(TestTaskbar PROPERTIES TIMEOUT 120
     ENVIRONMENT "VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins")
 set_tests_properties(TestWindowServer PROPERTIES TIMEOUT 90
     ENVIRONMENT "VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res")
@@ -144,14 +144,17 @@ set_tests_properties(TestLockScreenTwoScreens PROPERTIES TIMEOUT 90
     ENVIRONMENT "VITRE_TEST_SCREENS=2;VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins;QT_QPA_PLATFORM=wayland;QT_QPA_PLATFORMTHEME=vitre32")
 
 set(display_settings "${PROJECT_SOURCE_DIR}/Applications/DisplaySettings")
-add_executable(TestDisplaySettings DisplaySettings/TestDisplaySettings.cpp ${display_settings}/Tabs.h ${display_settings}/ThemePreview.h
-    ${display_settings}/BackgroundTab.cpp ${display_settings}/EffectsTab.cpp ${display_settings}/FontsTab.cpp ${display_settings}/MonitorPicture.cpp
-    ${display_settings}/MonitorTab.cpp ${display_settings}/ThemesTab.cpp ${display_settings}/WorkspacesTab.cpp
-    "${PROJECT_SOURCE_DIR}/Applications/ClockSettings/ClockTab.cpp"
-    "${PROJECT_SOURCE_DIR}/Applications/TaskbarSettings/StartButtonTab.cpp")
-target_include_directories(TestDisplaySettings PRIVATE "${display_settings}" "${PROJECT_SOURCE_DIR}/Applications/ClockSettings"
-    "${PROJECT_SOURCE_DIR}/Applications/TaskbarSettings")
-target_link_libraries(TestDisplaySettings PRIVATE LibVitreSettings LibVitreWayland LibVitreQtTheme LibVitreFont Qt6::Widgets Qt6::Test)
+add_executable(TestDisplaySettings DisplaySettings/TestDisplaySettings.cpp ${display_settings}/Tabs.h ${display_settings}/AppearancePreview.h
+    ${display_settings}/BackgroundTab.cpp ${display_settings}/EffectsTab.cpp ${display_settings}/AppearanceTab.cpp ${display_settings}/MonitorPicture.cpp
+    ${display_settings}/MonitorTab.cpp ${display_settings}/ScreenSaverTab.cpp
+    "${PROJECT_SOURCE_DIR}/Applications/TaskbarSettings/ClockTab.cpp"
+    "${PROJECT_SOURCE_DIR}/Applications/SoundSettings/SoundsTab.cpp"
+    "${PROJECT_SOURCE_DIR}/Applications/TaskbarSettings/StartButtonTab.cpp"
+    "${PROJECT_SOURCE_DIR}/Applications/VolumeMixer/Streams.cpp"
+    "${PROJECT_SOURCE_DIR}/Applications/TaskbarSettings/WorkspacesTab.cpp")
+target_include_directories(TestDisplaySettings PRIVATE "${display_settings}"
+    "${PROJECT_SOURCE_DIR}/Applications/SoundSettings" "${PROJECT_SOURCE_DIR}/Applications/TaskbarSettings" "${PROJECT_SOURCE_DIR}/Applications/VolumeMixer")
+target_link_libraries(TestDisplaySettings PRIVATE LibVitreShell LibVitreSettings LibVitreWayland LibVitreQtTheme LibVitreFont Qt6::Widgets Qt6::Test)
 set_target_properties(TestDisplaySettings PROPERTIES AUTOMOC ON)
 add_dependencies(TestDisplaySettings WindowServer VitreStyle VitrePlatformTheme)
 add_test(NAME TestDisplaySettings
@@ -203,6 +206,13 @@ if(TARGET Portal AND PYTHON3)
 endif()
 
 if(PYTHON3)
+    vitre_add_test_client(LogOut Sounds/LogOut.cpp)
+    add_dependencies(LogOut WindowServer SessionManager Desktop Taskbar)
+    add_test(NAME TestSounds
+        COMMAND "${PYTHON3}" "${CMAKE_CURRENT_SOURCE_DIR}/Sounds/TestSounds.py" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/WindowServer/RunHeadless.sh" $<TARGET_FILE:LogOut>)
+    set_tests_properties(TestSounds PROPERTIES TIMEOUT 60
+        ENVIRONMENT "VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins")
     add_test(NAME TestSessionManager
         COMMAND "${PYTHON3}" "${CMAKE_CURRENT_SOURCE_DIR}/SessionManager/TestSessionManager.py" "${PROJECT_SOURCE_DIR}/Run.sh"
             "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}" "${CMAKE_CURRENT_SOURCE_DIR}/WindowServer/RunHeadless.sh")

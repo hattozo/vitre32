@@ -62,7 +62,7 @@ TrayWidget::TrayWidget(QWidget* parent)
     , m_layout(new QHBoxLayout(this))
 {
     m_layout->setContentsMargins(0, 0, 0, 0);
-    m_layout->setSpacing(3);
+    m_layout->setSpacing(2);
     auto& host = StatusNotifierHost::Instance();
     connect(&host, &StatusNotifierHost::ItemAdded, this, &TrayWidget::Add);
     connect(&host, &StatusNotifierHost::ItemRemoved, this, [this](TrayItem* item) {
