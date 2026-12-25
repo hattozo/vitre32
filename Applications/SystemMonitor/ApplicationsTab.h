@@ -3,6 +3,7 @@
 
 #include <LibVitreShell/Launcher.h>
 
+#include <QDeadlineTimer>
 #include <QWidget>
 
 class QAbstractItemView;
@@ -25,6 +26,9 @@ public:
     void Update(); // asks all of them
     void NewTask();
     void Arrange(int arrangement); // of ShellClient
+    // The next window of this program, if it comes soon, stays in front of
+    // others like Task Manager does.
+    void KeepNextAbove(QString const& program, bool isWanted);
     void MinimizeSelected();
     void MaximizeSelected();
     void BringToFront();
@@ -46,6 +50,8 @@ private:
 
     Launcher m_launcher;
     ShellClient* m_shell;
+    QString m_nextAbove;
+    QDeadlineTimer m_nextAboveUntil;
     QTreeWidget* m_list;
     QListView* m_icons; // shows the same
     QStackedLayout* m_views;

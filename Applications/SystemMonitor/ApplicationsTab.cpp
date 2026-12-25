@@ -74,7 +74,13 @@ ApplicationsTab::ApplicationsTab()
     connect(m_list->model(), &QAbstractItemModel::layoutChanged, this, &ApplicationsTab::HideOwn);
     for (auto* window : m_shell->Windows())
         Add(*window);
-    connect(m_shell, &ShellClient::WindowAdded, this, [this](ShellWindow* window) { Add(*window); });
+    connect(m_shell, &ShellClient::WindowAdded, this, [this](ShellWindow* window) {
+        Add(*window);
+        if (!m_nextAbove.isEmpty() && !m_nextAboveUntil.hasExpired() && window->AppId() == m_nextAbove) {
+            m_nextAbove.clear();
+            window->SetAlwaysOnTop(true);
+        }
+    });
     UpdateButtons();
 }
 
@@ -123,6 +129,12 @@ void ApplicationsTab::SetView(View view)
     m_icons->setGridSize(isLarge ? QSize(75, 75) : QSize());
     m_icons->setWordWrap(isLarge);
     m_views->setCurrentIndex(view != View::Details);
+}
+
+void ApplicationsTab::KeepNextAbove(QString const& program, bool isWanted)
+{
+    m_nextAbove = isWanted ? program : QString();
+    m_nextAboveUntil.setRemainingTime(10000);
 }
 
 void ApplicationsTab::Arrange(int arrangement) { m_shell->ArrangeWindows(ShellClient::Arrangement(arrangement)); }

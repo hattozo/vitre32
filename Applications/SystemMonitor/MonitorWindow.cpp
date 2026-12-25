@@ -323,7 +323,11 @@ void MonitorWindow::CreateMenus()
         menu->addAction(m_showTree);
         menu->addSeparator();
         auto const program = ProgramPath(*Selected());
-        auto* properties = menu->addAction(tr("P&roperties"), this, [program] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager"), QStringLiteral("--properties"), program }); });
+        auto* properties = menu->addAction(tr("P&roperties"), this, [this, program] {
+            // It is a window of Explorer, but must not hide behind this one.
+            m_applications->KeepNextAbove(QStringLiteral("org.vitre32.FileManager"), m_onTop->isChecked());
+            Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager"), QStringLiteral("--properties"), program });
+        });
         properties->setEnabled(!program.isEmpty());
         menu->popup(m_processes->viewport()->mapToGlobal(position));
     });
