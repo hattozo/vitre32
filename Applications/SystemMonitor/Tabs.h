@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
+#include "Background.h"
 #include "GraphWidget.h"
 
 #include <LibVitreCore/GpuInfo.h>
@@ -9,6 +10,7 @@
 #include <QElapsedTimer>
 #include <QGroupBox>
 #include <QHash>
+#include <QStorageInfo>
 #include <QWidget>
 
 class QComboBox;
@@ -75,7 +77,10 @@ private:
         InfoBox* info;
         InfoBox* memoryInfo;
     };
-    GpuReader m_reader;
+    void Show(std::vector<GpuInfo> const&);
+
+    std::shared_ptr<GpuReader> m_gpus { std::make_shared<GpuReader>() };
+    Background<std::vector<GpuInfo>> m_reader;
     QComboBox* m_choice;
     QStackedLayout* m_pages;
     QHash<QString, Card> m_cards;
@@ -91,6 +96,9 @@ public:
     void Update();
 
 private:
+    void Show(QList<QStorageInfo> const&);
+
+    Background<QList<QStorageInfo>> m_reader;
     QTreeWidget* m_list;
 };
 

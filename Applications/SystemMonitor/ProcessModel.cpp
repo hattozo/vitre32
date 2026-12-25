@@ -17,9 +17,8 @@ ProcessModel::ProcessModel(QObject* parent)
 {
 }
 
-void ProcessModel::Update()
+void ProcessModel::Update(std::vector<ProcessInfo> processes)
 {
-    auto processes = ReadProcesses();
     double const seconds = m_time.isValid() ? double(m_time.restart()) / 1000 : 0;
     if (!m_time.isValid())
         m_time.start();

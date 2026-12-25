@@ -19,7 +19,7 @@ public:
     // Keeps the rows of processes that are still there, so that a selection
     // stays with them.
     void Update(std::vector<ProcessInfo> processes, double secondsSinceLast);
-    void Update();
+    void Update(std::vector<ProcessInfo> processes); // read just now
     static bool IsDefault(Column column) { return column <= Cpu || column == CpuTime || column == Private; }
 
     ProcessInfo const& At(int row) const { return m_rows[std::size_t(row)].process; }

@@ -8,10 +8,12 @@
 #include "Toplevel.h"
 
 #include <LibVitreCore/ProcessList.h>
+#include <LibVitreCore/Sound.h>
 
 #include <xcb/randr.h>
 
 #include <algorithm>
+#include <chrono>
 #include <climits>
 #include <cstdlib>
 #include <string_view>
@@ -172,11 +174,17 @@ private:
         auto* surface = m_window->surface;
         surface->data = Tree();
         m_scene.Show(Tree(), surface);
-        m_commit.Connect(surface->events.commit, [this](void*) { Committed(); });
+        m_commit.Connect(surface->events.commit, [this](void*) {
+            Committed();
+            LookForMessage();
+        });
         m_map.Connect(surface->events.map, [this](void*) {
             m_width = m_window->width;
             m_height = m_window->height;
             Mapped();
+            m_looks = 0;
+            m_mappedAt = std::chrono::steady_clock::now();
+            LookForMessage();
             if (m_window->fullscreen)
                 RequestedFullscreen(true);
             else if (m_window->maximized_horz && m_window->maximized_vert)
@@ -184,6 +192,20 @@ private:
         });
         m_unmap.Connect(surface->events.unmap, [this](void*) { Unmapped(); });
         MapIfAlreadyDrawn(surface);
+    }
+
+    // The sound of a message box, once it has drawn its icon
+    void LookForMessage()
+    {
+        using namespace std::chrono_literals;
+        if (!IsMapped() || m_looks >= 20 || IsResizable() || m_window->width > 1000 || m_window->height > 600)
+            return;
+        ++m_looks;
+        auto const* event = std::chrono::steady_clock::now() - m_mappedAt < 1s ? GetServer().Messages().EventFor(GetServer().Renderer(), m_window->surface) : nullptr;
+        if (!event)
+            return;
+        Sound::Play(event);
+        m_looks = 20;
     }
 
     void Dissociated()
@@ -266,6 +288,8 @@ private:
 
     wlr_xwayland_surface* m_window;
     SurfaceNode m_scene;
+    int m_looks { 0 }; // for a message box
+    std::chrono::steady_clock::time_point m_mappedAt;
     int m_width { 1 }; // as last requested
     int m_height { 1 };
     WlListener m_pingTimeout;

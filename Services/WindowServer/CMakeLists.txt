@@ -26,6 +26,7 @@ add_executable(WindowServer
     TextCursor.cpp
     TextRenderer.cpp
     Toplevel.cpp
+    MessageSounds.cpp
     WindowIcons.cpp
     WindowSwitcher.cpp
     Wireframe.cpp

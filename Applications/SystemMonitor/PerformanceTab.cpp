@@ -253,7 +253,12 @@ void GraphicsTab::Update()
     if (m_sinceLast.isValid() && m_sinceLast.elapsed() < 200)
         return;
     m_sinceLast.start();
-    for (auto const& gpu : m_reader.Read()) {
+    m_reader.Start([gpus = m_gpus] { return gpus->Read(); }, [this](std::vector<GpuInfo> const& gpus) { Show(gpus); });
+}
+
+void GraphicsTab::Show(std::vector<GpuInfo> const& gpus)
+{
+    for (auto const& gpu : gpus) {
         auto const address = QString::fromStdString(gpu.address);
         if (!m_cards.contains(address)) {
             auto* page = new QWidget;

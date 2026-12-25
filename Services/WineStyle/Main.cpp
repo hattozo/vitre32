@@ -10,6 +10,8 @@
 //   [Wine]
 //   Restyle=true           by default only in a session of its own
 //   Prefixes=/a:/b         besides $WINEPREFIX or ~/.wine
+//   OwnIcons=true          see OwnWine.h
+#include "OwnWine.h"
 #include "Prefix.h"
 
 #include <LibVitreCore/ConfigFile.h>
@@ -75,6 +77,7 @@ int main(int argc, char** argv)
         if (auto const now = Signature(); now != last) {
             last = now;
             if (IsWanted()) {
+                Wine::UpdateOwnWine(XdgPaths::FindResource("Wine").value_or(std::filesystem::path {}));
                 auto const fonts = XdgPaths::FindResource("Fonts").value_or(std::filesystem::path {});
                 auto const theme = Theme::Load(Theme::ActivePath()).value_or(Theme {});
                 auto values = Wine::ValuesFor(theme, fonts, FontSettings::Load(theme).antialias);

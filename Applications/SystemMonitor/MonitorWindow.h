@@ -2,6 +2,7 @@
 #pragma once
 
 #include "ApplicationsTab.h"
+#include "Background.h"
 #include "ProcessModel.h"
 #include "ProcessTree.h"
 #include "Tabs.h"
@@ -25,6 +26,7 @@ class MonitorWindow final : public QMainWindow {
     Q_OBJECT
 public:
     MonitorWindow();
+    void ComeBack(); // in front, wherever it is
     void OpenTab(QString const& id); // applications, processes, graphs, graphics, fs or network
 
 private:
@@ -42,6 +44,7 @@ private:
     ProcessInfo const* Selected() const;
 
     ProcessModel m_model;
+    Background<std::vector<ProcessInfo>> m_reader;
     ProcessTree m_tree { m_model };
     QTimer m_timer;
     QTabWidget* m_tabs;

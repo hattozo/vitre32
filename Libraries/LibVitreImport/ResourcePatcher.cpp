@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#include "ResourcePatcher.h"
+
+#include "Image.h"
+
+#include <algorithm>
+#include <map>
+
+namespace Vitre::Import {
+
+using PE = PortableExecutable;
+
+static std::uint32_t Align(std::size_t value, std::uint32_t alignment) { return std::uint32_t((value + alignment - 1) / alignment * alignment); }
+
+ResourcePatcher::ResourcePatcher(std::vector<std::uint8_t> data)
+    : m_file(std::move(data))
+{
+    Bytes const file(m_file);
+    PE const program(file); // checks the rest
+    m_header = file.U32(0x3c);
+    std::size_t const optional = m_header + 24;
+    m_memoryAlignment = file.U32(optional + 32);
+    m_fileAlignment = file.U32(optional + 36);
+    auto const isGood = [](std::uint32_t alignment) { return alignment >= 512 && alignment <= 65536 && (alignment & (alignment - 1)) == 0; };
+    if (!isGood(m_memoryAlignment) || !isGood(m_fileAlignment))
+        throw Error("an unusual alignment");
+    int const sections = file.U16(m_header + 6);
+    m_newHeader = optional + file.U16(m_header + 20) + 40 * std::size_t(sections);
+    if (m_newHeader + 40 > file.U32(optional + 60))
+        throw Error("there is no room for another section");
+    for (std::size_t i = 0; i < 40; ++i) {
+        if (file.U8(m_newHeader + i))
+            throw Error("something lies behind the sections");
+    }
+    std::uint32_t end = file.U32(optional + 56);
+    for (int i = 0; i < sections; ++i) {
+        auto const at = m_newHeader - 40 * std::size_t(sections - i);
+        end = std::max(end, file.U32(at + 12) + std::max(file.U32(at + 8), file.U32(at + 16)));
+    }
+    if (end > 1u << 30)
+        throw Error("too large");
+    m_address = Align(end, m_memoryAlignment);
+
+    auto const address = program.AddressOf(PE::Directory::Resources);
+    if (!address)
+        throw Error("there are no resources");
+    auto const base = program.OffsetOf(address);
+    auto const root = file.From(base);
+    std::size_t visited = 0;
+    auto const list = [&](std::uint32_t at) {
+        std::vector<std::pair<std::uint32_t, std::uint32_t>> found;
+        std::size_t const count = std::size_t(root.U16(at + 12)) + root.U16(at + 14);
+        for (std::size_t i = 0; i < count; ++i) {
+            if (++visited > 100000)
+                throw Error("too many resources");
+            found.emplace_back(root.U32(at + 16 + 8 * i), root.U32(at + 20 + 8 * i));
+        }
+        return found;
+    };
+    static constexpr std::uint32_t directory = 0x80000000;
+    for (auto const& [type, names] : list(0)) {
+        if ((type != PE::Icon && type != PE::GroupIcon && type != PE::Bitmap) || !(names & directory))
+            continue;
+        for (auto const& [id, languages] : list(names & ~directory)) {
+            if ((id & directory) || !(languages & directory))
+                continue;
+            for (auto const& [language, target] : list(languages & ~directory)) {
+                if (target & directory)
+                    continue;
+                root.Slice(target, 16);
+                m_entries.push_back({ type, id, base + target });
+            }
+        }
+    }
+}
+
+void ResourcePatcher::Write16(std::size_t at, std::uint32_t value)
+{
+    m_file.at(at) = std::uint8_t(value);
+    m_file.at(at + 1) = std::uint8_t(value >> 8);
+}
+
+void ResourcePatcher::Write32(std::size_t at, std::uint32_t value)
+{
+    Write16(at, value & 0xffff);
+    Write16(at + 2, value >> 16);
+}
+
+void ResourcePatcher::Put(std::uint32_t type, std::uint32_t id, std::vector<std::uint8_t> const& data)
+{
+    m_section.resize(Align(m_section.size(), 8));
+    auto const address = m_address + std::uint32_t(m_section.size());
+    m_section.insert(m_section.end(), data.begin(), data.end());
+    for (auto const& entry : m_entries) {
+        if (entry.type != type || entry.id != id)
+            continue;
+        Write32(entry.at, address);
+        Write32(entry.at + 4, std::uint32_t(data.size()));
+    }
+}
+
+void ResourcePatcher::ReplaceIcon(std::uint32_t id, PE const& source, std::uint32_t sourceId)
+{
+    // Its pictures have numbers of their own, which can be used again.
+    std::vector<std::uint32_t> ids;
+    {
+        Bytes const file(m_file);
+        PE const now(file);
+        for (auto const& entry : m_entries) {
+            if (entry.type != PE::GroupIcon || entry.id != id)
+                continue;
+            auto const data = file.From(now.OffsetOf(file.U32(entry.at)));
+            for (std::size_t i = 0; i < data.U16(4); ++i)
+                ids.push_back(data.U16(6 + 14 * i + 12));
+            break;
+        }
+    }
+    auto const group = source.Find({ PE::GroupIcon, {} }, { sourceId, {} });
+    if (ids.empty() || !group)
+        return;
+    // The best of each size, the largest first
+    struct Picture {
+        std::size_t at;
+        int depth;
+    };
+    std::map<int, Picture, std::greater<>> best;
+    for (std::size_t i = 0; i < group->U16(4); ++i) {
+        std::size_t const at = 6 + 14 * i;
+        int const width = group->U8(at) ? group->U8(at) : 256;
+        int const depth = group->U16(at + 6);
+        if (auto const it = best.find(width); it == best.end() || it->second.depth < depth)
+            best[width] = { at, depth };
+    }
+    std::vector<std::uint8_t> header { 0, 0, 1, 0, 0, 0 };
+    std::size_t count = 0;
+    for (auto const& [width, picture] : best) {
+        auto const image = source.Find({ PE::Icon, {} }, { group->U16(picture.at + 12), {} });
+        if (!image || count == ids.size())
+            continue;
+        Put(PE::Icon, ids[count], { image->Data(), image->Data() + image->Size() });
+        for (std::size_t i = 0; i < 12; ++i)
+            header.push_back(group->U8(picture.at + i));
+        header.push_back(std::uint8_t(ids[count]));
+        header.push_back(std::uint8_t(ids[count] >> 8));
+        ++count;
+    }
+    if (count == 0)
+        return;
+    header[4] = std::uint8_t(count);
+    Put(PE::GroupIcon, id, header);
+}
+
+void ResourcePatcher::ReplaceToolbar(std::uint32_t id, PE const& source, std::uint32_t sourceId)
+{
+    auto const bitmap = source.Find({ PE::Bitmap, {} }, { sourceId, {} });
+    if (!bitmap)
+        return;
+    auto const image = ReadDib(*bitmap);
+    std::vector<std::uint8_t> data;
+    auto const u32 = [&](std::uint32_t value) {
+        for (int i = 0; i < 4; ++i)
+            data.push_back(std::uint8_t(value >> 8 * i));
+    };
+    for (std::uint32_t const value : { 40u, std::uint32_t(image.width), std::uint32_t(image.height), 1u | 32u << 16, 0u, std::uint32_t(image.width * image.height * 4), 0u, 0u, 0u, 0u })
+        u32(value);
+    for (int y = image.height - 1; y >= 0; --y) {
+        for (int x = 0; x < image.width; ++x) {
+            auto const pixel = image.At(x, y) & 0xffffff;
+            u32(pixel == 0xc0c0c0 ? 0 : 0xff000000 | pixel);
+        }
+    }
+    Put(PE::Bitmap, id, data);
+}
+
+std::vector<std::uint8_t> ResourcePatcher::Finish()
+{
+    if (m_section.empty())
+        return m_file;
+    auto const offset = Align(m_file.size(), std::max(m_fileAlignment, m_memoryAlignment)); // some map it as it is
+    auto const size = std::uint32_t(m_section.size());
+    m_file.resize(offset);
+    m_file.insert(m_file.end(), m_section.begin(), m_section.end());
+    m_file.resize(Align(m_file.size(), m_fileAlignment));
+    static constexpr char name[8] = { '.', 'v', 'i', 't', 'r', 'e' };
+    std::copy(std::begin(name), std::end(name), m_file.begin() + std::ptrdiff_t(m_newHeader));
+    Write32(m_newHeader + 8, size);
+    Write32(m_newHeader + 12, m_address);
+    Write32(m_newHeader + 16, Align(size, m_fileAlignment));
+    Write32(m_newHeader + 20, offset);
+    Write32(m_newHeader + 36, 0x40000040); // data to read
+    Write16(m_header + 6, std::uint32_t(m_file[m_header + 6] | m_file[m_header + 7] << 8) + 1);
+    Write32(m_header + 24 + 56, Align(m_address + size, m_memoryAlignment)); // of all
+    Write32(m_header + 24 + 64, 0);                                          // the checksum, which nobody checks
+    return std::move(m_file);
+}
+
+}

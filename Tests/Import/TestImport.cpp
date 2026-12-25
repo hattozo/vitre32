@@ -6,6 +6,7 @@
 #include <LibVitreImport/Image.h>
 #include <LibVitreImport/Importer.h>
 #include <LibVitreImport/ProgramDetails.h>
+#include <LibVitreImport/ResourcePatcher.h>
 #include <LibVitreImport/Scheme.h>
 #include <LibVitreImport/SevenZip.h>
 #include <LibVitreImport/Share.h>
@@ -411,6 +412,43 @@ TEST(ReadsSchemes)
     CHECK(scheme.GetInt("Metrics", "MenuHeight") == 20);
     CHECK(scheme.Get("Fonts", "Caption") == "Tahoma,-11,700,0");
     Mistreat(SmallScheme(), [](auto const& data) { ReadScheme("Bad", data); });
+}
+
+TEST(PatchesIcons)
+{
+    // As a linker would write it
+    Writer file { SmallProgram() };
+    std::size_t const optional = 0x40 + 24;
+    file.Put32(optional + 32, 0x1000);
+    file.Put32(optional + 36, 0x200);
+    file.Put32(optional + 56, 0x2000);
+    file.Put32(optional + 60, 0x200);
+    // Another one, whose icon has another color
+    auto other = SmallProgram();
+    auto const icon = SmallIcon();
+    auto const at = std::search(other.begin(), other.end(), icon.begin(), icon.end());
+    CHECK(at != other.end());
+    at[44] = 0x12;
+    PE const source((Bytes(other)));
+
+    ResourcePatcher unchanged(file.data);
+    unchanged.ReplaceIcon(99, source, 7); // there is none
+    unchanged.ReplaceIcon(7, source, 99);
+    CHECK(unchanged.Finish() == file.data);
+
+    ResourcePatcher patcher(file.data);
+    patcher.ReplaceIcon(7, source, 7);
+    auto const result = patcher.Finish();
+    PE const patched((Bytes(result)));
+    CHECK(ReadGroup(patched, { 7, {} }, false).front().pixels == ReadGroup(source, { 7, {} }, false).front().pixels);
+    CHECK(ReadGroup(patched, { 7, {} }, false).front().pixels != ReadGroup(PE(Bytes(file.data)), { 7, {} }, false).front().pixels);
+    CHECK(patched.Resources().size() == 3); // the bitmap is still there
+    CHECK(Bytes(result).U16(0x40 + 6) == 2 && Bytes(result).U32(optional + 56) == 0x3000);
+    Mistreat(file.data, [&](Bytes bytes) {
+        ResourcePatcher bad({ bytes.Data(), bytes.Data() + bytes.Size() });
+        bad.ReplaceIcon(7, source, 7);
+        bad.Finish();
+    });
 }
 
 TEST(ReadsShortcuts)

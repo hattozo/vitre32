@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "MonitorWindow.h"
+#include "OnlyOne.h"
 
 #include <QAbstractItemModelTester>
 #include <QAction>
@@ -7,8 +8,13 @@
 #include <QPushButton>
 #include <QProcess>
 #include <QTemporaryDir>
+#include <QScopeGuard>
 #include <QTest>
 #include <QTreeView>
+
+#include <atomic>
+#include <memory>
+#include <thread>
 
 using namespace Vitre;
 
@@ -49,6 +55,54 @@ private Q_SLOTS:
         model.Update({}, 1);
         QCOMPARE(model.rowCount(), 0);
         QVERIFY(!c.isValid());
+    }
+
+    // One that hangs must not stop the window, and what comes too late is lost.
+    void readsInTheBackground()
+    {
+        auto background = std::make_unique<Background<int>>();
+        std::atomic<bool> go { false };
+        QList<int> results;
+        auto const read = [&] {
+            while (!go)
+                QThread::msleep(5);
+            return 7;
+        };
+        background->Start(read, [&](int value) { results << value; });
+        background->Start([] { return 8; }, [&](int value) { results << value; }); // it is busy
+        QTest::qWait(50);
+        QVERIFY(results.isEmpty());
+        go = true;
+        QTRY_COMPARE(results, QList<int> { 7 });
+        background->Start([] { return 9; }, [&](int value) { results << value; });
+        QTRY_COMPARE(results.size(), 2);
+        go = false;
+        background->Start(read, [&](int value) { results << value; });
+        background.reset();
+        go = true;
+        QTest::qWait(100);
+        QCOMPARE(results.size(), 2);
+    }
+
+    void thereIsOnlyOne()
+    {
+        QTemporaryDir runtime;
+        auto const before = qgetenv("XDG_RUNTIME_DIR");
+        qputenv("XDG_RUNTIME_DIR", runtime.path().toUtf8());
+        auto const cleanup = qScopeGuard([&] { qputenv("XDG_RUNTIME_DIR", before); });
+        OnlyOne first;
+        QString page = "-";
+        connect(&first, &OnlyOne::Wanted, this, [&](QString const& wanted) { page = wanted; });
+        QVERIFY(first.Start(""));
+        // The second one waits, so it needs a thread.
+        std::atomic<int> result { -1 };
+        std::thread second([&] {
+            OnlyOne other;
+            result = other.Start("processes");
+        });
+        QTRY_COMPARE(result.load(), 0);
+        second.join();
+        QCOMPARE(page, "processes");
     }
 
     void treeFollowsTheirParents()

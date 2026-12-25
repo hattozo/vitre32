@@ -511,6 +511,51 @@ TEST(BatteryInTheTray)
     CHECK(client.WaitFor([&] { return client.Window("Power Meter") == nullptr; }));
 }
 
+TEST(TaskManagerIsThereWhenNeeded)
+{
+    Client client;
+    client.StartInput();
+    auto const count = [&] {
+        client.Sync();
+        return std::count_if(client.foreign.begin(), client.foreign.end(), [](auto const& window) { return !window->closed && window->title == "Windows Task Manager"; });
+    };
+    auto const press = [&] { client.Shortcut({ KEY_LEFTCTRL, KEY_LEFTSHIFT, KEY_ESC }); };
+    auto const id = [] {
+        int number = 0;
+        for (auto const& entry : fs::directory_iterator(s_directory / "Vitre32")) {
+            if (entry.path().extension() == ".pid")
+                std::ifstream(entry.path()) >> number;
+        }
+        return number;
+    };
+    press();
+    CHECK(client.WaitFor([&] { return count() == 1; }));
+    TestWindow window(client, "Other", Green);
+    CHECK(client.WaitFor([&] { return client.keyboardSurface == window.surface; }));
+    // The same one comes to the front.
+    int const first = id();
+    CHECK(first > 1);
+    press();
+    CHECK(client.WaitFor([&] { return client.keyboardSurface != window.surface; }));
+    ::usleep(500000);
+    CHECK(count() == 1 && id() == first);
+    // It comes back after a crash,
+    ::kill(first, SIGSEGV);
+    CHECK(client.WaitFor([&] { return id() != first && count() == 1; }));
+    // and is replaced if it hangs.
+    int const second = id();
+    ::kill(second, SIGSTOP);
+    press();
+    CHECK(client.WaitFor([&] { return id() != second && count() == 1; }));
+    ::usleep(500000);
+    CHECK(count() == 1);
+    // Unless the user ends it.
+    zwlr_foreign_toplevel_handle_v1_close(client.Window("Windows Task Manager")->handle);
+    CHECK(client.WaitFor([&] { return count() == 0; }));
+    ::usleep(500000);
+    CHECK(count() == 0);
+}
+
 // Also in front of a program in full screen that hangs.
 TEST(TaskManagerStaysOnTop)
 {

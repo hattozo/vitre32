@@ -16,7 +16,7 @@ vitre_add_test(TestImport SOURCES Import/TestImport.cpp LIBRARIES LibVitreImport
 vitre_add_test(TestImportIso SOURCES Import/TestImportIso.cpp LIBRARIES LibVitreImport)
 set_tests_properties(TestImportIso PROPERTIES SKIP_RETURN_CODE 77)
 set(wine_style "${PROJECT_SOURCE_DIR}/Services/WineStyle")
-vitre_add_test(TestWineStyle SOURCES WineStyle/TestWineStyle.cpp ${wine_style}/Prefix.cpp ${wine_style}/Registry.cpp LIBRARIES LibVitreTheme)
+vitre_add_test(TestWineStyle SOURCES WineStyle/TestWineStyle.cpp ${wine_style}/OwnWine.cpp ${wine_style}/Prefix.cpp ${wine_style}/Registry.cpp LIBRARIES LibVitreImport LibVitreTheme)
 target_include_directories(TestWineStyle PRIVATE "${wine_style}")
 vitre_add_test(TestVT SOURCES VT/TestVT.cpp LIBRARIES LibVitreVT)
 vitre_add_test(TestCalculator SOURCES Calculator/TestCalculator.cpp "${PROJECT_SOURCE_DIR}/Applications/Calculator/Calculator.cpp" LIBRARIES LibVitreCore)
@@ -115,7 +115,7 @@ set(system_monitor "${PROJECT_SOURCE_DIR}/Applications/SystemMonitor")
 vitre_add_test(TestSystemMonitor
     SOURCES SystemMonitor/TestSystemMonitor.cpp ${system_monitor}/GraphWidget.cpp ${system_monitor}/MonitorWindow.cpp
         ${system_monitor}/NetworkTab.cpp ${system_monitor}/PerformanceTab.cpp ${system_monitor}/ProcessModel.cpp
-        ${system_monitor}/StorageTab.cpp ${system_monitor}/Tabs.h ${system_monitor}/ApplicationsTab.cpp ${system_monitor}/ProcessTree.cpp
+        ${system_monitor}/StorageTab.cpp ${system_monitor}/Tabs.h ${system_monitor}/ApplicationsTab.cpp ${system_monitor}/ProcessTree.cpp ${system_monitor}/OnlyOne.cpp
         "${PROJECT_SOURCE_DIR}/Services/Taskbar/Dialogs.cpp" "${PROJECT_SOURCE_DIR}/Services/Taskbar/EndTask.cpp"
     LIBRARIES LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::Network Qt6::Widgets Qt6::Test)
 target_include_directories(TestSystemMonitor PRIVATE "${system_monitor}" "${PROJECT_SOURCE_DIR}/Services")

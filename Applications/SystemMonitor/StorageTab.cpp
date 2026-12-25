@@ -74,10 +74,16 @@ StorageTab::StorageTab()
 
 void StorageTab::Update()
 {
+    // Asking for a disk on the network can take forever.
+    m_reader.Start([] { return QStorageInfo::mountedVolumes(); }, [this](QList<QStorageInfo> const& volumes) { Show(volumes); });
+}
+
+void StorageTab::Show(QList<QStorageInfo> const& volumes)
+{
     auto const current = m_list->currentItem() ? m_list->currentItem()->text(0) : QString();
     m_list->clear();
     QLocale const locale;
-    for (auto const& volume : QStorageInfo::mountedVolumes()) {
+    for (auto const& volume : volumes) {
         // Without the many that only exist in memory.
         if (!volume.isReady() || volume.bytesTotal() <= 0 || !volume.device().startsWith("/dev/"))
             continue;

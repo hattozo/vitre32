@@ -581,6 +581,13 @@ bool Input::HandleBinding(std::uint32_t modifiers, xkb_keysym_t key)
         m_server.Shell().SendShortcut(ShellProtocol::Shortcut::Security);
         return true;
     }
+    // Not through the taskbar, so that it works whatever hangs.
+    if ((modifiers & WLR_MODIFIER_CTRL) && (modifiers & WLR_MODIFIER_SHIFT) && !(modifiers & (WLR_MODIFIER_ALT | WLR_MODIFIER_LOGO)) && key == XKB_KEY_Escape) {
+        m_server.CloseMenu();
+        CancelEverything(); // also the menu of a program that hangs
+        m_server.RunOwn("SystemMonitor");
+        return true;
+    }
     if (m_server.Menu())
         return HandleMenuKey(key);
 

@@ -295,6 +295,10 @@ volatile std::sig_atomic_t s_stop = 0;
 int RunComponents(char const* self)
 {
     auto const programs = ProgramDir(self);
+    // Wine with the icons of Windows, which WineStyle makes. Without one, the
+    // directory does not exist.
+    auto const* path = std::getenv("PATH");
+    ::setenv("PATH", ((XdgPaths::DataHome() / "Vitre32/OwnWine/path").string() + ':' + (path && *path ? path : "/usr/local/bin:/usr/bin:/bin")).c_str(), 1);
     // The user's, before those that the desktop depends on.
     if (auto const file = ConfigFile::Load(XdgPaths::SettingsFile())) {
         for (auto const& name : file->Keys("Environment"))

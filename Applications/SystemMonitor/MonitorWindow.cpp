@@ -128,11 +128,7 @@ MonitorWindow::MonitorWindow()
             m_window ? m_window->SetMinimized(true) : showMinimized();
     });
     connect(m_applications, &ApplicationsTab::FoundOwnWindow, this, &MonitorWindow::FoundWindow);
-    connect(m_tray, &QSystemTrayIcon::activated, this, [this] {
-        show();
-        if (m_window)
-            m_window->Activate();
-    });
+    connect(m_tray, &QSystemTrayIcon::activated, this, &MonitorWindow::ComeBack);
 
     CreateMenus();
     connect(&m_timer, &QTimer::timeout, this, [this] {
@@ -403,6 +399,14 @@ void MonitorWindow::ShowInTray()
         m_tray->show();
 }
 
+void MonitorWindow::ComeBack()
+{
+    show();
+    // Otherwise the compositor activates it as a new window.
+    if (m_window)
+        m_window->Activate();
+}
+
 void MonitorWindow::OpenTab(QString const& id)
 {
     for (int i = 0; i < m_tabs->count(); ++i) {
@@ -413,9 +417,13 @@ void MonitorWindow::OpenTab(QString const& id)
 
 void MonitorWindow::Refresh()
 {
-    m_model.Update();
-    if (m_sorted->sourceModel() == &m_tree)
-        m_tree.Update();
+    m_reader.Start(ReadProcesses, [this](std::vector<ProcessInfo> processes) {
+        m_model.Update(std::move(processes));
+        if (m_sorted->sourceModel() == &m_tree)
+            m_tree.Update();
+        m_processCount->setText(tr("Processes: %1").arg(m_model.rowCount()));
+        m_performance->SetCounts(m_model.rowCount(), m_model.ThreadCount());
+    });
     if (m_applications->isVisible())
         m_applications->Update();
     m_performance->Update(); // always, as its graphs tell the past
@@ -423,10 +431,8 @@ void MonitorWindow::Refresh()
         m_storage->Update();
     if (m_network->isVisible())
         m_network->Update();
-    m_processCount->setText(tr("Processes: %1").arg(m_model.rowCount()));
     m_cpu->setText(tr("CPU Usage: %1%").arg(m_performance->CpuPercent()));
     m_memory->setText(tr("Mem Usage: %1").arg(m_performance->MemoryText()));
-    m_performance->SetCounts(m_model.rowCount(), m_model.ThreadCount());
     if (m_graphics)
         m_graphics->Update();
     ShowInTray();
@@ -490,7 +496,9 @@ void MonitorWindow::Signal(int number, QString const& question)
     if (!question.isEmpty()
         && QMessageBox::warning(this, tr("Windows Task Manager"), question.arg(name).arg(pid), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
         return;
-    for (auto const& process : ReadProcesses()) {
+    // From what was read last, as reading can hang because of this very process.
+    for (int row = 0; row < m_model.rowCount(); ++row) {
+        auto const& process = m_model.At(row);
         if (process.pid != pid || process.cpuSeconds + 0.001 < time)
             continue;
         if (::kill(pid, number) != 0)

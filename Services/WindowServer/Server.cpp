@@ -886,6 +886,32 @@ void Server::SwitchWorkspace(int workspace)
 
 // The session's process
 
+void Server::RunOwn(char const* program)
+{
+    std::error_code ec;
+    auto directory = std::filesystem::read_symlink("/proc/self/exe", ec).parent_path();
+    // Not every system has that, but the session is from the same directory.
+    if (ec && !m_options.command.empty())
+        directory = std::filesystem::path(m_options.command.front()).parent_path();
+    auto const path = (directory / program).string();
+    pid_t const child = ::fork();
+    if (child < 0)
+        return;
+    if (child == 0) {
+        // A grandchild, which nobody has to wait for.
+        if (::fork() != 0)
+            ::_exit(0);
+        sigset_t none;
+        sigemptyset(&none);
+        ::sigprocmask(SIG_SETMASK, &none, nullptr);
+        ::signal(SIGPIPE, SIG_DFL);
+        ::setsid();
+        ::execl(path.c_str(), path.c_str(), nullptr);
+        ::_exit(127);
+    }
+    while (::waitpid(child, nullptr, 0) < 0 && errno == EINTR) { }
+}
+
 void Server::StartCommand()
 {
     if (m_options.command.empty() || m_child > 0)

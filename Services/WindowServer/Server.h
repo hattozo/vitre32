@@ -3,6 +3,7 @@
 
 #include "TextRenderer.h"
 #include "Shadow.h"
+#include "MessageSounds.h"
 #include "WindowIcons.h"
 #include "Wlr.h"
 
@@ -56,6 +57,7 @@ public:
     ShadowImages const* Shadows(ShadowOf what) const { return m_hasShadow[std::size_t(what)] ? m_shadows.get() : nullptr; }
     enum class ShowGeometry { Never, Move, Resize, MoveAndResize };
     ShowGeometry WhenToShowGeometry() const { return m_showGeometry; }
+    MessageSounds& Messages() { return m_messages; }
     WindowIcons& Icons() { return m_icons; }
     void ReloadTheme();
 
@@ -82,6 +84,7 @@ public:
     void RemoveOutput(Output*);
     void OutputsChanged();
     void UsableAreaChanged();
+    void RunOwn(char const* program); // of the same directory
     // After anything that changes which windows are above the others.
     void UpdateLayers();
     bool HasFullscreen() const; // that covers everything now
@@ -153,6 +156,7 @@ private:
     ShowGeometry m_showGeometry { ShowGeometry::Never };
     std::string m_themeSignature;
     WindowIcons m_icons;
+    MessageSounds m_messages;
 
     wl_display* m_display { nullptr };
     wlr_session* m_session { nullptr };
