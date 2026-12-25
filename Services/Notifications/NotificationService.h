@@ -6,13 +6,14 @@
 #include <LibVitreShell/Launcher.h>
 #include <LibVitreWayland/ShellClient.h>
 
+#include <QDBusContext>
 #include <QStringList>
 #include <QVariantMap>
 
 namespace Vitre {
 
 // Implements the notifications of freedesktop.org, version 1.2.
-class NotificationService final : public QObject {
+class NotificationService final : public QObject, protected QDBusContext {
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface", "org.freedesktop.Notifications")
 public:

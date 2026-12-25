@@ -90,14 +90,14 @@ void UseOwnFontConfiguration()
     auto const settings = FontSettings::Load(Theme {});
     if (settings.subpixels) {
         // As ClearType does: hinted from top to bottom only, with three times the
-        // width in colors.
+        // width in colors. Of all filters, this one came closest to a picture of it.
         text += "<match target=\"font\"><test name=\"scalable\"><bool>true</bool></test>"
                 "<edit name=\"antialias\" mode=\"assign\"><bool>true</bool></edit>"
                 "<edit name=\"hinting\" mode=\"assign\"><bool>true</bool></edit>"
                 "<edit name=\"autohint\" mode=\"assign\"><bool>false</bool></edit>"
                 "<edit name=\"hintstyle\" mode=\"assign\"><const>hintfull</const></edit>"
                 "<edit name=\"rgba\" mode=\"assign\"><const>rgb</const></edit>"
-                "<edit name=\"lcdfilter\" mode=\"assign\"><const>lcddefault</const></edit></match>\n";
+                "<edit name=\"lcdfilter\" mode=\"assign\"><const>lcdlight</const></edit></match>\n";
     } else if (!settings.antialias) {
         for (auto const* family : { "Tahoma", "Microsoft Sans Serif", "MS Sans Serif", "Arial", "Verdana", "Times New Roman", "Courier New", "Lucida Console", "Marlett" })
             text += std::string("<match target=\"font\"><test name=\"family\"><string>") + family

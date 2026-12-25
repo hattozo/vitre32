@@ -10,6 +10,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QScrollBar>
+#include <QStyleOptionRubberBand>
 
 namespace Vitre {
 
@@ -24,7 +25,7 @@ TileView::TileView(Look look, QWidget* parent)
     setVerticalScrollMode(ScrollPerPixel);
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setMouseTracking(true);
-    setSelectionMode(SingleSelection);
+    setSelectionMode(look == Look::Drives ? ExtendedSelection : SingleSelection);
 }
 
 void TileView::SetTitle(QString const& title)
@@ -155,6 +156,20 @@ QModelIndex TileView::moveCursor(CursorAction action, Qt::KeyboardModifiers)
     return at(now);
 }
 
+void TileView::mousePressEvent(QMouseEvent* event)
+{
+    m_pressedAt = event->position().toPoint() + QPoint(0, verticalOffset());
+    QListView::mousePressEvent(event);
+}
+
+// What the user marks with the pointer, from beside the items
+QRect TileView::Band() const
+{
+    if (m_look != Look::Drives || state() != DragSelectingState)
+        return {};
+    return QRect(m_pressedAt - QPoint(0, verticalOffset()), viewport()->mapFromGlobal(QCursor::pos())).normalized();
+}
+
 void TileView::mouseMoveEvent(QMouseEvent* event)
 {
     auto const index = indexAt(event->position().toPoint());
@@ -165,11 +180,15 @@ void TileView::mouseMoveEvent(QMouseEvent* event)
         viewport()->update();
     }
     QListView::mouseMoveEvent(event);
+    if (!Band().isNull())
+        viewport()->update();
 }
 
 void TileView::mouseReleaseEvent(QMouseEvent* event)
 {
     QListView::mouseReleaseEvent(event);
+    if (m_look == Look::Drives)
+        viewport()->update(); // without the rectangle
     // Categories are links.
     if (auto const index = indexAt(event->position().toPoint()); m_look == Look::Categories && index.isValid() && event->button() == Qt::LeftButton)
         Q_EMIT activated(index);
@@ -220,6 +239,13 @@ void TileView::PaintDrives(QPainter& painter)
         }
         painter.setPen(QColor(109, 109, 109));
         painter.drawText(QRect(text.x(), area.y() + 32, text.width(), 15), Qt::AlignLeft | Qt::AlignVCenter, index.data(DetailRole).toString());
+    }
+    if (auto const band = Band(); !band.isNull()) {
+        QStyleOptionRubberBand option;
+        option.initFrom(viewport());
+        option.rect = band;
+        option.shape = QRubberBand::Rectangle;
+        style()->drawControl(QStyle::CE_RubberBand, &option, &painter, viewport());
     }
 }
 

@@ -30,8 +30,9 @@ public:
     // `button` is that in the taskbar. False if there is none.
     bool Minimize(Toplevel&, wlr_box const& button); // before it is hidden
     bool Restore(Toplevel&, wlr_box const& button); // after it is shown again
-    // It has begun to change from one place to another.
-    void Resize(Toplevel&, wlr_box const& from, wlr_box const& to);
+    // Other windows have come to the front. Those that close or are minimized stay
+    // above them, if they were before.
+    void ToFront(Toplevel const& former);
     // No picture may outlive its window, except of one that closes.
     void Forget(Toplevel const&);
     void Clear();
@@ -42,7 +43,7 @@ public:
     void Advance();
 
 private:
-    enum class Kind { Open, Close, Minimize, Restore, Resize };
+    enum class Kind { Open, Close, Minimize, Restore };
     struct Moving;
     double Forget(Toplevel const&, Kind before); // how far it was, from 0 to 1
     bool Start(Toplevel&, Kind, wlr_box const& from, wlr_box const& to, double progress = 0);

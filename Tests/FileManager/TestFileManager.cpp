@@ -239,6 +239,28 @@ private Q_SLOTS:
         QTest::keyClick(&window, Qt::Key_Alt);
         QTest::keyClick(&window, Qt::Key_Escape);
         QVERIFY(!isMenuShown());
+        // Everything moves at once: nothing may be drawn with a gap where the menu was.
+        struct Watcher final : QObject {
+            QWidget* below { nullptr };
+            QList<int> places;
+            bool eventFilter(QObject* object, QEvent* event) override
+            {
+                if (object == below->window() && event->type() == QEvent::UpdateRequest)
+                    places << below->mapTo(below->window(), QPoint()).y();
+                return false;
+            }
+        } watcher;
+        watcher.below = commands;
+        QCoreApplication::processEvents();
+        int const usual = commands->mapTo(&window, QPoint()).y();
+        QTest::keyClick(&window, Qt::Key_Alt);
+        QCoreApplication::processEvents();
+        QVERIFY(commands->mapTo(&window, QPoint()).y() > usual);
+        window.installEventFilter(&watcher);
+        QTest::keyClick(&window, Qt::Key_Alt);
+        QTRY_VERIFY(!watcher.places.isEmpty());
+        QCOMPARE(watcher.places, QList<int>(watcher.places.size(), usual));
+        window.removeEventFilter(&watcher);
         // The Control Panel has neither commands nor folders, and going back leads
         // through its pages.
         Q_EMIT address->Chosen(ControlPlace);

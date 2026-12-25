@@ -3,6 +3,8 @@
 
 #include "IconDelegate.h"
 
+#include <LibVitreCore/XdgPaths.h>
+
 namespace Vitre {
 
 IconView::IconView(bool onDesktop, QWidget* parent)
@@ -15,6 +17,8 @@ IconView::IconView(bool onDesktop, QWidget* parent)
     setIconSize({ Delegate().IconSize(), Delegate().IconSize() });
     setSelectionMode(QAbstractItemView::ExtendedSelection);
     setSelectionRectVisible(true);
+    if (XdgPaths::IsSince("Vista"))
+        viewport()->setAttribute(Qt::WA_Hover); // which shows the one below the pointer
 }
 
 IconDelegate& IconView::Delegate() const { return *static_cast<IconDelegate*>(itemDelegate()); }

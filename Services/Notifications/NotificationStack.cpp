@@ -18,11 +18,11 @@ namespace Vitre {
 
 static constexpr int s_right = 3;   // to the edge of the screen
 static constexpr int s_bottom = 1; // to the taskbar
-static constexpr int s_tail = NotificationView::TailWidth; // it is as high
+static constexpr int s_corner = 16; // from the tail to the nearest edge of the balloon
 static constexpr int s_gap = 3;
 static constexpr int s_shadow = 16; // room for it
 // In Windows XP, the tail goes on over the taskbar, up to an icon.
-static constexpr int s_overTaskbar = 14;
+static int OverTaskbar() { return NotificationView::IsVista() ? 13 : 14; }
 static constexpr int s_farthest = 700; // of an icon, from the right edge
 
 class NotificationStack::Surface final : public QWidget {
@@ -42,15 +42,10 @@ public:
     QList<NotificationView*> views;
     std::function<void()> resized;
 
-    // Where the tail ends
-    int Tip() const
-    {
-        auto const area = views.first()->geometry();
-        int const anchor = views.first()->Content().anchor;
-        if (!NotificationView::IsXp() || anchor < 0)
-            return area.right() - NotificationView::TailRight;
-        return std::clamp(width() - anchor, area.left() + 2 * s_tail, area.right() - 8);
-    }
+    // Where the vertical side of the tail is, and on which side of the tail
+    int tip { 0 };
+    bool isLeft { false };
+    int TailLeft() const { return isLeft ? tip : tip - NotificationView::TailWidth() + 1; }
 
 protected:
     void resizeEvent(QResizeEvent*) override { resized(); }
@@ -59,19 +54,30 @@ protected:
     void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
-        if (NotificationView::IsXp())
+        if (NotificationView::IsVista())
+            ; // which have none
+        else if (NotificationView::IsXp())
             DrawSoftShadows(painter);
         else if (!m_shadow.isNull())
             DrawShadows(painter);
         if (views.isEmpty())
             return;
-        // Straight down at the right, and slanted at the left
         auto const area = views.first()->geometry();
-        int const x = Tip();
-        for (int i = 0; i < s_tail; ++i) {
-            painter.fillRect(x - s_tail + 1 + i, area.bottom() + 1 + i, s_tail - i, 1, NotificationView::FillColor());
-            painter.fillRect(x - s_tail + 1 + i, area.bottom() + 1 + i, 1, 1, NotificationView::BorderColor());
-            painter.fillRect(x, area.bottom() + 1 + i, 1, 1, NotificationView::BorderColor());
+        int const tail = NotificationView::TailWidth();
+        int const left = TailLeft();
+        if (NotificationView::IsVista()) {
+            QtCanvas canvas(painter);
+            painter.setOpacity(views.first()->Opacity());
+            ThemeWatcher::Instance().Current().GetSkin()->Draw(canvas, { left, area.bottom(), tail, tail }, "tooltip.balloonstem", isLeft ? 5 : 3);
+            return;
+        }
+        // Straight down at one side, and slanted at the other
+        for (int i = 0; i < tail; ++i) {
+            int const y = area.bottom() + 1 + i;
+            int const from = isLeft ? left : left + i;
+            painter.fillRect(from, y, tail - i, 1, NotificationView::FillColor());
+            painter.fillRect(from, y, 1, 1, NotificationView::BorderColor());
+            painter.fillRect(from + tail - i - 1, y, 1, 1, NotificationView::BorderColor());
         }
     }
 
@@ -86,9 +92,11 @@ private:
             QPainterPath path;
             path.addRoundedRect(view->geometry(), 7, 7);
             if (view == views.first()) {
-                int const x = Tip();
+                int const tail = NotificationView::TailWidth();
+                int const x = TailLeft();
                 int const y = view->geometry().bottom() - 1;
-                path.addPolygon(QPolygonF({ QPointF(x - s_tail, y), QPointF(x + 1, y), QPointF(x + 1, y + s_tail), QPointF(x - s_tail, y) }));
+                double const end = isLeft ? x : x + tail;
+                path.addPolygon(QPolygonF({ QPointF(x - (isLeft ? 0 : 1), y), QPointF(x + tail + (isLeft ? 1 : 0), y), QPointF(end, y + tail), QPointF(x - (isLeft ? 0 : 1), y) }));
             }
             path.setFillRule(Qt::WindingFill);
             for (int i = 1; i <= 5; ++i)
@@ -152,7 +160,7 @@ void NotificationStack::Open()
         return;
     m_surface = new Surface;
     m_surface->resized = [this] { Arrange(); };
-    m_surface->resize(NotificationView::MostWidth() + s_right + s_shadow + (NotificationView::IsXp() ? s_farthest : 0), screen->size().height());
+    m_surface->resize(NotificationView::MostWidth() + s_right + s_shadow + s_farthest, screen->size().height());
     for (auto const& notification : m_notifications)
         Show(Notification(notification));
     LayerOptions options;
@@ -174,7 +182,7 @@ void NotificationStack::Open()
     Arrange();
     m_surface->show();
     if (NotificationView::IsXp())
-        UpdateLayerSurface(*m_surface, LayerOptions::Layer::Overlay, 0, -s_overTaskbar);
+        UpdateLayerSurface(*m_surface, LayerOptions::Layer::Overlay, 0, -OverTaskbar());
 }
 
 void NotificationStack::Show(Notification const& notification)
@@ -197,6 +205,7 @@ void NotificationStack::Show(Notification const& notification)
     auto* view = new NotificationView(notification, m_surface);
     uint const id = notification.id;
     connect(view, &NotificationView::Resized, this, &NotificationStack::Arrange);
+    connect(view, &NotificationView::Faded, m_surface, qOverload<>(&QWidget::update));
     connect(view, &NotificationView::Expired, this, [this, id] { Q_EMIT Expired(id); }, Qt::QueuedConnection);
     connect(view, &NotificationView::Dismissed, this, [this, id] { Q_EMIT Dismissed(id); }, Qt::QueuedConnection);
     connect(view, &NotificationView::Invoked, this, [this, id](QString const& action) { Q_EMIT Invoked(id, action); }, Qt::QueuedConnection);
@@ -232,15 +241,24 @@ void NotificationStack::Arrange()
     if (!m_surface)
         return;
     // The first one is at the bottom, next to the tray.
-    int bottom = m_surface->height() - s_bottom - s_tail;
+    int const tail = NotificationView::TailWidth();
+    int bottom = m_surface->height() - (NotificationView::IsVista() ? tail - 1 : s_bottom + tail);
     QRegion input;
-    // The icon is near its right side, if there is room.
+    // It begins at the icon that it is about if there is room for it, and else ends
+    // there, as in Windows.
     int right = s_right;
-    if (NotificationView::IsXp() && !m_surface->views.isEmpty() && m_surface->views.first()->Content().anchor >= 0)
-        right = std::clamp(m_surface->views.first()->Content().anchor - NotificationView::TailRight - 1, s_right, s_farthest);
+    int const end = m_surface->width();
+    m_surface->isLeft = false;
+    m_surface->tip = end - s_right - 1 - NotificationView::TailRight;
+    if (auto const* first = m_surface->views.isEmpty() ? nullptr : m_surface->views.first(); first && first->Content().anchor >= 0) {
+        int const tip = end - std::clamp(first->Content().anchor, 4, s_farthest);
+        m_surface->tip = tip;
+        m_surface->isLeft = tip - s_corner + first->width() <= end;
+        right = m_surface->isLeft ? end - (tip - s_corner + first->width()) : std::max(0, end - 1 - tip - s_corner);
+    }
     for (auto* view : m_surface->views) {
-        view->SetTail(view == m_surface->views.first());
-        view->move(m_surface->width() - right - view->width(), bottom - view->height());
+        view->move(end - right - view->width(), bottom - view->height());
+        view->SetTail(view == m_surface->views.first() ? m_surface->TailLeft() - view->x() : -1);
         bottom -= view->height() + s_gap;
         input += view->geometry();
     }

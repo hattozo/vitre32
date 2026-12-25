@@ -519,12 +519,25 @@ void MainWindow::changeEvent(QEvent* event)
         m_navigation->update();
 }
 
+// Everything moves at once. Otherwise there would be a picture in between with
+// nothing where the menu was, which is black here.
+void MainWindow::SetMenuShown(bool show)
+{
+    setUpdatesEnabled(false);
+    m_menuBar->setVisible(show);
+    for (auto* widget = m_menuBar->parentWidget(); widget; widget = widget == this ? nullptr : widget->parentWidget()) {
+        if (widget->layout())
+            widget->layout()->activate();
+    }
+    setUpdatesEnabled(true);
+}
+
 // Unless the user wants to see it always. Returns whether it was there.
 bool MainWindow::HideMenu()
 {
     if (!m_menuBar || m_menuBar->isHidden() || m_showMenu->isChecked())
         return false;
-    m_menuBar->hide();
+    SetMenuShown(false);
     CurrentView() ? CurrentView()->setFocus() : m_views->currentWidget()->setFocus();
     return true;
 }
@@ -539,7 +552,7 @@ bool MainWindow::OpenHiddenMenu(QKeyEvent const& event)
         if (QKeySequence::mnemonic(menu->text()) != QKeySequence(Qt::ALT | Qt::Key(event.key())))
             continue;
         m_altAlone = false;
-        m_menuBar->show();
+        SetMenuShown(true);
         m_menuBar->setActiveAction(menu);
         return true;
     }
@@ -558,9 +571,10 @@ void MainWindow::keyPressEvent(QKeyEvent* event)
 void MainWindow::keyReleaseEvent(QKeyEvent* event)
 {
     if (std::exchange(m_altAlone, false) && event->key() == Qt::Key_Alt && m_menuBar && !m_showMenu->isChecked()) {
-        m_menuBar->setVisible(m_menuBar->isHidden());
-        if (m_menuBar->isVisible())
+        if (!HideMenu()) {
+            SetMenuShown(true);
             m_menuBar->setFocus();
+        }
         return;
     }
     QMainWindow::keyReleaseEvent(event);

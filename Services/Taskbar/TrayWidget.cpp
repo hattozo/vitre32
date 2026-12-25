@@ -106,8 +106,12 @@ void TrayWidget::Add(TrayItem* item)
         [this](QString const& service, QString const& path, QPoint corner) { RemoteMenu::Popup(service, path, corner, window()); });
 }
 
-int TrayWidget::PlaceOf(QString const& program, QString const& name) const
+int TrayWidget::PlaceOf(QString const& program, QString const& name, uint process) const
 {
+    for (auto it = m_icons.begin(); process && it != m_icons.end(); ++it) {
+        if (IsShown(*it.key()) && it.key()->Process() == process)
+            return PlaceInTray(*it.value());
+    }
     for (auto const& wanted : { program, name }) {
         // "org.kde.kdeconnect" and "KDE Connect" are the same.
         auto const plain = [](QString text) { return text.section(QLatin1Char('.'), -1).remove(QLatin1Char(' ')).remove(QLatin1Char('-')).toLower(); };

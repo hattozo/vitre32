@@ -29,6 +29,8 @@ static Area ToArea(wlr_box const& box) { return { double(box.x), double(box.y), 
 struct WindowMotions::Moving {
     Kind kind;
     Toplevel* window; // null once only the picture is left
+    Toplevel const* former { nullptr }; // whose it was, only to compare
+    bool wasInFront { false };
     wlr_scene_node* hidden { nullptr };
     std::shared_ptr<Picture> picture;
     std::unique_ptr<PictureNode> node;
@@ -42,9 +44,7 @@ struct WindowMotions::Moving {
 
     double Time() const
     {
-        return kind == Kind::Open ? Motion::OpenTime : kind == Kind::Close ? Motion::CloseTime
-            : kind == Kind::Resize                                         ? Motion::ResizeTime
-                                                                           : Motion::MinimizeTime;
+        return kind == Kind::Open ? Motion::OpenTime : kind == Kind::Close ? Motion::CloseTime : Motion::MinimizeTime;
     }
     double Progress(Clock::time_point now) const
     {
@@ -98,6 +98,9 @@ bool WindowMotions::Start(Toplevel& window, Kind kind, wlr_box const& from, wlr_
         moving->window = kind == Kind::Close ? nullptr : &window;
         moving->node = std::make_unique<PictureNode>(renderer, tree->node.parent, moving->picture);
         wlr_scene_node_place_above(moving->node->Node(), &tree->node);
+        moving->former = &window;
+        auto const& others = m_server.Toplevels();
+        moving->wasInFront = m_server.FocusedToplevel() == &window || std::none_of(others.begin(), others.end(), [&](auto const& other) { return other.get() != &window && other->IsVisible(); });
     } else {
         moving->node = std::make_unique<PictureNode>(renderer, tree, moving->picture);
         moving->hidden = &tree->node;
@@ -134,10 +137,12 @@ bool WindowMotions::Restore(Toplevel& window, wlr_box const& button)
     return !wlr_box_empty(&button) && Start(window, Kind::Restore, button, window.FrameBox(), before > 0 ? 1 - before : 0);
 }
 
-void WindowMotions::Resize(Toplevel& window, wlr_box const& from, wlr_box const& to)
+void WindowMotions::ToFront(Toplevel const& former)
 {
-    Forget(window);
-    Start(window, Kind::Resize, from, to);
+    for (auto const& moving : m_moving) {
+        if (moving->former == &former && moving->wasInFront && moving->node->Node())
+            wlr_scene_node_raise_to_top(moving->node->Node());
+    }
 }
 
 bool WindowMotions::Show(Moving& moving, double progress)
@@ -161,11 +166,9 @@ bool WindowMotions::Show(Moving& moving, double progress)
         case Kind::Minimize:
             return Motion::Minimize(ToArea(frame), ToArea(moving.to), progress);
         case Kind::Restore:
-            return Motion::Minimize(ToArea(frame), ToArea(moving.from), 1 - progress);
-        case Kind::Resize:
             break;
         }
-        return Motion::Resize(ToArea(moving.from), ToArea(moving.to), moving.screen, progress);
+        return Motion::Minimize(ToArea(frame), ToArea(moving.from), 1 - progress);
     }();
     // The picture has the shadow, too, and is within the tree of its window as
     // long as that is there.

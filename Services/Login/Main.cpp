@@ -6,6 +6,7 @@
 #include "VistaWindow.h"
 #include "WelcomeWindow.h"
 
+#include <LibVitreCore/Sound.h>
 #include <LibVitreShell/LogonView.h>
 #include <LibVitreShell/Welcome.h>
 #include <LibVitreWayland/ShellClient.h>
@@ -78,5 +79,6 @@ int main(int argc, char** argv)
         });
     }, Qt::QueuedConnection);
     orb->showFullScreen();
+    Sound::Play("SystemStart");
     return app.exec();
 }

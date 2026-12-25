@@ -11,6 +11,8 @@
  */
 #include "NotificationView.h"
 
+#include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/QtTheme.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
@@ -36,12 +38,17 @@ static constexpr int s_mostLines = 4; // until the pointer is over it
 static constexpr int s_closeSize = 13;
 static constexpr int s_spacing = 8;
 static constexpr int s_actionHeight = 22;
+// Filmed in Windows Vista, whose text begins right of the icon, too
+static constexpr int s_vistaText = 33;
+static constexpr int s_vistaTitleLine = 25;
+static constexpr int s_vistaTextLine = 41;
+static constexpr int s_fadeIn = 1000; // milliseconds
+static constexpr int s_fadeOut = 5000;
 
 static Theme const& CurrentTheme() { return ThemeWatcher::Instance().Current(); }
 bool NotificationView::IsVista() { return CurrentTheme().GetSkin() && CurrentTheme().GetSkin()->Has("startmiddle::button"); }
 // The letters of Windows Vista are larger.
 static int LineHeight() { return NotificationView::IsVista() ? 15 : 13; }
-static int TextLine() { return NotificationView::IsVista() ? 46 : 42; }
 
 // Lays out the text, and draws it if there is a painter, with the first line
 // standing at the top of the area. Returns the height.
@@ -88,8 +95,16 @@ static QFont TitleFont()
     return font;
 }
 static int Raise() { return HasClosePicture() ? s_higher : 0; }
+static int IconTop() { return NotificationView::IsVista() ? s_margin : s_top - Raise(); }
+static int TitleLine() { return NotificationView::IsVista() ? s_vistaTitleLine : s_titleLine - Raise(); }
+static int TextLine() { return NotificationView::IsVista() ? s_vistaTextLine : 42 - Raise(); }
 
-QColor NotificationView::FillColor() { return IsVista() ? QColor(233, 233, 244) : ToQColor(CurrentTheme()[ColorRole::InfoWindow]); }
+static bool IsFading()
+{
+    return NotificationView::IsVista() && ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).GetBool("Appearance", "AnimateWindows").value_or(true);
+}
+
+QColor NotificationView::FillColor() { return IsVista() ? QColor(228, 229, 240) : ToQColor(CurrentTheme()[ColorRole::InfoWindow]); }
 QColor NotificationView::BorderColor() { return IsVista() ? QColor(118, 118, 118) : ToQColor(CurrentTheme()[ColorRole::WindowFrame]); }
 
 NotificationView::NotificationView(Notification content, QWidget* parent)
@@ -104,7 +119,18 @@ NotificationView::NotificationView(Notification content, QWidget* parent)
         setFixedHeight(height.toInt());
         Q_EMIT Resized();
     });
+    connect(&m_fade, &QVariantAnimation::valueChanged, this, [this](QVariant const& opacity) {
+        m_opacity = opacity.toDouble();
+        update();
+        Q_EMIT Faded();
+    });
+    m_fadesOut.setSingleShot(true);
+    connect(&m_fadesOut, &QTimer::timeout, this, [this] { FadeTo(0, m_timer.remainingTime()); });
     connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, qOverload<>(&QWidget::update));
+    if (IsFading()) {
+        m_opacity = 0;
+        FadeTo(1, s_fadeIn);
+    }
     SetContent(std::move(content));
     m_animation.stop(); // it appears at once
     setFixedHeight(RestingHeight());
@@ -124,26 +150,46 @@ void NotificationView::SetContent(Notification content)
         wanted = std::max(wanted, metrics.horizontalAdvance(line) + 2);
     for (auto const& [key, label] : m_content.actions)
         wanted = std::max(wanted, int(m_content.actions.size()) * (metrics.horizontalAdvance(label) + 24 + s_spacing));
-    setFixedWidth(TextLeft() + std::clamp(wanted, s_leastWidth, s_mostWidth) + s_margin);
-    if (m_content.timeout > 0 && !m_expanded)
-        m_timer.start(m_content.timeout);
-    else
-        m_timer.stop();
+    int const most = IsVista() ? s_mostWidth - 13 : s_mostWidth;
+    setFixedWidth(TextLeft() + std::clamp(wanted, s_leastWidth - (IsVista() ? s_vistaText - s_margin : 0), most) + s_margin + (IsVista() ? 1 : 0));
+    StartTimer();
     AnimateTo(m_expanded ? FullHeight() : RestingHeight());
     Q_EMIT Resized(); // the width may be another
     update();
 }
 
-void NotificationView::SetTail(bool on)
+void NotificationView::SetTail(int left)
 {
-    if (std::exchange(m_hasTail, on) != on)
+    if (std::exchange(m_tail, left) != left)
         update();
+}
+
+void NotificationView::StartTimer()
+{
+    m_timer.stop();
+    m_fadesOut.stop();
+    if (m_content.timeout <= 0 || m_expanded)
+        return;
+    m_timer.start(m_content.timeout);
+    if (IsFading())
+        m_fadesOut.start(std::max(m_content.timeout - s_fadeOut, m_content.timeout / 2));
+}
+
+void NotificationView::FadeTo(double opacity, int duration)
+{
+    m_fade.stop();
+    m_fade.setStartValue(m_opacity);
+    m_fade.setEndValue(opacity);
+    m_fade.setDuration(std::max(1, duration));
+    m_fade.start();
 }
 
 QRect NotificationView::CloseButton() const
 {
     if (HasClosePicture()) {
         auto const size = CurrentTheme().GetSkin()->SizeOf("tooltip.close");
+        if (IsVista())
+            return { width() - size.width - 5, 6, size.width, size.height };
         return { width() - size.width - 4, 4, size.width, size.height };
     }
     return { width() - s_closeSize - 5, 5, s_closeSize, s_closeSize };
@@ -152,14 +198,14 @@ QRect NotificationView::CloseButton() const
 // Pictures, such as those of people, are larger than icons, and beside all of the
 // text.
 bool NotificationView::HasPicture() const { return m_content.icon.width() > 16; }
-int NotificationView::TextLeft() const { return s_margin + (HasPicture() ? m_content.icon.width() + s_spacing : 0); }
-int NotificationView::TitleLeft() const { return TextLeft() + (m_content.icon.isNull() || HasPicture() ? 0 : s_iconSpace); }
+int NotificationView::TextLeft() const { return HasPicture() ? s_margin + m_content.icon.width() + s_spacing : IsVista() && !m_content.icon.isNull() ? s_vistaText : s_margin; }
+int NotificationView::TitleLeft() const { return TextLeft() + (m_content.icon.isNull() || HasPicture() || IsVista() ? 0 : s_iconSpace); }
 
 int NotificationView::HeightFor(int mostLines) const
 {
-    int const text = m_content.text.isEmpty() ? s_titleLine : TextLine() - LineHeight() + LayOutText(m_content.text, LoadFont(FontKind::System), { 0, 0, width() - TextLeft() - s_margin, 0 }, nullptr, mostLines);
-    int const picture = HasPicture() ? s_top + m_content.icon.height() : 0;
-    return std::max(text, picture) - Raise() + s_below + (m_content.actions.isEmpty() ? 0 : s_actionHeight + s_spacing);
+    int const text = m_content.text.isEmpty() ? TitleLine() : TextLine() - LineHeight() + LayOutText(m_content.text, LoadFont(FontKind::System), { 0, 0, width() - TextLeft() - s_margin, 0 }, nullptr, mostLines);
+    int const picture = HasPicture() ? IconTop() + m_content.icon.height() : 0;
+    return std::max(text, picture) + s_below + (IsVista() ? 1 : 0) + (m_content.actions.isEmpty() ? 0 : s_actionHeight + s_spacing);
 }
 
 int NotificationView::RestingHeight() const { return m_content.isCritical ? FullHeight() : HeightFor(s_mostLines); }
@@ -188,7 +234,9 @@ void NotificationView::AnimateTo(int target)
 void NotificationView::enterEvent(QEnterEvent*)
 {
     m_expanded = true;
-    m_timer.stop(); // nobody can read it otherwise
+    StartTimer(); // stops it, as nobody can read it otherwise
+    if (m_opacity < 1)
+        FadeTo(1, 150);
     AnimateTo(FullHeight());
     if (m_content.hasDefaultAction)
         setCursor(Qt::PointingHandCursor);
@@ -198,8 +246,7 @@ void NotificationView::leaveEvent(QEvent*)
 {
     m_expanded = false;
     m_closeHovered = false;
-    if (m_content.timeout > 0)
-        m_timer.start(m_content.timeout);
+    StartTimer();
     AnimateTo(RestingHeight());
     unsetCursor();
 }
@@ -246,38 +293,50 @@ void NotificationView::mouseReleaseEvent(QMouseEvent* event)
 
 void NotificationView::paintEvent(QPaintEvent*)
 {
-    using R = ColorRole;
     QPainter painter(this);
+    if (m_opacity >= 1) {
+        Paint(painter);
+        return;
+    }
+    QPixmap all(size() * devicePixelRatioF());
+    all.setDevicePixelRatio(devicePixelRatioF());
+    all.fill(Qt::transparent);
+    QPainter inside(&all);
+    Paint(inside);
+    inside.end();
+    painter.setOpacity(m_opacity);
+    painter.drawPixmap(0, 0, all);
+}
+
+void NotificationView::Paint(QPainter& painter)
+{
+    using R = ColorRole;
     QtCanvas canvas(painter);
     auto const& theme = CurrentTheme();
     bool const isVista = IsVista();
-    painter.setPen(isVista ? BorderColor() : ToQColor(theme[R::WindowFrame]));
-    painter.setBrush(ToQColor(theme[R::InfoWindow]));
     if (isVista) {
-        QLinearGradient light(0, 0, 0, height());
-        light.setColorAt(0, Qt::white);
-        light.setColorAt(1, FillColor());
-        painter.setBrush(light);
+        theme.GetSkin()->Draw(canvas, { 0, 0, width(), height() }, "tooltip.balloon");
+    } else {
+        painter.setPen(ToQColor(theme[R::WindowFrame]));
+        painter.setBrush(ToQColor(theme[R::InfoWindow]));
+        painter.drawRoundedRect(rect().adjusted(0, 0, -1, -1), HasClosePicture() ? 8 : s_radius, HasClosePicture() ? 8 : s_radius);
     }
-    painter.drawRoundedRect(rect().adjusted(0, 0, -1, -1), HasClosePicture() ? 8 : s_radius, HasClosePicture() ? 8 : s_radius);
-    if (m_hasTail) {
-        painter.setPen(FillColor());
-        painter.drawLine(width() - TailRight - TailWidth + 1, height() - 1, width() - TailRight - 2, height() - 1);
-    }
+    if (m_tail >= 0)
+        painter.fillRect(m_tail + 1, height() - 1, TailWidth() - 2, 1, FillColor());
     painter.setPen(ToQColor(theme[R::InfoText]));
     if (!m_content.icon.isNull())
-        painter.drawPixmap(s_margin, s_top - Raise(), m_content.icon);
+        painter.drawPixmap(s_margin, IconTop(), m_content.icon);
     auto const titleFont = TitleFont();
     auto const textFont = LoadFont(FontKind::System);
     painter.setFont(titleFont);
     if (isVista)
         painter.setPen(ToQColor(theme.GetSkin()->ColorOf("tooltip.balloontitle", "textcolor", Color::FromRgb(0x003399))));
-    painter.drawText(TitleLeft(), s_titleLine - Raise(), QFontMetrics(titleFont).elidedText(m_content.title, Qt::ElideRight, width() - s_margin - TitleLeft() - (HasClosePicture() ? CloseButton().width() : 0)));
+    painter.drawText(TitleLeft(), TitleLine(), QFontMetrics(titleFont).elidedText(m_content.title, Qt::ElideRight, width() - s_margin - TitleLeft() - (HasClosePicture() ? CloseButton().width() : 0)));
     painter.setPen(ToQColor(theme[R::InfoText]));
     // During the animation, the text is uncovered.
     int const end = height() - 4 - (m_content.actions.isEmpty() ? 0 : s_actionHeight + s_spacing);
     painter.setClipRect(0, 0, width(), end);
-    LayOutText(m_content.text, textFont, { TextLeft(), TextLine() - Raise(), width() - TextLeft() - s_margin, 0 }, &painter, height() <= HeightFor(s_mostLines) ? (m_content.isCritical ? 10000 : s_mostLines) : 10000);
+    LayOutText(m_content.text, textFont, { TextLeft(), TextLine(), width() - TextLeft() - s_margin, 0 }, &painter, height() <= HeightFor(s_mostLines) ? (m_content.isCritical ? 10000 : s_mostLines) : 10000);
     painter.setClipping(false);
 
     // Windows 2000 has none, so it only appears with the pointer.

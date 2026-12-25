@@ -47,7 +47,6 @@ struct Look {
 static constexpr double OpenTime = 250; // milliseconds
 static constexpr double CloseTime = 166;
 static constexpr double MinimizeTime = 245; // also the way back
-static constexpr double ResizeTime = 250;
 static constexpr double FlipTime = 250; // from the windows to the stack of Flip 3D and back
 static constexpr double StepTime = 175;
 
@@ -56,8 +55,6 @@ Look Open(Area const& frame, Area const& screen, double progress);
 Look Close(Area const& frame, Area const& screen, double progress);
 // `progress` 0 is the window, 1 its button in the taskbar
 Look Minimize(Area const& frame, Area const& button, double progress);
-// Maximizing and back, which the original does at once: ours, in the same manner
-Look Resize(Area const& from, Area const& to, Area const& screen, double progress);
 // Flip 3D: `place` is 0 for the first window of the stack; `progress` 0 is where
 // the window really is.
 Quad Stack(Area const& frame, Area const& screen, double place, double progress);

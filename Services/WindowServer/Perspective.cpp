@@ -152,17 +152,6 @@ Look Minimize(Area const& frame, Area const& button, double progress)
     return look;
 }
 
-Look Resize(Area const& from, Area const& to, Area const& screen, double progress)
-{
-    double const time = std::clamp(progress, 0.0, 1.0);
-    double const part = 1 - std::pow(1 - time, 2); // slower at the end
-    double const bump = std::sin(std::numbers::pi * time);
-    Area const now { Mixed(from.x, to.x, part), Mixed(from.y, to.y, part), Mixed(from.width, to.width, part), Mixed(from.height, to.height, part) };
-    bool const isLarger = to.width * to.height > from.width * from.height;
-    auto const [x, y] = now.Center();
-    return { Seen({ x, y, 0, 1 - 0.03 * bump, Degrees(isLarger ? 6.8 : -6.8) * bump, 0 }, now.width, now.height, screen), 1 };
-}
-
 Quad Stack(Area const& frame, Area const& screen, double place, double progress)
 {
     double const unit = screen.height;

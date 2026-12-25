@@ -83,7 +83,7 @@ public:
         if (zwlr_layer_surface_v1_get_version(m_surface) >= ZWLR_LAYER_SURFACE_V1_SET_LAYER_SINCE_VERSION)
             zwlr_layer_surface_v1_set_layer(m_surface, std::uint32_t(layer));
         zwlr_layer_surface_v1_set_exclusive_zone(m_surface, exclusiveZone);
-        zwlr_layer_surface_v1_set_margin(m_surface, margin, margin, margin, margin);
+        zwlr_layer_surface_v1_set_margin(m_surface, margin, 0, margin, 0);
         // The taskbar is lower in the classic schemes.
         auto const size = window()->window()->size();
         zwlr_layer_surface_v1_set_size(m_surface, Stretches(Qt::LeftEdge | Qt::RightEdge) ? 0 : std::uint32_t(size.width()),

@@ -79,26 +79,22 @@ bool TaskButton::hitButton(QPoint const& point) const
     return QPoint::dotProduct(away, away) <= 22 * 22 || (point.y() >= OrbOverhang + 14 && point.x() >= 0 && point.x() < 50);
 }
 
-// Where the pieces are, as measured
+// Where the pieces are, as measured. All of them change their look at once there,
+// unlike other buttons.
 void TaskButton::PaintAsVista(QPainter& painter, Skin const& skin)
 {
+    QtCanvas canvas(painter);
     int const look = isChecked() ? (underMouse() ? 5 : 4) : isDown() ? 2 : underMouse() ? 1 : 0;
     if (m_bold) {
-        m_fade.Paint(painter, rect(), isDown() ? 2 : underMouse() && hitButton(mapFromGlobal(QCursor::pos())) ? 1 : 0, [&](QPainter& inside, int which) {
-            QtCanvas canvas(inside);
-            auto const size = skin.SizeOf("startmiddle::button");
-            skin.Draw(canvas, { 0, 0, size.width, size.height }, "startmiddle::button", which);
-        });
+        auto const size = skin.SizeOf("startmiddle::button");
+        skin.Draw(canvas, { 0, 0, size.width, size.height }, "startmiddle::button", isDown() ? 2 : underMouse() && hitButton(mapFromGlobal(QCursor::pos())) ? 1 : 0);
         return;
     }
-    m_fade.Paint(painter, rect(), look, [&](QPainter& inside, int which) {
-        QtCanvas canvas(inside);
-        // Quick Launch only shows a button when the pointer is over it.
-        if (!m_flat)
-            skin.Draw(canvas, FromQRect(rect()), "taskband::toolbar.button", which);
-        else if (which != 0)
-            skin.Draw(canvas, FromQRect(rect()), "taskbar::toolbar.button", which);
-    });
+    // Quick Launch only shows a button when the pointer is over it.
+    if (!m_flat)
+        skin.Draw(canvas, FromQRect(rect()), "taskband::toolbar.button", look);
+    else if (look != 0)
+        skin.Draw(canvas, FromQRect(rect()), "taskbar::toolbar.button", look);
     int const shift = isDown() ? 1 : 0;
     int const left = m_flat ? (width() - 16) / 2 : 11;
     icon().paint(&painter, QRect(left + shift, (height() - 16) / 2 + shift, 16, 16));

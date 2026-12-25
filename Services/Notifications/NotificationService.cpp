@@ -5,6 +5,7 @@
 
 #include <QDBusArgument>
 #include <QDBusConnection>
+#include <QDBusConnectionInterface>
 #include <QDBusMessage>
 #include <QPainter>
 #include <QRegularExpression>
@@ -147,18 +148,19 @@ uint NotificationService::Notify(QString const& program, uint replaces, QString 
         Close(notification.id - s_maximum, ReasonExpired); // a program that went mad
     if (notification.id != replaces && !hints.value(QStringLiteral("suppress-sound")).toBool())
         Sound::Play("SystemNotification"); // only Windows XP has one
-    if (NotificationView::IsXp()) {
-        // Its tail points to the icon that it is about.
-        auto const place = hints.value(QStringLiteral("x-vitre32-anchor"));
-        if (place.isValid()) {
-            notification.anchor = place.toInt();
-        } else {
-            auto question = QDBusMessage::createMethodCall(QStringLiteral("org.vitre32.Taskbar"), QStringLiteral("/Tray"), QStringLiteral("org.vitre32.Tray"), QStringLiteral("PlaceOf"));
-            question << notification.program << program;
-            question.setAutoStartService(false);
-            if (auto const answer = QDBusConnection::sessionBus().call(question, QDBus::Block, 200); answer.type() == QDBusMessage::ReplyMessage)
-                notification.anchor = answer.arguments().value(0).toInt();
-        }
+    // Its tail points to the icon that it is about, which often has another name than
+    // the notification but comes from the same process.
+    auto const place = hints.value(QStringLiteral("x-vitre32-anchor"));
+    if (place.isValid()) {
+        notification.anchor = place.toInt();
+    } else {
+        auto const bus = QDBusConnection::sessionBus();
+        uint const process = calledFromDBus() ? bus.interface()->servicePid(message().service()).value() : 0;
+        auto question = QDBusMessage::createMethodCall(QStringLiteral("org.vitre32.Taskbar"), QStringLiteral("/Tray"), QStringLiteral("org.vitre32.Tray"), QStringLiteral("PlaceOf"));
+        question << notification.program << program << process;
+        question.setAutoStartService(false);
+        if (auto const answer = bus.call(question, QDBus::Block, 200); answer.type() == QDBusMessage::ReplyMessage)
+            notification.anchor = answer.arguments().value(0).toInt();
     }
     m_stack.Show(notification);
     return notification.id;

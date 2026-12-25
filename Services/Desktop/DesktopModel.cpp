@@ -61,7 +61,7 @@ void DesktopModel::Reload()
     QList<Item> items;
     bool const full = TrashCan::Count() > 0;
     items.append({ Kind::Documents, QFileInfo(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)), XdgPaths::IsSince("Vista") ? tr("Documents") : tr("My Documents"), QIcon::fromTheme(QStringLiteral("my-documents")) });
-    items.append({ Kind::Computer, QFileInfo(QStringLiteral("/")), XdgPaths::IsSince("Vista") ? tr("Computer") : tr("My Computer"), QIcon::fromTheme(QStringLiteral("my-computer")) });
+    items.append({ Kind::Computer, QFileInfo(QStringLiteral("/")), tr("My Computer"), QIcon::fromTheme(QStringLiteral("my-computer")) });
     items.append({ Kind::Trash, QFileInfo(TrashCan::HomeDirectory() + QStringLiteral("/files")), tr("Recycle Bin"),
         QIcon::fromTheme(full ? QStringLiteral("user-trash-full") : QStringLiteral("user-trash")), full });
     auto const files = QDir(Directory()).entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot, QDir::DirsFirst | QDir::Name | QDir::IgnoreCase | QDir::LocaleAware);
@@ -90,6 +90,24 @@ void DesktopModel::Reload()
 }
 
 QFileInfo DesktopModel::FileAt(QModelIndex const& index) const { return index.isValid() ? m_items.at(index.row()).file : QFileInfo(); }
+
+QString DesktopModel::KeyOf(QModelIndex const& index) const
+{
+    switch (KindOf(index)) {
+    case Kind::Documents:
+        return QStringLiteral("/Documents"); // no file has a slash in its name
+    case Kind::Computer:
+        return QStringLiteral("/Computer");
+    case Kind::Trash:
+        return QStringLiteral("/Trash");
+    case Kind::File:
+        return FileAt(index).fileName();
+    case Kind::None:
+        break;
+    }
+    return {};
+}
+
 bool DesktopModel::IsRemovable(QModelIndex const& index) const { return KindOf(index) == Kind::File; }
 
 int DesktopModel::rowCount(QModelIndex const& parent) const { return parent.isValid() ? 0 : int(m_items.size()); }
@@ -127,6 +145,7 @@ bool DesktopModel::setData(QModelIndex const& index, QVariant const& value, int 
         QMessageBox::warning(nullptr, tr("Rename"), tr("The file could not be renamed to \"%1\". Perhaps that name is taken.").arg(name));
         return false;
     }
+    Q_EMIT Renamed(FileAt(index).fileName(), name);
     Reload();
     return true;
 }
@@ -134,8 +153,10 @@ bool DesktopModel::setData(QModelIndex const& index, QVariant const& value, int 
 Qt::ItemFlags DesktopModel::flags(QModelIndex const& index) const
 {
     auto flags = QAbstractListModel::flags(index);
+    if (index.isValid())
+        flags |= Qt::ItemIsDragEnabled; // at least to another place here
     if (IsRemovable(index))
-        flags |= Qt::ItemIsEditable | Qt::ItemIsDragEnabled;
+        flags |= Qt::ItemIsEditable;
     if (IsTrash(index))
         flags |= Qt::ItemIsDropEnabled;
     return flags;
@@ -151,7 +172,9 @@ QMimeData* DesktopModel::mimeData(QModelIndexList const& indexes) const
             urls << QUrl::fromLocalFile(FileAt(index).filePath());
     }
     auto* data = new QMimeData;
-    data->setUrls(urls);
+    if (!urls.isEmpty())
+        data->setUrls(urls);
+    data->setData(QLatin1String(PlacesType), {});
     return data;
 }
 

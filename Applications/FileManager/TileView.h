@@ -27,6 +27,7 @@ protected:
     void paintEvent(QPaintEvent*) override;
     void doItemsLayout() override;
     void updateGeometries() override;
+    void mousePressEvent(QMouseEvent*) override;
     void mouseMoveEvent(QMouseEvent*) override;
     void mouseReleaseEvent(QMouseEvent*) override;
     void leaveEvent(QEvent*) override;
@@ -38,6 +39,7 @@ protected:
 private:
     void Arrange();
     void PaintDrives(QPainter&);
+    QRect Band() const;
 
     Look const m_look;
     QString m_title;
@@ -49,6 +51,7 @@ private:
     QList<QRect> m_places; // by row
     int m_height { 0 };
     QPersistentModelIndex m_hovered;
+    QPoint m_pressedAt;
 };
 
 }

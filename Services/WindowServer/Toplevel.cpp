@@ -7,6 +7,7 @@
 #include "WindowMotion.h"
 
 #include <LibVitreCore/Sound.h>
+#include <LibVitreCore/XdgPaths.h>
 
 #include <algorithm>
 #include <cstdlib>
@@ -269,6 +270,7 @@ void Toplevel::Unmapped()
     UpdateVisibility();
     if (m_server.FocusedToplevel() == this)
         m_server.FocusMostRecent();
+    m_server.Motions().ToFront(*this);
 }
 
 void Toplevel::CenterOnOutput()
@@ -343,18 +345,9 @@ void Toplevel::SetPlacement(Placement placement)
             auto const area = output->UsableArea();
             to = { area.x, area.y + Frame::InsetsFor(m_server.CurrentTheme(), true, IsResizable()).top, area.width, 1 };
         }
-        if (!wlr_box_empty(&to) && m_server.Motions().ArePossible()) {
-            // It is there at once, and the picture of it follows.
-            auto const from = FrameBox();
-            ChangePlacement(placement);
-            auto const insets = Insets();
-            to = maximizes ? CurrentOutput()->UsableArea()
-                           : wlr_box { m_floating.x - insets.left, m_floating.y - insets.top, m_floating.width + insets.left + insets.right, m_floating.height + insets.top + insets.bottom };
-            m_server.Motions().Resize(*this, from, to);
-            return;
-        }
-        // The window waits until its titlebar has arrived: see HasFlown().
-        if (!wlr_box_empty(&to) && m_server.AnimateWindow(TitleBarOf(Geometry()), TitleBarOf(to), Title(), m_server.Icons().For(AppId()))) {
+        // The window waits until its titlebar has arrived: see HasFlown(). By the
+        // user's wish, that is not so since Vista, which does it at once.
+        if (!XdgPaths::IsSince("Vista") && !wlr_box_empty(&to) && m_server.AnimateWindow(TitleBarOf(Geometry()), TitleBarOf(to), Title(), m_server.Icons().For(AppId()))) {
             m_flyingTo = placement;
             Acknowledge();
             return;
@@ -534,6 +527,7 @@ void Toplevel::SetMinimized(bool minimized)
         m_server.GetInput().Forget(this);
         if (m_server.FocusedToplevel() == this)
             m_server.FocusMostRecent();
+        m_server.Motions().ToFront(*this);
     }
 }
 

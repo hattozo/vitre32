@@ -22,7 +22,9 @@ void Wallpaper::Load()
     m_path = path;
     m_mode = QString::fromStdString(settings.Get("Desktop", "WallpaperMode").value_or("Fill"));
     m_color = QColor::fromString(QString::fromStdString(settings.Get("Desktop", "Color").value_or("")));
-    m_labelShadows = settings.GetBool("Appearance", "IconLabelShadows").value_or(XdgPaths::IsSince("XP"));
+    m_labelShadows = settings.GetBool("Appearance", "IconLabelShadows").value_or(XdgPaths::IsSince("XP"))
+        // Windows Vista needs none on a plain color.
+        && !(XdgPaths::IsSince("Vista") && m_original.isNull());
     m_fittedTo = {};
 }
 

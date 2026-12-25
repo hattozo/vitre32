@@ -3,7 +3,6 @@
 
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
-#include <LibVitreQtTheme/SoftText.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 
 #include <QApplication>
@@ -70,6 +69,46 @@ QRect IconDelegate::IconArea(QRect const& cell) const { return { cell.x() + (m_c
 
 QRect IconDelegate::LabelArea(QRect const& cell, QFontMetrics const& metrics, QString const& text, bool selected) const { return AreaOf(cell, metrics, Lines(metrics, text, selected && m_isVista)); }
 
+// Measured in Windows Vista: all pixels that the letters touch, spread evenly over 5x5
+// others with one and a half times the strength, one pixel to the right and down
+static void DrawVistaShadow(QPainter& painter, QPoint at, QString const& text, QFont const& font)
+{
+    static constexpr int room = 4;
+    static constexpr int reach = 2;
+    QFontMetrics const metrics(font);
+    qreal const scale = painter.device()->devicePixelRatio();
+    int const by = std::max(1, qRound(scale));
+    QSize const size((QSizeF(metrics.horizontalAdvance(text) + 2 * room, metrics.height() + 2 * room) * scale).toSize());
+    if (text.isEmpty() || size.isEmpty())
+        return;
+    QImage letters(size, QImage::Format_ARGB32_Premultiplied);
+    letters.setDevicePixelRatio(scale);
+    letters.fill(Qt::transparent);
+    QPainter first(&letters);
+    first.setFont(font);
+    first.setPen(Qt::black);
+    first.drawText(room, room + metrics.ascent(), text);
+    first.end();
+    // The colors of ClearType reach a little further than these gray letters.
+    auto const alphaAt = [&](int x, int y) { return x < 0 || y < 0 || x >= size.width() || y >= size.height() ? 0 : qAlpha(reinterpret_cast<QRgb const*>(letters.constScanLine(y))[x]); };
+    auto const touches = [&](int x, int y) { return alphaAt(x, y) > 0 || alphaAt(x - 1, y) > 150 || alphaAt(x + 1, y) > 150; };
+    QImage shadow(size, QImage::Format_ARGB32_Premultiplied);
+    shadow.setDevicePixelRatio(scale);
+    for (int y = 0; y < size.height(); ++y) {
+        auto* row = reinterpret_cast<QRgb*>(shadow.scanLine(y));
+        for (int x = 0; x < size.width(); ++x) {
+            int count = 0;
+            for (int dy = -reach * by; dy <= reach * by; ++dy) {
+                for (int dx = -reach * by; dx <= reach * by; ++dx)
+                    count += touches(x + dx - by, y + dy - by);
+            }
+            int const all = (2 * reach * by + 1) * (2 * reach * by + 1);
+            row[x] = qRgba(0, 0, 0, std::min(255, count * 255 * 3 / 2 / all));
+        }
+    }
+    painter.drawImage(at - QPoint(room, room + metrics.ascent()), shadow);
+}
+
 // With what the visual style has for selected files, behind the icon and all of the name
 void IconDelegate::PaintLikeVista(QPainter& painter, QStyleOptionViewItem const& option, QModelIndex const& index) const
 {
@@ -92,13 +131,11 @@ void IconDelegate::PaintLikeVista(QPainter& painter, QStyleOptionViewItem const&
     int y = option.rect.y() + m_labelTop + 11; // of the baseline
     for (auto const& line : lines) {
         QPoint const at(option.rect.x() + (m_cell.width() - option.fontMetrics.horizontalAdvance(line)) / 2, y);
-        if (m_shadow) {
-            DrawSoftText(painter, at, line, option.font, color, Qt::black);
-        } else {
-            painter.setFont(option.font);
-            painter.setPen(color);
-            painter.drawText(at, line);
-        }
+        if (m_shadow)
+            DrawVistaShadow(painter, at, line, option.font);
+        painter.setFont(option.font);
+        painter.setPen(color);
+        painter.drawText(at, line);
         y += lineHeight;
     }
 }

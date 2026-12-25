@@ -19,8 +19,12 @@ public:
     void SetColor(QColor const&);
     QColor const& Color() const { return m_color; }
     void SetResolution(QSize);
-    // The desktop in the picture of Windows XP, instead of the color
-    void ShowSample() { m_showsSample = true; }
+    // The desktop in the picture of Windows XP and Vista, instead of the color
+    void ShowSample(bool show = true)
+    {
+        m_showsSample = show;
+        update();
+    }
 
 protected:
     void paintEvent(QPaintEvent*) override;

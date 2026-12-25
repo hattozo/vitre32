@@ -6,6 +6,7 @@
 #include "SessionLock.h"
 #include "ShellProtocol.h"
 #include "Toplevel.h"
+#include "WindowMotion.h"
 
 #include <utility>
 #include <LibVitreCore/ConfigFile.h>
@@ -29,6 +30,10 @@ Input::Input(Server& server)
     , m_textCursor(server, m_cursor)
     , m_cursorTheme(wlr_xcursor_manager_create(std::getenv("XCURSOR_THEME"), 24)) // set in Main.cpp
 {
+    m_tip = std::make_unique<ButtonTip>(server);
+    m_cycleTimer = wl_event_loop_add_timer(wl_display_get_event_loop(server.Display()), [](void* data) {
+        static_cast<Input*>(data)->RepeatCycle();
+        return 0; }, this);
     wlr_cursor_attach_output_layout(m_cursor, server.OutputLayout());
 
     m_newInput.Connect(server.Backend()->events.new_input, [this](void* data) { AddDevice(static_cast<wlr_input_device*>(data)); });
@@ -156,7 +161,9 @@ Input::Input(Server& server)
 
 Input::~Input()
 {
+    m_tip.reset();
     wl_event_source_remove(m_dragTimer);
+    wl_event_source_remove(m_cycleTimer);
     if (m_moveTimer)
         wl_event_source_remove(m_moveTimer);
     if (m_stickyIdle)
@@ -544,6 +551,7 @@ void Input::Key(Keyboard& keyboard, wlr_keyboard_key_event const& event)
     bool const isSuper = event.keycode == KEY_LEFTMETA || event.keycode == KEY_RIGHTMETA;
     bool const openMenu = isSuper && m_superAlone && event.state == WL_KEYBOARD_KEY_STATE_RELEASED;
     m_superAlone = isSuper && event.state == WL_KEYBOARD_KEY_STATE_PRESSED && m_grab == Grab::None;
+    wl_event_source_timer_update(m_cycleTimer, 0); // any other key ends it, too
     if (event.state == WL_KEYBOARD_KEY_STATE_RELEASED) {
         m_server.Shell().KeyReleased(event.keycode, event.time_msec);
         if (keyboard.swallowed.erase(event.keycode))
@@ -576,6 +584,15 @@ void Input::Key(Keyboard& keyboard, wlr_keyboard_key_event const& event)
     wlr_seat_keyboard_notify_key(m_seat, event.time_msec, event.keycode, event.state);
     if (openMenu && !m_server.Lock().IsLocked())
         m_server.RequestSystemMenu();
+}
+
+void Input::RepeatCycle()
+{
+    if (m_server.CycleModifier() != WLR_MODIFIER_LOGO)
+        return;
+    m_server.CycleFocus(m_cycleDirection);
+    // Each step can be seen, however fast letters are repeated.
+    wl_event_source_timer_update(m_cycleTimer, std::max(1000 / m_repeatRate, int(Motion::StepTime * WindowMotions::Slowness())));
 }
 
 bool Input::HandleMenuKey(xkb_keysym_t key)
@@ -661,8 +678,11 @@ bool Input::HandleBinding(std::uint32_t modifiers, xkb_keysym_t key)
         m_server.CycleFocus(shift ? -1 : 1);
         return true;
     }
-    if (withoutShift == WLR_MODIFIER_LOGO && (key == XKB_KEY_Tab || key == XKB_KEY_ISO_Left_Tab) && m_server.CycleInSpace(shift ? -1 : 1))
+    if (withoutShift == WLR_MODIFIER_LOGO && (key == XKB_KEY_Tab || key == XKB_KEY_ISO_Left_Tab) && m_server.CycleInSpace(shift ? -1 : 1)) {
+        m_cycleDirection = shift ? -1 : 1;
+        wl_event_source_timer_update(m_cycleTimer, m_repeatDelay);
         return true;
+    }
     if (m_server.IsCycling()) {
         if (key == XKB_KEY_Escape)
             m_server.EndCycle(false);
@@ -811,6 +831,7 @@ void Input::HoverFrame(Toplevel* toplevel, Frame::Hit const& hit)
     m_hovered = toplevel;
     if (toplevel)
         toplevel->SetButtons(hit.button, -1);
+    m_tip->Hover(toplevel, hit.button);
 }
 
 void Input::Refresh()
@@ -1107,6 +1128,7 @@ void Input::PressedOnFrame(Toplevel& toplevel, Frame::Hit const& hit, wlr_pointe
         m_grabbed = &toplevel;
         m_grabButton = hit.button;
         toplevel.SetButtons(hit.button, hit.button);
+        m_tip->Hide();
         break;
     case Part::Icon:
         if (doubleClick) {
@@ -1312,8 +1334,10 @@ void Input::EndGrab()
 
 void Input::Forget(Toplevel* toplevel)
 {
-    if (m_hovered == toplevel)
+    if (m_hovered == toplevel) {
         m_hovered = nullptr;
+        m_tip->Hover(nullptr, -1);
+    }
     if (m_lastClicked == toplevel)
         m_lastClicked = nullptr;
     if (m_grabbed == toplevel) {

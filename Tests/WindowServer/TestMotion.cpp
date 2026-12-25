@@ -77,10 +77,6 @@ TEST(MotionIsLikeTheOriginal)
     // Flip 3D
     CHECK(AreNear(Motion::Stack({ 0, 0, 600, 409 }, Screen, 0, 1), { { { 380, 253.7 }, { 653.3, 247.3 }, { 648, 441.7 }, { 388.3, 488.3 } } }, 5));
     CHECK(AreNear(Motion::Stack(Frame, Screen, 3, 0), Motion::Flat(Frame), 1e-6));
-
-    Area const large { 0, 0, 800, 570 };
-    CHECK(AreNear(Motion::Resize(Frame, large, Screen, 0).quad, Motion::Flat(Frame), 1e-6));
-    CHECK(AreNear(Motion::Resize(Frame, large, Screen, 1).quad, Motion::Flat(large), 1e-6));
 }
 
 TEST(WindowsFadeInAndOut)
@@ -99,6 +95,20 @@ TEST(WindowsFadeInAndOut)
     CHECK(now < desktop - 3);
     CHECK(client.WaitFor([&] { int const later = RedOf(middle()); return later > 3 && later < desktop - 3; }));
     CHECK(client.WaitFor([&] { return middle() == Desktop; }));
+}
+
+TEST(ClosingWindowsStayInFront)
+{
+    Client client;
+    TestWindow below(client, "Below", Green, 800, 570);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(640, 360) == Green; }));
+    {
+        TestWindow window(client, "Window", Red, 300, 200);
+        CHECK(client.WaitFor([&] { return client.Screenshot()->At(640, 360) == Red; }));
+    }
+    // The other one is active by now.
+    CHECK(client.WaitFor([&] { auto const color = client.Screenshot()->At(640, 360); return RedOf(color) > 60 && GreenOf(color) > 5; }));
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(640, 360) == Green; }));
 }
 
 TEST(MinimizedWindowsFlyToTheirButton)
@@ -181,6 +191,16 @@ TEST(WindowsStandInLine)
     client.Key(KEY_LEFTMETA, false);
     CHECK(client.WaitFor([&] { return isActive("First") && client.Screenshot()->At(1200, 100) == Desktop; }));
     CHECK(client.Screenshot()->At(640, 360) == Green);
+
+    // Held down, Tab goes on through them.
+    client.Key(KEY_LEFTMETA, true);
+    client.Key(KEY_TAB, true);
+    CHECK(client.WaitFor([&] { auto const image = client.Screenshot(); return isOpen(*image) && RedOf(inFront(*image)) > 160; }));
+    CHECK(client.WaitFor([&] { return GreenOf(inFront(*client.Screenshot())) > 160 && RedOf(inFront(*client.Screenshot())) < 10; }));
+    client.Key(KEY_TAB, false);
+    client.Shortcut({ KEY_ESC });
+    client.Key(KEY_LEFTMETA, false);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(1200, 100) == Desktop && isActive("First"); }));
 
     // Escape, and a window that closes meanwhile
     client.Key(KEY_LEFTMETA, true);

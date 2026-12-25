@@ -198,6 +198,8 @@ void TrayItem::Apply(QVariantMap const& values)
         m_menu.clear();
     m_isMenu = values.value(QStringLiteral("ItemIsMenu")).toBool();
     m_loaded = true;
+    if (!m_process)
+        m_process = QDBusConnection::sessionBus().interface()->servicePid(m_service).value(); // the bus itself always answers
     Q_EMIT Changed();
 }
 

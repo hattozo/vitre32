@@ -18,7 +18,7 @@ struct Notification {
     QList<std::pair<QString, QString>> actions; // other ones: key and label
     int timeout { 0 };                          // in ms, zero for none
     bool isCritical { false };                  // shows all of its text at once
-    int anchor { -1 };                          // in Windows XP: how far its icon in the tray is from the right edge
+    int anchor { -1 };                          // how far its icon in the tray is from the right edge
 };
 
 // One notification, in a balloon like those of Windows 2000. It has a few lines
@@ -33,9 +33,12 @@ public:
     void SetContent(Notification);
     static int MostWidth();
     // Of the one next to the tray, which the stack draws below it
-    static constexpr int TailWidth = 19;
+    static int TailWidth() { return IsVista() ? 21 : 19; }
     static constexpr int TailRight = 14; // from the edge
-    void SetTail(bool);
+    // Where the tail grows out of it, or -1 for none
+    void SetTail(int left);
+    // Windows Vista lets them appear and go away slowly.
+    double Opacity() const { return m_opacity; }
     // Of Windows XP, which has a picture for the button that closes it
     static bool IsXp();
     // Its balloons are those of Windows XP with other colors.
@@ -45,6 +48,7 @@ public:
 
 Q_SIGNALS:
     void Resized();
+    void Faded();
     void Expired();
     void Dismissed();
     void Invoked(QString const& action); // empty for the default one
@@ -67,12 +71,18 @@ private:
     int FullHeight() const;
     int RestingHeight() const; // without the pointer over it
     void AnimateTo(int height);
+    void Paint(QPainter&);
+    void StartTimer();
+    void FadeTo(double opacity, int duration);
 
     Notification m_content;
     QTimer m_timer;
+    QTimer m_fadesOut;
     QVariantAnimation m_animation;
+    QVariantAnimation m_fade;
+    double m_opacity { 1 };
     bool m_expanded { false };
-    bool m_hasTail { false };
+    int m_tail { -1 };
     bool m_closePressed { false };
     bool m_closeHovered { false };
     int m_actionPressed { -1 };

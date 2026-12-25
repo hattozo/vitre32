@@ -43,8 +43,16 @@ int main(int argc, char** argv)
     if (drag) {
         client.MovePointer(std::atoi(argv[3]), std::atoi(argv[4]));
         client.Button(BTN_LEFT, true);
-        client.MovePointerBy(std::atoi(argv[5]), std::atoi(argv[6]));
+        // In steps, as programs only begin to drag after the first one
+        int const x = std::atoi(argv[5]);
+        int const y = std::atoi(argv[6]);
+        for (int i = 0; i < 10; ++i) {
+            client.MovePointerBy(x * (i + 1) / 10 - x * i / 10, y * (i + 1) / 10 - y * i / 10);
+            client.Sync();
+            ::usleep(i == 0 ? 200000 : 20000);
+        }
         client.Button(BTN_LEFT, false);
+        client.Sync();
         ::usleep(300000);
     }
     bool const altTab = argc == 4 && std::string_view(argv[2]) == "--alt-tab";

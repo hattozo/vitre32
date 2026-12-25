@@ -20,6 +20,9 @@ public:
     QFileInfo FileAt(QModelIndex const&) const;
     bool IsTrash(QModelIndex const& index) const { return KindOf(index) == Kind::Trash; }
     bool IsComputer(QModelIndex const& index) const { return KindOf(index) == Kind::Computer; }
+    // By which the place of an icon is remembered
+    QString KeyOf(QModelIndex const&) const;
+    static constexpr char const* PlacesType = "application/x-vitre32-desktop-icons";
     // Only files can be renamed or deleted from here.
     bool IsRemovable(QModelIndex const&) const;
 
@@ -36,6 +39,9 @@ public:
 
     static void MoveToTrash(QStringList const& paths);
     void Reload();
+
+Q_SIGNALS:
+    void Renamed(QString const& before, QString const& after);
 
 private:
     enum class Kind { None, Documents, Computer, Trash, File };

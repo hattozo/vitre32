@@ -7,6 +7,8 @@
 #include <LibVitreShell/IconView.h>
 #include <LibVitreShell/Launcher.h>
 
+#include <QHash>
+#include <QSet>
 
 namespace Vitre {
 
@@ -21,18 +23,34 @@ protected:
     void paintEvent(QPaintEvent*) override;
     void contextMenuEvent(QContextMenuEvent*) override;
     void keyPressEvent(QKeyEvent*) override;
+    void mousePressEvent(QMouseEvent*) override;
+    void startDrag(Qt::DropActions) override;
+    void dragEnterEvent(QDragEnterEvent*) override;
+    void dragMoveEvent(QDragMoveEvent*) override;
+    void dropEvent(QDropEvent*) override;
+    void doItemsLayout() override;
 
 private:
     void Open(QModelIndex const&);
     void MoveSelectionToTrash();
     void EditName(QString const& file);
     void LoadSettings();
+    // Icons lie in a grid. Those that the user has moved stay where they are, and all
+    // others fill the free cells from the top left.
+    void PlaceIcons();
+    void MoveIcons(QPoint const& by);
+    void SavePlaces() const;
+    QSize CellsOnScreen() const;
+    QPoint CellNear(QPoint wanted, QSet<QPoint> const& taken) const;
+    bool IsOwnDrag(QDropEvent const&) const;
 
     DesktopModel m_model;
     Launcher m_launcher;
     Wallpaper m_wallpaper;
     bool m_singleClick { false }; // is enough to open something
     bool m_iconsHidden { false };
+    QHash<QString, QPoint> m_places; // column and row, by the model's key
+    QPoint m_pressedAt;
 };
 
 }

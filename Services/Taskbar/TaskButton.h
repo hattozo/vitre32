@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-#include "Fade.h"
 
 #include <QAbstractButton>
 
@@ -33,7 +32,6 @@ private:
     bool m_flat { false };
     bool m_bold { false };
     int m_count { 0 };
-    Fade m_fade { *this };
 };
 
 }

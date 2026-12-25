@@ -6,6 +6,8 @@
 #include <QIcon>
 #include <QPainter>
 
+#include <algorithm>
+
 namespace Vitre {
 
 static constexpr int s_width = 413;
@@ -21,7 +23,7 @@ Banner::Banner(char const* bitmap)
     : m_picture(ImportedBitmap(bitmap))
     , m_line(ImportedBitmap("BannerLine"))
 {
-    setFixedSize(s_width, (m_picture.isNull() ? 72 : m_picture.height()) + s_lineHeight);
+    setFixedSize(std::max(s_width, m_picture.width()), (m_picture.isNull() ? 72 : m_picture.height()) + s_lineHeight);
 }
 
 void Banner::paintEvent(QPaintEvent*)

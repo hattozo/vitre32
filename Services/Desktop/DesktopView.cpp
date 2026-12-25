@@ -17,13 +17,22 @@
 #include <QClipboard>
 #include <QContextMenuEvent>
 #include <QDir>
+#include <QDrag>
 #include <QFileDialog>
 #include <QMenu>
 #include <QMessageBox>
+#include <QMimeData>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QStandardPaths>
+#include <QUrl>
+
+#include <limits>
 
 namespace Vitre {
+
+// Not in the settings, which all programs would read again each time
+static std::filesystem::path PlacesFile() { return XdgPaths::SettingsFile().parent_path() / "Desktop.ini"; }
 
 DesktopView::DesktopView()
     : IconView(true)
@@ -32,7 +41,8 @@ DesktopView::DesktopView()
     setModel(&m_model);
     setFlow(QListView::TopToBottom);
     setWrapping(true);
-    setMovement(QListView::Static);
+    setMovement(QListView::Snap);
+    setAutoScroll(false);
     setEditTriggers(QAbstractItemView::EditKeyPressed);
     setDragDropMode(QAbstractItemView::DragDrop); // onto the trash
     setDefaultDropAction(Qt::MoveAction);
@@ -51,6 +61,16 @@ DesktopView::DesktopView()
             Open(index);
     });
     connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, &DesktopView::LoadSettings);
+    connect(&m_model, &DesktopModel::Renamed, this, [this](QString const& before, QString const& after) {
+        if (auto const it = m_places.constFind(before); it != m_places.cend()) {
+            m_places.insert(after, *it);
+            m_places.remove(before);
+            SavePlaces();
+        }
+    });
+    auto const places = ConfigFile::Load(PlacesFile()).value_or(ConfigFile {});
+    for (int i = 1; auto const name = places.Get("Places", "Name" + std::to_string(i)); ++i)
+        m_places.insert(QUrl::fromPercentEncoding(QByteArray::fromStdString(*name)), { places.GetInt("Places", "Column" + std::to_string(i)).value_or(0), places.GetInt("Places", "Row" + std::to_string(i)).value_or(0) });
     LoadSettings();
 }
 
@@ -79,6 +99,182 @@ void DesktopView::ShowIcons(bool show)
 {
     m_iconsHidden = !show;
     viewport()->repaint(); // the session is about to end
+}
+
+QSize DesktopView::CellsOnScreen() const { return { std::max(1, viewport()->width() / gridSize().width()), std::max(1, viewport()->height() / gridSize().height()) }; }
+
+// The wanted cell, or else the nearest free one
+QPoint DesktopView::CellNear(QPoint wanted, QSet<QPoint> const& taken) const
+{
+    auto const cells = CellsOnScreen();
+    wanted = { std::clamp(wanted.x(), 0, cells.width() - 1), std::clamp(wanted.y(), 0, cells.height() - 1) };
+    QPoint best = wanted;
+    int distance = std::numeric_limits<int>::max();
+    for (int x = 0; x < cells.width(); ++x) {
+        for (int y = 0; y < cells.height(); ++y) {
+            QPoint const away = QPoint(x, y) - wanted;
+            if (int const now = QPoint::dotProduct(away, away); now < distance && !taken.contains({ x, y })) {
+                distance = now;
+                best = { x, y };
+            }
+        }
+    }
+    return best;
+}
+
+void DesktopView::doItemsLayout()
+{
+    IconView::doItemsLayout();
+    PlaceIcons();
+}
+
+void DesktopView::PlaceIcons()
+{
+    if (m_places.isEmpty())
+        return; // as Qt has laid them out
+    QSet<QPoint> taken;
+    QList<QModelIndex> others;
+    auto const put = [&](QModelIndex const& index, QPoint cell) {
+        taken.insert(cell);
+        setPositionForIndex({ cell.x() * gridSize().width(), cell.y() * gridSize().height() }, index);
+    };
+    for (int row = 0; row < m_model.rowCount(); ++row) {
+        auto const index = m_model.index(row, 0);
+        if (auto const it = m_places.constFind(m_model.KeyOf(index)); it != m_places.cend())
+            put(index, CellNear(*it, taken));
+        else
+            others << index;
+    }
+    int const rows = CellsOnScreen().height();
+    int next = 0;
+    for (auto const& index : others) {
+        while (taken.contains({ next / rows, next % rows }))
+            ++next;
+        put(index, { next / rows, next % rows });
+    }
+    viewport()->update();
+}
+
+void DesktopView::MoveIcons(QPoint const& by)
+{
+    auto const cellOf = [this](QModelIndex const& index) {
+        auto const at = visualRect(index).topLeft();
+        return QPoint(qRound(double(at.x()) / gridSize().width()), qRound(double(at.y()) / gridSize().height()));
+    };
+    QSet<QPoint> taken;
+    QList<std::pair<QModelIndex, QPoint>> moved;
+    // Once one has been moved, all of them have a place.
+    for (int row = 0; row < m_model.rowCount(); ++row) {
+        auto const index = m_model.index(row, 0);
+        auto const cell = cellOf(index);
+        if (selectionModel()->isSelected(index)) {
+            auto const at = visualRect(index).topLeft() + by;
+            moved << std::pair(index, QPoint(qRound(double(at.x()) / gridSize().width()), qRound(double(at.y()) / gridSize().height())));
+        } else {
+            taken.insert(cell);
+            m_places.insert(m_model.KeyOf(index), cell);
+        }
+    }
+    for (auto const& [index, wanted] : moved) {
+        auto const cell = CellNear(wanted, taken);
+        taken.insert(cell);
+        m_places.insert(m_model.KeyOf(index), cell);
+    }
+    SavePlaces();
+    PlaceIcons();
+}
+
+void DesktopView::SavePlaces() const
+{
+    ConfigFile file;
+    int number = 0;
+    for (int row = 0; row < m_model.rowCount(); ++row) {
+        auto const key = m_model.KeyOf(m_model.index(row, 0));
+        auto const it = m_places.constFind(key);
+        if (it == m_places.cend())
+            continue;
+        auto const suffix = std::to_string(++number);
+        file.Set("Places", "Name" + suffix, QUrl::toPercentEncoding(key).toStdString());
+        file.Set("Places", "Column" + suffix, std::to_string(it->x()));
+        file.Set("Places", "Row" + suffix, std::to_string(it->y()));
+    }
+    file.Save(PlacesFile());
+}
+
+bool DesktopView::IsOwnDrag(QDropEvent const& event) const
+{
+    if (event.source() != this && event.source() != viewport())
+        return false;
+    // On the Recycle Bin, they are to be deleted.
+    auto const index = indexAt(event.position().toPoint());
+    return !m_model.IsTrash(index) || selectionModel()->isSelected(index) || !event.mimeData()->hasUrls();
+}
+
+void DesktopView::mousePressEvent(QMouseEvent* event)
+{
+    m_pressedAt = event->position().toPoint();
+    IconView::mousePressEvent(event);
+}
+
+void DesktopView::startDrag(Qt::DropActions)
+{
+    auto const indexes = selectionModel()->selectedIndexes();
+    if (indexes.isEmpty())
+        return;
+    // The icons themselves, half transparent
+    QRect area;
+    for (auto const& index : indexes)
+        area |= visualRect(index);
+    area &= viewport()->rect().adjusted(-gridSize().width(), -gridSize().height(), gridSize().width(), gridSize().height());
+    QPixmap picture(area.size() * devicePixelRatioF());
+    picture.setDevicePixelRatio(devicePixelRatioF());
+    picture.fill(Qt::transparent);
+    QPainter painter(&picture);
+    painter.setOpacity(0.6);
+    QStyleOptionViewItem option;
+    initViewItemOption(&option);
+    option.state &= ~(QStyle::State_Selected | QStyle::State_HasFocus | QStyle::State_MouseOver);
+    for (auto const& index : indexes) {
+        option.rect = visualRect(index).translated(-area.topLeft());
+        itemDelegate()->paint(&painter, option, index);
+    }
+    painter.end();
+    QDrag drag(this);
+    drag.setMimeData(m_model.mimeData(indexes));
+    drag.setPixmap(picture);
+    drag.setHotSpot(m_pressedAt - area.topLeft());
+    drag.exec(Qt::MoveAction | Qt::CopyAction, Qt::MoveAction);
+}
+
+void DesktopView::dragEnterEvent(QDragEnterEvent* event)
+{
+    if (IsOwnDrag(*event))
+        event->acceptProposedAction();
+    else
+        IconView::dragEnterEvent(event);
+}
+
+void DesktopView::dragMoveEvent(QDragMoveEvent* event)
+{
+    if (IsOwnDrag(*event))
+        event->acceptProposedAction();
+    else
+        IconView::dragMoveEvent(event);
+}
+
+void DesktopView::dropEvent(QDropEvent* event)
+{
+    if (!IsOwnDrag(*event)) {
+        IconView::dropEvent(event);
+        return;
+    }
+    event->setDropAction(Qt::MoveAction);
+    event->accept();
+    setState(NoState);
+    MoveIcons(event->position().toPoint() - m_pressedAt);
+    // What the pointer has passed on its way would stay lit.
+    QHoverEvent leave(QEvent::HoverLeave, QPointF(-1, -1), QPointF(-1, -1), event->position());
+    QCoreApplication::sendEvent(viewport(), &leave);
 }
 
 static void RunFileManager(QString const& argument) { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager"), argument }); }

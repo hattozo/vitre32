@@ -93,6 +93,7 @@ private:
     static bool HasClassicControl();
     static void SetClassicControl(bool);
     void EndSearch();
+    void SetMenuShown(bool);
     bool HideMenu();
     bool OpenHiddenMenu(QKeyEvent const&);
     bool IsSearching() const { return m_isSearching; }

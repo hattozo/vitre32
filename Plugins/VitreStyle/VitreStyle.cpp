@@ -475,6 +475,20 @@ void VitreStyle::drawControl(ControlElement element, QStyleOption const* option,
         }
         break;
 
+    case CE_ComboBoxLabel:
+        // Those of Windows Vista are buttons, whose text is not marked with the focus.
+        if (auto const* combo = qstyleoption_cast<QStyleOptionComboBox const*>(option); combo && !combo->editable && HasVistaControls(theme)) {
+            auto label = *combo;
+            label.state &= ~State_HasFocus;
+            auto const color = combo->palette.color(combo->state & State_Enabled ? QPalette::Active : QPalette::Disabled, QPalette::ButtonText);
+            painter->save();
+            painter->setPen(color);
+            QProxyStyle::drawControl(element, &label, painter, widget);
+            painter->restore();
+            return;
+        }
+        break;
+
     case CE_Splitter:
         canvas.FillRect(rect, theme[R::ButtonFace]);
         return;

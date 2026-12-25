@@ -48,6 +48,9 @@ private:
     wlr_xdg_toplevel* m_toplevel;
     wlr_xdg_toplevel_decoration_v1* m_decoration { nullptr };
     bool m_legacyDecoration { false };
+    // What it was as the program gave up its decoration object, until it commits.
+    // Many do that right before they close the window, which keeps its frame then.
+    std::optional<bool> m_lastDecoration;
 
     WlListener m_commit;
     WlListener m_map;

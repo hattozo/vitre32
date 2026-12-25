@@ -3,6 +3,7 @@
 
 #include "TimeService.h"
 
+#include <LibVitreCore/XdgPaths.h>
 #include <LibVitreShell/Banner.h>
 
 #include <QCheckBox>
@@ -73,6 +74,7 @@ ZoneTab::ZoneTab()
     m_zones->setGeometry(10, 10, 361, 21);
     m_zones->setAccessibleName(tr("Time zone"));
     m_map->setGeometry(10, 37, 360, 188);
+    m_map->setHidden(XdgPaths::IsSince("Vista") && ImportedBitmap("TimeZoneMap").isNull()); // which has no map
     m_daylight->setGeometry(10, 230, 360, 17);
     // Part of what a time zone is on Unix.
     m_daylight->setChecked(true);

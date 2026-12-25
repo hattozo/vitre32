@@ -111,6 +111,8 @@ ScreenSaverTab::ScreenSaverTab()
     column->addWidget(m_beforeSleep);
     m_note = new QLabel;
     m_note->setEnabled(false);
+    // The monitor of Windows XP and Vista needs the space.
+    m_note->setVisible(picture->height() > 170 || !XdgPaths::IsSince("Vista"));
     column->addWidget(m_note);
     layout->addWidget(group);
 
@@ -127,6 +129,8 @@ ScreenSaverTab::ScreenSaverTab()
     connect(power, &QPushButton::clicked, this, [] { QProcess::startDetached(QCoreApplication::applicationDirPath() + QStringLiteral("/Applets"), { QStringLiteral("power") }); });
     connect(m_lock, &QCheckBox::toggled, m_minutes, &QWidget::setEnabled);
     connect(m_savers, &QComboBox::currentIndexChanged, this, [this](int index) { m_note->setText(index > 0 ? tr("Screen savers will follow later. The screen is only locked.") : tr("Changes of the time take effect at the next login.")); });
+    if (XdgPaths::IsSince("Vista"))
+        connect(m_savers, &QComboBox::currentIndexChanged, picture, [picture](int index) { picture->ShowSample(index == 0); });
     connect(m_savers, &QComboBox::activated, this, &SettingsTab::Modified);
     connect(m_lock, &QCheckBox::clicked, this, &SettingsTab::Modified);
     connect(m_beforeSleep, &QCheckBox::clicked, this, &SettingsTab::Modified);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
+#include "ButtonTip.h"
 #include "Frame.h"
 #include "Server.h"
 #include "TextCursor.h"
@@ -182,6 +183,11 @@ private:
     bool m_superAlone { false }; // Super went down, and nothing else happened since
     bool m_menuArmed { false }; // releasing the button now picks an item
     Toplevel* m_hovered { nullptr };
+    std::unique_ptr<ButtonTip> m_tip;
+    // Flip 3D goes on as long as Tab is held.
+    void RepeatCycle();
+    wl_event_source* m_cycleTimer { nullptr };
+    int m_cycleDirection { 1 };
 
     Toplevel* m_lastClicked { nullptr };
     std::uint32_t m_lastClickTime { 0 };

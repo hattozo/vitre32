@@ -560,7 +560,6 @@ void OrbMenu::Choose(int number)
 
 void OrbMenu::PaintPicture(QPainter& painter)
 {
-    auto const* skin = ThemeWatcher::Instance().Current().GetSkin();
     auto const area = s_picture.translated(0, Overhang);
     auto const draw = [&](QPixmap const& picture, double opacity) {
         if (opacity <= 0)
@@ -568,9 +567,10 @@ void OrbMenu::PaintPicture(QPainter& painter)
         painter.setOpacity(opacity);
         if (picture.isNull()) {
             static QPixmap const s_user = UserPicture();
-            QtCanvas canvas(painter);
-            skin->Draw(canvas, FromQRect(area), "startpanel.userpicture");
-            painter.drawPixmap(QRect(area.x() + 9, area.y() + 8, 48, 48), s_user);
+            // With its gloss above the picture
+            static QPixmap const s_frame = ImportedBitmap("StartMenuFrame");
+            painter.drawPixmap(QRect(area.x() + 8, area.y() + 8, 48, 48), s_user);
+            painter.drawPixmap(area.topLeft(), s_frame);
         } else {
             auto const size = picture.deviceIndependentSize().toSize();
             painter.drawPixmap(area.x() + (area.width() - size.width()) / 2, area.y() + (area.height() - size.height()) / 2 + 2, picture);

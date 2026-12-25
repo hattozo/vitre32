@@ -147,6 +147,22 @@ TEST(LetsTheMouseThroughBesideIt)
     CHECK(client.WaitFor([&] { return client.Screenshot()->At(Left + 3, Lowest - 8) != Window; }));
 }
 
+// The tail is 16 pixels from the nearest edge of the balloon.
+TEST(PointsToTheIcon)
+{
+    Client client;
+    client.StartInput();
+    client.MovePointer(100, 100);
+    auto const isTailAt = [](Buffer const& image, int x) { return image.At(x, 718) != Desktop && image.At(x - 3, 718) == Desktop && image.At(x + 3, 718) == Desktop; };
+    int id = Notify("Left", "text", "", 0, 0, "{'x-vitre32-anchor': <400>}");
+    CHECK(client.WaitFor([&] { auto const image = client.Screenshot(); return isTailAt(*image, 880) && image->At(880 - 14, Lowest - 20) == Window && image->At(880 - 18, Lowest - 20) == Desktop; }));
+    // There is no room to the right.
+    CHECK(Notify("Right", "text", "", 0, id, "{'x-vitre32-anchor': <60>}") == id);
+    CHECK(client.WaitFor([&] { auto const image = client.Screenshot(); return isTailAt(*image, 1220) && image->At(1220 + 14, Lowest - 20) == Window && image->At(1220 + 18, Lowest - 20) == Desktop; }));
+    Run("gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.CloseNotification " + std::to_string(id));
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(1220, Lowest - 20) == Desktop; }));
+}
+
 TEST(TellsWhatWasClicked)
 {
     Client client;

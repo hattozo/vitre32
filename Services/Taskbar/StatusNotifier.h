@@ -52,6 +52,7 @@ public:
 
     QString const& Id() const { return m_id; }
     QString const& Program() const { return m_program; } // as it calls itself
+    uint Process() const { return m_process; }
     QIcon const& Icon() const { return m_icon; }
     QString const& ToolTip() const { return m_toolTip; }
     bool IsVisible() const { return m_loaded && !m_passive; }
@@ -79,6 +80,7 @@ private:
     QString m_path;
     QIcon m_icon;
     QString m_program;
+    uint m_process { 0 };
     QString m_toolTip;
     QString m_menu;
     bool m_isMenu { false };

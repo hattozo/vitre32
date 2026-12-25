@@ -152,7 +152,7 @@ bool MainWindow::eventFilter(QObject* object, QEvent* event)
     auto const button = static_cast<QMouseEvent*>(event)->button();
     // A click elsewhere puts the menu bar of Windows Vista away again.
     if (auto const* clicked = qobject_cast<QWidget*>(object); m_isVista && clicked && clicked->window() == this && clicked != m_menuBar && m_menuBar && !m_menuBar->isHidden() && !m_showMenu->isChecked())
-        m_menuBar->hide();
+        SetMenuShown(false);
     // Only opens a menu, and not the folder
     if (button == Qt::RightButton && object == m_tree->viewport())
         return true;
@@ -791,7 +791,7 @@ void MainWindow::CreateActions()
     if (m_isVista) {
         m_showNavigation = m_showFolders;
         m_showNavigation->setText(tr("&Navigation Pane"));
-        m_showMenu = addToLayout(tr("&Menu Bar"), "ShowMenuBar", {}, [this](bool show) { m_menuBar->setVisible(show); }, false);
+        m_showMenu = addToLayout(tr("&Menu Bar"), "ShowMenuBar", {}, [this](bool show) { SetMenuShown(show); }, false);
         m_showDetails = addToLayout(tr("&Details Pane"), "ShowDetailsPane", {}, [this](bool) { FitVista(); });
         m_showPreview = addToLayout(tr("&Preview Pane"), "ShowPreviewPane", QKeySequence(Qt::ALT | Qt::Key_P), [this](bool) {
             FitVista();

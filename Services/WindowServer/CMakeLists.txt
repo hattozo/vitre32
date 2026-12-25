@@ -11,6 +11,7 @@ add_executable(WindowServer
     Curtain.cpp
     Flip.cpp
     Frame.cpp
+    ButtonTip.cpp
     GeometryLabel.cpp
     Input.cpp
     LayerSurface.cpp

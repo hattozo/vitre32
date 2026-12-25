@@ -224,6 +224,15 @@ add_test(NAME TestNotifications
 set_tests_properties(TestNotifications PROPERTIES TIMEOUT 90 SKIP_RETURN_CODE 77
     ENVIRONMENT "VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins;QT_QPA_PLATFORM=wayland;QT_QPA_PLATFORMTHEME=vitre32;QT_FORCE_STDERR_LOGGING=1")
 
+vitre_add_test_client(TestDesktop Desktop/TestDesktop.cpp)
+target_link_libraries(TestDesktop PRIVATE LibVitreCore)
+add_dependencies(TestDesktop Desktop WindowServer VitreStyle VitrePlatformTheme)
+add_test(NAME TestDesktop
+    COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/WindowServer/RunHeadless.sh"
+        $<TARGET_FILE:WindowServer> $<TARGET_FILE:TestDesktop> $<TARGET_FILE:Desktop>)
+set_tests_properties(TestDesktop PROPERTIES TIMEOUT 60
+    ENVIRONMENT "VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins;QT_QPA_PLATFORM=wayland;QT_QPA_PLATFORMTHEME=vitre32")
+
 vitre_add_test_client(TestLockScreen LockScreen/TestLockScreen.cpp)
 add_dependencies(TestLockScreen LockScreen WindowServer VitreStyle VitrePlatformTheme)
 add_test(NAME TestLockScreen

@@ -5,6 +5,7 @@
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/SysInfo.h>
+#include <LibVitreCore/XdgPaths.h>
 
 #include <QCoreApplication>
 #include <QDialog>
@@ -37,8 +38,10 @@ QDialog* CreateAboutDialog(QWidget* parent, QString const& program, QIcon const&
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setWindowTitle(Tr("About %1").arg(name));
     // The places are those of Windows 2000.
-    dialog->setFixedSize(413, 304);
-    (new Banner("About"))->setParent(dialog);
+    auto* banner = new Banner(XdgPaths::IsSince("Vista") ? "BrandAbout" : "About");
+    banner->setParent(dialog);
+    int const wider = banner->width() - 413; // in Windows Vista
+    dialog->setFixedSize(413 + wider, 304);
     if (!icon.isNull()) {
         auto* picture = new QLabel(dialog);
         picture->setPixmap(icon.pixmap(32, 32));
@@ -55,11 +58,11 @@ QDialog* CreateAboutDialog(QWidget* parent, QString const& program, QIcon const&
     line(188, Tr("BSD 2-Clause License"));
     auto* rule = new QFrame(dialog);
     rule->setFrameStyle(int(QFrame::HLine) | int(QFrame::Sunken));
-    rule->setGeometry(105, 224, 298, 2);
+    rule->setGeometry(105, 224, 298 + wider, 2);
     auto const memory = SysInfo::ReadMemory();
     line(232, Tr("Physical memory available to %1:   %2 KB").arg(SystemName(), QLocale().toString(qulonglong(memory ? memory->totalBytes / 1024 : 0))));
     auto* ok = new QPushButton(Tr("OK"), dialog);
-    ok->setGeometry(330, 274, 75, 23);
+    ok->setGeometry(330 + wider, 274, 75, 23);
     ok->setDefault(true);
     ok->setFocus();
     QObject::connect(ok, &QPushButton::clicked, dialog, &QDialog::accept);

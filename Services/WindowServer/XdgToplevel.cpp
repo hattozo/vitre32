@@ -21,6 +21,10 @@ XdgToplevel::XdgToplevel(Server& server, wlr_xdg_toplevel* toplevel)
             FirstCommit();
         else
             Committed();
+        if (m_lastDecoration) {
+            m_lastDecoration.reset();
+            DecorationChanged();
+        }
     });
     m_pingTimeout.Connect(m_toplevel->base->events.ping_timeout, [this](void*) { PingTimedOut(); });
     m_map.Connect(surface.map, [this](void*) { Mapped(); });
@@ -109,6 +113,7 @@ Toplevel::Limits XdgToplevel::SizeLimits() const
 void XdgToplevel::SetDecoration(wlr_xdg_toplevel_decoration_v1* decoration)
 {
     m_decoration = decoration;
+    m_lastDecoration.reset();
     m_decorationRequest.Connect(decoration->events.request_mode, [this](void*) {
         ApplyDecorationMode();
         DecorationChanged();
@@ -116,8 +121,8 @@ void XdgToplevel::SetDecoration(wlr_xdg_toplevel_decoration_v1* decoration)
     m_decorationDestroy.Connect(decoration->events.destroy, [this](void*) {
         m_decorationRequest.Disconnect();
         m_decorationDestroy.Disconnect();
+        m_lastDecoration = IsDecorated();
         m_decoration = nullptr;
-        DecorationChanged();
     });
     ApplyDecorationMode();
     DecorationChanged();
@@ -129,7 +134,7 @@ bool XdgToplevel::IsDecorated() const
 {
     if (m_decoration)
         return m_decoration->requested_mode != WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE;
-    return m_legacyDecoration;
+    return m_lastDecoration.value_or(m_legacyDecoration);
 }
 
 void XdgToplevel::ApplyDecorationMode()
