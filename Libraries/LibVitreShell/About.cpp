@@ -38,7 +38,6 @@ QDialog* CreateAboutDialog(QWidget* parent, QString const& program, QIcon const&
     };
     line(90, program.isEmpty() ? name : Tr("Vitre32 %1").arg(program));
     line(107, Tr("Version %1 (%2 %3)").arg(QStringLiteral(VITRE_VERSION), QSysInfo::kernelType() == QLatin1String("linux") ? QStringLiteral("Linux") : QSysInfo::kernelType(), QSysInfo::kernelVersion()));
-    line(123, Tr("Derived from Serene and SerenityOS"));
     line(172, Tr("This product is licensed under the:"));
     line(188, Tr("BSD 2-Clause License"));
     auto* rule = new QFrame(dialog);

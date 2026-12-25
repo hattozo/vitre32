@@ -5,7 +5,7 @@
  *
  * SPDX-License-Identifier: BSD-2-Clause
  *
- * Began as Serene's style, which followed SerenityOS. The look is now that of
+ * Began as a style that followed SerenityOS. The look is now that of
  * the controls of Windows 2000.
  */
 #include "VitreStyle.h"

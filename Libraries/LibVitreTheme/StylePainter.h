@@ -9,7 +9,7 @@
  *
  * SPDX-License-Identifier: BSD-2-Clause
  *
- * Began as Serene's BevelPainter, which followed SerenityOS's painters. The
+ * Began as a painter that followed those of SerenityOS. The
  * geometry is now that of DrawEdge() and DrawFrameControl() in Windows 2000.
  */
 #pragma once
