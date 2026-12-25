@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Fonts
+Comment=Displays and manages fonts on your computer
+Exec="@VITRE_PROGRAM@" fonts %f
+Icon=folder-fonts
+Categories=Settings;
+StartupWMClass=org.vitre32.Fonts
+OnlyShowIn=Vitre32;
+NoDisplay=true
+MimeType=font/ttf;font/otf;font/collection;application/x-font-ttf;application/x-font-otf;

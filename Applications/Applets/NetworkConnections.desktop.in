@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Network and Dial-up Connections
+Comment=Connects to other computers, networks, and the Internet
+Exec="@VITRE_PROGRAM@" network
+Icon=network-workgroup
+Categories=Settings;
+StartupWMClass=org.vitre32.NetworkConnections
+OnlyShowIn=Vitre32;
+NoDisplay=true

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Accessibility Options
+Comment=Customizes accessibility features for your computer
+Exec="@VITRE_PROGRAM@" accessibility
+Icon=accessibility
+Categories=Settings;
+StartupWMClass=org.vitre32.AccessibilityOptions
+OnlyShowIn=Vitre32;
+NoDisplay=true

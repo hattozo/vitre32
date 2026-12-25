@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Power Options
+Comment=Configures energy-saving settings for your computer
+Exec="@VITRE_PROGRAM@" power
+Icon=power-options
+Categories=Settings;
+StartupWMClass=org.vitre32.PowerOptions
+OnlyShowIn=Vitre32;
+NoDisplay=true

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Keyboard
+Comment=Customizes your keyboard settings
+Exec="@VITRE_PROGRAM@" keyboard
+Icon=preferences-desktop-keyboard
+Categories=Settings;
+StartupWMClass=org.vitre32.KeyboardSettings
+OnlyShowIn=Vitre32;
+NoDisplay=true

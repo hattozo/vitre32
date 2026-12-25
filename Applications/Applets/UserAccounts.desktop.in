@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Users and Passwords
+Comment=Manages users and passwords for this computer
+Exec="@VITRE_PROGRAM@" users
+Icon=system-users
+Categories=Settings;
+StartupWMClass=org.vitre32.UserAccounts
+OnlyShowIn=Vitre32;
+NoDisplay=true

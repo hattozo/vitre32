@@ -56,6 +56,7 @@ foreach(component
         Services/Notifications
         Services/Portal
         Services/WineStyle
+        Applications/Applets
         Applications/Calculator
         Applications/ClockSettings
         Applications/DisplaySettings
