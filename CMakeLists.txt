@@ -66,6 +66,7 @@ foreach(component
         Applications/ClockSettings
         Applications/DisplaySettings
         Applications/FileManager
+        Applications/Games
         Applications/ImageViewer
         Applications/ImportWindows
         Applications/MediaPlayer

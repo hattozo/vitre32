@@ -12,6 +12,7 @@
 #include "StylePainter.h"
 
 #include <algorithm>
+#include <cmath>
 #include <span>
 #include <string_view>
 
@@ -458,19 +459,77 @@ void DrawFlyingTitleBar(Canvas& canvas, Rect const& bar, int fullWidth, Theme co
         colors.gradientStart.MixedWith(colors.gradientEnd, float(width) / float(length)));
 }
 
+// What Marlett looks like in larger buttons, measured in Windows 2000.
+static void DrawLargeGlyph(Canvas& canvas, Rect const& rect, PixelGlyph glyph, Color color)
+{
+    double const size = rect.height * 0.84; // of the font
+    int const bottom = rect.Bottom() - int(std::lround(rect.height * 0.2));
+    int const thick = size < 19 ? 2 : size < 23 ? 3 : 4;
+    int const thin = size < 23 ? 1 : 2;
+    int const cross = 2 * int(std::lround((size * 0.68 - 1) / 2)) + 1;
+    int const crossX = rect.x + (rect.width - cross) / 2;
+    auto const box = [&](Rect const& area) {
+        canvas.FillRect({ area.x, area.y, area.width, thick }, color);
+        canvas.FillRect({ area.x, area.y, thin, area.height }, color);
+        canvas.FillRect({ area.Right() - thin, area.y, thin, area.height }, color);
+        canvas.FillRect({ area.x, area.Bottom() - thin, area.width, thin }, color);
+    };
+    int const width = int(std::lround(size * 0.76));
+    int const left = rect.x + (rect.width - width) / 2;
+    switch (glyph) {
+    case PixelGlyph::Minimize: {
+        int const height = size < 20 ? 2 : size < 30 ? 3 : 4;
+        canvas.FillRect({ crossX, bottom - height, int(std::lround(size / 2)), height }, color);
+        break;
+    }
+    case PixelGlyph::Close: {
+        int const reach = size < 21 ? 1 : size < 30 ? 2 : 3;
+        for (int i = 0; i < cross; ++i) {
+            int const from = std::max(0, i - reach);
+            int const to = std::min(cross - 1, i + reach);
+            canvas.FillRect({ crossX + from, bottom - cross + i, to - from + 1, 1 }, color);
+            canvas.FillRect({ crossX + cross - 1 - to, bottom - cross + i, to - from + 1, 1 }, color);
+        }
+        break;
+    }
+    case PixelGlyph::Maximize:
+        box({ left, bottom - width + 1, width, width - 1 });
+        break;
+    case PixelGlyph::Restore: {
+        // Two of them, the first one before the other
+        int const each = int(std::lround(width * 0.73));
+        int const height = int(std::lround(width * 0.62));
+        Rect const front { left, bottom - height, each, height };
+        Rect const back { left + width - each, bottom - width + 1, each, height };
+        canvas.FillRect({ back.x, back.y, back.width, thick }, color);
+        canvas.FillRect({ back.x, back.y, thin, front.y - back.y }, color);
+        canvas.FillRect({ back.Right() - thin, back.y, thin, back.height }, color);
+        canvas.FillRect({ front.Right(), back.Bottom() - thin, back.Right() - front.Right(), thin }, color);
+        box(front);
+        break;
+    }
+    default:
+        break;
+    }
+}
+
 void DrawTitleButton(Canvas& canvas, Rect const& rect, Theme const& theme, PixelGlyph glyph, ButtonState const& state)
 {
     DrawButton(canvas, rect, theme, ButtonStyle::Caption, state);
-    // In a button of 16x14 pixels, and larger in larger ones.
-    int const scale = std::max(1, rect.height / 14);
     int const offset = state.pressed ? 1 : 0;
+    // Usually, a button has 16x14 pixels.
+    bool const isLarge = rect.height > 14;
     int const left = glyph == PixelGlyph::Maximize || glyph == PixelGlyph::Restore ? 3 : 4;
     int const top = glyph == PixelGlyph::Minimize ? 9 : glyph == PixelGlyph::Close ? 3 : 2;
-    int const x = rect.x + (rect.width - 16 * scale) / 2 + left * scale + offset;
-    int const y = rect.y + (rect.height - 14 * scale) / 2 + top * scale + offset;
+    auto const draw = [&](int by, Color color) {
+        if (isLarge)
+            DrawLargeGlyph(canvas, { rect.x + by, rect.y + by, rect.width, rect.height }, glyph, color);
+        else
+            DrawGlyphAt(canvas, rect.x + (rect.width - 16) / 2 + left + by, rect.y + (rect.height - 14) / 2 + top + by, glyph, color, 1);
+    };
     if (!state.enabled)
-        DrawGlyphAt(canvas, x + 1, y + 1, glyph, theme[ButtonHilight], scale);
-    DrawGlyphAt(canvas, x, y, glyph, theme[state.enabled ? ButtonText : ButtonShadow], scale);
+        draw(1, theme[ButtonHilight]);
+    draw(offset, theme[state.enabled ? ButtonText : ButtonShadow]);
 }
 
 }

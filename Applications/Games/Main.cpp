@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: BSD-2-Clause
+//   Games minesweeper | solitaire | freecell | spider | hearts
+#include "Common.h"
+
+#include <QApplication>
+
+#include <iostream>
+
+int main(int argc, char** argv)
+{
+    using namespace Vitre;
+    QApplication app(argc, argv);
+    auto const name = app.arguments().value(1);
+    struct {
+        char const* argument;
+        char const* id;
+        QMainWindow* (*make)();
+    } static constexpr games[] = {
+        { "minesweeper", "Minesweeper", MakeMinesweeper },
+        { "solitaire", "Solitaire", MakeSolitaire },
+        { "freecell", "FreeCell", MakeFreeCell },
+        { "spider", "Spider", MakeSpider },
+        { "hearts", "Hearts", MakeHearts },
+    };
+    for (auto const& game : games) {
+        if (name != QLatin1String(game.argument))
+            continue;
+        app.setApplicationName(QLatin1String(game.id));
+        app.setDesktopFileName(QStringLiteral("org.vitre32.") + QLatin1String(game.id));
+        std::unique_ptr<QMainWindow> const window(game.make());
+        window->show();
+        return app.exec();
+    }
+    std::cerr << "usage: Games minesweeper | solitaire | freecell | spider | hearts\n";
+    return 2;
+}

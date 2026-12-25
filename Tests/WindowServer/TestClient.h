@@ -203,7 +203,7 @@ struct Client {
         bind(relativeManager, zwp_relative_pointer_manager_v1_interface, 1);
         bind(pointerManager, zwlr_virtual_pointer_manager_v1_interface, 1);
         bind(keyboardManager, zwp_virtual_keyboard_manager_v1_interface, 1);
-        bind(shell, vitre_shell_v1_interface, 9);
+        bind(shell, vitre_shell_v1_interface, 10);
 
         if (interface == xdg_wm_base_interface.name) {
             static xdg_wm_base_listener const listener = {

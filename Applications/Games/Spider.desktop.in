@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Spider Solitaire
+Comment=Begins the Spider Solitaire card game
+Exec=@VITRE_EXEC@ spider
+Icon=spider
+Categories=Game;CardGame;
+StartupWMClass=org.vitre32.Spider
+OnlyShowIn=Vitre32;

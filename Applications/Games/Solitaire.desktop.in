@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Solitaire
+Comment=Begins the Solitaire card game
+Exec=@VITRE_EXEC@ solitaire
+Icon=solitaire
+Categories=Game;CardGame;
+StartupWMClass=org.vitre32.Solitaire
+OnlyShowIn=Vitre32;

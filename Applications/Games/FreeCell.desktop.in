@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=FreeCell
+Comment=Begins the FreeCell card game
+Exec=@VITRE_EXEC@ freecell
+Icon=freecell
+Categories=Game;CardGame;
+StartupWMClass=org.vitre32.FreeCell
+OnlyShowIn=Vitre32;

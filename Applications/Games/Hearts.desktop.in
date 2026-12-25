@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Hearts
+Comment=Begins the Hearts card game
+Exec=@VITRE_EXEC@ hearts
+Icon=hearts
+Categories=Game;CardGame;
+StartupWMClass=org.vitre32.Hearts
+OnlyShowIn=Vitre32;

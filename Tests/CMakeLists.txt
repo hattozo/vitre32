@@ -309,3 +309,8 @@ foreach(name IN LISTS tests)
     set_property(TEST ${name} APPEND PROPERTY ENVIRONMENT "XDG_DATA_DIRS=/usr/share") # not an import for all users
     set_property(TEST ${name} APPEND PROPERTY ENVIRONMENT_MODIFICATION "FONTCONFIG_FILE=unset:")
 endforeach()
+
+set(games "${PROJECT_SOURCE_DIR}/Applications/Games")
+vitre_add_test(TestGames SOURCES Games/TestGames.cpp ${games}/Cards.cpp ${games}/FreeCellGame.cpp ${games}/HeartsGame.cpp ${games}/MineField.cpp ${games}/SolitaireGame.cpp ${games}/SpiderGame.cpp
+    LIBRARIES LibVitreShell Qt6::Widgets)
+target_include_directories(TestGames PRIVATE "${games}")

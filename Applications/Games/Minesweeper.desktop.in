@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Minesweeper
+Comment=Finds the mines in a field without stepping on one
+Exec=@VITRE_EXEC@ minesweeper
+Icon=minesweeper
+Categories=Game;LogicGame;
+StartupWMClass=org.vitre32.Minesweeper
+OnlyShowIn=Vitre32;

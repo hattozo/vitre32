@@ -20,7 +20,7 @@ namespace Vitre::Import {
 namespace fs = std::filesystem;
 
 // Raise it when an earlier import lacks something that programs rely on.
-static constexpr char const* FormatVersion = "8"; // raise it when an import gives more than before
+static constexpr char const* FormatVersion = "9"; // raise it when an import gives more than before
 
 static std::optional<fs::path> FindIn(fs::path const& directory, std::string_view name)
 {
@@ -396,7 +396,9 @@ private:
             auto const data = Open(item.file).Find({ isFile ? PortableExecutable::Html : PortableExecutable::Bitmap, {} }, ResourceName(item.resource));
             if (!data)
                 throw Error(item.file + " has no bitmap " + item.resource);
-            WritePng(isFile ? ReadBmp(*data) : ReadDib(*data), m_out / "Bitmaps" / (item.names[0] + ".png"));
+            auto const to = m_out / "Bitmaps" / (item.names[0] + ".png");
+            fs::create_directories(to.parent_path());
+            WritePng(isFile ? ReadBmp(*data) : ReadDib(*data), to);
         });
     }
 

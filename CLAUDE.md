@@ -105,7 +105,7 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 | `[PackageManager]` | `Show` (`Programs`, `Explicit`, `Everything`) |
 | `[SystemMonitor]` | `AlwaysOnTop`, `MinimizeOnUse`, `HideWhenMinimized`, `UpdateSpeed` (`High`, `Normal`, `Low`, `Paused`), `ApplicationsView` (0 to 2), `GraphPerProcessor`, `KernelTimes`, `Column1` and so on, `Tab`, `Tree` |
 
-`FileDialog.ini` beside it is what the file dialog remembers, which must not make every program read the settings again. `Shortcuts.ini` holds the global hotkeys that the user allowed. The log of a session is `~/.local/state/Vitre32/Session.log`.
+`FileDialog.ini` and `Games.ini` beside it are what the file dialog and the games remember, which must not make every program read the settings again. `Shortcuts.ini` holds the global hotkeys that the user allowed. The log of a session is `~/.local/state/Vitre32/Session.log`.
 
 **Screens.** `Monitors` chooses the main screen and applies `[Display]` and `[Monitor NAME]`. The order in which drivers report screens means nothing, and Qt's primary screen is only the first of them: use `MainScreen`. Pass the screen in `LayerOptions` too, as Qt may believe that a window is on another.
 
@@ -126,6 +126,8 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 **Commands as root.** `RootCommand` (in `LibVitreShell`) gives sudo the password and runs a command that neither ends with the program nor with the session; `RootDialog` asks for it. Nothing in the session answers polkit, so what other services refuse goes that way, too (`TimeService`). Never try it with the real sudo and a wrong password.
 
 **Files that belong to root.** By the user's wish nothing in Explorer is gray because of permissions: it asks for the password when it comes to that, each time. `RootFiles` (in `LibVitreShell`) starts the program of the same name as root, which does one thing after another and ends with it; `RootFiles::IsNeeded...` tells when. Only a folder that the user can't even read opens in an Explorer that runs as root (`--administrator`). It gets a copy of the settings and next to nothing of the environment, and sends the programs that it starts back to the user's Explorer, except Notepad and an empty Terminal. Tests pretend with a `sudo` that calls `unshare -r`.
+
+**Games.** One program, `Games`, whose argument says which. The rules are in classes without a window (`TestGames`), and what the games remember is in `Games.ini`. Cards and tiles come from the ISO (`Cards.cpp`, `Minesweeper.cpp`), and are drawn without one. Minesweeper matches Windows 2000 pixel by pixel, and FreeCell deals the same games for the same numbers.
 
 **Default programs.** `Applets defaults` for the usual purposes, and File Types in Explorer's Folder Options for each ending. Both write `mimeapps.list` through `Launcher::SetDefault`.
 
