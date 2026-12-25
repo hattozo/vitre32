@@ -4,63 +4,69 @@
 #include "Launcher.h"
 
 #include <QCheckBox>
-#include <QDialogButtonBox>
-#include <QHBoxLayout>
+#include <QFileDialog>
 #include <QLabel>
 #include <QListWidget>
+#include <QMessageBox>
 #include <QPushButton>
-#include <QVBoxLayout>
+
+#include <algorithm>
 
 namespace Vitre {
 
 static constexpr int s_idRole = Qt::UserRole;
 
+// The measures are those of Windows 2000, which also asks for a description of
+// the type here. Unix knows that already.
 OpenWithDialog::OpenWithDialog(QString const& subject, std::vector<DesktopEntry> suitable, std::vector<DesktopEntry> all, QWidget* parent)
     : QDialog(parent)
     , m_suitable(std::move(suitable))
     , m_all(std::move(all))
-    , m_list(new QListWidget)
-    , m_showAll(new QCheckBox(tr("&Show all programs")))
-    , m_default(new QCheckBox)
+    , m_list(new QListWidget(this))
+    , m_default(new QCheckBox(this))
+    , m_open(new QPushButton(tr("OK"), this))
 {
     setWindowTitle(tr("Open With"));
     setWindowIcon(QIcon::fromTheme(QStringLiteral("system-run")));
+    setFixedSize(322, 341);
     std::erase_if(m_all, [](auto const& entry) { return entry.hidden; });
 
-    auto* icon = new QLabel;
-    icon->setPixmap(windowIcon().pixmap(32, 32));
-    icon->setAlignment(Qt::AlignTop);
-    auto* text = new QLabel(subject.isEmpty() ? tr("Choose a program:") : tr("Choose a program to open \"%1\":").arg(subject));
+    auto* icon = new QLabel(this);
+    icon->setPixmap(QIcon::fromTheme(QStringLiteral("system-search"), windowIcon()).pixmap(32, 32));
+    icon->setGeometry(12, 12, 32, 32);
+    auto* text = new QLabel(this);
     text->setTextFormat(Qt::PlainText); // names can contain anything
     text->setWordWrap(true);
-    text->setBuddy(m_list);
-    auto* top = new QHBoxLayout;
-    top->setSpacing(12);
-    top->addWidget(icon);
-    top->addWidget(text, 1);
-
-    m_list->setIconSize({ 32, 32 });
+    text->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+    auto const name = text->fontMetrics().elidedText(subject, Qt::ElideMiddle, 220);
+    text->setText(subject.isEmpty() ? tr("Click the program you want to use.\nIf the program is not listed, click Other.")
+                                    : tr("Click the program you want to use to open '%1'.\nIf the program is not listed, click Other.").arg(name));
+    text->setGeometry(54, 13, 257, 42);
+    auto* label = new QLabel(tr("&Choose the program you want to use:"), this);
+    label->setBuddy(m_list);
+    label->setGeometry(54, 63, 257, 16);
+    m_list->setGeometry(54, 82, 257, 180);
+    m_list->setIconSize({ 16, 16 });
     m_list->setUniformItemSizes(true);
-    m_list->setMinimumSize(300, 180);
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
-    m_open = buttons->addButton(tr("&Open"), QDialogButtonBox::AcceptRole);
+    m_default->setGeometry(54, 270, 257, 17);
     m_default->hide();
 
-    auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(8, 8, 8, 8);
-    layout->addLayout(top);
-    layout->addWidget(m_list, 1);
-    layout->addWidget(m_showAll);
-    layout->addWidget(m_default);
-    layout->addWidget(buttons);
-    m_open->setDefault(true); // which it can only be within a window
+    auto* cancel = new QPushButton(tr("Cancel"), this);
+    auto* other = new QPushButton(tr("O&ther..."), this);
+    int x = 75;
+    for (auto* button : { m_open, cancel, other }) {
+        button->setGeometry(x, 307, 75, 23);
+        x += 81;
+    }
+    cancel->setAutoDefault(false);
+    other->setAutoDefault(false);
+    m_open->setDefault(true);
 
-    connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    connect(m_open, &QPushButton::clicked, this, &QDialog::accept);
+    connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
+    connect(other, &QPushButton::clicked, this, &OpenWithDialog::Browse);
     connect(m_list, &QListWidget::itemActivated, this, &QDialog::accept);
     connect(m_list, &QListWidget::currentItemChanged, this, [this](auto* current) { m_open->setEnabled(current); });
-    connect(m_showAll, &QCheckBox::toggled, this, &OpenWithDialog::Fill);
-    m_showAll->setChecked(m_suitable.empty());
     Fill();
     m_list->setFocus();
 }
@@ -69,27 +75,46 @@ void OpenWithDialog::Fill()
 {
     auto const chosen = Chosen();
     m_list->clear();
-    auto programs = m_suitable;
-    if (m_showAll->isChecked()) {
-        for (auto const& entry : m_all) {
-            if (std::none_of(m_suitable.begin(), m_suitable.end(), [&](auto const& other) { return other.id == entry.id; }))
-                programs.push_back(entry);
+    for (auto const* programs : { &m_added, &m_suitable, &m_all }) {
+        for (auto const& entry : *programs) {
+            auto const id = QString::fromStdString(entry.id);
+            bool isKnown = false;
+            for (int i = 0; i < m_list->count(); ++i)
+                isKnown = isKnown || m_list->item(i)->data(s_idRole) == id;
+            if (isKnown)
+                continue;
+            auto* item = new QListWidgetItem(Launcher::IconFor(&entry), QString::fromStdString(entry.name), m_list);
+            item->setData(s_idRole, id);
+            item->setToolTip(QString::fromStdString(entry.comment).toHtmlEscaped());
         }
     }
-    for (auto const& entry : programs) {
-        auto* item = new QListWidgetItem(Launcher::IconFor(&entry), QString::fromStdString(entry.name), m_list);
-        item->setData(s_idRole, QString::fromStdString(entry.id));
-        item->setToolTip(QString::fromStdString(entry.comment));
-        item->setSizeHint({ 0, 38 });
-    }
-    m_list->setCurrentRow(0);
+    // Any other is only there for the user to pick it.
+    m_list->setCurrentRow(m_suitable.empty() && m_added.empty() ? -1 : 0);
     m_open->setEnabled(m_list->currentItem());
     Select(chosen);
 }
 
-void OpenWithDialog::OfferDefault(QString const& typeName)
+void OpenWithDialog::Browse()
 {
-    m_default->setText(tr("&Always use it for files of this type (%1)").arg(typeName));
+    auto const path = QFileDialog::getOpenFileName(this, tr("Open With"), QStringLiteral("/usr/bin"), tr("Programs (*)"));
+    if (path.isEmpty())
+        return;
+    auto const entry = Launcher::AddProgram(QFileInfo(path));
+    if (!entry) {
+        QMessageBox::warning(this, windowTitle(), tr("\"%1\" is not a program.").arg(QFileInfo(path).fileName()));
+        return;
+    }
+    m_added.insert(m_added.begin(), *entry);
+    Fill();
+    Select(QString::fromStdString(entry->id));
+    m_list->setFocus();
+}
+
+void OpenWithDialog::OfferDefault(QString const& typeName, bool checked)
+{
+    m_default->setText(tr("&Always use this program to open these files"));
+    m_default->setToolTip(tr("Files of the type \"%1\"").arg(typeName).toHtmlEscaped());
+    m_default->setChecked(checked);
     m_default->show();
 }
 

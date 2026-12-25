@@ -43,7 +43,11 @@ public:
     // The one that the user or the desktop has chosen for this type.
     DesktopEntry const* DefaultFor(QFileInfo const&);
     static bool SetDefault(QString const& mimeType, QString const& id);
-    void AskAndOpen(QFileInfo const&, QWidget* parent = nullptr);
+    // Makes any executable file known as a program that opens files. It gets no
+    // place in the menus. Nothing if it is not a program.
+    static std::optional<DesktopEntry> AddProgram(QFileInfo const&);
+    // `isUnknown`: nothing opens this type yet, so the choice is worth keeping.
+    void AskAndOpen(QFileInfo const&, QWidget* parent = nullptr, bool isUnknown = false);
     // Lets the user choose the program for all files of this type. Returns its
     // id, or nothing.
     QString ChooseDefault(QFileInfo const&, QWidget* parent = nullptr);

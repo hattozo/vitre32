@@ -303,16 +303,53 @@ bool Launcher::SetDefault(QString const& mimeType, QString const& id)
     return list.Save(path);
 }
 
-void Launcher::AskAndOpen(QFileInfo const& file, QWidget* parent)
+std::optional<DesktopEntry> Launcher::AddProgram(QFileInfo const& program)
+{
+    auto const type = ProgramTypeOf(program);
+    if (type == ProgramType::None && !(program.isFile() && program.isExecutable()))
+        return {};
+    // As the specification of .desktop files wants it
+    auto path = program.absoluteFilePath();
+    for (auto const* special : { "\\", "\"", "`", "$" })
+        path.replace(QLatin1String(special), QLatin1Char('\\') + QLatin1String(special));
+    path.replace(QLatin1Char('%'), QLatin1String("%%"));
+    ConfigFile entry;
+    auto const set = [&](char const* key, QString const& value) { entry.Set("Desktop Entry", key, value.toStdString()); };
+    set("Type", QStringLiteral("Application"));
+    set("Name", program.completeBaseName());
+    set("Exec", (type == ProgramType::Windows ? QStringLiteral("wine \"%1\" %f") : QStringLiteral("\"%1\" %f")).arg(path));
+    set("NoDisplay", QStringLiteral("true"));
+    auto name = program.completeBaseName().toLower();
+    for (auto& c : name) {
+        if (!c.isLetterOrNumber())
+            c = QLatin1Char('-');
+    }
+    auto const directory = QString::fromStdString((XdgPaths::DataHome() / "applications").string());
+    QDir().mkpath(directory);
+    for (int i = 1; i < 1000; ++i) {
+        auto const id = (i == 1 ? QStringLiteral("vitre32-open-%1.desktop").arg(name) : QStringLiteral("vitre32-open-%1-%2.desktop").arg(name).arg(i));
+        auto const file = (directory + QLatin1Char('/') + id).toStdString();
+        auto const existing = ConfigFile::Load(file);
+        if (existing && existing->Get("Desktop Entry", "Exec") != entry.Get("Desktop Entry", "Exec"))
+            continue; // another program of this name
+        if (!existing && !entry.Save(file))
+            return {};
+        return DesktopEntry::FromConfig(entry, id.toStdString(), "");
+    }
+    return {};
+}
+
+void Launcher::AskAndOpen(QFileInfo const& file, QWidget* parent, bool isUnknown)
 {
     OpenWithDialog dialog(file.fileName(), ProgramsFor(file), Entries(), parent);
     auto const type = QMimeDatabase().mimeTypeForFile(file);
-    dialog.OfferDefault(type.comment());
+    dialog.OfferDefault(type.comment(), isUnknown);
     if (dialog.exec() != QDialog::Accepted)
         return;
     auto const id = dialog.Chosen();
     if (dialog.IsDefault() && !SetDefault(type.name(), id))
         QMessageBox::warning(parent, tr("Open With"), tr("The choice could not be saved."));
+    m_stale = true; // it may be a new one
     if (auto const* program = Find(id))
         Launch(*program, { file.absoluteFilePath() });
 }
@@ -322,6 +359,7 @@ QString Launcher::ChooseDefault(QFileInfo const& file, QWidget* parent)
     OpenWithDialog dialog(file.fileName(), ProgramsFor(file), Entries(), parent);
     if (dialog.exec() != QDialog::Accepted)
         return {};
+    m_stale = true;
     auto const id = dialog.Chosen();
     if (!SetDefault(QMimeDatabase().mimeTypeForFile(file).name(), id)) {
         QMessageBox::warning(parent, tr("Open With"), tr("The choice could not be saved."));
@@ -345,7 +383,7 @@ void Launcher::OpenFile(QFileInfo const& file)
         else if (auto const programs = ProgramsFor(file); programs.size() == 1)
             Launch(programs.front(), { file.absoluteFilePath() });
         else
-            AskAndOpen(file, qobject_cast<QMainWindow*>(QApplication::activeWindow())); // not of the desktop
+            AskAndOpen(file, qobject_cast<QMainWindow*>(QApplication::activeWindow()), programs.empty()); // not of the desktop
         return;
     }
     auto const config = ConfigFile::Load(file.filePath().toStdString());

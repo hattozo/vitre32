@@ -679,9 +679,18 @@ private Q_SLOTS:
         dialog.Select(QStringLiteral("two.desktop"));
         QCOMPARE(dialog.Chosen(), QStringLiteral("two.desktop"));
         dialog.Select(QStringLiteral("other.desktop"));
-        QCOMPARE(dialog.Chosen(), QStringLiteral("two.desktop")); // not shown
-        dialog.SetSuitable({});
-        QCOMPARE(dialog.Chosen(), QString());
+        QCOMPARE(dialog.Chosen(), QStringLiteral("other.desktop"));
+
+        // Any executable file can be made known, once.
+        Write("my \"tool\" 100%", "#!/bin/sh\ncp \"$1\" \"$(dirname \"$0\")/opened\"\n");
+        QFileInfo const tool(Path("my \"tool\" 100%"));
+        QVERIFY(!Launcher::AddProgram(tool));
+        QFile::setPermissions(tool.filePath(), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        auto const added = Launcher::AddProgram(QFileInfo(tool.filePath()));
+        QVERIFY(added);
+        QCOMPARE(Launcher::AddProgram(QFileInfo(tool.filePath()))->id, added->id);
+        launcher.Launch(*added, { file.filePath() });
+        QTRY_COMPARE(Read("opened"), Read("picture.png"));
         for (auto const* name : { "XDG_DATA_HOME", "XDG_DATA_DIRS", "XDG_CONFIG_DIRS" })
             qunsetenv(name);
     }
