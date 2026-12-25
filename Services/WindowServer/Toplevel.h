@@ -70,6 +70,10 @@ public:
     bool IsAlwaysOnTop() const { return m_onTop; }
     void SetWorkspace(int);
     void Raise();
+    // Whether it is above the taskbar and other windows: in full screen, until
+    // the user turns to another window on this screen. Its dialogs are, too.
+    bool CoversEverything() const;
+    void UpdateLayer();
 
     // Called by the server
     void SetActivated(bool);
@@ -134,7 +138,7 @@ private:
     void SetGrabbed(bool);
     wlr_box TitleBarOf(wlr_box const& content) const;
     void ApplyPlacement();
-    void UpdateLayer();
+    Toplevel const* Root() const; // of the window that a dialog belongs to
     void CenterOnOutput();
     void CreateForeignHandle();
     void DestroyForeignHandle();

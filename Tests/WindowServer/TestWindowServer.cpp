@@ -325,6 +325,44 @@ TEST(FullscreenCoversEverything)
     CHECK(client.WaitFor([&] { return window.width == 300; }));
 }
 
+// As in Windows: a game stays in front until the user turns to something else,
+// and never hides its own questions or what is always on top.
+TEST(FullscreenLetsOthersThrough)
+{
+    Client client;
+    client.StartInput();
+    TestPanel panel(client, 28, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE, Blue);
+    TestWindow other(client, "Other", 0x00aaaa);
+    TestWindow game(client, "Game", Green);
+    xdg_toplevel_set_fullscreen(game.toplevel, nullptr);
+    CHECK(client.WaitFor([&] { return game.width == 1280 && client.Screenshot()->At(600, 710) == Green; }));
+    {
+        TestWindow question(client, "Save changes?", 0xaa00aa);
+        xdg_toplevel_set_parent(question.toplevel, game.toplevel);
+        CHECK(client.WaitFor([&] { return client.Screenshot()->At(640, 360) == 0xaa00aa; }));
+        // Together with it, the game still covers the panel once it is known to be its.
+        zwlr_foreign_toplevel_handle_v1_activate(client.Window("Save changes?")->handle, client.seat);
+        CHECK(client.WaitFor([&] { auto const image = client.Screenshot(); return image->At(600, 710) == Green && image->At(640, 360) == 0xaa00aa; }));
+    }
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(640, 360) == Green; }));
+
+    zwlr_foreign_toplevel_handle_v1_activate(client.Window("Other")->handle, client.seat);
+    CHECK(client.WaitFor([&] { auto const image = client.Screenshot(); return image->At(640, 360) == 0x00aaaa && image->At(600, 710) == Blue; }));
+    zwlr_foreign_toplevel_handle_v1_activate(client.Window("Game")->handle, client.seat);
+    CHECK(client.WaitFor([&] { auto const image = client.Screenshot(); return image->At(640, 360) == Green && image->At(600, 710) == Green; }));
+
+    // Always on top is also above the one in full screen that has the focus.
+    zwlr_foreign_toplevel_handle_v1_activate(client.Window("Other")->handle, client.seat);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(640, 360) == 0x00aaaa; }));
+    client.Click(X + 150, TitleY - 14, BTN_RIGHT);
+    for (int i = 0; i < 4; ++i)
+        client.Shortcut({ KEY_DOWN });
+    client.Shortcut({ KEY_ENTER });
+    client.Click(100, 100, BTN_LEFT); // into the game
+    CHECK(client.WaitFor([&] { return client.keyboardSurface == game.surface; }));
+    CHECK(client.WaitFor([&] { auto const image = client.Screenshot(); return image->At(640, 360) == 0x00aaaa && image->At(600, 710) == Green; }));
+}
+
 TEST(DragMovesWindow)
 {
     Client client;

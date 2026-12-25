@@ -3,7 +3,10 @@
 
 #include "Server.h"
 
+#include <set>
+
 struct wlr_xwayland;
+struct wlr_xwayland_surface;
 
 namespace Vitre {
 
@@ -23,6 +26,12 @@ public:
     char const* DisplayName() const;
     // Tells X11 programs which part of the screen the panels leave free.
     void UpdateWorkArea();
+    // Tells them which screen is the main one. Many place their windows there,
+    // and measure how large a maximized window may be.
+    void UpdatePrimaryScreen();
+    // Wine remembers the screens for as long as anything of it runs, also into
+    // the next session, and only looks again when they change.
+    void NoticeProgram(wlr_xwayland_surface*);
 
 private:
     Xwayland(Server&, wlr_xwayland*, std::function<void()> ready);
@@ -31,6 +40,9 @@ private:
     wlr_xwayland* m_xwayland;
     bool m_ready { false };
     bool m_toldWorkAreas { false };
+    wl_event_source* m_primaryTimer { nullptr };
+    int m_primaryAttempts { 0 };
+    std::set<int> m_knownPrograms; // process ids
     WlListener m_readyListener;
     WlListener m_newSurface;
 };

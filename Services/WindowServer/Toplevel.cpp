@@ -344,6 +344,7 @@ void Toplevel::ChangePlacement(Placement placement)
     m_placement = placement;
 
     UpdateLayer();
+    m_server.UpdateLayers();
     if (m_foreign) {
         wlr_foreign_toplevel_handle_v1_set_maximized(m_foreign, placement == Placement::Maximized);
         wlr_foreign_toplevel_handle_v1_set_fullscreen(m_foreign, placement == Placement::Fullscreen);
@@ -397,9 +398,34 @@ void Toplevel::OutputArranged()
         CenterOnOutput();
 }
 
+Toplevel const* Toplevel::Root() const
+{
+    auto const* root = this;
+    // Programs may claim anything, also circles.
+    for (int i = 0; i < 16; ++i) {
+        auto const* parent = root->Parent();
+        if (!parent || !parent->m_mapped)
+            break;
+        root = parent;
+    }
+    return root;
+}
+
+bool Toplevel::CoversEverything() const
+{
+    auto const* root = Root();
+    if (root->m_placement != Placement::Fullscreen)
+        return false;
+    auto const* focused = m_server.FocusedToplevel();
+    return !focused || !focused->m_mapped || focused->Root() == root || focused->m_onTop || focused->CurrentOutput() != root->CurrentOutput();
+}
+
 void Toplevel::UpdateLayer()
 {
-    auto const layer = m_placement == Placement::Fullscreen ? Layer::Fullscreen : m_onTop ? Layer::WindowsOnTop : Layer::Windows;
+    auto const layer = CoversEverything() ? Layer::Fullscreen
+        : !m_onTop                        ? Layer::Windows
+        : m_server.HasFullscreen()        ? Layer::OnTopOfFullscreen
+                                          : Layer::WindowsOnTop;
     wlr_scene_node_reparent(&m_tree->node, m_server.LayerTree(layer));
 }
 
@@ -409,6 +435,7 @@ void Toplevel::SetAlwaysOnTop(bool onTop)
         return;
     m_onTop = onTop;
     UpdateLayer();
+    m_server.UpdateLayers();
     Raise();
     m_server.GetInput().Refresh();
     m_server.Shell().ToplevelChanged(*this);

@@ -27,7 +27,7 @@ class Wireframe;
 class Xwayland;
 
 // From back to front.
-enum class Layer { Background, Bottom, Windows, WindowsOnTop, Top, Fullscreen, Overlay, Menu, DragIcon, Lock, Count };
+enum class Layer { Background, Bottom, Windows, WindowsOnTop, Top, Fullscreen, OnTopOfFullscreen, Overlay, Menu, DragIcon, Lock, Count };
 
 struct Options {
     std::string socket; // empty: choose a free name
@@ -82,6 +82,9 @@ public:
     void RemoveOutput(Output*);
     void OutputsChanged();
     void UsableAreaChanged();
+    // After anything that changes which windows are above the others.
+    void UpdateLayers();
+    bool HasFullscreen() const; // that covers everything now
     Monitors& GetMonitors() const { return *m_monitors; }
 
     // Windows

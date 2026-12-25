@@ -2,9 +2,14 @@
 #include "Xwayland.h"
 
 #include "Input.h"
+#include "Monitors.h"
 #include "PopupEffects.h"
 #include "Output.h"
 #include "Toplevel.h"
+
+#include <LibVitreCore/ProcessList.h>
+
+#include <xcb/randr.h>
 
 #include <algorithm>
 #include <climits>
@@ -402,8 +407,15 @@ Xwayland::Xwayland(Server& server, wlr_xwayland* xwayland, std::function<void()>
     , m_xwayland(xwayland)
 {
     s_xwayland = m_xwayland;
+    m_primaryTimer = wl_event_loop_add_timer(wl_display_get_event_loop(server.Display()), [](void* data) {
+        static_cast<Xwayland*>(data)->UpdatePrimaryScreen();
+        return 0; }, this);
     wlr_xwayland_set_seat(xwayland, server.GetInput().Seat());
-    m_newSurface.Connect(xwayland->events.new_surface, [this](void* data) { Manage(m_server, static_cast<wlr_xwayland_surface*>(data)); });
+    m_newSurface.Connect(xwayland->events.new_surface, [this](void* data) {
+        auto* window = static_cast<wlr_xwayland_surface*>(data);
+        NoticeProgram(window);
+        Manage(m_server, window);
+    });
     m_readyListener.Connect(xwayland->events.ready, [this, ready = std::move(ready)](void*) {
         m_ready = true;
         UpdateWorkArea();
@@ -420,6 +432,7 @@ Xwayland::~Xwayland()
 {
     m_newSurface.Disconnect();
     m_readyListener.Disconnect();
+    wl_event_source_remove(m_primaryTimer);
     wlr_xwayland_destroy(m_xwayland);
 }
 
@@ -433,11 +446,14 @@ void Xwayland::UpdateWorkArea()
     // What GNOME made up, as the standard has only one area for all screens.
     std::vector<std::uint32_t> areas;
     int left = INT_MAX, top = INT_MAX, right = INT_MIN, bottom = INT_MIN;
+    auto const* main = m_server.GetMonitors().Main();
     for (auto const& output : m_server.Outputs()) {
         auto const all = output->Area();
         auto const usable = output->UsableArea();
+        // The main screen first.
+        auto at = output.get() == main ? areas.begin() : areas.end();
         for (int const value : { usable.x, usable.y, usable.width, usable.height })
-            areas.push_back(std::uint32_t(std::max(0, value)));
+            at = areas.insert(at, std::uint32_t(std::max(0, value))) + 1;
         left = std::min(left, all.x);
         top = std::min(top, all.y);
         right = std::max(right, all.x + all.width);
@@ -472,6 +488,54 @@ void Xwayland::UpdateWorkArea()
         xcb_change_property(connection, XCB_PROP_MODE_APPEND, root, atom("_NET_SUPPORTED"), XCB_ATOM_ATOM, 32, 1, &supported);
     }
     xcb_flush(connection);
+    m_primaryAttempts = 20;
+    UpdatePrimaryScreen();
+}
+
+void Xwayland::NoticeProgram(wlr_xwayland_surface* window)
+{
+    if (window->pid <= 0 || !m_knownPrograms.insert(window->pid).second)
+        return;
+    // It draws the desktop of Wine, and always comes first.
+    auto const processes = ReadProcesses();
+    auto const it = std::find_if(processes.begin(), processes.end(), [&](auto const& process) { return process.pid == window->pid; });
+    if (it == processes.end() || it->name.find("explorer.exe") == std::string::npos)
+        return;
+    m_primaryAttempts = 20;
+    wl_event_source_timer_update(m_primaryTimer, 200); // once it listens
+}
+
+void Xwayland::UpdatePrimaryScreen()
+{
+    auto const* main = m_server.GetMonitors().Main();
+    if (!m_ready || !main)
+        return;
+    auto* connection = wlr_xwayland_get_xwm_connection(m_xwayland);
+    auto const root = xcb_setup_roots_iterator(xcb_get_setup(connection)).data->root;
+    std::string_view const wanted = main->Handle()->name;
+    bool found = false;
+    if (auto* resources = xcb_randr_get_screen_resources_current_reply(connection, xcb_randr_get_screen_resources_current(connection, root), nullptr)) {
+        auto const* outputs = xcb_randr_get_screen_resources_current_outputs(resources);
+        for (int i = 0; i < resources->num_outputs && !found; ++i) {
+            auto* info = xcb_randr_get_output_info_reply(connection, xcb_randr_get_output_info(connection, outputs[i], resources->config_timestamp), nullptr);
+            if (!info)
+                continue;
+            std::string_view const name(reinterpret_cast<char const*>(xcb_randr_get_output_info_name(info)), std::size_t(xcb_randr_get_output_info_name_length(info)));
+            found = name == wanted && info->connection == XCB_RANDR_CONNECTION_CONNECTED;
+            if (found) {
+                // Nobody would hear of it if it was this one before. They ask
+                // after both, so they never see that there was none.
+                xcb_randr_set_output_primary(connection, root, XCB_NONE);
+                xcb_randr_set_output_primary(connection, root, outputs[i]);
+            }
+            std::free(info);
+        }
+        std::free(resources);
+    }
+    xcb_flush(connection);
+    // Xwayland hears of a new screen when we do, and needs a moment.
+    if (!found && m_primaryAttempts-- > 0)
+        wl_event_source_timer_update(m_primaryTimer, 100);
 }
 
 #else
@@ -480,6 +544,8 @@ std::unique_ptr<Xwayland> Xwayland::Create(Server&, wlr_compositor*, std::functi
 Xwayland::~Xwayland() = default;
 char const* Xwayland::DisplayName() const { return ""; }
 void Xwayland::UpdateWorkArea() { }
+void Xwayland::UpdatePrimaryScreen() { }
+void Xwayland::NoticeProgram(wlr_xwayland_surface*) { }
 
 #endif
 

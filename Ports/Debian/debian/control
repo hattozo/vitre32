@@ -5,7 +5,7 @@ Maintainer: Hattozo <29583664+Hattozo@users.noreply.github.com>
 Build-Depends: debhelper-compat (= 13), cmake, ninja-build, pkgconf,
  qt6-base-dev, qt6-base-private-dev, qt6-wayland-dev, qt6-wayland-private-dev, qt6-multimedia-dev, qt6-svg-dev,
  libwlroots-0.20-dev, libwayland-dev, wayland-protocols, libxkbcommon-dev, libinput-dev, libdrm-dev, libgbm-dev,
- libpango1.0-dev, libfontconfig-dev, libpng-dev, libxcb1-dev, libxcb-ewmh-dev, libxcb-icccm4-dev,
+ libpango1.0-dev, libfontconfig-dev, libpng-dev, libxcb1-dev, libxcb-randr0-dev, libxcb-ewmh-dev, libxcb-icccm4-dev,
  libpam0g-dev, libpipewire-0.3-dev
 Standards-Version: 4.7.2
 Homepage: https://github.com/hattozo/vitre32

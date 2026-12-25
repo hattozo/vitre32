@@ -555,7 +555,6 @@ void Server::Focus(Toplevel* toplevel)
             SwitchWorkspace(toplevel->Workspace());
         std::erase(m_recent, toplevel);
         m_recent.insert(m_recent.begin(), toplevel);
-        toplevel->Raise();
     }
 
     if (m_focused != toplevel) {
@@ -566,11 +565,26 @@ void Server::Focus(Toplevel* toplevel)
         if (toplevel)
             toplevel->SetActivated(true);
     }
+    UpdateLayers();
+    if (toplevel)
+        toplevel->Raise();
     // A lock screen or launcher keeps the keyboard.
     if (m_focusedLayer && m_focusedLayer->TakesKeyboardExclusively())
         return;
     m_focusedLayer = nullptr;
     m_input->FocusKeyboard(toplevel ? toplevel->Surface() : nullptr);
+}
+
+bool Server::HasFullscreen() const
+{
+    return std::any_of(m_recent.begin(), m_recent.end(), [](auto const* window) { return window->IsVisible() && window->CoversEverything(); });
+}
+
+void Server::UpdateLayers()
+{
+    // From the back, as a window becomes the first one in its new layer.
+    for (auto it = m_recent.rbegin(); it != m_recent.rend(); ++it)
+        (*it)->UpdateLayer();
 }
 
 void Server::FocusMostRecent()
@@ -641,7 +655,7 @@ void Server::LogOut()
         Quit();
         return;
     }
-    for (auto const layer : { Layer::Windows, Layer::WindowsOnTop, Layer::Top, Layer::Fullscreen, Layer::Overlay, Layer::Menu })
+    for (auto const layer : { Layer::Windows, Layer::WindowsOnTop, Layer::Top, Layer::Fullscreen, Layer::OnTopOfFullscreen, Layer::Overlay, Layer::Menu })
         wlr_scene_node_set_enabled(&m_layers[std::size_t(layer)]->node, false);
     m_shell->LoggingOut();
     auto* timer = wl_event_loop_add_timer(wl_display_get_event_loop(m_display), [](void* data) {
