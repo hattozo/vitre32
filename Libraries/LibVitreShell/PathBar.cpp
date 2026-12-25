@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "PathBar.h"
 
+#include "NaturalOrder.h"
 #include "Places.h"
 
-#include <QCollator>
 #include <QCompleter>
 #include <QDir>
 #include <QFileSystemModel>
@@ -139,9 +139,7 @@ void PathBar::SetPath(QString const& path)
 void PathBar::ShowChildren(QToolButton& arrow, QString const& path)
 {
     auto names = QDir(path).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
-    QCollator order;
-    order.setNumericMode(true);
-    order.setCaseSensitivity(Qt::CaseInsensitive);
+    auto const order = NaturalOrder();
     std::sort(names.begin(), names.end(), order);
     QMenu menu;
     auto const icon = QIcon::fromTheme(QStringLiteral("folder"));

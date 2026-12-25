@@ -152,6 +152,10 @@ def inner(programs):
     try:
         check(wait_for(lambda: owned("org.freedesktop.impl.portal.desktop.vitre32")), "the backend starts")
         check(wait_for(lambda: not owned(portal)), "and ends the other portal")
+        # The portal only offers some things to programs with a name. Others get it
+        # from the desktop that starts them.
+        bus.call_sync(portal, path, "org.freedesktop.host.portal.Registry", "Register",
+                      GLib.Variant("(sa{sv})", ("org.vitre32.Calculator", {})), None, 0, 20000)
         available = bus.call_sync(portal, path, "org.freedesktop.DBus.Properties", "Get",
                                   GLib.Variant("(ss)", (interface, "AvailableSourceTypes")), None, 0, 20000).unpack()[0]
         check(available == 3, "xdg-desktop-portal finds it")

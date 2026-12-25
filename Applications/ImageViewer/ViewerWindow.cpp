@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "ViewerWindow.h"
 
+#include <LibVitreShell/NaturalOrder.h>
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreShell/HelpMenu.h>
@@ -8,7 +9,6 @@
 #include <QActionGroup>
 #include <QApplication>
 #include <QClipboard>
-#include <QCollator>
 #include <QDir>
 #include <QDragEnterEvent>
 #include <QFileDialog>
@@ -150,9 +150,7 @@ QStringList ViewerWindow::Neighbors() const
     auto files = QFileInfo(m_path).dir().entryList(Patterns(), QDir::Files);
     if (auto const mine = QFileInfo(m_path).fileName(); !files.contains(mine))
         files << mine; // with an unusual name
-    QCollator order;
-    order.setNumericMode(true); // 2 comes before 10
-    order.setCaseSensitivity(Qt::CaseInsensitive);
+    auto const order = NaturalOrder();
     std::sort(files.begin(), files.end(), order);
     return files;
 }

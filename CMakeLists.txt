@@ -29,8 +29,11 @@ find_package(Qt6GuiPrivate ${Qt6_VERSION} EXACT QUIET)
 set(VITRE_RES_INSTALL_DIR "${CMAKE_INSTALL_FULL_DATADIR}/Vitre32")
 set(VITRE_QT_PLUGIN_DIR "${CMAKE_INSTALL_LIBDIR}/qt6/plugins" CACHE STRING
     "Where Qt plugins are installed, relative to the prefix")
-# Lets installed plugins find libVitre32QtTheme under any prefix.
-set(CMAKE_INSTALL_RPATH "${CMAKE_INSTALL_FULL_LIBDIR}")
+# Lets installed plugins find libVitre32QtTheme under any prefix. The system
+# looks into its own directory anyway, and Fedora allows nobody to say it again.
+if(NOT CMAKE_INSTALL_PREFIX STREQUAL "/usr")
+    set(CMAKE_INSTALL_RPATH "${CMAKE_INSTALL_FULL_LIBDIR}")
+endif()
 
 # Each component is added here as it is implemented.
 foreach(component

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "FileDialog.h"
 
+#include "NaturalOrder.h"
 #include "FileModel.h"
 #include "Launcher.h"
 #include "PathBar.h"
@@ -12,7 +13,6 @@
 
 #include <QApplication>
 #include <QMouseEvent>
-#include <QCollator>
 #include <QComboBox>
 #include <QCompleter>
 #include <QDateTime>
@@ -63,8 +63,6 @@ public:
         : QSortFilterProxyModel(parent)
         , m_thumbnails(thumbnails)
     {
-        m_order.setNumericMode(true);
-        m_order.setCaseSensitivity(Qt::CaseInsensitive);
     }
 
     void SetFilter(FileFilter const& filter)
@@ -193,7 +191,7 @@ private:
     }
 
     Thumbnails& m_thumbnails;
-    QCollator m_order;
+    QCollator m_order { NaturalOrder() };
     QList<QRegularExpression> m_patterns;
     QStringList m_mimeTypes;
     QString m_directory;
@@ -345,9 +343,7 @@ private:
             return;
         item->setData(0, s_readRole, true);
         auto names = QDir(PathOf(*item)).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
-        QCollator order;
-        order.setNumericMode(true);
-        order.setCaseSensitivity(Qt::CaseInsensitive);
+        auto const order = NaturalOrder();
         std::sort(names.begin(), names.end(), order);
         auto const icon = QIcon::fromTheme(QStringLiteral("folder"));
         for (auto const& name : names)

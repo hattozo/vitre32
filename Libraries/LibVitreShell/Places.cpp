@@ -26,8 +26,9 @@ QList<MountedVolume> Volumes()
         auto const type = QString::fromUtf8(storage.fileSystemType());
         static QStringList const network { QStringLiteral("nfs"), QStringLiteral("nfs4"), QStringLiteral("cifs"), QStringLiteral("smb3"), QStringLiteral("smbfs"), QStringLiteral("fuse.sshfs") };
         bool const isNetwork = network.contains(type);
-        // Not what the system mounts for itself.
-        bool const isDisk = device.startsWith(QLatin1String("/dev/")) || type == QLatin1String("zfs") || isNetwork;
+        // Not what the system mounts for itself. The first one is always there,
+        // also in containers and live systems, where it is on no disk.
+        bool const isDisk = path == QLatin1String("/") || device.startsWith(QLatin1String("/dev/")) || type == QLatin1String("zfs") || isNetwork;
         if (!storage.isValid() || !storage.isReady() || !isDisk || path.startsWith(QLatin1String("/boot")) || path.startsWith(QLatin1String("/efi")) || path.startsWith(QLatin1String("/var/lib")) || path.startsWith(QLatin1String("/snap")))
             continue;
         // A disk that is mounted in several places, such as btrfs subvolumes.

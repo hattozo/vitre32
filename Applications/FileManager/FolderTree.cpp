@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "FolderTree.h"
 
-#include <QCollator>
+#include <LibVitreShell/NaturalOrder.h>
 #include <QDir>
 #include <QFileSystemWatcher>
 #include <QMimeData>
@@ -78,9 +78,7 @@ QStringList FolderTree::DirectoriesIn(QString const& path) const
     QStringList paths;
     for (auto const& info : QDir(path).entryInfoList(filter, QDir::Unsorted))
         paths << info.filePath();
-    QCollator collator;
-    collator.setNumericMode(true);
-    collator.setCaseSensitivity(Qt::CaseInsensitive);
+    auto const collator = NaturalOrder();
     std::sort(paths.begin(), paths.end(), collator);
     return paths;
 }
