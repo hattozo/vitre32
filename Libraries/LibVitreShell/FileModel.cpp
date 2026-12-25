@@ -4,6 +4,7 @@
 #include <LibVitreShell/IconDelegate.h>
 #include <LibVitreShell/HumanSize.h>
 #include <LibVitreShell/Launcher.h>
+#include <LibVitreShell/RootFiles.h>
 
 #include <QAbstractFileIconProvider>
 #include <QDateTime>
@@ -122,6 +123,32 @@ QVariant FileModel::data(QModelIndex const& index, int role) const
     default:
         return {};
     }
+}
+
+// Qt looks at the permissions of the file, but renaming it takes those of its
+// directory.
+Qt::ItemFlags FileModel::flags(QModelIndex const& index) const
+{
+    auto flags = QFileSystemModel::flags(index);
+    if (!m_offersProtected || !index.isValid() || index.column() != Name)
+        return flags;
+    auto const path = filePath(index);
+    QFileInfo const directory(QFileInfo(path).absolutePath());
+    if (directory.isWritable() || RootFiles::IsNeededIn(directory.filePath()))
+        flags |= Qt::ItemIsEditable;
+    if (isDir(index) && RootFiles::IsNeededIn(path))
+        flags |= Qt::ItemIsDropEnabled;
+    return flags;
+}
+
+bool FileModel::setData(QModelIndex const& index, QVariant const& value, int role)
+{
+    if (m_offersProtected && role == Qt::EditRole && index.isValid() && index.column() == Name && RootFiles::IsNeededFor(filePath(index))) {
+        if (auto const name = value.toString(); name != fileName(index) && !name.isEmpty() && !name.contains(QLatin1Char('/')) && name != QLatin1String(".") && name != QLatin1String(".."))
+            Q_EMIT RenameWanted(filePath(index), name);
+        return false;
+    }
+    return QFileSystemModel::setData(index, value, role);
 }
 
 QVariant FileModel::headerData(int section, Qt::Orientation orientation, int role) const

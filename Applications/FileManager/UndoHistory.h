@@ -7,6 +7,8 @@
 
 namespace Vitre {
 
+class RootFiles;
+
 // What Explorer did to files, to undo and redo it. All windows of a process
 // share it. Undoing never overwrites or destroys anything: copies and new files
 // go to the Recycle Bin, and where another file is in the way, it stops.
@@ -43,7 +45,7 @@ private:
     };
     QStringList Reverse(QList<Step>& from, QList<Step>& to);
     // Turns it into its opposite. Returns why that failed, or nothing.
-    static QString Reverse(Change&);
+    static QString Reverse(Change&, RootFiles&);
 
     QList<Step> m_done;
     QList<Step> m_undone;

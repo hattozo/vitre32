@@ -5,6 +5,7 @@
 #include <LibVitreShell/HumanSize.h>
 #include <LibVitreShell/Launcher.h>
 
+#include <QCheckBox>
 #include <QCloseEvent>
 #include <QCoreApplication>
 #include <QFontDatabase>
@@ -25,12 +26,16 @@ namespace Vitre {
 using Action = PackageBackend::Action;
 using Kind = PackageChange::Kind;
 
+static bool Installs(Action action) { return action == Action::Install || action == Action::InstallFiles; }
+static bool Removes(Action action) { return action == Action::Remove || action == Action::RemoveOnly; }
+
 ChangeDialog::ChangeDialog(QList<PackageStep> steps, QHash<QString, QHash<QString, QString>> installed, QWidget* parent)
     : QDialog(parent)
     , m_steps(std::move(steps))
     , m_installed(std::move(installed))
     , m_text(new QLabel)
     , m_list(new QTreeWidget)
+    , m_keep(new QCheckBox(tr("&Keep dependencies: remove nothing but the package itself")))
     , m_warning(new QLabel)
     , m_space(new QWidget)
     , m_passwordRow(new QWidget)
@@ -42,8 +47,8 @@ ChangeDialog::ChangeDialog(QList<PackageStep> steps, QHash<QString, QHash<QStrin
     , m_cancel(new QPushButton(tr("Cancel")))
 {
     auto const action = m_steps.first().action;
-    setWindowTitle(action == Action::Install ? tr("Install Packages") : action == Action::Remove ? tr("Remove Packages") : action == Action::UpdateAll ? tr("Update Everything") : tr("Check for Updates"));
-    m_ok->setText(action == Action::Install ? tr("&Install") : action == Action::Remove ? tr("&Remove") : action == Action::UpdateAll ? tr("&Update") : tr("&Check"));
+    setWindowTitle(Installs(action) ? tr("Install Packages") : Removes(action) ? tr("Remove Packages") : action == Action::UpdateAll ? tr("Update Everything") : tr("Check for Updates"));
+    m_ok->setText(Installs(action) ? tr("&Install") : Removes(action) ? tr("&Remove") : action == Action::UpdateAll ? tr("&Update") : tr("&Check"));
 
     m_text->setWordWrap(true);
     m_text->setTextFormat(Qt::PlainText);
@@ -93,6 +98,7 @@ ChangeDialog::ChangeDialog(QList<PackageStep> steps, QHash<QString, QHash<QStrin
     layout->addWidget(m_list, 1);
     layout->addWidget(m_log, 1);
     layout->addWidget(m_space, 1);
+    layout->addWidget(m_keep);
     layout->addWidget(m_warning);
     layout->addWidget(m_passwordRow);
     layout->addLayout(buttons);
@@ -100,6 +106,11 @@ ChangeDialog::ChangeDialog(QList<PackageStep> steps, QHash<QString, QHash<QStrin
 
     connect(m_ok, &QPushButton::clicked, this, &ChangeDialog::Go);
     connect(m_cancel, &QPushButton::clicked, this, &ChangeDialog::reject);
+    connect(m_keep, &QCheckBox::toggled, this, [this](bool keep) {
+        for (auto& step : m_steps)
+            step.action = keep ? Action::RemoveOnly : Action::Remove;
+        LookAt(0); // the list shows what that changes
+    });
     connect(m_details, &QPushButton::clicked, this, [this] {
         bool const show = m_log->isHidden();
         m_log->setVisible(show);
@@ -151,6 +162,7 @@ void ChangeDialog::SetStage(Stage stage)
     m_progress->setVisible(stage == Stage::Looking || stage == Stage::Working);
     m_progress->setRange(0, 0);
     m_list->setVisible(isPreview && m_count > 0);
+    m_keep->setVisible(isPreview && Removes(m_steps.first().action) && std::any_of(m_steps.begin(), m_steps.end(), [](auto const& step) { return step.backend->CanKeepDependencies(); }));
     m_log->setVisible(m_hasFailed);
     m_space->setVisible(m_list->isHidden() && m_log->isHidden());
     m_details->setVisible(stage == Stage::Working || stage == Stage::Done);
@@ -219,7 +231,7 @@ void ChangeDialog::LookAt(int number)
             m_text->setText(tr("There is nothing to change."));
         else
             m_text->setText((m_count == 1 ? tr("One package will be changed") : tr("These %1 packages will be changed").arg(m_count))
-                + (m_total > 0 && m_steps.first().action != Action::Remove ? QStringLiteral(" (%1):").arg(HumanSize(m_total)) : QStringLiteral(":")));
+                + (m_total > 0 && !Removes(m_steps.first().action) ? QStringLiteral(" (%1):").arg(HumanSize(m_total)) : QStringLiteral(":")));
         bool const canGo = m_steps.first().action == Action::Refresh || m_count > 0;
         m_ok->setVisible(canGo);
         m_passwordRow->setVisible(canGo && !m_passwordRow->isHidden());
@@ -258,7 +270,7 @@ QList<PackageChange> ChangeDialog::AsAsked(PackageStep const& step) const
 {
     QList<PackageChange> changes;
     for (auto const& package : step.packages)
-        changes << PackageChange { step.action == Action::Install ? Kind::Install : step.action == Action::Remove ? Kind::Remove : Kind::Upgrade, package.id, package.newVersion.isEmpty() ? package.version : package.newVersion, package.size };
+        changes << PackageChange { Installs(step.action) ? Kind::Install : Removes(step.action) ? Kind::Remove : Kind::Upgrade, package.id, package.newVersion.isEmpty() ? package.version : package.newVersion, package.size };
     return changes;
 }
 
@@ -272,7 +284,7 @@ void ChangeDialog::Looked(int number, QByteArray const& output, int code)
     // Some report that they were told not to do it as an error.
     if (changes.isEmpty() && code != 0) {
         m_log->setPlainText(QString::fromUtf8(output));
-        Fail(step.action == Action::Remove ? tr("This can't be removed, as other packages need it:") : tr("This is not possible:"));
+        Fail(Removes(step.action) ? tr("This can't be removed, as other packages need it:") : tr("This is not possible:"));
         return;
     }
     Add(*step.backend, changes);
@@ -319,6 +331,8 @@ void ChangeDialog::Warn()
         }
     }
     vital.removeDuplicates();
+    if (m_steps.first().action == Action::InstallFiles)
+        warnings << tr("A package from a file can change anything on this computer. Only install it if you trust where it comes from.");
     if (!vital.isEmpty())
         warnings << tr("Warning: without %1, this computer or this desktop may not start any more.").arg(vital.join(QLatin1String(", ")));
     // Vitre32 uses parts of Qt that change with every version.

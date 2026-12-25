@@ -21,6 +21,7 @@ void ShowKeyboard();
 void ShowAccessibility();
 void ShowPower(QString const& page);
 void ShowRegional();
+void ShowDefaults();
 void ShowFonts(QString const& file);
 void ShowUsers();
 void ShowNetwork();

@@ -41,7 +41,7 @@ vitre_add_test(TestFileManager
     LIBRARIES LibVitreSettings LibVitreShell LibVitreQtTheme Qt6::Widgets Qt6::Test)
 target_include_directories(TestFileManager PRIVATE "${file_manager}")
 set_target_properties(TestFileManager PROPERTIES AUTOMOC ON)
-add_dependencies(TestFileManager VitreStyle VitrePlatformTheme)
+add_dependencies(TestFileManager VitreStyle VitrePlatformTheme RootFiles)
 set_property(TEST TestFileManager APPEND PROPERTY ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen"
     "QT_QPA_PLATFORMTHEME=vitre32"

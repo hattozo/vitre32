@@ -30,6 +30,12 @@ public:
 
     PackageWindow();
     void Open(Page);
+    // Tells if one of them is for another system.
+    void InstallFiles(QStringList const& paths);
+
+protected:
+    void dragEnterEvent(QDragEnterEvent*) override;
+    void dropEvent(QDropEvent*) override;
 
 private:
     struct List {

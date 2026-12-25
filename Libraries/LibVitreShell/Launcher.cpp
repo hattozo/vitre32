@@ -4,6 +4,7 @@
 #include "MissingParts.h"
 #include "OpenWithDialog.h"
 #include "ProgramFile.h"
+#include "RootFiles.h"
 
 #include <LibVitreCore/XdgPaths.h>
 
@@ -163,6 +164,8 @@ bool Launcher::Run(QStringList command, QString const& workingDirectory, QString
 {
     if (command.isEmpty())
         return false;
+    if (RootFiles::StartFromWindow(command, workingDirectory, id))
+        return true;
     // The portal only lets programs with a name use global shortcuts and some
     // other things. It has to be there before the program starts any others.
     auto const helper = QCoreApplication::applicationDirPath() + QStringLiteral("/StartProgram");
@@ -287,11 +290,13 @@ QIcon Launcher::IconForFile(QFileInfo const& file)
     return {};
 }
 
-std::vector<DesktopEntry> Launcher::ProgramsFor(QFileInfo const& file)
+std::vector<DesktopEntry> Launcher::ProgramsFor(QFileInfo const& file) { return ProgramsForType(QMimeDatabase().mimeTypeForFile(file).name()); }
+
+// It may be one that no file has, such as x-scheme-handler/https.
+std::vector<DesktopEntry> Launcher::ProgramsForType(QString const& mimeType)
 {
-    auto const type = QMimeDatabase().mimeTypeForFile(file);
     std::vector<DesktopEntry> programs;
-    for (auto const& name : QStringList(type.name()) + type.allAncestors()) {
+    for (auto const& name : QStringList(mimeType) + QMimeDatabase().mimeTypeForName(mimeType).allAncestors()) {
         // Everything is a stream of bytes; that says nothing.
         if (name == QLatin1String("application/octet-stream"))
             continue;
@@ -306,7 +311,9 @@ std::vector<DesktopEntry> Launcher::ProgramsFor(QFileInfo const& file)
 }
 
 // See the "Association between MIME types and applications" specification.
-DesktopEntry const* Launcher::DefaultFor(QFileInfo const& file)
+DesktopEntry const* Launcher::DefaultFor(QFileInfo const& file) { return DefaultForType(QMimeDatabase().mimeTypeForFile(file).name()); }
+
+DesktopEntry const* Launcher::DefaultForType(QString const& mimeType)
 {
     std::vector<std::filesystem::path> directories { XdgPaths::SettingsFile().parent_path().parent_path() };
     auto const system = qEnvironmentVariable("XDG_CONFIG_DIRS", QStringLiteral("/etc/xdg"));
@@ -321,8 +328,8 @@ DesktopEntry const* Launcher::DefaultFor(QFileInfo const& file)
                 lists.push_back(std::move(*list));
         }
     }
-    auto const type = QMimeDatabase().mimeTypeForFile(file);
-    for (auto const& name : QStringList(type.name()) + type.aliases() + type.allAncestors()) {
+    auto const type = QMimeDatabase().mimeTypeForName(mimeType);
+    for (auto const& name : QStringList(mimeType) + type.aliases() + type.allAncestors()) {
         if (name == QLatin1String("application/octet-stream"))
             continue;
         for (auto const& list : lists) {
@@ -336,11 +343,12 @@ DesktopEntry const* Launcher::DefaultFor(QFileInfo const& file)
     return nullptr;
 }
 
-bool Launcher::SetDefault(QString const& mimeType, QString const& id)
+bool Launcher::SetDefault(QStringList const& mimeTypes, QString const& id)
 {
     auto const path = XdgPaths::SettingsFile().parent_path().parent_path() / "mimeapps.list";
     auto list = ConfigFile::Load(path).value_or(ConfigFile {});
-    list.Set("Default Applications", mimeType.toStdString(), id.toStdString() + ";");
+    for (auto const& type : mimeTypes)
+        list.Set("Default Applications", type.toStdString(), id.toStdString() + ";");
     return list.Save(path);
 }
 
@@ -407,6 +415,17 @@ QString Launcher::ChooseDefault(QFileInfo const& file, QWidget* parent)
         return {};
     }
     return id;
+}
+
+QString Launcher::Choose(QString const& mimeType, QString const& subject, QWidget* parent)
+{
+    OpenWithDialog dialog(subject, ProgramsForType(mimeType), Entries(), parent);
+    if (auto const* program = DefaultForType(mimeType))
+        dialog.Select(QString::fromStdString(program->id));
+    if (dialog.exec() != QDialog::Accepted)
+        return {};
+    m_stale = true; // it may be a new one
+    return dialog.Chosen();
 }
 
 void Launcher::OpenFile(QFileInfo const& file, bool mayRun)

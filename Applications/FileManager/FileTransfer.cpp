@@ -12,6 +12,9 @@
 #include <filesystem>
 #include <system_error>
 
+#include <sys/stat.h>
+#include <unistd.h>
+
 namespace Vitre {
 
 namespace fs = std::filesystem;
@@ -20,6 +23,18 @@ static QString Tr(char const* text) { return QCoreApplication::translate("FileTr
 static fs::path Native(QString const& path) { return QFile::encodeName(path).toStdString(); }
 static bool Exists(QFileInfo const& file) { return file.exists() || file.isSymLink(); }
 static bool IsRealDir(QFileInfo const& file) { return file.isDir() && !file.isSymLink(); }
+
+// Root's work belongs to someone else: what was moved keeps its owner, and a copy
+// gets that of its directory. `file` may still have another name.
+static void SetOwner(QString const& file, QString const& source, QString const& target, bool moving)
+{
+    if (::geteuid() != 0)
+        return;
+    struct stat like {};
+    auto const from = QFile::encodeName(moving ? source : QFileInfo(target).absolutePath());
+    if ((moving ? ::lstat(from.constData(), &like) : ::stat(from.constData(), &like)) == 0)
+        (void)!::lchown(QFile::encodeName(file).constData(), like.st_uid, like.st_gid);
+}
 
 QString UniqueName(QString const& directory, QString const& name)
 {
@@ -40,6 +55,19 @@ FileTransfer::FileTransfer(Kind kind, QStringList sources, QString directory, Ca
     , m_directory(std::move(directory))
     , m_callbacks(std::move(callbacks))
 {
+}
+
+QStringList FileTransfer::MoveTo(QString const& source, QString const& target)
+{
+    FileTransfer transfer(Kind::Move, {}, {},
+        { .resolve = [](QString const&, QString const&, bool) { return Answer::Skip; }, .progress = [](QString const&, qint64, qint64) {}, .cancelled = [] { return false; } });
+    if (Exists(QFileInfo(target)))
+        transfer.Fail(target, Tr("There is another file of this name"));
+    else if (!Exists(QFileInfo(source)))
+        transfer.Fail(source, Tr("The file does not exist any more"));
+    else
+        transfer.Transfer(source, target);
+    return transfer.Errors();
 }
 
 bool FileTransfer::Stopped()
@@ -162,6 +190,8 @@ void FileTransfer::Transfer(QString const& source, QString const& target)
             fs::remove(Native(target), ec);
         if (!ec)
             fs::copy_symlink(Native(source), Native(target), ec);
+        if (!ec)
+            SetOwner(target, source, target, moving);
         if (!ec && moving)
             fs::remove(Native(source), ec);
         if (ec)
@@ -183,6 +213,8 @@ void FileTransfer::Transfer(QString const& source, QString const& target)
             Transfer(child.filePath(), target + QLatin1Char('/') + child.fileName());
         if (!replace && !m_stopped)
             QFile::setPermissions(target, from.permissions());
+        if (!replace)
+            SetOwner(target, source, target, moving);
         // Only works if everything in it was moved.
         if (moving && !m_stopped)
             dir.rmdir(QStringLiteral("."));
@@ -229,6 +261,7 @@ bool FileTransfer::CopyFile(QString const& source, QString const& target, bool r
         Fail(target, out.errorString());
         return false;
     }
+    SetOwner(out.fileName(), source, target, m_kind == Kind::Move);
     out.setPermissions(in.permissions());
     out.setFileTime(QFileInfo(source).lastModified(), QFileDevice::FileModificationTime);
     std::error_code ec;

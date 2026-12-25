@@ -15,6 +15,10 @@ namespace Vitre {
 ProcessModel::ProcessModel(QObject* parent)
     : QAbstractTableModel(parent)
 {
+    connect(&m_launcher, &Launcher::Changed, this, [this] {
+        m_programs.clear();
+        m_icons.clear();
+    });
 }
 
 void ProcessModel::Update(std::vector<ProcessInfo> processes)
@@ -62,6 +66,41 @@ void ProcessModel::Update(std::vector<ProcessInfo> processes, double seconds)
     }
 }
 
+// That of the program in the start menu which starts it, or a plain one.
+QIcon ProcessModel::IconFor(ProcessInfo const& process) const
+{
+    if (auto const it = m_icons.constFind(process.name); it != m_icons.constEnd())
+        return *it;
+    if (m_programs.isEmpty()) {
+        for (auto const& entry : m_launcher.Entries()) {
+            auto const command = entry.Command();
+            if (command.empty())
+                continue;
+            auto const program = QFileInfo(QString::fromStdString(command.front())).fileName();
+            // These start many different ones.
+            static QStringList const s_starters { QStringLiteral("env"), QStringLiteral("sh"), QStringLiteral("bash"), QStringLiteral("flatpak"), QStringLiteral("wine"), QStringLiteral("python"), QStringLiteral("python3"), QStringLiteral("java") };
+            auto const id = QString::fromStdString(entry.id);
+            // The one that is in the menu comes first, and that without options.
+            if (!s_starters.contains(program) && (!m_programs.contains(program) || (!entry.hidden && command.size() == 1)))
+                m_programs.insert(program, id);
+        }
+    }
+    auto const name = QString::fromStdString(process.name);
+    auto const first = QFileInfo(QString::fromStdString(process.command).section(QLatin1Char(' '), 0, 0)).fileName();
+    DesktopEntry const* entry = nullptr;
+    if (!process.command.empty()) {
+        // Also "discord" for "discord-something"
+        for (auto const& key : { first, name, name.section(QLatin1Char('-'), 0, 0) }) {
+            if (!entry && m_programs.contains(key))
+                entry = m_launcher.Find(m_programs.value(key));
+        }
+        if (!entry)
+            entry = m_launcher.FindForWindow(name);
+    }
+    // Drawn once, as the list is painted often.
+    return *m_icons.insert(process.name, QIcon(Launcher::IconFor(entry).pixmap(16, 16)));
+}
+
 int ProcessModel::ThreadCount() const
 {
     int count = 0;
@@ -79,6 +118,8 @@ QVariant ProcessModel::data(QModelIndex const& index, int role) const
     }
     if (role == Qt::ToolTipRole)
         return QString::fromStdString(process.command.substr(0, 1000));
+    if (role == Qt::DecorationRole && index.column() == Name)
+        return IconFor(process);
     if (role != Qt::DisplayRole && role != SortRole)
         return {};
     bool const shown = role == Qt::DisplayRole;

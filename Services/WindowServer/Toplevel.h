@@ -68,6 +68,7 @@ public:
     void HasFlown(); // the titlebar has arrived
     void SetAlwaysOnTop(bool);
     bool IsAlwaysOnTop() const { return m_onTop; }
+    bool IsOnTop() const; // or because of a window that it belongs to
     void SetWorkspace(int);
     void Raise();
     // Whether it is above the taskbar and other windows: in full screen, until

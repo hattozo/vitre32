@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: BSD-2-Clause
-//   PackageManager [--updates | --search [TEXT]]
+//   PackageManager [--updates | --install FILE | --search [TEXT]]
 #include "PackageWindow.h"
 
 #include <LibVitreWayland/OnlyOne.h>
 
 #include <QApplication>
 #include <QLineEdit>
+#include <QTimer>
 
 int main(int argc, char** argv)
 {
@@ -22,6 +23,9 @@ int main(int argc, char** argv)
         static QString const s_search = QStringLiteral("--search ");
         if (what == QLatin1String("--updates"))
             window.Open(PackageWindow::Updates);
+        static QString const s_install = QStringLiteral("--install ");
+        if (what.startsWith(s_install))
+            QTimer::singleShot(0, &window, [&window, path = what.mid(s_install.size())] { window.InstallFiles({ path }); });
         if (what.startsWith(s_search)) {
             window.Open(PackageWindow::Available);
             window.findChild<QLineEdit*>()->setText(what.mid(s_search.size()));

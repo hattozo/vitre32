@@ -23,6 +23,7 @@
 #include <LibVitreShell/OpenWithDialog.h>
 #include <LibVitreShell/MissingParts.h>
 #include <LibVitreShell/ProgramFile.h>
+#include <LibVitreShell/RootFiles.h>
 #include <LibVitreCore/Sound.h>
 #include <LibVitreShell/TrashCan.h>
 
@@ -43,6 +44,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListView>
+#include <QMenu>
 #include <QMimeData>
 #include <QScopeGuard>
 #include <QSignalSpy>
@@ -50,6 +52,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
+#include <QTreeView>
 #include <QToolBar>
 #include <QTreeWidget>
 
@@ -1079,6 +1082,142 @@ private Q_SLOTS:
         QVERIFY(isAt("/s"));
         QTest::mouseClick(window->statusBar(), Qt::ForwardButton);
         QVERIFY(!isAt("/s"));
+        window->close();
+    }
+
+    // With a sudo that only pretends, but whose programs may really do more: they
+    // are root in a namespace of their own.
+    void changesProtectedFolders()
+    {
+        if (::geteuid() == 0 || QProcess::execute("unshare", { "-r", "true" }) != 0)
+            QSKIP("no user namespaces here");
+        Write("bin/sudo", "#!/bin/sh\nIFS= read -r word\n[ \"$word\" = secret ] || exit 1\nwhile [ \"$1\" != -- ]; do shift; done\nshift\nexec unshare -r \"$@\"\n");
+        QVERIFY(QFile::setPermissions(Path("bin/sudo"), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        auto const before = qgetenv("PATH");
+        qputenv("PATH", Path("bin").toLocal8Bit() + ':' + before);
+        auto const putBack = qScopeGuard([&] {
+            qputenv("PATH", before);
+            for (auto const* name : { "p", "p/sub" })
+                ::chmod(QFile::encodeName(Path(name)).constData(), 0755);
+        });
+        Write("p/file", "protected");
+        Write("p/sub/inner", "inner");
+        Write("mine/new", "new");
+        for (auto const* name : { "p/sub", "p" })
+            QCOMPARE(::chmod(QFile::encodeName(Path(name)).constData(), 0555), 0);
+        QVERIFY(RootFiles::IsNeededIn(Path("p")) && RootFiles::IsNeededFor(Path("p/file")) && !RootFiles::IsNeededFor(Path("mine/new")));
+
+        // Types this into every dialog that asks for a password.
+        QString password = "guess";
+        int asked = 0;
+        QTimer answers;
+        connect(&answers, &QTimer::timeout, this, [&] {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            auto* line = dialog ? dialog->findChild<QLineEdit*>() : nullptr;
+            if (!line || !line->isEnabled() || line->echoMode() != QLineEdit::Password)
+                return;
+            ++asked;
+            if (password.isEmpty()) {
+                dialog->reject();
+                return;
+            }
+            line->setText(std::exchange(password, "secret"));
+            QTest::keyClick(line, Qt::Key_Return);
+        });
+        answers.start(20);
+
+        // Nothing happens without it.
+        password.clear();
+        RootFiles nobody(nullptr, "test");
+        QCOMPARE(nobody.Make(Path("p/none"), true), " ");
+        QCOMPARE(nobody.Make(Path("p/none"), true), " "); // and it isn't asked again
+        QCOMPARE(asked, 1);
+        QVERIFY(!QFileInfo::exists(Path("p/none")));
+
+        // A wrong one, then the right one, and only once for several things
+        password = "guess";
+        {
+            RootFiles root(nullptr, "test");
+            QCOMPARE(root.Make(Path("p/folder"), true), "");
+            QCOMPARE(root.Make(Path("p/empty"), false), "");
+            QVERIFY(!root.Make(Path("p/empty"), false).isEmpty());
+            QCOMPARE(root.Move(Path("p/empty"), Path("p/moved")), "");
+            QVERIFY(!root.Move(Path("p/moved"), Path("p/file")).isEmpty()); // replaces nothing
+            QCOMPARE(root.Write(Path("p/moved"), "text"), "");
+            QCOMPARE(root.SetPermissions(Path("p/moved"), 0600), "");
+            QCOMPARE(Read("p/file"), "protected");
+            QCOMPARE(Read("p/moved"), "text");
+        }
+        QCOMPARE(asked, 3);
+
+        // As from the window
+        auto& history = UndoHistory::Instance();
+        FileOperation::Start(Kind::Copy, { Path("mine/new") }, Path("p"));
+        QTRY_COMPARE(Read("p/new"), "new");
+        QTRY_COMPARE(history.UndoName(), "Copy");
+        QTRY_VERIFY(!QApplication::activeModalWidget());
+        QCOMPARE(history.Undo(), {});
+        QVERIFY(!QFileInfo::exists(Path("p/new")));
+        QCOMPARE(history.Redo(), {});
+        QCOMPARE(Read("p/new"), "new");
+        FileOperation::Start(Kind::Move, { Path("p/sub") }, Path("mine"));
+        QTRY_COMPARE(Read("mine/sub/inner"), "inner");
+        QTRY_VERIFY(!QFileInfo::exists(Path("p/sub")));
+        ::chmod(QFile::encodeName(Path("mine/sub")).constData(), 0755);
+        FileOperation::Start(Kind::Delete, { Path("p/new") });
+        QTRY_VERIFY(!QFileInfo::exists(Path("p/new")));
+
+        // The window offers everything.
+        auto* window = new MainWindow(Path("p"));
+        window->show();
+        auto* icons = window->findChild<QListView*>();
+        QVERIFY(icons);
+        auto* model = window->findChild<FileModel*>();
+        QTRY_VERIFY(model->index(Path("p/file")).isValid());
+        QVERIFY(model->flags(model->index(Path("p/file"))) & Qt::ItemIsEditable);
+        for (auto* action : window->findChildren<QAction*>()) {
+            if (action->text() == QLatin1String("&Folder"))
+                QVERIFY(action->isEnabled());
+        }
+        QVERIFY(!model->setData(model->index(Path("p/file")), "renamed", Qt::EditRole));
+        QTRY_COMPARE(Read("p/renamed"), "protected");
+        QTRY_VERIFY(!QApplication::activeModalWidget());
+        window->close();
+    }
+
+    void treeHasMenu()
+    {
+        Write("t/a/f", "1");
+        Write("t/b/f", "1");
+        auto* window = new MainWindow(Path("t/a"), true);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto* tree = window->findChild<QTreeView*>();
+        for (auto* view : window->findChildren<QTreeView*>()) {
+            if (qobject_cast<FolderTree*>(view->model()))
+                tree = view;
+        }
+        auto* folders = qobject_cast<FolderTree*>(tree->model());
+        QVERIFY(folders);
+        auto const other = folders->IndexOf(Path("t/b"));
+        QVERIFY(other.isValid());
+        tree->scrollTo(other);
+        QTest::qWait(200);
+        auto const at = tree->visualRect(other).center();
+        QTest::mouseClick(tree->viewport(), Qt::RightButton, {}, at);
+        QCOMPARE(window->windowTitle(), "a"); // still there
+        Q_EMIT tree->customContextMenuRequested(at);
+        auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+        QVERIFY(menu);
+        QCOMPARE(folders->PathOf(tree->currentIndex()), Path("t/b"));
+        QVERIFY(menu->defaultAction() && menu->defaultAction()->text() == "E&xplore");
+        menu->close();
+        QTRY_COMPARE(folders->PathOf(tree->currentIndex()), Path("t/a"));
+        QCOMPARE(window->windowTitle(), "a");
+        // A new name for the folder that is shown
+        folders->setData(folders->IndexOf(Path("t/a")), "c", Qt::EditRole);
+        QTRY_COMPARE(window->windowTitle(), "c");
+        QVERIFY(folders->IsFixed(folders->IndexOf("/")));
         window->close();
     }
 

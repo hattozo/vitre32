@@ -109,6 +109,7 @@ QVariant FolderTree::data(QModelIndex const& index, int role) const
     auto const* node = NodeOf(index);
     switch (role) {
     case Qt::DisplayRole:
+    case Qt::EditRole:
         return node->name;
     case Qt::DecorationRole:
         return node->icon;
@@ -229,11 +230,29 @@ void FolderTree::SetShowHidden(bool show)
     refresh(refresh, *m_root);
 }
 
+bool FolderTree::IsFixed(QModelIndex const& index) const
+{
+    auto const* node = NodeOf(index);
+    return !node->isDirectory || !node->parent || node->parent == m_root.get() || node->parent == m_computer || !node->parent->isDirectory || node->path == QLatin1String("/")
+        || node->parent->path != QFileInfo(node->path).path();
+}
+
+bool FolderTree::setData(QModelIndex const& index, QVariant const& value, int role)
+{
+    auto const name = value.toString();
+    if (role != Qt::EditRole || !index.isValid() || name.isEmpty() || name == NodeOf(index)->name || name.contains(QLatin1Char('/')) || name == QLatin1String(".") || name == QLatin1String(".."))
+        return false;
+    Q_EMIT RenameWanted(NodeOf(index)->path, name);
+    return false;
+}
+
 Qt::ItemFlags FolderTree::flags(QModelIndex const& index) const
 {
     auto flags = QAbstractItemModel::flags(index);
     if (index.isValid() && NodeOf(index)->isDirectory)
         flags |= Qt::ItemIsDropEnabled;
+    if (index.isValid() && !IsFixed(index))
+        flags |= Qt::ItemIsEditable;
     return flags;
 }
 

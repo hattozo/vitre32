@@ -5,6 +5,7 @@
 #include "UndoHistory.h"
 
 #include <LibVitreShell/MissingParts.h>
+#include <LibVitreShell/RootFiles.h>
 
 #include <QDir>
 #include <QFile>
@@ -90,7 +91,7 @@ void ArchiveOperation::Extract(QString const& archive, QString const& directory,
     operation->m_folder = folder;
     operation->m_then = then;
     operation->m_dialog->setLabelText(operation->m_dialog->fontMetrics().elidedText(file.fileName(), Qt::ElideMiddle, 300));
-    operation->m_temporary = std::make_unique<QTemporaryDir>(QDir(directory).filePath(QStringLiteral(".extracting-XXXXXX")));
+    operation->m_temporary = std::make_unique<QTemporaryDir>(QDir(RootFiles::IsNeededIn(directory) ? QDir::tempPath() : directory).filePath(QStringLiteral(".extracting-XXXXXX")));
     if (!operation->m_temporary->isValid()) {
         operation->Fail(tr("You can't write into \"%1\".").arg(directory));
         return;
@@ -115,7 +116,7 @@ void ArchiveOperation::Compress(QStringList const& files, QString const& kind)
     auto const base = files.size() == 1 ? (first.isDir() ? first.fileName() : first.completeBaseName()) : QFileInfo(directory).fileName();
     operation->m_folder = (base.isEmpty() ? tr("Archive") : base) + QLatin1Char('.') + kind;
     operation->m_dialog->setLabelText(operation->m_dialog->fontMetrics().elidedText(operation->m_folder, Qt::ElideMiddle, 300));
-    operation->m_temporary = std::make_unique<QTemporaryDir>(QDir(directory).filePath(QStringLiteral(".compressing-XXXXXX")));
+    operation->m_temporary = std::make_unique<QTemporaryDir>(QDir(RootFiles::IsNeededIn(directory) ? QDir::tempPath() : directory).filePath(QStringLiteral(".compressing-XXXXXX")));
     if (!operation->m_temporary->isValid()) {
         operation->Fail(tr("You can't write into \"%1\".").arg(directory));
         return;
@@ -226,9 +227,17 @@ void ArchiveOperation::Finish()
     QList<Change> changes;
     bool ok = true;
     // rename() would replace a file.
+    // Into a protected folder, only the last step happens as root.
+    bool const isProtected = RootFiles::IsNeededIn(m_directory);
+    RootFiles root(nullptr, tr("put files into \"%1\"").arg(m_directory));
     auto const move = [&](QString const& source, QString const& name) {
         auto const target = to.filePath(UniqueName(m_directory, name));
-        if (std::rename(QFile::encodeName(source).constData(), QFile::encodeName(target).constData()) == 0)
+        if (isProtected) {
+            if (root.Move(source, target, true).isEmpty())
+                changes.append({ Change::Kind::Appeared, target });
+            else
+                ok = false;
+        } else if (std::rename(QFile::encodeName(source).constData(), QFile::encodeName(target).constData()) == 0)
             changes.append({ Change::Kind::Appeared, target });
         else
             ok = false;
@@ -243,11 +252,11 @@ void ArchiveOperation::Finish()
             move(from.filePath(name), name);
     }
     if (ok && m_then == Then::MoveToTrash) {
-        if (QString inTrash; QFile::moveToTrash(m_archive, &inTrash) && !inTrash.isEmpty())
+        if (QString inTrash; (RootFiles::IsNeededFor(m_archive) ? root.Trash(m_archive, inTrash).isEmpty() : QFile::moveToTrash(m_archive, &inTrash)) && !inTrash.isEmpty())
             changes.append({ Change::Kind::Trashed, m_archive, inTrash });
     }
     UndoHistory::Instance().Record(m_archive.isEmpty() ? tr("Compress") : tr("Extract"), std::move(changes));
-    if (!ok)
+    if (!ok && !(isProtected && changes.isEmpty()))
         QMessageBox::warning(nullptr, m_title, tr("Not everything could be moved to \"%1\".").arg(m_directory));
     deleteLater();
 }

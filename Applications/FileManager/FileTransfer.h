@@ -27,6 +27,9 @@ public:
     FileTransfer(Kind, QStringList sources, QString directory, Callbacks);
 
     void Run();
+    // Moves one file or directory to a name that is still free. Returns what went
+    // wrong.
+    static QStringList MoveTo(QString const& source, QString const& target);
     QStringList const& Errors() const { return m_errors; }
     // The sources that were copied or moved to a place where nothing was before,
     // and where that is. Only this can be undone.

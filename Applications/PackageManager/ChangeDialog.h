@@ -7,6 +7,7 @@
 
 #include <QDialog>
 
+class QCheckBox;
 class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
@@ -51,7 +52,7 @@ private:
     void Warn();
     bool NeedsRoot() const;
 
-    QList<PackageStep> const m_steps;
+    QList<PackageStep> m_steps;
     QHash<QString, QHash<QString, QString>> const m_installed;
     Stage m_stage { Stage::Looking };
     int m_step { 0 };
@@ -65,6 +66,7 @@ private:
 
     QLabel* m_text;
     QTreeWidget* m_list;
+    QCheckBox* m_keep;
     QLabel* m_warning;
     QWidget* m_space; // instead of the list and the messages
     QWidget* m_passwordRow;

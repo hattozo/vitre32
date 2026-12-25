@@ -5,9 +5,16 @@
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreShell/FileDialog.h>
 #include <LibVitreShell/HelpMenu.h>
 #include <LibVitreShell/HumanSize.h>
 
+#include <QFileInfo>
+#include <QUrl>
+#include <QTimer>
+#include <QDropEvent>
+#include <QMessageBox>
+#include <QMimeData>
 #include <QComboBox>
 #include <QFontDatabase>
 #include <QFrame>
@@ -229,6 +236,17 @@ void PackageWindow::CreateMenus()
     m_actAction = package->addAction(QString(), this, &PackageWindow::Act);
     m_detailsAction = package->addAction(tr("&Details..."), this, &PackageWindow::ShowDetails);
     package->addSeparator();
+    package->addAction(tr("&Install Package File..."), QKeySequence::Open, this, [this] {
+        FileDialog dialog(FileDialog::Mode::OpenSeveral, this);
+        QStringList patterns;
+        for (auto const& backend : m_backends) {
+            for (auto const& ending : backend->FileEndings())
+                patterns << QLatin1Char('*') + ending;
+        }
+        dialog.SetFilters({ { tr("Packages"), patterns }, { tr("All Files"), { QStringLiteral("*") } } });
+        if (dialog.exec() == QDialog::Accepted)
+            InstallFiles(dialog.Files());
+    });
     package->addAction(tr("&Repositories..."), this, [this] {
         RepositoryDialog dialog(m_backends, this);
         dialog.exec();
@@ -256,6 +274,7 @@ void PackageWindow::CreateMenus()
         else
             LoadUpdates();
     });
+    setAcceptDrops(true);
     AddHelpMenu(*this, tr("Package Manager"));
 }
 
@@ -586,6 +605,61 @@ void PackageWindow::ShowDetails()
             text->setPlainText(output.trimmed().isEmpty() ? error : QString::fromUtf8(output).trimmed());
     });
     dialog->open();
+}
+
+void PackageWindow::InstallFiles(QStringList const& paths)
+{
+    QList<PackageStep> steps;
+    QStringList others;
+    for (auto const& path : paths) {
+        QFileInfo const file(path);
+        PackageBackend const* backend = nullptr;
+        for (auto const& candidate : m_backends) {
+            auto const endings = candidate->FileEndings();
+            if (!backend && file.isFile() && std::any_of(endings.begin(), endings.end(), [&](auto const& ending) { return path.endsWith(ending, Qt::CaseInsensitive); }))
+                backend = candidate.get();
+        }
+        if (!backend) {
+            others << file.fileName();
+            continue;
+        }
+        auto step = std::find_if(steps.begin(), steps.end(), [&](auto const& other) { return other.backend == backend; });
+        if (step == steps.end()) {
+            steps << PackageStep { backend, Action::InstallFiles, {} };
+            step = steps.end() - 1;
+        }
+        Package package;
+        package.id = file.absoluteFilePath();
+        package.title = file.fileName();
+        step->packages << package;
+    }
+    if (!others.isEmpty()) {
+        QStringList known;
+        for (auto const& backend : m_backends)
+            known << tr("%1: %2").arg(backend->Name(), backend->FileEndings().join(QLatin1String(", ")));
+        QMessageBox::warning(this, tr("Package Manager"), tr("This computer can't install:\n\n%1\n\nThese are no packages, or they are for another system. It installs files of these types:\n\n%2").arg(others.join(QLatin1Char('\n')), known.join(QLatin1Char('\n'))));
+    }
+    if (!steps.isEmpty())
+        Change(steps);
+}
+
+void PackageWindow::dragEnterEvent(QDragEnterEvent* event)
+{
+    if (event->mimeData()->hasUrls())
+        event->acceptProposedAction();
+}
+
+void PackageWindow::dropEvent(QDropEvent* event)
+{
+    QStringList paths;
+    for (auto const& url : event->mimeData()->urls()) {
+        if (url.isLocalFile())
+            paths << url.toLocalFile();
+    }
+    event->acceptProposedAction();
+    // Explorer waits until the drag is over.
+    if (!paths.isEmpty())
+        QTimer::singleShot(0, this, [this, paths] { InstallFiles(paths); });
 }
 
 void PackageWindow::Act()

@@ -3,6 +3,7 @@
 
 #include "FileOperation.h"
 
+#include <LibVitreShell/RootFiles.h>
 #include <LibVitreShell/TrashCan.h>
 
 #include <QDir>
@@ -49,13 +50,15 @@ QStringList UndoHistory::Reverse(QList<Step>& from, QList<Step>& to)
     Step reversed { step.name, {} };
     Step failed { step.name, {} };
     QStringList errors;
+    RootFiles root(nullptr, tr("undo or repeat this"));
     // The last one first, as they may depend on each other.
     std::reverse(step.changes.begin(), step.changes.end());
     for (auto& change : step.changes) {
-        if (auto const error = Reverse(change); error.isEmpty()) {
+        if (auto const error = Reverse(change, root); error.isEmpty()) {
             reversed.changes.append(change);
         } else {
-            errors << error;
+            if (!error.trimmed().isEmpty())
+                errors << error;
             failed.changes.prepend(change);
         }
     }
@@ -67,7 +70,7 @@ QStringList UndoHistory::Reverse(QList<Step>& from, QList<Step>& to)
     return errors;
 }
 
-QString UndoHistory::Reverse(Change& change)
+QString UndoHistory::Reverse(Change& change, RootFiles& root)
 {
     namespace fs = std::filesystem;
     switch (change.kind) {
@@ -75,7 +78,10 @@ QString UndoHistory::Reverse(Change& change)
         if (!Exists(change.path))
             return tr("\"%1\" does not exist any more.").arg(change.path);
         QString inTrash;
-        if (!QFile::moveToTrash(change.path, &inTrash) || inTrash.isEmpty())
+        if (RootFiles::IsNeededFor(change.path)) {
+            if (auto const error = root.Trash(change.path, inTrash); !error.isEmpty())
+                return error;
+        } else if (!QFile::moveToTrash(change.path, &inTrash) || inTrash.isEmpty())
             return tr("\"%1\" could not be moved to the Recycle Bin.").arg(change.path);
         change = { Change::Kind::Trashed, change.path, inTrash };
         return {};
@@ -83,7 +89,7 @@ QString UndoHistory::Reverse(Change& change)
     case Change::Kind::Trashed: {
         if (!Exists(change.other))
             return tr("\"%1\" is not in the Recycle Bin any more.").arg(QFileInfo(change.path).fileName());
-        if (auto const error = TrashCan::Restore({ change.other, change.path, {} }); !error.isEmpty())
+        if (auto const error = TrashCan::Restore({ change.other, change.path, {} }, &root); !error.isEmpty())
             return error;
         change = { Change::Kind::Appeared, change.path };
         return {};
@@ -103,6 +109,12 @@ QString UndoHistory::Reverse(Change& change)
     auto const directory = QFileInfo(change.path).path();
     if (!QFileInfo(directory).isDir())
         return tr("The folder \"%1\" does not exist any more.").arg(directory);
+    if (RootFiles::IsNeededIn(directory) || RootFiles::IsNeededFor(change.other)) {
+        if (auto const error = root.Move(change.other, change.path); !error.isEmpty())
+            return error;
+        std::swap(change.path, change.other);
+        return {};
+    }
     ec.clear();
     fs::rename(now, before, ec);
     if (ec == std::errc::cross_device_link && QFileInfo(change.path).fileName() == QFileInfo(change.other).fileName()) {

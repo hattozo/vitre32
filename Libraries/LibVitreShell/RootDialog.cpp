@@ -7,6 +7,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QProcess>
 #include <QVBoxLayout>
 
 #include <unistd.h>
@@ -20,6 +21,17 @@ bool RootDialog::Run(QWidget* parent, QString const& title, QString const& purpo
         return false;
     }
     return RootDialog(parent, title, purpose, command).exec() == QDialog::Accepted;
+}
+
+std::unique_ptr<QProcess> RootDialog::Open(QWidget* parent, QString const& title, QString const& purpose, QStringList const& command)
+{
+    if (::geteuid() != 0 && !RootCommand::HasSudo()) {
+        QMessageBox::warning(parent, title, tr("This needs the program sudo, which is not installed."));
+        return {};
+    }
+    RootDialog dialog(parent, title, purpose, command);
+    dialog.m_goesOn = true;
+    return dialog.exec() == QDialog::Accepted ? std::move(dialog.m_program) : nullptr;
 }
 
 RootDialog::RootDialog(QWidget* parent, QString const& title, QString const& purpose, QStringList command)
@@ -93,7 +105,44 @@ void RootDialog::Start()
     m_ok->setEnabled(false);
     m_password->setEnabled(false);
     m_message->hide();
-    m_root.Start(m_command, true, m_password->text());
+    if (m_goesOn)
+        StartProgram();
+    else
+        m_root.Start(m_command, true, m_password->text());
+}
+
+void RootDialog::StartProgram()
+{
+    m_program = std::make_unique<QProcess>();
+    // sudo must not ask in a terminal.
+    m_program->setUnixProcessParameters(QProcess::UnixProcessFlag::CreateNewSession);
+    m_program->setProcessChannelMode(QProcess::ForwardedErrorChannel);
+    auto const failed = [this] {
+        m_program->disconnect(this);
+        m_program.release()->deleteLater();
+        Say(tr("The password is wrong, or you may not administer this computer."));
+    };
+    connect(m_program.get(), &QProcess::finished, this, failed);
+    connect(m_program.get(), &QProcess::errorOccurred, this, [failed](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart)
+            failed();
+    });
+    connect(m_program.get(), &QProcess::readyReadStandardOutput, this, [this] {
+        if (!m_program->canReadLine() || m_program->readLine().trimmed() != "VITRE-STARTED")
+            return;
+        m_program->disconnect(this);
+        accept();
+    });
+    auto command = m_command;
+    if (RootCommand::NeedsPassword())
+        command = QStringList { QStringLiteral("sudo"), QStringLiteral("-S"), QStringLiteral("-k"), QStringLiteral("-p"), QString(), QStringLiteral("--") } + command;
+    auto const program = command.takeFirst();
+    m_program->start(program, command);
+    if (RootCommand::NeedsPassword()) {
+        auto line = m_password->text().toUtf8() + '\n';
+        m_program->write(line);
+        line.fill('x');
+    }
 }
 
 void RootDialog::Say(QString const& text)
@@ -108,7 +157,8 @@ void RootDialog::Say(QString const& text)
 
 void RootDialog::reject()
 {
-    if (!m_root.IsRunning())
+    // While sudo checks the password
+    if (!m_root.IsRunning() && !m_program)
         QDialog::reject();
 }
 

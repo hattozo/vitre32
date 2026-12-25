@@ -41,9 +41,12 @@ public:
     void OpenTerminal(QString const& directory);
     // The visible programs that say they can open such files.
     std::vector<DesktopEntry> ProgramsFor(QFileInfo const&);
+    std::vector<DesktopEntry> ProgramsForType(QString const& mimeType);
     // The one that the user or the desktop has chosen for this type.
     DesktopEntry const* DefaultFor(QFileInfo const&);
-    static bool SetDefault(QString const& mimeType, QString const& id);
+    DesktopEntry const* DefaultForType(QString const& mimeType);
+    static bool SetDefault(QString const& mimeType, QString const& id) { return SetDefault(QStringList { mimeType }, id); }
+    static bool SetDefault(QStringList const& mimeTypes, QString const& id);
     // Makes any executable file known as a program that opens files. It gets no
     // place in the menus. Nothing if it is not a program.
     static std::optional<DesktopEntry> AddProgram(QFileInfo const&);
@@ -52,6 +55,8 @@ public:
     // Lets the user choose the program for all files of this type. Returns its
     // id, or nothing.
     QString ChooseDefault(QFileInfo const&, QWidget* parent = nullptr);
+    // The same without keeping it yet
+    QString Choose(QString const& mimeType, QString const& subject, QWidget* parent);
     // `id` is that of its .desktop file, if there is one, by which other services
     // know the program.
     static bool Run(QStringList command, QString const& workingDirectory = {}, QString const& id = {});

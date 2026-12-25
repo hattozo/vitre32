@@ -2,6 +2,7 @@
 #include "TrashView.h"
 
 #include <LibVitreCore/Sound.h>
+#include <LibVitreShell/RootFiles.h>
 #include <LibVitreShell/HumanSize.h>
 #include <LibVitreShell/Launcher.h>
 
@@ -124,8 +125,9 @@ QList<TrashCan::Item> TrashView::Selection() const
 void TrashView::Restore(QList<TrashCan::Item> const& items)
 {
     QStringList errors;
+    RootFiles root(this, tr("put files back where they were"));
     for (auto const& item : items) {
-        if (auto const error = TrashCan::Restore(item); !error.isEmpty())
+        if (auto const error = TrashCan::Restore(item, &root); !error.trimmed().isEmpty())
             errors << error;
     }
     Load();
@@ -164,6 +166,8 @@ void TrashView::Delete(QList<TrashCan::Item> const& items, QWidget* parent)
     progress.setWindowTitle(tr("Recycle Bin"));
     progress.setWindowModality(Qt::WindowModal);
     progress.setMinimumDuration(500);
+    // Those of others wait until the end, as they need the password.
+    QList<TrashCan::Item> others;
     QStringList errors; // only of the thread, until it ends
     std::atomic<int> done { 0 };
     std::atomic<bool> cancelled { false };
@@ -171,7 +175,9 @@ void TrashView::Delete(QList<TrashCan::Item> const& items, QWidget* parent)
         for (auto const& item : items) {
             if (cancelled)
                 break;
-            if (auto const error = TrashCan::Delete(item); !error.isEmpty())
+            if (RootFiles::IsNeededFor(item.path))
+                others << item;
+            else if (auto const error = TrashCan::Delete(item); !error.isEmpty())
                 errors << error;
             ++done;
         }
@@ -186,6 +192,13 @@ void TrashView::Delete(QList<TrashCan::Item> const& items, QWidget* parent)
     loop.exec();
     thread->wait();
     progress.reset();
+    if (!others.isEmpty() && !cancelled) {
+        RootFiles root(parent, tr("delete files that are not yours"));
+        for (auto const& item : others) {
+            if (auto const error = TrashCan::Delete(item, &root); !error.trimmed().isEmpty())
+                errors << error;
+        }
+    }
     if (!errors.isEmpty())
         QMessageBox::warning(parent, tr("Recycle Bin"), errors.mid(0, 10).join(QLatin1Char('\n')));
 }

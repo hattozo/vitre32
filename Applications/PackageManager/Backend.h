@@ -38,7 +38,8 @@ struct PackageChange {
 // language "C", and nothing here changes anything.
 class PackageBackend {
 public:
-    enum class Action { Install, Remove, UpdateAll, Refresh };
+    // The ids for InstallFiles are paths. Remove also takes what nothing else needs any more and nobody asked for.
+    enum class Action { Install, Remove, RemoveOnly, InstallFiles, UpdateAll, Refresh };
 
     virtual ~PackageBackend() = default;
 
@@ -49,6 +50,10 @@ public:
 
     virtual QString Id() const = 0; // "pacman"
     virtual QString Name() const = 0;
+    // Of the files that it can install
+    virtual QStringList FileEndings() const = 0;
+    // Whether RemoveOnly is any different
+    virtual bool CanKeepDependencies() const { return false; }
 
     virtual QStringList ListInstalled() const = 0;
     virtual QList<Package> ParseInstalled(QByteArray const&) const = 0;

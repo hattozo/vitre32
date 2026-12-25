@@ -14,9 +14,11 @@ add_executable(FileManager
     PropertiesDialog.cpp
     SearchWindow.cpp
     TrashView.cpp)
+add_executable(RootFiles FileTransfer.cpp RootFiles.cpp)
+target_link_libraries(RootFiles PRIVATE Qt6::Core)
 set_target_properties(FileManager PROPERTIES AUTOMOC ON)
 target_link_libraries(FileManager PRIVATE LibVitreSettings LibVitreShell LibVitreQtTheme Qt6::Widgets)
-install(TARGETS FileManager RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
+install(TARGETS FileManager RootFiles RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
 
 vitre_add_desktop_entry(FileManager)
 vitre_add_desktop_entry(ControlPanel FileManager)

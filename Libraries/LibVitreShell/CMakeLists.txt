@@ -17,6 +17,7 @@ add_library(LibVitreShell STATIC
     ProgramFile.cpp
     RootCommand.cpp
     RootDialog.cpp
+    RootFiles.cpp
     Thumbnails.cpp
     TrashCan.cpp
     Volume.cpp

@@ -4,6 +4,7 @@
 #include "UndoHistory.h"
 
 #include <LibVitreShell/ProgramFile.h>
+#include <LibVitreShell/RootFiles.h>
 #include <LibVitreWayland/ShellClient.h>
 
 #include <QApplication>
@@ -31,6 +32,7 @@
 
 #include <atomic>
 #include <memory>
+#include <sys/stat.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -121,7 +123,7 @@ PropertiesDialog::PropertiesDialog(QFileInfo const& file, QWidget* parent)
     , m_tabs(new QTabWidget)
     , m_apply(new QPushButton(tr("&Apply")))
     // Only the owner may change the permissions.
-    , m_editable(file.isNativePath() && (file.ownerId() == ::geteuid() || ::geteuid() == 0))
+    , m_editable(file.isNativePath())
 {
     setAttribute(Qt::WA_DeleteOnClose);
     setWindowTitle(tr("%1 Properties").arg(file.isRoot() ? file.filePath() : file.fileName()));
@@ -349,8 +351,8 @@ QWidget* PropertiesDialog::MakeSecurityPage()
             SetModified(true);
         });
     }
-    if (!m_editable) {
-        auto* note = new QLabel(tr("Only the owner can change the permissions."), page);
+    if (IsProtected()) {
+        auto* note = new QLabel(tr("Changing them needs the password of an administrator."), page);
         note->setGeometry(s_left, 180, s_width, s_rowHeight);
     }
     return page;
@@ -493,9 +495,27 @@ QWidget* PropertiesDialog::MakeDetailsPage()
 
 void PropertiesDialog::SetModified(bool modified) { m_apply->setEnabled(modified); }
 
+bool PropertiesDialog::IsProtected() const { return ::geteuid() != 0 && m_file.ownerId() != ::geteuid(); }
+
 bool PropertiesDialog::Apply()
 {
-    if (m_editable && m_permissions != Permissions(m_file) && !QFile::setPermissions(m_file.filePath(), m_permissions)) {
+    RootFiles root(this, tr("change \"%1\"").arg(m_file.fileName()));
+    // Returns whether it worked.
+    auto const asRoot = [this](QString const& error) {
+        if (!error.trimmed().isEmpty())
+            QMessageBox::warning(this, tr("Properties"), error);
+        return error.isEmpty();
+    };
+    if (m_editable && IsProtected() && m_permissions != Permissions(m_file)) {
+        int mode = 0;
+        for (auto const& [flag, bit] : { std::pair { P::ReadOwner, 0400 }, { P::WriteOwner, 0200 }, { P::ExeOwner, 0100 }, { P::ReadGroup, 040 }, { P::WriteGroup, 020 }, { P::ExeGroup, 010 }, { P::ReadOther, 04 }, { P::WriteOther, 02 }, { P::ExeOther, 01 } })
+            mode |= m_permissions & flag ? bit : 0;
+        // The boxes know nothing of these, such as setuid.
+        if (struct stat info {}; ::stat(QFile::encodeName(m_file.filePath()).constData(), &info) == 0)
+            mode |= info.st_mode & 07000;
+        if (!asRoot(root.SetPermissions(m_file.filePath(), mode)))
+            return false;
+    } else if (m_editable && m_permissions != Permissions(m_file) && !QFile::setPermissions(m_file.filePath(), m_permissions)) {
         QMessageBox::warning(this, tr("Properties"), tr("The permissions could not be changed."));
         return false;
     }
@@ -510,7 +530,10 @@ bool PropertiesDialog::Apply()
             QMessageBox::warning(this, tr("Rename"), tr("There is already a file named \"%1\".").arg(name));
             return false;
         }
-        if (!QDir().rename(m_file.filePath(), path)) {
+        if (RootFiles::IsNeededFor(m_file.filePath())) {
+            if (!asRoot(root.Move(m_file.filePath(), path)))
+                return false;
+        } else if (!QDir().rename(m_file.filePath(), path)) {
             QMessageBox::warning(this, tr("Rename"), tr("\"%1\" could not be renamed.").arg(m_file.fileName()));
             return false;
         }

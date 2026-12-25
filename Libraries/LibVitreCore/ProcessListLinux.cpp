@@ -28,7 +28,8 @@ static std::string ReadFile(std::string const& path, std::size_t limit = 8192)
 
 static std::string const& UserName(uid_t id)
 {
-    static std::map<uid_t, std::string> s_names;
+    // Never destroyed, as a thread may still read while the program ends
+    static auto& s_names = *new std::map<uid_t, std::string>;
     auto const [it, isNew] = s_names.try_emplace(id);
     if (isNew) {
         auto const* user = ::getpwuid(id);

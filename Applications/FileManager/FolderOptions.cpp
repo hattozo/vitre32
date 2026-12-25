@@ -4,15 +4,20 @@
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreSettings/SettingsWindow.h>
+#include <LibVitreShell/Launcher.h>
 
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QCoreApplication>
 #include <QGroupBox>
+#include <QHash>
 #include <QLabel>
+#include <QMessageBox>
+#include <QMimeDatabase>
 #include <QPointer>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QTreeWidget>
 
 namespace Vitre {
 
@@ -123,6 +128,102 @@ private:
     QCheckBox* m_folders;
 };
 
+// Which program opens what, by the ending of the name
+class TypesPage final : public SettingsTab {
+public:
+    TypesPage()
+        : m_list(new QTreeWidget(this))
+        , m_details(new QGroupBox(this))
+        , m_icon(new QLabel(this))
+        , m_program(new QLabel(this))
+        , m_change(new QPushButton(Tr("&Change..."), this))
+    {
+        auto* label = new QLabel(Tr("Registered file &types:"), this);
+        label->setGeometry(13, 13, 339, 15);
+        label->setBuddy(m_list);
+        m_list->setGeometry(13, 30, 339, 192);
+        m_list->setHeaderLabels({ Tr("Extensions"), Tr("File Types") });
+        m_list->setRootIsDecorated(false);
+        m_list->setUniformRowHeights(true);
+        m_list->setColumnWidth(0, 80);
+        m_details->setGeometry(13, 236, 339, 92);
+        (new QLabel(Tr("Opens with:"), this))->setGeometry(23, 258, 72, 16);
+        m_icon->setGeometry(97, 258, 16, 16);
+        m_program->setGeometry(119, 258, 142, 16);
+        m_change->setGeometry(267, 255, 75, 23);
+        m_change->setAutoDefault(false);
+        auto* note = new QLabel(Tr("The browser and other programs for everyday use are in Default Programs in the Control Panel."), this);
+        note->setGeometry(23, 286, 320, 32);
+        note->setWordWrap(true);
+        connect(m_list, &QTreeWidget::currentItemChanged, this, [this] { ShowProgram(); });
+        connect(m_list, &QTreeWidget::itemDoubleClicked, m_change, &QPushButton::click);
+        connect(m_change, &QPushButton::clicked, this, [this] {
+            auto const* item = m_list->currentItem();
+            auto const type = item->data(0, Qt::UserRole).toString();
+            if (auto const id = m_launcher.Choose(type, item->text(1), this); !id.isEmpty()) {
+                m_chosen[type] = id;
+                ShowProgram();
+                Q_EMIT Modified();
+            }
+        });
+    }
+
+    void Load(ConfigFile const&) override
+    {
+        QList<QTreeWidgetItem*> items;
+        for (auto const& type : QMimeDatabase().allMimeTypes()) {
+            for (auto const& ending : type.suffixes()) {
+                if (ending.contains(QLatin1Char('[')))
+                    continue; // a pattern
+                auto* item = new QTreeWidgetItem({ ending.toUpper(), type.comment() });
+                item->setData(0, Qt::UserRole, type.name());
+                items << item;
+            }
+        }
+        m_list->clear();
+        m_list->addTopLevelItems(items);
+        m_list->sortItems(0, Qt::AscendingOrder);
+        m_list->setCurrentItem(m_list->topLevelItem(0));
+    }
+    void Save(ConfigFile&) override
+    {
+        bool ok = true;
+        for (auto it = m_chosen.begin(); it != m_chosen.end(); ++it)
+            ok = Launcher::SetDefault(it.key(), it.value()) && ok;
+        m_chosen.clear();
+        if (!ok)
+            QMessageBox::warning(this, Tr("File Types"), Tr("The choice could not be saved."));
+    }
+
+private:
+    void ShowProgram()
+    {
+        auto const* item = m_list->currentItem();
+        m_change->setEnabled(item);
+        if (!item)
+            return;
+        auto const type = item->data(0, Qt::UserRole).toString();
+        m_details->setTitle(Tr("Details for '%1' extension").arg(item->text(0)));
+        auto const* program = m_chosen.contains(type) ? m_launcher.Find(m_chosen.value(type)) : m_launcher.DefaultForType(type);
+        if (!program) {
+            // As Explorer does it: the only one that can
+            static std::vector<DesktopEntry> s_programs;
+            s_programs = m_launcher.ProgramsForType(type);
+            program = s_programs.size() == 1 ? &s_programs.front() : nullptr;
+        }
+        m_icon->setPixmap(program ? Launcher::IconFor(program).pixmap(16, 16) : QPixmap());
+        m_program->setText(m_program->fontMetrics().elidedText(program ? QString::fromStdString(program->name) : Tr("Asks every time"), Qt::ElideRight, m_program->width()));
+    }
+
+    Launcher m_launcher;
+    QHash<QString, QString> m_chosen; // not saved yet
+    QTreeWidget* m_list;
+    QGroupBox* m_details;
+    QLabel* m_icon;
+    QLabel* m_program;
+    QPushButton* m_change;
+};
+
 }
 
 void ShowFolderOptions(QWidget* parent)
@@ -138,6 +239,7 @@ void ShowFolderOptions(QWidget* parent)
     s_open->setFixedSize(380, 443);
     s_open->AddTab(new GeneralPage, Tr("General"), QStringLiteral("general"));
     s_open->AddTab(new ViewPage, Tr("View"), QStringLiteral("view"));
+    s_open->AddTab(new TypesPage, Tr("File Types"), QStringLiteral("types"));
     s_open->show();
 }
 

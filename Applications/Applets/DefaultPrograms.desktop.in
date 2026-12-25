@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Default Programs
+Comment=Chooses the programs that open web pages, pictures, music and other files
+Exec=@VITRE_EXEC@ defaults
+Icon=preferences-desktop-default-applications
+Categories=Settings;
+StartupWMClass=org.vitre32.DefaultPrograms
+OnlyShowIn=Vitre32;
+NoDisplay=true

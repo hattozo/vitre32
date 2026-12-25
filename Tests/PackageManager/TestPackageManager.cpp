@@ -205,6 +205,36 @@ private Q_SLOTS:
         QCOMPARE(Text(zypper->ParseSimulation("<stream><install-summary><to-install><solvable name=\"a\" edition=\"1\"/></to-install><to-upgrade><solvable name=\"b\" edition=\"2\" edition-old=\"1\"/></to-upgrade><to-remove><solvable name=\"c\" edition=\"3\"/></to-remove></install-summary></stream>")), "+a 1 ^b 2 -c 3");
     }
 
+    void keepsDependencies()
+    {
+        Package package;
+        package.id = "foo";
+        QCOMPARE(PackageBackend::Create("pacman")->Perform(Action::Remove, { package }).value(1), "-Rs");
+        QCOMPARE(PackageBackend::Create("pacman")->Perform(Action::RemoveOnly, { package }).value(1), "-R");
+        QCOMPARE(PackageBackend::Create("pacman")->Simulate(Action::RemoveOnly, { package }).value(1), "-R");
+        for (auto const* id : { "pacman", "apt", "dnf", "zypper", "apk", "pkg", "pkg_add", "pkgin", "flatpak" }) {
+            auto const backend = PackageBackend::Create(id);
+            auto const all = backend->Perform(Action::Remove, { package });
+            auto const one = backend->Perform(Action::RemoveOnly, { package });
+            QVERIFY2(one.contains("foo") && !one.contains("--auto-remove") && !one.contains("--clean-deps"), id);
+            QCOMPARE(all != one, backend->CanKeepDependencies());
+        }
+    }
+
+    void installsFiles()
+    {
+        Package package;
+        package.id = "/tmp/a b.file";
+        for (auto const* id : { "pacman", "apt", "dnf", "zypper", "apk", "pkg", "pkg_add", "pkgin", "flatpak" }) {
+            auto const backend = PackageBackend::Create(id);
+            QVERIFY(!backend->FileEndings().isEmpty());
+            QVERIFY(backend->Perform(Action::InstallFiles, { package }).contains(package.id));
+            QVERIFY(backend->NeedsRoot(Action::InstallFiles, { package }));
+        }
+        QCOMPARE(PackageBackend::Create("pacman")->Perform(Action::InstallFiles, { package }).value(1), "-U");
+        QCOMPARE(PackageBackend::Create("dnf")->Perform(Action::InstallFiles, { package }).value(2), "install");
+    }
+
     void readsOthers()
     {
         auto const apk = PackageBackend::Create("apk");

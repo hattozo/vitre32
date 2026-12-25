@@ -702,6 +702,23 @@ TEST(AlwaysOnTopAndMoveFromMenu)
     CHECK(!high.closed && !low.closed);
 }
 
+TEST(DialogsOfWindowsOnTop)
+{
+    Client client;
+    client.StartInput();
+    TestWindow window(client, "Window", Green);
+    client.Click(X + 150, TitleY, BTN_RIGHT);
+    for (int i = 0; i < 4; ++i)
+        client.Shortcut({ KEY_DOWN });
+    client.Shortcut({ KEY_ENTER });
+    client.Sync();
+    TestWindow dialog(client, "Dialog", Blue, 100, 50);
+    CHECK(client.WaitFor([&] { return client.keyboardSurface == dialog.surface; }));
+    CHECK(client.Screenshot()->At(640, 360) == Green); // any other window is below
+    xdg_toplevel_set_parent(dialog.toplevel, window.toplevel);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(640, 360) == Blue; }));
+}
+
 TEST(WindowMenu)
 {
     Client client;

@@ -72,6 +72,7 @@ MonitorWindow::MonitorWindow()
     m_processes->setModel(m_sorted);
     m_processes->setRootIsDecorated(false);
     m_processes->setUniformRowHeights(true);
+    m_processes->setIconSize({ 16, 16 });
     m_processes->setSortingEnabled(true);
     m_processes->sortByColumn(ProcessModel::Cpu, Qt::DescendingOrder);
     m_processes->setAccessibleName(tr("Processes"));

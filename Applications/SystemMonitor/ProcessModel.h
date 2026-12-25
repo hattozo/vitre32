@@ -2,9 +2,12 @@
 #pragma once
 
 #include <LibVitreCore/ProcessList.h>
+#include <LibVitreShell/Launcher.h>
 
 #include <QAbstractTableModel>
 #include <QElapsedTimer>
+#include <QHash>
+#include <QIcon>
 
 namespace Vitre {
 
@@ -36,6 +39,11 @@ private:
         double cpu { 0 }; // percent of all processors
     };
 
+    QIcon IconFor(ProcessInfo const&) const;
+
+    mutable Launcher m_launcher;
+    mutable QHash<QString, QString> m_programs;  // which .desktop file starts a program
+    mutable QHash<std::string, QIcon> m_icons; // by the name of the process
     std::vector<Row> m_rows;
     QElapsedTimer m_time;
 };

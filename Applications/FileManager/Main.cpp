@@ -7,17 +7,53 @@
 #include "SearchWindow.h"
 #include "TrashView.h"
 
+#include <LibVitreShell/RootFiles.h>
+
 #include <QApplication>
 #include <QDir>
+#include <QSocketNotifier>
+#include <QTemporaryDir>
 #include <QUrl>
+
+#include <pwd.h>
+#include <unistd.h>
 
 int main(int argc, char** argv)
 {
     using namespace Vitre;
+    // A window that acts as root: see RootFiles::OpenWindow(). It looks like the
+    // others, but nothing of root's may end up among the user's settings.
+    std::unique_ptr<QTemporaryDir> home;
+    bool const asRoot = argc == 4 && qstrcmp(argv[1], "--administrator") == 0;
+    if (asRoot) {
+        home = std::make_unique<QTemporaryDir>(QStringLiteral("/tmp/vitre32-administrator-XXXXXX"));
+        auto const settings = QString::fromLocal8Bit(argv[2]);
+        if (!home->isValid() || !QDir(home->path()).mkpath(QStringLiteral("Vitre32")))
+            return 1;
+        QFile::copy(settings, home->filePath(QStringLiteral("Vitre32/Settings.ini")));
+        qputenv("XDG_CONFIG_HOME", home->path().toLocal8Bit());
+        qputenv("XDG_RUNTIME_DIR", home->path().toLocal8Bit());
+        qputenv("DBUS_SESSION_BUS_ADDRESS", "disabled:");
+        if (auto const* root = ::getpwuid(::geteuid()); root && root->pw_dir)
+            qputenv("HOME", root->pw_dir);
+    }
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("File Manager"));
     app.setDesktopFileName(QStringLiteral("org.vitre32.FileManager"));
     auto const argument = app.arguments().value(1);
+    if (asRoot) {
+        RootFiles::BecomeWindow();
+        // The window that asked for the password is gone, and with it the
+        // permission.
+        QSocketNotifier input(STDIN_FILENO, QSocketNotifier::Read);
+        QObject::connect(&input, &QSocketNotifier::activated, &app, [] {
+            char buffer[256];
+            if (::read(STDIN_FILENO, buffer, sizeof buffer) <= 0)
+                QCoreApplication::exit();
+        });
+        (new MainWindow(app.arguments().value(3)))->show();
+        return app.exec();
+    }
     if (argument == QLatin1String("--empty-trash")) {
         TrashView::Empty(nullptr);
         return 0;

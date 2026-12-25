@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "TrashCan.h"
 
+#include "RootFiles.h"
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -79,7 +81,7 @@ int Count()
     return count;
 }
 
-QString Restore(Item const& item)
+QString Restore(Item const& item, RootFiles* root)
 {
     auto const name = QFileInfo(item.original.isEmpty() ? item.path : item.original).fileName();
     if (item.original.isEmpty())
@@ -87,6 +89,16 @@ QString Restore(Item const& item)
     QFileInfo const target(item.original);
     if (target.exists() || target.isSymLink())
         return Translate("There is another \"%1\" in \"%2\" now.").arg(name, target.path());
+    // The directory that has to be made, or changed
+    auto place = target.path();
+    while (!QFileInfo(place).isDir() && place.size() > 1)
+        place = QFileInfo(place).path();
+    if (root && (RootFiles::IsNeededIn(place) || RootFiles::IsNeededFor(item.path))) {
+        auto const error = root->Move(item.path, item.original);
+        if (error.isEmpty())
+            QFile::remove(InfoPath(item.path));
+        return error;
+    }
     // Does not overwrite what appears there in the meantime.
     if (!QDir().mkpath(target.path()) || !QFile::rename(item.path, item.original))
         return Translate("\"%1\" could not be put back into \"%2\".").arg(name, target.path());
@@ -94,8 +106,14 @@ QString Restore(Item const& item)
     return {};
 }
 
-QString Delete(Item const& item)
+QString Delete(Item const& item, RootFiles* root)
 {
+    if (root && RootFiles::IsNeededFor(item.path)) {
+        auto const error = root->Delete({ item.path });
+        if (error.isEmpty())
+            QFile::remove(InfoPath(item.path));
+        return error;
+    }
     QFileInfo const file(item.path);
     // Links are deleted, not followed.
     bool const gone = file.isDir() && !file.isSymLink() ? QDir(item.path).removeRecursively() : QFile::remove(item.path);

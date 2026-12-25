@@ -84,6 +84,8 @@ QStringList Escaped(QString const& text)
 class Pacman final : public PackageBackend {
 public:
     QString Id() const override { return QStringLiteral("pacman"); }
+    QStringList FileEndings() const override { return { ".pkg.tar.zst", ".pkg.tar.xz", ".pkg.tar.gz", ".pkg.tar.lz4", ".pkg.tar" }; }
+    bool CanKeepDependencies() const override { return true; }
     QString Name() const override { return QStringLiteral("Arch Linux (pacman)"); }
     bool KnowsExplicit() const override { return true; } // from the list
 
@@ -162,10 +164,13 @@ public:
     {
         QStringList const print { "--print", "--print-format", "%n\t%v\t%s\t%r" };
         switch (action) {
+        case Action::InstallFiles:
+            return QStringList { "pacman", "-U" } + print + QStringList { "--" } + Ids(packages);
         case Action::Install:
             return QStringList { "pacman", "-S" } + print + QStringList { "--" } + Ids(packages);
         case Action::Remove:
-            return QStringList { "pacman", "-Rs" } + print + QStringList { "--" } + Ids(packages);
+        case Action::RemoveOnly:
+            return QStringList { "pacman", action == Action::Remove ? "-Rs" : "-R" } + print + QStringList { "--" } + Ids(packages);
         case Action::UpdateAll: {
             // With what checkupdates has found
             auto const database = qEnvironmentVariable("CHECKUPDATES_DB", qEnvironmentVariable("TMPDIR", QStringLiteral("/tmp")) + QStringLiteral("/checkup-db-") + QString::number(::getuid()));
@@ -190,10 +195,13 @@ public:
     QStringList Perform(Action action, QList<Package> const& packages) const override
     {
         switch (action) {
+        case Action::InstallFiles:
+            return QStringList { "pacman", "-U", "--noconfirm", "--noprogressbar", "--color", "never", "--" } + Ids(packages);
         case Action::Install:
             return QStringList { "pacman", "-S", "--noconfirm", "--noprogressbar", "--color", "never", "--" } + Ids(packages);
         case Action::Remove:
-            return QStringList { "pacman", "-Rs", "--noconfirm", "--noprogressbar", "--color", "never", "--" } + Ids(packages);
+        case Action::RemoveOnly:
+            return QStringList { "pacman", action == Action::Remove ? "-Rs" : "-R", "--noconfirm", "--noprogressbar", "--color", "never", "--" } + Ids(packages);
         case Action::UpdateAll:
             return { "pacman", "-Syu", "--noconfirm", "--noprogressbar", "--color", "never" };
         case Action::Refresh:
@@ -207,6 +215,8 @@ public:
 class Apt final : public PackageBackend {
 public:
     QString Id() const override { return QStringLiteral("apt"); }
+    QStringList FileEndings() const override { return { ".deb" }; }
+    bool CanKeepDependencies() const override { return true; }
     QString Name() const override { return QStringLiteral("Debian (apt)"); }
     QStringList ListExplicit() const override { return { "apt-mark", "showmanual" }; }
 
@@ -263,8 +273,11 @@ public:
     {
         QStringList const quiet { "apt-get", "-s", "-q", "-o", "Debug::NoLocking=true" };
         switch (action) {
+        case Action::InstallFiles: // a path is as good as a name
         case Action::Install:
             return quiet + QStringList { "install", "--" } + Ids(packages);
+        case Action::RemoveOnly:
+            return quiet + QStringList { "remove", "--no-auto-remove", "--" } + Ids(packages);
         case Action::Remove:
             return quiet + QStringList { "remove", "--auto-remove", "--" } + Ids(packages);
         case Action::UpdateAll:
@@ -292,8 +305,11 @@ public:
         // Settings that the user changed stay.
         QStringList const command { "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "-y", "-q", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold" };
         switch (action) {
+        case Action::InstallFiles:
         case Action::Install:
             return command + QStringList { "install", "--" } + Ids(packages);
+        case Action::RemoveOnly:
+            return command + QStringList { "remove", "--no-auto-remove", "--" } + Ids(packages);
         case Action::Remove:
             return command + QStringList { "remove", "--auto-remove", "--" } + Ids(packages);
         case Action::UpdateAll:
@@ -343,6 +359,8 @@ public:
 class Dnf final : public Rpm {
 public:
     QString Id() const override { return QStringLiteral("dnf"); }
+    QStringList FileEndings() const override { return { ".rpm" }; }
+    bool CanKeepDependencies() const override { return true; }
     QString Name() const override { return QStringLiteral("Fedora (dnf)"); }
     QStringList ListExplicit() const override { return { "dnf", "-q", "repoquery", "--userinstalled", "--qf", "%{name}\n" }; }
 
@@ -413,13 +431,18 @@ private:
     {
         if (action == Action::UpdateAll)
             return { "dnf", answer, "upgrade" };
-        return QStringList { "dnf", answer, action == Action::Install ? "install" : "remove", "--" } + Ids(packages);
+        // Versions 4 and 5 have different options for this, but the same setting.
+        if (action == Action::RemoveOnly)
+            return QStringList { "dnf", answer, "--setopt=clean_requirements_on_remove=False", "remove", "--" } + Ids(packages);
+        return QStringList { "dnf", answer, action == Action::Remove ? "remove" : "install", "--" } + Ids(packages);
     }
 };
 
 class Zypper final : public Rpm {
 public:
     QString Id() const override { return QStringLiteral("zypper"); }
+    QStringList FileEndings() const override { return { ".rpm" }; }
+    bool CanKeepDependencies() const override { return true; }
     QString Name() const override { return QStringLiteral("openSUSE (zypper)"); }
     QStringList ListExplicit() const override { return { "zypper", "--non-interactive", "--no-refresh", "packages", "--userinstalled" }; }
     QStringList ParseExplicit(QByteArray const& text) const override
@@ -480,11 +503,13 @@ private:
         QStringList command { "zypper", "--non-interactive" };
         if (onlyTry)
             command << QStringLiteral("--xmlout");
-        command << (action == Action::Install ? "install" : action == Action::Remove ? "remove" : "update");
+        command << (action == Action::Install || action == Action::InstallFiles ? "install" : action == Action::UpdateAll ? "update" : "remove");
         if (onlyTry)
             command << QStringLiteral("--dry-run");
         if (action == Action::Remove)
             command << QStringLiteral("--clean-deps");
+        if (action == Action::RemoveOnly)
+            command << QStringLiteral("--no-clean-deps");
         if (action != Action::UpdateAll)
             command = command + QStringList { "--" } + Ids(packages);
         return command;
@@ -510,6 +535,7 @@ private:
 class Apk final : public PackageBackend {
 public:
     QString Id() const override { return QStringLiteral("apk"); }
+    QStringList FileEndings() const override { return { ".apk" }; }
     QString Name() const override { return QStringLiteral("Alpine Linux (apk)"); }
     QStringList ListExplicit() const override { return { "cat", "/etc/apk/world" }; }
     QStringList ParseExplicit(QByteArray const& text) const override
@@ -597,9 +623,12 @@ public:
     QStringList Perform(Action action, QList<Package> const& packages) const override
     {
         switch (action) {
+        case Action::InstallFiles:
+            return QStringList { "apk", "add", "--allow-untrusted" } + Ids(packages);
         case Action::Install:
             return QStringList { "apk", "add" } + Ids(packages);
         case Action::Remove:
+        case Action::RemoveOnly:
             return QStringList { "apk", "del" } + Ids(packages);
         case Action::UpdateAll:
             return { "apk", "upgrade" };
@@ -649,6 +678,7 @@ protected:
 class FreeBsdPkg final : public Bsd {
 public:
     QString Id() const override { return QStringLiteral("pkg"); }
+    QStringList FileEndings() const override { return { ".pkg", ".txz" }; }
     QString Name() const override { return QStringLiteral("FreeBSD (pkg)"); }
     QStringList ListExplicit() const override { return { "pkg", "query", "-e", "%a = 0", "%n" }; }
 
@@ -717,9 +747,12 @@ public:
     QStringList Perform(Action action, QList<Package> const& packages) const override
     {
         switch (action) {
+        case Action::InstallFiles:
+            return QStringList { "pkg", "add" } + Ids(packages);
         case Action::Install:
             return QStringList { "pkg", "install", "-y" } + Ids(packages);
         case Action::Remove:
+        case Action::RemoveOnly:
             return QStringList { "pkg", "delete", "-y" } + Ids(packages);
         case Action::UpdateAll:
             return { "pkg", "upgrade", "-y" };
@@ -734,6 +767,7 @@ public:
 class OpenBsdPkg final : public Bsd {
 public:
     QString Id() const override { return QStringLiteral("pkg_add"); }
+    QStringList FileEndings() const override { return { ".tgz" }; }
     QString Name() const override { return QStringLiteral("OpenBSD (pkg_add)"); }
     QStringList ListExplicit() const override { return { "pkg_info", "-mz" }; }
     // "name--flavor"
@@ -768,9 +802,12 @@ public:
     QStringList Perform(Action action, QList<Package> const& packages) const override
     {
         switch (action) {
+        case Action::InstallFiles:
+            return QStringList { "pkg_add", "-I", "-x", "-D", "unsigned" } + Ids(packages);
         case Action::Install:
             return QStringList { "pkg_add", "-I", "-x" } + Ids(packages);
         case Action::Remove:
+        case Action::RemoveOnly:
             return QStringList { "pkg_delete", "-I", "-x" } + Ids(packages);
         case Action::UpdateAll:
             return { "pkg_add", "-u", "-I", "-x" };
@@ -784,6 +821,7 @@ public:
 class Pkgin final : public Bsd {
 public:
     QString Id() const override { return QStringLiteral("pkgin"); }
+    QStringList FileEndings() const override { return { ".tgz" }; }
     QString Name() const override { return QStringLiteral("NetBSD (pkgin)"); }
 
     QStringList ListInstalled() const override { return { "pkgin", "list" }; }
@@ -834,9 +872,12 @@ public:
     QStringList Perform(Action action, QList<Package> const& packages) const override
     {
         switch (action) {
+        case Action::InstallFiles:
+            return QStringList { "pkg_add" } + Ids(packages);
         case Action::Install:
             return QStringList { "pkgin", "-y", "install" } + Ids(packages);
         case Action::Remove:
+        case Action::RemoveOnly:
             return QStringList { "pkgin", "-y", "remove" } + Ids(packages);
         case Action::UpdateAll:
             return { "pkgin", "-y", "upgrade" };
@@ -850,6 +891,7 @@ public:
 class Flatpak final : public PackageBackend {
 public:
     QString Id() const override { return QStringLiteral("flatpak"); }
+    QStringList FileEndings() const override { return { ".flatpak", ".flatpakref" }; }
     QString Name() const override { return QStringLiteral("Flatpak"); }
     bool KnowsExplicit() const override { return true; }
 
@@ -897,9 +939,12 @@ public:
     {
         QStringList const options { "--noninteractive", "-y" };
         switch (action) {
+        case Action::InstallFiles:
+            return QStringList { "flatpak", "install", "--system" } + options + QStringList { "--" } + Ids(packages);
         case Action::Install:
             return QStringList { "flatpak", "install", "--system" } + options + QStringList { "--", packages.first().source } + Ids(packages);
         case Action::Remove:
+        case Action::RemoveOnly:
             return QStringList { "flatpak", "uninstall", IsOwn(packages) ? "--user" : "--system" } + options + QStringList { "--" } + Ids(packages);
         case Action::UpdateAll:
             return QStringList { "flatpak", "update", "--system" } + options;
@@ -908,7 +953,7 @@ public:
         }
         return {};
     }
-    bool NeedsRoot(Action action, QList<Package> const& packages) const override { return action != Action::Remove || !IsOwn(packages); }
+    bool NeedsRoot(Action action, QList<Package> const& packages) const override { return (action != Action::Remove && action != Action::RemoveOnly) || !IsOwn(packages); }
 
 private:
     static bool IsOwn(QList<Package> const& packages) { return !packages.isEmpty() && packages.first().source == QLatin1String("user"); }

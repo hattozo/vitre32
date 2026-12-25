@@ -7,6 +7,7 @@
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreShell/FileDialog.h>
 #include <LibVitreShell/HelpMenu.h>
+#include <LibVitreShell/RootFiles.h>
 
 #include <QApplication>
 #include <QClipboard>
@@ -236,7 +237,13 @@ bool NotepadWindow::SaveTo(QString const& path)
             return false;
         file.encoding = m_file.encoding = TextFile::Encoding::Utf8;
     }
-    if (!file.Save(path, error)) {
+    if (RootFiles::IsNeededToWrite(path)) {
+        error = RootFiles(this, tr("save \"%1\"").arg(QFileInfo(path).fileName())).Write(path, *file.Encode());
+        if (!error.trimmed().isEmpty())
+            QMessageBox::warning(this, tr("Notepad"), tr("\"%1\" can't be saved: %2").arg(QFileInfo(path).fileName(), error));
+        if (!error.isEmpty())
+            return false;
+    } else if (!file.Save(path, error)) {
         QMessageBox::warning(this, tr("Notepad"), tr("\"%1\" can't be saved: %2").arg(QFileInfo(path).fileName(), error));
         return false;
     }

@@ -4,10 +4,14 @@
 #include "UndoHistory.h"
 
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QMessageBox>
 #include <QProgressDialog>
 #include <QPushButton>
 #include <QThread>
+#include <QTimer>
+
+#include <algorithm>
 
 namespace Vitre {
 
@@ -17,10 +21,17 @@ void FileOperation::Start(FileTransfer::Kind kind, QStringList sources, QString 
         new FileOperation(kind, std::move(sources), std::move(directory), undoable);
 }
 
+bool FileOperation::NeedsRoot(FileTransfer::Kind kind, QStringList const& sources, QString const& directory)
+{
+    using Kind = FileTransfer::Kind;
+    return (kind != Kind::Delete && RootFiles::IsNeededIn(directory))
+        || std::any_of(sources.begin(), sources.end(), [kind](auto const& source) { return kind == Kind::Copy ? RootFiles::IsNeededToRead(source) : RootFiles::IsNeededFor(source); });
+}
+
 FileOperation::FileOperation(FileTransfer::Kind kind, QStringList sources, QString directory, Undoable undoable)
     : m_kind(kind)
     , m_undoable(undoable)
-    , m_transfer(kind, std::move(sources), std::move(directory),
+    , m_transfer(kind, sources, directory,
           {
               .resolve = [this](QString const&, QString const& target, bool directories) {
                   auto answer = FileTransfer::Answer::Cancel;
@@ -32,14 +43,10 @@ FileOperation::FileOperation(FileTransfer::Kind kind, QStringList sources, QStri
                   if (m_sinceUpdate.isValid() && m_sinceUpdate.elapsed() < 50)
                       return;
                   m_sinceUpdate.start();
-                  QMetaObject::invokeMethod(this, [this, name = QFileInfo(file).fileName(), done, total] {
-                      m_dialog->setLabelText(m_dialog->fontMetrics().elidedText(name, Qt::ElideMiddle, 300));
-                      m_dialog->setValue(total > 0 ? int(std::min<qint64>(999, done * 1000 / total)) : 0);
-                  }, Qt::QueuedConnection);
+                  QMetaObject::invokeMethod(this, [this, file, done, total] { Progress(file, done, total); }, Qt::QueuedConnection);
               },
               .cancelled = [this] { return m_cancelled.load(); },
           })
-    , m_thread(QThread::create([this] { m_transfer.Run(); }))
     , m_dialog(new QProgressDialog)
 {
     m_dialog->setWindowTitle(kind == FileTransfer::Kind::Copy ? tr("Copying")
@@ -53,8 +60,54 @@ FileOperation::FileOperation(FileTransfer::Kind kind, QStringList sources, QStri
     m_dialog->setAutoReset(false);
     m_dialog->setValue(0);
     connect(m_dialog, &QProgressDialog::canceled, this, [this] { m_cancelled = true; });
+    if (NeedsRoot(kind, sources, directory)) {
+        // Not before the menu or the drag that began this is over
+        QTimer::singleShot(0, this, [this, sources, directory] { RunAsRoot(sources, directory); });
+        return;
+    }
+    m_thread = QThread::create([this] {
+        m_transfer.Run();
+        m_errors = m_transfer.Errors();
+        m_results = m_transfer.Results();
+    });
     connect(m_thread, &QThread::finished, this, &FileOperation::Finished);
     m_thread->start();
+}
+
+void FileOperation::Progress(QString const& file, qint64 done, qint64 total)
+{
+    m_dialog->setLabelText(m_dialog->fontMetrics().elidedText(QFileInfo(file).fileName(), Qt::ElideMiddle, 300));
+    m_dialog->setValue(total > 0 ? int(std::min<qint64>(999, done * 1000 / total)) : 0);
+}
+
+void FileOperation::RunAsRoot(QStringList const& sources, QString const& directory)
+{
+    using Kind = FileTransfer::Kind;
+    auto const place = m_kind == Kind::Delete ? QFileInfo(sources.first()).absolutePath() : directory;
+    auto const purpose = m_kind == Kind::Copy ? tr("copy files to \"%1\"") : m_kind == Kind::Move ? tr("move files to \"%1\"") : tr("delete files in \"%1\"");
+    m_root = std::make_unique<RootFiles>(nullptr, purpose.arg(place));
+    connect(m_dialog, &QProgressDialog::canceled, this, [this] { m_root->Send({ { QStringLiteral("cancel"), true } }); });
+    m_dialog->reset(); // it would appear while the password is typed
+    if (!m_root->Start()) {
+        deleteLater();
+        return;
+    }
+    m_dialog->setValue(0);
+    auto const answer = m_root->Run({ { QStringLiteral("do"), QStringLiteral("transfer") }, { QStringLiteral("kind"), int(m_kind) }, { QStringLiteral("sources"), QJsonArray::fromStringList(sources) }, { QStringLiteral("directory"), directory } },
+        [this](QJsonObject const& message) {
+            if (message.contains(QStringLiteral("ask")))
+                m_root->Send({ { QStringLiteral("answer"), int(Ask(message.value(QStringLiteral("ask")).toString(), message.value(QStringLiteral("directories")).toBool())) } });
+            else
+                Progress(message.value(QStringLiteral("file")).toString(), qint64(message.value(QStringLiteral("done")).toDouble()), qint64(message.value(QStringLiteral("total")).toDouble()));
+        });
+    if (auto const error = answer.value(QStringLiteral("error")).toString(); !error.isEmpty())
+        m_errors << error;
+    for (auto const& error : answer.value(QStringLiteral("errors")).toArray())
+        m_errors << error.toString();
+    for (auto const& result : answer.value(QStringLiteral("results")).toArray())
+        m_results.append({ result.toArray().at(0).toString(), result.toArray().at(1).toString() });
+    m_root.reset();
+    Finished();
 }
 
 FileOperation::~FileOperation()
@@ -95,17 +148,18 @@ FileTransfer::Answer FileOperation::Ask(QString const& target, bool directories)
 
 void FileOperation::Finished()
 {
-    m_thread->wait();
+    if (m_thread)
+        m_thread->wait();
     m_dialog->hide();
     if (m_undoable == Undoable::Yes) {
         using Change = UndoHistory::Change;
         bool const isCopy = m_kind == FileTransfer::Kind::Copy;
         QList<Change> changes;
-        for (auto const& [source, target] : m_transfer.Results())
+        for (auto const& [source, target] : m_results)
             changes.append(isCopy ? Change { Change::Kind::Appeared, target } : Change { Change::Kind::Moved, source, target });
         UndoHistory::Instance().Record(isCopy ? tr("Copy") : tr("Move"), std::move(changes));
     }
-    if (auto errors = m_transfer.Errors(); !errors.isEmpty()) {
+    if (auto errors = m_errors; !errors.isEmpty()) {
         auto const count = errors.size();
         errors = errors.mid(0, 10);
         if (count > errors.size())

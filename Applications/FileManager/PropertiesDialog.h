@@ -35,6 +35,7 @@ private:
     void ShowPermissions();
     void SetModified(bool);
     bool Apply();
+    bool IsProtected() const; // belongs to someone else
 
     QFileInfo m_file;
     Launcher m_launcher;

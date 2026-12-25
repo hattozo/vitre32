@@ -411,19 +411,22 @@ Toplevel const* Toplevel::Root() const
     return root;
 }
 
+// The windows that belong to one that is always on top must not be below it.
+bool Toplevel::IsOnTop() const { return m_onTop || Root()->m_onTop; }
+
 bool Toplevel::CoversEverything() const
 {
     auto const* root = Root();
     if (root->m_placement != Placement::Fullscreen)
         return false;
     auto const* focused = m_server.FocusedToplevel();
-    return !focused || !focused->m_mapped || focused->Root() == root || focused->m_onTop || focused->CurrentOutput() != root->CurrentOutput();
+    return !focused || !focused->m_mapped || focused->Root() == root || focused->IsOnTop() || focused->CurrentOutput() != root->CurrentOutput();
 }
 
 void Toplevel::UpdateLayer()
 {
     auto const layer = CoversEverything() ? Layer::Fullscreen
-        : !m_onTop                        ? Layer::Windows
+        : !IsOnTop()                      ? Layer::Windows
         : m_server.HasFullscreen()        ? Layer::OnTopOfFullscreen
                                           : Layer::WindowsOnTop;
     wlr_scene_node_reparent(&m_tree->node, m_server.LayerTree(layer));

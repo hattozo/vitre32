@@ -5,6 +5,10 @@
 #include <QList>
 #include <QString>
 
+namespace Vitre {
+class RootFiles;
+}
+
 namespace Vitre::TrashCan {
 
 // What QFile::moveToTrash() and other desktops threw away. See the
@@ -21,7 +25,8 @@ QList<Item> Items();
 int Count();
 
 // Both return why it failed, or nothing.
-QString Restore(Item const&);
-QString Delete(Item const&);
+// The administrator is only asked if they are needed.
+QString Restore(Item const&, RootFiles* = nullptr);
+QString Delete(Item const&, RootFiles* = nullptr);
 
 }

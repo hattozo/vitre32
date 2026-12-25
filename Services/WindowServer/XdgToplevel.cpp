@@ -48,8 +48,10 @@ XdgToplevel::XdgToplevel(Server& server, wlr_xdg_toplevel* toplevel)
     });
     m_setTitle.Connect(events.set_title, [this](void*) { TitleChanged(); });
     m_setParent.Connect(events.set_parent, [this](void*) {
-        if (IsMapped())
+        if (IsMapped()) {
             RefreshFrame();
+            GetServer().UpdateLayers();
+        }
     });
     m_setAppId.Connect(events.set_app_id, [this](void*) { AppIdChanged(); });
 }
