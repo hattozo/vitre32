@@ -30,13 +30,15 @@ class Wireframe;
 class Xwayland;
 
 // From back to front.
-enum class Layer { Background, Bottom, Windows, WindowsOnTop, Top, Fullscreen, OnTopOfFullscreen, Overlay, Menu, DragIcon, Lock, Count };
+enum class Layer { Background, Bottom, Windows, WindowsOnTop, Top, Fullscreen, OnTopOfFullscreen, Overlay, Menu, DragIcon, Lock, Curtain, Count };
 
 struct Options {
     std::string socket; // empty: choose a free name
     bool allowVirtualInput { false };
     std::vector<std::string> command; // the session; the server ends with it
 };
+
+class Curtain;
 
 class Server {
 public:
@@ -51,6 +53,7 @@ public:
     void LogOut();
     enum class Ending { None, Hidden, Frozen }; // as in the protocol
     void SetEnding(Ending);
+    Curtain& GetCurtain() { return *m_curtain; }
     bool IsEnding() const { return m_loggingOut || m_ending != Ending::None; }
     bool IsFrozen() const { return m_ending == Ending::Frozen; }
     void Quit()
@@ -208,6 +211,7 @@ private:
     wl_event_source* m_startTimer { nullptr };
 
     std::unique_ptr<Monitors> m_monitors;
+    std::unique_ptr<Curtain> m_curtain;
     std::vector<std::unique_ptr<Output>> m_outputs;
     std::vector<std::unique_ptr<Toplevel>> m_toplevels;
     std::vector<Toplevel*> m_recent; // most recently used first

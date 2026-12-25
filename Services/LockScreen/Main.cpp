@@ -11,11 +11,13 @@
 #include "LockService.h"
 #include "LockWidget.h"
 #include "SleepWatcher.h"
+#include "VistaWidget.h"
 #include "WelcomeWidget.h"
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/Log.h>
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreShell/LogonView.h>
 #include <LibVitreShell/SwitchUser.h>
 #include <LibVitreShell/Welcome.h>
 #include <LibVitreWayland/SessionLocker.h>
@@ -41,6 +43,11 @@ int main(int argc, char** argv)
             : QCoreApplication::applicationDirPath() + QStringLiteral("/CheckPassword"));
     LockService service;
     SessionLocker locker([&](QScreen*) -> QWidget* {
+        if (LogonView::IsAvailable()) {
+            auto* widget = new VistaWidget(authenticator);
+            QObject::connect(widget, &VistaWidget::SwitchWanted, &service, &LockService::SwitchWanted);
+            return widget;
+        }
         if (Welcome::IsWanted()) {
             auto* widget = new WelcomeWidget(authenticator);
             QObject::connect(widget, &WelcomeWidget::SwitchWanted, &service, &LockService::SwitchWanted);
@@ -57,9 +64,11 @@ int main(int argc, char** argv)
     bool const nested = qEnvironmentVariableIsSet("VITRE_NESTED");
     SleepWatcher* sleep = nullptr;
 
+    // Returns whether it is locked, or will be in a moment.
+    bool isTurningDark = false;
     auto const lock = [&](bool asked) {
-        if (locker.IsActive())
-            return;
+        if (locker.IsActive() || (asked && isTurningDark))
+            return true;
         // Better unlocked than locked for good.
         if (!authenticator.IsUsable()) {
             Log(LogLevel::Error, "LockScreen", "not locking the screen, as no password could unlock it");
@@ -72,13 +81,25 @@ int main(int argc, char** argv)
                 open->setAttribute(Qt::WA_DeleteOnClose);
                 open->show();
             }
-            return;
+            return false;
         }
-        locker.Lock();
+        // One screen after the other, unless nobody may see the first one any more:
+        // before the computer sleeps
+        if (asked) {
+            isTurningDark = true;
+            CloseCurtain(&locker, [&] {
+                isTurningDark = false;
+                if (!locker.IsActive())
+                    locker.Lock();
+            });
+        } else {
+            locker.Lock();
+        }
+        return true;
     };
     QObject::connect(&authenticator, &Authenticator::Checked, &locker, [&](Authenticator::Answer answer) {
         if (answer == Authenticator::Answer::Right)
-            locker.Unlock(); }, Qt::QueuedConnection);
+            CloseCurtain(&locker, [&] { locker.Unlock(); }); }, Qt::QueuedConnection);
     QObject::connect(&locker, &SessionLocker::Refused, &app, [] { Log(LogLevel::Warning, "LockScreen", "another program already locked the screen"); });
 
     // Nobody else may get at this session, so the lock comes first.
@@ -101,7 +122,7 @@ int main(int argc, char** argv)
         isSwitching = true;
         if (isLocked)
             leave();
-        else if (lock(true); !locker.IsActive())
+        else if (!lock(true))
             isSwitching = false;
     });
 

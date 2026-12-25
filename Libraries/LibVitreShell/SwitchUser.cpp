@@ -5,6 +5,7 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusObjectPath>
+#include <QDBusPendingCall>
 #include <QFile>
 #include <QFileInfo>
 #include <QList>
@@ -99,6 +100,11 @@ bool IsAvailable()
     if (QFileInfo::exists(s_socket) && settings.open(QIODevice::ReadOnly) && settings.readAll().contains("vitre32-login"))
         return true;
     return !LoginScreen().isEmpty();
+}
+
+void LockAndLeave()
+{
+    QDBusConnection::sessionBus().asyncCall(QDBusMessage::createMethodCall(QStringLiteral("org.vitre32.LockScreen"), QStringLiteral("/Lock"), QStringLiteral("org.vitre32.LockScreen"), QStringLiteral("SwitchUser")));
 }
 
 bool ShowLoginScreen()

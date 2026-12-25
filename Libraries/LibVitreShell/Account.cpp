@@ -2,6 +2,8 @@
 #include "Account.h"
 #include "Banner.h"
 
+#include <LibVitreCore/XdgPaths.h>
+
 #include <QDir>
 #include <QIcon>
 
@@ -21,17 +23,26 @@ QString UserName(QString const& login)
     return full.isEmpty() || full.contains(QLatin1Char('&')) ? name : full;
 }
 
-QPixmap UserPicture(QString const& login)
+QPixmap UserPicture(QString const& login, int size)
 {
+    auto const fitted = [size](QPixmap const& picture) {
+        auto const scaled = picture.scaled(size, size, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+        return scaled.copy((scaled.width() - size) / 2, (scaled.height() - size) / 2, size, size);
+    };
     auto const* user = login.isEmpty() ? nullptr : ::getpwnam(login.toLocal8Bit().constData());
     auto const home = user ? QString::fromLocal8Bit(user->pw_dir) : QDir::homePath();
     auto const name = login.isEmpty() ? qEnvironmentVariable("USER") : login;
     for (auto const& path : { home + QStringLiteral("/.face"), QStringLiteral("/var/lib/AccountsService/icons/") + name }) {
         if (QPixmap const picture(path); !picture.isNull())
-            return picture.scaled(48, 48, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation).copy(0, 0, 48, 48);
+            return fitted(picture);
+    }
+    // That of Windows Vista for whoever has not chosen another
+    if (auto const usual = XdgPaths::IsSince("Vista") ? XdgPaths::FindResource("UserPictures/user.png") : std::nullopt) {
+        if (QPixmap const picture(QString::fromStdString(usual->string())); !picture.isNull())
+            return fitted(picture);
     }
     auto const own = ImportedBitmap("UserPicture");
-    return own.isNull() ? QIcon::fromTheme(QStringLiteral("system-users")).pixmap(48, 48) : own;
+    return own.isNull() ? QIcon::fromTheme(QStringLiteral("system-users")).pixmap(size, size) : own;
 }
 
 }

@@ -68,7 +68,7 @@ static std::uint32_t Channel(std::uint32_t pixel, std::uint32_t mask)
     return std::uint32_t(std::uint64_t((pixel & mask) >> shift) * 255 / max);
 }
 
-Image ReadDib(Bytes data, bool masked)
+Image ReadDib(Bytes data, bool masked, std::size_t pixels)
 {
     std::size_t const header = data.U32(0);
     bool const old = header == 12;
@@ -119,6 +119,7 @@ Image ReadDib(Bytes data, bool masked)
             throw Error("a bitmap has too many colors");
         at += 4 * colors;
     }
+    at = std::max(at, pixels);
 
     if ((compression == 1 && bits == 8) || (compression == 2 && bits == 4)) {
         std::fill(image.pixels.begin(), image.pixels.end(), palette[0]);
@@ -180,7 +181,8 @@ Image ReadBmp(Bytes data)
 {
     if (!data.StartsWith("BM"))
         throw Error("not a bitmap file");
-    return ReadDib(data.From(14));
+    std::size_t const pixels = data.U32(10);
+    return ReadDib(data.From(14), false, pixels > 14 ? pixels - 14 : 0);
 }
 
 Image ReadPng(Bytes data)

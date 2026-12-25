@@ -349,6 +349,19 @@ TEST(ReadsIconsFromPrograms)
     CHECK(ReadDib(*program.Find({ PE::Bitmap, {} }, { 0, "HI" })).At(0, 0) == 0xff112233);
 }
 
+TEST(ReadsBitmapsWithAGap)
+{
+    // One pixel, before which are bytes that nobody asked for, as in the pictures
+    // of the users of Windows Vista
+    Writer w;
+    w.U8('B').U8('M').U32(0).U32(0).U32(14 + 40 + 6);
+    w.U32(40).U32(1).U32(1).U16(1).U16(24).U32(0).U32(0).U32(0).U32(0).U32(0).U32(0);
+    w.U8(9).U8(9).U8(9).U8(9).U8(9).U8(9);
+    w.U8(0x33).U8(0x22).U8(0x11).U8(0);
+    CHECK(ReadBmp(w.data).At(0, 0) == 0xff112233);
+    Mistreat(w.data, [](auto const& data) { ReadBmp(data); });
+}
+
 TEST(ReadsCompressedBitmaps)
 {
     // 4x2 in eight bits: a run, then single pixels.

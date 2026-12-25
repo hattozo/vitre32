@@ -9,6 +9,7 @@
 namespace Vitre {
 
 class CoverScreen;
+class LogonView;
 
 // The pictures of a screen for Background::Fade
 struct FadingPicture {
@@ -63,6 +64,7 @@ public:
         Fade,  // what was on the screen slowly loses its colors, as in Windows XP
         Plain, // where Windows asks for passwords
         Status, // the Welcome screen of Windows XP, which only says something
+        Logon, // the logon screen of Windows Vista, see View()
     };
 
     // Null if there is no screen, or if one is open already.
@@ -72,6 +74,8 @@ public:
     static CoverScreen* OpenStatus(QString const& text);
 
     void Push(CoverWindow*);
+    // What Background::Logon shows, or null for others. The caller fills it.
+    LogonView* View() const { return m_view; }
     // With one button.
     void Tell(QString const& title, QString const& text, bool isWarning);
 
@@ -90,6 +94,7 @@ private:
     Background const m_background;
     FadingPicture const m_picture;
     QVariantAnimation m_fade;
+    LogonView* m_view { nullptr };
     QList<CoverWindow*> m_windows;
     QList<QPointer<QWidget>> m_others; // on the other screens
 };

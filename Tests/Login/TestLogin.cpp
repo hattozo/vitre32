@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Logs on to a pretended greetd, never to a real one.
 #include <LoginWindow.h>
+#include <OrbWindow.h>
+#include <VistaWindow.h>
 #include <WelcomeWindow.h>
 
 #include <QComboBox>
@@ -167,6 +169,112 @@ private Q_SLOTS:
         again.resize(800, 600);
         again.show();
         QVERIFY(again.findChild<QLineEdit*>()->isVisible());
+    }
+
+    // Without its pictures, but everything works.
+    void showsPeopleAsInVista()
+    {
+        Greetd greetd(m_directory.filePath("v"));
+        GreetdClient client(greetd.server.fullServerName());
+        auto const state = m_directory.filePath("Vista.ini");
+        VistaWindow window(client, m_sessions, { "somebody", "someone", "third" }, state, {});
+        window.resize(800, 600);
+        window.show();
+        QVERIFY(!window.close());
+        auto const field = [&]() -> QLineEdit* {
+            for (auto* edit : window.findChildren<QLineEdit*>()) {
+                if (edit->isVisible())
+                    return edit;
+            }
+            return nullptr;
+        };
+        auto const press = [&](char const* text) {
+            for (auto* button : window.findChildren<QAbstractButton*>()) {
+                if (button->isVisible() && button->text().remove('&') == QLatin1String(text)) {
+                    button->click();
+                    return true;
+                }
+            }
+            return false;
+        };
+        QVERIFY(!field()); // until somebody is chosen
+        QVERIFY(press("someone"));
+        QVERIFY(field() && !window.grab().isNull());
+        // Escape goes back to all of them.
+        QTest::keyClick(field(), Qt::Key_Escape);
+        QVERIFY(!field());
+        QVERIFY(press("someone"));
+        QTest::keyClicks(field(), "wrong");
+        QTest::keyClick(field(), Qt::Key_Return);
+        QVERIFY(!field()); // while it is checked
+        bool isClosed = false;
+        QTRY_VERIFY(isClosed || (isClosed = press("OK")));
+        QTRY_VERIFY(!client.IsBusy());
+        QVERIFY(field() && field()->text().isEmpty());
+        QSignalSpy done(&window, &VistaWindow::LoggedOn);
+        QTest::keyClicks(field(), "secret");
+        QTest::keyClick(field(), Qt::Key_Return);
+        QTRY_COMPARE_WITH_TIMEOUT(done.size(), 1, 6000);
+        QCOMPARE(greetd.requests.last()["type"], "start_session");
+        QCOMPARE(greetd.user, "someone");
+        QFile file(state);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QVERIFY(!file.readAll().contains("secret"));
+    }
+
+    // Who is alone is asked for the password at once, and without anybody, for a name.
+    void asksForNamesAsInVista()
+    {
+        Greetd greetd(m_directory.filePath("n"));
+        GreetdClient client(greetd.server.fullServerName());
+        auto const count = [](QWidget& window) {
+            auto const all = window.findChildren<QLineEdit*>();
+            return std::count_if(all.begin(), all.end(), [](auto const* edit) { return edit->isVisible(); });
+        };
+        VistaWindow alone(client, m_sessions, { "someone" }, m_directory.filePath("n1.ini"), {});
+        alone.show();
+        QCOMPARE(count(alone), 1);
+        VistaWindow nobody(client, m_sessions, {}, m_directory.filePath("n2.ini"), {});
+        nobody.show();
+        QCOMPARE(count(nobody), 2);
+        auto const fields = nobody.findChildren<QLineEdit*>();
+        QTest::keyClicks(fields[0], "someone");
+        QTest::keyClick(fields[0], Qt::Key_Return); // goes on to the password
+        QTest::keyClicks(fields[1], "secret");
+        QTest::keyClick(fields[1], Qt::Key_Return);
+        QTRY_VERIFY(!greetd.requests.isEmpty() && greetd.requests.last()["type"] == "start_session");
+        QCOMPARE(greetd.user, "someone");
+    }
+
+    void asksAboutSecurity()
+    {
+        LogonView view;
+        view.resize(800, 600);
+        view.show();
+        QList<LogonView::Choice> chosen;
+        connect(&view, &LogonView::Chosen, this, [&](LogonView::Choice choice) { chosen << choice; });
+        view.ShowSecurity(true);
+        QTest::keyClick(&view, Qt::Key_T);
+        QTest::keyClick(&view, Qt::Key_K);
+        QCOMPARE(chosen, (QList { LogonView::Choice::TaskManager, LogonView::Choice::Lock }));
+        QSignalSpy canceled(&view, &LogonView::Canceled);
+        QTest::keyClick(&view, Qt::Key_Escape);
+        QCOMPARE(canceled.size(), 1);
+        view.ShowChange({ "someone", {}, {} });
+        QSignalSpy entered(&view, &LogonView::PasswordsEntered);
+        QList<QLineEdit*> fields;
+        for (auto* edit : view.findChildren<QLineEdit*>()) {
+            if (edit->isVisible())
+                fields << edit;
+        }
+        QCOMPARE(fields.size(), 4);
+        QVERIFY(fields[0]->isReadOnly());
+        for (int i = 1; i < 4; ++i) {
+            QTest::keyClicks(fields[i], i == 1 ? "old" : "new");
+            QTest::keyClick(fields[i], Qt::Key_Return);
+        }
+        QCOMPARE(entered.size(), 1);
+        QCOMPARE(entered.first(), (QVariantList { "old", "new", "new" }));
     }
 
     void refusesWrongPasswords()

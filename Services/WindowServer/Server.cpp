@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Server.h"
 
+#include "Curtain.h"
+
 #include "Input.h"
 #include "LayerSurface.h"
 #include "Monitors.h"
@@ -131,6 +133,8 @@ bool Server::Start()
 
     m_effects = std::make_unique<PopupEffects>(*this);
     m_motions = std::make_unique<WindowMotions>(*this);
+    m_curtain = std::make_unique<Curtain>(*this);
+    m_curtain->Begin();
     m_effects->Load(ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}));
     m_wireframeTimer = wl_event_loop_add_timer(loop, [](void* data) {
         static_cast<Server*>(data)->UpdateWireframes();
@@ -495,6 +499,8 @@ void Server::ReplugOutputs()
 void Server::OutputsChanged()
 {
     auto* configuration = wlr_output_configuration_v1_create();
+    if (m_curtain)
+        m_curtain->OutputsChanged();
     for (auto const& output : m_outputs) {
         output->Arrange();
         auto* head = wlr_output_configuration_head_v1_create(configuration, output->Handle());

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "SessionLock.h"
 
+#include "Curtain.h"
 #include "Input.h"
 #include "Output.h"
 
@@ -55,7 +56,7 @@ void SessionLock::Begin(wlr_session_lock_v1* lock)
         m_locked = true;
         m_server.GetInput().CancelEverything();
         for (int i = 0; i < int(Layer::Count); ++i)
-            wlr_scene_node_set_enabled(&m_server.LayerTree(Layer(i))->node, Layer(i) == Layer::Lock);
+            wlr_scene_node_set_enabled(&m_server.LayerTree(Layer(i))->node, Layer(i) == Layer::Lock || Layer(i) == Layer::Curtain);
         m_server.GetInput().FocusKeyboard(nullptr);
         m_server.GetInput().Refresh();
     }
@@ -76,6 +77,7 @@ void SessionLock::End()
     m_focused = nullptr;
     for (int i = 0; i < int(Layer::Count); ++i)
         wlr_scene_node_set_enabled(&m_server.LayerTree(Layer(i))->node, Layer(i) != Layer::Lock);
+    m_server.GetCurtain().Open(); // which whoever unlocks has closed
     m_server.RestoreKeyboardFocus();
     m_server.GetInput().Refresh();
 }
@@ -136,6 +138,7 @@ void SessionLock::AddSurface(wlr_session_lock_surface_v1* handle)
     surface->map.Connect(handle->surface->events.map, [this, handle](void*) {
         if (!m_focused)
             Focus(handle->surface);
+        m_server.GetCurtain().Open();
         m_server.GetInput().Refresh();
     });
     surface->destroy.Connect(handle->events.destroy, [this, surface](void*) {

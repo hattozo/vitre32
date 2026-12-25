@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#pragma once
+
+#include "Wlr.h"
+
+#include <cstdint>
+#include <functional>
+#include <vector>
+
+namespace Vitre {
+
+class Server;
+
+// In Windows Vista and later, one screen turns dark before the next one appears:
+// the logon screen, the desktop, a locked screen and so on. Windows dims the lamp
+// of the screen for that; here it is black over everything, which every graphics
+// card can do.
+class Curtain {
+public:
+    // How long that takes in milliseconds. An estimate, as only real screens show it.
+    static constexpr int CloseTime = 400;
+    static constexpr int OpenTime = 500;
+
+    explicit Curtain(Server&);
+    ~Curtain();
+    Curtain(Curtain const&) = delete;
+    Curtain& operator=(Curtain const&) = delete;
+
+    bool IsWanted() const; // by the version of Windows and the user
+    // A new session is dark until its desktop is there, or another window.
+    void Begin();
+    // `then` comes once everything is dark, or at once without this effect.
+    void Close(std::function<void()> then);
+    void Open();
+    bool IsOpen() const { return m_goal == 0 && m_level == 0; }
+
+    void OutputsChanged();
+
+private:
+    void Tick();
+    bool IsReady() const;
+    void Show(double level);
+
+    Server& m_server;
+    wlr_scene_rect* m_black;
+    wl_event_source* m_timer;
+    double m_level { 0 };
+    double m_goal { 0 };
+    std::int64_t m_lastTick { 0 };
+    std::int64_t m_until { 0 }; // when it opens by itself
+    bool m_isBeginning { false };
+    bool m_isDrawn { false };
+    std::vector<std::function<void()>> m_then;
+};
+
+}

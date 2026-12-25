@@ -784,6 +784,13 @@ void Input::SetCursor(char const* name)
     ShowCursor(name);
 }
 
+void Input::HideCursor()
+{
+    m_textCursor.Hide();
+    m_cursorName.clear();
+    wlr_cursor_unset_image(m_cursor);
+}
+
 void Input::ShowCursor(char const* name)
 {
     if (!m_textCursor.Show(m_cursorTheme, name))

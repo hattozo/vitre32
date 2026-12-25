@@ -105,6 +105,11 @@ void ShowThumbnail(QWidget const&, ShellWindow const*, QRect const&);
 enum class Ending { None, Hidden, Frozen };
 void SetEnding(Ending);
 
+// Turns all screens dark as Windows Vista does between two of its screens, and
+// then calls `then`, unless `context` is gone. Without that effect it comes at once.
+void CloseCurtain(QObject* context, std::function<void()> then);
+void OpenCurtain();
+
 // The compositor's windows and workspaces, for the taskbar.
 class ShellClient final : public QObject {
     Q_OBJECT

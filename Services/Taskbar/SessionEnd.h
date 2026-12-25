@@ -30,6 +30,8 @@ private:
     void Look();
     void Ask(QStringList const& names);
     void Finish();
+    void Say(bool isScreenShown); // with the sound, and then the end
+    void Leave();
     void GoBack(); // the system refused
 
     ShellClient& m_shell;

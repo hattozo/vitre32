@@ -19,7 +19,7 @@ add_executable(LockScreen
     LockWidget.cpp
     Main.cpp
     SleepWatcher.cpp
-    WelcomeWidget.cpp)
+    VistaWidget.cpp WelcomeWidget.cpp)
 set_target_properties(LockScreen PROPERTIES AUTOMOC ON)
 target_link_libraries(LockScreen PRIVATE LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::DBus Qt6::Widgets)
 add_dependencies(LockScreen CheckPassword)

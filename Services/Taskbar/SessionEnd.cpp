@@ -3,6 +3,7 @@
 #include "CoverScreen.h"
 
 #include <LibVitreCore/Sound.h>
+#include <LibVitreShell/LogonView.h>
 #include <LibVitreShell/SwitchUser.h>
 #include <LibVitreShell/Welcome.h>
 #include <LibVitreWayland/ShellClient.h>
@@ -128,23 +129,47 @@ void SessionEnd::Finish()
         m_question->disconnect(this);
         m_question->close();
     }
+    // In Windows Vista, each screen turns dark before the next one appears.
+    if (LogonView::IsAvailable()) {
+        CloseCurtain(this, [this] {
+            Say(CoverScreen::OpenStatus(!m_action ? tr("Logging off...") : *m_action == Power::Action::Restart ? tr("Restarting...") : tr("Shutting down...")));
+            OpenCurtain();
+        });
+        return;
+    }
     bool const isWelcome = Welcome::IsWanted() && CoverScreen::OpenStatus(m_action ? tr("Windows is shutting down...") : tr("Logging off..."));
     if (!isWelcome)
         SetEnding(Ending::Hidden);
-    // The whole sound, as nothing plays any more once the system goes down.
+    Say(isWelcome);
+}
+
+// The whole sound, as nothing plays any more once the system goes down
+void SessionEnd::Say(bool isScreenShown)
+{
     auto const* event = !m_action && Sound::FileFor("WindowsLogoff", Sound::CurrentScheme()) ? "WindowsLogoff" : "SystemExit"; // Windows 2000 has only one
     // Not before the screen is there
-    QTimer::singleShot(150, this, [this, event, isWelcome] {
-        auto const wait = std::max(Sound::PlayAtEnd(event), std::chrono::milliseconds(isWelcome ? 1000 : 0));
-        QTimer::singleShot(wait, this, [this] {
-            // This picture stays until something else has the screen.
-            SetEnding(Ending::Frozen);
-            if (!m_action)
-                m_shell.LogOut();
+    bool const isVista = LogonView::IsAvailable();
+    QTimer::singleShot(isVista ? 500 : 150, this, [this, event, isScreenShown, isVista] {
+        auto const wait = std::max(Sound::PlayAtEnd(event), std::chrono::milliseconds(isVista ? 1200 : isScreenShown ? 1000 : 0));
+        QTimer::singleShot(wait, this, [this, isVista] {
+            // The next session begins dark. What says that the computer shuts down
+            // stays until it is off.
+            if (isVista && !m_action)
+                CloseCurtain(this, [this] { Leave(); });
             else
-                Power::Do(*m_action, nullptr, [this] { GoBack(); });
+                Leave();
         });
     });
+}
+
+void SessionEnd::Leave()
+{
+    // This picture stays until something else has the screen.
+    SetEnding(Ending::Frozen);
+    if (!m_action)
+        m_shell.LogOut();
+    else
+        Power::Do(*m_action, nullptr, [this] { GoBack(); });
 }
 
 void SessionEnd::GoBack()

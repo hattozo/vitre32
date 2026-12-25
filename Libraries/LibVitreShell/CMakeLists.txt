@@ -13,6 +13,7 @@ add_library(LibVitreShell STATIC
     IconView.cpp
     Launcher.cpp
     LevelMeter.cpp
+    LogonView.cpp
     MissingParts.cpp
     OpenWithDialog.cpp
     PathBar.cpp

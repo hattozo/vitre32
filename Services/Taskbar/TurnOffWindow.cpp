@@ -12,9 +12,6 @@
 #include <LibVitreShell/Welcome.h>
 #include <LibVitreWayland/ShellClient.h>
 
-#include <QDBusConnection>
-#include <QDBusMessage>
-#include <QDBusPendingCall>
 #include <QPainter>
 #include <QPushButton>
 
@@ -82,7 +79,7 @@ TurnOffWindow::TurnOffWindow(ShellClient& shell, Question question)
         if (SwitchUser::IsAvailable()) {
             // It locks this session first, and only then shows the login screen.
             add(0, tr("&Switch User"), [this] {
-                QDBusConnection::sessionBus().asyncCall(QDBusMessage::createMethodCall(QStringLiteral("org.vitre32.LockScreen"), QStringLiteral("/Lock"), QStringLiteral("org.vitre32.LockScreen"), QStringLiteral("SwitchUser")));
+                SwitchUser::LockAndLeave();
                 Screen().close();
             });
         }

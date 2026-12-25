@@ -12,6 +12,8 @@ bool IsAvailable();
 // Goes there. It starts first if there is none, or only the one that this
 // session came from, which has ended. The caller locks the screen before.
 bool ShowLoginScreen();
+// Asks the lock screen to lock this session, and only then to go there.
+void LockAndLeave();
 
 // The desktop of somebody who is already logged on at this screen, or nothing
 QString SessionOf(QString const& login);

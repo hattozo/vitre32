@@ -2,9 +2,13 @@
 // The login screen, which runs as the session of a WindowServer. greetd tells
 // it in $GREETD_SOCK where to find it.
 #include "LoginWindow.h"
+#include "OrbWindow.h"
+#include "VistaWindow.h"
 #include "WelcomeWindow.h"
 
+#include <LibVitreShell/LogonView.h>
 #include <LibVitreShell/Welcome.h>
+#include <LibVitreWayland/ShellClient.h>
 
 #include <QApplication>
 #include <QDir>
@@ -50,6 +54,29 @@ int main(int argc, char** argv)
         QObject::connect(dialog, &QDialog::accepted, &app, &QApplication::quit, Qt::QueuedConnection);
         dialog->show();
     };
-    open(Welcome::IsWanted() && !users.isEmpty());
+    if (!LogonView::IsAvailable()) {
+        open(Welcome::IsWanted() && !users.isEmpty());
+        return app.exec();
+    }
+    // Windows Vista has no other window for this.
+    auto const show = [&] {
+        auto* screen = new VistaWindow(client, sessions, users, state, import);
+        QObject::connect(screen, &VistaWindow::LoggedOn, &app, [] { QCoreApplication::exit(0); }, Qt::QueuedConnection);
+        screen->showFullScreen();
+        window.reset(screen);
+    };
+    if (!OrbWindow::IsWanted(state)) {
+        show();
+        return app.exec();
+    }
+    auto* orb = new OrbWindow;
+    window.reset(orb);
+    QObject::connect(orb, &OrbWindow::Done, &app, [&] {
+        CloseCurtain(&app, [&] {
+            show();
+            OpenCurtain();
+        });
+    }, Qt::QueuedConnection);
+    orb->showFullScreen();
     return app.exec();
 }

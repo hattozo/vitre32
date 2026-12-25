@@ -134,7 +134,7 @@ void ShareSettings(fs::path const& settings, fs::path const& target, std::string
     // Without the artwork of that version, the usual look is better.
     auto const edition = chosen.empty() ? mine.Get("Shell", "Edition").value_or("") : chosen;
     std::error_code missing;
-    if (IsReady(edition) && fs::is_directory(target.parent_path().parent_path().parent_path() / "Windows" / edition, missing))
+    if (IsSupported(edition) && fs::is_directory(target.parent_path().parent_path().parent_path() / "Windows" / edition, missing))
     {
         take("Shell", { "WelcomeScreen" });
         shared.Set("Shell", "Edition", edition);

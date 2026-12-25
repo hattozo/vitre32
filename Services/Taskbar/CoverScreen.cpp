@@ -7,6 +7,7 @@
 #include <LibVitreQtTheme/QtTheme.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreQtTheme/WindowPainter.h>
+#include <LibVitreShell/LogonView.h>
 #include <LibVitreShell/Welcome.h>
 #include <LibVitreWayland/LayerShell.h>
 #include <LibVitreWayland/MainScreen.h>
@@ -140,6 +141,10 @@ void CoverWindow::mouseReleaseEvent(QMouseEvent* event)
 // Every other pixel is black, and the others stay as they are.
 static void PaintBackground(QPainter& painter, QRect const& area, CoverScreen::Background background, FadingPicture const& picture, double progress)
 {
+    if (background == CoverScreen::Background::Logon) {
+        painter.fillRect(area, Qt::black); // other screens, and what the view covers
+        return;
+    }
     if (background == CoverScreen::Background::Status) {
         Welcome::PaintStatus(painter, area.size(), s_status);
         return;
@@ -258,6 +263,15 @@ CoverScreen* CoverScreen::Current() { return s_open; }
 
 CoverScreen* CoverScreen::OpenStatus(QString const& text)
 {
+    if (LogonView::IsAvailable()) {
+        // The one of Ctrl+Alt+Del may be there already.
+        if (s_open && !s_open->View())
+            delete s_open;
+        auto* screen = s_open ? s_open.data() : Open(Background::Logon, QStringLiteral("status"));
+        if (screen)
+            screen->View()->ShowStatus(text);
+        return screen;
+    }
     delete s_open;
     s_status = text;
     return Open(Background::Status, QStringLiteral("status"));
@@ -321,6 +335,10 @@ CoverScreen::CoverScreen(Background background, FadingPicture picture)
     : m_background(background)
     , m_picture(std::move(picture))
 {
+    if (background == Background::Logon) {
+        m_view = new LogonView(this);
+        setFocusProxy(m_view);
+    }
     m_fade.setStartValue(0.0);
     m_fade.setEndValue(1.0);
     m_fade.setDuration(3000);
@@ -377,7 +395,12 @@ void CoverScreen::Arrange()
         window->move((width() - window->width()) / 2, (height() - window->height()) / 3);
 }
 
-void CoverScreen::resizeEvent(QResizeEvent*) { Arrange(); }
+void CoverScreen::resizeEvent(QResizeEvent*)
+{
+    if (m_view)
+        m_view->setGeometry(rect());
+    Arrange();
+}
 
 void CoverScreen::keyPressEvent(QKeyEvent* event)
 {

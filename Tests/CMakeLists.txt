@@ -61,7 +61,7 @@ set_property(TEST TestNotepad APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offsc
 
 find_package(Qt6 REQUIRED COMPONENTS Network)
 set(login "${PROJECT_SOURCE_DIR}/Services/Login")
-vitre_add_test(TestLogin SOURCES Login/TestLogin.cpp ${login}/GreetdClient.cpp ${login}/LoginWindow.cpp ${login}/WelcomeWindow.cpp ${login}/Sessions.cpp
+vitre_add_test(TestLogin SOURCES Login/TestLogin.cpp ${login}/GreetdClient.cpp ${login}/LoginWindow.cpp ${login}/WelcomeWindow.cpp ${login}/VistaWindow.cpp ${login}/OrbWindow.cpp ${login}/Sessions.cpp
     LIBRARIES LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::Network Qt6::Widgets Qt6::Test)
 target_include_directories(TestLogin PRIVATE "${login}")
 set_target_properties(TestLogin PROPERTIES AUTOMOC ON)
@@ -190,6 +190,12 @@ add_test(NAME TestGlassFrameGpu
         $<TARGET_FILE:WindowServer> $<TARGET_FILE:TestGlassFrame>)
 set_tests_properties(TestGlassFrameGpu PROPERTIES TIMEOUT 90 SKIP_RETURN_CODE 77
     ENVIRONMENT "VITRE_RES_DIR=${CMAKE_CURRENT_SOURCE_DIR}/Data/Vitre32;VITRE_SCHEME=Plain Glass;VITRE_TEST_RENDERER=gles2;VITRE_TEST_SCENE_RENDERER=check")
+
+vitre_add_test_client(TestCurtain WindowServer/TestCurtain.cpp)
+add_test(NAME TestCurtain
+    COMMAND "${CMAKE_COMMAND}" -E env "XDG_DATA_HOME=${CMAKE_CURRENT_SOURCE_DIR}/Data/Imported" "${CMAKE_CURRENT_SOURCE_DIR}/WindowServer/RunHeadless.sh"
+        $<TARGET_FILE:WindowServer> $<TARGET_FILE:TestCurtain>)
+set_tests_properties(TestCurtain PROPERTIES TIMEOUT 60 ENVIRONMENT "VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res")
 
 vitre_add_test_client(TestMotion WindowServer/TestMotion.cpp "${PROJECT_SOURCE_DIR}/Services/WindowServer/Perspective.cpp")
 add_test(NAME TestMotionGpu

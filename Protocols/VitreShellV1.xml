@@ -5,7 +5,7 @@
     SPDX-License-Identifier: BSD-2-Clause
   </copyright>
 
-  <interface name="vitre_shell_v1" version="12">
+  <interface name="vitre_shell_v1" version="13">
     <description summary="workspaces and theme of the Vitre32 desktop">
       For Vitre32's own shell components, such as the taskbar's workspace
       picker. On binding, the compositor sends workspace_count and
@@ -406,6 +406,19 @@
       <arg name="width" type="uint"/>
       <arg name="height" type="uint"/>
     </event>
+
+    <request name="set_curtain" since="13">
+      <description summary="turn all screens dark, or bright again">
+        For the change from one screen to another, as in Windows Vista. The event
+        curtain_closed follows once everything is dark, or at once if the version
+        of Windows has no such effect. It opens by itself after some seconds, and
+        when the screen is locked or unlocked, but stays closed at the end of a
+        session, until the next one has something to show.
+      </description>
+      <arg name="closed" type="uint"/>
+    </request>
+
+    <event name="curtain_closed" since="13"/>
 
     <enum name="modifiers" bitfield="true">
       <entry name="shift" value="1"/>

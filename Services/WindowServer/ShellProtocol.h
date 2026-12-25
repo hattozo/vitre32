@@ -6,11 +6,14 @@
 
 #include <map>
 
+#include <algorithm>
+
 namespace Vitre {
 
 // Implements vitre_shell_v1.
 class ShellProtocol {
 public:
+    bool IsBound(wl_resource* resource) const { return std::ranges::find(m_resources, resource) != m_resources.end(); }
     // The requests of a client
     void WatchMonitors(wl_resource*);
     void PrepareMonitor(wl_resource*, Monitors::Setup);

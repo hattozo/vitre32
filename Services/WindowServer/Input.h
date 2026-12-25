@@ -48,6 +48,8 @@ public:
     void ScreenChanged() { m_textCursor.Update(); }
     // The scene changed: find out what is under the cursor now.
     void Refresh();
+    void SetCursor(char const* name);
+    void HideCursor(); // until the next SetCursor()
     // The window can't be interacted with any more.
     void Forget(Toplevel*);
 
@@ -121,7 +123,6 @@ private:
     void HoldPulledLoose();
     void BeginResize(Toplevel&, std::uint32_t edges);
     void EndGrab();
-    void SetCursor(char const* name);
     void ShowCursor(char const* name);
     void UpdateDragCursor();
     bool ClientHoldsPointer(Toplevel const&) const;

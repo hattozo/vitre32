@@ -518,10 +518,7 @@ void OrbMenu::OpenPowerMenu(Item const& item)
         });
     };
     if (SwitchUser::IsAvailable()) {
-        add(tr("S&witch User"), [this] {
-            m_shell.Lock();
-            SwitchUser::ShowLoginScreen();
-        });
+        add(tr("S&witch User"), [] { SwitchUser::LockAndLeave(); });
     }
     add(tr("&Log Off"), [this] { SessionEnd::Start(m_shell, {}); });
     add(tr("L&ock"), [this] { m_shell.Lock(); });

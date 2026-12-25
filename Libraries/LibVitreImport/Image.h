@@ -24,8 +24,9 @@ struct Image {
 // All of these throw Error.
 
 // A bitmap without its file header, as in resources. `masked`: one of an icon,
-// with half of its height used by the mask.
-Image ReadDib(Bytes, bool masked = false);
+// with half of its height used by the mask. `pixels` is where these begin at the
+// earliest, as files can have a gap before them.
+Image ReadDib(Bytes, bool masked = false, std::size_t pixels = 0);
 Image ReadBmp(Bytes);
 Image ReadPng(Bytes);
 // With a soft shadow to the lower right, and room for it on all sides.

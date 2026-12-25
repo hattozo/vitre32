@@ -8,6 +8,7 @@ set(WAYLAND_PROTOCOLS_DIR "${WAYLAND_PROTOCOLS_DIR}" CACHE INTERNAL "")
 
 add_executable(WindowServer
     Backdrop.cpp
+    Curtain.cpp
     Flip.cpp
     Frame.cpp
     GeometryLabel.cpp

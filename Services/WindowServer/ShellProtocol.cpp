@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "ShellProtocol.h"
 
+#include "Curtain.h"
+
 #include "Popup.h"
 #include "PowerSaver.h"
 
@@ -143,12 +145,26 @@ static struct vitre_shell_v1_interface const s_implementation = {
         if (auto const* toplevel = shell ? shell->ToplevelOf(handle) : nullptr)
             vitre_shell_v1_send_toplevel_size(resource, handle, std::uint32_t(std::max(0, toplevel->Geometry().width)), std::uint32_t(std::max(0, toplevel->Geometry().height)));
     },
+    .set_curtain = [](wl_client*, wl_resource* resource, std::uint32_t closed) {
+        auto* shell = From(resource);
+        if (!shell)
+            return;
+        auto& curtain = shell->GetServer().GetCurtain();
+        if (!closed) {
+            curtain.Open();
+            return;
+        }
+        curtain.Close([shell, resource] {
+            if (shell->IsBound(resource))
+                vitre_shell_v1_send_curtain_closed(resource);
+        });
+    },
 };
 
 ShellProtocol::ShellProtocol(Server& server)
     : m_server(server)
     , m_effects(server)
-    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 12, this, Bind))
+    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 13, this, Bind))
 {
 }
 

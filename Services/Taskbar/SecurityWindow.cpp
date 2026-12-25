@@ -6,8 +6,11 @@
 #include "PasswordChanger.h"
 #include "ShutDownWindow.h"
 
+#include <LibVitreShell/Account.h>
 #include <LibVitreShell/Banner.h>
 #include <LibVitreShell/Launcher.h>
+#include <LibVitreShell/LogonView.h>
+#include <LibVitreShell/SwitchUser.h>
 #include <LibVitreWayland/ShellClient.h>
 
 #include <QApplication>
@@ -19,6 +22,11 @@
 #include <QLocale>
 #include <QPushButton>
 #include <QSysInfo>
+#include <QTimer>
+
+#include <functional>
+#include <memory>
+#include <utility>
 
 #include <pwd.h>
 #include <unistd.h>
@@ -216,8 +224,107 @@ public:
 
 }
 
+// What Windows Vista has instead: a list on the logon screen. Each step turns the
+// screen dark for a moment, as the original does.
+static void ShowSecurityScreen(ShellClient& shell)
+{
+    static bool s_isOpening = false;
+    if (std::exchange(s_isOpening, true))
+        return;
+    CloseCurtain(qApp, [&shell] {
+        s_isOpening = false;
+        auto* screen = CoverScreen::Open(CoverScreen::Background::Logon, QStringLiteral("security"));
+        OpenCurtain();
+        if (!screen)
+            return;
+        auto* view = screen->View();
+        auto* changer = new PasswordChanger(view);
+        auto const showList = [view] { view->ShowSecurity(SwitchUser::IsAvailable()); };
+        // Goes back to the desktop, and then does something there.
+        auto const leave = [screen](std::function<void()> then = {}) {
+            CloseCurtain(screen, [screen, then] {
+                screen->close();
+                OpenCurtain();
+                if (then)
+                    then();
+            });
+        };
+        auto const askPasswords = [view] { view->ShowChange({ UserName(), UserPicture({}, 126), {} }); };
+        view->SetPower(true);
+        showList();
+        using Choice = LogonView::Choice;
+        QObject::connect(view, &LogonView::Chosen, screen, [=, &shell](Choice choice) {
+            switch (choice) {
+            case Choice::Lock:
+                // Until the lock is there, nobody is to see the desktop.
+                shell.Lock();
+                QTimer::singleShot(1500, screen, &QWidget::close);
+                break;
+            case Choice::SwitchUser:
+                SwitchUser::LockAndLeave();
+                QTimer::singleShot(1500, screen, &QWidget::close);
+                break;
+            case Choice::LogOff:
+                leave([&shell] { SessionEnd::Start(shell, {}); });
+                break;
+            case Choice::ChangePassword:
+                askPasswords();
+                break;
+            case Choice::TaskManager:
+                leave([] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/SystemMonitor") }); });
+                break;
+            }
+        });
+        // From the passwords back to the list, and from there to the desktop
+        auto const isChanging = std::make_shared<bool>(false);
+        QObject::connect(view, &LogonView::Chosen, screen, [isChanging](Choice choice) { *isChanging = choice == Choice::ChangePassword; });
+        QObject::connect(view, &LogonView::Canceled, screen, [=] {
+            if (std::exchange(*isChanging, false))
+                showList();
+            else
+                leave();
+        });
+        QObject::connect(view, &LogonView::PasswordsEntered, screen, [=](QString const& old, QString const& wanted, QString const& again) {
+            if (wanted != again) {
+                view->ShowMessage(QCoreApplication::translate("Vitre::SecurityScreen", "The passwords you entered did not match."), true);
+            } else if (wanted.isEmpty()) {
+                view->ShowMessage(QCoreApplication::translate("Vitre::SecurityScreen", "The new password can't be empty."), true);
+            } else {
+                view->ShowStatus(QCoreApplication::translate("Vitre::SecurityScreen", "Changing password..."));
+                changer->Start(old, wanted);
+            }
+        });
+        QObject::connect(view, &LogonView::MessageClosed, screen, [=] {
+            if (*isChanging)
+                askPasswords();
+            else
+                leave();
+        });
+        QObject::connect(changer, &PasswordChanger::Changed, screen, [=] {
+            *isChanging = false;
+            view->ShowMessage(QCoreApplication::translate("Vitre::SecurityScreen", "Your password has been changed."), false);
+        });
+        QObject::connect(changer, &PasswordChanger::OldIsWrong, screen, [=] { view->ShowMessage(QCoreApplication::translate("Vitre::SecurityScreen", "The user name or password is incorrect."), true); });
+        QObject::connect(changer, &PasswordChanger::Failed, screen, [=](QString const& why) {
+            auto const text = QCoreApplication::translate("Vitre::SecurityScreen", "Your password could not be changed.");
+            view->ShowMessage(why.isEmpty() ? text : text + QLatin1Char('\n') + why, true);
+        });
+        QObject::connect(view, &LogonView::PowerChosen, screen, [=, &shell](Power::Action action) {
+            if (action == Power::Action::StandBy || action == Power::Action::Hibernate)
+                leave([action] { Power::Do(action); });
+            else
+                leave([&shell, action] { SessionEnd::Start(shell, action); });
+        });
+    });
+}
+
 void ShowSecurityWindow(ShellClient& shell)
 {
+    if (LogonView::IsAvailable()) {
+        if (!CoverScreen::Current())
+            ShowSecurityScreen(shell);
+        return;
+    }
     if (auto* screen = CoverScreen::Open(CoverScreen::Background::Plain, QStringLiteral("security")))
         screen->Push(new SecurityWindow(shell));
 }
