@@ -32,11 +32,11 @@ std::string Run(std::string const& command)
     return output;
 }
 
-int Notify(std::string const& title, std::string const& body, std::string const& actions = "", int timeout = 0, int replaces = 0)
+int Notify(std::string const& title, std::string const& body, std::string const& actions = "", int timeout = 0, int replaces = 0, std::string const& hints = "{}")
 {
     auto const output = Run("gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications "
                             "--method org.freedesktop.Notifications.Notify Test "
-        + std::to_string(replaces) + " '' '" + title + "' '" + body + "' '[" + actions + "]' '{}' " + std::to_string(timeout));
+        + std::to_string(replaces) + " '' '" + title + "' '" + body + "' '[" + actions + "]' \"" + hints + "\" " + std::to_string(timeout));
     int id = 0;
     std::sscanf(output.c_str(), "(uint32 %d,)", &id);
     return id;
@@ -112,6 +112,20 @@ TEST(GrowsWhileHovered)
         return true;
     }));
     CHECK(client.WaitFor([&] { return client.Screenshot()->At(Left + 4, 707) == Desktop; })); // expired
+}
+
+TEST(CriticalOnesShowEverything)
+{
+    Client client;
+    client.StartInput();
+    client.MovePointer(100, 100);
+    int const id = Notify("Low Battery", LongText);
+    CHECK(id > 0);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(Left + 4, 707) == Window; }));
+    int const small = Bottom(client);
+    CHECK(Notify("Low Battery", LongText, "", 2500, id, "{'urgency': <byte 2>}") == id);
+    CHECK(client.WaitFor([&] { return Bottom(client) >= small + 10; }));
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(Left + 4, 707) == Desktop; }));
 }
 
 TEST(LetsTheMouseThroughBesideIt)

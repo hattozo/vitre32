@@ -70,7 +70,7 @@ NotificationView::NotificationView(Notification content, QWidget* parent)
     });
     connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, qOverload<>(&QWidget::update));
     SetContent(std::move(content));
-    setFixedSize(FrameWidth(), SmallHeight());
+    setFixedSize(FrameWidth(), RestingHeight());
 }
 
 int NotificationView::FrameWidth() { return s_width + 2 * s_border + s_closeSize + 6; }
@@ -84,7 +84,7 @@ void NotificationView::SetContent(Notification content)
         m_timer.start(m_content.timeout);
     else
         m_timer.stop();
-    if (m_expanded)
+    if (m_expanded || m_content.isCritical)
         AnimateTo(FullHeight());
     update();
 }
@@ -108,6 +108,8 @@ QRect NotificationView::TextArea(int contentHeight) const
 int NotificationView::ActionSpace() const { return m_content.actions.isEmpty() ? 0 : s_actionHeight + s_spacing; }
 
 int NotificationView::SmallHeight() const { return s_height + 2 * s_border + ActionSpace(); }
+
+int NotificationView::RestingHeight() const { return m_content.isCritical ? FullHeight() : SmallHeight(); }
 
 int NotificationView::FullHeight() const
 {
@@ -152,7 +154,7 @@ void NotificationView::leaveEvent(QEvent*)
     m_closeHovered = false;
     if (m_content.timeout > 0)
         m_timer.start(m_content.timeout);
-    AnimateTo(SmallHeight());
+    AnimateTo(RestingHeight());
     unsetCursor();
 }
 
@@ -221,7 +223,7 @@ void NotificationView::paintEvent(QPaintEvent*)
     QFontMetrics const titleMetrics(titleFont);
     QFontMetrics const textMetrics(textFont);
     // One line while small. During the animation, the text is uncovered.
-    bool const small = height() <= SmallHeight();
+    bool const small = height() <= SmallHeight() && !m_content.isCritical;
     if (m_content.text.isEmpty())
         area.setTop(area.top() + (SmallHeight() - 2 * s_border - ActionSpace() - 2 * s_margin - titleMetrics.height()) / 2);
     else

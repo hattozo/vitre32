@@ -17,10 +17,11 @@ struct Notification {
     bool hasDefaultAction { false };
     QList<std::pair<QString, QString>> actions; // other ones: key and label
     int timeout { 0 };                          // in ms, zero for none
+    bool isCritical { false };                  // shows all of its text at once
 };
 
 // One notification, in a balloon like those of Windows 2000. It has one line of text, and grows to show everything while the pointer is
-// over it.
+// over it, or from the start if it is critical.
 class NotificationView final : public QWidget {
     Q_OBJECT
 public:
@@ -52,6 +53,7 @@ private:
     int TextHeight() const; // of all lines
     int FullHeight() const; // of the frame
     int SmallHeight() const;
+    int RestingHeight() const; // without the pointer over it
     int ActionSpace() const; // of the buttons
     void AnimateTo(int height);
 

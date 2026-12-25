@@ -137,6 +137,7 @@ uint NotificationService::Notify(QString const& program, uint replaces, QString 
     }
     // Critical ones stay until someone has seen them.
     bool const critical = hints.value(QStringLiteral("urgency")).toInt() >= 2;
+    notification.isCritical = critical;
     notification.timeout = timeout > 0 ? std::max(timeout, 1000) : timeout == 0 || critical ? 0 : s_defaultTimeout;
     if (notification.id - replaces != 0 && notification.id > s_maximum)
         Close(notification.id - s_maximum, ReasonExpired); // a program that went mad
