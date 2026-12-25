@@ -14,6 +14,12 @@ void QtCanvas::FillRect(Rect const& rect, Color color)
         m_painter.fillRect(ToQRect(rect), ToQColor(color));
 }
 
+void QtCanvas::DrawPixels(Rect const& rect, std::uint32_t const* pixels)
+{
+    if (!rect.IsEmpty())
+        m_painter.drawImage(rect.x, rect.y, QImage(reinterpret_cast<uchar const*>(pixels), rect.width, rect.height, rect.width * 4, QImage::Format_ARGB32_Premultiplied));
+}
+
 void QtCanvas::FillDither(Rect const& rect, Color a, Color b)
 {
     if (rect.IsEmpty())

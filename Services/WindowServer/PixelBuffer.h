@@ -24,6 +24,7 @@ public:
     {
     }
     void FillRect(Rect const& rect, Color color) override { m_target.FillRect(rect.Translated(m_dx, m_dy), color); }
+    void DrawPixels(Rect const& rect, std::uint32_t const* pixels) override { m_target.DrawPixels(rect.Translated(m_dx, m_dy), pixels); }
 
 private:
     Canvas& m_target;

@@ -5,6 +5,7 @@
 #include "Image.h"
 #include "Scheme.h"
 #include "SevenZip.h"
+#include "VisualStyle.h"
 
 #include <LibVitreCore/XdgPaths.h>
 
@@ -65,7 +66,7 @@ static std::string EditionOf(fs::path const& iso, fs::path const& directory)
     return {};
 }
 
-bool IsSupported(std::string_view edition) { return edition == "2000"; }
+bool IsSupported(std::string_view edition) { return edition == "2000" || edition == "XP"; }
 
 std::string Identify(fs::path const& iso)
 {
@@ -107,6 +108,7 @@ public:
         Bitmaps();
         Report("Reading color schemes", 90);
         Schemes();
+        ForEach("VisualStyles", [&](Item const& item) { ImportVisualStyle(Open(item.file), item.names[0], m_out / "Styles", m_out / "Schemes"); });
         SoundSchemes();
         Finish();
         Report("Done", 100);
@@ -278,7 +280,7 @@ private:
 
     void Icons()
     {
-        static constexpr int sizes[] = { 16, 32, 48 };
+        static constexpr int sizes[] = { 16, 24, 32, 48 };
         auto const theme = IconTheme();
         std::string directories;
         std::string sections;
@@ -293,7 +295,7 @@ private:
             if (images.empty())
                 throw Error(item.file + " has no icon " + item.resource);
             for (int const size : sizes) {
-                auto const* image = Best(images, size);
+                auto const* image = size == 24 ? nullptr : Best(images, size); // nobody has these
                 if (!image)
                     continue; // the theme lookup scales another
                 auto const directory = theme / (std::to_string(size) + "x" + std::to_string(size));
@@ -309,8 +311,11 @@ private:
             WritePng(FromStrip(item.file, item.resource, item.position, 32), theme / "32x32" / (item.names[0] + ".png"));
         });
         ForEach("Toolbar", [&](Item const& item) {
-            WritePng(FromStrip(item.file, item.resource, item.last, 16), theme / "16x16" / (item.names[0] + ".png"));
-            WritePng(FromStrip(item.file, std::to_string(item.position), item.last, 16), theme / "16x16" / (item.names[0] + "-hot.png"));
+            // Those of Windows XP are larger.
+            int const size = m_result.edition == "2000" ? 16 : 24;
+            auto const directory = theme / (std::to_string(size) + "x" + std::to_string(size));
+            WritePng(FromStrip(item.file, item.resource, item.last, size), directory / (item.names[0] + ".png"));
+            WritePng(FromStrip(item.file, std::to_string(item.position), item.last, size), directory / (item.names[0] + "-hot.png"));
         });
         Write(theme / "index.theme", "[Icon Theme]\nName=Windows " + m_result.edition + "\nInherits=Vitre32,Adwaita,hicolor\nDirectories=" + directories + "\n" + sections);
     }

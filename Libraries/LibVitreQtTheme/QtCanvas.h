@@ -31,6 +31,7 @@ public:
     }
 
     void FillRect(Rect const&, Color) override;
+    void DrawPixels(Rect const&, std::uint32_t const*) override;
     void FillDither(Rect const&, Color a, Color b) override;
 
 private:

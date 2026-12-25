@@ -79,6 +79,8 @@ std::optional<Theme> Theme::Load(std::filesystem::path const& path)
 void Theme::Apply(ConfigFile const& file)
 {
     m_name = file.Get("Theme", "Name").value_or(m_name);
+    m_skinName = file.Get("Style", "Skin").value_or("");
+    m_skin = m_skinName.empty() ? nullptr : Skin::Load(m_skinName);
     for (std::size_t i = 0; i < m_colors.size(); ++i) {
         auto const text = file.Get("Colors", s_colorNames[i]);
         if (!text)
@@ -122,6 +124,8 @@ void Theme::Set(MetricRole role, int value)
 void Theme::WriteTo(ConfigFile& file) const
 {
     file.Set("Theme", "Name", m_name);
+    if (!m_skinName.empty())
+        file.Set("Style", "Skin", m_skinName);
     for (std::size_t i = 0; i < m_colors.size(); ++i)
         file.Set("Colors", s_colorNames[i], m_colors[i].ToString());
     for (std::size_t i = 0; i < m_metrics.size(); ++i)
@@ -144,6 +148,11 @@ std::filesystem::path Theme::ActivePath()
         if (auto path = XdgPaths::FindResource("Schemes/" + name + ".ini"))
             return *path;
         Log(LogLevel::Warning, "Theme", "no color scheme named '" + name + "', using " + DefaultScheme);
+    }
+    // That of the version, once its ISO was imported
+    if (XdgPaths::Edition() == "XP") {
+        if (auto path = XdgPaths::FindResource("Schemes/Windows XP style - Default (blue).ini"))
+            return *path;
     }
     return XdgPaths::FindResource(std::string("Schemes/") + DefaultScheme + ".ini").value_or(std::filesystem::path {});
 }

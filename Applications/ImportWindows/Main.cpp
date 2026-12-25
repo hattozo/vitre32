@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include <LibVitreImport/Importer.h>
+#include <LibVitreCore/XdgPaths.h>
+#include <LibVitreImport/SevenZip.h>
 #include <LibVitreImport/Share.h>
+#include <LibVitreImport/VisualStyle.h>
 
 #include <iostream>
 #include <string_view>
@@ -13,6 +16,15 @@ int main(int argc, char** argv)
     try {
         if (arguments.size() == 3 && arguments[0] == "--dump") {
             Import::DumpResources(arguments[1], arguments[2]);
+            return 0;
+        }
+        if (arguments.size() == 2 && arguments[0] == "--style") {
+            // Any visual style for Windows XP
+            std::filesystem::path const file(arguments[1]);
+            auto const data = Import::ReadFile(file);
+            auto const to = XdgPaths::DataHome() / "Vitre32";
+            for (auto const& name : Import::ImportVisualStyle(Import::PortableExecutable(data), file.stem().string(), to / "Styles", to / "Schemes"))
+                std::cout << name << '\n';
             return 0;
         }
         if (arguments.size() == 1 && arguments[0] == "--update") {
@@ -36,6 +48,7 @@ int main(int argc, char** argv)
             std::cerr << "Usage: ImportWindows [--to DIRECTORY] WINDOWS.ISO\n"
                          "       ImportWindows --update\n"
                          "       ImportWindows --share IMPORT [SETTINGS.INI]\n"
+                         "       ImportWindows --style THEME.MSSTYLES\n"
                          "       ImportWindows --dump PROGRAM.EXE DIRECTORY\n";
             return 2;
         }

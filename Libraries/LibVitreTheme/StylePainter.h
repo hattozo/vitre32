@@ -57,6 +57,7 @@ struct TitleColors {
     Color text;
     Color gradientStart;
     Color gradientEnd;
+    Color textShadow { 0, 0, 0, 0 }; // one pixel to the lower right
 };
 
 // Where the parts of a decorated window go, relative to the frame's corner.
@@ -69,15 +70,17 @@ struct WindowLayout {
     Rect content;
 };
 
-// Everything whose look depends on the visual style. For now there is only the
-// classic one.
+// Everything whose look depends on the visual style: the classic one is drawn here,
+// and others with the pictures of a Skin.
 namespace StylePainter {
 
 void DrawFrame(Canvas&, Rect const&, Theme const&, FrameStyle);
 void DrawButton(Canvas&, Rect const&, Theme const&, ButtonStyle, ButtonState const&);
-void DrawCheckBox(Canvas&, Rect const&, Theme const&, bool checked, bool enabled, bool pressed);
-// Radio buttons are always 12x12.
-void DrawRadioButton(Canvas&, int x, int y, Theme const&, bool checked, bool enabled, bool pressed);
+enum class Check { No, Yes, Partly };
+void DrawCheckBox(Canvas&, Rect const&, Theme const&, Check, ButtonState const&);
+// Radio buttons are always 12x12, or 13x13 with a skin.
+int RadioButtonSize(Theme const&);
+void DrawRadioButton(Canvas&, int x, int y, Theme const&, ButtonState const&);
 // A triangle of `rows` rows or columns, 1, 3, 5... pixels wide.
 void DrawArrow(Canvas&, Rect const& centeredIn, Arrow, int rows, Color);
 // The same on a button, embossed if disabled.
@@ -85,9 +88,15 @@ void DrawArrow(Canvas&, Rect const& button, Theme const&, Arrow, int rows, Butto
 // How large the arrows of a scrollbar are.
 inline int ScrollArrowRows(int barWidth) { return barWidth < 16 ? 3 : 4; }
 void DrawPixelGlyph(Canvas&, Rect const& centeredIn, PixelGlyph, Color, int scale = 1);
-void DrawScrollTrack(Canvas&, Rect const&, Theme const&, bool pressed);
+void DrawScrollTrack(Canvas&, Rect const&, Theme const&, bool pressed, bool horizontal = false);
 // Tabs above or below a page. `r` is only for this tab.
-void DrawTab(Canvas&, Rect const& r, Theme const&, bool below);
+void DrawTab(Canvas&, Rect const& r, Theme const&, bool below, bool selected = false, bool hovered = false);
+// The bar that is dragged. The arrows are buttons with DrawArrow().
+void DrawScrollThumb(Canvas&, Rect const&, Theme const&, bool horizontal, ButtonState const&);
+void DrawHeader(Canvas&, Rect const&, Theme const&, ButtonState const&);
+// The button of a combo box or a spin box. Half of one for the latter
+void DrawDropButton(Canvas&, Rect const&, Theme const&, ButtonState const&);
+void DrawSpinButton(Canvas&, Rect const&, Theme const&, bool up, ButtonState const&);
 void DrawProgress(Canvas&, Rect const& inside, Theme const&, double progress, bool horizontal, bool fromEnd);
 void DrawEtchedLine(Canvas&, Rect const&, Theme const&, bool horizontal);
 void DrawToolTip(Canvas&, Rect const&, Theme const&);
@@ -109,11 +118,11 @@ WindowLayout LayoutWindow(int contentWidth, int contentHeight, int buttonCount, 
 TitleColors ColorsFor(WindowState, Theme const&);
 void DrawWindowFrame(Canvas&, Rect const&, Theme const&, WindowState = WindowState::Active, bool resizable = true);
 // Everything but the icon, the text and the buttons.
-void DrawTitleBar(Canvas&, WindowLayout const&, Theme const&, WindowState);
+void DrawTitleBar(Canvas&, WindowLayout const&, Theme const&, WindowState, bool maximized = false);
 // What flies between a window and its taskbar button: the start of a titlebar
 // without buttons, whose gradient would be `fullWidth` long.
 void DrawFlyingTitleBar(Canvas&, Rect const&, int fullWidth, Theme const&);
-void DrawTitleButton(Canvas&, Rect const&, Theme const&, PixelGlyph, ButtonState const&);
+void DrawTitleButton(Canvas&, Rect const&, Theme const&, PixelGlyph, ButtonState const&, WindowState = WindowState::Active);
 
 }
 

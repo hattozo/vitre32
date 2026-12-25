@@ -203,7 +203,7 @@ void VitreStyle::drawPrimitive(PrimitiveElement element, QStyleOption const* opt
         auto state = StateOf(*option);
         auto const* button = qstyleoption_cast<QStyleOptionButton const*>(option);
         state.isDefault = (option->state & State_HasFocus) || (button && button->features & QStyleOptionButton::DefaultButton);
-        state.hovered = false;
+        state.hovered = state.hovered && theme.GetSkin(); // nothing glows in the classic style
         auto const flat = button && button->features & QStyleOptionButton::Flat;
         StylePainter::DrawButton(canvas, rect, ThemeFor(*option), flat ? ButtonStyle::Tool : ButtonStyle::Push, state);
         return;
@@ -220,14 +220,12 @@ void VitreStyle::drawPrimitive(PrimitiveElement element, QStyleOption const* opt
     case PE_IndicatorItemViewItemCheck: {
         auto const state = StateOf(*option);
         bool const partial = option->state & State_NoChange;
-        StylePainter::DrawCheckBox(canvas, rect, theme, state.checked, state.enabled, state.pressed);
-        if (partial)
-            StylePainter::DrawPixelGlyph(canvas, rect, PixelGlyph::CheckMark, theme[R::ButtonShadow]);
+        StylePainter::DrawCheckBox(canvas, rect, theme, partial ? StylePainter::Check::Partly : state.checked ? StylePainter::Check::Yes : StylePainter::Check::No, state);
         return;
     }
 
     case PE_IndicatorRadioButton:
-        StylePainter::DrawRadioButton(canvas, rect.x, rect.y, theme, option->state & State_On, option->state & State_Enabled, option->state & State_Sunken);
+        StylePainter::DrawRadioButton(canvas, rect.x, rect.y, theme, StateOf(*option));
         return;
 
     case PE_FrameFocusRect: {
@@ -252,6 +250,13 @@ void VitreStyle::drawPrimitive(PrimitiveElement element, QStyleOption const* opt
         return;
 
     case PE_FrameTabWidget:
+        if (auto const* skin = theme.GetSkin(); skin && skin->Has("tab.pane")) {
+            skin->Draw(canvas, rect, "tab.pane");
+            // The background is lit from above, and only a few pixels wide.
+            if (skin->Has("tab.body"))
+                skin->Draw(canvas, { rect.x + 1, rect.y + 1, rect.width - 4, rect.height - 4 }, "tab.body");
+            return;
+        }
         // One light pixel at the left and the top, where the tabs begin, and
         // two dark ones at the other edges.
         canvas.FillRect(rect, theme[R::ButtonDkShadow]);
@@ -354,6 +359,8 @@ void VitreStyle::DrawTreeBranch(QStyleOption const& option, QPainter& painter) c
         else if (item)
             dots(cx + gap, cy, rect.Right() - cx - gap, 1);
     }
+    if (auto const* skin = theme.GetSkin(); box && skin && skin->Draw(canvas, { cx - 4, cy - 4, 9, 9 }, "treeview.glyph", option.state & State_Open ? 1 : 0))
+        return;
     if (box) {
         Rect const outer { cx - 4, cy - 4, 9, 9 };
         canvas.FillRect(outer, line);
@@ -388,7 +395,7 @@ void VitreStyle::drawControl(ControlElement element, QStyleOption const* option,
         return; // PE_PanelMenu covered it
 
     case CE_MenuBarEmptyArea:
-        canvas.FillRect(rect, theme[R::Menu]);
+        canvas.FillRect(rect, theme[theme.GetSkin() ? R::ButtonFace : R::Menu]);
         return;
 
     case CE_ToolBar:
@@ -398,7 +405,16 @@ void VitreStyle::drawControl(ControlElement element, QStyleOption const* option,
 
     case CE_MenuBarItem:
         if (auto const* item = qstyleoption_cast<QStyleOptionMenuItem const*>(option)) {
-            canvas.FillRect(rect, theme[R::Menu]);
+            // Menus are white with a skin, but not their bar.
+            canvas.FillRect(rect, theme[theme.GetSkin() ? R::ButtonFace : R::Menu]);
+            if (theme.GetSkin()) {
+                bool const isOn = option->state & State_Selected;
+                if (isOn)
+                    canvas.FillRect(rect, theme[R::Hilight]);
+                int const flags = Qt::AlignCenter | (proxy()->styleHint(SH_UnderlineShortcut, option, widget) ? Qt::TextShowMnemonic : Qt::TextHideMnemonic) | Qt::TextDontClip | Qt::TextSingleLine;
+                drawItemText(painter, option->rect, flags, option->palette, option->state & State_Enabled, item->text, isOn ? QPalette::HighlightedText : QPalette::WindowText);
+                return;
+            }
             ButtonState state;
             state.enabled = option->state & State_Enabled;
             state.pressed = (option->state & State_Selected) && (option->state & State_Sunken);
@@ -440,7 +456,7 @@ void VitreStyle::drawControl(ControlElement element, QStyleOption const* option,
     case CE_HeaderSection: {
         auto state = StateOf(*option);
         state.checked = false; // means "has a selection" here
-        state.hovered = false;
+        state.hovered = state.hovered && theme.GetSkin();
         StylePainter::DrawButton(canvas, rect, ThemeFor(*option), ButtonStyle::Caption, state);
         return;
     }
@@ -450,13 +466,16 @@ void VitreStyle::drawControl(ControlElement element, QStyleOption const* option,
         return;
 
     case CE_ProgressBarGroove:
+        if (auto const* skin = theme.GetSkin(); skin && skin->Draw(canvas, rect, option->state & State_Horizontal ? "progress.bar" : "progress.barvert"))
+            return;
         canvas.FillRect(rect, theme[R::ButtonFace]);
         StylePainter::DrawFrame(canvas, rect, theme, FrameStyle::SunkenPanel);
         return;
 
     case CE_ProgressBarContents:
         if (auto const* bar = qstyleoption_cast<QStyleOptionProgressBar const*>(option)) {
-            auto const inner = option->rect.adjusted(2, 2, -2, -2);
+            int const edge = theme.GetSkin() ? 3 : 2;
+            auto const inner = option->rect.adjusted(edge, edge, -edge, -edge);
             if (bar->minimum == 0 && bar->maximum == 0) {
                 // Busy: the base style animates a block.
                 auto copy = *bar;
@@ -591,7 +610,7 @@ bool VitreStyle::DrawTab(QStyleOptionTab const& tab, QPainter& painter) const
     if (r.width < 6 || r.height < 6)
         return true;
 
-    StylePainter::DrawTab(canvas, r, theme, bottom);
+    StylePainter::DrawTab(canvas, r, theme, bottom, active, tab.state & State_MouseOver);
     return true;
 }
 
@@ -606,15 +625,16 @@ void VitreStyle::DrawScrollBarPart(ControlElement element, QStyleOptionSlider co
     switch (element) {
     case CE_ScrollBarAddPage:
     case CE_ScrollBarSubPage:
-        StylePainter::DrawScrollTrack(canvas, rect, theme, state.pressed && state.enabled && scrollable);
+        StylePainter::DrawScrollTrack(canvas, rect, theme, state.pressed && state.enabled && scrollable, bar.state & State_Horizontal);
         return;
     case CE_ScrollBarSlider:
         if (!scrollable) {
-            StylePainter::DrawScrollTrack(canvas, rect, theme, false);
+            StylePainter::DrawScrollTrack(canvas, rect, theme, false, bar.state & State_Horizontal);
             return;
         }
-        state.pressed = false; // the handle never looks pushed in
-        StylePainter::DrawButton(canvas, rect, theme, ButtonStyle::Scroll, state);
+        // The classic one never looks pushed in.
+        state.pressed = state.pressed && theme.GetSkin();
+        StylePainter::DrawScrollThumb(canvas, rect, theme, bar.state & State_Horizontal, state);
         return;
     default:
         break;
@@ -623,7 +643,8 @@ void VitreStyle::DrawScrollBarPart(ControlElement element, QStyleOptionSlider co
     bool const add = element == CE_ScrollBarAddLine;
     state.enabled = state.enabled && scrollable;
     state.pressed = state.pressed && state.enabled;
-    StylePainter::DrawButton(canvas, rect, theme, ButtonStyle::Scroll, state);
+    if (!theme.GetSkin())
+        StylePainter::DrawButton(canvas, rect, theme, ButtonStyle::Scroll, state);
     bool const horizontal = bar.state & State_Horizontal;
     bool const forward = horizontal && bar.direction == Qt::RightToLeft ? !add : add;
     auto const arrow = horizontal ? (forward ? Arrow::Right : Arrow::Left) : (forward ? Arrow::Down : Arrow::Up);
@@ -688,8 +709,12 @@ void VitreStyle::DrawComboBox(QStyleOptionComboBox const& combo, QPainter& paint
         auto state = StateOf(combo);
         state.checked = false; // means "popup is open" here
         state.pressed = (combo.state & State_On) || (state.pressed && combo.activeSubControls & SC_ComboBoxArrow);
-        StylePainter::DrawButton(canvas, rect, ThemeFor(combo), ButtonStyle::Scroll, state);
-        StylePainter::DrawArrow(canvas, rect.Translated(0, 1 - rect.height % 2), theme, Arrow::Down, 4, state);
+        if (theme.GetSkin()) {
+            StylePainter::DrawDropButton(canvas, { rect.x + 1, rect.y - 1, rect.width, rect.height + 2 }, theme, state);
+        } else {
+            StylePainter::DrawButton(canvas, rect, ThemeFor(combo), ButtonStyle::Scroll, state);
+            StylePainter::DrawArrow(canvas, rect.Translated(0, 1 - rect.height % 2), theme, Arrow::Down, 4, state);
+        }
     }
     if ((combo.subControls & SC_ComboBoxEditField) && !combo.editable && (combo.state & State_HasFocus)) {
         painter.fillRect(proxy()->subControlRect(CC_ComboBox, &combo, SC_ComboBoxEditField, widget), combo.palette.brush(QPalette::Highlight));
@@ -718,6 +743,10 @@ void VitreStyle::DrawSpinBox(QStyleOptionSpinBox const& spin, QPainter& painter,
         state.hovered = state.hovered && isActive;
         state.pressed = state.pressed && isActive && state.enabled;
         state.checked = false;
+        if (CurrentTheme().GetSkin() && spin.buttonSymbols != QAbstractSpinBox::PlusMinus) {
+            StylePainter::DrawSpinButton(canvas, rect, CurrentTheme(), up, state);
+            continue;
+        }
         StylePainter::DrawButton(canvas, rect, ThemeFor(spin), ButtonStyle::Scroll, state);
         if (spin.buttonSymbols == QAbstractSpinBox::PlusMinus) {
             auto const color = CurrentTheme()[state.enabled ? R::ButtonText : R::ButtonShadow];
@@ -740,6 +769,11 @@ void VitreStyle::DrawSlider(QStyleOptionSlider const& slider, QPainter& painter,
     auto const thumb = FromQRect(proxy()->subControlRect(CC_Slider, &slider, SC_SliderHandle, widget));
     auto const area = FromQRect(slider.rect);
     bool const horizontal = slider.orientation == Qt::Horizontal;
+    if (auto const* skin = theme.GetSkin(); skin && skin->Has("trackbar.track")) {
+        skin->Draw(canvas, horizontal ? Rect { area.x, thumb.y + thumb.height / 2 - 2, area.width, 4 } : Rect { thumb.x + thumb.width / 2 - 2, area.y, 4, area.height }, horizontal ? "trackbar.track" : "trackbar.trackvert");
+        skin->Draw(canvas, thumb, horizontal ? "trackbar.thumb" : "trackbar.thumbvert", !(slider.state & State_Enabled) ? 4 : IsHeld(slider) ? 2 : slider.state & State_MouseOver ? 1 : 0);
+        return;
+    }
     Rect const groove = horizontal ? Rect { area.x, thumb.y + thumb.height / 2 - 2, area.width, 4 } : Rect { thumb.x + thumb.width / 2 - 2, area.y, 4, area.height };
     canvas.FillRect(groove, theme[R::ButtonHilight]);
     canvas.FillRect({ groove.x, groove.y, groove.width - 1, groove.height - 1 }, theme[R::ButtonShadow]);
@@ -795,7 +829,7 @@ int VitreStyle::pixelMetric(PixelMetric metric, QStyleOption const* option, QWid
         return 13;
     case PM_ExclusiveIndicatorWidth:
     case PM_ExclusiveIndicatorHeight:
-        return 12;
+        return StylePainter::RadioButtonSize(CurrentTheme());
     case PM_ScrollBarExtent:
         return CurrentTheme()[MetricRole::ScrollWidth];
     // Windows derives the size of the thumb from that of the scrollbars.

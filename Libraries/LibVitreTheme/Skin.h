@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#pragma once
+
+#include "Canvas.h"
+
+#include <LibVitreCore/ConfigFile.h>
+
+#include <array>
+#include <filesystem>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace Vitre {
+
+// A visual style made of pictures, as ImportWindows takes it from the user's ISO.
+// Its parts have the names that Windows gives them, such as "button.pushbutton".
+class Skin {
+public:
+    // At the edges, in the order of the files
+    struct Margins {
+        int left { 0 };
+        int right { 0 };
+        int top { 0 };
+        int bottom { 0 };
+    };
+    struct Image {
+        int width { 0 };
+        int height { 0 };
+        std::vector<std::uint32_t> pixels; // premultiplied
+    };
+
+    // `name` is that of a directory in Styles/, and may end with the size of the
+    // letters, such as ":largefonts". Null if there is none.
+    static std::shared_ptr<Skin const> Load(std::string const& name);
+
+    // The states count from 0, in the order of Windows, and those that a part does
+    // not have become the first. What a part doesn't say is taken from its class.
+    bool Has(std::string const& part) const;
+    // False if there is no such part.
+    bool Draw(Canvas&, Rect const&, std::string const& part, int state = 0) const;
+    // Only what lies on it, in the middle or at the given size
+    void DrawGlyph(Canvas&, Rect const&, std::string const& part, int state = 0) const;
+    // The size of one of its pictures. Zero without any
+    Rect SizeOf(std::string const& part) const;
+    Margins ContentMargins(std::string const& part) const { return MarginsOf(part, "contentmargins"); }
+    std::string Get(std::string const& part, char const* key) const;
+    Color ColorOf(std::string const& part, char const* key, Color fallback) const;
+
+private:
+    struct Part {
+        Image const* image { nullptr };
+        Image const* glyph { nullptr };
+        int count { 1 };
+        bool isVertical { true };
+        bool isTiled { false };
+        bool isTrueSize { false };
+        Margins sizing;
+        // Without a picture
+        std::optional<Color> fill;
+        Color border { 0, 0, 0, 0 };
+        int borderSize { 0 };
+    };
+    Part const& Find(std::string const& name) const;
+    Image const* Read(std::string const& file) const;
+    Margins MarginsOf(std::string const& part, char const* key) const;
+    static Rect StateArea(Image const&, int count, bool isVertical, int state);
+
+    ConfigFile m_file;
+    std::filesystem::path m_directory;
+    // Read when they are needed for the first time
+    mutable std::map<std::string, Part> m_parts;
+    mutable std::map<std::string, std::unique_ptr<Image>> m_images;
+};
+
+}

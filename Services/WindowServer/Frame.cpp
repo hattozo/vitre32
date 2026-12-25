@@ -42,7 +42,7 @@ bool Frame::IsEnabled(Button button) const
 void Frame::DrawAll(Canvas& canvas, Theme const& theme) const
 {
     StylePainter::DrawWindowFrame(canvas, m_layout.frame, theme, m_look.state, m_look.resizable);
-    StylePainter::DrawTitleBar(canvas, m_layout, theme, m_look.state);
+    StylePainter::DrawTitleBar(canvas, m_layout, theme, m_look.state, m_look.maximized);
 
     if (!m_look.icon && HasIcon()) {
         // A tiny window.
@@ -64,7 +64,7 @@ void Frame::DrawAll(Canvas& canvas, Theme const& theme) const
         state.enabled = IsEnabled(buttons[i]);
         state.hovered = m_look.hovered == int(buttons[i]);
         state.pressed = m_look.pressed == int(buttons[i]);
-        StylePainter::DrawTitleButton(canvas, m_layout.buttons[i], theme, glyph, state);
+        StylePainter::DrawTitleButton(canvas, m_layout.buttons[i], theme, glyph, state, m_look.state);
     }
 }
 
@@ -99,6 +99,8 @@ void Frame::Update(Look const& look, Theme const& theme, TextRenderer const& tex
                     { m_layout.icon.x - strip.x, m_layout.icon.y - strip.y, WindowIcons::Size, WindowIcons::Size }, *look.icon);
             auto const colors = StylePainter::ColorsFor(look.state, theme);
             auto const rect = m_layout.text.Translated(-strip.x, -strip.y);
+            if (colors.textShadow.a)
+                text.Draw(pixels, strip.width, strip.height, rect.Translated(1, 1), look.title, colors.textShadow);
             text.Draw(pixels, strip.width, strip.height, rect, look.title, colors.text);
         });
         wlr_scene_node_set_position(&m_strips[i]->node, strip.x - content.x, strip.y - content.y);

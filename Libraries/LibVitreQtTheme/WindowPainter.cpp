@@ -20,11 +20,15 @@ QRect DrawWindow(QPainter& painter, QPoint corner, QSize content, Theme const& t
     StylePainter::DrawTitleBar(canvas, layout, theme, state);
     icon.paint(&painter, ToQRect(layout.icon));
     auto const colors = StylePainter::ColorsFor(state, theme);
+    if (colors.textShadow.a) {
+        painter.setPen(ToQColor(colors.textShadow));
+        painter.drawText(ToQRect(layout.text).translated(1, 1), Qt::AlignVCenter | Qt::AlignLeft, text);
+    }
     painter.setPen(ToQColor(colors.text));
     painter.drawText(ToQRect(layout.text), Qt::AlignVCenter | Qt::AlignLeft, text);
     static constexpr PixelGlyph glyphs[] = { PixelGlyph::Close, PixelGlyph::Maximize, PixelGlyph::Minimize };
     for (int i = 0; i < buttons && i < 3; ++i)
-        StylePainter::DrawTitleButton(canvas, layout.buttons[std::size_t(i)], theme, glyphs[i], {});
+        StylePainter::DrawTitleButton(canvas, layout.buttons[std::size_t(i)], theme, glyphs[i], {}, state);
     painter.fillRect(ToQRect(layout.content), ToQColor(theme[ColorRole::ButtonFace]));
     painter.restore();
     return ToQRect(layout.content).translated(corner);

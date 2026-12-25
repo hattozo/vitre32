@@ -11,6 +11,7 @@ add_library(LibVitreImport STATIC
     SetupInf.cpp
     SevenZip.cpp
     Share.cpp
-    Shortcut.cpp)
+    Shortcut.cpp
+    VisualStyle.cpp)
 set_target_properties(LibVitreImport PROPERTIES OUTPUT_NAME Vitre32Import)
 target_link_libraries(LibVitreImport PUBLIC LibVitreCore PRIVATE PNG::PNG)

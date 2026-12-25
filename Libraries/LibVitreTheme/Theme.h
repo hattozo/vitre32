@@ -3,10 +3,13 @@
 
 #include "Color.h"
 
+#include "Skin.h"
+
 #include <LibVitreCore/ConfigFile.h>
 
 #include <array>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -80,6 +83,9 @@ public:
     int operator[](MetricRole role) const { return m_metrics[std::size_t(role)]; }
     ThemeFont const& operator[](FontRole role) const { return m_fonts[std::size_t(role)]; }
     bool IsDark() const;
+    // The pictures that draw it. Null for the classic style
+    Skin const* GetSkin() const { return m_skin.get(); }
+    std::string const& SkinName() const { return m_skinName; }
 
     void Set(ColorRole role, Color value) { m_colors[std::size_t(role)] = value; }
     void Set(MetricRole, int value);
@@ -94,6 +100,8 @@ private:
     void Apply(ConfigFile const&);
 
     std::string m_name;
+    std::string m_skinName;
+    std::shared_ptr<Skin const> m_skin;
     std::array<Color, std::size_t(ColorRole::Count)> m_colors {};
     std::array<int, std::size_t(MetricRole::Count)> m_metrics {};
     std::array<ThemeFont, std::size_t(FontRole::Count)> m_fonts {};

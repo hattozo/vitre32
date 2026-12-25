@@ -164,7 +164,8 @@ void AppearancePreview::paintEvent(QPaintEvent* event)
         StylePainter::DrawScrollTrack(canvas, FromQRect(scroll), theme, false);
         for (auto const& [y, arrow] : { std::pair { scroll.y(), Arrow::Up }, { scroll.bottom() + 1 - bar, Arrow::Down } }) {
             Rect const button { scroll.x(), y, bar, bar };
-            StylePainter::DrawButton(canvas, button, theme, ButtonStyle::Scroll, {});
+            if (!theme.GetSkin())
+                StylePainter::DrawButton(canvas, button, theme, ButtonStyle::Scroll, {});
             StylePainter::DrawArrow(canvas, button, theme, arrow, StylePainter::ScrollArrowRows(bar), ButtonState {});
         }
         Add(scroll, "Scrollbar");

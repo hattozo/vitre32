@@ -1,0 +1,269 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#include "Skin.h"
+
+#include <LibVitreCore/Log.h>
+#include <LibVitreCore/XdgPaths.h>
+#include <LibVitreImport/Image.h>
+#include <LibVitreImport/SevenZip.h>
+
+#include <algorithm>
+#include <cstdio>
+
+namespace Vitre {
+
+std::shared_ptr<Skin const> Skin::Load(std::string const& name)
+{
+    if (name.empty() || name.find('/') != std::string::npos)
+        return {};
+    // "luna-normalcolor:largefonts" has settings of its own for that size.
+    auto const colon = name.find(':');
+    auto const path = XdgPaths::FindResource("Styles/" + name.substr(0, colon) + (colon == std::string::npos ? "/Style.ini" : "/Style-" + name.substr(colon + 1) + ".ini"));
+    auto file = path ? ConfigFile::Load(*path) : std::nullopt;
+    if (!file) {
+        Log(LogLevel::Warning, "Theme", "there is no visual style named '" + name + "'");
+        return {};
+    }
+    // Themes are read again and again, and pictures only once.
+    static std::map<std::string, std::weak_ptr<Skin const>> s_loaded;
+    auto const key = path->string() + std::to_string(std::filesystem::last_write_time(*path).time_since_epoch().count());
+    if (auto const existing = s_loaded[key].lock())
+        return existing;
+    auto skin = std::make_shared<Skin>();
+    skin->m_file = std::move(*file);
+    skin->m_directory = path->parent_path();
+    s_loaded[key] = skin;
+    return skin;
+}
+
+std::string Skin::Get(std::string const& part, char const* key) const
+{
+    if (auto value = m_file.Get(part, key))
+        return *value;
+    // The part without its state, and then its class
+    if (auto const state = part.find('('); state != std::string::npos)
+        return Get(part.substr(0, state), key);
+    auto const dot = part.rfind('.');
+    return dot == std::string::npos ? "" : m_file.Get(part.substr(0, dot), key).value_or("");
+}
+
+Skin::Margins Skin::MarginsOf(std::string const& part, char const* key) const
+{
+    auto text = Get(part, key);
+    std::replace(text.begin(), text.end(), ',', ' ');
+    Margins margins;
+    std::sscanf(text.c_str(), "%d %d %d %d", &margins.left, &margins.right, &margins.top, &margins.bottom);
+    for (auto* margin : { &margins.left, &margins.right, &margins.top, &margins.bottom })
+        *margin = std::clamp(*margin, 0, 1000);
+    return margins;
+}
+
+Color Skin::ColorOf(std::string const& part, char const* key, Color fallback) const
+{
+    int r = 0, g = 0, b = 0;
+    auto text = Get(part, key);
+    std::replace(text.begin(), text.end(), ',', ' ');
+    if (std::sscanf(text.c_str(), "%d %d %d", &r, &g, &b) != 3)
+        return fallback;
+    return { std::uint8_t(r), std::uint8_t(g), std::uint8_t(b), 255 };
+}
+
+Skin::Image const* Skin::Read(std::string const& file) const
+{
+    if (file.empty() || file.find('/') != std::string::npos)
+        return nullptr;
+    auto const [it, isNew] = m_images.try_emplace(file);
+    if (!isNew)
+        return it->second.get();
+    try {
+        auto const data = Import::ReadFile(m_directory / file);
+        auto const png = Import::ReadPng(data);
+        auto image = std::make_unique<Image>();
+        image->width = png.width;
+        image->height = png.height;
+        image->pixels = png.pixels;
+        for (auto& pixel : image->pixels) {
+            auto const alpha = pixel >> 24;
+            if (alpha == 255)
+                continue;
+            auto const channel = [&](int shift) { return ((pixel >> shift & 255) * alpha + 127) / 255 << shift; };
+            pixel = alpha << 24 | channel(16) | channel(8) | channel(0);
+        }
+        it->second = std::move(image);
+    } catch (std::exception const& error) {
+        Log(LogLevel::Warning, "Theme", file + ": " + error.what());
+    }
+    return it->second.get();
+}
+
+Skin::Part const& Skin::Find(std::string const& name) const
+{
+    auto const [it, isNew] = m_parts.try_emplace(name);
+    auto& part = it->second;
+    if (!isNew)
+        return part;
+    auto const lower = [](std::string text) {
+        std::transform(text.begin(), text.end(), text.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? char(c + 32) : c; });
+        return text;
+    };
+    auto const type = lower(Get(name, "bgtype"));
+    part.count = std::clamp(std::atoi(Get(name, "imagecount").c_str()), 1, 64);
+    part.isVertical = lower(Get(name, "imagelayout")) != "horizontal";
+    auto const sizing = lower(Get(name, "sizingtype"));
+    part.isTiled = sizing == "tile";
+    part.isTrueSize = sizing == "truesize";
+    part.sizing = MarginsOf(name, "sizingmargins");
+    if (type == "imagefile") {
+        // The first of several is for the usual resolution.
+        for (auto const* key : { "imagefile", "imagefile1" }) {
+            if (!part.image)
+                part.image = Read(Get(name, key));
+        }
+    } else if (type == "borderfill") {
+        part.fill = ColorOf(name, "fillcolor", { 0, 0, 0, 0 });
+        part.border = ColorOf(name, "bordercolor", { 0, 0, 0, 0 });
+        auto const width = Get(name, "bordersize");
+        part.borderSize = width.empty() ? 1 : std::clamp(std::atoi(width.c_str()), 0, 20);
+    }
+    part.glyph = Read(Get(name, "glyphimagefile"));
+    return part;
+}
+
+bool Skin::Has(std::string const& name) const { return Find(name).image || Find(name).fill; }
+
+Rect Skin::StateArea(Image const& image, int count, bool isVertical, int state)
+{
+    if (state < 0 || state >= count)
+        state = 0;
+    return isVertical ? Rect { 0, image.height / count * state, image.width, image.height / count } : Rect { image.width / count * state, 0, image.width / count, image.height };
+}
+
+Rect Skin::SizeOf(std::string const& name) const
+{
+    auto const& part = Find(name);
+    return part.image ? StateArea(*part.image, part.count, part.isVertical, 0) : Rect {};
+}
+
+// Copies a part of the picture to another size: the pixels again and again, or
+// spread and mixed.
+static void Fill(Skin::Image const& image, Rect const& from, std::vector<std::uint32_t>& pixels, int stride, Rect const& to, bool isTiled)
+{
+    if (from.IsEmpty() || to.IsEmpty())
+        return;
+    auto const at = [&](int x, int y) { return image.pixels[std::size_t(from.y + y) * std::size_t(image.width) + std::size_t(from.x + x)]; };
+    // In 24.8 fixed point, from the middle of a pixel to that of another
+    struct Place {
+        int first, second, weight;
+    };
+    auto const spread = [isTiled](int length, int source) {
+        std::vector<Place> places(static_cast<std::size_t>(length));
+        for (int i = 0; i < length; ++i) {
+            if (isTiled || length == source) {
+                places[std::size_t(i)] = { i % source, i % source, 0 };
+                continue;
+            }
+            int const position = std::max(0, int(((2ll * i + 1) * source * 256 / length - 256) / 2));
+            int const first = std::min(position >> 8, source - 1);
+            places[std::size_t(i)] = { first, std::min(first + 1, source - 1), position & 255 };
+        }
+        return places;
+    };
+    auto const columns = spread(to.width, from.width);
+    auto const rows = spread(to.height, from.height);
+    auto const mix = [](std::uint32_t a, std::uint32_t b, int weight) {
+        if (weight == 0 || a == b)
+            return a;
+        std::uint32_t result = 0;
+        for (int shift = 0; shift < 32; shift += 8)
+            result |= ((a >> shift & 255) * std::uint32_t(256 - weight) + (b >> shift & 255) * std::uint32_t(weight) + 128) >> 8 << shift;
+        return result;
+    };
+    for (int y = 0; y < to.height; ++y) {
+        auto const& row = rows[std::size_t(y)];
+        auto* line = pixels.data() + std::ptrdiff_t(to.y + y) * stride + to.x;
+        for (int x = 0; x < to.width; ++x) {
+            auto const& column = columns[std::size_t(x)];
+            auto const upper = mix(at(column.first, row.first), at(column.second, row.first), column.weight);
+            line[x] = row.weight ? mix(upper, mix(at(column.first, row.second), at(column.second, row.second), column.weight), row.weight) : upper;
+        }
+    }
+}
+
+bool Skin::Draw(Canvas& canvas, Rect const& rect, std::string const& name, int state) const
+{
+    auto const& part = Find(name);
+    if (rect.IsEmpty())
+        return part.image || part.fill;
+    if (!part.image) {
+        if (!part.fill)
+            return false;
+        canvas.FillRect(rect, *part.fill);
+        for (int i = 0; i < part.borderSize; ++i) {
+            auto const r = rect.Shrunken(i);
+            canvas.FillRect({ r.x, r.y, r.width, 1 }, part.border);
+            canvas.FillRect({ r.x, r.Bottom() - 1, r.width, 1 }, part.border);
+            canvas.FillRect({ r.x, r.y + 1, 1, r.height - 2 }, part.border);
+            canvas.FillRect({ r.Right() - 1, r.y + 1, 1, r.height - 2 }, part.border);
+        }
+        return true;
+    }
+    auto const area = StateArea(*part.image, part.count, part.isVertical, state);
+    auto target = rect;
+    std::vector<std::uint32_t> pixels;
+    if (part.isTrueSize) {
+        target = { rect.x + (rect.width - area.width) / 2, rect.y + (rect.height - area.height) / 2, area.width, area.height };
+        pixels.resize(std::size_t(area.width) * std::size_t(area.height));
+        Fill(*part.image, area, pixels, area.width, { 0, 0, area.width, area.height }, true);
+        canvas.DrawPixels(target, pixels.data());
+    } else {
+        pixels.resize(std::size_t(rect.width) * std::size_t(rect.height));
+        // The corners keep their size, unless there is no room for them.
+        auto const fit = [](int& first, int& last, int source, int length) {
+            first = std::min(first, source);
+            last = std::min(last, source - first);
+            if (first + last > length) {
+                first = length * first / (first + last);
+                last = length - first;
+            }
+        };
+        auto const& m = part.sizing;
+        int left = m.left, right = m.right, top = m.top, bottom = m.bottom;
+        fit(left, right, area.width, rect.width);
+        fit(top, bottom, area.height, rect.height);
+        int const sourceX[] = { 0, left, area.width - right, area.width };
+        int const sourceY[] = { 0, top, area.height - bottom, area.height };
+        int const targetX[] = { 0, left, rect.width - right, rect.width };
+        int const targetY[] = { 0, top, rect.height - bottom, rect.height };
+        for (int row = 0; row < 3; ++row) {
+            for (int column = 0; column < 3; ++column) {
+                Fill(*part.image, { area.x + sourceX[column], area.y + sourceY[row], sourceX[column + 1] - sourceX[column], sourceY[row + 1] - sourceY[row] }, pixels, rect.width,
+                    { targetX[column], targetY[row], targetX[column + 1] - targetX[column], targetY[row + 1] - targetY[row] }, part.isTiled);
+            }
+        }
+        canvas.DrawPixels(rect, pixels.data());
+    }
+    DrawGlyph(canvas, rect, name, state);
+    return true;
+}
+
+void Skin::DrawGlyph(Canvas& canvas, Rect const& rect, std::string const& name, int state) const
+{
+    auto const& part = Find(name);
+    auto const* glyph = part.glyph;
+    // Those of titlebars come in several sizes, for the size of the button.
+    if (!glyph && !Get(name, "glyphtype").empty()) {
+        int const room = std::min(rect.width, rect.height) - 4;
+        for (auto const* key : { "imagefile1", "imagefile2", "imagefile3", "imagefile4", "imagefile5" }) {
+            auto const* candidate = Read(Get(name, key));
+            if (candidate && (!glyph || candidate->width <= room))
+                glyph = candidate;
+        }
+    }
+    if (!glyph)
+        return;
+    auto const area = StateArea(*glyph, part.count, part.isVertical, state);
+    std::vector<std::uint32_t> pixels(std::size_t(area.width) * std::size_t(area.height));
+    Fill(*glyph, area, pixels, area.width, { 0, 0, area.width, area.height }, true);
+    canvas.DrawPixels({ rect.x + (rect.width - area.width) / 2, rect.y + (rect.height - area.height) / 2, area.width, area.height }, pixels.data());
+}
+
+}

@@ -57,4 +57,26 @@ void PixelCanvas::FillRect(Rect const& rect, Color color)
     }
 }
 
+void PixelCanvas::DrawPixels(Rect const& rect, std::uint32_t const* pixels)
+{
+    int const left = std::max(rect.x, 0);
+    int const right = std::min(rect.Right(), m_width);
+    for (int y = std::max(rect.y, 0); y < std::min(rect.Bottom(), m_height); ++y) {
+        auto* row = m_pixels + y * m_stride;
+        auto const* from = pixels + std::ptrdiff_t(y - rect.y) * rect.width - rect.x;
+        for (int x = left; x < right; ++x) {
+            auto const source = from[x];
+            auto const alpha = source >> 24;
+            if (alpha == 255) {
+                row[x] = source;
+            } else if (alpha) {
+                std::uint32_t result = 0;
+                for (int shift = 0; shift < 32; shift += 8)
+                    result |= std::min(255u, (source >> shift & 255) + ((row[x] >> shift & 255) * (255u - alpha) + 127) / 255) << shift;
+                row[x] = result;
+            }
+        }
+    }
+}
+
 }

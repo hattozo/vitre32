@@ -31,6 +31,9 @@ public:
     // Blends translucent colors over what is there.
     virtual void FillRect(Rect const&, Color) = 0;
 
+    // Blends premultiplied ARGB32 pixels, one row after another.
+    virtual void DrawPixels(Rect const&, std::uint32_t const*) = 0;
+
     // Alternating single pixels of a and b.
     virtual void FillDither(Rect const&, Color a, Color b);
     virtual void FillHorizontalGradient(Rect const&, Color from, Color to);
@@ -49,6 +52,7 @@ public:
     }
 
     void FillRect(Rect const&, Color) override;
+    void DrawPixels(Rect const&, std::uint32_t const*) override;
 
 private:
     std::uint32_t* m_pixels;
