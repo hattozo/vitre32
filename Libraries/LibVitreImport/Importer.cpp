@@ -68,9 +68,9 @@ static std::string EditionOf(fs::path const& iso, fs::path const& directory)
     return {};
 }
 
-bool IsSupported(std::string_view edition) { return IsReady(edition) || edition == "Vista"; }
+bool IsSupported(std::string_view edition) { return IsReady(edition); }
 
-bool IsReady(std::string_view edition) { return edition == "2000" || edition == "XP"; }
+bool IsReady(std::string_view edition) { return edition == "2000" || edition == "XP" || edition == "Vista"; }
 
 std::string Identify(fs::path const& iso)
 {

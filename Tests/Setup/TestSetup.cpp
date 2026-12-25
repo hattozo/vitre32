@@ -61,13 +61,14 @@ private Q_SLOTS:
     // Only Windows 2000 can do without its ISO.
     void onlyTheOldestNeedsNoIso()
     {
-        for (QString const edition : { "2000", "XP" }) {
+        for (QString const edition : { "2000", "XP", "Vista" }) {
             QDir(m_directory.filePath("data/Vitre32/Windows/" + edition)).removeRecursively();
             SetupWizard wizard;
             wizard.show();
             wizard.next();
             QCOMPARE(wizard.currentId(), int(SetupWizard::Version));
             for (auto* choice : wizard.currentPage()->findChildren<QRadioButton*>()) {
+                QCOMPARE(choice->isEnabled(), choice->property("edition").toString() != QLatin1String("7"));
                 if (choice->property("edition").toString() == edition)
                     choice->setChecked(true);
             }
@@ -83,6 +84,24 @@ private Q_SLOTS:
             if (without->isVisible())
                 without->click();
             QCOMPARE(wizard.button(QWizard::NextButton)->isEnabled(), edition == QLatin1String("2000"));
+        }
+    }
+
+    // Each version begins with its own colors.
+    void offersTheUsualColors()
+    {
+        for (auto const& [edition, scheme] : { std::pair { "XP", "Windows XP style - Default (blue)" }, std::pair { "Vista", "Windows Aero" } }) {
+            QString const import = m_directory.filePath(QStringLiteral("data/Vitre32/Windows/") + QLatin1String(edition));
+            Write(import + "/Manifest.ini", QByteArray("[Import]\nEdition=") + edition + "\n");
+            Write(import + "/Schemes/" + scheme + ".ini", QByteArray("[Scheme]\nEdition=") + edition + "\n");
+            SetupWizard wizard;
+            wizard.Edition = edition;
+            wizard.setStartId(SetupWizard::Preferences);
+            wizard.show();
+            auto const* page = qobject_cast<PreferencesPage*>(wizard.currentPage());
+            QVERIFY(page);
+            QCOMPARE(page->Scheme(), QLatin1String(scheme));
+            QDir(import).removeRecursively();
         }
     }
 

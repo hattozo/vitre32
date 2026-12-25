@@ -3,7 +3,7 @@ A Wayland desktop environment for Unix-like operating systems that replicates Wi
 
 At the first start, a wizard asks which version of Windows you want, finds your ISO and sets up the rest. It is in the Control Panel if you need it for later.
 
-It is in development: Windows 2000 and XP are done, Vista is being made, and 7 follows. Without an ISO, the icons are those of ReactOS and the Tango project, which have licenses of their own (see `Licenses/ReactOSIcons`).
+It is in development: Windows 2000 and XP are done, Vista can be used but some of its programs still look like those of 2000 or XP, and 7 follows. Without an ISO, the icons are those of ReactOS and the Tango project, which have licenses of their own (see `Licenses/ReactOSIcons`).
 
 Programs in Wine follow the color scheme too, and get their old look back when the session ends. To turn that off, put `Restyle=false` under `[Wine]` in `~/.config/Vitre32/Settings.ini`.
 
@@ -44,7 +44,7 @@ A package that you have built once works on your other computers too, as long as
 - If your computer has a login screen, log out and choose **Vitre32** there. The choice is often in a corner or behind a gear.
 - If it starts with a text console, log on there as yourself and type `vitre32`.
 
-**3. Follow the wizard.** It opens at the first start and asks which version of Windows you want. Windows 2000 works without anything else. For its original artwork, and for Windows XP, have the ISO on the disk; the wizard looks for it.
+**3. Follow the wizard.** It opens at the first start and asks which version of Windows you want. Windows 2000 works without anything else. For its original artwork, and for Windows XP and Vista, have the ISO on the disk; the wizard looks for it. Reading that of Vista needs 6 GB of free space for a moment.
 
 **4. The login screen, if you want it.** The wizard offers to replace the login screen of your computer with the one of Vitre32. You can do that later, too:
 ```sh

@@ -729,7 +729,7 @@ TEST(ImportsFromAnImage)
     CHECK(pack("-twim", "wim", "iso/sources/install.wim") == 0);
     CHECK(pack("-tzip", "iso", "vista.iso") == 0);
 
-    CHECK(Identify(root / "vista.iso") == "Vista" && IsSupported("Vista") && !IsReady("Vista"));
+    CHECK(Identify(root / "vista.iso") == "Vista" && IsSupported("Vista") && IsReady("Vista") && !IsReady("7"));
     auto const result = ImportIso(root / "vista.iso", root / "out");
     CHECK(result.edition == "Vista" && result.directory == root / "out/Vista");
     auto const icons = result.directory / "Icons/Vitre32-Vista";

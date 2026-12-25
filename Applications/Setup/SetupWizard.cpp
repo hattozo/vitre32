@@ -40,7 +40,7 @@ static constexpr struct {
 } s_editions[] = {
     { "2000", QT_TRANSLATE_NOOP("Setup", "Windows &2000"), QT_TRANSLATE_NOOP("Setup", "The classic look, with all of its color schemes. Also works without an ISO.") },
     { "XP", QT_TRANSLATE_NOOP("Setup", "Windows &XP"), QT_TRANSLATE_NOOP("Setup", "The colorful Luna style. Needs the ISO of Windows XP.") },
-    { "Vista", QT_TRANSLATE_NOOP("Setup", "Windows &Vista"), QT_TRANSLATE_NOOP("Setup", "The first Aero style, with a black taskbar. Needs its ISO.") },
+    { "Vista", QT_TRANSLATE_NOOP("Setup", "Windows &Vista"), QT_TRANSLATE_NOOP("Setup", "The first Aero style, with windows of glass. Needs the ISO of Windows Vista.") },
     { "7", QT_TRANSLATE_NOOP("Setup", "Windows &7"), QT_TRANSLATE_NOOP("Setup", "Aero with large taskbar icons. Needs its ISO.") },
 };
 
@@ -702,9 +702,14 @@ void PreferencesPage::initializePage()
     names.removeDuplicates();
     names.sort(Qt::CaseInsensitive);
     m_scheme->addItems(names);
-    auto const luna = QStringLiteral("Windows XP style - Default (blue)");
-    bool const isNew = edition != QString::fromStdString(XdgPaths::Edition());
-    auto const usual = isNew && names.contains(luna) ? luna : isNew ? QStringLiteral("Windows Standard") : QString::fromStdString(Theme::ActivePath().stem().string());
+    auto usual = QString::fromStdString(Theme::ActivePath().stem().string());
+    if (edition != QString::fromStdString(XdgPaths::Edition())) {
+        usual = QStringLiteral("Windows Standard");
+        for (auto const& own : { QStringLiteral("Windows XP style - Default (blue)"), QStringLiteral("Windows Aero") }) {
+            if (names.contains(own))
+                usual = own;
+        }
+    }
     // What was chosen for one version is not wanted for another.
     m_scheme->setCurrentText(!before.isEmpty() && std::exchange(m_edition, edition) == edition ? before : usual);
     m_edition = edition;

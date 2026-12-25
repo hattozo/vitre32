@@ -173,8 +173,10 @@ std::filesystem::path Theme::ActivePath()
         Log(LogLevel::Warning, "Theme", "no color scheme named '" + name + "', using " + DefaultScheme);
     }
     // That of the version, once its ISO was imported
-    if (XdgPaths::Edition() == "XP") {
-        if (auto path = XdgPaths::FindResource("Schemes/Windows XP style - Default (blue).ini"))
+    for (auto const& [edition, scheme] : { std::pair { "XP", "Windows XP style - Default (blue)" }, std::pair { "Vista", "Windows Aero" } }) {
+        if (XdgPaths::Edition() != edition)
+            continue;
+        if (auto path = XdgPaths::FindResource(std::string("Schemes/") + scheme + ".ini"))
             return *path;
     }
     return XdgPaths::FindResource(std::string("Schemes/") + DefaultScheme + ".ini").value_or(std::filesystem::path {});
