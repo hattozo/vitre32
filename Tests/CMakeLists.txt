@@ -47,6 +47,11 @@ set_property(TEST TestFileManager APPEND PROPERTY ENVIRONMENT
     "QT_QPA_PLATFORMTHEME=vitre32"
     "QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins")
 
+set(media_player "${PROJECT_SOURCE_DIR}/Applications/MediaPlayer")
+vitre_add_test(TestMidi SOURCES MediaPlayer/TestMidi.cpp ${media_player}/MidiFile.cpp LIBRARIES LibVitreShell Qt6::Test)
+target_include_directories(TestMidi PRIVATE "${media_player}")
+set_target_properties(TestMidi PROPERTIES AUTOMOC ON)
+
 set(image_viewer "${PROJECT_SOURCE_DIR}/Applications/ImageViewer")
 vitre_add_test(TestImageViewer
     SOURCES ImageViewer/TestImageViewer.cpp ${image_viewer}/ImageView.cpp ${image_viewer}/ViewerWindow.cpp

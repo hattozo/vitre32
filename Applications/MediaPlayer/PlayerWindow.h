@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
+#include "MidiFile.h"
 #include "Visualization.h"
 
 #include <LibVitreMedia/JumpSlider.h>
@@ -15,15 +16,17 @@
 #include <QTimer>
 
 class QActionGroup;
+class QGridLayout;
 class QLabel;
 class QStackedWidget;
-class QToolBar;
+class QToolButton;
 class QTreeWidget;
 class QVideoWidget;
 
 namespace Vitre {
 
-// Plays music and videos, one after the other. Music has a visualization.
+// Plays music, videos and MIDI files, one after the other. It looks like the
+// Windows Media Player 6.4 of Windows 2000. Music has a visualization.
 class PlayerWindow final : public QMainWindow {
     Q_OBJECT
 public:
@@ -31,6 +34,7 @@ public:
     ~PlayerWindow() override;
 
     enum class Loop { None, File, Playlist };
+    enum class Size { Standard, Compact, Minimal }; // how much is around the picture
     enum class Sizing { Fit, Fill, Stretch, FullSize }; // of videos
 
     // Several files, or a playlist, become the playlist.
@@ -43,6 +47,7 @@ public:
     int Next(bool wanted);
     bool HasVideo() const; // the current file
     void SetSizing(Sizing);
+    void SetSize(Size);
 
 protected:
     bool eventFilter(QObject*, QEvent*) override;
@@ -52,6 +57,13 @@ protected:
 
 private:
     void CreateActions();
+    QWidget* MakePages();
+    QWidget* MakeButtons();
+    QWidget* MakeInfo();
+    void ChooseFiles();
+    void Skip(int seconds);
+    void SetPreview(bool);
+    void Sound(QString const& file);
     void Play(int number);
     void Previous();
     void TogglePause();
@@ -81,21 +93,36 @@ private:
     bool m_maximized { false }; // before it filled the screen
     bool m_sized { false };
 
-    QStackedWidget* m_screen; // one of the next two
+    MidiFile m_midi;
+    QTimer m_previewTimer; // while only the beginning of each file is played
+    bool m_isPreparing { false };
+    Size m_size { Size::Standard };
+
+    QStackedWidget* m_screen; // one of the next three
+    QLabel* m_logo;
     Visualization* m_visualization;
     QWidget* m_area; // black, around the video
     QVideoWidget* m_video;
-    QToolBar* m_tools;
+    QWidget* m_pages;
+    QWidget* m_tools;
+    QWidget* m_info;
+    QLabel* m_show;
+    QLabel* m_clip;
+    QLabel* m_author;
+    QLabel* m_state;
     QActionGroup* m_sizings;
     QTreeWidget* m_list;
     JumpSlider* m_position;
     JumpSlider* m_volume;
     QLabel* m_time;
-    QLabel* m_volumeText;
     QAction* m_play;
+    QAction* m_pause;
     QAction* m_stop;
     QAction* m_previous;
     QAction* m_next;
+    QAction* m_rewind;
+    QAction* m_forward;
+    QAction* m_preview;
     QAction* m_mute;
     QAction* m_showPlaylist;
 };

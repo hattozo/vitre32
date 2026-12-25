@@ -4,6 +4,7 @@
 #include "Launcher.h"
 
 #include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/XdgPaths.h>
 
 #include <QCheckBox>
 #include <QCoreApplication>
@@ -104,20 +105,28 @@ bool MissingParts::IsInstalled(QString const& id)
         return HasProgram("pipewire") && (HasProgram("wireplumber") || HasProgram("pipewire-media-session"));
     if (id == QLatin1String("multimedia"))
         return QLibrary(QStringLiteral("Qt6MultimediaWidgets"), 6).load();
-    if (id == QLatin1String("midi")) {
-        if (!HasProgram("fluidsynth"))
-            return false;
-        for (auto const* directory : { "soundfonts", "sounds/sf2" }) {
-            for (auto const& path : QStandardPaths::locateAll(QStandardPaths::GenericDataLocation, QLatin1String(directory), QStandardPaths::LocateDirectory)) {
-                if (!QDir(path).entryList({ QStringLiteral("*.sf2"), QStringLiteral("*.sf3") }).isEmpty())
-                    return true;
-            }
-        }
-        return false;
-    }
+    if (id == QLatin1String("midi"))
+        return HasProgram("fluidsynth") && !MidiInstruments().isEmpty();
     if (id == QLatin1String("7zip"))
         return HasProgram("7z") || HasProgram("7zz");
     return true;
+}
+
+QString MissingParts::MidiInstruments()
+{
+    if (auto const own = XdgPaths::FindResource("Sounds/gm.dls"))
+        return QString::fromStdString(own->string());
+    for (auto const* directory : { "soundfonts", "sounds/sf2", "sounds/sf3" }) {
+        for (auto const& path : QStandardPaths::locateAll(QStandardPaths::GenericDataLocation, QLatin1String(directory), QStandardPaths::LocateDirectory)) {
+            // The one that the system prefers, or the largest
+            QDir const fonts(path);
+            if (fonts.exists(QStringLiteral("default.sf2")))
+                return fonts.filePath(QStringLiteral("default.sf2"));
+            if (auto const files = fonts.entryInfoList({ QStringLiteral("*.sf2"), QStringLiteral("*.sf3") }, QDir::Files, QDir::Size); !files.isEmpty())
+                return files.first().filePath();
+        }
+    }
+    return {};
 }
 
 QStringList MissingParts::AtStart()

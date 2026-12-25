@@ -8,7 +8,7 @@
 int main(int argc, char** argv)
 {
     QApplication app(argc, argv);
-    app.setApplicationName(QStringLiteral("Media Player"));
+    app.setApplicationName(QStringLiteral("Windows Media Player"));
     app.setDesktopFileName(QStringLiteral("org.vitre32.MediaPlayer"));
     QStringList files;
     for (auto const& argument : app.arguments().mid(1))

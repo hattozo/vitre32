@@ -20,7 +20,7 @@ namespace Vitre::Import {
 namespace fs = std::filesystem;
 
 // Raise it when an earlier import lacks something that programs rely on.
-static constexpr char const* FormatVersion = "4"; // raise it when an import gives more than before
+static constexpr char const* FormatVersion = "5"; // raise it when an import gives more than before
 
 static std::optional<fs::path> FindIn(fs::path const& directory, std::string_view name)
 {
