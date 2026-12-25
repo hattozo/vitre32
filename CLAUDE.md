@@ -41,6 +41,8 @@ VITRE_RES_DIR=$PWD/Base/Res QT_PLUGIN_PATH=$PWD/Build/QtPlugins XDG_DATA_DIRS=$P
     Tests/WindowServer/RunHeadless.sh $PWD/Build/Bin/WindowServer COMMAND...
 ```
 
+`Ports/` has the packages for Arch Linux, Debian and Fedora, each with a `Build.sh`.
+
 For the desktop and taskbar too, let the script start `SessionManager --components` with `VITRE_NESTED=1`, which leaves out `Notifications` and `Portal`. The settings and runtime directories are private there, but the message bus is the user's: put `dbus-run-session --` before the command, or test programs answer for the real desktop.
 
 `VITRE_TEST_SERVER_OPTIONS=--debug` makes the compositor log more. `build/` is VSCodium's own build directory, separate from `Build/`.
@@ -69,12 +71,12 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 
 **WindowServer.** `Server` owns everything. `Toplevel` holds the window behaviour; `XdgToplevel` and the class in `Xwayland.cpp` connect it to the two kinds of clients. A window's position and size are those of its content; `Frame` and `Shadow` lie around that at negative coordinates. Windows get a frame unless they ask for none (`IsDecorated`). Input finds its target through scene nodes, whose `data` must only ever point to a `SceneOwner`. `wlr_surface::data` is the scene tree that popups attach to.
 
-**Settings** are all in `~/.config/Vitre32/Settings.ini`. Most take effect while running; `[Keyboard]`, `[ScreenLock]` and `ShowVolumePercent` need a new session. Add new keys here:
+**Settings** are all in `~/.config/Vitre32/Settings.ini`. Most take effect while running; `[ScreenLock]`, `[Environment]` and `ShowVolumePercent` need a new session. Add new keys here:
 
 | Section | Keys |
 |---|---|
 | `[Shell]` | `Edition` (`2000`; later `XP`, `Vista`, `7`) |
-| `[Setup]` | `Done` |
+| `[Setup]` | `Done`; `IgnoredParts` (software that the user doesn't want to hear about) |
 | `[Environment]` | variables that SessionManager sets |
 | `[Sounds]` | `Scheme` (a file in `SoundSchemes/`), `Volume` (0 to 100) |
 | `[Theme]` | `Scheme` (a file in `Schemes/`), `ColorScheme` (of the Terminal) |
@@ -91,17 +93,32 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 | `[Calculator]` | `Scientific` |
 | `[Mouse]` | `LeftHanded`, `DoubleClickTime` (milliseconds), `Speed` (-5 to 5), `Acceleration`, `Pointers` (an Xcursor theme; none for Windows' own) |
 | `[ScreenLock]` | `Minutes` (0 for never), `BeforeSleep` |
-| `[Keyboard]` | `Layout`, `Variant`, `Options` |
+| `[Keyboard]` | `Layout`, `Variant`, `Options` (of XKB, separated by commas), `RepeatDelay`, `CursorBlink` (milliseconds), `RepeatRate` (letters per second) |
+| `[Accessibility]` | `StickyKeys`, `ToggleKeys`, `BounceTime` (milliseconds, 0 for off), `MouseKeys`, `MouseKeysSpeed` (1 to 10); `HighContrast`, `SchemeBefore` |
+| `[Power]` | `ScreenOff`, `Suspend` (minutes, 0 for never) |
+| `[Notepad]`, `[Paint]` | `Width`, `Height`; `Font`, `WordWrap` |
 | `[Workspaces]` | `Rows`, `Columns` |
 | `[FileManager]` | `View` (0 to 2), `ShowDotfiles`, `ShowToolbar`, `ShowLocationBar`, `ShowStatusBar`, `ShowFolderPane`, `FullAddress`; `WebView`, `OwnWindow`, `SingleClick` (of Folder Options, the last also for the desktop) |
 | `[MediaPlayer]` | `Volume`; `Visualization` (`Bars`, `Samples`, `AlbumCover`) |
 | `[SystemMonitor]` | `Frequency` (seconds, 0 for paused), `Column1` and so on |
 
-`Shortcuts.ini` beside it holds the global hotkeys that the user allowed. The log of a session is `~/.local/state/Vitre32/Session.log`.
+`FileDialog.ini` beside it is what the file dialog remembers, which must not make every program read the settings again. `Shortcuts.ini` holds the global hotkeys that the user allowed. The log of a session is `~/.local/state/Vitre32/Session.log`.
 
 **Screens.** `Monitors` chooses the main screen and applies `[Display]` and `[Monitor NAME]`. The order in which drivers report screens means nothing, and Qt's primary screen is only the first of them: use `MainScreen`. Pass the screen in `LayerOptions` too, as Qt may believe that a window is on another.
 
 **Explorer.** `FileManager` also shows My Computer (`computer:/`) and the Control Panel (`control:/`), which lists programs of the category `Settings`. The dialogs there are programs of their own, whose measures are those of Windows 2000. So are those of the menu and the toolbars (`BandLines`, `BarButton`, `AddressBar`), which match it pixel by pixel. Setting the time goes through `org.freedesktop.timedate1`.
+
+**Programs and scripts in Explorer.** `Launcher::RunProgram` gives `.exe`, `.msi` and `.bat` files to Wine, and runs scripts and Unix programs, those without windows in a terminal. What is not marked as executable needs the user's yes. `LibVitreImport` reads PE and ELF files (`ProgramDetails`), also for their icons and the Details page of `PropertiesDialog`.
+
+**Missing software.** `MissingParts` (in `LibVitreShell`) knows the optional parts, how to see whether they are there and their packages on each system. `MissingParts::Require("wine")` offers to install one in a terminal. SessionManager runs the program `MissingParts` for those that nothing else would ask for. `VITRE_TEST_MISSING=wine,portal` pretends.
+
+**File dialog.** `FileDialog` serves all programs: Qt's through the platform theme (`FileDialogHelper`), others through the portal (`FileChooser`). By the user's wish it is as convenient as that of Vista and 7, and not a copy of the one in 2000.
+
+**Control Panel.** Its smaller programs are in one, `Applets`, whose argument says which.
+
+**Login screen.** `Login` runs in a WindowServer of its own (`vitre32-login`) and speaks with greetd, which does everything that needs root. Never write a replacement for that lightly: a mistake locks users out.
+
+**Text cursor.** `TextCursor` inverts what is below the pointer, by reading the last image of the screen. It only does so for cursors that are nothing but black.
 
 **Mouse.** The compositor applies `[Mouse]`: it swaps the buttons itself, for all devices, and libinput does speed and acceleration. Qt programs get the double-click time from the platform theme. Games lock the pointer or keep it in their window (`Input::UpdateConstraint`), which only works while their window has the keyboard. Xwayland needs a motion after the pointer entered a window, or it sends the next click elsewhere.
 
@@ -109,7 +126,7 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 
 **Locking.** `SessionLock` hides every layer but `Layer::Lock` and alone decides about the keyboard focus while locked. `LockScreen` draws the password window and asks `CheckPassword`, a separate process. If it dies, the screen stays locked and SessionManager starts another. Never test wrong passwords against real PAM: `pam_faillock` can lock the user's account.
 
-**Screen sharing.** `Services/Portal` is a backend for xdg-desktop-portal, built only with PipeWire. The compositor sends an image only after a change and counts a cancelled one as sent, hence `Capture::StartOver()`. Run `TestPortal` several times at once after touching it. Image formats depend on the graphics driver (NVIDIA offers only three bytes per pixel), so use `SharedImage` and the `...Gpu` tests.
+**Screen sharing.** `Services/Portal` is a backend for xdg-desktop-portal, built only with PipeWire. The compositor sends an image only after a change and counts a cancelled one as sent, hence `Capture::StartOver()`. Run `TestPortal` several times at once after touching it. Image formats depend on the graphics driver (NVIDIA offers only three bytes per pixel), so use `SharedImage` and the `...Gpu` tests. Images stay on the graphics card (`GraphicsMemory`) if the other program can take them there: with two cards, some programs only work that way.
 
 **Global hotkeys.** The portal's `GlobalShortcuts` asks the user and then grabs keys with `grab_key`, which the compositor allows only to programs from its own directory. Keys without a modifier still reach the windows.
 
@@ -140,9 +157,9 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 
 ## Not done or not tested yet
 
-- Not tried for real: unlocking with a real password, locking before sleep, logging out of KDE from `Run.sh`, global hotkeys and notifications of real programs, scaled monitors, installing with `cmake --install`, changing the time or the time zone, the volume mixer with real programs, pointer speed and acceleration with a real mouse, locking the pointer in real games, whether the sounds can be heard. The code for the BSDs has never been compiled.
-- Missing in the compositor: input methods, touchscreens and tablets, dmabuf for screen sharing, SVG icons in titlebars, `xdg-toplevel-icon-v1`.
-- Missing elsewhere: Keyboard Settings, the pages Hardware and Wheel of Mouse Properties and pointers of one's own there, undo across several Explorer windows (each is a process with its own `UndoHistory`) and on the desktop, My Network Places, a Device Manager, ThemeEditor, ClipboardHistory, CrashReporter, a taskbar on every monitor, desktop icons at places of their own, a history of notifications, a theme for GTK, per-program volumes without PulseAudio or PipeWire.
+- Not tried for real: the login screen with a real greetd, screen sharing with Discord, turning real screens off and standby, the packages for Debian and Fedora and the workflows, printing, unlocking with a real password, locking before sleep, logging out of KDE from `Run.sh`, global hotkeys and notifications of real programs, scaled monitors, changing the time or the time zone, the volume mixer with real programs, pointer speed and acceleration with a real mouse, locking the pointer in real games, whether the sounds can be heard. The code for the BSDs has never been compiled.
+- Missing in the compositor: input methods, touchscreens and tablets, SVG icons in titlebars, `xdg-toplevel-icon-v1`.
+- Missing elsewhere: Printers, Scheduled Tasks, Game Controllers and Administrative Tools in the Control Panel, a Group Policy Editor, the pages Hardware and Wheel of Mouse Properties and pointers of one's own there, undo across several Explorer windows (each is a process with its own `UndoHistory`) and on the desktop, My Network Places, a Device Manager, ThemeEditor, ClipboardHistory, CrashReporter, a taskbar on every monitor, desktop icons at places of their own, a history of notifications, a theme for GTK, per-program volumes without PulseAudio or PipeWire.
 
 ## Decisions
 

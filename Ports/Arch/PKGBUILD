@@ -5,6 +5,7 @@ pkgver=0.1.0
 pkgrel=1
 pkgdesc='A Wayland desktop environment that replicates Windows 2000, XP, Vista and 7'
 arch=(x86_64 aarch64)
+options=(!debug)
 url='https://github.com/hattozo/vitre32'
 license=('BSD-2-Clause' 'LGPL-2.1-or-later' 'GPL-2.0-or-later')
 depends=(qt6-base wlroots0.20 wayland libxkbcommon libinput libdrm mesa pango fontconfig libpng

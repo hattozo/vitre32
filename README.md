@@ -9,6 +9,9 @@ Programs in Wine follow the color scheme too, and get their old look back when t
 
 Vitre32 contains no files from Microsoft.
 
+## Installing
+`Ports/` has scripts that build packages for Arch Linux, Debian and Fedora, and explains how to turn on the login screen. To try it without installing: `cmake -B Build -G Ninja && cmake --build Build && ./Run.sh`.
+
 ## Is this made with AI?
 Yes. Yes it is.
 
