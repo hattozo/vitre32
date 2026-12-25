@@ -813,6 +813,45 @@ TEST(ThemeReloads)
 
 // These come last: once the pointer was captured, wlroots goes on drawing it
 // into the picture, where the other tests would see it.
+TEST(TextCursorContrasts)
+{
+    Client client;
+    client.StartInput();
+    // The pointer's place is a fraction of the screen, which is exact here.
+    auto const& shape = Named("text");
+    // Whether all of its opaque pixels are dark, or light. They are the inverted
+    // colors of the window, or black and white while a picture is taken.
+    auto const has = [&](int x, int y, bool light) {
+        auto const image = client.Screenshot(true);
+        for (int i = 0; i < int(shape.pixels.size()); ++i) {
+            if (shape.pixels[std::size_t(i)] == 0xff000000 && image->At(x - shape.hotX + i % shape.width, y - shape.hotY + i / shape.width) % 256 / 32 != (light ? 7 : 0))
+                return false;
+        }
+        return true;
+    };
+    auto const show = [&] {
+        auto* device = wp_cursor_shape_manager_v1_get_pointer(client.cursorShapes, client.seatPointer);
+        wp_cursor_shape_device_v1_set_shape(device, client.enterSerial, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_TEXT);
+        wp_cursor_shape_device_v1_destroy(device);
+        client.Sync();
+    };
+    {
+        TestWindow light(client, "Light", 0xf0f0f0);
+        client.MovePointer(640, 360);
+        CHECK(client.WaitFor([&] { return client.pointerSurface == light.surface; }));
+        show();
+        CHECK(client.WaitFor([&] { return has(640, 360, false); }));
+    }
+    TestWindow dark(client, "Dark", 0x101010);
+    client.MovePointer(641, 360);
+    client.MovePointer(640, 360);
+    CHECK(client.WaitFor([&] { return client.pointerSurface == dark.surface; }));
+    show();
+    CHECK(client.WaitFor([&] { return has(640, 360, true); }));
+    client.MovePointer(720, 360);
+    CHECK(client.WaitFor([&] { return has(720, 360, true); }));
+}
+
 TEST(CursorsFollowTheAction)
 {
     Client client;

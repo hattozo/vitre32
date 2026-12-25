@@ -76,6 +76,8 @@ TaskbarWindow::TaskbarWindow()
     layout->addWidget(m_startButton);
     connect(&m_shell, &ShellClient::ScreenshotRequested, this, [](int kind) {
         static char const* const kinds[] = { "desktop", "region", "window", "screen" };
+        if (kind == 4)
+            Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/Shot"), QStringLiteral("-r"), QStringLiteral("-c") });
         if (kind >= 0 && kind < 4)
             Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/Shot"), QStringLiteral("--show"), QLatin1String(kinds[kind]) });
     });

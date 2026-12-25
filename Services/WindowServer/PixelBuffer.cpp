@@ -42,21 +42,27 @@ wlr_buffer_impl const s_impl = {
 
 }
 
+wlr_buffer* CreatePixels(int width, int height, std::function<void(std::uint32_t*)> const& draw)
+{
+    auto* buffer = new Buffer {};
+    buffer->pixels = new std::uint32_t[std::size_t(width) * std::size_t(height)] {};
+    wlr_buffer_init(&buffer->base, &s_impl, width, height);
+    draw(buffer->pixels);
+    return &buffer->base;
+}
+
 void SetPixels(wlr_scene_buffer* node, int width, int height, std::function<void(std::uint32_t*)> const& draw)
 {
     if (width <= 0 || height <= 0) {
         wlr_scene_buffer_set_buffer(node, nullptr);
         return;
     }
-    auto* buffer = new Buffer {};
-    buffer->pixels = new std::uint32_t[std::size_t(width) * std::size_t(height)] {};
-    wlr_buffer_init(&buffer->base, &s_impl, width, height);
-    draw(buffer->pixels);
-    wlr_scene_buffer_set_buffer(node, &buffer->base);
+    auto* buffer = CreatePixels(width, height, draw);
+    wlr_scene_buffer_set_buffer(node, buffer);
     // Pixel art must stay sharp on scaled outputs.
     wlr_scene_buffer_set_filter_mode(node, WLR_SCALE_FILTER_NEAREST);
     // The scene keeps its own reference.
-    wlr_buffer_drop(&buffer->base);
+    wlr_buffer_drop(buffer);
 }
 
 }

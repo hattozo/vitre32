@@ -479,6 +479,13 @@ TEST(ScreenshotOfARegion)
     client.Shortcut({ KEY_ESC });
     CHECK(client.WaitFor([&] { return client.Window("Screenshot") == nullptr; }));
 
+    // To the clipboard, without a window.
+    client.Shortcut({ KEY_LEFTMETA, KEY_LEFTSHIFT, KEY_S });
+    CHECK(client.WaitFor([&] { return CountColor(*client.Screenshot(), Green) == 0; }));
+    client.Drag(600, 300, 700, 380, BTN_LEFT);
+    CHECK(client.WaitFor([&] { return CountColor(*client.Screenshot(), Green) == 600 * 300; }));
+    CHECK(client.Window("Screenshot") == nullptr);
+
     // Escape cancels.
     client.Shortcut({ KEY_LEFTSHIFT, KEY_SYSRQ });
     CHECK(client.WaitFor([&] { return CountColor(*client.Screenshot(), Green) == 0; }));

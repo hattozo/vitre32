@@ -11,6 +11,9 @@ namespace Vitre {
 // transparent, premultiplied ARGB32 pixels.
 void SetPixels(wlr_scene_buffer*, int width, int height, std::function<void(std::uint32_t* pixels)> const& draw);
 
+// The same as a buffer, which the caller has to drop.
+wlr_buffer* CreatePixels(int width, int height, std::function<void(std::uint32_t* pixels)> const& draw);
+
 // Draws on another canvas, moved by an offset.
 class TranslatedCanvas final : public Canvas {
 public:

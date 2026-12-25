@@ -42,7 +42,7 @@ public:
     void ToplevelChanged(Toplevel const&);
     void SendToplevelState(wl_resource*, wl_resource* handle, Toplevel const&);
     Toplevel* ToplevelOf(wl_resource* handle) const; // null once it is gone
-    enum class Screenshot : std::uint32_t { Desktop, Region, Window, Screen };
+    enum class Screenshot : std::uint32_t { Desktop, Region, Window, Screen, RegionToClipboard };
     bool RequestScreenshot(Screenshot);
     void WorkspacesChanged(); // their number
     void OutputsChanged();

@@ -7,6 +7,7 @@
 #include "virtual-keyboard-unstable-v1-client-protocol.h"
 #include "wlr-foreign-toplevel-management-unstable-v1-client-protocol.h"
 #include "wlr-screencopy-unstable-v1-client-protocol.h"
+#include "cursor-shape-v1-client-protocol.h"
 #include "pointer-constraints-unstable-v1-client-protocol.h"
 #include "relative-pointer-unstable-v1-client-protocol.h"
 #include "wlr-virtual-pointer-unstable-v1-client-protocol.h"
@@ -122,6 +123,7 @@ struct Client {
     zwp_virtual_keyboard_manager_v1* keyboardManager { nullptr };
     zwp_pointer_constraints_v1* constraints { nullptr };
     zwp_relative_pointer_manager_v1* relativeManager { nullptr };
+    wp_cursor_shape_manager_v1* cursorShapes { nullptr };
     vitre_shell_v1* shell { nullptr };
 
     zwlr_virtual_pointer_v1* pointer { nullptr };
@@ -143,6 +145,7 @@ struct Client {
     int clicks { 0 };
     wl_pointer* seatPointer { nullptr };
     std::uint32_t clickSerial { 0 };
+    std::uint32_t enterSerial { 0 };
     wl_surface* keyboardSurface { nullptr };
     std::vector<std::uint32_t> keys;
 
@@ -193,6 +196,7 @@ struct Client {
         bind(foreignManager, zwlr_foreign_toplevel_manager_v1_interface, 3);
         bind(screencopy, zwlr_screencopy_manager_v1_interface, 1);
         bind(constraints, zwp_pointer_constraints_v1_interface, 1);
+        bind(cursorShapes, wp_cursor_shape_manager_v1_interface, 1);
         bind(relativeManager, zwp_relative_pointer_manager_v1_interface, 1);
         bind(pointerManager, zwlr_virtual_pointer_manager_v1_interface, 1);
         bind(keyboardManager, zwp_virtual_keyboard_manager_v1_interface, 1);
@@ -311,8 +315,9 @@ struct Client {
         Sync();
 
         static wl_pointer_listener const pointerListener = {
-            .enter = [](void* data, wl_pointer*, std::uint32_t, wl_surface* surface, wl_fixed_t x, wl_fixed_t y) {
+            .enter = [](void* data, wl_pointer*, std::uint32_t serial, wl_surface* surface, wl_fixed_t x, wl_fixed_t y) {
                 auto* self = static_cast<Client*>(data);
+                self->enterSerial = serial;
                 self->pointerSurface = surface;
                 self->pointerX = wl_fixed_to_double(x);
                 self->pointerY = wl_fixed_to_double(y);

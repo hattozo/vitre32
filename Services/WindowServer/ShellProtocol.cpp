@@ -114,7 +114,7 @@ static struct vitre_shell_v1_interface const s_implementation = {
 
 ShellProtocol::ShellProtocol(Server& server)
     : m_server(server)
-    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 7, this, Bind))
+    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 8, this, Bind))
 {
 }
 
@@ -220,8 +220,10 @@ void ShellProtocol::ApplyMonitors(wl_resource* resource, std::string const& main
 bool ShellProtocol::RequestScreenshot(Screenshot kind)
 {
     bool sent = false;
+    int const since = kind == Screenshot::RegionToClipboard ? VITRE_SHELL_V1_SCREENSHOT_REGION_TO_CLIPBOARD_SINCE_VERSION
+                                                            : VITRE_SHELL_V1_SCREENSHOT_REQUESTED_SINCE_VERSION;
     for (auto* resource : m_resources) {
-        if (wl_resource_get_version(resource) < VITRE_SHELL_V1_SCREENSHOT_REQUESTED_SINCE_VERSION)
+        if (wl_resource_get_version(resource) < since)
             continue;
         vitre_shell_v1_send_screenshot_requested(resource, std::uint32_t(kind));
         sent = true;

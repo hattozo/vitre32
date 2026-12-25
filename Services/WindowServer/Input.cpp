@@ -25,6 +25,7 @@ Input::Input(Server& server)
     : m_server(server)
     , m_seat(wlr_seat_create(server.Display(), "seat0"))
     , m_cursor(wlr_cursor_create())
+    , m_textCursor(server, m_cursor)
     , m_cursorTheme(wlr_xcursor_manager_create(std::getenv("XCURSOR_THEME"), 24)) // set in Main.cpp
 {
     wlr_cursor_attach_output_layout(m_cursor, server.OutputLayout());
@@ -40,6 +41,7 @@ Input::Input(Server& server)
             return;
         wlr_cursor_move(m_cursor, &event->pointer->base, dx, dy);
         Motion(event->time_msec);
+        m_textCursor.Update();
     });
     m_motionAbsolute.Connect(m_cursor->events.motion_absolute, [this](void* data) {
         auto const* event = static_cast<wlr_pointer_motion_absolute_event*>(data);
@@ -57,6 +59,7 @@ Input::Input(Server& server)
         else
             wlr_cursor_warp_absolute(m_cursor, &event->pointer->base, event->x, event->y);
         Motion(event->time_msec);
+        m_textCursor.Update();
     });
     m_button.Connect(m_cursor->events.button, [this](void* data) { ButtonEvent(*static_cast<wlr_pointer_button_event*>(data)); });
     m_axis.Connect(m_cursor->events.axis, [this](void* data) {
@@ -79,6 +82,7 @@ Input::Input(Server& server)
         if (m_grab != Grab::None || m_seat->drag || event->seat_client != m_seat->pointer_state.focused_client)
             return;
         m_cursorName.clear();
+        m_textCursor.Hide();
         wlr_cursor_set_surface(m_cursor, event->surface, event->hotspot_x, event->hotspot_y);
     });
     auto* shapes = wlr_cursor_shape_manager_v1_create(server.Display(), 1);
@@ -87,7 +91,7 @@ Input::Input(Server& server)
         if (m_grab != Grab::None || m_seat->drag || event->seat_client != m_seat->pointer_state.focused_client)
             return;
         m_cursorName.clear();
-        wlr_cursor_set_xcursor(m_cursor, m_cursorTheme, wlr_cursor_shape_v1_name(event->shape));
+        ShowCursor(wlr_cursor_shape_v1_name(event->shape));
     });
 
     m_requestSelection.Connect(m_seat->events.request_set_selection, [this](void* data) {
@@ -420,6 +424,9 @@ bool Input::HandleBinding(std::uint32_t modifiers, xkb_keysym_t key)
         if (modifiers == 0 || modifiers == WLR_MODIFIER_SHIFT || modifiers == WLR_MODIFIER_ALT)
             return m_server.Shell().RequestScreenshot(modifiers == 0 ? Kind::Desktop : shift ? Kind::Region : Kind::Window);
     }
+    // As in later versions of Windows: a part of the screen, to paste elsewhere.
+    if (modifiers == (WLR_MODIFIER_LOGO | WLR_MODIFIER_SHIFT) && key == XKB_KEY_s)
+        return m_server.Shell().RequestScreenshot(ShellProtocol::Screenshot::RegionToClipboard);
     if (modifiers == WLR_MODIFIER_LOGO && key == XKB_KEY_d) {
         m_server.ToggleShowDesktop();
         return true;
@@ -482,6 +489,7 @@ Input::Target Input::TargetAt(double x, double y) const
 void Input::ReloadCursorTheme()
 {
     auto* old = std::exchange(m_cursorTheme, wlr_xcursor_manager_create(std::getenv("XCURSOR_THEME"), 24));
+    m_textCursor.Hide(); // its image goes away with the theme
     if (auto const name = std::exchange(m_cursorName, {}); !name.empty())
         SetCursor(name.c_str());
     wlr_xcursor_manager_destroy(old);
@@ -492,7 +500,13 @@ void Input::SetCursor(char const* name)
     if (m_cursorName == name)
         return;
     m_cursorName = name;
-    wlr_cursor_set_xcursor(m_cursor, m_cursorTheme, name);
+    ShowCursor(name);
+}
+
+void Input::ShowCursor(char const* name)
+{
+    if (!m_textCursor.Show(m_cursorTheme, name))
+        wlr_cursor_set_xcursor(m_cursor, m_cursorTheme, name);
 }
 
 void Input::UpdateDragCursor()

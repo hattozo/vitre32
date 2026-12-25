@@ -5,7 +5,7 @@
     SPDX-License-Identifier: BSD-2-Clause
   </copyright>
 
-  <interface name="vitre_shell_v1" version="7">
+  <interface name="vitre_shell_v1" version="8">
     <description summary="workspaces and theme of the Vitre32 desktop">
       For Vitre32's own shell components, such as the taskbar's workspace
       picker. On binding, the compositor sends workspace_count and
@@ -303,6 +303,7 @@
       <entry name="region" value="1"/>
       <entry name="window" value="2"/>
       <entry name="screen" value="3" since="4"/>
+      <entry name="region_to_clipboard" value="4" since="8"/>
     </enum>
 
     <enum name="volume_key">

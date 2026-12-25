@@ -98,6 +98,8 @@ function(vitre_add_test_client name)
             "${PROJECT_SOURCE_DIR}/Protocols/ThirdParty/wlr-screencopy-unstable-v1.xml"
             "${PROJECT_SOURCE_DIR}/Protocols/ThirdParty/wlr-virtual-pointer-unstable-v1.xml"
             "${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg-shell.xml"
+            "${WAYLAND_PROTOCOLS_DIR}/staging/cursor-shape/cursor-shape-v1.xml"
+            "${WAYLAND_PROTOCOLS_DIR}/stable/tablet/tablet-v2.xml" # which that one refers to
             "${WAYLAND_PROTOCOLS_DIR}/unstable/pointer-constraints/pointer-constraints-unstable-v1.xml"
             "${WAYLAND_PROTOCOLS_DIR}/unstable/relative-pointer/relative-pointer-unstable-v1.xml"
             "${WAYLAND_PROTOCOLS_DIR}/unstable/xdg-decoration/xdg-decoration-unstable-v1.xml")

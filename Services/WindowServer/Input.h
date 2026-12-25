@@ -3,6 +3,7 @@
 
 #include "Frame.h"
 #include "Server.h"
+#include "TextCursor.h"
 
 #include <LibVitreCore/ConfigFile.h>
 
@@ -24,6 +25,7 @@ namespace Vitre {
 //   Ctrl+Alt+Backspace              end the session
 //   Super+D                         hide all windows, or bring them back
 //   Super+L                         lock the screen
+//   Super+Shift+S                   copy a part of the screen
 //   Super+drag                      move a window, or resize it with the right button
 class Input {
 public:
@@ -42,6 +44,7 @@ public:
     double Y() const { return m_cursor->y; }
 
     void FocusKeyboard(wlr_surface*);
+    void ScreenChanged() { m_textCursor.Update(); }
     // The scene changed: find out what is under the cursor now.
     void Refresh();
     // The window can't be interacted with any more.
@@ -102,12 +105,14 @@ private:
     void BeginResize(Toplevel&, std::uint32_t edges);
     void EndGrab();
     void SetCursor(char const* name);
+    void ShowCursor(char const* name);
     void UpdateDragCursor();
     bool ClientHoldsPointer(Toplevel const&) const;
 
     Server& m_server;
     wlr_seat* m_seat;
     wlr_cursor* m_cursor;
+    TextCursor m_textCursor;
     wlr_xcursor_manager* m_cursorTheme;
     std::vector<std::unique_ptr<Keyboard>> m_keyboards;
     std::vector<std::unique_ptr<Mouse>> m_mice; // that libinput can configure

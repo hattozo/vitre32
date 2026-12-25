@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Output.h"
 
+#include "Input.h"
 #include "LayerSurface.h"
 #include "Monitors.h"
 #include "SessionLock.h"
@@ -18,7 +19,10 @@ Output::Output(Server& server, wlr_output* output)
     server.GetMonitors().Enable(output);
 
     m_frame.Connect(output->events.frame, [this](void*) {
+        auto const* before = m_image;
         wlr_scene_output_commit(m_sceneOutput, nullptr);
+        if (m_image != before)
+            m_server.GetInput().ScreenChanged();
         timespec now {};
         clock_gettime(CLOCK_MONOTONIC, &now);
         wlr_scene_output_send_frame_done(m_sceneOutput, &now);
@@ -27,6 +31,11 @@ Output::Output(Server& server, wlr_output* output)
         auto const* state = static_cast<wlr_output_event_commit*>(data)->state;
         if (!(state->committed & WLR_OUTPUT_STATE_BUFFER))
             return;
+        if (state->buffer)
+            wlr_buffer_lock(state->buffer);
+        if (m_image)
+            wlr_buffer_unlock(m_image);
+        m_image = state->buffer;
         m_server.Lock().OutputShowedImage(m_output);
     });
     m_requestState.Connect(output->events.request_state, [this](void* data) {
@@ -49,6 +58,8 @@ Output::Output(Server& server, wlr_output* output)
 Output::~Output()
 {
     m_output->data = nullptr;
+    if (m_image)
+        wlr_buffer_unlock(m_image);
     wlr_scene_node_destroy(&m_background->node);
 }
 
