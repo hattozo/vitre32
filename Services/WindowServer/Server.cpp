@@ -14,6 +14,8 @@
 #include "Shadow.h"
 #include "ShellProtocol.h"
 #include "Toplevel.h"
+#include "Flip.h"
+#include "WindowMotion.h"
 #include "WindowSwitcher.h"
 #include "Wireframe.h"
 #include "XdgToplevel.h"
@@ -54,9 +56,12 @@ Server::~Server()
     wl_display_destroy_clients(m_display);
     CloseMenu();
     m_switcher.reset();
+    m_leavingSwitcher.reset();
+    m_motions->Clear();
     for (auto* source : m_eventSources)
         wl_event_source_remove(source);
     m_effects.reset();
+    m_motions.reset();
     m_wireframes.clear();
     m_lock.reset();
     m_shell.reset();
@@ -125,6 +130,7 @@ bool Server::Start()
     m_eventSources.push_back(m_themeTimer);
 
     m_effects = std::make_unique<PopupEffects>(*this);
+    m_motions = std::make_unique<WindowMotions>(*this);
     m_effects->Load(ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}));
     m_wireframeTimer = wl_event_loop_add_timer(loop, [](void* data) {
         static_cast<Server*>(data)->UpdateWireframes();
@@ -400,6 +406,8 @@ void Server::ReloadTheme()
 {
     CloseMenu(); // it uses the old font
     m_switcher.reset();
+    m_leavingSwitcher.reset();
+    m_motions->Clear();
     LoadAppearance();
     LoadWorkspaces();
     m_monitors->Reload(ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}));
@@ -626,20 +634,32 @@ void Server::NotifyActivity()
     m_power->NotifyActivity();
 }
 
+std::vector<Toplevel*> Server::WindowsToCycle() const
+{
+    std::vector<Toplevel*> windows;
+    for (auto* toplevel : m_recent) {
+        if (toplevel->IsMapped() && toplevel->IsOnCurrentWorkspace() && toplevel->IsInTaskbar())
+            windows.push_back(toplevel);
+    }
+    return windows;
+}
+
 void Server::CycleFocus(int direction)
 {
     if (!m_switcher) {
-        std::vector<Toplevel*> windows;
-        for (auto* toplevel : m_recent) {
-            if (toplevel->IsMapped() && toplevel->IsOnCurrentWorkspace() && toplevel->IsInTaskbar())
-                windows.push_back(toplevel);
-        }
+        auto windows = WindowsToCycle();
         auto const* output = OutputUnderCursor();
         if (windows.empty() || !output)
             return;
         // Without a focused window, the first one is already another.
         bool const skipsFirst = windows.front() == m_focused || direction < 0;
-        m_switcher = std::make_unique<WindowSwitcher>(*this, std::move(windows), output->UsableArea());
+        m_leavingSwitcher.reset();
+        if (HasGlass() && m_sceneRenderer->CanDrawPictures()) {
+            windows.push_back(nullptr); // the desktop
+            m_switcher = std::make_unique<Flip>(*this, std::move(windows), output->Area(), output->UsableArea());
+        } else {
+            m_switcher = std::make_unique<WindowSwitcher>(*this, std::move(windows), output->UsableArea());
+        }
         if (skipsFirst)
             m_switcher->Move(direction);
         return;
@@ -647,20 +667,74 @@ void Server::CycleFocus(int direction)
     m_switcher->Move(direction);
 }
 
+bool Server::CycleInSpace(int direction)
+{
+    if (m_switcher) {
+        m_switcher->Move(direction);
+        return true;
+    }
+    if (!HasGlass() || !m_sceneRenderer->CanDrawPictures())
+        return false;
+    auto windows = WindowsToCycle();
+    auto const* output = OutputUnderCursor();
+    if (windows.empty() || !output)
+        return true;
+    CloseMenu();
+    m_leavingSwitcher.reset();
+    windows.push_back(nullptr);
+    m_switcher = std::make_unique<Flip3D>(*this, windows, output->Area(), output->UsableArea());
+    return true;
+}
+
+std::uint32_t Server::CycleModifier() const { return m_switcher ? m_switcher->Modifier() : 0; }
+
+bool Server::ChooseInCycle(double x, double y)
+{
+    if (!m_switcher)
+        return false;
+    bool const isTaken = m_switcher->TakesClicks();
+    EndCycle(m_switcher->SelectAt(x, y));
+    return isTaken;
+}
+
+void Server::AdvanceCycle()
+{
+    if (m_switcher)
+        m_switcher->Advance();
+    if (!m_leavingSwitcher)
+        return;
+    m_leavingSwitcher->Advance();
+    if (m_leavingSwitcher->IsDone())
+        m_leavingSwitcher.reset();
+}
+
+int Server::RecencyOf(Toplevel const& toplevel) const { return int(std::find(m_recent.begin(), m_recent.end(), &toplevel) - m_recent.begin()); }
+
 void Server::EndCycle(bool accept)
 {
     if (!m_switcher)
         return;
-    auto* selected = m_switcher->Selected();
-    m_switcher.reset();
-    if (accept)
-        Focus(selected);
+    // Kept for now, so that nobody sees the windows change behind it.
+    auto switcher = std::move(m_switcher);
+    m_motions->SetPaused(switcher->Modifier() == WLR_MODIFIER_LOGO);
+    if (accept) {
+        if (auto* selected = switcher->Selected()) {
+            Focus(selected);
+        } else if (std::any_of(m_recent.begin(), m_recent.end(), [](auto const* window) { return window->IsVisible() && window->IsInTaskbar(); })) {
+            ToggleShowDesktop();
+        }
+    }
+    m_motions->SetPaused(false);
+    if (switcher->Leave())
+        m_leavingSwitcher = std::move(switcher);
 }
 
 void Server::WindowGone(Toplevel* toplevel)
 {
     if (m_switcher && !m_switcher->Remove(toplevel))
         m_switcher.reset();
+    if (m_leavingSwitcher && !m_leavingSwitcher->Remove(toplevel))
+        m_leavingSwitcher.reset();
 }
 
 void Server::ShowLayers(bool show)
@@ -711,7 +785,7 @@ void Server::LogOut()
 
 bool Server::AnimateWindow(wlr_box const& from, wlr_box const& to, std::string const& title, WindowIcons::Pixels const* icon)
 {
-    if (!m_animateWindows || m_outputs.empty() || wlr_box_empty(&from) || wlr_box_empty(&to))
+    if (!m_animateWindows || HasGlass() || m_outputs.empty() || wlr_box_empty(&from) || wlr_box_empty(&to))
         return false;
     m_wireframes.push_back(std::make_unique<Wireframe>(*this, from, to, title, icon));
     if (m_wireframes.size() > 1)
@@ -719,6 +793,15 @@ bool Server::AnimateWindow(wlr_box const& from, wlr_box const& to, std::string c
     ::clock_gettime(CLOCK_MONOTONIC, &m_wireframeStart);
     UpdateWireframes();
     return true;
+}
+
+void Server::DamageScreens()
+{
+    for (auto const& output : m_outputs) {
+        if (auto* scene = wlr_scene_get_scene_output(m_scene, output->Handle()))
+            wlr_damage_ring_add_whole(&scene->damage_ring);
+        wlr_output_schedule_frame(output->Handle());
+    }
 }
 
 void Server::UpdateWireframes()

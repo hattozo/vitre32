@@ -176,6 +176,8 @@ private:
     wlr_surface* m_pressedSurface { nullptr }; // that got the last click
     double m_pressedX { 0 };                   // where its corner is
     double m_pressedY { 0 };
+    std::uint32_t m_swallowedButton { 0 }; // nobody was told that it is pressed
+    int m_cycleTurns { 0 }; // of the wheel, while Alt+Tab is open
     bool m_superAlone { false }; // Super went down, and nothing else happened since
     bool m_menuArmed { false }; // releasing the button now picks an item
     Toplevel* m_hovered { nullptr };

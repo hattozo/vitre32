@@ -137,6 +137,26 @@ void DrawBorder(Canvas& canvas, Rect const& f, Theme const& theme, WindowState s
     skin->Draw(canvas, { f.Right() - border, f.y + top, border, f.height - top - border }, "dwmwindow.rightframe", number);
 }
 
+void DrawOutline(Canvas& canvas, Rect const& sheet, Theme const& theme)
+{
+    // That of a window, but the line around the content and the light at the sides
+    // are further inside.
+    static constexpr int thick = 2;
+    std::vector<std::uint32_t> pixels(std::size_t(sheet.width) * std::size_t(sheet.height));
+    PixelCanvas inner(pixels.data(), sheet.width, sheet.height, sheet.width);
+    DrawBorder(inner, { 0, 0, sheet.width, sheet.height }, theme, WindowState::Active, false);
+    for (int y = thick; y < sheet.height - thick; ++y) {
+        for (int x = thick; x < sheet.width - thick; ++x) {
+            // The corners are round.
+            int const fromSide = std::min(x, sheet.width - 1 - x);
+            int const fromEnd = std::min(y, sheet.height - 1 - y);
+            if (fromSide + fromEnd >= CornerRadius)
+                pixels[std::size_t(y * sheet.width + x)] = 0;
+        }
+    }
+    canvas.DrawPixels(sheet, pixels.data());
+}
+
 void DrawTitleLight(Canvas& canvas, Rect const& text, Theme const& theme, WindowState state)
 {
     auto const* skin = theme.GetSkin();

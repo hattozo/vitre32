@@ -97,7 +97,7 @@ Color Skin::ColorOf(std::string const& part, char const* key, Color fallback) co
     return { std::uint8_t(r), std::uint8_t(g), std::uint8_t(b), 255 };
 }
 
-Skin::Image const* Skin::Read(std::string const& file) const
+Skin::Image const* Skin::Read(std::string const& file, bool isPremultiplied) const
 {
     if (file.empty() || file.find('/') != std::string::npos)
         return nullptr;
@@ -113,7 +113,7 @@ Skin::Image const* Skin::Read(std::string const& file) const
         image->pixels = png.pixels;
         for (auto& pixel : image->pixels) {
             auto const alpha = pixel >> 24;
-            if (alpha == 255)
+            if (alpha == 255 || isPremultiplied)
                 continue;
             auto const channel = [&](int shift) { return ((pixel >> shift & 255) * alpha + 127) / 255 << shift; };
             pixel = alpha << 24 | channel(16) | channel(8) | channel(0);
@@ -146,11 +146,11 @@ Skin::Part const& Skin::Find(std::string const& name) const
         // The first of several is for the usual resolution.
         for (auto const* key : { "imagefile", "imagefile1" }) {
             if (!part.image)
-                part.image = Read(Get(name, key));
+                part.image = Read(Get(name, key), name.starts_with("alttab."));
         }
         if (!part.image && !Get(name, "atlasrect").empty()) {
             auto const area = MarginsOf(name, "atlasrect"); // left, top, right, bottom
-            part.image = Read(Get(name.substr(0, name.find('.')), "diskstream"));
+            part.image = Read(Get(name.substr(0, name.find('.')), "diskstream"), name.starts_with("alttab."));
             part.area = { area.left, area.right, area.top - area.left, area.bottom - area.right };
             part.isInAtlas = true;
             if (!part.image || part.area.width <= 0 || part.area.height <= 0 || part.area.Right() > part.image->width || part.area.Bottom() > part.image->height)

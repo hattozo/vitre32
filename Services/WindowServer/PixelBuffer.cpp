@@ -42,8 +42,13 @@ wlr_buffer_impl const s_impl = {
 
 }
 
+static std::uint64_t s_changes = 0;
+
+std::uint64_t PixelChanges() { return s_changes; }
+
 wlr_buffer* CreatePixels(int width, int height, std::function<void(std::uint32_t*)> const& draw)
 {
+    ++s_changes;
     auto* buffer = new Buffer {};
     buffer->pixels = new std::uint32_t[std::size_t(width) * std::size_t(height)] {};
     wlr_buffer_init(&buffer->base, &s_impl, width, height);

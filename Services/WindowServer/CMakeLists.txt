@@ -8,6 +8,7 @@ set(WAYLAND_PROTOCOLS_DIR "${WAYLAND_PROTOCOLS_DIR}" CACHE INTERNAL "")
 
 add_executable(WindowServer
     Backdrop.cpp
+    Flip.cpp
     Frame.cpp
     GeometryLabel.cpp
     Input.cpp
@@ -15,6 +16,7 @@ add_executable(WindowServer
     Main.cpp
     Monitors.cpp
     Output.cpp
+    Perspective.cpp
     PixelBuffer.cpp
     Popup.cpp
     PopupEffects.cpp
@@ -30,6 +32,7 @@ add_executable(WindowServer
     Toplevel.cpp
     MessageSounds.cpp
     WindowIcons.cpp
+    WindowMotion.cpp
     WindowSwitcher.cpp
     Wireframe.cpp
     XdgToplevel.cpp

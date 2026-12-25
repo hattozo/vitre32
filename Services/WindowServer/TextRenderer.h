@@ -14,7 +14,8 @@ namespace Vitre {
 class TextRenderer {
 public:
     // The font of titlebars or menus. [Fonts] in the settings file may have others.
-    TextRenderer(Theme const&, bool title);
+    // `pixels` is another size.
+    TextRenderer(Theme const&, bool title, double pixels = 0);
 
     int Measure(std::string const&) const;
     int Height() const; // of a line

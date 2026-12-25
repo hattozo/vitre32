@@ -4,6 +4,7 @@
 #include "Input.h"
 #include "Output.h"
 #include "ShellProtocol.h"
+#include "WindowMotion.h"
 
 #include <LibVitreCore/Sound.h>
 
@@ -27,6 +28,7 @@ Toplevel::Toplevel(Server& server)
 
 Toplevel::~Toplevel()
 {
+    m_server.Motions().Forget(*this);
     DestroyForeignHandle();
     m_geometryLabel.reset();
     m_frame.reset();
@@ -39,6 +41,21 @@ wlr_box Toplevel::Geometry() const
 {
     auto const geometry = SurfaceGeometry();
     return { m_x, m_y, geometry.width, geometry.height };
+}
+
+wlr_box Toplevel::FrameBox() const { return { m_x + m_lastFrame.x, m_y + m_lastFrame.y, m_lastFrame.width, m_lastFrame.height }; }
+
+wlr_box Toplevel::PictureArea() const
+{
+    auto area = m_lastFrame;
+    if (m_placement == Placement::Maximized)
+        return area;
+    using namespace GlassFrame;
+    area.x -= ShadowLeft;
+    area.y -= ShadowTop;
+    area.width += ShadowLeft + ShadowRight;
+    area.height += ShadowTop + ShadowBottom;
+    return area;
 }
 
 void Toplevel::TitleChanged()
@@ -126,6 +143,8 @@ void Toplevel::Mapped()
     UpdateVisibility();
     RefreshFrame(true);
     m_server.Focus(this);
+    if (HasMotion())
+        m_server.Motions().Open(*this);
 }
 
 void Toplevel::CreateForeignHandle()
@@ -228,6 +247,10 @@ void Toplevel::Unmapped()
 {
     if (m_mapped && CanMinimize())
         Sound::Play("Close");
+    if (IsVisible() && HasMotion())
+        m_server.Motions().Close(*this);
+    else
+        m_server.Motions().Forget(*this);
     m_server.WindowGone(this);
     m_mapped = false;
     m_minimized = false;
@@ -319,6 +342,16 @@ void Toplevel::SetPlacement(Placement placement)
         if (auto const* output = CurrentOutput(); output && maximizes) {
             auto const area = output->UsableArea();
             to = { area.x, area.y + Frame::InsetsFor(m_server.CurrentTheme(), true, IsResizable()).top, area.width, 1 };
+        }
+        if (!wlr_box_empty(&to) && m_server.Motions().ArePossible()) {
+            // It is there at once, and the picture of it follows.
+            auto const from = FrameBox();
+            ChangePlacement(placement);
+            auto const insets = Insets();
+            to = maximizes ? CurrentOutput()->UsableArea()
+                           : wlr_box { m_floating.x - insets.left, m_floating.y - insets.top, m_floating.width + insets.left + insets.right, m_floating.height + insets.top + insets.bottom };
+            m_server.Motions().Resize(*this, from, to);
+            return;
         }
         // The window waits until its titlebar has arrived: see HasFlown().
         if (!wlr_box_empty(&to) && m_server.AnimateWindow(TitleBarOf(Geometry()), TitleBarOf(to), Title(), m_server.Icons().For(AppId()))) {
@@ -483,7 +516,10 @@ void Toplevel::SetMinimized(bool minimized)
     if (auto const placement = std::exchange(m_flyingTo, std::nullopt))
         ChangePlacement(*placement);
     Sound::Play(minimized ? "Minimize" : "RestoreUp");
-    if (IsOnCurrentWorkspace()) {
+    bool const isPossible = IsOnCurrentWorkspace() && m_server.Motions().ArePossible();
+    if (isPossible && minimized && HasMotion())
+        m_server.Motions().Minimize(*this, m_taskbarButton);
+    if (IsOnCurrentWorkspace() && !isPossible) {
         auto const bar = TitleBarOf(Geometry());
         m_isLeaving = m_server.AnimateWindow(minimized ? bar : m_taskbarButton, minimized ? m_taskbarButton : bar, Title(), m_server.Icons().For(AppId())) && minimized;
     }
@@ -492,6 +528,8 @@ void Toplevel::SetMinimized(bool minimized)
     UpdateVisibility();
     if (!minimized) {
         m_server.Focus(this);
+        if (isPossible && HasMotion() && !m_server.Motions().Restore(*this, m_taskbarButton))
+            m_server.Motions().Open(*this);
     } else {
         m_server.GetInput().Forget(this);
         if (m_server.FocusedToplevel() == this)
@@ -551,6 +589,9 @@ void Toplevel::RefreshFrame(bool force)
 {
     if (!m_mapped)
         return;
+    auto const insets = Insets();
+    auto const box = Geometry();
+    m_lastFrame = { -insets.left, -insets.top, box.width + insets.left + insets.right, box.height + insets.top + insets.bottom };
     UpdateShadow();
     UpdateGeometryLabel(force);
     if (!HasFrame()) {
@@ -561,7 +602,6 @@ void Toplevel::RefreshFrame(bool force)
         m_frame = std::make_unique<Frame>(m_server, m_tree, this);
         force = true;
     }
-    auto const box = Geometry();
     Frame::Look look;
     look.width = box.width;
     look.height = box.height;
@@ -584,8 +624,7 @@ void Toplevel::RefreshFrame(bool force)
         m_testGlass = std::make_unique<GlassNode>(m_server.GetSceneRenderer(), m_tree);
         wlr_scene_node_lower_to_bottom(m_testGlass->Node()); // below the frame, which would shine into it
     }
-    auto const insets = Insets();
-    wlr_box const frame { -insets.left, -insets.top, box.width + insets.left + insets.right, box.height + insets.top + insets.bottom };
+    auto const& frame = m_lastFrame;
     m_testGlass->Update({ { frame.x - 16, frame.y - 16, frame.width + 32, frame.height + 32 }, frame, 8, { 0, 0, 1, 0.25f } });
 }
 

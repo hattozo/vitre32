@@ -79,7 +79,8 @@ private:
         int borderSize { 0 };
     };
     Part const& Find(std::string const& name) const;
-    Image const* Read(std::string const& file) const;
+    // The pictures of Alt+Tab are premultiplied in the file.
+    Image const* Read(std::string const& file, bool isPremultiplied = false) const;
     Margins MarginsOf(std::string const& part, char const* key) const;
     static Rect StateArea(Rect const& all, int count, bool isVertical, int state);
     static Rect AreaOf(Part const&, int state);

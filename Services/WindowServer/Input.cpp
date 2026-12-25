@@ -65,6 +65,14 @@ Input::Input(Server& server)
     m_button.Connect(m_cursor->events.button, [this](void* data) { ButtonEvent(*static_cast<wlr_pointer_button_event*>(data)); });
     m_axis.Connect(m_cursor->events.axis, [this](void* data) {
         auto const* event = static_cast<wlr_pointer_axis_event*>(data);
+        if (m_server.IsCycling()) {
+            // The wheel turns through the windows, too.
+            m_cycleTurns += event->delta_discrete;
+            for (; std::abs(m_cycleTurns) >= WLR_POINTER_AXIS_DISCRETE_STEP; m_cycleTurns -= m_cycleTurns > 0 ? WLR_POINTER_AXIS_DISCRETE_STEP : -WLR_POINTER_AXIS_DISCRETE_STEP)
+                m_server.CycleFocus(m_cycleTurns > 0 ? 1 : -1);
+            return;
+        }
+        m_cycleTurns = 0;
         m_server.NotifyActivity();
         wlr_seat_pointer_notify_axis(m_seat, event->time_msec, event->orientation, event->delta,
             event->delta_discrete, event->source, event->relative_direction);
@@ -451,7 +459,7 @@ void Input::AddKeyboard(wlr_keyboard* keyboard)
         ShareLocks(*k->keyboard);
         wlr_seat_set_keyboard(m_seat, k->keyboard);
         wlr_seat_keyboard_notify_modifiers(m_seat, &k->keyboard->modifiers);
-        if (!(wlr_keyboard_get_modifiers(k->keyboard) & WLR_MODIFIER_ALT))
+        if (!(wlr_keyboard_get_modifiers(k->keyboard) & m_server.CycleModifier()))
             m_server.EndCycle(true);
         // Caps Lock and Num Lock
         auto const locks = k->keyboard->modifiers.locked & (WLR_MODIFIER_CAPS | WLR_MODIFIER_MOD2);
@@ -653,11 +661,13 @@ bool Input::HandleBinding(std::uint32_t modifiers, xkb_keysym_t key)
         m_server.CycleFocus(shift ? -1 : 1);
         return true;
     }
+    if (withoutShift == WLR_MODIFIER_LOGO && (key == XKB_KEY_Tab || key == XKB_KEY_ISO_Left_Tab) && m_server.CycleInSpace(shift ? -1 : 1))
+        return true;
     if (m_server.IsCycling()) {
         if (key == XKB_KEY_Escape)
             m_server.EndCycle(false);
-        else if (key == XKB_KEY_Left || key == XKB_KEY_Right)
-            m_server.CycleFocus(key == XKB_KEY_Left ? -1 : 1);
+        else if (key == XKB_KEY_Left || key == XKB_KEY_Right || key == XKB_KEY_Up || key == XKB_KEY_Down)
+            m_server.CycleFocus(key == XKB_KEY_Left || key == XKB_KEY_Up ? -1 : 1);
         return true; // no other key does anything
     }
     if (modifiers == WLR_MODIFIER_ALT && key == XKB_KEY_F4) {
@@ -1007,8 +1017,11 @@ void Input::ButtonEvent(wlr_pointer_button_event const& original)
 
 void Input::Pressed(wlr_pointer_button_event const& event)
 {
-    m_server.EndCycle(false);
     m_superAlone = false;
+    if (m_server.ChooseInCycle(m_cursor->x, m_cursor->y)) {
+        m_swallowedButton = event.button;
+        return;
+    }
     if (m_grab == Grab::Menu) {
         if (m_server.Menu()->Contains(m_cursor->x, m_cursor->y))
             m_menuArmed = true;
@@ -1115,6 +1128,10 @@ void Input::PressedOnFrame(Toplevel& toplevel, Frame::Hit const& hit, wlr_pointe
 
 void Input::Released(wlr_pointer_button_event const& event)
 {
+    if (event.button == m_swallowedButton) {
+        m_swallowedButton = 0;
+        return;
+    }
     switch (m_grab) {
     case Grab::None:
         wlr_seat_pointer_notify_button(m_seat, event.time_msec, event.button, event.state);

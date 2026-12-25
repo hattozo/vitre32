@@ -112,6 +112,17 @@ std::vector<std::uint32_t> const& WindowIcons::Large(std::string const& appId)
     return pixels;
 }
 
+std::vector<std::uint32_t> const& WindowIcons::LargeNamed(std::string const& name)
+{
+    auto [it, isNew] = m_largeNamed.try_emplace(name);
+    if (isNew) {
+        it->second.resize(std::size_t(LargeSize) * LargeSize);
+        if (auto const path = FindIcon(name, true))
+            Read(*path, it->second.data(), LargeSize);
+    }
+    return it->second;
+}
+
 void BlendIcon(std::uint32_t* pixels, int width, int height, Rect const& at, std::span<std::uint32_t const> icon)
 {
     for (int y = 0; y < at.height; ++y) {

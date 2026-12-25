@@ -2,6 +2,7 @@
 #include "Backdrop.h"
 
 #include <algorithm>
+#include <string_view>
 #include <utility>
 
 #if WLR_HAS_GLES2_RENDERER
@@ -114,6 +115,8 @@ uniform float corner;
 uniform vec4 tint;
 uniform sampler2D stripes;
 uniform vec4 light; // where it is in the picture, one pixel of that, and how much
+uniform vec2 screen; // where that begins
+uniform float behind; // 0 if there is nothing to see through it yet
 float inside(vec4 box, float radius) {
     vec2 d = abs(gl_FragCoord.xy - box.xy - box.zw * 0.5) - box.zw * 0.5 + radius;
     return clamp(0.5 - (length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - radius), 0.0, 1.0);
@@ -122,10 +125,35 @@ void main() {
     float shape = inside(area, corner);
     if (hole.z > 0.0 && hole.w > 0.0)
         shape *= 1.0 - inside(hole, 0.0);
-    vec3 color = mix(texture2D(picture, uv).rgb, tint.rgb, tint.a);
-    vec4 stripe = texture2D(stripes, vec2(gl_FragCoord.x * light.y + light.x, gl_FragCoord.y * light.z)) * light.w;
-    gl_FragColor = vec4(color * (1.0 - stripe.a) + stripe.rgb, 1.0) * shape;
+    vec3 color = mix(texture2D(picture, uv).rgb * behind, tint.rgb, tint.a);
+    float alpha = mix(tint.a, 1.0, behind);
+    vec2 place = gl_FragCoord.xy - screen;
+    vec4 stripe = texture2D(stripes, vec2(place.x * light.y + light.x, place.y * light.z)) * light.w;
+    gl_FragColor = vec4(color * (1.0 - stripe.a) + stripe.rgb, alpha * (1.0 - stripe.a) + stripe.a) * shape;
 })";
+
+// A picture in space: the third part of the place is how far away it is.
+constexpr char s_space[] = R"(
+attribute vec2 corner;
+attribute vec3 place;
+uniform vec2 size;
+varying vec2 uv;
+void main() {
+    uv = corner;
+    gl_Position = vec4((place.xy / size * 2.0 - 1.0) * place.z, 0.0, place.z);
+})";
+
+// A bit sharper than the graphics card would choose the size
+constexpr char s_picture[] = R"(
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec2 uv;
+uniform sampler2D picture;
+uniform float opacity;
+void main() { gl_FragColor = texture2D(picture, uv, -0.6) * opacity; })";
 
 GLuint Compile(GLenum kind, char const* source)
 {
@@ -144,15 +172,16 @@ GLuint Compile(GLenum kind, char const* source)
 }
 
 struct Program {
-    explicit Program(char const* fragment)
+    explicit Program(char const* fragment, char const* vertex = s_vertex)
     {
-        GLuint const first = Compile(GL_VERTEX_SHADER, s_vertex);
+        GLuint const first = Compile(GL_VERTEX_SHADER, vertex);
         GLuint const second = Compile(GL_FRAGMENT_SHADER, fragment);
         if (first && second) {
             id = glCreateProgram();
             glAttachShader(id, first);
             glAttachShader(id, second);
             glBindAttribLocation(id, 0, "corner");
+            glBindAttribLocation(id, 1, "place");
             glLinkProgram(id);
             GLint isGood = GL_FALSE;
             glGetProgramiv(id, GL_LINK_STATUS, &isGood);
@@ -195,6 +224,7 @@ struct Backdrop::Programs {
     Program copy { s_copy };
     Program blur { s_blur };
     Program glass { s_glass };
+    Program picture { s_picture, s_space };
     GLint direction { blur.Place("direction") };
     GLint limits { blur.Place("limits") };
     GLint area { glass.Place("area") };
@@ -203,11 +233,14 @@ struct Backdrop::Programs {
     GLint tint { glass.Place("tint") };
     GLint stripes { glass.Place("stripes") };
     GLint light { glass.Place("light") };
+    GLint screen { glass.Place("screen") };
+    GLint behind { glass.Place("behind") };
+    GLint opacity { picture.Place("opacity") };
 
-    bool AreGood() const { return copy.id && blur.id && glass.id; }
+    bool AreGood() const { return copy.id && blur.id && glass.id && picture.id; }
     ~Programs()
     {
-        for (auto const* program : { &copy, &blur, &glass })
+        for (auto const* program : { &copy, &blur, &glass, &picture })
             glDeleteProgram(program->id);
     }
 };
@@ -223,8 +256,16 @@ std::unique_ptr<Backdrop> Backdrop::Create(wlr_renderer* renderer)
 Backdrop::Backdrop(wlr_renderer* renderer)
     : m_renderer(renderer)
 {
-    if (Current const current(renderer); current)
-        m_programs = std::make_unique<Programs>();
+    Current const current(renderer);
+    if (!current)
+        return;
+    m_programs = std::make_unique<Programs>();
+    auto const says = [](GLenum what, char const* part) {
+        auto const* text = reinterpret_cast<char const*>(glGetString(what));
+        return text && std::string_view(text).find(part) != std::string_view::npos;
+    };
+    // Version 2 only does it with sizes such as 256.
+    m_hasMipmaps = says(GL_VERSION, "OpenGL ES 3") || says(GL_EXTENSIONS, "GL_OES_texture_npot");
 }
 
 Backdrop::~Backdrop()
@@ -305,6 +346,35 @@ bool Backdrop::Draw(wlr_buffer& buffer, Glass const& glass)
     glEnableVertexAttribArray(0);
     glActiveTexture(GL_TEXTURE0);
 
+    // Only what is around the hole, which mostly is far smaller than all of it. In
+    // pixels of the copy
+    std::vector<wlr_box> bands;
+    auto const& all = glass.area;
+    auto const& hole = glass.hole;
+    if (wlr_box_empty(&hole)) {
+        bands.push_back(all);
+    } else {
+        int const allRight = all.x + all.width;
+        int const allBottom = all.y + all.height;
+        int const holeTop = std::clamp(hole.y, all.y, allBottom);
+        int const holeBottom = std::clamp(hole.y + hole.height, holeTop, allBottom);
+        bands.push_back({ all.x, all.y, all.width, holeTop - all.y });
+        bands.push_back({ all.x, holeBottom, all.width, allBottom - holeBottom });
+        bands.push_back({ all.x, holeTop, hole.x - all.x, holeBottom - holeTop });
+        bands.push_back({ hole.x + hole.width, holeTop, allRight - hole.x - hole.width, holeBottom - holeTop });
+    }
+    wlr_box const inCopy { 0, 0, width, height };
+    std::vector<wlr_box> around; // with all that shines in, at even places
+    for (auto const& band : bands) {
+        if (band.width <= 0 || band.height <= 0)
+            continue;
+        int const x = (band.x - left - Reach) & ~1;
+        int const y = (band.y - top - Reach) & ~1;
+        wlr_box const larger { x, y, ((band.x - left + band.width + Reach + 1) & ~1) - x, ((band.y - top + band.height + Reach + 1) & ~1) - y };
+        if (wlr_box common; wlr_box_intersection(&common, &larger, &inCopy))
+            around.push_back(common);
+    }
+
     // Screens mostly have no alpha, and one can't make it up while copying.
     glBindFramebuffer(GL_FRAMEBUFFER, output);
     GLint alpha = 0;
@@ -312,7 +382,8 @@ bool Backdrop::Draw(wlr_buffer& buffer, Glass const& glass)
     Resize(m_copy, width, height, alpha ? GL_RGBA : GL_RGB);
     glBindFramebuffer(GL_FRAMEBUFFER, output);
     glBindTexture(GL_TEXTURE_2D, m_copy.texture);
-    glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, left, top, width, height);
+    for (auto const& box : around)
+        glCopyTexSubImage2D(GL_TEXTURE_2D, 0, box.x, box.y, left + box.x, top + box.y, box.width, box.height);
 
     // Half the size is blurred twice as far for a quarter of the work.
     int const halfWidth = (width + 1) / 2;
@@ -323,8 +394,12 @@ bool Backdrop::Draw(wlr_buffer& buffer, Glass const& glass)
         glBindFramebuffer(GL_FRAMEBUFFER, to.framebuffer);
         glViewport(0, 0, to.width, to.height);
         glBindTexture(GL_TEXTURE_2D, from.texture);
-        program.Draw({ 0, 0, float(halfWidth), float(halfHeight) }, { 0, 0, fromWidth / float(from.width), fromHeight / float(from.height) }, to.width, to.height);
+        for (auto const& box : around) {
+            glScissor(box.x / 2, box.y / 2, (box.width + 1) / 2, (box.height + 1) / 2);
+            program.Draw({ 0, 0, float(halfWidth), float(halfHeight) }, { 0, 0, fromWidth / float(from.width), fromHeight / float(from.height) }, to.width, to.height);
+        }
     };
+    glEnable(GL_SCISSOR_TEST);
     glUseProgram(m_programs->copy.id);
     into(m_programs->copy, m_half[0], m_copy, float(halfWidth * 2), float(halfHeight * 2));
     glUseProgram(m_programs->blur.id);
@@ -339,40 +414,172 @@ bool Backdrop::Draw(wlr_buffer& buffer, Glass const& glass)
 
     glBindFramebuffer(GL_FRAMEBUFFER, output);
     glViewport(0, 0, buffer.width, buffer.height);
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     glUseProgram(m_programs->glass.id);
     glBindTexture(GL_TEXTURE_2D, m_half[0].texture);
+    Shine(glass, { 0, 0, buffer.width, buffer.height }, false);
+    float const unitX = 0.5f / float(m_half[0].width);
+    float const unitY = 0.5f / float(m_half[0].height);
     Program::Part const area { float(glass.area.x), float(glass.area.y), float(glass.area.width), float(glass.area.height) };
-    glUniform4f(m_programs->area, area.x, area.y, area.width, area.height);
+    for (auto const& band : bands) {
+        if (band.width <= 0 || band.height <= 0)
+            continue;
+        glScissor(band.x, band.y, band.width, band.height);
+        m_programs->glass.Draw(area, { (area.x - float(left)) * unitX, (area.y - float(top)) * unitY, area.width * unitX, area.height * unitY }, buffer.width, buffer.height);
+    }
+    glDisable(GL_SCISSOR_TEST);
+    return IsGood("glass");
+}
+
+// What does not depend on what is behind
+void Backdrop::Shine(Glass const& glass, wlr_box const& screen, bool isPlain)
+{
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    glUniform4f(m_programs->area, float(glass.area.x), float(glass.area.y), float(glass.area.width), float(glass.area.height));
     glUniform4f(m_programs->hole, float(glass.hole.x), float(glass.hole.y), float(glass.hole.width), float(glass.hole.height));
     glUniform1f(m_programs->corner, float(glass.corner));
     glUniform4fv(m_programs->tint, 1, glass.tint.data());
+    glUniform1f(m_programs->behind, isPlain ? 0 : 1);
     // The picture is as large as the screen. In the middle, it is where it belongs.
-    float const aside = (area.x + area.width / 2) / float(buffer.width) - 0.5f;
+    float const middle = float(glass.area.x) + float(glass.area.width) / 2 - float(screen.x);
+    float const aside = middle / float(screen.width) - 0.5f;
     glUniform1i(m_programs->stripes, 1);
-    glUniform4f(m_programs->light, -glass.parallax * aside, 1 / float(buffer.width), 1 / float(buffer.height), m_stripes ? glass.stripes : 0);
+    glUniform2f(m_programs->screen, float(screen.x), float(screen.y));
+    glUniform4f(m_programs->light, -glass.parallax * aside, 1 / float(screen.width), 1 / float(screen.height), m_stripes ? glass.stripes : 0);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, m_stripes);
     glActiveTexture(GL_TEXTURE0);
-    float const unitX = 0.5f / float(m_half[0].width);
-    float const unitY = 0.5f / float(m_half[0].height);
-    m_programs->glass.Draw(area, { (area.x - float(left)) * unitX, (area.y - float(top)) * unitY, area.width * unitX, area.height * unitY }, buffer.width, buffer.height);
+}
 
-    // As wlroots expects it
+// Also leaves everything as wlroots expects it
+bool Backdrop::IsGood(char const* what)
+{
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, 0);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, 0);
     glUseProgram(0);
     glDisableVertexAttribArray(0);
+    glDisableVertexAttribArray(1);
     if (auto const error = glGetError(); error != GL_NO_ERROR) {
         static bool s_told = false;
         if (!std::exchange(s_told, true))
-            wlr_log(WLR_ERROR, "Drawing glass failed: 0x%x", error);
+            wlr_log(WLR_ERROR, "Drawing %s failed: 0x%x", what, error);
         return false;
     }
     return true;
+}
+
+bool Backdrop::DrawPlain(wlr_buffer& buffer, Glass const& glass, wlr_box const& screen)
+{
+    if (wlr_box_empty(&glass.area) || wlr_box_empty(&screen))
+        return true;
+    Current const current(m_renderer);
+    if (!current)
+        return false;
+    while (glGetError() != GL_NO_ERROR) { }
+    GLuint const output = wlr_gles2_renderer_get_buffer_fbo(m_renderer, &buffer);
+    if (!output)
+        return false;
+    glDisable(GL_SCISSOR_TEST);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glEnableVertexAttribArray(0);
+    glBindFramebuffer(GL_FRAMEBUFFER, output);
+    glViewport(0, 0, buffer.width, buffer.height);
+    glUseProgram(m_programs->glass.id);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, m_stripes); // anything, as it counts for nothing
+    Shine(glass, screen, true);
+    m_programs->glass.Draw({ float(glass.area.x), float(glass.area.y), float(glass.area.width), float(glass.area.height) }, { 0, 0, 1, 1 }, buffer.width, buffer.height);
+    return IsGood("plain glass");
+}
+
+bool Backdrop::Keep(wlr_buffer& buffer, int width, int height, Texture& texture)
+{
+    Current const current(m_renderer);
+    if (!current || width <= 0 || height <= 0 || width > buffer.width || height > buffer.height)
+        return false;
+    while (glGetError() != GL_NO_ERROR) { }
+    GLuint const from = wlr_gles2_renderer_get_buffer_fbo(m_renderer, &buffer);
+    if (!from)
+        return false;
+    glActiveTexture(GL_TEXTURE0);
+    if (!texture.id)
+        glGenTextures(1, &texture.id);
+    glBindTexture(GL_TEXTURE_2D, texture.id);
+    if (texture.width != width || texture.height != height) {
+        texture.width = width;
+        texture.height = height;
+        // All sizes at once, or the driver moves it to a larger place later
+        for (int level = 0, w = width, h = height;; ++level, w = std::max(1, w / 2), h = std::max(1, h / 2)) {
+            glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+            if (!m_hasMipmaps || (w == 1 && h == 1))
+                break;
+        }
+        for (auto const key : { GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T })
+            glTexParameteri(GL_TEXTURE_2D, GLenum(key), GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, m_hasMipmaps ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, from);
+    glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
+    if (m_hasMipmaps)
+        glGenerateMipmap(GL_TEXTURE_2D);
+    return IsGood("a picture of a window");
+}
+
+void Backdrop::Free(Texture& texture)
+{
+    Current const current(m_renderer);
+    if (texture.id)
+        glDeleteTextures(1, &texture.id);
+    texture = {};
+}
+
+bool Backdrop::DrawPicture(wlr_buffer& buffer, Texture const& texture, Quad const& quad, double opacity, pixman_region32_t const& where)
+{
+    if (!texture.id)
+        return true;
+    Current const current(m_renderer);
+    if (!current)
+        return false;
+    while (glGetError() != GL_NO_ERROR) { }
+    GLuint const output = wlr_gles2_renderer_get_buffer_fbo(m_renderer, &buffer);
+    if (!output)
+        return false;
+    static constexpr GLfloat corners[] = { 0, 0, 1, 0, 0, 1, 1, 1 };
+    Perspective const perspective(quad);
+    GLfloat places[12];
+    for (std::size_t i = 0; i < 4; ++i) {
+        double depth = 1;
+        auto const place = perspective.Map(double(corners[2 * i]), double(corners[2 * i + 1]), &depth);
+        places[3 * i] = float(place.x);
+        places[3 * i + 1] = float(place.y);
+        places[3 * i + 2] = float(depth);
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, output);
+    glViewport(0, 0, buffer.width, buffer.height);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    glEnable(GL_SCISSOR_TEST);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glUseProgram(m_programs->picture.id);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, texture.id);
+    glUniform1f(m_programs->opacity, float(opacity));
+    glUniform2f(m_programs->picture.size, float(buffer.width), float(buffer.height));
+    glEnableVertexAttribArray(0);
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, corners);
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 0, places);
+    int count = 0;
+    auto const* boxes = pixman_region32_rectangles(&where, &count);
+    for (int i = 0; i < count; ++i) {
+        glScissor(boxes[i].x1, boxes[i].y1, boxes[i].x2 - boxes[i].x1, boxes[i].y2 - boxes[i].y1);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    }
+    glDisable(GL_SCISSOR_TEST);
+    return IsGood("a window in space");
 }
 
 }
@@ -385,6 +592,11 @@ struct Backdrop::Programs { };
 std::unique_ptr<Backdrop> Backdrop::Create(wlr_renderer*) { return nullptr; }
 Backdrop::~Backdrop() = default;
 bool Backdrop::Draw(wlr_buffer&, Glass const&) { return false; }
+bool Backdrop::DrawPlain(wlr_buffer&, Glass const&, wlr_box const&) { return false; }
+bool Backdrop::Keep(wlr_buffer&, int, int, Texture&) { return false; }
+void Backdrop::Free(Texture&) { }
+bool Backdrop::DrawPicture(wlr_buffer&, Texture const&, Quad const&, double, pixman_region32_t const&) { return false; }
+void Backdrop::SetStripes(int, int, std::vector<std::uint32_t> const&) { }
 
 }
 

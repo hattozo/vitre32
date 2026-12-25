@@ -56,7 +56,9 @@ Region Around(Glass const& glass, int reach)
 
 // The screen that is drawn, and how its buffer lies
 struct SceneRenderer::Target {
-    wlr_output* output;
+    wlr_output* output; // null for a picture
+    double scale;
+    wl_output_transform transform;
     int x; // in the layout
     int y;
     int width; // of the buffer before it is turned
@@ -64,20 +66,57 @@ struct SceneRenderer::Target {
 
     explicit Target(wlr_scene_output& scene)
         : output(scene.output)
+        , scale(double(scene.output->scale))
+        , transform(scene.output->transform)
         , x(scene.x)
         , y(scene.y)
     {
         wlr_output_transformed_resolution(output, &width, &height);
     }
+    // Upright
+    Target(wlr_box const& area, double itsScale)
+        : output(nullptr)
+        , scale(itsScale)
+        , transform(WL_OUTPUT_TRANSFORM_NORMAL)
+        , x(area.x)
+        , y(area.y)
+        , width(int(std::round(area.width * itsScale)))
+        , height(int(std::round(area.height * itsScale)))
+    {
+    }
 
     // As wlroots does it, so that neighbors have no gap between them.
     wlr_box ToBuffer(wlr_box const& box) const
     {
-        auto const scale = double(output->scale);
-        auto const place = [scale](int offset) { return int(std::round(offset * scale)); };
+        auto const place = [this](int offset) { return int(std::round(offset * scale)); };
         wlr_box result { place(box.x), place(box.y), place(box.x + box.width) - place(box.x), place(box.y + box.height) - place(box.y) };
-        wlr_box_transform(&result, &result, wlr_output_transform_invert(output->transform), width, height);
+        wlr_box_transform(&result, &result, wlr_output_transform_invert(transform), width, height);
         return result;
+    }
+
+    Point ToBuffer(Point const& point) const
+    {
+        double const px = point.x * scale;
+        double const py = point.y * scale;
+        switch (transform) {
+        case WL_OUTPUT_TRANSFORM_NORMAL:
+            return { px, py };
+        case WL_OUTPUT_TRANSFORM_90:
+            return { py, width - px };
+        case WL_OUTPUT_TRANSFORM_180:
+            return { width - px, height - py };
+        case WL_OUTPUT_TRANSFORM_270:
+            return { height - py, px };
+        case WL_OUTPUT_TRANSFORM_FLIPPED:
+            return { width - px, py };
+        case WL_OUTPUT_TRANSFORM_FLIPPED_90:
+            return { py, px };
+        case WL_OUTPUT_TRANSFORM_FLIPPED_180:
+            return { px, height - py };
+        case WL_OUTPUT_TRANSFORM_FLIPPED_270:
+            return { height - py, width - px };
+        }
+        return { px, py };
     }
 };
 
@@ -87,6 +126,8 @@ struct SceneRenderer::Item {
     wlr_texture* texture { nullptr };
     Glass const* glass { nullptr }; // in pixels of the buffer it is `inBuffer`
     Glass inBuffer {};
+    PictureNode const* picture { nullptr };
+    Quad quad {}; // of that, in pixels of the buffer
     wlr_box box {};  // in pixels of the buffer
     Region visible;  // what nothing else covers
     bool isOpaque { false };
@@ -102,8 +143,16 @@ SceneRenderer::SceneRenderer(wlr_renderer* renderer, wlr_allocator* allocator)
     m_checks = test && std::string_view(test) == "check";
 }
 
+// The texture that a picture is in, and what it was made from
+struct Picture::Kept {
+    Backdrop::Texture texture;
+    std::vector<std::uint64_t> signature;
+};
+
 SceneRenderer::~SceneRenderer()
 {
+    if (m_canvas)
+        wlr_buffer_drop(m_canvas);
     if (m_checkChain)
         wlr_swapchain_destroy(m_checkChain);
 }
@@ -135,7 +184,7 @@ bool SceneRenderer::HasGlass(wlr_scene_output& scene) const
 
 bool SceneRenderer::Commit(wlr_scene_output* scene)
 {
-    if (!m_isForced && !(m_backdrop && HasGlass(*scene)))
+    if (!m_isForced && m_pictures.empty() && m_hidden.empty() && !(m_backdrop && HasGlass(*scene)))
         return wlr_scene_output_commit(scene, nullptr);
     if (!wlr_scene_output_needs_frame(scene))
         return true;
@@ -159,17 +208,51 @@ wlr_texture* SceneRenderer::TextureOf(wlr_scene_buffer& buffer)
     return cached;
 }
 
-void SceneRenderer::Collect(std::vector<Item>& items, wlr_scene_node& node, int x, int y, Target const& target)
+void SceneRenderer::SetHidden(wlr_scene_node* node, bool isHidden)
+{
+    if (isHidden)
+        m_hidden.insert(node);
+    else
+        m_hidden.erase(node);
+}
+
+void SceneRenderer::Collect(std::vector<Item>& items, wlr_scene_node& node, int x, int y, Target const& target, Which which)
 {
     if (!node.enabled)
         return;
+    if (which == Which::Shown && !m_hidden.empty() && m_hidden.contains(&node))
+        which = Which::OnlyPictures;
     x += node.x;
     y += node.y;
     if (node.type == WLR_SCENE_NODE_TREE) {
         wlr_scene_node* child = nullptr;
-        wl_list_for_each(child, &wlr_scene_tree_from_node(&node)->children, link) Collect(items, *child, x, y, target);
+        wl_list_for_each(child, &wlr_scene_tree_from_node(&node)->children, link) Collect(items, *child, x, y, target, which);
         return;
     }
+    if (auto const it = m_pictures.find(&node); it != m_pictures.end()) {
+        auto const& picture = *it->second;
+        if (which == Which::NoPictures || picture.m_opacity <= 0)
+            return;
+        Item item;
+        item.picture = &picture;
+        double left = 1e9;
+        double top = 1e9;
+        double right = -1e9;
+        double bottom = -1e9;
+        for (std::size_t i = 0; i < 4; ++i) {
+            item.quad[i] = target.ToBuffer(Point { picture.m_quad[i].x + x, picture.m_quad[i].y + y });
+            left = std::min(left, item.quad[i].x);
+            top = std::min(top, item.quad[i].y);
+            right = std::max(right, item.quad[i].x);
+            bottom = std::max(bottom, item.quad[i].y);
+        }
+        // The corners of a picture turn with the screen.
+        item.box = { int(std::floor(left)), int(std::floor(top)), int(std::ceil(right)) - int(std::floor(left)), int(std::ceil(bottom)) - int(std::floor(top)) };
+        items.push_back(std::move(item));
+        return;
+    }
+    if (which == Which::OnlyPictures)
+        return;
     Item item;
     wlr_box box { x, y, 0, 0 };
     if (node.type == WLR_SCENE_NODE_RECT) {
@@ -193,7 +276,7 @@ void SceneRenderer::Collect(std::vector<Item>& items, wlr_scene_node& node, int 
         };
         item.inBuffer.area = move(it->second.area);
         item.inBuffer.hole = move(it->second.hole);
-        item.inBuffer.corner = int(std::lround(double(it->second.corner) * double(target.output->scale)));
+        item.inBuffer.corner = int(std::lround(double(it->second.corner) * target.scale));
         item.box = item.inBuffer.area;
         items.push_back(std::move(item));
         return;
@@ -212,6 +295,50 @@ void SceneRenderer::Collect(std::vector<Item>& items, wlr_scene_node& node, int 
     }
     item.box = target.ToBuffer(box);
     items.push_back(std::move(item));
+}
+
+void SceneRenderer::Paint(wlr_render_pass* pass, wlr_buffer& buffer, Item const& item, Target const& target, pixman_region32_t const& where)
+{
+    if (item.glass) {
+        m_backdrop->Draw(buffer, item.inBuffer); // all of it, as all is damaged
+        return;
+    }
+    if (item.picture) {
+        if (auto const& kept = item.picture->m_picture->m_kept)
+            m_backdrop->DrawPicture(buffer, kept->texture, item.quad, item.picture->m_opacity, where);
+        return;
+    }
+    auto const blend = item.isOpaque ? WLR_RENDER_BLEND_MODE_NONE : WLR_RENDER_BLEND_MODE_PREMULTIPLIED;
+    if (item.rect) {
+        auto const* color = item.rect->color;
+        wlr_render_rect_options options {};
+        options.box = item.box;
+        options.color = { color[0], color[1], color[2], color[3] };
+        options.clip = &where;
+        options.blend_mode = blend;
+        wlr_render_pass_add_rect(pass, &options);
+        return;
+    }
+    auto& shown = *item.buffer;
+    wlr_color_primaries primaries {};
+    if (shown.primaries != 0)
+        wlr_color_primaries_from_named(&primaries, shown.primaries);
+    wlr_render_texture_options options {};
+    options.texture = item.texture;
+    options.src_box = shown.src_box;
+    options.dst_box = item.box;
+    options.alpha = &shown.opacity;
+    options.clip = &where;
+    options.transform = wlr_output_transform_compose(wlr_output_transform_invert(shown.transform), target.transform);
+    options.filter_mode = shown.filter_mode;
+    options.blend_mode = blend;
+    options.transfer_function = shown.transfer_function;
+    options.primaries = shown.primaries != 0 ? &primaries : nullptr;
+    options.color_encoding = shown.color_encoding;
+    options.color_range = shown.color_range;
+    options.wait_timeline = shown.WLR_PRIVATE.wait_timeline;
+    options.wait_point = shown.WLR_PRIVATE.wait_point;
+    wlr_render_pass_add_texture(pass, &options);
 }
 
 bool SceneRenderer::Draw(wlr_scene_output& scene, wlr_buffer& buffer, pixman_region32_t& damage, bool isFinal)
@@ -266,6 +393,16 @@ bool SceneRenderer::Draw(wlr_scene_output& scene, wlr_buffer& buffer, pixman_reg
     };
     std::erase_if(items, [&](Item const& item) { return !isTouched(item); });
 
+    // Before the pass, as each needs one of its own if it has changed
+    wlr_box screen {};
+    screen.x = target.x;
+    screen.y = target.y;
+    wlr_output_effective_resolution(target.output, &screen.width, &screen.height);
+    for (auto const& item : items) {
+        if (item.picture)
+            Take(*item.picture->m_picture, screen, float(target.scale));
+    }
+
     // There is only one pass, also for the glass: with NVIDIA, wlroots waits for
     // the graphics card at the end of each.
     auto& fences = scene.WLR_PRIVATE;
@@ -295,42 +432,8 @@ bool SceneRenderer::Draw(wlr_scene_output& scene, wlr_buffer& buffer, pixman_reg
     }
 
     for (auto& item : items) {
-        if (item.glass) {
-            m_backdrop->Draw(buffer, item.inBuffer);
-            continue;
-        }
         item.visible.Intersect(&damage);
-        auto const blend = item.isOpaque ? WLR_RENDER_BLEND_MODE_NONE : WLR_RENDER_BLEND_MODE_PREMULTIPLIED;
-        if (item.rect) {
-            auto const* color = item.rect->color;
-            wlr_render_rect_options options {};
-            options.box = item.box;
-            options.color = { color[0], color[1], color[2], color[3] };
-            options.clip = &item.visible;
-            options.blend_mode = blend;
-            wlr_render_pass_add_rect(pass, &options);
-            continue;
-        }
-        auto& shown = *item.buffer;
-        wlr_color_primaries primaries {};
-        if (shown.primaries != 0)
-            wlr_color_primaries_from_named(&primaries, shown.primaries);
-        wlr_render_texture_options options {};
-        options.texture = item.texture;
-        options.src_box = shown.src_box;
-        options.dst_box = item.box;
-        options.alpha = &shown.opacity;
-        options.clip = &item.visible;
-        options.transform = wlr_output_transform_compose(wlr_output_transform_invert(shown.transform), target.output->transform);
-        options.filter_mode = shown.filter_mode;
-        options.blend_mode = blend;
-        options.transfer_function = shown.transfer_function;
-        options.primaries = shown.primaries != 0 ? &primaries : nullptr;
-        options.color_encoding = shown.color_encoding;
-        options.color_range = shown.color_range;
-        options.wait_timeline = shown.WLR_PRIVATE.wait_timeline;
-        options.wait_point = shown.WLR_PRIVATE.wait_point;
-        wlr_render_pass_add_texture(pass, &options);
+        Paint(pass, buffer, item, target, *&item.visible);
     }
     if (isFinal) {
         // Programs want to know when their picture is on the screen.
@@ -358,6 +461,11 @@ bool SceneRenderer::Show(wlr_scene_output& scene)
     wlr_output_state_init(&state);
     bool isGood = false;
     if (wlr_output_configure_primary_swapchain(output, &state, &output->swapchain)) {
+        auto const& format = output->swapchain->format;
+        if (m_format != format.format || !std::equal(m_modifiers.begin(), m_modifiers.end(), format.modifiers, format.modifiers + format.len)) {
+            m_format = format.format;
+            m_modifiers.assign(format.modifiers, format.modifiers + format.len);
+        }
         if (auto* buffer = wlr_swapchain_acquire(output->swapchain)) {
             Region damage;
             wlr_damage_ring_rotate_buffer(&scene.damage_ring, buffer, &damage);
@@ -445,6 +553,232 @@ void SceneRenderer::Check(wlr_scene_output& scene, wlr_buffer& shown)
     }
     wlr_log(WLR_ERROR, "scene check: %d pixels are WRONG, the first at %d,%d: %06x and not %06x", wrong, first % shown.width, first / shown.width, pixels[0][std::size_t(first)] & 0xffffff, pixels[1][std::size_t(first)] & 0xffffff);
     std::abort(); // so that a test fails
+}
+
+// Pictures
+
+bool SceneRenderer::Take(Picture& picture, wlr_box const& screen, float scale)
+{
+    if (picture.m_isFrozen || m_picturesFail || !m_backdrop)
+        return picture.m_kept != nullptr;
+    if (picture.m_sources.empty() || !m_format)
+        return picture.m_kept != nullptr;
+    // A pixel more on each side is empty, which makes the edges smooth.
+    auto area = Grown(picture.m_area, 1);
+    int x = 0;
+    int y = 0;
+    wlr_scene_node_coords(&picture.m_sources.front().tree->node, &x, &y);
+    area.x += x;
+    area.y += y;
+    Target const target(area, double(scale));
+    if (target.width <= 0 || target.height <= 0)
+        return false;
+    std::vector<Item> items;
+    for (auto const& source : picture.m_sources) {
+        auto& node = source.tree->node;
+        int parentX = 0;
+        int parentY = 0;
+        if (node.parent)
+            wlr_scene_node_coords(&node.parent->node, &parentX, &parentY);
+        parentX -= area.x;
+        parentY -= area.y;
+        if (picture.m_isClosing) {
+            // The scene has hidden what belongs to the program by now.
+            std::function<void(wlr_scene_tree&, int, int)> const look = [&](wlr_scene_tree& tree, int left, int top) {
+                wlr_scene_node* child = nullptr;
+                wl_list_for_each(child, &tree.children, link)
+                {
+                    if (child->type == WLR_SCENE_NODE_TREE)
+                        look(*wlr_scene_tree_from_node(child), left + child->x, top + child->y);
+                    else
+                        Collect(items, *child, left, top, target, Which::NoPictures);
+                }
+            };
+            look(*source.tree, parentX + node.x, parentY + node.y);
+            continue;
+        }
+        // Minimized windows are hidden, but not from here.
+        bool const isEnabled = std::exchange(node.enabled, true);
+        Collect(items, node, parentX, parentY, target, Which::NoPictures);
+        node.enabled = isEnabled;
+    }
+    wlr_box const whole { 1, 1, target.width - 2, target.height - 2 };
+    std::erase_if(items, [&](Item const& item) {
+        wlr_box common;
+        return !wlr_box_intersection(&common, &item.box, &whole);
+    });
+
+    // Whether anything changed
+    std::vector<std::uint64_t> signature { std::uint64_t(target.width), std::uint64_t(target.height), std::uint64_t(area.x - screen.x), std::uint64_t(area.y - screen.y), PixelChanges() };
+    for (auto const& item : items) {
+        signature.insert(signature.end(), { std::uint64_t(item.box.x), std::uint64_t(item.box.y), std::uint64_t(item.box.width), std::uint64_t(item.box.height), std::uint64_t(reinterpret_cast<std::uintptr_t>(item.texture)) });
+        if (!item.buffer)
+            continue;
+        signature.push_back(std::uint64_t(item.buffer->opacity * 1000));
+        if (auto const* surface = wlr_scene_surface_try_from_buffer(item.buffer))
+            signature.push_back(surface->surface->current.seq);
+    }
+    if (picture.m_kept && picture.m_kept->signature == signature)
+        return true;
+
+    if (!m_canvas || m_canvas->width < target.width || m_canvas->height < target.height) {
+        int const width = std::max(target.width, m_canvas ? m_canvas->width : 0);
+        int const height = std::max(target.height, m_canvas ? m_canvas->height : 0);
+        if (m_canvas)
+            wlr_buffer_drop(m_canvas);
+        wlr_drm_format format { DRM_FORMAT_ARGB8888, m_modifiers.size(), m_modifiers.size(), m_modifiers.data() };
+        m_canvas = wlr_allocator_create_buffer(m_allocator, width, height, &format);
+    }
+    wlr_buffer_pass_options const start {};
+    auto* pass = m_canvas ? wlr_renderer_begin_buffer_pass(m_renderer, m_canvas, &start) : nullptr;
+    if (!pass) {
+        wlr_log(WLR_ERROR, "This graphics card can't draw windows in space");
+        m_picturesFail = true;
+        return false;
+    }
+    wlr_render_rect_options empty {};
+    empty.box = { 0, 0, target.width, target.height };
+    empty.blend_mode = WLR_RENDER_BLEND_MODE_NONE;
+    wlr_render_pass_add_rect(pass, &empty);
+    Region const inside(whole);
+    wlr_box const inPicture { int(std::lround((screen.x - area.x) * double(scale))), int(std::lround((screen.y - area.y) * double(scale))),
+        int(std::lround(screen.width * double(scale))), int(std::lround(screen.height * double(scale))) };
+    for (auto const& item : items) {
+        if (item.glass) {
+            m_backdrop->DrawPlain(*m_canvas, item.inBuffer, inPicture);
+            continue;
+        }
+        Region where(whole);
+        where.Intersect(&Region(item.box));
+        Paint(pass, *m_canvas, item, target, *&where);
+    }
+    if (!wlr_render_pass_submit(pass))
+        return false;
+    if (!picture.m_kept)
+        picture.m_kept = std::make_unique<Picture::Kept>();
+    if (!m_backdrop->Keep(*m_canvas, target.width, target.height, picture.m_kept->texture))
+        return false;
+    picture.m_kept->signature = std::move(signature);
+
+    // Programs wait for a sign before they draw again, which the scene only gives
+    // to those that can be seen.
+    timespec now {};
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    for (auto const& item : items) {
+        if (!item.buffer || pixman_region32_not_empty(&item.buffer->node.WLR_PRIVATE.visible))
+            continue;
+        if (auto const* surface = wlr_scene_surface_try_from_buffer(item.buffer))
+            wlr_surface_send_frame_done(surface->surface, &now);
+    }
+    return true;
+}
+
+Picture::Picture(SceneRenderer& renderer, std::vector<wlr_scene_tree*> const& sources, wlr_box const& area)
+    : m_renderer(renderer)
+    , m_area(area)
+{
+    for (auto* tree : sources) {
+        m_sources.push_back({ tree, std::make_unique<WlListener>() });
+        m_sources.back().destroy->Connect(tree->node.events.destroy, [this, tree](void*) {
+            m_isFrozen = true; // the last one stays
+            std::erase_if(m_sources, [tree](Source const& source) { return source.tree == tree; });
+        });
+    }
+}
+
+Picture::~Picture()
+{
+    if (m_kept && m_renderer.m_backdrop)
+        m_renderer.m_backdrop->Free(m_kept->texture);
+}
+
+bool Picture::Freeze(wlr_box const& screen, float scale, bool isClosing)
+{
+    m_isClosing = isClosing;
+    bool const isGood = m_renderer.Take(*this, screen, scale);
+    m_isFrozen = true;
+    m_sources.clear();
+    return isGood;
+}
+
+// One for all of them, as nobody sees it
+static wlr_buffer* Nothing()
+{
+    static wlr_buffer* const s_buffer = CreatePixels(1, 1, [](std::uint32_t*) {});
+    return s_buffer;
+}
+
+PictureNode::PictureNode(SceneRenderer& renderer, wlr_scene_tree* parent, std::shared_ptr<Picture> picture)
+    : m_renderer(renderer)
+    , m_picture(std::move(picture))
+    , m_buffer(wlr_scene_buffer_create(parent, Nothing()))
+{
+    m_buffer->point_accepts_input = [](wlr_scene_buffer*, double*, double*) { return false; };
+    m_renderer.m_pictures[&m_buffer->node] = this;
+    m_destroy.Connect(m_buffer->node.events.destroy, [this](void*) {
+        m_destroy.Disconnect();
+        Damage();
+        m_renderer.m_pictures.erase(&m_buffer->node);
+        m_buffer = nullptr;
+    });
+}
+
+PictureNode::~PictureNode()
+{
+    if (m_buffer)
+        wlr_scene_node_destroy(&m_buffer->node); // calls the listener
+}
+
+// The scene does so, too, but not where a window lies above that is hidden for us
+// (SetHidden) and not for the scene.
+void PictureNode::Damage() const
+{
+    auto* top = &m_buffer->node;
+    while (top->parent)
+        top = &top->parent->node;
+    int x = 0;
+    int y = 0;
+    if (!wlr_scene_node_coords(&m_buffer->node, &x, &y))
+        return; // out of sight
+    auto* scene = reinterpret_cast<wlr_scene*>(top); // which begins with its tree
+    wlr_scene_output* output = nullptr;
+    wl_list_for_each(output, &scene->outputs, link)
+    {
+        SceneRenderer::Target const target(*output);
+        auto const box = Grown(target.ToBuffer({ x - target.x, y - target.y, m_buffer->dst_width, m_buffer->dst_height }), 1);
+        wlr_damage_ring_add_box(&output->damage_ring, &box);
+        wlr_output_schedule_frame(output->output);
+    }
+}
+
+void PictureNode::Update(Quad const& quad, double opacity)
+{
+    if (!m_buffer)
+        return;
+    // The empty pixel around the picture lies beyond it.
+    auto const area = m_picture->Area();
+    Area const known { 1, 1, double(std::max(1, area.width)), double(std::max(1, area.height)) };
+    auto const all = Perspective(quad).Of(known, { 0, 0, known.width + 2, known.height + 2 });
+    double left = 1e9;
+    double top = 1e9;
+    double right = -1e9;
+    double bottom = -1e9;
+    for (auto const& point : all) {
+        left = std::min(left, point.x);
+        top = std::min(top, point.y);
+        right = std::max(right, point.x);
+        bottom = std::max(bottom, point.y);
+    }
+    int const x = int(std::floor(left)) - 1;
+    int const y = int(std::floor(top)) - 1;
+    for (std::size_t i = 0; i < 4; ++i)
+        m_quad[i] = { all[i].x - x, all[i].y - y };
+    m_opacity = opacity;
+    Damage();
+    wlr_scene_node_set_position(&m_buffer->node, x, y);
+    wlr_scene_buffer_set_dest_size(m_buffer, std::max(1, int(std::ceil(right)) + 1 - x), std::max(1, int(std::ceil(bottom)) + 1 - y));
+    wlr_scene_buffer_set_buffer(m_buffer, Nothing()); // damages all of it
+    Damage();
 }
 
 // The place

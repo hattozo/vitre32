@@ -9,7 +9,7 @@ namespace Vitre {
 
 void TextRenderer::Deleter::operator()(PangoFontDescription* font) const { pango_font_description_free(font); }
 
-TextRenderer::TextRenderer(Theme const& theme, bool title)
+TextRenderer::TextRenderer(Theme const& theme, bool title, double pixels)
     : m_font(pango_font_description_new())
 {
     if (RegisterFonts())
@@ -17,7 +17,7 @@ TextRenderer::TextRenderer(Theme const& theme, bool title)
     auto const settings = FontSettings::Load(theme);
     auto const& wanted = title ? settings.title : settings.menu;
     pango_font_description_set_family(m_font.get(), wanted.family.c_str());
-    pango_font_description_set_absolute_size(m_font.get(), wanted.pixels * PANGO_SCALE);
+    pango_font_description_set_absolute_size(m_font.get(), (pixels > 0 ? pixels : wanted.pixels) * PANGO_SCALE);
     pango_font_description_set_weight(m_font.get(), wanted.bold ? PANGO_WEIGHT_BOLD : PANGO_WEIGHT_NORMAL);
     pango_font_description_set_style(m_font.get(), wanted.italic ? PANGO_STYLE_ITALIC : PANGO_STYLE_NORMAL);
     m_antialias = settings.antialias;

@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: BSD-2-Clause
+// Windows that move in space, as in Windows Vista, slower than usual. The
+// compositor checks each of its pictures meanwhile, see SceneRenderer.
+#include "TestHarness.h"
+
+#include "../../Services/WindowServer/Perspective.h"
+#include "TestClient.h"
+
+#include <linux/input-event-codes.h>
+
+using namespace Vitre;
+using namespace Vitre::Test;
+
+namespace {
+
+constexpr std::uint32_t Desktop = 0x3a6ea5;
+constexpr std::uint32_t Green = 0x00aa00;
+constexpr std::uint32_t Red = 0xaa0000;
+
+int GreenOf(std::uint32_t color) { return int(color >> 8 & 255); }
+int RedOf(std::uint32_t color) { return int(color >> 16 & 255); }
+
+// The corners of the frame of 597x406 at 93,93 on a screen of 800x600, filmed
+bool AreNear(Quad const& quad, Quad const& filmed, double by)
+{
+    for (std::size_t i = 0; i < 4; ++i) {
+        if (std::abs(quad[i].x - filmed[i].x) > by || std::abs(quad[i].y - filmed[i].y) > by) {
+            std::cerr << "corner " << i << " is at " << quad[i].x << ',' << quad[i].y << " and not " << filmed[i].x << ',' << filmed[i].y << '\n';
+            return false;
+        }
+    }
+    return true;
+}
+
+constexpr Area Frame { 93, 93, 597, 406 };
+constexpr Area Screen { 0, 0, 800, 600 };
+
+}
+
+TEST(PerspectiveMapsCorners)
+{
+    Quad const quad { { { 10, 20 }, { 110, 30 }, { 90, 120 }, { 20, 100 } } };
+    Perspective const perspective(quad);
+    static constexpr Point corners[] = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 } };
+    for (std::size_t i = 0; i < 4; ++i) {
+        auto const seen = perspective.Map(corners[i].x, corners[i].y);
+        CHECK(std::abs(seen.x - quad[i].x) < 1e-6 && std::abs(seen.y - quad[i].y) < 1e-6);
+    }
+    CHECK(AreNear(perspective.Of(Frame, Frame), quad, 1e-6));
+    auto const flat = Perspective(Motion::Flat(Frame)).Of(Frame, { 83, 83, 617, 426 });
+    CHECK(AreNear(flat, Motion::Flat({ 83, 83, 617, 426 }), 1e-6));
+}
+
+TEST(MotionIsLikeTheOriginal)
+{
+    auto const open = Motion::Open(Frame, Screen, 0.0956); // 78 of 255
+    CHECK(std::abs(open.opacity - 78 / 255.0) < 0.01);
+    CHECK(AreNear(open.quad, { { { 105, 96 }, { 678.3, 96 }, { 663.9, 476 }, { 119.6, 476 } } }, 1.5));
+    CHECK(Motion::Open(Frame, Screen, 1).opacity == 1 && AreNear(Motion::Open(Frame, Screen, 1).quad, Motion::Flat(Frame), 1e-6));
+
+    auto const close = Motion::Close(Frame, Screen, 0.754); // 110 of 255
+    CHECK(std::abs(close.opacity - 110 / 255.0) < 0.01);
+    CHECK(AreNear(close.quad, { { { 106.3, 103 }, { 670.8, 106.3 }, { 683.6, 494.9 }, { 93.9, 498.2 } } }, 1.5));
+    CHECK(AreNear(Motion::Close(Frame, Screen, 0).quad, Motion::Flat(Frame), 1e-6));
+
+    Area const button { 153, 574, 156, 24 };
+    auto const away = Motion::Minimize(Frame, button, 0.524); // 99 of 255
+    CHECK(std::abs(away.opacity - 99 / 255.0) < 0.01);
+    CHECK(AreNear(away.quad, { { { 149.7, 339.8 }, { 450.1, 344.7 }, { 461, 523.5 }, { 151.7, 531.2 } } }, 4));
+    CHECK(AreNear(Motion::Minimize(Frame, button, 0).quad, Motion::Flat(Frame), 1e-6));
+    CHECK(Motion::Minimize(Frame, button, 1).opacity == 0);
+    // Mirrored if the button is on the other side
+    double const middle = Frame.Center().x;
+    auto const other = Motion::Minimize(Frame, { 2 * middle - 153 - 156, 574, 156, 24 }, 0.524);
+    CHECK(std::abs(other.quad[1].x - (2 * middle - away.quad[0].x)) < 1e-6 && std::abs(other.quad[1].y - away.quad[0].y) < 1e-6);
+
+    // Flip 3D
+    CHECK(AreNear(Motion::Stack({ 0, 0, 600, 409 }, Screen, 0, 1), { { { 380, 253.7 }, { 653.3, 247.3 }, { 648, 441.7 }, { 388.3, 488.3 } } }, 5));
+    CHECK(AreNear(Motion::Stack(Frame, Screen, 3, 0), Motion::Flat(Frame), 1e-6));
+
+    Area const large { 0, 0, 800, 570 };
+    CHECK(AreNear(Motion::Resize(Frame, large, Screen, 0).quad, Motion::Flat(Frame), 1e-6));
+    CHECK(AreNear(Motion::Resize(Frame, large, Screen, 1).quad, Motion::Flat(large), 1e-6));
+}
+
+TEST(WindowsFadeInAndOut)
+{
+    Client client;
+    auto const middle = [&] { return client.Screenshot()->At(640, 360); };
+    CHECK(client.WaitFor([&] { return middle() == Desktop; }));
+    int const desktop = RedOf(Desktop);
+    {
+        TestWindow window(client, "Window", Green);
+        CHECK(client.WaitFor([&] { int const now = RedOf(middle()); return now > 3 && now < desktop - 3; }));
+        CHECK(client.WaitFor([&] { return middle() == Green; }));
+    }
+    // Its picture is still there, although the program has thrown it away.
+    int const now = RedOf(middle());
+    CHECK(now < desktop - 3);
+    CHECK(client.WaitFor([&] { int const later = RedOf(middle()); return later > 3 && later < desktop - 3; }));
+    CHECK(client.WaitFor([&] { return middle() == Desktop; }));
+}
+
+TEST(MinimizedWindowsFlyToTheirButton)
+{
+    Client client;
+    TestPanel panel(client, 40, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE, 0x808080);
+    TestWindow window(client, "Window", Green);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(640, 340) == Green && client.Window("Window"); }));
+    auto* handle = client.Window("Window")->handle;
+    zwlr_foreign_toplevel_handle_v1_set_rectangle(handle, panel.surface, 100, 0, 150, 40);
+    zwlr_foreign_toplevel_handle_v1_set_minimized(handle);
+    // On the way, where the window never was
+    CHECK(client.WaitFor([&] { return RedOf(client.Screenshot()->At(400, 540)) < RedOf(Desktop) - 5; }));
+    CHECK(client.WaitFor([&] { auto const image = client.Screenshot(); return image->At(400, 540) == Desktop && image->At(640, 340) == Desktop && image->At(200, 660) == Desktop; }));
+    zwlr_foreign_toplevel_handle_v1_unset_minimized(handle);
+    CHECK(client.WaitFor([&] { return RedOf(client.Screenshot()->At(400, 540)) < RedOf(Desktop) - 5; }));
+    CHECK(client.WaitFor([&] { auto const image = client.Screenshot(); return image->At(400, 540) == Desktop && image->At(640, 340) == Green; }));
+    // It changes its mind halfway.
+    zwlr_foreign_toplevel_handle_v1_set_minimized(handle);
+    client.Sync();
+    ::usleep(300000);
+    zwlr_foreign_toplevel_handle_v1_unset_minimized(handle);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(640, 340) == Green; }));
+    // To the whole screen and back
+    zwlr_foreign_toplevel_handle_v1_set_maximized(handle);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(30, 400) == Green; }));
+    zwlr_foreign_toplevel_handle_v1_unset_maximized(handle);
+    CHECK(client.WaitFor([&] { auto const image = client.Screenshot(); return image->At(30, 400) == Desktop && image->At(640, 340) == Green; }));
+}
+
+TEST(FlipShowsPicturesOfWindows)
+{
+    Client client;
+    client.StartInput();
+    client.MovePointer(10, 10);
+    TestWindow first(client, "First", Green, 800, 570);
+    TestWindow second(client, "Second", Red, 300, 200);
+    auto const isActive = [&](char const* title) { return client.Window(title) && client.Window(title)->Has(ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_ACTIVATED); };
+    CHECK(client.WaitFor([&] { return isActive("Second") && client.Screenshot()->At(640, 360) == Red; }));
+
+    // Three pictures of at most 80x57: the red window, the green one, the desktop
+    client.Key(KEY_LEFTALT, true);
+    client.Shortcut({ KEY_TAB });
+    auto const lies = [&](int index, int part) { return client.Screenshot()->At(640 + (index - 1) * 96, 400 + part) & 0xffffff; };
+    CHECK(client.WaitFor([&] { return RedOf(lies(0, -20)) > 150 && GreenOf(lies(0, -20)) < 30; }));
+    CHECK(GreenOf(lies(1, -20)) > 150 && RedOf(lies(1, -20)) < 30);
+    CHECK(lies(2, -30) == Desktop);
+    client.Key(KEY_LEFTALT, false);
+    CHECK(client.WaitFor([&] { return isActive("First") && client.Screenshot()->At(640, 400) == Green; }));
+
+    // The last one is the desktop.
+    client.Key(KEY_LEFTALT, true);
+    client.Shortcut({ KEY_LEFTSHIFT, KEY_TAB });
+    client.Key(KEY_LEFTALT, false);
+    CHECK(client.WaitFor([&] { return client.Window("First")->Has(ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_MINIMIZED) && client.Window("Second")->Has(ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_MINIMIZED); }));
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(640, 360) == Desktop; }));
+}
+
+TEST(WindowsStandInLine)
+{
+    Client client;
+    client.StartInput();
+    client.MovePointer(10, 10);
+    TestWindow first(client, "First", Green, 400, 300);
+    TestWindow second(client, "Second", Red, 400, 300);
+    auto const isActive = [&](char const* title) { return client.Window(title) && client.Window(title)->Has(ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_ACTIVATED); };
+    CHECK(client.WaitFor([&] { return isActive("Second") && client.Screenshot()->At(640, 360) == Red; }));
+    // The shade over the desktop, half black
+    auto const isOpen = [&](Buffer const& image) { return std::abs(GreenOf(image.At(1200, 100)) - GreenOf(Desktop) / 2) <= 1; };
+    auto const front = Motion::Stack({ 0, 0, 416, 336 }, { 0, 0, 1280, 720 }, 0, 1);
+    auto const place = Perspective(front).Map(0.7, 0.6);
+    auto const inFront = [&](Buffer const& image) { return image.At(int(place.x), int(place.y)); };
+
+    client.Key(KEY_LEFTMETA, true);
+    client.Shortcut({ KEY_TAB });
+    CHECK(client.WaitFor([&] { auto const image = client.Screenshot(); return isOpen(*image) && RedOf(inFront(*image)) > 160; }));
+    CHECK(isActive("Second")); // nothing has changed yet
+    client.Shortcut({ KEY_TAB });
+    CHECK(client.WaitFor([&] { auto const image = client.Screenshot(); return isOpen(*image) && GreenOf(inFront(*image)) > 160 && RedOf(inFront(*image)) < 10; }));
+    client.Key(KEY_LEFTMETA, false);
+    CHECK(client.WaitFor([&] { return isActive("First") && client.Screenshot()->At(1200, 100) == Desktop; }));
+    CHECK(client.Screenshot()->At(640, 360) == Green);
+
+    // Escape, and a window that closes meanwhile
+    client.Key(KEY_LEFTMETA, true);
+    client.Shortcut({ KEY_TAB });
+    CHECK(client.WaitFor([&] { return isOpen(*client.Screenshot()); }));
+    {
+        TestWindow third(client, "Third", 0x0000aa, 200, 100);
+        client.Sync();
+    }
+    client.Shortcut({ KEY_TAB });
+    client.Shortcut({ KEY_ESC });
+    client.Key(KEY_LEFTMETA, false);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(1200, 100) == Desktop && isActive("First"); }));
+
+    // The pointer chooses, too.
+    client.Key(KEY_LEFTMETA, true);
+    client.Shortcut({ KEY_TAB });
+    auto const back = Perspective(Motion::Stack({ 0, 0, 416, 336 }, { 0, 0, 1280, 720 }, 1, 1)).Map(0.2, 0.3);
+    CHECK(client.WaitFor([&] { auto const image = client.Screenshot(); return isOpen(*image) && RedOf(image->At(int(back.x), int(back.y))) > 160; }));
+    client.Click(int(back.x), int(back.y), BTN_LEFT);
+    client.Key(KEY_LEFTMETA, false);
+    CHECK(client.WaitFor([&] { return isActive("Second") && client.Screenshot()->At(1200, 100) == Desktop; }));
+}

@@ -187,6 +187,13 @@ add_test(NAME TestGlassFrameGpu
 set_tests_properties(TestGlassFrameGpu PROPERTIES TIMEOUT 90 SKIP_RETURN_CODE 77
     ENVIRONMENT "VITRE_RES_DIR=${CMAKE_CURRENT_SOURCE_DIR}/Data/Vitre32;VITRE_SCHEME=Plain Glass;VITRE_TEST_RENDERER=gles2;VITRE_TEST_SCENE_RENDERER=check")
 
+vitre_add_test_client(TestMotion WindowServer/TestMotion.cpp "${PROJECT_SOURCE_DIR}/Services/WindowServer/Perspective.cpp")
+add_test(NAME TestMotionGpu
+    COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/WindowServer/RunHeadless.sh"
+        $<TARGET_FILE:WindowServer> $<TARGET_FILE:TestMotion>)
+set_tests_properties(TestMotionGpu PROPERTIES TIMEOUT 90 SKIP_RETURN_CODE 77
+    ENVIRONMENT "VITRE_RES_DIR=${CMAKE_CURRENT_SOURCE_DIR}/Data/Vitre32;VITRE_SCHEME=Plain Glass;VITRE_TEST_RENDERER=gles2;VITRE_TEST_SCENE_RENDERER=check;VITRE_TEST_SLOW_MOTION=4")
+
 vitre_add_test_client(TestTaskbar Taskbar/TestTaskbar.cpp)
 add_executable(TrayProgram Taskbar/TrayProgram.cpp)
 target_link_libraries(TrayProgram PRIVATE Qt6::Widgets)

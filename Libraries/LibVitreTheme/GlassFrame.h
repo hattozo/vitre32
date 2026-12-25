@@ -30,6 +30,8 @@ Tint TintOf(Theme const&, WindowState, bool maximized);
 void DrawShadow(Canvas&, Rect const& frame, Theme const&, WindowState);
 // The outline and the light in the corners. The place of the content stays empty.
 void DrawBorder(Canvas&, Rect const& frame, Theme const&, WindowState, bool maximized);
+// Only the outline, for a sheet of glass with nothing in it
+void DrawOutline(Canvas&, Rect const& sheet, Theme const&);
 // Behind the title, or nobody could read it on what shines through.
 void DrawTitleLight(Canvas&, Rect const& text, Theme const&, WindowState);
 

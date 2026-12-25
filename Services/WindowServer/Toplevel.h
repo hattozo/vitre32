@@ -49,6 +49,11 @@ public:
     Placement GetPlacement() const { return m_placement; }
     wlr_box Geometry() const;
     wlr_box FloatingSize() const { return wlr_box_empty(&m_floating) ? Geometry() : m_floating; }
+    // With its frame, on the screen. As it was at the end, after it has closed.
+    wlr_box FrameBox() const;
+    // The same with the shadow, within Tree()
+    wlr_box PictureArea() const;
+    wlr_scene_tree* Tree() const { return m_tree; }
     int X() const { return m_x; }
     int Y() const { return m_y; }
 
@@ -137,7 +142,6 @@ protected:
     Output* CurrentOutput() const;
     Frame::Insets Insets() const;
     Server& GetServer() const { return m_server; }
-    wlr_scene_tree* Tree() const { return m_tree; }
 
 private:
     void ChangePlacement(Placement); // at once
@@ -151,6 +155,7 @@ private:
     void UpdateCapturable();
     void UpdateShadow();
     void UpdateGeometryLabel(bool force = false);
+    bool HasMotion() const { return (HasFrame() || IsInTaskbar()) && m_placement != Placement::Fullscreen; }
     bool HasFrame() const { return IsDecorated() && m_placement != Placement::Fullscreen; }
 
     Server& m_server;
@@ -165,6 +170,7 @@ private:
     std::unique_ptr<GlassNode> m_testGlass; // around the frame, with VITRE_TEST_GLASS
     std::unique_ptr<GeometryLabel> m_geometryLabel; // while grabbed
 
+    wlr_box m_lastFrame {}; // around the content, even after that has gone
     int m_x { 0 };
     int m_y { 0 };
     int m_workspace;

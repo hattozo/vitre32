@@ -3,24 +3,25 @@
 
 #include "Server.h"
 #include "Shadow.h"
+#include "Switcher.h"
 
 namespace Vitre {
 
 // The window for Alt+Tab, as in Windows 2000: the icons of all windows, a
 // frame around the chosen one, and its title below. Nothing else changes until
 // the user lets go of Alt.
-class WindowSwitcher {
+class WindowSwitcher final : public Switcher {
 public:
     // The windows with the most recently used one first. Not empty.
     WindowSwitcher(Server&, std::vector<Toplevel*>, wlr_box const& screen);
-    ~WindowSwitcher();
+    ~WindowSwitcher() override;
     WindowSwitcher(WindowSwitcher const&) = delete;
     WindowSwitcher& operator=(WindowSwitcher const&) = delete;
 
-    void Move(int direction);
-    Toplevel* Selected() const { return m_windows[std::size_t(m_selected)]; }
-    // The window is gone. Returns false if there are none left.
-    bool Remove(Toplevel*);
+    std::uint32_t Modifier() const override { return WLR_MODIFIER_ALT; }
+    void Move(int direction) override;
+    Toplevel* Selected() const override { return m_windows[std::size_t(m_selected)]; }
+    bool Remove(Toplevel*) override;
 
 private:
     void Draw();

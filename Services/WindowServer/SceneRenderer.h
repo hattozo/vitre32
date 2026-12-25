@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
+#include "Perspective.h"
 #include "Wlr.h"
 
 #include <array>
+#include <map>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace Vitre {
 
 class Backdrop;
+class Picture;
+class PictureNode;
 
 // Glass, as Windows Vista has it: what is behind it shines through, blurred
 // and with a tint. In coordinates of its node.
@@ -44,6 +49,11 @@ public:
 
     // Not without a graphics card
     bool CanDrawGlass() const { return m_backdrop != nullptr; }
+    // Whether windows can be shown in space, once there was a picture
+    bool CanDrawPictures() const { return m_backdrop && !m_picturesFail; }
+    // Such a part of the scene is not drawn where it is, as something else shows
+    // it. Programs and the pointer don't notice. Its PictureNodes are drawn.
+    void SetHidden(wlr_scene_node*, bool);
     // The picture for Glass::stripes, premultiplied
     void SetStripes(int width, int height, std::vector<std::uint32_t> const&);
     // The output has to be damaged for that, like wlr_scene_output_commit().
@@ -51,11 +61,17 @@ public:
 
 private:
     friend class GlassNode;
+    friend class Picture;
+    friend class PictureNode;
     struct Item;
     struct Target;
 
     bool HasGlass(wlr_scene_output&) const;
-    void Collect(std::vector<Item>&, wlr_scene_node&, int x, int y, Target const&);
+    enum class Which { Shown, OnlyPictures, NoPictures };
+    void Collect(std::vector<Item>&, wlr_scene_node&, int x, int y, Target const&, Which = Which::Shown);
+    void Paint(wlr_render_pass*, wlr_buffer&, Item const&, Target const&, pixman_region32_t const& where);
+    // What a Picture shows, in a texture of its own
+    bool Take(Picture&, wlr_box const& screen, float scale);
     // Everything in `damage` anew, which gets larger if glass needs that.
     bool Draw(wlr_scene_output&, wlr_buffer&, pixman_region32_t& damage, bool isFinal);
     bool Show(wlr_scene_output&);
@@ -66,9 +82,73 @@ private:
     wlr_allocator* m_allocator;
     std::unique_ptr<Backdrop> m_backdrop;
     std::unordered_map<wlr_scene_node*, Glass> m_glasses;
+    std::unordered_map<wlr_scene_node*, PictureNode const*> m_pictures;
+    std::unordered_set<wlr_scene_node*> m_hidden;
+    // Where pictures are drawn, before they are kept
+    wlr_buffer* m_canvas { nullptr };
+    std::uint32_t m_format { 0 };
+    std::vector<std::uint64_t> m_modifiers;
+    bool m_picturesFail { false };
     wlr_swapchain* m_checkChain { nullptr };
     bool m_isForced { false };
     bool m_checks { false };
+};
+
+// What a part of the scene looks like, such as a window with its frame, to show it
+// somewhere else, smaller or in space. It follows all changes.
+class Picture {
+public:
+    // `area` counts from the corner of the first one. All of them must have the
+    // same parent, and are drawn above each other.
+    Picture(SceneRenderer&, std::vector<wlr_scene_tree*> const& sources, wlr_box const& area);
+    ~Picture();
+    Picture(Picture const&) = delete;
+    Picture& operator=(Picture const&) = delete;
+
+    void SetArea(wlr_box const& area) { m_area = area; }
+    wlr_box Area() const { return m_area; }
+    // It stays as it is now, even if the source goes away. `isClosing`: programs
+    // have just hidden their window. False if there is none.
+    bool Freeze(wlr_box const& screen, float scale, bool isClosing = false);
+
+private:
+    friend class SceneRenderer;
+    struct Source {
+        wlr_scene_tree* tree;
+        std::unique_ptr<WlListener> destroy;
+    };
+    struct Kept;
+    SceneRenderer& m_renderer;
+    std::vector<Source> m_sources;
+    wlr_box m_area;
+    std::unique_ptr<Kept> m_kept;
+    bool m_isFrozen { false };
+    bool m_isClosing { false };
+};
+
+// A place in the scene that shows a picture. It goes away with its parent, and
+// takes no input.
+class PictureNode {
+public:
+    PictureNode(SceneRenderer&, wlr_scene_tree* parent, std::shared_ptr<Picture>);
+    ~PictureNode();
+    PictureNode(PictureNode const&) = delete;
+    PictureNode& operator=(PictureNode const&) = delete;
+
+    // Where the corners of the picture are, in coordinates of the parent. Always
+    // shows what is new, too.
+    void Update(Quad const&, double opacity);
+    wlr_scene_node* Node() const { return m_buffer ? &m_buffer->node : nullptr; }
+
+private:
+    friend class SceneRenderer;
+    void Damage() const;
+    SceneRenderer& m_renderer;
+    std::shared_ptr<Picture> m_picture;
+    wlr_scene_buffer* m_buffer;
+    Quad m_quad {}; // from the corner of the node
+    double m_opacity { 0 };
+    WlListener m_destroy;
 };
 
 // A place in the scene that is made of glass. It goes away with its parent.

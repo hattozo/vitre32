@@ -2,6 +2,7 @@
 // Saves the first output as a PPM image, after clicking at some points:
 //   Screenshot file.ppm [x y]...
 //   Screenshot file.ppm --alt-tab COUNT      while Alt is held
+//   Screenshot file.ppm --flip-3d COUNT      after Tab that often, while the Windows key is held
 //   Screenshot file.ppm --right X Y          a right click
 //   Screenshot file.ppm --hover X Y          long enough for a tooltip
 //   Screenshot file.ppm --drag X Y DX DY     by so many pixels
@@ -47,10 +48,13 @@ int main(int argc, char** argv)
         ::usleep(300000);
     }
     bool const altTab = argc == 4 && std::string_view(argv[2]) == "--alt-tab";
-    if (altTab) {
-        client.Key(KEY_LEFTALT, true);
+    bool const flip3D = argc == 4 && std::string_view(argv[2]) == "--flip-3d";
+    if (altTab || flip3D) {
+        client.Key(altTab ? KEY_LEFTALT : KEY_LEFTMETA, true);
         for (int i = 0; i < std::atoi(argv[3]); ++i)
             client.Shortcut({ KEY_TAB });
+        if (flip3D)
+            ::usleep(700000);
     }
     bool const press = argc > 3 && std::string_view(argv[2]) == "--press";
     if (press) {
@@ -73,12 +77,16 @@ int main(int argc, char** argv)
         client.Click(std::atoi(argv[3]), std::atoi(argv[4]), BTN_RIGHT);
         ::usleep(500000);
     }
-    for (int i = 2; i < argc && !altTab && !press && !right && !hover && !drag; i += 2) {
+    for (int i = 2; i < argc && !altTab && !flip3D && !press && !right && !hover && !drag; i += 2) {
         client.Click(std::atoi(argv[i]), std::atoi(argv[i + 1]), BTN_LEFT);
         ::usleep(700000); // for other programs to react
         client.Sync();
     }
     auto const image = client.Screenshot();
+    if (altTab || flip3D) {
+        client.Key(altTab ? KEY_LEFTALT : KEY_LEFTMETA, false);
+        client.Sync();
+    }
     std::ofstream out(argv[1], std::ios::binary);
     out << "P6\n" << image->width << ' ' << image->height << "\n255\n";
     for (int i = 0; i < image->width * image->height; ++i) {

@@ -7,6 +7,7 @@
 #include "SceneRenderer.h"
 #include "SessionLock.h"
 #include "Toplevel.h"
+#include "WindowMotion.h"
 
 namespace Vitre {
 
@@ -21,8 +22,11 @@ Output::Output(Server& server, wlr_output* output)
 
     m_frame.Connect(output->events.frame, [this](void*) {
         auto const* before = m_image;
-        if (!m_server.IsFrozen())
+        if (!m_server.IsFrozen()) {
+            m_server.Motions().Advance();
+            m_server.AdvanceCycle();
             m_server.GetSceneRenderer().Commit(m_sceneOutput);
+        }
         if (m_image != before)
             m_server.GetInput().ScreenChanged();
         timespec now {};

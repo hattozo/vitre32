@@ -24,7 +24,8 @@ class SceneRenderer;
 class SessionLock;
 class ShellProtocol;
 class Toplevel;
-class WindowSwitcher;
+class Switcher;
+class WindowMotions;
 class Wireframe;
 class Xwayland;
 
@@ -114,6 +115,13 @@ public:
     void RestoreKeyboardFocus(); // after unlocking
     // Opens the window for Alt+Tab, or moves on in it.
     void CycleFocus(int direction);
+    // The same in space. False if there is no glass for that.
+    bool CycleInSpace(int direction);
+    std::uint32_t CycleModifier() const; // which key ends it
+    // The user clicked there. False if the click is for what lies below.
+    bool ChooseInCycle(double x, double y);
+    void AdvanceCycle(); // before each picture of the screen
+    int RecencyOf(Toplevel const&) const; // 0 for the window that was used last
     bool IsCycling() const { return m_switcher != nullptr; }
     void EndCycle(bool accept);
     void WindowGone(Toplevel*); // it is about to unmap
@@ -125,6 +133,9 @@ public:
     // The titlebar flies from one place to the other. False if there is nothing
     // to see; else Toplevel::HasFlown() is called at the end.
     bool AnimateWindow(wlr_box const& from, wlr_box const& to, std::string const& title, WindowIcons::Pixels const* icon);
+    bool AnimatesWindows() const { return m_animateWindows; }
+    WindowMotions& Motions() const { return *m_motions; }
+    void DamageScreens(); // everything is drawn anew
     void AddToplevel(std::unique_ptr<Toplevel>);
     void RemoveToplevel(Toplevel*);
     void ShowWindowMenu(Toplevel&, int x, int y);
@@ -150,6 +161,7 @@ public:
     void SwitchWorkspace(int);
 
 private:
+    std::vector<Toplevel*> WindowsToCycle() const;
     void ShowLayers(bool); // all but the background
     void CreateGlobals();
     void CreateCaptureGlobals();
@@ -210,10 +222,12 @@ private:
     std::unique_ptr<PopupMenu> m_menu;
     Toplevel* m_focused { nullptr };
     LayerSurface* m_focusedLayer { nullptr };
-    std::unique_ptr<WindowSwitcher> m_switcher;
+    std::unique_ptr<Switcher> m_switcher;
+    std::unique_ptr<Switcher> m_leavingSwitcher; // which still moves away
     bool m_animateWindows { true };
     std::vector<std::unique_ptr<Wireframe>> m_wireframes;
     std::unique_ptr<PopupEffects> m_effects;
+    std::unique_ptr<WindowMotions> m_motions;
     wl_event_source* m_wireframeTimer { nullptr };
     timespec m_wireframeStart {};
     std::vector<Toplevel*> m_hiddenForDesktop; // the topmost comes last

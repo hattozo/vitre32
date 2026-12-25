@@ -14,6 +14,9 @@ void SetPixels(wlr_scene_buffer*, int width, int height, std::function<void(std:
 // The same as a buffer, which the caller has to drop.
 wlr_buffer* CreatePixels(int width, int height, std::function<void(std::uint32_t* pixels)> const& draw);
 
+// Goes up with each of them, to see that something is new
+std::uint64_t PixelChanges();
+
 // Draws on another canvas, moved by an offset.
 class TranslatedCanvas final : public Canvas {
 public:

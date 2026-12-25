@@ -27,11 +27,13 @@ public:
     static constexpr int LargeSize = 32;
     // The same in a larger size, or that of any program if there is none.
     std::vector<std::uint32_t> const& Large(std::string const& appId);
+    std::vector<std::uint32_t> const& LargeNamed(std::string const& name); // of the icon theme
 
 private:
     std::map<std::string, std::optional<Pixels>> m_icons;
     std::map<std::string, std::optional<Pixels>> m_named;
     std::map<std::string, std::vector<std::uint32_t>> m_large;
+    std::map<std::string, std::vector<std::uint32_t>> m_largeNamed;
 };
 
 // Draws such an icon into premultiplied pixels.
