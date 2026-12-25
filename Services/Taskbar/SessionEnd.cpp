@@ -4,6 +4,7 @@
 
 #include <LibVitreCore/Sound.h>
 #include <LibVitreShell/LogonView.h>
+#include <LibVitreShell/StartSound.h>
 #include <LibVitreShell/SwitchUser.h>
 #include <LibVitreShell/Welcome.h>
 #include <LibVitreWayland/ShellClient.h>
@@ -129,15 +130,9 @@ void SessionEnd::Finish()
         m_question->disconnect(this);
         m_question->close();
     }
-    // In Windows Vista, each screen turns dark before the next one appears.
-    if (LogonView::IsAvailable()) {
-        CloseCurtain(this, [this] {
-            Say(CoverScreen::OpenStatus(!m_action ? tr("Logging off...") : *m_action == Power::Action::Restart ? tr("Restarting...") : tr("Shutting down...")));
-            OpenCurtain();
-        });
-        return;
-    }
-    bool const isWelcome = Welcome::IsWanted() && CoverScreen::OpenStatus(m_action ? tr("Windows is shutting down...") : tr("Logging off..."));
+    StartSound::Remember();
+    // Windows Vista has nothing but the wallpaper, too, until the sound is over.
+    bool const isWelcome = !LogonView::IsAvailable() && Welcome::IsWanted() && CoverScreen::OpenStatus(m_action ? tr("Windows is shutting down...") : tr("Logging off..."));
     if (!isWelcome)
         SetEnding(Ending::Hidden);
     Say(isWelcome);
@@ -148,17 +143,26 @@ void SessionEnd::Say(bool isScreenShown)
 {
     auto const* event = !m_action && Sound::FileFor("WindowsLogoff", Sound::CurrentScheme()) ? "WindowsLogoff" : "SystemExit"; // Windows 2000 has only one
     // Not before the screen is there
-    bool const isVista = LogonView::IsAvailable();
-    QTimer::singleShot(isVista ? 500 : 150, this, [this, event, isScreenShown, isVista] {
-        auto const wait = std::max(Sound::PlayAtEnd(event), std::chrono::milliseconds(isVista ? 1200 : isScreenShown ? 1000 : 0));
-        QTimer::singleShot(wait, this, [this, isVista] {
-            // The next session begins dark. What says that the computer shuts down
-            // stays until it is off.
-            if (isVista && !m_action)
-                CloseCurtain(this, [this] { Leave(); });
-            else
-                Leave();
-        });
+    QTimer::singleShot(150, this, [this, event, isScreenShown] {
+        auto const wait = std::max(Sound::PlayAtEnd(event), std::chrono::milliseconds(isScreenShown ? 1000 : 0));
+        QTimer::singleShot(wait, this, LogonView::IsAvailable() ? &SessionEnd::TurnDark : &SessionEnd::Leave);
+    });
+}
+
+// In Windows Vista, each screen turns dark before the next one appears.
+void SessionEnd::TurnDark()
+{
+    CloseCurtain(this, [this] {
+        // The next session begins dark.
+        if (!m_action) {
+            Leave();
+            return;
+        }
+        // What says that the computer shuts down stays until it is off.
+        CoverScreen::OpenStatus(*m_action == Power::Action::Restart ? tr("Restarting...") : tr("Shutting down..."));
+        SetEnding(Ending::None); // it covers everything
+        OpenCurtain();
+        QTimer::singleShot(1200, this, &SessionEnd::Leave);
     });
 }
 

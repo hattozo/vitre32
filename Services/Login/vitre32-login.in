@@ -31,5 +31,10 @@ shared=/usr/local/share/Vitre32/Login
 if [ -r "$shared/Vitre32/Settings.ini" ]; then
     export XDG_CONFIG_HOME="$shared"
 fi
+# Where it remembers who was here last, as its user has no home on some systems.
+# SetUpLogin makes it.
+if [ -w /var/lib/Vitre32/Login ]; then
+    export XDG_CACHE_HOME=/var/lib/Vitre32/Login
+fi
 export VITRE_LOGIN="@CMAKE_INSTALL_FULL_BINDIR@/vitre32-login"
 exec "@VITRE_PROGRAMS@/WindowServer" -- "@VITRE_PROGRAMS@/Login"

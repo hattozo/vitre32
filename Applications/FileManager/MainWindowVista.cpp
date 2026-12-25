@@ -247,7 +247,10 @@ void MainWindow::LayOutLikeVista()
     auto* column = new QVBoxLayout(central);
     column->setContentsMargins(0, 0, 0, 0);
     column->setSpacing(0);
-    column->addWidget(m_tabBar);
+    auto* tabs = new QVBoxLayout; // takes no space without tabs
+    tabs->setContentsMargins(0, 5, 0, 0);
+    tabs->addWidget(m_tabBar);
+    column->addLayout(tabs);
     column->addWidget(splitter, 1);
     column->addWidget(m_details);
     setCentralWidget(central);

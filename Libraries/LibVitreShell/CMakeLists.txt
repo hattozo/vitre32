@@ -20,6 +20,7 @@ add_library(LibVitreShell STATIC
     Places.cpp
     Power.cpp
     ProgramFile.cpp
+    StartSound.cpp
     SwitchUser.cpp
     RootCommand.cpp
     RootDialog.cpp

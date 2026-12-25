@@ -16,7 +16,7 @@ BuildRequires:  pam-devel
 %{?_qt6:Requires: %{_qt6}%{?_isa} = %{_qt6_version}}
 Requires:       xorg-x11-server-Xwayland dbus-daemon adwaita-icon-theme shared-mime-info 7zip
 Recommends:     xdg-desktop-portal pipewire wireplumber qt6-qtsvg qt6-qtmultimedia
-Suggests:       greetd wine fluidsynth fluid-soundfont-gm
+Suggests:       greetd alsa-utils wine fluidsynth fluid-soundfont-gm
 
 %description
 A desktop environment with its own compositor, taskbar, Explorer, Control Panel,

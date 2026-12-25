@@ -6,8 +6,9 @@
 #include "VistaWindow.h"
 #include "WelcomeWindow.h"
 
-#include <LibVitreCore/Sound.h>
+#include <LibVitreCore/ConfigFile.h>
 #include <LibVitreShell/LogonView.h>
+#include <LibVitreShell/StartSound.h>
 #include <LibVitreShell/Welcome.h>
 #include <LibVitreWayland/ShellClient.h>
 
@@ -79,6 +80,7 @@ int main(int argc, char** argv)
         });
     }, Qt::QueuedConnection);
     orb->showFullScreen();
-    Sound::Play("SystemStart");
+    auto const last = ConfigFile::Load(state.toStdString()).value_or(ConfigFile {});
+    StartSound::Play(QString::fromStdString(last.Get("Last", "User").value_or("")), &app);
     return app.exec();
 }

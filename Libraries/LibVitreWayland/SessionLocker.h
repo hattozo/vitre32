@@ -21,7 +21,8 @@ namespace Vitre {
 class SessionLocker final : public QObject {
     Q_OBJECT
 public:
-    // `create` makes the widget for a screen; it is shown and deleted here.
+    // `create` makes the widget for a screen; it is shown and deleted here. Null
+    // leaves that screen black; another main screen makes it ask again.
     explicit SessionLocker(std::function<QWidget*(QScreen*)> create, QObject* parent = nullptr);
     ~SessionLocker() override;
 
@@ -38,6 +39,7 @@ Q_SIGNALS:
 private:
     void AddScreen(QScreen*);
     void RemoveScreen(QScreen*);
+    void ChangeMainScreen();
     void DeleteWidgets();
 
     std::function<QWidget*(QScreen*)> m_create;
@@ -45,6 +47,7 @@ private:
     ext_session_lock_v1* m_lock { nullptr };
     bool m_locked { false };
     QHash<QScreen*, QWidget*> m_widgets;
+    bool m_leavesBlack { false }; // some screens
 };
 
 // Tells when the user has done nothing for a while.

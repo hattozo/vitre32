@@ -16,10 +16,12 @@
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/Log.h>
+#include <LibVitreCore/Sound.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreShell/LogonView.h>
 #include <LibVitreShell/SwitchUser.h>
 #include <LibVitreShell/Welcome.h>
+#include <LibVitreWayland/MainScreen.h>
 #include <LibVitreWayland/SessionLocker.h>
 #include <LibVitreWayland/ShellClient.h>
 
@@ -42,8 +44,11 @@ int main(int argc, char** argv)
             ? arguments[2]
             : QCoreApplication::applicationDirPath() + QStringLiteral("/CheckPassword"));
     LockService service;
-    SessionLocker locker([&](QScreen*) -> QWidget* {
+    SessionLocker locker([&](QScreen* screen) -> QWidget* {
         if (LogonView::IsAvailable()) {
+            // The others stay black, as on the login screen.
+            if (auto* main = MainScreen::Instance().Get(); main && screen != main)
+                return nullptr;
             auto* widget = new VistaWidget(authenticator);
             QObject::connect(widget, &VistaWidget::SwitchWanted, &service, &LockService::SwitchWanted);
             return widget;
@@ -65,9 +70,8 @@ int main(int argc, char** argv)
     SleepWatcher* sleep = nullptr;
 
     // Returns whether it is locked, or will be in a moment.
-    bool isTurningDark = false;
     auto const lock = [&](bool asked) {
-        if (locker.IsActive() || (asked && isTurningDark))
+        if (locker.IsActive())
             return true;
         // Better unlocked than locked for good.
         if (!authenticator.IsUsable()) {
@@ -83,23 +87,17 @@ int main(int argc, char** argv)
             }
             return false;
         }
-        // One screen after the other, unless nobody may see the first one any more:
-        // before the computer sleeps
-        if (asked) {
-            isTurningDark = true;
-            CloseCurtain(&locker, [&] {
-                isTurningDark = false;
-                if (!locker.IsActive())
-                    locker.Lock();
-            });
-        } else {
-            locker.Lock();
-        }
+        // At once by the user's wish. Only the way back turns dark in between.
+        locker.Lock();
         return true;
     };
     QObject::connect(&authenticator, &Authenticator::Checked, &locker, [&](Authenticator::Answer answer) {
         if (answer == Authenticator::Answer::Right)
-            CloseCurtain(&locker, [&] { locker.Unlock(); }); }, Qt::QueuedConnection);
+            CloseCurtain(&locker, [&] {
+                locker.Unlock();
+                if (XdgPaths::IsSince("Vista"))
+                    Sound::Play("WindowsLogon");
+            }); }, Qt::QueuedConnection);
     QObject::connect(&locker, &SessionLocker::Refused, &app, [] { Log(LogLevel::Warning, "LockScreen", "another program already locked the screen"); });
 
     // Nobody else may get at this session, so the lock comes first.

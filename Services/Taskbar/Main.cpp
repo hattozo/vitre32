@@ -3,10 +3,12 @@
 #include "TaskbarWindow.h"
 
 #include <LibVitreCore/Log.h>
+#include <LibVitreShell/StartSound.h>
 #include <LibVitreWayland/LayerShell.h>
 
 #include <QApplication>
 #include <QScreen>
+#include <QTimer>
 
 int main(int argc, char** argv)
 {
@@ -36,5 +38,8 @@ int main(int argc, char** argv)
         taskbar->PlaceItself();
         return taskbar.release();
     });
+    // Once the sound server has found everything
+    if (!qEnvironmentVariableIsSet("VITRE_NESTED"))
+        QTimer::singleShot(10000, &app, &StartSound::Remember);
     return app.exec();
 }

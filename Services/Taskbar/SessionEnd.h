@@ -17,7 +17,8 @@ class ShellClient;
 
 // Logs off, shuts down or restarts as Windows does it: first all programs are
 // closed, then comes the Welcome screen of Windows XP, or nothing but the
-// wallpaper, then the sound, and only then does it happen.
+// wallpaper, then the sound, in Windows Vista the screen turns dark, and only then
+// does it happen.
 class SessionEnd final : public QObject {
     Q_OBJECT
 public:
@@ -31,6 +32,7 @@ private:
     void Ask(QStringList const& names);
     void Finish();
     void Say(bool isScreenShown); // with the sound, and then the end
+    void TurnDark(); // since Windows Vista, before that
     void Leave();
     void GoBack(); // the system refused
 

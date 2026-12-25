@@ -784,7 +784,8 @@ void Server::LogOut()
     }
     ShowLayers(false);
     auto* timer = wl_event_loop_add_timer(wl_display_get_event_loop(m_display), [](void* data) {
-        static_cast<Server*>(data)->Quit();
+        auto* server = static_cast<Server*>(data);
+        server->GetCurtain().Close([server] { server->Quit(); });
         return 0; }, this);
     m_eventSources.push_back(timer);
     wl_event_source_timer_update(timer, int(wait.count()));

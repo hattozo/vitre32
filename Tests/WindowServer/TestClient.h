@@ -193,7 +193,7 @@ struct Client {
         bind(shm, wl_shm_interface, 1);
         bind(seat, wl_seat_interface, 5);
         // The first one, or another for Screenshot.
-        if (static char const* const skip = std::getenv("VITRE_TEST_OUTPUT"); interface == wl_output_interface.name && !output && outputsSkipped++ == (skip ? std::atoi(skip) : 0))
+        if (char const* const skip = std::getenv("VITRE_TEST_OUTPUT"); interface == wl_output_interface.name && !output && outputsSkipped++ == (skip ? std::atoi(skip) : 0))
             bind(output, wl_output_interface, 1);
         bind(dataManager, wl_data_device_manager_interface, 3);
         bind(wmBase, xdg_wm_base_interface, 5);

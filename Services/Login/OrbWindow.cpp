@@ -10,6 +10,8 @@
 
 #include <algorithm>
 
+#include <time.h>
+
 namespace Vitre {
 
 // When each picture has replaced the one before, in milliseconds
@@ -18,6 +20,13 @@ static constexpr struct {
     int to;
 } s_steps[] = { { 0, 350 }, { 350, 850 }, { 1050, 1400 }, { 1450, 1950 }, { 2000, 2450 } };
 static constexpr int s_end = 2600;
+
+static constexpr int s_justStarted = 60; // seconds
+#ifdef CLOCK_BOOTTIME
+static constexpr clockid_t s_sinceStart = CLOCK_BOOTTIME;
+#else
+static constexpr clockid_t s_sinceStart = CLOCK_MONOTONIC;
+#endif
 
 bool OrbWindow::IsWanted(QString const& state)
 {
@@ -28,8 +37,11 @@ bool OrbWindow::IsWanted(QString const& state)
     if (start.empty() || file.Get("Last", "Start").value_or("") == start)
         return false;
     file.Set("Last", "Start", start);
-    file.Save(state.toStdString());
-    return true;
+    if (file.Save(state.toStdString()))
+        return true;
+    // Nobody would remember it, and it would come back after each session.
+    timespec running {};
+    return ::clock_gettime(s_sinceStart, &running) == 0 && running.tv_sec < s_justStarted;
 }
 
 OrbWindow::OrbWindow()

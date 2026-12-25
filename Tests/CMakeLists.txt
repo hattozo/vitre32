@@ -72,6 +72,8 @@ vitre_add_test(TestPassword SOURCES Taskbar/TestPassword.cpp ${taskbar}/Password
 target_include_directories(TestPassword PRIVATE "${taskbar}")
 set_target_properties(TestPassword PROPERTIES AUTOMOC ON)
 set_property(TEST TestPassword APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+vitre_add_test(TestStartSound SOURCES StartSound/TestStartSound.cpp LIBRARIES LibVitreShell Qt6::Widgets Qt6::Test)
+set_target_properties(TestStartSound PROPERTIES AUTOMOC ON)
 vitre_add_test(TestPower SOURCES Power/TestPower.cpp LIBRARIES LibVitreShell Qt6::Widgets Qt6::Test)
 set_target_properties(TestPower PROPERTIES AUTOMOC ON)
 set_property(TEST TestPower APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
@@ -245,6 +247,14 @@ add_test(NAME TestLockScreenTwoScreens
     COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/WindowServer/RunHeadless.sh"
         $<TARGET_FILE:WindowServer> $<TARGET_FILE:TestLockScreen> $<TARGET_FILE:LockScreen>)
 set_tests_properties(TestLockScreenTwoScreens PROPERTIES TIMEOUT 90
+    ENVIRONMENT "VITRE_TEST_SCREENS=2;VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins;QT_QPA_PLATFORM=wayland;QT_QPA_PLATFORMTHEME=vitre32")
+
+vitre_add_test_client(TestLockVista LockScreen/TestLockVista.cpp)
+add_dependencies(TestLockVista LockScreen WindowServer VitreStyle VitrePlatformTheme)
+add_test(NAME TestLockVista
+    COMMAND "${CMAKE_COMMAND}" -E env "XDG_DATA_HOME=${CMAKE_CURRENT_SOURCE_DIR}/Data/Imported" "${CMAKE_CURRENT_SOURCE_DIR}/WindowServer/RunHeadless.sh"
+        $<TARGET_FILE:WindowServer> $<TARGET_FILE:TestLockVista> $<TARGET_FILE:LockScreen>)
+set_tests_properties(TestLockVista PROPERTIES TIMEOUT 60
     ENVIRONMENT "VITRE_TEST_SCREENS=2;VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins;QT_QPA_PLATFORM=wayland;QT_QPA_PLATFORMTHEME=vitre32")
 
 set(display_settings "${PROJECT_SOURCE_DIR}/Applications/DisplaySettings")

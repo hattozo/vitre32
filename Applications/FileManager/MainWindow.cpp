@@ -251,6 +251,7 @@ void MainWindow::CreateTabs()
     m_tabBar->setObjectName(QStringLiteral("tabs"));
     m_tabBar->setMovable(true);
     m_tabBar->setExpanding(false);
+    m_tabBar->setProperty("vitreRoomy", m_isVista); // see VitreStyle
     m_tabBar->setElideMode(Qt::ElideRight);
     m_tabBar->setUsesScrollButtons(true);
     m_tabBar->setFocusPolicy(Qt::NoFocus);

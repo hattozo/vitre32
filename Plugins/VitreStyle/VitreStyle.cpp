@@ -459,6 +459,9 @@ static void PaintBar(QPainter* painter, QRect const& area, Theme const& theme, Q
     painter->restore();
 }
 
+// Tabs of windows, as in browsers, and not those of dialogs: Explorer of Windows Vista
+static bool IsRoomy(QWidget const* widget) { return widget && widget->property("vitreRoomy").toBool(); }
+
 void VitreStyle::drawControl(ControlElement element, QStyleOption const* option, QPainter* painter, QWidget const* widget) const
 {
     if (!option || !painter)
@@ -552,6 +555,16 @@ void VitreStyle::drawControl(ControlElement element, QStyleOption const* option,
         if (auto const* tab = qstyleoption_cast<QStyleOptionTab const*>(option); tab && !(tab->state & State_KeyboardFocusChange)) {
             auto copy = *tab;
             copy.state &= ~State_HasFocus;
+            if (IsRoomy(widget)) {
+                // The name is beside the icon and not in the middle.
+                auto const text = subElementRect(SE_TabBarTabText, &copy, widget);
+                int const shift = tab->state & State_Selected ? 0 : pixelMetric(PM_TabBarTabShiftVertical, tab, widget);
+                QRect const icon(tab->rect.left() + 12, tab->rect.center().y() - 8 + shift, 16, 16);
+                tab->icon.paint(painter, visualRect(tab->direction, tab->rect, icon));
+                drawItemText(painter, visualRect(tab->direction, tab->rect, QRect(QPoint(icon.right() + 7, tab->rect.top() + shift), QPoint(text.right(), tab->rect.bottom() + shift))),
+                    int(Qt::AlignLeft | Qt::AlignVCenter | Qt::TextShowMnemonic), tab->palette, true, tab->text, QPalette::WindowText);
+                return;
+            }
             QProxyStyle::drawControl(element, &copy, painter, widget);
             return;
         }
@@ -1045,8 +1058,10 @@ int VitreStyle::pixelMetric(PixelMetric metric, QStyleOption const* option, QWid
     case PM_TabBarBaseOverlap:
         return 2;
     case PM_TabBarTabHSpace:
-        return 13;
+        return IsRoomy(widget) ? 24 : 13;
     case PM_TabBarTabVSpace:
+        if (IsRoomy(widget))
+            return 12;
         return HasVistaControls(CurrentTheme()) ? 6 : 9;
     case PM_TabBarTabOverlap:
         return 0;
@@ -1120,6 +1135,8 @@ QSize VitreStyle::sizeFromContents(ContentsType type, QStyleOption const* option
     // Explorer has more space between its menus than other programs.
     if (type == CT_MenuBarItem && IsMenuBand(widget))
         size = { size.width() + 4, 19 };
+    if (type == CT_TabBarTab && IsRoomy(widget))
+        size.setWidth(std::max(size.width(), 150));
     // Rows of lists and trees are a pixel higher than their icons.
     if (type == CT_ItemViewItem && size.height() == 18 && qobject_cast<QAbstractItemView const*>(widget))
         size.setHeight(17);

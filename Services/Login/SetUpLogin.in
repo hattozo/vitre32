@@ -57,6 +57,18 @@ greeter() {
     return 1
 }
 
+# What the login screen remembers, and where each user's sound goes, which it
+# needs for that of the start (StartSound.h). As in /tmp, everybody may write a
+# file into the second one, but not change those of others.
+places=/var/lib/Vitre32
+make_places() {
+    user=$(greeter) || return 0
+    mkdir -p "$places" && chmod 755 "$places" || return 0
+    mkdir -p "$places/Login" "$places/Sound" || return 0
+    chown "$user" "$places/Login" && chmod 755 "$places/Login" || true
+    chmod 1777 "$places/Sound" || true
+}
+
 install_greetd() {
     if command -v pacman >/dev/null; then
         pacman -S --needed --noconfirm greetd
@@ -86,7 +98,10 @@ enable | disable | update) ;;
 esac
 [ "$(id -u)" = 0 ] || fail "only root can do this"
 if [ "$1" = update ]; then
-    grep -q '^command *=.*vitre32-login' "$config" 2>/dev/null && open_wallet
+    if grep -q '^command *=.*vitre32-login' "$config" 2>/dev/null; then
+        open_wallet
+        make_places
+    fi
     exit 0
 fi
 [ -d /run/systemd/system ] || fail "this needs systemd"
@@ -125,6 +140,7 @@ if [ "$1" = enable ]; then
         trap - EXIT
     fi
     open_wallet
+    make_places
     if [ -n "${2:-}" ]; then
         # Without the artwork it looks plain, but works.
         "@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/ImportWindows" --share "$2" ${3:+"$3"} >&2 || echo "SetUpLogin: the artwork could not be copied" >&2
@@ -154,4 +170,6 @@ else
     fi
     rm -f "$state"
     leave_wallet
+    rm -rf "$places/Login" "$places/Sound"
+    rmdir "$places" 2>/dev/null || true
 fi

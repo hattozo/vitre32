@@ -3,6 +3,7 @@
 
 #include "Global.h"
 #include "LayerShell.h"
+#include "MainScreen.h"
 #include "Protocols.h"
 
 #include <QGuiApplication>
@@ -26,6 +27,7 @@ SessionLocker::SessionLocker(std::function<QWidget*(QScreen*)> create, QObject* 
             AddScreen(screen);
     });
     connect(qGuiApp, &QGuiApplication::screenRemoved, this, &SessionLocker::RemoveScreen);
+    connect(&MainScreen::Instance(), &MainScreen::Changed, this, &SessionLocker::ChangeMainScreen);
 }
 
 SessionLocker::~SessionLocker()
@@ -81,6 +83,10 @@ void SessionLocker::AddScreen(QScreen* screen)
     if (m_widgets.contains(screen) || !screen->handle() || screen->name().isEmpty())
         return;
     auto* widget = m_create(screen);
+    if (!widget) {
+        m_leavesBlack = true;
+        return;
+    }
     widget->setScreen(screen);
     widget->setGeometry(screen->geometry());
     if (!MakeLockSurface(*widget, m_lock, *screen)) {
@@ -92,6 +98,20 @@ void SessionLocker::AddScreen(QScreen* screen)
 }
 
 void SessionLocker::RemoveScreen(QScreen* screen) { delete m_widgets.take(screen); }
+
+// All anew, as only `create` knows which screens it wants.
+void SessionLocker::ChangeMainScreen()
+{
+    if (!m_lock || !m_leavesBlack)
+        return;
+    auto* main = MainScreen::Instance().Get();
+    if (!main || m_widgets.contains(main))
+        return;
+    DeleteWidgets();
+    for (auto* screen : QGuiApplication::screens())
+        AddScreen(screen);
+    wl_display_flush(Wayland()->display());
+}
 
 void SessionLocker::DeleteWidgets()
 {
