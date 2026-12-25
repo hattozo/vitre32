@@ -502,6 +502,22 @@ private Q_SLOTS:
         }
         QCOMPARE(window->windowTitle(), QStringLiteral("My Computer"));
         window->close();
+
+        // So is the drive of Wine, if there is one.
+        qputenv("WINEPREFIX", Path("prefix").toUtf8());
+        auto const cleanup = qScopeGuard([] { qunsetenv("WINEPREFIX"); });
+        QCOMPARE(WineDrive(), QString());
+        Write("prefix/drive_c/windows/win.ini", "");
+        QCOMPARE(Volumes().last().name, QStringLiteral("Wine (C:)"));
+        window = new MainWindow(Path("prefix/drive_c"));
+        window->show();
+        QCOMPARE(window->windowTitle(), QStringLiteral("Wine (C:)"));
+        for (auto* action : window->findChildren<QAction*>()) {
+            if (action->text() == QLatin1String("&Up"))
+                action->trigger();
+        }
+        QCOMPARE(window->windowTitle(), QStringLiteral("My Computer"));
+        window->close();
     }
 
     void changesProperties()

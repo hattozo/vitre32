@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
+#include <LibVitreShell/Places.h>
+
 #include <QAbstractItemModel>
 #include <QIcon>
 
@@ -10,26 +12,6 @@
 class QFileSystemWatcher;
 
 namespace Vitre {
-
-// Places that are no directories.
-inline QString const ComputerPlace = QStringLiteral("computer:/");
-inline QString const ControlPlace = QStringLiteral("control:/");
-inline QString const TrashPlace = QStringLiteral("trash:/");
-
-// A disk or the like, as shown in My Computer.
-struct MountedVolume {
-    QString path;
-    QString name;
-    QIcon icon;
-    qint64 total { 0 };
-    qint64 free { 0 };
-    QString type;
-};
-QList<MountedVolume> Volumes();
-
-// "My Documents" instead of the name of its directory, and so on.
-QString NameOfPlace(QString const& path);
-QIcon IconOfPlace(QString const& path);
 
 // The folders as Windows shows them: the desktop at the top, with My Documents,
 // My Computer and the Recycle Bin in it. Directories are read when they are

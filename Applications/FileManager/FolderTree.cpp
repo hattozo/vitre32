@@ -2,12 +2,10 @@
 #include "FolderTree.h"
 
 #include <QCollator>
-#include <QCoreApplication>
 #include <QDir>
 #include <QFileSystemWatcher>
 #include <QMimeData>
 #include <QStandardPaths>
-#include <QStorageInfo>
 #include <QUrl>
 
 #include <algorithm>
@@ -16,77 +14,6 @@ namespace Vitre {
 
 static QString Documents() { return QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation); }
 static QString Desktop() { return QStandardPaths::writableLocation(QStandardPaths::DesktopLocation); }
-static QString Tr(char const* text) { return QCoreApplication::translate("Vitre::FolderTree", text); }
-
-QList<MountedVolume> Volumes()
-{
-    QList<MountedVolume> volumes;
-    for (auto const& storage : QStorageInfo::mountedVolumes()) {
-        auto const path = storage.rootPath();
-        auto const device = QString::fromUtf8(storage.device());
-        auto const type = QString::fromUtf8(storage.fileSystemType());
-        static QStringList const network { QStringLiteral("nfs"), QStringLiteral("nfs4"), QStringLiteral("cifs"), QStringLiteral("smb3"), QStringLiteral("smbfs"), QStringLiteral("fuse.sshfs") };
-        bool const isNetwork = network.contains(type);
-        // Not what the system mounts for itself.
-        bool const isDisk = device.startsWith(QLatin1String("/dev/")) || type == QLatin1String("zfs") || isNetwork;
-        if (!storage.isValid() || !storage.isReady() || !isDisk || path.startsWith(QLatin1String("/boot")) || path.startsWith(QLatin1String("/efi")) || path.startsWith(QLatin1String("/var/lib")) || path.startsWith(QLatin1String("/snap")))
-            continue;
-        // A disk that is mounted in several places, such as btrfs subvolumes.
-        if (path != QLatin1String("/") && path != QLatin1String("/home") && !isNetwork
-            && std::any_of(volumes.cbegin(), volumes.cend(), [&](auto const& other) { return other.type.endsWith(device); }))
-            continue;
-        bool const isOptical = type == QLatin1String("iso9660") || type == QLatin1String("udf");
-        auto const label = storage.name();
-        MountedVolume volume;
-        volume.path = path;
-        auto const base = !label.isEmpty() ? label : isOptical ? Tr("Compact Disc") : isNetwork ? Tr("Network Drive") : Tr("Local Disk");
-        volume.name = QStringLiteral("%1 (%2)").arg(base, path);
-        volume.icon = QIcon::fromTheme(isOptical ? QStringLiteral("drive-optical") : isNetwork ? QStringLiteral("network-drive") : QStringLiteral("drive-harddisk"));
-        volume.total = storage.bytesTotal();
-        volume.free = storage.bytesAvailable();
-        volume.type = device;
-        volumes << volume;
-    }
-    for (auto& volume : volumes)
-        volume.type = Tr("Local Disk");
-    std::sort(volumes.begin(), volumes.end(), [](auto const& a, auto const& b) { return a.path < b.path; });
-    return volumes;
-}
-
-QString NameOfPlace(QString const& path)
-{
-    if (path == ComputerPlace)
-        return Tr("My Computer");
-    if (path == ControlPlace)
-        return Tr("Control Panel");
-    if (path == TrashPlace)
-        return Tr("Recycle Bin");
-    if (path == Desktop() && path != QDir::homePath())
-        return Tr("Desktop");
-    if (path == Documents() && path != QDir::homePath())
-        return Tr("My Documents");
-    if (path == QStandardPaths::writableLocation(QStandardPaths::PicturesLocation) && path != QDir::homePath())
-        return Tr("My Pictures");
-    for (auto const& volume : Volumes()) {
-        if (volume.path == path)
-            return volume.name;
-    }
-    auto const name = QFileInfo(path).fileName();
-    return name.isEmpty() ? path : name;
-}
-
-QIcon IconOfPlace(QString const& path)
-{
-    auto const name = path == ComputerPlace ? QStringLiteral("my-computer")
-        : path == ControlPlace ? QStringLiteral("control-panel")
-        : path == TrashPlace ? QStringLiteral("user-trash")
-        : path == Desktop()  ? QStringLiteral("user-desktop")
-        : path == Documents() ? QStringLiteral("my-documents")
-        : path == QStandardPaths::writableLocation(QStandardPaths::PicturesLocation) ? QStringLiteral("folder-pictures")
-        : path == QLatin1String("/")                                                 ? QStringLiteral("drive-harddisk")
-                                                                                     : QStringLiteral("folder");
-    return QIcon::fromTheme(name);
-}
 
 FolderTree::FolderTree(QObject* parent)
     : QAbstractItemModel(parent)

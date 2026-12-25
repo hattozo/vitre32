@@ -592,7 +592,7 @@ bool MainWindow::IsVirtual() const { return m_path == ComputerPlace || m_path ==
 
 QString MainWindow::ParentOf(QString const& path) const
 {
-    if (path == QLatin1String("/") || path == ControlPlace)
+    if (path == QLatin1String("/") || path == ControlPlace || path == WineDrive())
         return ComputerPlace;
     auto parent = QFileInfo(path).absolutePath();
     while (!QFileInfo(parent).isDir())

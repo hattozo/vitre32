@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#pragma once
+
+#include <QIcon>
+#include <QList>
+#include <QString>
+
+namespace Vitre {
+
+// Places that are no directories.
+inline QString const ComputerPlace = QStringLiteral("computer:/");
+inline QString const ControlPlace = QStringLiteral("control:/");
+inline QString const TrashPlace = QStringLiteral("trash:/");
+
+// A disk or the like, as shown in My Computer.
+struct MountedVolume {
+    QString path;
+    QString name;
+    QIcon icon;
+    qint64 total { 0 };
+    qint64 free { 0 };
+    QString type;
+};
+QList<MountedVolume> Volumes();
+// Drive C: of the user's Wine, which is one of them. Empty without Wine.
+QString WineDrive();
+
+// "My Documents" instead of the name of its directory, and so on.
+QString NameOfPlace(QString const& path);
+QIcon IconOfPlace(QString const& path);
+
+}

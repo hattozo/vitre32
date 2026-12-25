@@ -6,6 +6,7 @@ add_library(LibVitreShell STATIC
     Launcher.cpp
     MissingParts.cpp
     OpenWithDialog.cpp
+    Places.cpp
     ProgramFile.cpp
     TrashCan.cpp
     Volume.cpp)
