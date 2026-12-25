@@ -2,7 +2,7 @@
 Type=Application
 Name=Calculator
 Comment=Performs basic arithmetic tasks
-Exec="@VITRE_PROGRAM@"
+Exec=@VITRE_EXEC@
 Icon=accessories-calculator
 Categories=Utility;Calculator;
 StartupWMClass=org.vitre32.Calculator

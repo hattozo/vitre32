@@ -2,7 +2,7 @@
 Type=Application
 Name=Accessibility Options
 Comment=Customizes accessibility features for your computer
-Exec="@VITRE_PROGRAM@" accessibility
+Exec=@VITRE_EXEC@ accessibility
 Icon=accessibility
 Categories=Settings;
 StartupWMClass=org.vitre32.AccessibilityOptions

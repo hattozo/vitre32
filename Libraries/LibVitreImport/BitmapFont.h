@@ -10,7 +10,7 @@ namespace Vitre::Import {
 // One size of a font from a .fon file, which old versions of Windows have.
 struct BitmapFont {
     struct Glyph {
-        std::uint8_t character { 0 }; // in code page 1252
+        std::uint8_t character { 0 }; // in code page 1252, or 437 for the console
         int width { 0 };
         std::vector<bool> pixels; // row by row
     };
@@ -18,6 +18,7 @@ struct BitmapFont {
     int height { 0 };
     int ascent { 0 };
     int leading { 0 }; // the part of the height above the letters
+    bool isForConsole { false }; // the character set that Windows calls OEM
     std::vector<Glyph> glyphs;
 };
 
@@ -25,7 +26,7 @@ struct BitmapFont {
 std::vector<BitmapFont> ReadFon(Bytes);
 
 // As Windows makes a bold font out of one that has none: everything is drawn
-// twice, one pixel apart.
+// twice, one pixel apart. The console needs letters that stay in their cells.
 BitmapFont Emboldened(BitmapFont const&);
 
 // Today's programs want outlines, so every pixel becomes a square. At the

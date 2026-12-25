@@ -16,6 +16,8 @@
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/Sound.h>
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreQtTheme/QtTheme.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreShell/About.h>
 #include <LibVitreShell/Banner.h>
@@ -23,6 +25,9 @@
 #include <LibVitreShell/IconView.h>
 #include <LibVitreShell/ProgramFile.h>
 
+#include <LibVitreTheme/StylePainter.h>
+
+#include <QAbstractButton>
 #include <QActionGroup>
 #include <QBuffer>
 #include <QApplication>
@@ -68,6 +73,51 @@ static void Remember(char const* key, bool value)
     auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
     settings.Set("FileManager", key, value ? "true" : "false");
     settings.Save(XdgPaths::SettingsFile());
+}
+
+namespace {
+
+// The etched box around the tree, with a line below its title. Measured from
+// Windows 2000.
+class FolderPane final : public QWidget {
+public:
+    static constexpr int TitleHeight = 21; // with the line
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        QtCanvas canvas(painter);
+        auto const& theme = ThemeWatcher::Instance().Current();
+        StylePainter::DrawFrame(canvas, FromQRect(rect()), theme, FrameStyle::SunkenBox);
+        painter.fillRect(2, 1 + TitleHeight, width() - 4, 1, ToQColor(theme[ColorRole::ButtonShadow]));
+    }
+};
+
+class CloseButton final : public QAbstractButton {
+public:
+    CloseButton()
+    {
+        setFixedSize(16, 15);
+        setFocusPolicy(Qt::NoFocus);
+        setAttribute(Qt::WA_Hover);
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        QtCanvas canvas(painter);
+        auto const& theme = ThemeWatcher::Instance().Current();
+        ButtonState state;
+        state.hovered = underMouse();
+        state.pressed = isDown();
+        if (state.hovered || state.pressed)
+            StylePainter::DrawButton(canvas, FromQRect(rect()), theme, ButtonStyle::Tool, state);
+        StylePainter::DrawPixelGlyph(canvas, FromQRect(rect().translated(isDown(), isDown())), PixelGlyph::Close, theme[ColorRole::ButtonText]);
+    }
+};
+
 }
 
 // The side buttons of a mouse, wherever in the window the pointer is.
@@ -147,6 +197,8 @@ void MainWindow::CreateViews()
     m_tree = new QTreeView;
     m_tree->setModel(m_folders);
     m_tree->setHeaderHidden(true);
+    m_tree->setRootIsDecorated(false); // the desktop is always open
+    m_tree->setItemsExpandable(true);
     m_tree->setIndentation(19);
     m_tree->setIconSize({ 16, 16 });
     m_tree->setUniformRowHeights(true);
@@ -164,21 +216,21 @@ void MainWindow::CreateViews()
             Navigate(path);
         }
     });
-    m_pane = new QWidget;
+    m_pane = new FolderPane;
     auto* column = new QVBoxLayout(m_pane);
-    column->setContentsMargins(0, 0, 0, 0);
+    column->setContentsMargins(2, 2, 2, 2);
     column->setSpacing(0);
     auto* title = new QHBoxLayout;
-    title->setContentsMargins(6, 2, 4, 2);
-    title->addWidget(new QLabel(tr("Folders")), 1);
-    auto* close = new QToolButton;
-    close->setAutoRaise(true);
-    close->setFixedSize(16, 16);
-    close->setText(QStringLiteral("\u00d7"));
+    title->setContentsMargins(5, 0, 3, 1);
+    auto* name = new QLabel(tr("Folders"));
+    name->setFixedHeight(FolderPane::TitleHeight - 1);
+    title->addWidget(name, 1);
+    auto* close = new CloseButton;
     close->setToolTip(tr("Close"));
     connect(close, &QAbstractButton::clicked, this, [this] { m_showFolders->trigger(); });
     title->addWidget(close);
     column->addLayout(title);
+    m_tree->setFrameStyle(QFrame::NoFrame);
     column->addWidget(m_tree, 1);
 
     m_icons = new IconView(false);

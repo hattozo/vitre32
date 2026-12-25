@@ -20,3 +20,6 @@ vitre_add_desktop_entry(FileManager)
 vitre_add_desktop_entry(ControlPanel FileManager)
 install(FILES vitre32-mimeapps.list DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
 configure_file(vitre32-mimeapps.list "${PROJECT_BINARY_DIR}/Share/applications/vitre32-mimeapps.list" COPYONLY)
+
+# For programs that open files with xdg-open, such as browsers
+vitre_add_desktop_entry(RunProgram FileManager)

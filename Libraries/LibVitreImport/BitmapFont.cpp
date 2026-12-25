@@ -19,6 +19,7 @@ static BitmapFont ReadFnt(Bytes data)
     font.ascent = data.U16(74);
     font.leading = data.U16(76);
     font.height = data.U16(88);
+    font.isForConsole = data.U8(85) == 255;
     int const first = data.U8(95);
     int const last = data.U8(96);
     if (font.height < 1 || font.height > 128 || font.ascent > font.height || font.leading >= font.height || last < first)
@@ -85,14 +86,15 @@ BitmapFont Emboldened(BitmapFont const& font)
     auto bold = font;
     for (auto& glyph : bold.glyphs) {
         auto const thin = glyph;
-        ++glyph.width;
+        glyph.width += !font.isForConsole;
         glyph.pixels.assign(std::size_t(glyph.width * font.height), false);
         for (int y = 0; y < font.height; ++y) {
             for (int x = 0; x < thin.width; ++x) {
                 if (!thin.pixels[std::size_t(y * thin.width + x)])
                     continue;
                 glyph.pixels[std::size_t(y * glyph.width + x)] = true;
-                glyph.pixels[std::size_t(y * glyph.width + x + 1)] = true;
+                if (x + 1 < glyph.width)
+                    glyph.pixels[std::size_t(y * glyph.width + x + 1)] = true;
             }
         }
     }
@@ -119,8 +121,24 @@ public:
     std::string data;
 };
 
-int ToUnicode(int character)
+int ToUnicode(int character, bool isForConsole)
 {
+    if (isForConsole) {
+        // Code page 437, with the pictures that it has for control characters
+        static constexpr std::array<int, 31> low {
+            0x263a, 0x263b, 0x2665, 0x2666, 0x2663, 0x2660, 0x2022, 0x25d8, 0x25cb, 0x25d9, 0x2642, 0x2640, 0x266a, 0x266b, 0x263c, 0x25ba,
+            0x25c4, 0x2195, 0x203c, 0xb6, 0xa7, 0x25ac, 0x21a8, 0x2191, 0x2193, 0x2192, 0x2190, 0x221f, 0x2194, 0x25b2, 0x25bc };
+        static constexpr std::array<int, 128> rest {
+            0xc7, 0xfc, 0xe9, 0xe2, 0xe4, 0xe0, 0xe5, 0xe7, 0xea, 0xeb, 0xe8, 0xef, 0xee, 0xec, 0xc4, 0xc5,
+            0xc9, 0xe6, 0xc6, 0xf4, 0xf6, 0xf2, 0xfb, 0xf9, 0xff, 0xd6, 0xdc, 0xa2, 0xa3, 0xa5, 0x20a7, 0x192,
+            0xe1, 0xed, 0xf3, 0xfa, 0xf1, 0xd1, 0xaa, 0xba, 0xbf, 0x2310, 0xac, 0xbd, 0xbc, 0xa1, 0xab, 0xbb,
+            0x2591, 0x2592, 0x2593, 0x2502, 0x2524, 0x2561, 0x2562, 0x2556, 0x2555, 0x2563, 0x2551, 0x2557, 0x255d, 0x255c, 0x255b, 0x2510,
+            0x2514, 0x2534, 0x252c, 0x251c, 0x2500, 0x253c, 0x255e, 0x255f, 0x255a, 0x2554, 0x2569, 0x2566, 0x2560, 0x2550, 0x256c, 0x2567,
+            0x2568, 0x2564, 0x2565, 0x2559, 0x2558, 0x2552, 0x2553, 0x256b, 0x256a, 0x2518, 0x250c, 0x2588, 0x2584, 0x258c, 0x2590, 0x2580,
+            0x3b1, 0xdf, 0x393, 0x3c0, 0x3a3, 0x3c3, 0xb5, 0x3c4, 0x3a6, 0x398, 0x3a9, 0x3b4, 0x221e, 0x3c6, 0x3b5, 0x2229,
+            0x2261, 0xb1, 0x2265, 0x2264, 0x2320, 0x2321, 0xf7, 0x2248, 0xb0, 0x2219, 0xb7, 0x221a, 0x207f, 0xb2, 0x25a0, 0xa0 };
+        return character == 0 ? 0 : character < 0x20 ? low[std::size_t(character - 1)] : character == 0x7f ? 0x2302 : character < 0x80 ? character : rest[std::size_t(character - 0x80)];
+    }
     static constexpr std::array<int, 32> high { 0x20ac, 0, 0x201a, 0x192, 0x201e, 0x2026, 0x2020, 0x2021, 0x2c6, 0x2030, 0x160, 0x2039, 0x152, 0, 0x17d, 0,
         0, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014, 0x2dc, 0x2122, 0x161, 0x203a, 0x153, 0, 0x17e, 0x178 };
     return character >= 0x80 && character < 0xa0 ? high[std::size_t(character - 0x80)] : character;
@@ -196,7 +214,7 @@ void WriteTrueType(BitmapFont const& font, std::string const& family, bool bold,
         widest = std::max(widest, glyph.width * unit);
         mostContours = std::max(mostContours, int(runs.size()));
         mostPoints = std::max(mostPoints, int(4 * runs.size()));
-        if (int const unicode = ToUnicode(glyph.character))
+        if (int const unicode = ToUnicode(glyph.character, font.isForConsole))
             characters[unicode] = number;
         ++number;
     }
@@ -269,7 +287,7 @@ void WriteTrueType(BitmapFont const& font, std::string const& family, bool bold,
     }
     tables["name"] = name.data + text.data;
     Table post;
-    post.U32(0x30000).U32(0).U16(-unit).U16(unit).U32(0).U32(0).U32(0).U32(0).U32(0);
+    post.U32(0x30000).U32(0).U16(-unit).U16(unit).U32(font.isForConsole ? 1 : 0).U32(0).U32(0).U32(0).U32(0);
     tables["post"] = post.data;
     // Does nothing, but keeps FreeType from adjusting the outlines by itself.
     tables["prep"] = std::string("\xb0\x00\x21\xb0\x00\x21\xb0\x00\x21\xb0\x00\x21", 12);

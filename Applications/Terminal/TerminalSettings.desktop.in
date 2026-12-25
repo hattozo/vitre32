@@ -2,7 +2,7 @@
 Type=Application
 Name=Console
 Comment=Customizes the command prompt
-Exec="@VITRE_PROGRAM@" --settings
+Exec=@VITRE_EXEC@ --settings
 Icon=utilities-terminal
 Categories=Settings;
 OnlyShowIn=Vitre32;

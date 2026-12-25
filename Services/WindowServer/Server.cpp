@@ -593,7 +593,7 @@ void Server::CycleFocus(int direction)
             return;
         // Without a focused window, the first one is already another.
         bool const skipsFirst = windows.front() == m_focused || direction < 0;
-        m_switcher = std::make_unique<WindowSwitcher>(*this, std::move(windows), output->Area());
+        m_switcher = std::make_unique<WindowSwitcher>(*this, std::move(windows), output->UsableArea());
         if (skipsFirst)
             m_switcher->Move(direction);
         return;

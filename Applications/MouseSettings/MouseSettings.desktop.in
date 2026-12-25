@@ -2,7 +2,7 @@
 Type=Application
 Name=Mouse
 Comment=Customizes your mouse settings
-Exec="@VITRE_PROGRAM@"
+Exec=@VITRE_EXEC@
 Icon=preferences-desktop-mouse
 Categories=Settings;
 StartupWMClass=org.vitre32.MouseSettings

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Run Program
+Comment=Runs programs for Windows and others that are opened elsewhere, such as in a browser
+Exec=@VITRE_EXEC@ --open %f
+Icon=system-run
+NoDisplay=true
+MimeType=application/vnd.microsoft.portable-executable;application/x-msdownload;application/x-ms-dos-executable;application/x-dosexec;application/x-msdos-program;application/x-exe;application/x-msi;application/x-bat;application/vnd.appimage;application/x-iso9660-appimage;
+OnlyShowIn=Vitre32;

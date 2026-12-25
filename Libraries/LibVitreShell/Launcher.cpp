@@ -394,7 +394,8 @@ void Launcher::OpenFile(QFileInfo const& file, bool mayRun)
         // First, as every script is also a text, which has a program.
         if (mayRun && RunProgram(file))
             return;
-        if (auto const* program = DefaultFor(file))
+        // That one would only run it after all.
+        if (auto const* program = DefaultFor(file); program && program->id != "org.vitre32.RunProgram.desktop")
             Launch(*program, { file.absoluteFilePath() });
         else if (auto const programs = ProgramsFor(file); programs.size() == 1)
             Launch(programs.front(), { file.absoluteFilePath() });

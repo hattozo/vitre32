@@ -2,7 +2,7 @@
 Type=Application
 Name=Windows Media Player
 Comment=Plays music and videos
-Exec="@VITRE_PROGRAM@" %F
+Exec=@VITRE_EXEC@ %F
 Icon=multimedia-player
 Categories=AudioVideo;Audio;Video;Player;
 MimeType=audio/midi;audio/x-midi;audio/sp-midi;audio/riff-midi;audio/mpeg;audio/mp4;audio/aac;audio/ogg;audio/x-vorbis+ogg;audio/x-opus+ogg;audio/flac;audio/x-flac+ogg;audio/x-wav;audio/vnd.wave;audio/wav;audio/x-aiff;audio/x-ms-wma;audio/x-matroska;audio/webm;audio/x-mpegurl;application/vnd.apple.mpegurl;video/mp4;video/x-matroska;video/webm;video/x-msvideo;video/vnd.avi;video/quicktime;video/mpeg;video/ogg;video/x-ms-wmv;video/x-flv;video/3gpp;video/mp2t;video/x-m4v;

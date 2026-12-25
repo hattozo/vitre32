@@ -443,7 +443,7 @@ TEST(WindowSwitcher)
     auto const selected = [&] {
         auto const image = client.Screenshot();
         for (int x = 480; x < 800; ++x) {
-            if (image->At(x, 360 - 12) == 0x0a246a)
+            if (image->At(x, 360 - 14) == 0x0a246a)
                 return x;
         }
         return -1;

@@ -2,7 +2,7 @@
 Type=Application
 Name=Regional Options
 Comment=Customizes settings for display of languages, numbers, times, and dates
-Exec="@VITRE_PROGRAM@" regional
+Exec=@VITRE_EXEC@ regional
 Icon=regional-options
 Categories=Settings;
 StartupWMClass=org.vitre32.RegionalOptions

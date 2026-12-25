@@ -2,7 +2,7 @@
 Type=Application
 Name=Task Manager
 Comment=Shows the programs and processes that run, and how busy the computer is
-Exec="@VITRE_PROGRAM@"
+Exec=@VITRE_EXEC@
 Icon=utilities-system-monitor
 Categories=System;Monitor;
 StartupWMClass=org.vitre32.SystemMonitor

@@ -133,7 +133,7 @@ ViewTab::ViewTab()
 
 void ViewTab::ShowFont()
 {
-    auto const font = m_defaultFont->isChecked() ? LoadFont(FontKind::Fixed) : m_font;
+    auto const font = m_defaultFont->isChecked() ? TerminalSettings::DefaultFont() : m_font;
     m_fontName->setText(QStringLiteral("%1 %2").arg(font.family()).arg(PointSizeOf(font)));
     m_fontName->setFont(font);
     m_chooseFont->setEnabled(!m_defaultFont->isChecked());

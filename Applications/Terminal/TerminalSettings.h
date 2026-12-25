@@ -7,14 +7,15 @@
 
 namespace Vitre {
 
-// From the settings file, with SerenityOS's defaults:
+// From the settings file, with the defaults of Windows' console and SerenityOS:
 //
 //   [Terminal]
 //   Bell=Visible              or Beep, None
 //   ConfirmClose=true
-//   Font=Csilla               instead of the fixed-width font of [Fonts]
+//   Font=Csilla               instead of the console's own from the ISO, or the
+//                             fixed-width font of [Fonts]
 //   FontSize=10
-//   CursorShape=Block         or Underline, Bar
+//   CursorShape=Underline     or Block, Bar
 //   CursorBlink=true
 //   HistorySize=1024
 //   ShowScrollBar=true
@@ -24,13 +25,14 @@ struct TerminalSettings {
     bool confirmClose { true };
     bool customFont { false };
     QFont font;
-    VT::CursorShape cursorShape { VT::CursorShape::Block };
+    VT::CursorShape cursorShape { VT::CursorShape::Underline };
     bool cursorBlink { true };
     int historySize { 1024 };
     bool showScrollBar { true };
     QString command;
 
     static TerminalSettings Load();
+    static QFont DefaultFont();
 };
 
 }

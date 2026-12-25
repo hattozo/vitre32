@@ -101,7 +101,7 @@ public:
         Report("Copying sounds, fonts and wallpapers", 75);
         Files("Sounds");
         Files("Fonts");
-        BoldFonts();
+        PixelFonts();
         Wallpapers();
         Bitmaps();
         Report("Reading color schemes", 90);
@@ -359,16 +359,15 @@ private:
     }
 
     // Windows makes the bold letters of these itself, in a way of its own.
-    void BoldFonts()
+    void PixelFonts()
     {
         ForEach("BoldFonts", [&](Item const& item) {
-            for (auto const& font : ReadFon(Read(item.file))) {
-                if (std::to_string(font.points) == item.resource) {
-                    WriteTrueType(Emboldened(font), "Microsoft Sans Serif", true, m_out / "Fonts" / item.names[0]);
-                    return;
-                }
-            }
-            throw Error(item.file + " has no size of " + item.resource + " points");
+            WriteTrueType(Emboldened(PixelFont(item)), "Microsoft Sans Serif", true, m_out / "Fonts" / item.names[0]);
+        });
+        ForEach("ConsoleFonts", [&](Item const& item) {
+            auto const font = PixelFont(item);
+            WriteTrueType(font, "Terminal", false, m_out / "Fonts" / (item.names[0] + ".ttf"));
+            WriteTrueType(Emboldened(font), "Terminal", true, m_out / "Fonts" / (item.names[0] + "bd.ttf"));
         });
     }
 
@@ -498,6 +497,16 @@ private:
         int position { 0 }; // in a strip; for toolbars, the other strip
         int last { 0 };     // for toolbars, the position
     };
+
+    BitmapFont PixelFont(Item const& item)
+    {
+        for (auto& font : ReadFon(Read(item.file))) {
+            if (std::to_string(font.points) == item.resource)
+                return font;
+        }
+        throw Error(item.file + " has no size of " + item.resource + " points");
+    }
+
 
     fs::path m_iso;
     fs::path m_target;

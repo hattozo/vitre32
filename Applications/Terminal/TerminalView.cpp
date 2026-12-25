@@ -84,7 +84,7 @@ void TerminalView::UpdateFont()
     m_boldFont.setBold(true);
     QFontMetrics const metrics(m_font);
     m_cellWidth = std::max(1, metrics.horizontalAdvance(QLatin1Char('M')));
-    m_cellHeight = std::max(1, metrics.height() + s_lineSpacing);
+    m_cellHeight = std::max(1, metrics.height() + (m_font.family() == QLatin1String("Terminal") ? 0 : s_lineSpacing));
     m_ascent = metrics.ascent();
     Relayout();
 }

@@ -2,7 +2,7 @@
 Type=Application
 Name=Notepad
 Comment=Creates and edits text files
-Exec="@VITRE_PROGRAM@" %f
+Exec=@VITRE_EXEC@ %f
 Icon=accessories-text-editor
 Categories=Utility;TextEditor;
 MimeType=text/plain;text/x-log;text/x-readme;application/x-shellscript;application/json;application/xml;text/css;text/csv;text/markdown;text/x-csrc;text/x-chdr;text/x-c++src;text/x-c++hdr;text/x-python;

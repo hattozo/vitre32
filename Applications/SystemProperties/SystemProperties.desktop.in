@@ -2,7 +2,7 @@
 Type=Application
 Name=System
 Comment=Provides information about your computer and changes environment variables
-Exec="@VITRE_PROGRAM@"
+Exec=@VITRE_EXEC@
 Icon=my-computer
 Categories=Settings;
 StartupWMClass=org.vitre32.SystemProperties

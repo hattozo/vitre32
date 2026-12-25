@@ -2,7 +2,7 @@
 Type=Application
 Name=Control Panel
 Comment=Customizes the appearance and functionality of your computer
-Exec="@VITRE_PROGRAM@" control:/
+Exec=@VITRE_EXEC@ control:/
 Icon=control-panel
 Categories=System;
 OnlyShowIn=Vitre32;

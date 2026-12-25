@@ -2,7 +2,7 @@
 Type=Application
 Name=Taskbar and Start Menu
 Comment=Customizes the Start menu and the taskbar
-Exec="@VITRE_PROGRAM@"
+Exec=@VITRE_EXEC@
 Icon=taskbar-settings
 Categories=Settings;
 StartupWMClass=org.vitre32.TaskbarSettings

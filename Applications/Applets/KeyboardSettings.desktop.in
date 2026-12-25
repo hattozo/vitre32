@@ -2,7 +2,7 @@
 Type=Application
 Name=Keyboard
 Comment=Customizes your keyboard settings
-Exec="@VITRE_PROGRAM@" keyboard
+Exec=@VITRE_EXEC@ keyboard
 Icon=preferences-desktop-keyboard
 Categories=Settings;
 StartupWMClass=org.vitre32.KeyboardSettings

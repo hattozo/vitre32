@@ -2,7 +2,7 @@
 Type=Application
 Name=Command Prompt
 Comment=Starts a new command prompt
-Exec="@VITRE_PROGRAM@"
+Exec=@VITRE_EXEC@
 Icon=utilities-terminal
 Categories=System;TerminalEmulator;
 StartupWMClass=org.vitre32.Terminal

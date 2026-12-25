@@ -2,7 +2,7 @@
 Type=Application
 Name=Fonts
 Comment=Displays and manages fonts on your computer
-Exec="@VITRE_PROGRAM@" fonts %f
+Exec=@VITRE_EXEC@ fonts %f
 Icon=folder-fonts
 Categories=Settings;
 StartupWMClass=org.vitre32.Fonts
