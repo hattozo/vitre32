@@ -9,6 +9,7 @@
 #include <cstring>
 #include <ctime>
 #include <fcntl.h>
+#include <span>
 #include <sys/mman.h>
 #include <unistd.h>
 #include <utility>
@@ -24,6 +25,7 @@ namespace Vitre {
 static constexpr int s_maximumRate = 60; // images per second
 static constexpr int s_buffers = 4;
 static constexpr int s_repeatInterval = 1000; // milliseconds
+static constexpr std::size_t s_paramSpace = 32768; // cards have many modifiers
 
 namespace {
 
@@ -33,6 +35,12 @@ struct Format {
     std::uint32_t shm;
     spa_video_format spa;
 };
+// The first two have numbers of their own in wl_shm, and the others those of DRM.
+constexpr std::uint32_t FourCc(std::uint32_t shm)
+{
+    return shm == WL_SHM_FORMAT_XRGB8888 ? 0x34325258 : shm == WL_SHM_FORMAT_ARGB8888 ? 0x34325241 : shm;
+}
+
 constexpr Format s_formats[] = {
     { WL_SHM_FORMAT_XRGB8888, SPA_VIDEO_FORMAT_BGRx },
     { WL_SHM_FORMAT_ARGB8888, SPA_VIDEO_FORMAT_BGRA },
@@ -128,9 +136,21 @@ void Stream::Constrained()
     if (m_capture.Size() == m_size)
         return;
     // A window changed its size, or a screen its mode.
-    alignas(8) std::uint8_t space[2048];
+    m_chosenFormat = 0;
+    OfferFormats();
+}
+
+void Stream::OfferFormats()
+{
+    alignas(8) static std::uint8_t space[s_paramSpace];
     auto params = FormatParams(space, sizeof(space));
     pw_stream_update_params(m_stream, params.data(), std::uint32_t(params.size()));
+}
+
+void Stream::OpenGraphicsMemory()
+{
+    if (!m_capture.GraphicsFormats().empty() && m_display.Dmabuf() && qgetenv("VITRE_SHARE_WITH_MEMORY") != "1")
+        m_graphics = GraphicsMemory::Open(m_capture.GraphicsDevice());
 }
 
 bool Stream::MustConvert() const
@@ -147,6 +167,43 @@ std::vector<spa_pod const*> Stream::FormatParams(void* space, std::size_t size) 
     spa_fraction const variable { 0, 1 };
     spa_fraction const maximum { s_maximumRate, 1 };
     spa_fraction const minimum { 1, 1 };
+    // What stays on the graphics card comes first. While a program has yet to
+    // choose from the modifiers they are only a suggestion, then it is just one.
+    auto const add = [&](std::uint32_t format, std::span<std::uint64_t const> modifiers, bool chosen) {
+        spa_pod_frame frames[2];
+        spa_pod_builder_push_object(&builder, &frames[0], SPA_TYPE_OBJECT_Format, SPA_PARAM_EnumFormat);
+        spa_pod_builder_add(&builder,
+            SPA_FORMAT_mediaType, SPA_POD_Id(SPA_MEDIA_TYPE_video),
+            SPA_FORMAT_mediaSubtype, SPA_POD_Id(SPA_MEDIA_SUBTYPE_raw),
+            SPA_FORMAT_VIDEO_format, SPA_POD_Id(format), 0);
+        if (chosen) {
+            spa_pod_builder_prop(&builder, SPA_FORMAT_VIDEO_modifier, SPA_POD_PROP_FLAG_MANDATORY);
+            spa_pod_builder_long(&builder, std::int64_t(modifiers[0]));
+        } else {
+            spa_pod_builder_prop(&builder, SPA_FORMAT_VIDEO_modifier, SPA_POD_PROP_FLAG_MANDATORY | SPA_POD_PROP_FLAG_DONT_FIXATE);
+            spa_pod_builder_push_choice(&builder, &frames[1], SPA_CHOICE_Enum, 0);
+            spa_pod_builder_long(&builder, std::int64_t(modifiers[0])); // the default
+            for (auto const modifier : modifiers)
+                spa_pod_builder_long(&builder, std::int64_t(modifier));
+            spa_pod_builder_pop(&builder, &frames[1]);
+        }
+        spa_pod_builder_add(&builder,
+            SPA_FORMAT_VIDEO_size, SPA_POD_Rectangle(&rectangle),
+            SPA_FORMAT_VIDEO_framerate, SPA_POD_Fraction(&variable),
+            SPA_FORMAT_VIDEO_maxFramerate, SPA_POD_CHOICE_RANGE_Fraction(&maximum, &minimum, &maximum), 0);
+        params.push_back(static_cast<spa_pod const*>(spa_pod_builder_pop(&builder, &frames[0])));
+    };
+    bool const useCard = m_graphics && !m_cardFails;
+    if (useCard && m_chosenFormat)
+        add(m_chosenFormat, std::span(&m_modifier, 1), true);
+    if (useCard) {
+        for (auto const& format : s_formats) {
+            for (auto const& available : m_capture.GraphicsFormats()) {
+                if (available.fourcc == FourCc(format.shm) && !available.modifiers.empty())
+                    add(format.spa, available.modifiers, false);
+            }
+        }
+    }
     bool const convert = MustConvert();
     auto const& offered = m_capture.ShmFormats();
     if (convert && !SharedImage::Choose(offered, false))
@@ -170,7 +227,8 @@ std::vector<spa_pod const*> Stream::FormatParams(void* space, std::size_t size) 
 void Stream::Connect()
 {
     auto* core = m_pipeWire.Core();
-    alignas(8) std::uint8_t space[2048];
+    OpenGraphicsMemory();
+    alignas(8) static std::uint8_t space[s_paramSpace];
     auto params = FormatParams(space, sizeof(space));
     if (!core || params.empty()) {
         if (params.empty())
@@ -214,6 +272,19 @@ void Stream::FormatChosen(spa_pod const* param)
     spa_video_info_raw info {};
     if (spa_format_video_raw_parse(param, &info) < 0)
         return;
+    // Then it stays on the graphics card.
+    auto const* modifier = spa_pod_find_prop(param, nullptr, SPA_FORMAT_VIDEO_modifier);
+    if (modifier && modifier->flags & SPA_POD_PROP_FLAG_DONT_FIXATE) {
+        if (!ChooseModifier(&modifier->value, info.format)) {
+            Log(LogLevel::Warning, "Portal", "cannot allocate graphics memory to share, using main memory");
+            m_cardFails = true;
+        }
+        OfferFormats();
+        return;
+    }
+    m_onCard = modifier && m_graphics;
+    m_modifier = info.modifier;
+    m_refused = 0;
     m_size = { int(info.size.width), int(info.size.height) };
     m_stride = m_size.width() * 4;
     for (auto const& format : s_formats) {
@@ -221,10 +292,26 @@ void Stream::FormatChosen(spa_pod const* param)
             m_shmFormat = format.shm;
     }
     m_capture.StartOver(); // it may still be writing into the old one
-    m_converted = MustConvert() ? std::make_unique<SharedImage>(m_display.Shm(), m_size, SharedImage::Choose(m_capture.ShmFormats(), false)) : nullptr;
+    m_converted = !m_onCard && MustConvert() ? std::make_unique<SharedImage>(m_display.Shm(), m_size, SharedImage::Choose(m_capture.ShmFormats(), false)) : nullptr;
 
     alignas(8) std::uint8_t space[1024];
     auto builder = SPA_POD_BUILDER_INIT(space, sizeof(space));
+    auto const* header = static_cast<spa_pod const*>(spa_pod_builder_add_object(&builder,
+        SPA_TYPE_OBJECT_ParamMeta, SPA_PARAM_Meta,
+        SPA_PARAM_META_type, SPA_POD_Id(SPA_META_Header),
+        SPA_PARAM_META_size, SPA_POD_Int(sizeof(spa_meta_header))));
+    if (m_onCard) {
+        spa_pod const* params[] = {
+            static_cast<spa_pod const*>(spa_pod_builder_add_object(&builder,
+                SPA_TYPE_OBJECT_ParamBuffers, SPA_PARAM_Buffers,
+                SPA_PARAM_BUFFERS_buffers, SPA_POD_CHOICE_RANGE_Int(s_buffers, 2, 8),
+                SPA_PARAM_BUFFERS_blocks, SPA_POD_Int(m_planes),
+                SPA_PARAM_BUFFERS_dataType, SPA_POD_CHOICE_FLAGS_Int(1 << SPA_DATA_DmaBuf))),
+            header,
+        };
+        pw_stream_update_params(m_stream, params, 2);
+        return;
+    }
     spa_pod const* params[] = {
         static_cast<spa_pod const*>(spa_pod_builder_add_object(&builder,
             SPA_TYPE_OBJECT_ParamBuffers, SPA_PARAM_Buffers,
@@ -233,16 +320,70 @@ void Stream::FormatChosen(spa_pod const* param)
             SPA_PARAM_BUFFERS_size, SPA_POD_Int(m_stride * m_size.height()),
             SPA_PARAM_BUFFERS_stride, SPA_POD_Int(m_stride),
             SPA_PARAM_BUFFERS_dataType, SPA_POD_CHOICE_FLAGS_Int(1 << SPA_DATA_MemFd))),
-        static_cast<spa_pod const*>(spa_pod_builder_add_object(&builder,
-            SPA_TYPE_OBJECT_ParamMeta, SPA_PARAM_Meta,
-            SPA_PARAM_META_type, SPA_POD_Id(SPA_META_Header),
-            SPA_PARAM_META_size, SPA_POD_Int(sizeof(spa_meta_header)))),
+        header,
     };
     pw_stream_update_params(m_stream, params, 2);
 }
 
+bool Stream::ChooseModifier(spa_pod const* pod, std::uint32_t spaFormat)
+{
+    if (!m_graphics || m_cardFails)
+        return false;
+    std::uint32_t count = 0;
+    std::uint32_t choice = 0;
+    auto const* values = spa_pod_get_values(pod, &count, &choice);
+    if (values->type != SPA_TYPE_Long)
+        return false;
+    auto const* first = static_cast<std::uint64_t const*>(SPA_POD_BODY_CONST(values));
+    std::vector<std::uint64_t> modifiers(first, first + count);
+    if (choice == SPA_CHOICE_Enum && count > 1)
+        modifiers.erase(modifiers.begin()); // the default is there twice
+    for (auto const& format : s_formats) {
+        if (format.spa != spaFormat)
+            continue;
+        // Only the driver knows which are possible for this size.
+        auto const trial = m_graphics->Allocate(m_display, m_capture.Size(), FourCc(format.shm), modifiers);
+        if (!trial)
+            return false;
+        m_modifier = trial->Modifier();
+        m_planes = int(trial->Planes().size());
+        m_chosenFormat = spaFormat;
+        return true;
+    }
+    return false;
+}
+
+void Stream::AddGraphicsBuffer(pw_buffer* buffer)
+{
+    auto image = m_graphics->Allocate(m_display, m_size, FourCc(m_shmFormat), std::span(&m_modifier, 1));
+    if (!image || image->Planes().size() > buffer->buffer->n_datas) {
+        Log(LogLevel::Error, "Portal", "no graphics memory for the images");
+        return;
+    }
+    for (std::uint32_t i = 0; i < image->Planes().size(); ++i) {
+        auto const& plane = image->Planes()[i];
+        auto& data = buffer->buffer->datas[i];
+        data.type = SPA_DATA_DmaBuf;
+        data.flags = SPA_DATA_FLAG_READWRITE;
+        data.fd = plane.file;
+        data.mapoffset = 0;
+        data.maxsize = plane.stride * std::uint32_t(m_size.height());
+        data.data = nullptr;
+        data.chunk->offset = plane.offset;
+        data.chunk->stride = std::int32_t(plane.stride);
+        data.chunk->size = data.maxsize;
+        data.chunk->flags = SPA_CHUNK_FLAG_NONE;
+    }
+    auto* wayland = image->Buffer();
+    buffer->user_data = new Buffer { nullptr, 0, wayland, std::move(image) };
+}
+
 void Stream::AddBuffer(pw_buffer* buffer)
 {
+    if (m_onCard) {
+        AddGraphicsBuffer(buffer);
+        return;
+    }
     // The compositor writes right into the memory that the other program reads.
     std::size_t const size = std::size_t(m_stride) * std::size_t(m_size.height());
     int const file = ::memfd_create("vitre32-portal", MFD_CLOEXEC | MFD_ALLOW_SEALING);
@@ -287,11 +428,13 @@ void Stream::RemoveBuffer(pw_buffer* buffer)
     auto* own = static_cast<Buffer*>(buffer->user_data);
     if (!own)
         return;
-    if (own->wayland)
-        wl_buffer_destroy(own->wayland);
-    if (own->data)
-        ::munmap(own->data, own->size);
-    ::close(int(buffer->buffer->datas[0].fd));
+    if (!own->image) {
+        if (own->wayland)
+            wl_buffer_destroy(own->wayland);
+        if (own->data)
+            ::munmap(own->data, own->size);
+        ::close(int(buffer->buffer->datas[0].fd));
+    }
     buffer->user_data = nullptr;
     delete own;
 }
@@ -335,9 +478,16 @@ void Stream::Next()
 void Stream::Copied(Capture::Result result)
 {
     if (result != Capture::Result::Ready) {
+        if (m_onCard && m_size == m_capture.Size() && ++m_refused == 10) {
+            Log(LogLevel::Warning, "Portal", "the compositor cannot use the shared graphics memory, using main memory");
+            m_cardFails = true;
+            m_chosenFormat = 0;
+            OfferFormats();
+        }
         m_timer.start(result == Capture::Result::WrongBuffer ? 1000 / s_maximumRate : 200);
         return;
     }
+    m_refused = 0;
     if (auto* own = static_cast<Buffer*>(m_current->user_data); m_converted && own->data) {
         auto const image = m_converted->View().convertToFormat(QImage::Format_RGB32);
         std::memcpy(own->data, image.constBits(), std::min(own->size, std::size_t(image.sizeInBytes())));
@@ -355,6 +505,15 @@ void Stream::Copied(Capture::Result result)
 void Stream::Repeat()
 {
     ++m_repeats;
+    if (m_onCard && m_streaming && m_last) {
+        // Nothing here can read it, but the compositor can send it once more.
+        if (pw_stream_is_driving(m_stream))
+            pw_stream_trigger_process(m_stream);
+        m_capture.StartOver();
+        m_timer.start(0);
+        m_repeatTimer.start(m_repeats < 10 ? 100 : s_repeatInterval);
+        return;
+    }
     auto* buffer = m_streaming && m_last ? pw_stream_dequeue_buffer(m_stream) : nullptr;
     if (!buffer) {
         // All of them may be waiting because a cycle came too early to run.
@@ -374,11 +533,13 @@ void Stream::Send(pw_buffer* buffer)
 {
     m_last = buffer;
     m_repeatTimer.start(m_repeats < 10 ? 100 : s_repeatInterval);
-    auto* chunk = buffer->buffer->datas[0].chunk;
-    chunk->offset = 0;
-    chunk->size = std::uint32_t(m_stride * m_size.height());
-    chunk->stride = m_stride;
-    chunk->flags = SPA_CHUNK_FLAG_NONE;
+    if (!m_onCard) {
+        auto* chunk = buffer->buffer->datas[0].chunk;
+        chunk->offset = 0;
+        chunk->size = std::uint32_t(m_stride * m_size.height());
+        chunk->stride = m_stride;
+        chunk->flags = SPA_CHUNK_FLAG_NONE;
+    }
     if (auto* header = static_cast<spa_meta_header*>(spa_buffer_find_meta_data(buffer->buffer, SPA_META_Header, sizeof(spa_meta_header)))) {
         timespec now {};
         ::clock_gettime(CLOCK_MONOTONIC, &now);

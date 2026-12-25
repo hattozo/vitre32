@@ -124,11 +124,13 @@ def inner(programs):
         response, results = request("Start", (session, ""), {}, lambda: click(*clicks))
         return session, response, results.get("streams", [])
 
-    def receive(session, node, frames=1):
-        """Returns width, height and the RGB pixels of the last of some frames."""
+    def receive(session, node, frames=1, on_card=False):
+        """Returns width, height and the RGB pixels of the last of some frames.
+        They can stay in the memory of the graphics card until the end."""
         reply, files = bus.call_with_unix_fd_list_sync(portal, path, interface, "OpenPipeWireRemote",
                                                        GLib.Variant("(oa{sv})", (session, {})), None, 0, -1, None)
-        pipeline = Gst.parse_launch(f"pipewiresrc fd={files.get(reply.unpack()[0])} path={node} ! videoconvert ! "
+        card = "video/x-raw(memory:DMABuf),format=DMA_DRM ! glupload ! glcolorconvert ! gldownload ! "
+        pipeline = Gst.parse_launch(f"pipewiresrc fd={files.get(reply.unpack()[0])} path={node} ! {card if on_card else ''}videoconvert ! "
                                     "video/x-raw,format=RGB ! appsink name=sink sync=false max-buffers=1 drop=true")
         pipeline.set_state(Gst.State.PLAYING)
         sink = pipeline.get_by_name("sink")
@@ -165,6 +167,10 @@ def inner(programs):
             check(image is not None and image[:2] == (1280, 720), "its image arrives")
             if image:
                 check(pixel(image, 5, 5) == "3a6ea5", "with the right colors")
+            if os.environ.get("VITRE_TEST_RENDERER") == "gles2" and Gst.ElementFactory.find("glupload"):
+                pipeline.set_state(Gst.State.NULL)
+                pipeline, image = receive(session, node, 3, on_card=True)
+                check(image is not None and image[:2] == (1280, 720) and pixel(image, 5, 5) == "3a6ea5", "also without leaving the graphics card")
             closed = []
             bus.signal_subscribe(portal, "org.freedesktop.portal.Session", "Closed", session, None, 0, lambda *a: closed.append(1))
             bus.call_sync(portal, session, "org.freedesktop.portal.Session", "Close", None, None, 0, -1)

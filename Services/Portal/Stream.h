@@ -2,6 +2,7 @@
 #pragma once
 
 #include <LibVitreCapture/Capture.h>
+#include <LibVitreCapture/GraphicsMemory.h>
 #include <LibVitreCapture/SharedImage.h>
 
 #include <QElapsedTimer>
@@ -53,12 +54,18 @@ private:
         void* data;
         std::size_t size;
         wl_buffer* wayland; // null when converting
+        std::unique_ptr<GraphicsImage> image {}; // in place of the others
     };
 
     void Constrained();
     void Connect();
     bool MustConvert() const;
+    void OpenGraphicsMemory();
+    void OfferFormats();
     std::vector<spa_pod const*> FormatParams(void* space, std::size_t size) const;
+    // Settles on one of the modifiers that the other program can use.
+    bool ChooseModifier(spa_pod const*, std::uint32_t spaFormat);
+    void AddGraphicsBuffer(pw_buffer*);
     void FormatChosen(spa_pod const*);
     void AddBuffer(pw_buffer*);
     void RemoveBuffer(pw_buffer*);
@@ -79,6 +86,15 @@ private:
     QSize m_size;
     std::uint32_t m_shmFormat { 0 };
     int m_stride { 0 };
+    // Images stay on the graphics card if the other program can use them there.
+    // Only that works for programs that draw with another card than the first.
+    std::unique_ptr<GraphicsMemory> m_graphics;
+    bool m_cardFails { false }; // its buffers live on until they are replaced
+    bool m_onCard { false };
+    std::uint64_t m_modifier { 0 };
+    int m_planes { 1 };
+    std::uint32_t m_chosenFormat { 0 }; // of SPA, while the modifier is offered
+    int m_refused { 0 };                // buffers in a row that the compositor did
     // Where the images arrive if the other program can't read their format.
     std::unique_ptr<SharedImage> m_converted;
 

@@ -4,6 +4,7 @@
 #include "ext-foreign-toplevel-list-v1-client-protocol.h"
 #include "ext-image-capture-source-v1-client-protocol.h"
 #include "ext-image-copy-capture-v1-client-protocol.h"
+#include "linux-dmabuf-v1-client-protocol.h"
 
 #include <LibVitreCore/Log.h>
 
@@ -79,6 +80,8 @@ void CaptureDisplay::Bind(wl_registry* registry, std::uint32_t name, char const*
         return true;
     };
     bind(m_shm, wl_shm_interface, 1);
+    if (version >= 3)
+        bind(m_dmabuf, zwp_linux_dmabuf_v1_interface, 3);
     bind(m_copyManager, ext_image_copy_capture_manager_v1_interface, 1);
     bind(m_outputSources, ext_output_image_capture_source_manager_v1_interface, 1);
     bind(m_windowSources, ext_foreign_toplevel_image_capture_source_manager_v1_interface, 1);
@@ -181,17 +184,23 @@ void Capture::CreateSession()
             static_cast<Capture*>(data)->m_newSize = { int(width), int(height) };
         },
         .shm_format = [](void* data, ext_image_copy_capture_session_v1*, std::uint32_t format) { static_cast<Capture*>(data)->m_newFormats.push_back(format); },
-        .dmabuf_device = [](void*, ext_image_copy_capture_session_v1*, wl_array*) {},
-        .dmabuf_format = [](void*, ext_image_copy_capture_session_v1*, std::uint32_t, wl_array*) {},
+        .dmabuf_device = [](void* data, ext_image_copy_capture_session_v1*, wl_array* device) {
+            if (device->size == sizeof(dev_t))
+                std::memcpy(&static_cast<Capture*>(data)->m_device, device->data, sizeof(dev_t)); },
+        .dmabuf_format = [](void* data, ext_image_copy_capture_session_v1*, std::uint32_t fourcc, wl_array* modifiers) {
+            auto const* first = static_cast<std::uint64_t const*>(modifiers->data);
+            static_cast<Capture*>(data)->m_newGraphicsFormats.push_back({ fourcc, { first, first + modifiers->size / sizeof(std::uint64_t) } }); },
         .done = [](void* data, ext_image_copy_capture_session_v1*) {
             auto* self = static_cast<Capture*>(data);
             self->m_size = self->m_newSize;
             self->m_formats = std::exchange(self->m_newFormats, {});
+            self->m_graphicsFormats = std::exchange(self->m_newGraphicsFormats, {});
             Q_EMIT self->ConstraintsChanged(); },
         .stopped = [](void* data, ext_image_copy_capture_session_v1*) { Q_EMIT static_cast<Capture*>(data)->Stopped(); },
     };
     ext_image_copy_capture_session_v1_add_listener(m_session, &listener, this);
     m_newFormats.clear();
+    m_newGraphicsFormats.clear();
     m_display.Flush();
 }
 
