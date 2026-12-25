@@ -197,6 +197,13 @@ void ShellWindow::SetAlwaysOnTop(bool onTop)
     Flush();
 }
 
+void ShellWindow::Kill()
+{
+    if (auto* shell = m_client.m_shell; shell && vitre_shell_v1_get_version(shell) >= VITRE_SHELL_V1_KILL_TOPLEVEL_SINCE_VERSION)
+        vitre_shell_v1_kill_toplevel(shell, m_handle);
+    Flush();
+}
+
 void ShellWindow::Move()
 {
     if (auto* shell = m_client.m_shell; shell && vitre_shell_v1_get_version(shell) >= VITRE_SHELL_V1_MOVE_TOPLEVEL_SINCE_VERSION)
@@ -231,7 +238,7 @@ ShellClient::ShellClient(QObject* parent)
             auto* self = static_cast<ShellClient*>(data);
             std::string_view const interface(type);
             if (interface == vitre_shell_v1_interface.name) {
-                self->m_shell = static_cast<vitre_shell_v1*>(wl_registry_bind(registry, name, &vitre_shell_v1_interface, std::min(version, 8u)));
+                self->m_shell = static_cast<vitre_shell_v1*>(wl_registry_bind(registry, name, &vitre_shell_v1_interface, std::min(version, 9u)));
                 static auto const shellListener = [] {
                     auto l = EmptyShellListener();
                     l.workspace_count = [](void* d, vitre_shell_v1*, std::uint32_t count) {

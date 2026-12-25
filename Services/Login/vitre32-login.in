@@ -2,6 +2,19 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # The login screen of Vitre32, which greetd starts. See greetd.toml.
 set -eu
+# The console is seen for a moment whenever one session follows another, so
+# leave nothing there. The messages are in: journalctl -t vitre32-login
+if [ -t 1 ]; then
+    printf '\033[H\033[2J\033[?25l'
+    if command -v systemd-cat >/dev/null && [ -d /run/systemd/system ]; then
+        exec systemd-cat -t vitre32-login "$0" "$@"
+    fi
+    if [ -n "${XDG_RUNTIME_DIR:-}" ]; then
+        exec >"$XDG_RUNTIME_DIR/vitre32-login.log" 2>&1
+    else
+        exec >/dev/null 2>&1
+    fi
+fi
 export QT_PLUGIN_PATH="@VITRE_PLUGINS@${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
 export QT_QPA_PLATFORM=wayland QT_QPA_PLATFORMTHEME=vitre32
 export VITRE_SKIP_SETUP=1

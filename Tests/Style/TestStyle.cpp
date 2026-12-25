@@ -6,6 +6,8 @@
 #include <LibVitreCore/XdgPaths.h>
 
 #include <QApplication>
+#include <QElapsedTimer>
+#include <QFileDialog>
 #include <QFontInfo>
 #include <QLabel>
 #include <QPushButton>
@@ -15,7 +17,9 @@
 #include <QStyleHints>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimer>
 #include <QToolTip>
+#include <QWindow>
 
 using namespace Vitre;
 
@@ -38,6 +42,53 @@ private Q_SLOTS:
         QCOMPARE(WindowColor(), QColor(0xd4d0c8));
         QCOMPARE(QApplication::palette().color(QPalette::Highlight), QColor(0x0a246a));
         QCOMPARE(QToolTip::palette().color(QPalette::Window), QColor(0xffffe1));
+    }
+
+    // Qt has an invisible dialog of its own, which must not block the visible one.
+    void FileDialogCanBeUsed_data()
+    {
+        QTest::addColumn<bool>("isStatic");
+        QTest::newRow("exec") << true;
+        QTest::newRow("open") << false;
+    }
+    void FileDialogCanBeUsed()
+    {
+        QFETCH(bool, isStatic);
+        QWidget parent;
+        parent.show();
+        bool clicked = false;
+        QTimer timer;
+        connect(&timer, &QTimer::timeout, this, [&] {
+            for (auto* widget : QApplication::topLevelWidgets()) {
+                if (clicked || !widget->isVisible() || !widget->inherits("Vitre::FileDialog"))
+                    continue;
+                for (auto* button : widget->findChildren<QPushButton*>()) {
+                    if (button->text() != QLatin1String("Cancel") || !button->isVisible())
+                        continue;
+                    clicked = true;
+                    // To the window, as only this notices when it is blocked.
+                    QTest::mouseClick(widget->windowHandle(), Qt::LeftButton, {}, button->mapTo(widget, button->rect().center()));
+                }
+            }
+        });
+        timer.start(50);
+        QTimer::singleShot(5000, this, [] {
+            for (auto* widget : QApplication::topLevelWidgets()) {
+                if (auto* dialog = qobject_cast<QDialog*>(widget))
+                    dialog->reject();
+            }
+        });
+        QElapsedTimer time;
+        time.start();
+        if (isStatic) {
+            QVERIFY(QFileDialog::getOpenFileNames(&parent, "Open", QDir::homePath()).isEmpty());
+        } else {
+            QFileDialog dialog(&parent);
+            dialog.open();
+            QTRY_VERIFY_WITH_TIMEOUT(!dialog.isVisible(), 6000);
+        }
+        QVERIFY(clicked);
+        QVERIFY(time.elapsed() < 4000);
     }
 
     void FontIsThatOfTheScheme()

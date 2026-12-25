@@ -34,9 +34,11 @@ public:
 
 private:
     void Create();
+    void ShowNow();
     QStringList Filters() const;
 
     std::unique_ptr<FileDialog> m_dialog;
+    bool m_isWaiting { false }; // to be shown
     QUrl m_directory;
     QUrl m_file;
     QString m_filter;

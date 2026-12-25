@@ -5,6 +5,8 @@
 #include "Logo.h"
 #include "ButtonSorter.h"
 #include "Dialogs.h"
+#include "EndTask.h"
+#include "SecurityWindow.h"
 #include "Gripper.h"
 #include "QuickLaunch.h"
 #include "TrayWidget.h"
@@ -70,6 +72,8 @@ TaskbarWindow::TaskbarWindow()
     connect(&m_shell, &ShellClient::ShortcutPressed, this, [this](ShellClient::Shortcut shortcut) {
         if (shortcut == ShellClient::Shortcut::Run)
             ShowRunDialog(m_launcher);
+        else if (shortcut == ShellClient::Shortcut::Security)
+            ShowSecurityWindow(m_shell);
         else
             Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager"), shortcut == ShellClient::Shortcut::Explorer ? QStringLiteral("computer:/") : QStringLiteral("--search") });
     });
@@ -261,6 +265,7 @@ void TaskbarWindow::ShowWindowMenu(ShellWindow* window, QPoint position)
         menu->addAction(tr("&Add to Quick Launch"), window, [this, entry = *entry] { m_quickLaunch->Add(entry); });
     menu->addSeparator();
     menu->addAction(tr("&Close"), window, [window] { window->Close(); });
+    menu->addAction(tr("&End Task"), window, [window] { EndTask(*window); });
     menu->popup(QPoint(position.x(), mapToGlobal(QPoint(0, 0)).y() - menu->sizeHint().height()));
 }
 

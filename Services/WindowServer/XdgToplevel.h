@@ -17,6 +17,12 @@ public:
     Toplevel const* Parent() const override;
     wlr_box SurfaceGeometry() const override { return m_toplevel->base->geometry; }
     void Close() override { wlr_xdg_toplevel_send_close(m_toplevel); }
+    pid_t ProcessId() const override
+    {
+        pid_t pid = 0;
+        wl_client_get_credentials(wl_resource_get_client(m_toplevel->resource), &pid, nullptr, nullptr);
+        return pid;
+    }
 
     void SetDecoration(wlr_xdg_toplevel_decoration_v1*);
     void SetHasLegacyDecoration(bool);

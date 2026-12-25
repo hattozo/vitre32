@@ -104,7 +104,7 @@ void PowerSaver::Suspend()
         sigprocmask(SIG_SETMASK, &none, nullptr);
         ::setsid();
         if (::fork() == 0) {
-            ::execlp("sh", "sh", "-c", "systemctl suspend 2>/dev/null || loginctl suspend 2>/dev/null || zzz", nullptr);
+            ::execlp("sh", "sh", "-c", "exec </dev/null; systemctl --no-ask-password suspend 2>/dev/null || loginctl suspend 2>/dev/null || zzz", nullptr);
             ::_exit(127);
         }
         ::_exit(0);

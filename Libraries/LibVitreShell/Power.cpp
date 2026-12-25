@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#include "Power.h"
+
+#include <QCoreApplication>
+#include <QFileInfo>
+#include <QMessageBox>
+#include <QPointer>
+#include <QProcess>
+#include <QStandardPaths>
+
+namespace Vitre::Power {
+
+static QString Tr(char const* text) { return QCoreApplication::translate("Vitre::Power", text); }
+
+bool HasSystemd() { return QFileInfo(QStringLiteral("/run/systemd/system")).isDir(); }
+
+QStringList CommandFor(Action action, bool hasSystemd)
+{
+    auto const verb = action == Action::Restart ? QStringLiteral("reboot") : action == Action::StandBy ? QStringLiteral("suspend") : QStringLiteral("poweroff");
+    // It would ask on the console, which nobody sees.
+    if (auto const program = QStandardPaths::findExecutable(QStringLiteral("systemctl")); hasSystemd && !program.isEmpty())
+        return { program, QStringLiteral("--no-ask-password"), verb };
+    if (auto const program = QStandardPaths::findExecutable(QStringLiteral("loginctl")); !hasSystemd && !program.isEmpty())
+        return { program, verb };
+    if (action == Action::StandBy) {
+        auto const program = QStandardPaths::findExecutable(QStringLiteral("zzz"));
+        return program.isEmpty() ? QStringList {} : QStringList { program };
+    }
+    // Works for members of the operator group on the BSDs.
+    auto const program = QStandardPaths::findExecutable(QStringLiteral("shutdown"));
+    if (program.isEmpty())
+        return {};
+#ifdef __linux__
+    auto const off = QStringLiteral("-h");
+#else
+    auto const off = QStringLiteral("-p");
+#endif
+    return { program, action == Action::Restart ? QStringLiteral("-r") : off, QStringLiteral("now") };
+}
+
+void Do(Action action, QWidget* parent)
+{
+    auto const complain = [action, parent = QPointer<QWidget>(parent)](QString const& why) {
+        auto const what = action == Action::Restart ? Tr("The computer could not be restarted.") : action == Action::StandBy ? Tr("The computer could not be put on standby.") : Tr("The computer could not be shut down.");
+        QMessageBox::warning(parent, Tr("Shut Down Windows"), why.isEmpty() ? what : what + QStringLiteral("\n\n") + why);
+    };
+    auto command = CommandFor(action);
+    if (command.isEmpty()) {
+        complain(Tr("No program for that was found."));
+        return;
+    }
+    auto* process = new QProcess(qApp);
+    process->setStandardInputFile(QProcess::nullDevice());
+    process->setProcessChannelMode(QProcess::MergedChannels);
+    QObject::connect(process, &QProcess::finished, process, [process, complain](int code, QProcess::ExitStatus status) {
+        process->deleteLater();
+        // Being ended itself means that the system is going down.
+        if (status == QProcess::NormalExit && code != 0)
+            complain(QString::fromLocal8Bit(process->readAll()).trimmed());
+    });
+    QObject::connect(process, &QProcess::errorOccurred, process, [process, complain](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart)
+            return;
+        process->deleteLater();
+        complain(process->errorString());
+    });
+    process->start(command.takeFirst(), command);
+}
+
+}

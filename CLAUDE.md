@@ -118,6 +118,10 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 
 **Login screen.** `Login` runs in a WindowServer of its own (`vitre32-login`) and speaks with greetd, which does everything that needs root. Never write a replacement for that lightly: a mistake locks users out. By the user's wish it looks like Windows' defaults and follows nobody's colors. "Import from ISO..." in its options starts `Setup --login-screen` through greetd as the user who logs on, since the login screen can't read their files. That wizard runs `ImportWindows --share` with `sudo`, which copies the finished import and the layouts of screens and keyboard to `/usr/local/share/Vitre32`; ISOs are never read as root.
 
+**Shutting down.** `Power` (in `LibVitreShell`) finds the command. The `loginctl` of systemd can't turn the computer off, unlike that of elogind, so `systemctl` does it there. Never try this without a sandbox that hides `/run`: it works.
+
+**Console.** It is seen for a moment between two sessions, so `SessionManager` and `vitre32-login` clear it and print nothing there. The login screen's messages are in `journalctl -t vitre32-login`.
+
 **Text cursor.** `TextCursor` inverts what is below the pointer, by reading the last image of the screen. It only does so for cursors that are nothing but black.
 
 **Mouse.** The compositor applies `[Mouse]`: it swaps the buttons itself, for all devices, and libinput does speed and acceleration. Qt programs get the double-click time from the platform theme. Games lock the pointer or keep it in their window (`Input::UpdateConstraint`), which only works while their window has the keyboard. Xwayland needs a motion after the pointer entered a window, or it sends the next click elsewhere.

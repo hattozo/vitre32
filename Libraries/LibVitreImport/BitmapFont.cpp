@@ -43,6 +43,13 @@ static BitmapFont ReadFnt(Bytes data)
         }
         font.glyphs.push_back(std::move(glyph));
     }
+    // Characters that the font lacks have the block of its default character.
+    // Without them, programs take another font or write "..." instead.
+    if (std::size_t const missing = data.U8(97); missing < font.glyphs.size()) {
+        auto const block = font.glyphs[missing];
+        if (std::find(block.pixels.begin(), block.pixels.end(), true) != block.pixels.end())
+            std::erase_if(font.glyphs, [&](auto const& glyph) { return glyph.character >= 0x7f && glyph.width == block.width && glyph.pixels == block.pixels; });
+    }
     return font;
 }
 

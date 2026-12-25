@@ -1,0 +1,324 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#include "CoverScreen.h"
+
+#include <LibVitreCore/Sound.h>
+#include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreQtTheme/QtTheme.h>
+#include <LibVitreQtTheme/ThemeWatcher.h>
+#include <LibVitreQtTheme/WindowPainter.h>
+#include <LibVitreWayland/LayerShell.h>
+#include <LibVitreWayland/MainScreen.h>
+
+#include <QApplication>
+#include <QKeyEvent>
+#include <QLabel>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPushButton>
+#include <QScreen>
+#include <QStyle>
+
+#include <utility>
+
+namespace Vitre {
+
+static QPointer<CoverScreen> s_open;
+
+static WindowLayout LayoutOf(QSize content, bool canClose)
+{
+    return StylePainter::LayoutWindow(content.width(), content.height(), canClose ? 1 : 0, ThemeWatcher::Instance().Current(), false, false);
+}
+
+// The window
+
+CoverWindow::CoverWindow(QString const& title, QSize content, bool canClose)
+    : m_content(new QWidget(this))
+    , m_canClose(canClose)
+{
+    setWindowTitle(title);
+    m_content->setFixedSize(content);
+    auto const layout = LayoutOf(content, canClose);
+    setFixedSize(layout.frame.width, layout.frame.height);
+    m_content->move(layout.content.x - layout.frame.x, layout.content.y - layout.frame.y);
+}
+
+CoverScreen& CoverWindow::Screen() const { return *static_cast<CoverScreen*>(parentWidget()); }
+
+void CoverWindow::Leave()
+{
+    Q_EMIT Left();
+    Screen().Pop(this);
+}
+
+void CoverWindow::SetActive(bool active)
+{
+    if (!active && isAncestorOf(QApplication::focusWidget()))
+        m_lastFocus = QApplication::focusWidget();
+    m_active = active;
+    setAttribute(Qt::WA_TransparentForMouseEvents, !active);
+    if (active && m_lastFocus)
+        m_lastFocus->setFocus();
+    update();
+}
+
+QRect CoverWindow::CloseButton() const
+{
+    if (!m_canClose)
+        return {};
+    auto const layout = LayoutOf(m_content->size(), true);
+    return ToQRect(layout.buttons.front()).translated(-layout.frame.x, -layout.frame.y);
+}
+
+void CoverWindow::paintEvent(QPaintEvent*)
+{
+    QPainter painter(this);
+    auto const& theme = ThemeWatcher::Instance().Current();
+    DrawWindow(painter, QPoint(0, 0), m_content->size(), theme, m_active ? WindowState::Active : WindowState::Inactive, windowTitle(), QIcon(), LoadFont(FontKind::Title), m_canClose ? 1 : 0);
+    if (m_closePressed) {
+        QtCanvas canvas(painter);
+        StylePainter::DrawTitleButton(canvas, FromQRect(CloseButton()), theme, PixelGlyph::Close, { .pressed = true });
+    }
+}
+
+// Tab stays in this window.
+bool CoverWindow::focusNextPrevChild(bool next)
+{
+    auto* start = QApplication::focusWidget();
+    if (!start || !isAncestorOf(start))
+        start = this;
+    for (auto* widget = next ? start->nextInFocusChain() : start->previousInFocusChain(); widget != start; widget = next ? widget->nextInFocusChain() : widget->previousInFocusChain()) {
+        if (isAncestorOf(widget) && (widget->focusPolicy() & Qt::TabFocus) && widget->isEnabled() && widget->isVisible()) {
+            widget->setFocus(next ? Qt::TabFocusReason : Qt::BacktabFocusReason);
+            return true;
+        }
+    }
+    return true;
+}
+
+void CoverWindow::keyPressEvent(QKeyEvent* event)
+{
+    if (event->key() == Qt::Key_Escape) {
+        Cancel();
+        return;
+    }
+    if (event->key() != Qt::Key_Return && event->key() != Qt::Key_Enter) {
+        QWidget::keyPressEvent(event);
+        return;
+    }
+    // The button with the focus, or else the default one, as in a QDialog.
+    auto* chosen = qobject_cast<QPushButton*>(QApplication::focusWidget());
+    for (auto* button : findChildren<QPushButton*>()) {
+        if (!chosen && button->isDefault())
+            chosen = button;
+    }
+    if (chosen && chosen->isEnabled())
+        chosen->click();
+}
+
+void CoverWindow::mousePressEvent(QMouseEvent* event)
+{
+    m_closePressed = CloseButton().contains(event->position().toPoint());
+    update(CloseButton());
+}
+
+void CoverWindow::mouseReleaseEvent(QMouseEvent* event)
+{
+    bool const wasPressed = std::exchange(m_closePressed, false);
+    update(CloseButton());
+    if (wasPressed && CloseButton().contains(event->position().toPoint()))
+        Cancel();
+}
+
+// The screen
+
+// Every other pixel is black, and the others stay as they are.
+static void PaintBackground(QPainter& painter, QRect const& area, CoverScreen::Background background)
+{
+    if (background == CoverScreen::Background::Plain) {
+        painter.fillRect(area, ToQColor(ThemeWatcher::Instance().Current()[ColorRole::Background]));
+        return;
+    }
+    static QImage const s_tile = [] {
+        QImage tile(2, 2, QImage::Format_ARGB32_Premultiplied);
+        tile.fill(Qt::transparent);
+        tile.setPixelColor(0, 0, Qt::black);
+        tile.setPixelColor(1, 1, Qt::black);
+        return tile;
+    }();
+    painter.setCompositionMode(QPainter::CompositionMode_Source);
+    painter.fillRect(area, QBrush(s_tile));
+    painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
+}
+
+namespace {
+
+class OtherScreen final : public QWidget {
+public:
+    explicit OtherScreen(CoverScreen::Background background)
+        : m_background(background)
+    {
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        PaintBackground(painter, rect(), m_background);
+    }
+
+private:
+    CoverScreen::Background const m_background;
+};
+
+class Message final : public CoverWindow {
+public:
+    Message(QString const& title, QString const& text, bool isWarning)
+        : CoverWindow(title, SizeFor(text), true)
+    {
+        auto* icon = new QLabel(Content());
+        icon->setPixmap(style()->standardIcon(isWarning ? QStyle::SP_MessageBoxWarning : QStyle::SP_MessageBoxInformation).pixmap(32, 32));
+        icon->move(11, 11);
+        auto* label = new QLabel(text, Content());
+        label->setTextFormat(Qt::PlainText);
+        label->setWordWrap(true);
+        label->setGeometry(QRect(QPoint(58, 11), TextSize(text)));
+        auto* ok = new QPushButton(tr("OK"), Content());
+        ok->setDefault(true);
+        ok->setGeometry((Content()->width() - 75) / 2, Content()->height() - 34, 75, 23);
+        connect(ok, &QPushButton::clicked, this, &Message::Leave);
+    }
+
+private:
+    static QSize TextSize(QString const& text)
+    {
+        auto const area = QFontMetrics(QApplication::font()).boundingRect(QRect(0, 0, 360, 1000), Qt::TextWordWrap, text);
+        return { area.width() + 4, std::max(32, area.height()) };
+    }
+    static QSize SizeFor(QString const& text)
+    {
+        auto const size = TextSize(text);
+        return { std::max(180, 58 + size.width() + 14), 11 + size.height() + 14 + 34 };
+    }
+};
+
+}
+
+static bool Cover(QWidget& widget, QScreen& screen, bool withKeyboard, QString const& name)
+{
+    widget.setAttribute(Qt::WA_TranslucentBackground);
+    widget.setAttribute(Qt::WA_DeleteOnClose);
+    widget.resize(screen.size());
+    LayerOptions options;
+    options.screen = &screen;
+    options.layer = LayerOptions::Layer::Overlay;
+    options.exclusiveZone = -1;
+    options.anchors = Qt::TopEdge | Qt::BottomEdge | Qt::LeftEdge | Qt::RightEdge;
+    options.keyboard = withKeyboard ? LayerOptions::Keyboard::Exclusive : LayerOptions::Keyboard::None;
+    options.name = name;
+    options.closed = [widget = QPointer<QWidget>(&widget)] {
+        QMetaObject::invokeMethod(qApp, [widget] { delete widget; }, Qt::QueuedConnection);
+    };
+    if (!MakeLayerSurface(widget, options))
+        return false;
+    widget.show();
+    return true;
+}
+
+CoverScreen* CoverScreen::Current() { return s_open; }
+
+CoverScreen* CoverScreen::Open(Background background, QString const& name)
+{
+    if (s_open)
+        return nullptr;
+    auto* main = MainScreen::Instance().Get();
+    if (!main)
+        main = QGuiApplication::primaryScreen();
+    if (!main)
+        return nullptr;
+    auto* screen = new CoverScreen(background);
+    if (!Cover(*screen, *main, true, name)) {
+        delete screen;
+        return nullptr;
+    }
+    s_open = screen;
+    for (auto* other : QGuiApplication::screens()) {
+        if (other == main)
+            continue;
+        auto* cover = new OtherScreen(background);
+        if (Cover(*cover, *other, false, name))
+            screen->m_others << cover;
+        else
+            delete cover;
+    }
+    return screen;
+}
+
+CoverScreen::CoverScreen(Background background)
+    : m_background(background)
+{
+}
+
+CoverScreen::~CoverScreen()
+{
+    for (auto const& other : m_others)
+        delete other;
+}
+
+void CoverScreen::Push(CoverWindow* window)
+{
+    if (!m_windows.isEmpty())
+        m_windows.last()->SetActive(false);
+    QPointer<QWidget> const first = window->focusWidget(); // which a new parent forgets
+    window->setParent(this);
+    m_windows << window;
+    Arrange();
+    window->show();
+    window->raise();
+    if (first)
+        first->setFocus();
+    else
+        window->focusNextPrevChild(true);
+}
+
+void CoverScreen::Pop(CoverWindow* window)
+{
+    if (!m_windows.removeOne(window))
+        return;
+    window->hide();
+    window->deleteLater();
+    if (m_windows.isEmpty())
+        close();
+    else
+        m_windows.last()->SetActive(true);
+}
+
+void CoverScreen::Tell(QString const& title, QString const& text, bool isWarning)
+{
+    Sound::Play(isWarning ? "SystemExclamation" : "SystemAsterisk");
+    Push(new Message(title, text, isWarning));
+}
+
+// Windows puts such windows into the upper third.
+void CoverScreen::Arrange()
+{
+    for (auto* window : m_windows)
+        window->move((width() - window->width()) / 2, (height() - window->height()) / 3);
+}
+
+void CoverScreen::resizeEvent(QResizeEvent*) { Arrange(); }
+
+void CoverScreen::keyPressEvent(QKeyEvent* event)
+{
+    // Nothing has the focus after a click beside the window.
+    if (!m_windows.isEmpty() && !m_windows.last()->isAncestorOf(focusWidget()))
+        m_windows.last()->focusNextPrevChild(true);
+    event->accept();
+}
+
+void CoverScreen::paintEvent(QPaintEvent*)
+{
+    QPainter painter(this);
+    PaintBackground(painter, rect(), m_background);
+}
+
+}

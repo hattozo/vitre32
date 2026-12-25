@@ -33,6 +33,7 @@ public:
     void SetMinimized(bool);
     void SetMaximized(bool);
     void Close();
+    void Kill(); // its program, at once
     void MoveToWorkspace(int);
     void SetAlwaysOnTop(bool);
     void Move(); // with the pointer, until the user clicks
@@ -89,7 +90,7 @@ public:
     void ToggleShowDesktop();
     enum class Arrangement { Cascade, TileHorizontally, TileVertically };
     void ArrangeWindows(Arrangement);
-    enum class Shortcut { Run, Explorer, Search }; // with the Super key
+    enum class Shortcut { Run, Explorer, Search, Security }; // the last is Ctrl+Alt+Del
     void Lock();
 
     // Hears of a key wherever the focus is, as KeyChanged(). Modifiers are

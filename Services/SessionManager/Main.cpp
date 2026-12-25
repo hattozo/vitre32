@@ -16,6 +16,7 @@
 #include <cerrno>
 #include <chrono>
 #include <csignal>
+#include <ctime>
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
@@ -145,7 +146,15 @@ int StartSession(char const* self, std::vector<std::string> const& serverOptions
         // The last session's log may explain why there is a new one.
         std::error_code ec;
         fs::rename(log, log.string() + ".old", ec);
-        std::cout << "Starting Vitre32. Messages go to " << log.string() << std::endl;
+        // A login screen shows the console for a moment before and after the
+        // session, so nothing may stand there, not even a cursor. Whoever
+        // starts this from a shell wants to know, and needs the cursor later.
+        if (std::getenv("XDG_SESSION_DESKTOP")) {
+            if (::isatty(STDOUT_FILENO))
+                std::cout << "\033[H\033[2J\033[?25l" << std::flush;
+        } else {
+            std::cout << "Starting Vitre32. Messages go to " << log.string() << std::endl;
+        }
         if (int const fd = ::open(log.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600); fd >= 0) {
             ::dup2(fd, STDOUT_FILENO);
             ::dup2(fd, STDERR_FILENO);
@@ -304,6 +313,8 @@ int RunComponents(char const* self)
     if (auto const* existing = std::getenv("QT_PLUGIN_PATH"))
         plugins = std::string(existing) + ':' + plugins;
     ::setenv("QT_PLUGIN_PATH", plugins.c_str(), 1);
+
+    ::setenv("VITRE_SESSION_START", std::to_string(std::time(nullptr)).c_str(), 1);
 
     // Programs that the message bus starts need these too. A nested session
     // shares the bus with the desktop around it, which must keep its own.

@@ -11,8 +11,10 @@
 #include "VitreShellV1-protocol.h"
 
 #include <algorithm>
+#include <csignal>
 #include <filesystem>
 #include <utility>
+#include <unistd.h>
 
 namespace Vitre {
 
@@ -110,11 +112,15 @@ static struct vitre_shell_v1_interface const s_implementation = {
         if (auto* toplevel = shell ? shell->GetServer().ToplevelFor(wlr_surface_from_resource(surface)) : nullptr)
             toplevel->PlaceInCorner();
     },
+    .kill_toplevel = [](wl_client*, wl_resource* resource, wl_resource* handle) {
+        if (auto* shell = From(resource))
+            shell->Kill(resource, handle);
+    },
 };
 
 ShellProtocol::ShellProtocol(Server& server)
     : m_server(server)
-    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 8, this, Bind))
+    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 9, this, Bind))
 {
 }
 
@@ -245,8 +251,9 @@ void ShellProtocol::RequestSystemMenu()
 
 void ShellProtocol::SendShortcut(Shortcut shortcut)
 {
+    auto const since = shortcut == Shortcut::Security ? VITRE_SHELL_V1_SHORTCUT_SECURITY_SINCE_VERSION : VITRE_SHELL_V1_SHORTCUT_PRESSED_SINCE_VERSION;
     for (auto* resource : m_resources) {
-        if (wl_resource_get_version(resource) >= VITRE_SHELL_V1_SHORTCUT_PRESSED_SINCE_VERSION)
+        if (wl_resource_get_version(resource) >= since)
             vitre_shell_v1_send_shortcut_pressed(resource, std::uint32_t(shortcut));
     }
 }
@@ -333,6 +340,23 @@ static bool IsOwnProgram([[maybe_unused]] wl_client* client)
 #else
     return true;
 #endif
+}
+
+void ShellProtocol::Kill(wl_resource* resource, wl_resource* handle)
+{
+    auto* toplevel = ToplevelOf(handle);
+    if (!toplevel)
+        return;
+    pid_t asking = 0;
+    wl_client_get_credentials(wl_resource_get_client(resource), &asking, nullptr, nullptr);
+    if (!IsOwnProgram(wl_resource_get_client(resource))) {
+        wlr_log(WLR_ERROR, "Refused to let another program end one");
+        return;
+    }
+    // Unknown for some windows of X11 programs on other computers.
+    pid_t const pid = toplevel->ProcessId();
+    if (pid <= 1 || pid == ::getpid() || pid == asking || ::kill(pid, SIGKILL) != 0)
+        toplevel->Close();
 }
 
 void ShellProtocol::GrabKey(wl_resource* resource, std::uint32_t id, std::uint32_t modifiers, std::uint32_t keysym)

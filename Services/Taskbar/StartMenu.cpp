@@ -2,7 +2,7 @@
 #include "StartMenu.h"
 
 #include "Dialogs.h"
-#include "ShutDownScreen.h"
+#include "ShutDownWindow.h"
 
 #include <LibVitreShell/Places.h>
 #include <LibVitreCore/ConfigFile.h>
@@ -203,8 +203,8 @@ void StartMenu::Fill()
     AddLarge("system-run", tr("&Run..."), [this] { ShowRunDialog(m_launcher); });
     addSeparator();
     if (isOn("ShowLogOff"))
-        AddLarge("system-log-out", tr("&Log Off..."), [this] { ShutDownScreen::Open(m_shell); });
-    AddLarge("system-shutdown", tr("Sh&ut Down..."), [this] { ShutDownScreen::Open(m_shell); });
+        AddLarge("system-log-out", tr("&Log Off..."), [this] { ShutDownWindow::Open(m_shell); });
+    AddLarge("system-shutdown", tr("Sh&ut Down..."), [this] { ShutDownWindow::Open(m_shell); });
 
     if (isOn("ExpandControlPanel")) {
         auto* panel = settings->addMenu(QIcon::fromTheme(QStringLiteral("control-panel")), tr("&Control Panel"));

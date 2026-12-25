@@ -10,6 +10,7 @@ add_library(LibVitreShell STATIC
     OpenWithDialog.cpp
     PathBar.cpp
     Places.cpp
+    Power.cpp
     ProgramFile.cpp
     Thumbnails.cpp
     TrashCan.cpp

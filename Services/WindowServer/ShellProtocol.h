@@ -23,7 +23,7 @@ public:
     void WorkspaceChanged();
     void ThemeChanged();
     void RequestSystemMenu();
-    enum class Shortcut { Run, Explorer, Search };
+    enum class Shortcut { Run, Explorer, Search, Security };
     void SendShortcut(Shortcut);
     void LoggingOut();
     enum class VolumeKey : std::uint32_t { Up, Down, Mute };
@@ -40,6 +40,7 @@ public:
     void UngrabKey(wl_resource*, std::uint32_t id);
 
     void ToplevelChanged(Toplevel const&);
+    void Kill(wl_resource*, wl_resource* handle); // the program of a window
     void SendToplevelState(wl_resource*, wl_resource* handle, Toplevel const&);
     Toplevel* ToplevelOf(wl_resource* handle) const; // null once it is gone
     enum class Screenshot : std::uint32_t { Desktop, Region, Window, Screen, RegionToClipboard };

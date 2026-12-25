@@ -8,6 +8,8 @@
 #include <QMimeDatabase>
 #include <QWindow>
 
+#include <utility>
+
 namespace Vitre {
 
 FileDialogHelper::FileDialogHelper() = default;
@@ -85,19 +87,30 @@ bool FileDialogHelper::show(Qt::WindowFlags flags, Qt::WindowModality modality, 
     m_dialog->setWindowModality(modality);
     m_dialog->winId();
     m_dialog->windowHandle()->setTransientParent(parent);
-    m_dialog->show();
+    // Qt has a dialog of its own that it doesn't show. It becomes modal right
+    // after this, and would block ours if that was there before it.
+    m_isWaiting = true;
+    QMetaObject::invokeMethod(this, &FileDialogHelper::ShowNow, Qt::QueuedConnection);
     return true;
+}
+
+void FileDialogHelper::ShowNow()
+{
+    if (std::exchange(m_isWaiting, false) && m_dialog)
+        m_dialog->show();
 }
 
 void FileDialogHelper::exec()
 {
-    // show() was called before.
+    // show() was called before, but nothing is visible yet.
+    m_isWaiting = false;
     if (m_dialog)
         m_dialog->exec();
 }
 
 void FileDialogHelper::hide()
 {
+    m_isWaiting = false;
     if (m_dialog)
         m_dialog->hide();
 }

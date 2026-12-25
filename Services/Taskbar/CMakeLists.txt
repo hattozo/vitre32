@@ -4,13 +4,17 @@ add_executable(Taskbar
     Applets.cpp
     ButtonSorter.cpp
     ClockWidget.cpp
+    CoverScreen.cpp
     Dialogs.cpp
+    EndTask.cpp
     Logo.cpp
     Main.cpp
+    PasswordChanger.cpp
     QuickLaunch.cpp
     RemoteMenu.cpp
+    SecurityWindow.cpp
     StatusNotifier.cpp
-    ShutDownScreen.cpp
+    ShutDownWindow.cpp
     StartMenu.cpp
     TaskButton.cpp
     TaskbarWindow.cpp

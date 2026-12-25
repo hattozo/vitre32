@@ -342,6 +342,23 @@ TEST(ReadsFontsOfPixels)
     auto const bold = Emboldened(fonts.at(0));
     CHECK(bold.glyphs.at(0).width == 4 && (bold.glyphs.at(0).pixels == std::vector<bool> { 0, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 }));
     Mistreat(file.data, [](auto const& bad) { ReadFon(bad); });
+
+    // Three characters from 0x84 on, of which the last is the default one, and the
+    // middle one is missing.
+    Writer gaps;
+    gaps.U16(0x200).PadTo(66).U16(0).U16(8).PadTo(74).U16(1).U16(0).PadTo(88).U16(1).PadTo(95);
+    for (int const byte : { 0x84, 0x86, 2 })
+        gaps.data.push_back(std::uint8_t(byte));
+    gaps.PadTo(118).U16(3).U16(130).U16(3).U16(131).U16(3).U16(131);
+    for (int const row : { 0x40, 0xe0 })
+        gaps.data.push_back(std::uint8_t(row));
+    gaps.PadTo((gaps.data.size() + 15) / 16 * 16);
+    Writer second;
+    second.Text("MZ").PadTo(0x3c).U32(0x40).Text("NE").PadTo(0x40 + 0x24).U16(0x40);
+    second.PadTo(0x80).U16(4).U16(0x8008).U16(1).U32(0).U16(0xb).U16(std::uint16_t(gaps.data.size() / 16)).U32(0).U32(0).U16(0);
+    second.PadTo(0xb0).Add(gaps.data);
+    auto const known = ReadFon(second.data);
+    CHECK(known.at(0).glyphs.size() == 1 && known.at(0).glyphs.at(0).character == 0x84);
 }
 
 TEST(CursorsGetAShadow)

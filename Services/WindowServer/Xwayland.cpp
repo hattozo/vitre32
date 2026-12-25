@@ -134,6 +134,7 @@ public:
         return { 0, 0, m_window->width, m_window->height };
     }
     void Close() override { wlr_xwayland_surface_close(m_window); }
+    pid_t ProcessId() const override { return m_window->pid; }
 
 private:
     void Associated()

@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#pragma once
+
+#include <QPointer>
+#include <QWidget>
+
+namespace Vitre {
+
+class CoverScreen;
+
+// A window that is drawn here and not by the compositor, as it belongs to the
+// picture that covers the screen. Its content comes from the subclass.
+class CoverWindow : public QWidget {
+    Q_OBJECT
+public:
+    CoverWindow(QString const& title, QSize content, bool canClose);
+
+    // Goes back to the window below, or closes the screen after the last one.
+    void Leave();
+
+Q_SIGNALS:
+    void Left();
+
+protected:
+    QWidget* Content() const { return m_content; }
+    CoverScreen& Screen() const;
+    // Escape and the button in the titlebar
+    virtual void Cancel() { Leave(); }
+
+    bool focusNextPrevChild(bool next) override;
+    void keyPressEvent(QKeyEvent*) override;
+    void mousePressEvent(QMouseEvent*) override;
+    void mouseReleaseEvent(QMouseEvent*) override;
+    void paintEvent(QPaintEvent*) override;
+
+private:
+    friend class CoverScreen;
+    QRect CloseButton() const;
+    void SetActive(bool);
+
+    QWidget* m_content;
+    QPointer<QWidget> m_lastFocus;
+    bool const m_canClose;
+    bool m_active { true };
+    bool m_closePressed { false };
+};
+
+// Covers all screens, so that nothing else can be used, and has windows of its
+// own on the main one, of which only the top one works.
+class CoverScreen final : public QWidget {
+    Q_OBJECT
+public:
+    enum class Background {
+        Dots,  // black ones, above the desktop
+        Plain, // where Windows asks for passwords
+    };
+
+    // Null if there is no screen, or if one is open already.
+    static CoverScreen* Open(Background, QString const& name);
+    static CoverScreen* Current();
+
+    void Push(CoverWindow*);
+    // With one button.
+    void Tell(QString const& title, QString const& text, bool isWarning);
+
+protected:
+    void paintEvent(QPaintEvent*) override;
+    void resizeEvent(QResizeEvent*) override;
+    void keyPressEvent(QKeyEvent*) override;
+
+private:
+    friend class CoverWindow;
+    explicit CoverScreen(Background);
+    ~CoverScreen() override;
+    void Pop(CoverWindow*);
+    void Arrange();
+
+    Background const m_background;
+    QList<CoverWindow*> m_windows;
+    QList<QPointer<QWidget>> m_others; // on the other screens
+};
+
+}

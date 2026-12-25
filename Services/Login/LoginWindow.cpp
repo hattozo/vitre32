@@ -4,7 +4,7 @@
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreShell/Banner.h>
-#include <LibVitreShell/Launcher.h>
+#include <LibVitreShell/Power.h>
 #include <LibVitreWayland/ShellClient.h>
 
 #include <QCloseEvent>
@@ -16,7 +16,6 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
-#include <QStandardPaths>
 #include <QVBoxLayout>
 
 namespace Vitre {
@@ -202,11 +201,7 @@ void LoginWindow::ShutDown()
     question.exec();
     if (question.clickedButton() != off && question.clickedButton() != restart)
         return;
-    bool const again = question.clickedButton() == restart;
-    if (!QStandardPaths::findExecutable(QStringLiteral("loginctl")).isEmpty())
-        Launcher::Run({ QStringLiteral("loginctl"), again ? QStringLiteral("reboot") : QStringLiteral("poweroff") });
-    else
-        Launcher::Run({ QStringLiteral("shutdown"), again ? QStringLiteral("-r") : QStringLiteral("-p"), QStringLiteral("now") });
+    Power::Do(question.clickedButton() == restart ? Power::Action::Restart : Power::Action::ShutDown, this);
 }
 
 void LoginWindow::closeEvent(QCloseEvent* event) { event->ignore(); }

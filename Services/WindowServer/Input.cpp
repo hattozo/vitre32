@@ -575,6 +575,12 @@ bool Input::HandleBinding(std::uint32_t modifiers, xkb_keysym_t key)
         return m_server.Shell().SendVolumeKey(ShellProtocol::VolumeKey::Mute);
     if (m_server.Lock().IsLocked())
         return false;
+    if ((modifiers & WLR_MODIFIER_CTRL) && (modifiers & WLR_MODIFIER_ALT) && (key == XKB_KEY_Delete || key == XKB_KEY_KP_Delete)) {
+        m_server.CloseMenu();
+        m_server.EndCycle(false);
+        m_server.Shell().SendShortcut(ShellProtocol::Shortcut::Security);
+        return true;
+    }
     if (m_server.Menu())
         return HandleMenuKey(key);
 

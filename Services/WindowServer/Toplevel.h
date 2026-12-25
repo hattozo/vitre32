@@ -25,6 +25,7 @@ public:
     // Where the content begins within the surface.
     virtual wlr_box SurfaceGeometry() const = 0;
     virtual void Close() = 0;
+    virtual pid_t ProcessId() const = 0; // 0 if unknown
 
     wlr_foreign_toplevel_handle_v1* ForeignHandle() const { return m_foreign; }
     // The window's content on its own, whatever covers it on the screen. Only

@@ -493,6 +493,28 @@ TEST(ScreenshotOfARegion)
     CHECK(client.WaitFor([&] { return CountColor(*client.Screenshot(), Green) == 600 * 300; }));
 }
 
+TEST(SecurityWindow)
+{
+    Client client;
+    client.StartInput();
+    CHECK(WaitForPixel(client, 500, 700, Panel));
+    client.Shortcut({ KEY_LEFTCTRL, KEY_LEFTALT, KEY_DELETE });
+    // It covers the taskbar, and has a window in the upper third.
+    CHECK(WaitForPixel(client, 500, 700, Desktop));
+    CHECK(client.WaitFor([&] { return CountColor(*client.Screenshot(), Panel) > 30000; }));
+    // Another one on top, from which Escape leads back.
+    ::usleep(500000);
+    auto const before = CountColor(*client.Screenshot(), Panel);
+    client.Shortcut({ KEY_LEFTALT, KEY_L });
+    CHECK(client.WaitFor([&] { return CountColor(*client.Screenshot(), Panel) != before; }));
+    ::usleep(500000);
+    client.Shortcut({ KEY_ESC });
+    CHECK(client.WaitFor([&] { return CountColor(*client.Screenshot(), Panel) == before; }));
+    CHECK(client.Screenshot()->At(500, 700) == Desktop);
+    client.Shortcut({ KEY_ESC });
+    CHECK(WaitForPixel(client, 500, 700, Panel));
+}
+
 TEST(CrashedTaskbarComesBack)
 {
     Client client;

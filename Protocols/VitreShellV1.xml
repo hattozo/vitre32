@@ -5,7 +5,7 @@
     SPDX-License-Identifier: BSD-2-Clause
   </copyright>
 
-  <interface name="vitre_shell_v1" version="8">
+  <interface name="vitre_shell_v1" version="9">
     <description summary="workspaces and theme of the Vitre32 desktop">
       For Vitre32's own shell components, such as the taskbar's workspace
       picker. On binding, the compositor sends workspace_count and
@@ -278,10 +278,11 @@
       <entry name="run" value="0"/>
       <entry name="explorer" value="1"/>
       <entry name="search" value="2"/>
+      <entry name="security" value="3" since="9" summary="Ctrl+Alt+Del"/>
     </enum>
 
     <event name="shortcut_pressed" since="7">
-      <description summary="the user pressed Super together with another key"/>
+      <description summary="the user pressed one of these shortcuts"/>
       <arg name="shortcut" type="uint" enum="shortcut"/>
     </event>
 
@@ -290,6 +291,13 @@
         Everything but the background is hidden already.
       </description>
     </event>
+
+    <request name="kill_toplevel" since="9">
+      <description summary="end the program of a window at once">
+        It can't save anything. Only programs of the desktop may ask for this.
+      </description>
+      <arg name="toplevel" type="object" interface="zwlr_foreign_toplevel_handle_v1"/>
+    </request>
 
     <enum name="modifiers" bitfield="true">
       <entry name="shift" value="1"/>
