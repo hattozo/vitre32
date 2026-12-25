@@ -165,6 +165,28 @@ TEST(WindowIsFramedAndUsable)
     CHECK(client.WaitFor([&] { x11.Handle(); return x11.closeRequested; }));
 }
 
+// Wine looks for the space without the taskbar itself.
+TEST(TellsWherePanelsAre)
+{
+    Client client;
+    X11 x11;
+    auto const area = [&](char const* name) {
+        std::vector<std::uint32_t> values;
+        auto* reply = xcb_get_property_reply(x11.connection, xcb_get_property(x11.connection, 0, x11.screen->root, x11.Atom(name), XCB_ATOM_CARDINAL, 0, 16), nullptr);
+        if (reply) {
+            auto const* first = static_cast<std::uint32_t const*>(xcb_get_property_value(reply));
+            values.assign(first, first + reply->value_len);
+        }
+        std::free(reply);
+        return values;
+    };
+    std::vector<std::uint32_t> const all { 0, 0, 1280, 720 };
+    std::vector<std::uint32_t> const rest { 0, 0, 1280, 692 };
+    CHECK(client.WaitFor([&] { return area("_NET_WORKAREA") == all && area("_GTK_WORKAREAS_D0") == all; }));
+    TestPanel panel(client, 28, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE, 0x0000aa);
+    CHECK(client.WaitFor([&] { return area("_NET_WORKAREA") == rest && area("_GTK_WORKAREAS_D0") == rest; }));
+}
+
 TEST(WindowMaximizesAndResizes)
 {
     Client client;

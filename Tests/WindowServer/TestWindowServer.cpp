@@ -241,6 +241,41 @@ TEST(FixedSizeWindowsDoNotMaximize)
     CHECK(!window.Has(XDG_TOPLEVEL_STATE_MAXIMIZED));
 }
 
+// A maximized window that is dragged gets its old size, but not its old place, and
+// its titlebar stays under the pointer all the time.
+TEST(MaximizedWindowsCanBePulledLoose)
+{
+    Client client;
+    client.StartInput();
+    TestWindow window(client, "Loose", Green);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(X, Y) == Green; }));
+    client.Click(MaximizeX, TitleY, BTN_LEFT);
+    CHECK(client.WaitFor([&] { return window.width == 1280 && client.Screenshot()->At(1200, 400) == Green; }));
+
+    client.MovePointer(960, 8); // at three quarters of its width
+    client.Button(BTN_LEFT, true);
+    client.MovePointer(963, 10); // only an unsteady hand
+    CHECK(window.Has(XDG_TOPLEVEL_STATE_MAXIMIZED));
+    for (int i = 1; i <= 20; ++i) {
+        client.MovePointer(960 - 10 * i, 8 + 10 * i);
+        ::usleep(15000);
+        // The content begins below the titlebar.
+        if (i > 1 && client.Screenshot()->At(960 - 10 * i, 8 + 10 * i + 20) != Green) {
+            std::cerr << "lost it at step " << i << '\n';
+            CHECK(false);
+        }
+    }
+    auto const isThere = [&] {
+        auto const image = client.Screenshot();
+        int const left = 760 - 225;
+        return image->At(left + 2, 300) == Green && image->At(left - 12, 300) != Green && image->At(left + 297, 300) == Green && image->At(left + 312, 300) != Green;
+    };
+    CHECK(client.WaitFor([&] { return window.width == 300 && isThere(); }));
+    client.Button(BTN_LEFT, false);
+    ::usleep(500000); // longer than any animation
+    CHECK(isThere());
+}
+
 TEST(MaximizeRespectsPanels)
 {
     Client client;

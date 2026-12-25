@@ -51,6 +51,7 @@ public:
     // The window can't be interacted with any more.
     void Forget(Toplevel*);
 
+    void MovedWindowCommitted(Toplevel const&);
     // Ends all grabs, menus and drags, because the screen gets locked.
     void CancelEverything();
     // From a menu: the window follows until the next click.
@@ -110,6 +111,7 @@ private:
 
     void HoverFrame(Toplevel*, Frame::Hit const&);
     void BeginMove(Toplevel&);
+    void HoldPulledLoose();
     void BeginResize(Toplevel&, std::uint32_t edges);
     void EndGrab();
     void SetCursor(char const* name);
@@ -161,6 +163,7 @@ private:
     double m_grabY { 0 };
     wlr_box m_grabBox {};
     std::uint32_t m_grabEdges { 0 };
+    double m_grabFraction { -1 }; // of the width, for a window that was pulled loose
     int m_grabButton { -1 };
     wlr_surface* m_pressedSurface { nullptr }; // that got the last click
     double m_pressedX { 0 };                   // where its corner is

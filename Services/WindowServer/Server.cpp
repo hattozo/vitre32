@@ -486,6 +486,13 @@ void Server::OutputsChanged()
         m_lock->OutputsChanged();
 }
 
+// A panel came, went or changed its size.
+void Server::UsableAreaChanged()
+{
+    if (m_xwayland)
+        m_xwayland->UpdateWorkArea();
+}
+
 void Server::ApplyOutputConfiguration(wlr_output_configuration_v1* configuration, bool testOnly)
 {
     std::size_t count = 0;

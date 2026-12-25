@@ -102,6 +102,8 @@ void Toplevel::Committed()
         auto const geometry = SurfaceGeometry();
         wlr_scene_subsurface_tree_set_clip(&m_captureTree->node, &geometry);
     }
+    if (m_grabbed && !m_resizing)
+        m_server.GetInput().MovedWindowCommitted(*this);
     RefreshFrame();
 }
 
@@ -320,6 +322,16 @@ void Toplevel::SetPlacement(Placement placement)
         }
     }
     ChangePlacement(placement);
+}
+
+void Toplevel::PullLoose()
+{
+    Sound::Play("RestoreDown");
+    m_flyingTo.reset();
+    // Not back to its old place first.
+    m_floating.x = m_x;
+    m_floating.y = m_y;
+    ChangePlacement(Placement::Floating);
 }
 
 void Toplevel::ChangePlacement(Placement placement)

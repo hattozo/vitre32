@@ -7,7 +7,11 @@
 #include "Toplevel.h"
 
 #include <algorithm>
+#include <climits>
 #include <cstdlib>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 namespace Vitre {
 
@@ -421,13 +425,53 @@ Xwayland::~Xwayland()
 
 char const* Xwayland::DisplayName() const { return m_xwayland->display_name; }
 
+// The space for maximized windows. A program like Wine looks for it itself.
 void Xwayland::UpdateWorkArea()
 {
-    auto const* output = m_server.OutputUnderCursor();
-    if (!m_ready || !output)
+    if (!m_ready || m_server.Outputs().empty())
         return;
-    auto const area = output->UsableArea();
+    // What GNOME made up, as the standard has only one area for all screens.
+    std::vector<std::uint32_t> areas;
+    int left = INT_MAX, top = INT_MAX, right = INT_MIN, bottom = INT_MIN;
+    for (auto const& output : m_server.Outputs()) {
+        auto const all = output->Area();
+        auto const usable = output->UsableArea();
+        for (int const value : { usable.x, usable.y, usable.width, usable.height })
+            areas.push_back(std::uint32_t(std::max(0, value)));
+        left = std::min(left, all.x);
+        top = std::min(top, all.y);
+        right = std::max(right, all.x + all.width);
+        bottom = std::max(bottom, all.y + all.height);
+    }
+    // For the standard, all screens without what panels take at the outer edges.
+    wlr_box area { left, top, right - left, bottom - top };
+    for (auto const& output : m_server.Outputs()) {
+        auto const all = output->Area();
+        auto const usable = output->UsableArea();
+        int const right2 = area.x + area.width;
+        int const bottom2 = area.y + area.height;
+        int const x = all.x == left ? std::max(area.x, usable.x) : area.x;
+        int const y = all.y == top ? std::max(area.y, usable.y) : area.y;
+        area = { x, y,
+            (all.x + all.width == right ? std::min(right2, usable.x + usable.width) : right2) - x,
+            (all.y + all.height == bottom ? std::min(bottom2, usable.y + usable.height) : bottom2) - y };
+    }
     wlr_xwayland_set_workareas(m_xwayland, &area, 1);
+
+    auto* connection = wlr_xwayland_get_xwm_connection(m_xwayland);
+    auto const atom = [&](std::string_view name) {
+        auto* reply = xcb_intern_atom_reply(connection, xcb_intern_atom(connection, 0, std::uint16_t(name.size()), name.data()), nullptr);
+        auto const result = reply ? reply->atom : xcb_atom_t(XCB_ATOM_NONE);
+        std::free(reply);
+        return result;
+    };
+    auto const root = xcb_setup_roots_iterator(xcb_get_setup(connection)).data->root;
+    xcb_change_property(connection, XCB_PROP_MODE_REPLACE, root, atom("_GTK_WORKAREAS_D0"), XCB_ATOM_CARDINAL, 32, std::uint32_t(areas.size()), areas.data());
+    if (!std::exchange(m_toldWorkAreas, true)) {
+        auto const supported = atom("_GTK_WORKAREAS");
+        xcb_change_property(connection, XCB_PROP_MODE_APPEND, root, atom("_NET_SUPPORTED"), XCB_ATOM_ATOM, 32, 1, &supported);
+    }
+    xcb_flush(connection);
 }
 
 #else

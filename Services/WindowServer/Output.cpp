@@ -98,7 +98,10 @@ void Output::Arrange()
             }
         }
     }
+    bool const changed = !wlr_box_equal(&m_usable, &usable);
     m_usable = usable;
+    if (changed)
+        m_server.UsableAreaChanged();
     for (auto const& toplevel : m_server.Toplevels())
         toplevel->OutputArranged();
 }

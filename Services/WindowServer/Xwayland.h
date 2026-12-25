@@ -30,6 +30,7 @@ private:
     Server& m_server;
     wlr_xwayland* m_xwayland;
     bool m_ready { false };
+    bool m_toldWorkAreas { false };
     WlListener m_readyListener;
     WlListener m_newSurface;
 };

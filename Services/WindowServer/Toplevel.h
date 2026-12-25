@@ -81,6 +81,8 @@ public:
     void SetButtons(int hovered, int pressed);
     void MoveTo(int x, int y);
     void BeginMove() { SetGrabbed(true); }
+    // Restores it at once, without an animation, as it follows the pointer.
+    void PullLoose();
     void BeginResize(std::uint32_t edges);
     void ResizeTo(int width, int height); // keeps the edges opposite to the grabbed ones
     void EndGrab();

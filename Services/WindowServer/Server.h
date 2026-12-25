@@ -81,6 +81,7 @@ public:
     Output* OutputUnderCursor() const;
     void RemoveOutput(Output*);
     void OutputsChanged();
+    void UsableAreaChanged();
     Monitors& GetMonitors() const { return *m_monitors; }
 
     // Windows

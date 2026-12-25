@@ -843,11 +843,12 @@ void Input::Motion(std::uint32_t time)
             if (std::abs(dx) < 8 && std::abs(dy) < 8)
                 return;
             // Pull it loose, with the titlebar still under the pointer.
-            auto const before = m_grabbed->Geometry();
-            double const fraction = (m_grabX - before.x) / std::max(1, before.width);
-            m_grabbed->SetPlacement(Toplevel::Placement::Floating);
-            wlr_box const floating = m_grabbed->FloatingSize();
-            m_grabBox = { int(m_grabX - fraction * floating.width), before.y, floating.width, floating.height };
+            m_grabFraction = std::clamp((m_grabX - m_grabBox.x) / std::max(1, m_grabBox.width), 0.0, 1.0);
+            m_grabbed->PullLoose();
+        }
+        if (m_grabFraction >= 0) {
+            HoldPulledLoose();
+            return;
         }
         m_grabbed->MoveTo(m_grabBox.x + dx, m_grabBox.y + dy);
         return;
@@ -1102,6 +1103,22 @@ void Input::Released(wlr_pointer_button_event const& event)
     }
 }
 
+// Programs take a moment to shrink, some of them long. Until then and after, the
+// titlebar stays under the pointer.
+void Input::HoldPulledLoose()
+{
+    int const x = int(m_cursor->x - m_grabFraction * m_grabbed->Geometry().width);
+    int const y = m_grabBox.y + int(m_cursor->y - m_grabY);
+    if (x != m_grabbed->X() || y != m_grabbed->Y())
+        m_grabbed->MoveTo(x, y);
+}
+
+void Input::MovedWindowCommitted(Toplevel const& toplevel)
+{
+    if (m_grab == Grab::Move && m_grabbed == &toplevel && m_grabFraction >= 0)
+        HoldPulledLoose();
+}
+
 void Input::BeginMove(Toplevel& toplevel)
 {
     if (toplevel.GetPlacement() == Toplevel::Placement::Fullscreen)
@@ -1112,6 +1129,7 @@ void Input::BeginMove(Toplevel& toplevel)
     m_grabX = m_cursor->x;
     m_grabY = m_cursor->y;
     m_grabBox = toplevel.Geometry();
+    m_grabFraction = -1;
     toplevel.BeginMove();
     SetCursor("default"); // Windows only changes it for "Move" in the menu
 }
