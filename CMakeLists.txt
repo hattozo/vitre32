@@ -64,6 +64,7 @@ foreach(component
         Applications/Applets
         Applications/Calculator
         Applications/ClockSettings
+        Applications/DeviceManager
         Applications/DisplaySettings
         Applications/FileManager
         Applications/Games

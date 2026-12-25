@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Tabs.h"
 
+#include <LibVitreCore/XdgPaths.h>
+
 #include <QBoxLayout>
 #include <QCheckBox>
 #include <QComboBox>
@@ -66,9 +68,10 @@ EffectsTab::EffectsTab()
 
 void EffectsTab::Load(ConfigFile const& settings)
 {
+    bool const isXp = XdgPaths::Edition() == "XP"; // which has these two
     bool const shadows = settings.GetBool("Appearance", "Shadows").value_or(false);
     for (auto const& [key, box] : m_switches)
-        box->setChecked(settings.GetBool("Appearance", key).value_or(std::string_view(key).ends_with("Shadows") ? shadows : true));
+        box->setChecked(settings.GetBool("Appearance", key).value_or(std::string_view(key).ends_with("Shadows") ? shadows || (isXp && (std::string_view(key) == "IconLabelShadows" || std::string_view(key) == "MenuShadows")) : true));
     auto const effect = settings.Get("Appearance", "MenuEffect").value_or("Fade");
     m_menus->setChecked(effect != "None");
     m_menuEffect->setEnabled(m_menus->isChecked());

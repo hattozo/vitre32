@@ -57,7 +57,10 @@ protected:
             skin->Draw(canvas, FromQRect(place.header), "explorerbar." + kind + "grouphead");
             painter.setFont(bold);
             painter.setPen(isHot && !group.isSpecial ? QColor(0x428eff) : textColor);
-            painter.drawText(place.header.adjusted(12, 1, -25, 0), Qt::AlignVCenter | Qt::AlignLeft, painter.fontMetrics().elidedText(group.title, Qt::ElideRight, place.header.width() - 37));
+            // A picture that is higher than the title
+            if (!group.icon.isNull())
+                group.icon.paint(&painter, QRect(place.header.x(), place.header.bottom() - 31, 32, 32));
+            painter.drawText(place.header.adjusted(group.icon.isNull() ? 12 : 32, 1, -25, 0), Qt::AlignVCenter | Qt::AlignLeft, painter.fontMetrics().elidedText(group.title, Qt::ElideRight, place.header.width() - 37));
             bool const isOpen = !m_closed.contains(group.title);
             skin->Draw(canvas, { place.header.right() - 23, place.header.top() + 2, 21, 21 }, "explorerbar." + kind + (isOpen ? "groupcollapse" : "groupexpand"), isHot ? 1 : 0);
             if (!isOpen)
@@ -143,6 +146,8 @@ private:
         auto bold = font();
         bold.setBold(true);
         for (auto const& group : m_groups) {
+            if (!group.icon.isNull())
+                y += 6;
             Place place { { s_margin, y, wide, s_header }, {}, {} };
             y += s_header;
             if (!m_closed.contains(group.title)) {

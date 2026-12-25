@@ -63,9 +63,11 @@ static constexpr int s_systemTools = s_accessories - 1;
 static int GroupOf(DesktopEntry const& entry)
 {
     bool const isSetting = entry.HasCategory("Settings");
-    // The programs of this desktop are those that come with Windows.
-    if (!isSetting && entry.id.starts_with("org.vitre32."))
-        return s_accessories;
+    // Where Windows has those that come with it
+    for (auto const* program : { "Notepad", "Paint", "Calculator", "FileManager", "Terminal", "Shot" }) {
+        if (entry.id == std::string("org.vitre32.") + program + ".desktop")
+            return s_accessories;
+    }
     if (isSetting && !entry.IsInControlPanel())
         return s_systemTools; // those of other desktops
     for (int i = 0; i < int(std::size(s_groups)); ++i) {
@@ -263,6 +265,9 @@ void StartMenu::FillPrograms()
             wine.push_back(entry);
         else
             groups[GroupOf(entry)].push_back(entry);
+        // By the user's wish also there
+        if (entry.id == "org.vitre32.Terminal.desktop" && !entry.hidden && !removed.contains(QString::fromStdString(entry.id)))
+            groups[s_systemTools].push_back(entry);
     }
     QList<int> order;
     for (auto const& [group, entries] : groups) {

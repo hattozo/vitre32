@@ -19,6 +19,8 @@ public:
     void SetColor(QColor const&);
     QColor const& Color() const { return m_color; }
     void SetResolution(QSize);
+    // The desktop in the picture of Windows XP, instead of the color
+    void ShowSample() { m_showsSample = true; }
 
 protected:
     void paintEvent(QPaintEvent*) override;
@@ -26,6 +28,8 @@ protected:
 private:
     QPixmap m_frame;
     QRect m_glass;
+    QPixmap m_sample;
+    bool m_showsSample { false };
     QPixmap m_wallpaper;
     QString m_path;
     QString m_mode { QStringLiteral("Fill") };

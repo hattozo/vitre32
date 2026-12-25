@@ -9,6 +9,7 @@
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/DesktopEntry.h>
 #include <LibVitreCore/Log.h>
+#include <LibVitreCore/NextSession.h>
 #include <LibVitreCore/Sound.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreFont/FontSettings.h>
@@ -120,6 +121,7 @@ fs::path LogFile()
 
 int StartSession(char const* self, std::vector<std::string> const& serverOptions)
 {
+    NextSession::Apply();
     auto const programs = ProgramDir(self);
     bool const nested = std::getenv("WAYLAND_DISPLAY") || std::getenv("DISPLAY");
 
@@ -336,7 +338,9 @@ int RunComponents(char const* self)
     // Before anything that it changes the look of.
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile());
     if (!IsSet("VITRE_SKIP_SETUP") && !(settings && settings->GetBool("Setup", "Done").value_or(false))) {
+        ::setenv("VITRE_FIRST_SETUP", "1", 1); // nothing is running yet that it could confuse
         pid_t const setup = Start({ programs / "Setup" });
+        ::unsetenv("VITRE_FIRST_SETUP");
         while (setup > 0 && ::waitpid(setup, nullptr, 0) < 0 && errno == EINTR) {
             if (s_stop) {
                 ::kill(setup, SIGTERM);

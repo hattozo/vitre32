@@ -10,6 +10,7 @@
 #include <LibVitreWayland/MainScreen.h>
 
 #include <QPainter>
+#include <QPainterPath>
 #include <QScreen>
 #include <QWindow>
 
@@ -20,6 +21,9 @@ static constexpr int s_bottom = 1; // to the taskbar
 static constexpr int s_tail = NotificationView::TailWidth; // it is as high
 static constexpr int s_gap = 3;
 static constexpr int s_shadow = 16; // room for it
+// In Windows XP, the tail goes on over the taskbar, up to an icon.
+static constexpr int s_overTaskbar = 14;
+static constexpr int s_farthest = 700; // of an icon, from the right edge
 
 class NotificationStack::Surface final : public QWidget {
 public:
@@ -38,6 +42,16 @@ public:
     QList<NotificationView*> views;
     std::function<void()> resized;
 
+    // Where the tail ends
+    int Tip() const
+    {
+        auto const area = views.first()->geometry();
+        int const anchor = views.first()->Content().anchor;
+        if (!NotificationView::IsXp() || anchor < 0)
+            return area.right() - NotificationView::TailRight;
+        return std::clamp(width() - anchor, area.left() + 2 * s_tail, area.right() - 8);
+    }
+
 protected:
     void resizeEvent(QResizeEvent*) override { resized(); }
 
@@ -45,14 +59,16 @@ protected:
     void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
-        if (!m_shadow.isNull())
+        if (NotificationView::IsXp())
+            DrawSoftShadows(painter);
+        else if (!m_shadow.isNull())
             DrawShadows(painter);
         if (views.isEmpty())
             return;
         // Straight down at the right, and slanted at the left
         auto const& theme = ThemeWatcher::Instance().Current();
         auto const area = views.first()->geometry();
-        int const x = area.right() - NotificationView::TailRight;
+        int const x = Tip();
         for (int i = 0; i < s_tail; ++i) {
             painter.fillRect(x - s_tail + 1 + i, area.bottom() + 1 + i, s_tail - i, 1, ToQColor(theme[ColorRole::InfoWindow]));
             painter.fillRect(x - s_tail + 1 + i, area.bottom() + 1 + i, 1, 1, ToQColor(theme[ColorRole::WindowFrame]));
@@ -61,6 +77,27 @@ protected:
     }
 
 private:
+    // To the right and below, as Windows XP has it for everything that is on top
+    void DrawSoftShadows(QPainter& painter) const
+    {
+        painter.save();
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(QColor(0, 0, 0, 24));
+        for (auto const* view : views) {
+            QPainterPath path;
+            path.addRoundedRect(view->geometry(), 7, 7);
+            if (view == views.first()) {
+                int const x = Tip();
+                int const y = view->geometry().bottom() - 1;
+                path.addPolygon(QPolygonF({ QPointF(x - s_tail, y), QPointF(x + 1, y), QPointF(x + 1, y + s_tail), QPointF(x - s_tail, y) }));
+            }
+            path.setFillRule(Qt::WindingFill);
+            for (int i = 1; i <= 5; ++i)
+                painter.drawPath(path.translated(i, i));
+        }
+        painter.restore();
+    }
+
     void DrawShadows(QPainter& painter) const
     {
         int const c = m_shadow.height() / 2;
@@ -116,7 +153,7 @@ void NotificationStack::Open()
         return;
     m_surface = new Surface;
     m_surface->resized = [this] { Arrange(); };
-    m_surface->resize(NotificationView::MostWidth() + s_right + s_shadow, screen->size().height());
+    m_surface->resize(NotificationView::MostWidth() + s_right + s_shadow + (NotificationView::IsXp() ? s_farthest : 0), screen->size().height());
     for (auto const& notification : m_notifications)
         Show(Notification(notification));
     LayerOptions options;
@@ -137,6 +174,8 @@ void NotificationStack::Open()
     }
     Arrange();
     m_surface->show();
+    if (NotificationView::IsXp())
+        UpdateLayerSurface(*m_surface, LayerOptions::Layer::Overlay, 0, -s_overTaskbar);
 }
 
 void NotificationStack::Show(Notification const& notification)
@@ -196,9 +235,13 @@ void NotificationStack::Arrange()
     // The first one is at the bottom, next to the tray.
     int bottom = m_surface->height() - s_bottom - s_tail;
     QRegion input;
+    // The icon is near its right side, if there is room.
+    int right = s_right;
+    if (NotificationView::IsXp() && !m_surface->views.isEmpty() && m_surface->views.first()->Content().anchor >= 0)
+        right = std::clamp(m_surface->views.first()->Content().anchor - NotificationView::TailRight - 1, s_right, s_farthest);
     for (auto* view : m_surface->views) {
         view->SetTail(view == m_surface->views.first());
-        view->move(m_surface->width() - s_right - view->width(), bottom - view->height());
+        view->move(m_surface->width() - right - view->width(), bottom - view->height());
         bottom -= view->height() + s_gap;
         input += view->geometry();
     }

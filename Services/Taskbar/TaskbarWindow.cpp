@@ -9,6 +9,8 @@
 #include "SecurityWindow.h"
 #include "BatteryApplet.h"
 #include "Gripper.h"
+#include "HardwareApplet.h"
+#include "NetworkApplet.h"
 #include "QuickLaunch.h"
 #include "TrayWidget.h"
 #include "VolumeApplet.h"
@@ -160,6 +162,7 @@ void TaskbarWindow::ApplySkin()
     m_tray->layout()->setContentsMargins(hasSkin ? QMargins(19, 2, 4, 0) : QMargins(4, 1, 1, 1));
     m_windowLayout->setSpacing(hasSkin ? 0 : 3);
     m_secondGripper->setVisible(!hasSkin);
+    m_quickLaunchGripper->setVisible(!hasSkin && !m_quickLaunch->isHidden());
     for (auto* button : std::as_const(m_buttons))
         button->setFixedHeight(hasSkin ? 28 : 22);
     LoadStartButton();
@@ -181,6 +184,8 @@ void TaskbarWindow::AddTray(QHBoxLayout& layout)
     row->addWidget(new TrayWidget);
     auto* volume = new VolumeApplet;
     connect(&m_shell, &ShellClient::VolumeKeyPressed, volume, &VolumeApplet::Step);
+    row->addWidget(new HardwareApplet);
+    row->addWidget(new NetworkApplet);
     row->addWidget(new BatteryApplet);
     row->addWidget(volume);
     row->addWidget(new ClockWidget);
@@ -357,7 +362,7 @@ void TaskbarWindow::PlaceItself()
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
     bool const showQuickLaunch = settings.GetBool("Taskbar", "ShowQuickLaunch").value_or(!HasSkin());
     m_quickLaunch->setVisible(showQuickLaunch);
-    m_quickLaunchGripper->setVisible(showQuickLaunch);
+    m_quickLaunchGripper->setVisible(showQuickLaunch && !HasSkin()); // Windows XP locks the taskbar
     bool const onTop = settings.GetBool("Taskbar", "AlwaysOnTop").value_or(true);
     bool const autoHide = settings.GetBool("Taskbar", "AutoHide").value_or(false);
     if (onTop == m_onTop && autoHide == m_autoHide)

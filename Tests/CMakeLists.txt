@@ -314,3 +314,13 @@ set(games "${PROJECT_SOURCE_DIR}/Applications/Games")
 vitre_add_test(TestGames SOURCES Games/TestGames.cpp ${games}/Cards.cpp ${games}/FreeCellGame.cpp ${games}/HeartsGame.cpp ${games}/MineField.cpp ${games}/SolitaireGame.cpp ${games}/SpiderGame.cpp
     LIBRARIES LibVitreShell Qt6::Widgets)
 target_include_directories(TestGames PRIVATE "${games}")
+
+set(device_manager "${PROJECT_SOURCE_DIR}/Applications/DeviceManager")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_package(Qt6 REQUIRED COMPONENTS DBus Network)
+    vitre_add_test(TestDevices SOURCES DeviceManager/TestDevices.cpp ${device_manager}/Devices.cpp ${device_manager}/DevicesLinux.cpp
+        "${PROJECT_SOURCE_DIR}/Services/Taskbar/NetworkApplet.cpp" LIBRARIES LibVitreShell LibVitreQtTheme Qt6::DBus Qt6::Network Qt6::Test Qt6::Widgets)
+    target_include_directories(TestDevices PRIVATE "${device_manager}" "${PROJECT_SOURCE_DIR}/Services/Taskbar")
+    set_target_properties(TestDevices PROPERTIES AUTOMOC ON)
+    set_property(TEST TestDevices APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()

@@ -92,6 +92,7 @@ void AppearancePreview::Show(Theme const& theme)
 
 void AppearancePreview::ShowOn(QPixmap const& wallpaper)
 {
+    m_isTheme = true;
     m_wallpaper = wallpaper.isNull() ? QPixmap() : wallpaper.scaled(size(), Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
     update();
 }
@@ -134,8 +135,9 @@ void AppearancePreview::paintEvent(QPaintEvent* event)
             Add(QRect(content.left(), content.top() - caption - 1, content.width(), caption), active ? "Active Title Bar" : "Inactive Title Bar");
             return content;
         };
-        window(inner.topLeft() + QPoint(6, 8), QSize(316, 151), WindowState::Inactive, tr("Inactive Window"), 3, true);
-        auto const active = window(inner.topLeft() + QPoint(10, 13 + caption), QSize(335, 151 - caption), WindowState::Active, tr("Active Window"), 3, true);
+        if (!m_isTheme)
+            window(inner.topLeft() + QPoint(6, 8), QSize(316, 151), WindowState::Inactive, tr("Inactive Window"), 3, true);
+        auto const active = window(inner.topLeft() + (m_isTheme ? QPoint(31, 32) : QPoint(10, 13 + caption)), m_isTheme ? QSize(217, 127) : QSize(335, 151 - caption), WindowState::Active, tr("Active Window"), 3, true);
         // The menu
         painter.setFont(ToQFont(theme[F::Menu]));
         QRect const menu(active.x(), active.y(), active.width(), theme.GetSkin() ? 0 : theme[M::MenuHeight]);
@@ -167,7 +169,7 @@ void AppearancePreview::paintEvent(QPaintEvent* event)
         StylePainter::DrawFrame(canvas, FromQRect(text), theme, FrameStyle::SunkenContainer);
         Add(text, "Window");
         painter.setPen(color(C::WindowText));
-        painter.setFont(title);
+        painter.setFont(theme.GetSkin() ? ToQFont(theme[F::Message]) : title);
         painter.drawText(text.adjusted(4, 4, 0, 0), Qt::AlignLeft | Qt::AlignTop, tr("Window Text"));
         int const bar = theme[M::ScrollWidth];
         QRect const scroll(text.right() - 1 - bar, text.y() + 2, bar, text.height() - 4);
@@ -179,13 +181,21 @@ void AppearancePreview::paintEvent(QPaintEvent* event)
             StylePainter::DrawArrow(canvas, button, theme, arrow, StylePainter::ScrollArrowRows(bar), ButtonState {});
         }
         Add(scroll, "Scrollbar");
+        if (m_isTheme) {
+            QIcon::fromTheme(QStringLiteral("user-trash-full")).paint(&painter, QRect(inner.right() - 56, inner.bottom() - 46, 32, 32));
+            painter.end();
+            QFrame::paintEvent(event);
+            return;
+        }
         // The message box
-        auto const box = window(QPoint(inner.x() + 18, text.y() + 44), QSize(213, 51 + caption), WindowState::Active, tr("Message Box"), 1, false);
+        bool const isXp = theme.GetSkin();
+        auto const box = window(isXp ? inner.topLeft() + QPoint(101, 62) : QPoint(inner.x() + 18, text.y() + 44), isXp ? QSize(149, 97) : QSize(213, 51 + caption), WindowState::Active, tr("Message Box"), 1, false);
         Add(box, "Message Box");
         painter.setPen(color(C::ButtonText));
         painter.setFont(ToQFont(theme[F::Message]));
-        painter.drawText(box.adjusted(3, 3, 0, 0), Qt::AlignLeft | Qt::AlignTop, tr("Message Text"));
-        QRect const button(box.x() + 67, box.y() + 17, 72, 24);
+        if (!isXp)
+            painter.drawText(box.adjusted(3, 3, 0, 0), Qt::AlignLeft | Qt::AlignTop, tr("Message Text"));
+        QRect const button(isXp ? QRect(box.x() + 32, box.y() + 19, 78, 28) : QRect(box.x() + 67, box.y() + 17, 72, 24));
         StylePainter::DrawButton(canvas, FromQRect(button), theme, ButtonStyle::Push, {});
         painter.drawText(button, Qt::AlignCenter, tr("OK"));
         Add(button, "3D Objects");

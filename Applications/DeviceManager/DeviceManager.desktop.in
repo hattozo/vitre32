@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Device Manager
+Comment=Shows the hardware of this computer and its drivers
+Exec=@VITRE_EXEC@
+Icon=device-manager
+Categories=System;HardwareSettings;
+OnlyShowIn=Vitre32;

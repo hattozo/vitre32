@@ -18,6 +18,7 @@ struct Notification {
     QList<std::pair<QString, QString>> actions; // other ones: key and label
     int timeout { 0 };                          // in ms, zero for none
     bool isCritical { false };                  // shows all of its text at once
+    int anchor { -1 };                          // in Windows XP: how far its icon in the tray is from the right edge
 };
 
 // One notification, in a balloon like those of Windows 2000. It has a few lines
@@ -35,6 +36,8 @@ public:
     static constexpr int TailWidth = 19;
     static constexpr int TailRight = 14; // from the edge
     void SetTail(bool);
+    // Of Windows XP, which has a picture for the button that closes it
+    static bool IsXp();
 
 Q_SIGNALS:
     void Resized();

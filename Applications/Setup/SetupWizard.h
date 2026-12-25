@@ -39,12 +39,14 @@ public:
     enum class LoginChange { None, Enable, Disable } ChangeLogin { LoginChange::None };
 
     // What the pages chose, and that this has been done.
+    QLabel* m_finished; // the text of the last page
     bool Save();
 
 private:
     void reject() override;
     void accept() override;
     int nextId() const override;
+    void initializePage(int id) override;
 
     Purpose const m_purpose;
 };

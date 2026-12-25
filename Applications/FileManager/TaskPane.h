@@ -22,6 +22,7 @@ public:
         QString title;
         QList<Task> tasks {};
         QStringList details {}; // instead of tasks. The first one is bold.
+        QIcon icon {}; // before the title
         bool isSpecial { false }; // the one of folders with pictures, for example
     };
 

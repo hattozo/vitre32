@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#pragma once
+
+#include <QTimer>
+#include <QWidget>
+
+namespace Vitre {
+
+// A wireless network that can be heard
+struct WirelessNetwork {
+    QString name;
+    int signal { 0 }; // percent
+    bool isSecured { false };
+    bool isCurrent { false };
+};
+
+// The connection to the network in the tray: two monitors that light up while
+// something is sent or received.
+class NetworkApplet final : public QWidget {
+    Q_OBJECT
+public:
+    explicit NetworkApplet(QWidget* parent = nullptr);
+    QSize sizeHint() const override { return { 16, 16 }; }
+
+    // [Taskbar] ShowNetwork, by default only in Windows XP and later
+    static bool IsWanted();
+    // From `nmcli -t -f IN-USE,SIGNAL,SECURITY,SSID`: the strongest of each name
+    static QList<WirelessNetwork> ParseNetworks(QString const&);
+
+protected:
+    void paintEvent(QPaintEvent*) override;
+    bool event(QEvent*) override;
+    void mouseDoubleClickEvent(QMouseEvent*) override;
+    void contextMenuEvent(QContextMenuEvent*) override;
+
+private:
+    struct State {
+        QString adapter; // empty without any
+        bool isWireless { false };
+        bool isConnected { false };
+        int speed { 0 }; // in Mbit/s, or 0
+        int signal { -1 };
+        qint64 sent { 0 };
+        qint64 received { 0 };
+    };
+    static State Read();
+    QString NameOf(State const&) const;
+    QString Speed() const;
+    void Update();
+    void OpenStatus();
+    void ShowNetworks();
+    void Join(WirelessNetwork const&);
+
+    QTimer m_timer;
+    State m_state;
+    QString m_network; // the name of the wireless one
+    bool m_isSending { false };
+    bool m_isReceiving { false };
+    bool m_isFirst { true };
+};
+
+}

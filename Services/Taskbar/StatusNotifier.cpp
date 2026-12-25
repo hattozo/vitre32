@@ -187,6 +187,7 @@ void TrayItem::Apply(QVariantMap const& values)
         found = icon("IconName", "IconPixmap");
     m_icon = found.isNull() ? QIcon::fromTheme(QStringLiteral("application-x-executable")) : found;
 
+    m_program = text("Id");
     m_toolTip = ReadToolTip(values.value(QStringLiteral("ToolTip")));
     if (m_toolTip.isEmpty())
         m_toolTip = text("Title");

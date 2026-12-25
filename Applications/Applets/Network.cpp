@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Widgets.h"
 
+#include <LibVitreCore/XdgPaths.h>
 #include <LibVitreShell/HelpMenu.h>
 #include <LibVitreShell/IconView.h>
 #include <LibVitreShell/Launcher.h>
 
+#include <QCheckBox>
+#include <QCoreApplication>
 #include <QFile>
 #include <QMainWindow>
 #include <QMenuBar>
@@ -73,13 +76,20 @@ public:
             m_values << value;
             y += 24;
         }
+        m_icon = new QCheckBox(tr("Sho&w icon in notification area when connected"), this);
+        m_icon->setGeometry(18, y + 6, 330, 17);
+        connect(m_icon, &QCheckBox::toggled, this, &StatusTab::Modified);
         auto* timer = new QTimer(this);
         connect(timer, &QTimer::timeout, this, &StatusTab::Show);
         timer->start(1000);
         Show();
     }
-    void Load(ConfigFile const&) override { }
-    void Save(ConfigFile&) override { }
+    void Load(ConfigFile const& settings) override
+    {
+        QSignalBlocker const blocker(this);
+        m_icon->setChecked(settings.GetBool("Taskbar", "ShowNetwork").value_or(XdgPaths::Edition() != "2000"));
+    }
+    void Save(ConfigFile& settings) override { settings.Set("Taskbar", "ShowNetwork", m_icon->isChecked() ? "true" : "false"); }
 
 private:
     void Show()
@@ -103,7 +113,17 @@ private:
     }
     QString m_name;
     QList<QLabel*> m_values;
+    QCheckBox* m_icon;
 };
+
+void ShowStatus(QString const& adapter, QWidget* parent)
+{
+    auto* window = new SettingsWindow(QMainWindow::tr("%1 Status").arg(TypeOf(QNetworkInterface::interfaceFromName(adapter))), parent);
+    window->setAttribute(Qt::WA_DeleteOnClose);
+    window->setFixedSize(380, 330);
+    window->AddTab(new StatusTab(adapter), QMainWindow::tr("General"), QStringLiteral("general"));
+    window->show();
+}
 
 class ConnectionsWindow final : public QMainWindow {
     Q_OBJECT
@@ -165,13 +185,8 @@ private:
     }
     void ShowStatus(QModelIndex const& index)
     {
-        if (!index.isValid())
-            return;
-        auto* window = new SettingsWindow(tr("%1 Status").arg(index.data().toString()), this);
-        window->setAttribute(Qt::WA_DeleteOnClose);
-        window->setFixedSize(380, 300);
-        window->AddTab(new StatusTab(index.data(Qt::UserRole).toString()), tr("General"), QStringLiteral("general"));
-        window->show();
+        if (index.isValid())
+            Vitre::ShowStatus(index.data(Qt::UserRole).toString(), this);
     }
     IconView* m_view;
     QStandardItemModel* m_model;
@@ -180,7 +195,14 @@ private:
 
 }
 
-void ShowNetwork() { (new ConnectionsWindow)->show(); }
+void ShowNetwork()
+{
+    // One of them, for its icon in the tray
+    if (auto const adapter = QCoreApplication::arguments().value(2); QNetworkInterface::interfaceFromName(adapter).isValid())
+        ShowStatus(adapter, nullptr);
+    else
+        (new ConnectionsWindow)->show();
+}
 
 }
 

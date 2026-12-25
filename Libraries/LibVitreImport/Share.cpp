@@ -121,7 +121,7 @@ fs::path Share(fs::path const& import, fs::path const& target)
     }
 }
 
-void ShareSettings(fs::path const& settings, fs::path const& target)
+void ShareSettings(fs::path const& settings, fs::path const& target, std::string const& chosen)
 {
     auto const mine = ConfigFile::Load(settings).value_or(ConfigFile {});
     ConfigFile shared;
@@ -132,10 +132,13 @@ void ShareSettings(fs::path const& settings, fs::path const& target)
         }
     };
     // Without the artwork of that version, the usual look is better.
-    auto const edition = mine.Get("Shell", "Edition").value_or("");
+    auto const edition = chosen.empty() ? mine.Get("Shell", "Edition").value_or("") : chosen;
     std::error_code missing;
     if (IsSupported(edition) && fs::is_directory(target.parent_path().parent_path().parent_path() / "Windows" / edition, missing))
-        take("Shell", { "Edition", "WelcomeScreen" });
+    {
+        take("Shell", { "WelcomeScreen" });
+        shared.Set("Shell", "Edition", edition);
+    }
     take("Display", { "Main" });
     take("Keyboard", { "Layout", "Variant", "Options" });
     for (auto const& section : mine.Sections()) {

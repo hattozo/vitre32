@@ -5,6 +5,8 @@
 
 #include <QMainWindow>
 
+class QAction;
+class QLabel;
 class QPlainTextEdit;
 class QPrinter;
 
@@ -40,11 +42,14 @@ private:
     void SearchAgain();
     void GoToLine();
     void InsertTime();
+    void ShowPlace(); // in the status bar of Windows XP
     void SetWordWrap(bool);
     void ChooseFont();
     void Print();
     void SetText(QString const&);
 
+    QAction* m_statusBar { nullptr };
+    QLabel* m_place { nullptr };
     QPlainTextEdit* m_edit;
     TextFile m_file; // without the text
     QString m_path;

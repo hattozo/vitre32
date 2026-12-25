@@ -2,6 +2,7 @@
 #include "SetupWizard.h"
 
 #include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/NextSession.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreImport/Importer.h>
 #include <LibVitreTheme/Theme.h>
@@ -118,6 +119,7 @@ SetupWizard::SetupWizard(Purpose purpose)
     setPage(Preferences, new PreferencesPage(*this));
     auto* finished = IsForLoginScreen() ? text(tr("The Login Screen Is Ready"), tr("It now looks like your copy of Windows.\n\nTo close this wizard and see it, click Finish.")) : text(tr("Setup Is Complete"), tr("Your desktop is ready.\n\nEverything can be changed later in the Control Panel, where you also find this wizard.\n\nTo close this wizard, click Finish."));
     finished->setFinalPage(true);
+    m_finished = finished->findChild<QLabel*>();
     setPage(Finished, finished);
     setFixedSize(503, 392);
 }
@@ -146,21 +148,25 @@ int SetupWizard::nextId() const
     }
 }
 
+// Before the desktop starts, and not in a session that is running
+static bool IsFirst() { return qEnvironmentVariableIsSet("VITRE_FIRST_SETUP"); }
+
+void SetupWizard::initializePage(int id)
+{
+    QWizard::initializePage(id);
+    if (id == Finished && !IsForLoginScreen() && !IsFirst() && Edition != QString::fromStdString(XdgPaths::Edition()))
+        m_finished->setText(tr("%1 appears the next time that you log on.\n\nUntil then, your desktop stays as it is. Log off when it suits you.\n\nTo close this wizard, click Finish.").arg(NameOf(Edition)));
+}
+
 bool SetupWizard::Save()
 {
     auto const path = XdgPaths::SettingsFile();
     auto settings = ConfigFile::Load(path).value_or(ConfigFile {});
     auto const& preferences = *static_cast<PreferencesPage*>(page(Preferences));
-    if (settings.Get("Shell", "Edition").value_or("2000") != Edition.toStdString()) {
-        // What belongs to the other version. The user's own pictures stay.
-        if (settings.Get("Desktop", "Wallpaper").value_or("/Vitre32/Windows/").find("/Vitre32/Windows/") != std::string::npos)
-            settings.Remove("Desktop", "Wallpaper");
-        settings.Remove("Desktop", "Color");
-        settings.Remove("Sounds", "Scheme");
-        settings.Remove("Theme", "Name");
-    }
-    settings.Set("Shell", "Edition", Edition.toStdString());
-    settings.Set("Theme", "Scheme", preferences.Scheme().toStdString());
+    if (IsFirst())
+        NextSession::SwitchEdition(settings, Edition.toStdString(), preferences.Scheme().toStdString());
+    else
+        NextSession::SetEdition(settings, Edition.toStdString(), preferences.Scheme().toStdString());
     settings.Set("Taskbar", "ClockFormat", preferences.ClockFormat().toStdString());
     if (auto const layout = preferences.KeyboardLayout(); !layout.isEmpty())
         settings.Set("Keyboard", "Layout", layout.toStdString());

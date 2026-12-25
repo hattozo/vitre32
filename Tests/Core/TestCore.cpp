@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "TestHarness.h"
 
+#include <LibVitreCore/NextSession.h>
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/DesktopEntry.h>
 #include <LibVitreCore/PortablePty.h>
@@ -366,4 +367,28 @@ TEST(ControlPanelLeavesOutOtherDesktops)
     CHECK(!isThere("pamac.desktop", "pamac-manager %U", "System;PackageManager;Settings;"));
     CHECK(!isThere("hidden.desktop", "x", "Settings;", "NoDisplay=true\n"));
     CHECK(!isThere("editor.desktop", "editor", "Utility;"));
+}
+
+// Nothing may change before the next session.
+TEST(ChangesTheVersionLater)
+{
+    Vitre::ConfigFile settings;
+    settings.Set("Shell", "Edition", "2000");
+    settings.Set("Theme", "Scheme", "Rose");
+    settings.Set("Desktop", "Wallpaper", "/x/Vitre32/Windows/2000/Wallpapers/a.png");
+    settings.Set("Appearance", "MenuShadows", "false");
+    Vitre::NextSession::SetEdition(settings, "XP", "Luna");
+    CHECK(settings.Get("Shell", "Edition") == "2000" && settings.Get("Theme", "Scheme") == "Rose" && settings.Get("Desktop", "Wallpaper"));
+    CHECK(settings.Get("NextSession", "Edition") == "XP");
+    // Going back on it
+    auto same = settings;
+    Vitre::NextSession::SetEdition(same, "2000", "Brick");
+    CHECK(!same.Get("NextSession", "Edition") && same.Get("Theme", "Scheme") == "Brick");
+
+    Vitre::NextSession::SwitchEdition(settings, "XP", "Luna");
+    CHECK(settings.Get("Shell", "Edition") == "XP" && settings.Get("Theme", "Scheme") == "Luna");
+    CHECK(!settings.Get("Desktop", "Wallpaper") && !settings.Get("Appearance", "MenuShadows"));
+    settings.Set("Desktop", "Wallpaper", "/home/x/own.png");
+    Vitre::NextSession::SwitchEdition(settings, "2000", "Rose");
+    CHECK(settings.Get("Desktop", "Wallpaper") == "/home/x/own.png");
 }

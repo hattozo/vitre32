@@ -4,12 +4,15 @@
 #include <LibVitreCore/SysInfo.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreShell/Banner.h>
+#include <LibVitreShell/Launcher.h>
 #include <LibVitreWayland/OnlyOne.h>
 
 #include <QApplication>
 #include <QBitmap>
+#include <QGroupBox>
 #include <QLabel>
 #include <QLocale>
+#include <QPushButton>
 #include <QSysInfo>
 
 #include <pwd.h>
@@ -61,6 +64,29 @@ public:
     void Save(ConfigFile&) override { }
 };
 
+// Where Windows opens the Device Manager
+class HardwareTab final : public SettingsTab {
+public:
+    HardwareTab()
+    {
+        auto* group = new QGroupBox(tr("Device Manager"), this);
+        group->setGeometry(13, 14, 361, 98);
+        auto* picture = new QLabel(group);
+        picture->setPixmap(QIcon::fromTheme(QStringLiteral("device-manager"), QIcon::fromTheme(QStringLiteral("computer"))).pixmap(32, 32));
+        picture->setGeometry(10, 20, 32, 32);
+        auto* text = new QLabel(tr("The Device Manager lists all the hardware devices installed on your computer. Use the Device Manager to change the properties of any device."), group);
+        text->setWordWrap(true);
+        text->setAlignment(Qt::AlignTop);
+        text->setGeometry(58, 18, 292, 42);
+        auto* open = new QPushButton(tr("&Device Manager"), group);
+        open->setAutoDefault(false);
+        open->setGeometry(207, 66, 144, 23);
+        connect(open, &QPushButton::clicked, this, [] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/DeviceManager") }); });
+    }
+    void Load(ConfigFile const&) override { }
+    void Save(ConfigFile&) override { }
+};
+
 class NetworkTab final : public SettingsTab {
 public:
     NetworkTab()
@@ -98,7 +124,8 @@ int main(int argc, char** argv)
     SettingsWindow window(translate("System Properties"));
     window.setFixedSize(404, 437);
     window.AddTab(new GeneralTab, translate("General"), QStringLiteral("general"));
-    window.AddTab(new NetworkTab, translate("Network Identification"), QStringLiteral("network"));
+    window.AddTab(new NetworkTab, XdgPaths::Edition() == "2000" ? translate("Network Identification") : translate("Computer Name"), QStringLiteral("network"));
+    window.AddTab(new HardwareTab, translate("Hardware"), QStringLiteral("hardware"));
     window.AddTab(new AdvancedTab, translate("Advanced"), QStringLiteral("advanced"));
     window.OpenTab(page);
     QObject::connect(&onlyOne, &OnlyOne::Wanted, &window, &SettingsWindow::OpenTab);

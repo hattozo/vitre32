@@ -13,19 +13,23 @@ MonitorPicture::MonitorPicture()
     : m_resolution(screen()->size())
 {
     // Where the glass is depends on the picture.
-    if (auto image = ImportedBitmap("Monitor").toImage().convertToFormat(QImage::Format_ARGB32); image.size() == QSize(184, 170)) {
-        // This yellow stands for nothing.
+    if (auto image = ImportedBitmap("Monitor").toImage().convertToFormat(QImage::Format_ARGB32); image.size() == QSize(184, 170) || image.size() == QSize(185, 163)) {
+        // That of Windows XP, whose glass is at the same place and shows a desktop
+        m_sample = image.width() == 185 ? QPixmap::fromImage(image.copy(16, 17, 152, 112)) : QPixmap();
+        // This yellow stands for nothing, and magenta in Windows XP.
         for (int y = 0; y < image.height(); ++y) {
             for (int x = 0; x < image.width(); ++x) {
-                if (image.pixel(x, y) == 0xffffff00)
+                if (image.pixel(x, y) == (m_sample.isNull() ? 0xffffff00 : 0xffff00ff))
                     image.setPixel(x, y, 0);
             }
         }
         m_frame = QPixmap::fromImage(image);
         m_glass = { 16, 17, 152, 112 };
     } else if (auto const path = XdgPaths::FindResource("Graphics/Monitor.png")) {
-        m_frame = QPixmap(QString::fromStdString(path->string()));
-        m_glass = { 12, 13, 280, 158 };
+        // Not larger than those, or the pages have no room for it
+        m_frame = QPixmap(QString::fromStdString(path->string())).scaledToWidth(184, Qt::SmoothTransformation);
+        double const scale = m_frame.width() / 304.0;
+        m_glass = QRectF(12 * scale, 13 * scale, 280 * scale, 158 * scale).toAlignedRect();
     }
     setFixedSize(m_frame.isNull() ? QSize(184, 170) : m_frame.size());
 }
@@ -64,6 +68,10 @@ void MonitorPicture::paintEvent(QPaintEvent*)
     painter.drawPixmap(0, 0, m_frame);
     painter.setClipRect(m_glass);
     painter.fillRect(m_glass, m_color);
+    if (m_showsSample && !m_sample.isNull()) {
+        painter.drawPixmap(m_glass, m_sample);
+        return;
+    }
     if (m_wallpaper.isNull())
         return;
     painter.setRenderHint(QPainter::SmoothPixmapTransform);

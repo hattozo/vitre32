@@ -42,6 +42,7 @@ MonitorTab::MonitorTab()
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(8, 8, 8, 8);
+    m_picture->ShowSample();
     layout->addWidget(m_picture, 0, Qt::AlignHCenter);
     auto* row = new QHBoxLayout;
     row->setContentsMargins(8, 4, 6, 0);

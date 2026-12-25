@@ -1654,12 +1654,13 @@ void MainWindow::UpdateTasks()
     Group details { tr("Details") };
     auto const selected = m_path == TrashPlace ? QStringList {} : Selection();
     if (m_path == ComputerPlace) {
-        groups << Group { tr("System Tasks"), { { icon("document-properties"), tr("View system information"), run("SystemProperties") }, { icon("add-remove-programs"), tr("Add or remove programs"), run("PackageManager") }, { icon("control-panel"), tr("Change a setting"), [this] { Navigate(ControlPlace); } } } };
+        groups << Group { tr("System Tasks"), { { icon("task-information"), tr("View system information"), run("SystemProperties") }, { icon("add-remove-programs"), tr("Add or remove programs"), run("PackageManager") }, { icon("control-panel"), tr("Change a setting"), [this] { Navigate(ControlPlace); } } } };
         places.tasks << place(documents) << place(ControlPlace) << place(TrashPlace);
     } else if (m_path == ControlPlace) {
         bool const isClassic = HasClassicControlPanel();
         Group panel { tr("Control Panel") };
         panel.isSpecial = true;
+        panel.icon = icon("control-panel");
         if (!m_category.isEmpty())
             panel.tasks << Task { icon("go-previous"), tr("Pick another category"), [this] { Navigate(ControlPlace); } };
         panel.tasks << Task { icon("control-panel"), isClassic ? tr("Switch to Category View") : tr("Switch to Classic View"), [this, isClassic] {
@@ -1670,7 +1671,6 @@ void MainWindow::UpdateTasks()
         } };
         groups << panel;
         groups << Group { tr("See Also"), { { icon("system-software-install"), tr("Package Manager"), run("PackageManager") }, { icon("preferences-desktop-default-applications"), tr("Default Programs"), run("Applets", "defaults") } } };
-        places.tasks << place(ComputerPlace) << place(documents);
     } else if (m_path == TrashPlace) {
         Group tasks { tr("Recycle Bin Tasks") };
         auto const chosen = m_trashView->Selection();
@@ -1711,7 +1711,8 @@ void MainWindow::UpdateTasks()
                 places.tasks << place(path);
         }
     }
-    groups << places;
+    if (!places.tasks.isEmpty())
+        groups << places;
     auto const date = [](QFileInfo const& file) { return tr("Date Modified: %1").arg(QLocale().toString(file.lastModified(), QLocale::LongFormat)); };
     if (selected.size() == 1) {
         QFileInfo const file(selected.first());

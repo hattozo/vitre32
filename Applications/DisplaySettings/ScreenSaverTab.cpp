@@ -14,13 +14,16 @@
 #include <QPushButton>
 #include <QSpinBox>
 
+#include <span>
+
 namespace Vitre {
 
 // Those of Windows 2000. They are not there yet: the choice is only kept.
-static constexpr struct {
+struct Saver {
     char const* id;
     char const* name;
-} s_savers[] = {
+};
+static constexpr Saver s_savers[] = {
     { "", QT_TRANSLATE_NOOP("ScreenSavers", "(None)") },
     { "FlowerBox", QT_TRANSLATE_NOOP("ScreenSavers", "3D FlowerBox") },
     { "FlyingObjects", QT_TRANSLATE_NOOP("ScreenSavers", "3D Flying Objects") },
@@ -33,14 +36,28 @@ static constexpr struct {
     { "Marquee", QT_TRANSLATE_NOOP("ScreenSavers", "Marquee Display") },
     { "Mystify", QT_TRANSLATE_NOOP("ScreenSavers", "Mystify") },
     { "Starfield", QT_TRANSLATE_NOOP("ScreenSavers", "Starfield Simulation") },
+}, s_saversOfXp[] = {
+    { "", QT_TRANSLATE_NOOP("ScreenSavers", "(None)") },
+    { "FlowerBox", QT_TRANSLATE_NOOP("ScreenSavers", "3D FlowerBox") },
+    { "FlyingObjects", QT_TRANSLATE_NOOP("ScreenSavers", "3D Flying Objects") },
+    { "Pipes", QT_TRANSLATE_NOOP("ScreenSavers", "3D Pipes") },
+    { "Text", QT_TRANSLATE_NOOP("ScreenSavers", "3D Text") },
+    { "Beziers", QT_TRANSLATE_NOOP("ScreenSavers", "Beziers") },
+    { "Blank", QT_TRANSLATE_NOOP("ScreenSavers", "Blank") },
+    { "Marquee", QT_TRANSLATE_NOOP("ScreenSavers", "Marquee") },
+    { "Pictures", QT_TRANSLATE_NOOP("ScreenSavers", "My Pictures Slideshow") },
+    { "Mystify", QT_TRANSLATE_NOOP("ScreenSavers", "Mystify") },
+    { "Starfield", QT_TRANSLATE_NOOP("ScreenSavers", "Starfield") },
+    { "Logon", QT_TRANSLATE_NOOP("ScreenSavers", "Windows XP") },
 };
 
 ScreenSaverTab::ScreenSaverTab()
     : m_savers(new QComboBox)
-    , m_lock(new QCheckBox(tr("&Password protected")))
+    , m_lock(new QCheckBox(XdgPaths::Edition() == "XP" ? tr("On resume, &password protect") : tr("&Password protected")))
     , m_minutes(new QSpinBox)
     , m_beforeSleep(new QCheckBox(tr("Also ask for the password &after standby")))
 {
+    bool const isXp = XdgPaths::Edition() == "XP";
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(11, 8, 11, 8);
     layout->setSpacing(4);
@@ -55,12 +72,12 @@ ScreenSaverTab::ScreenSaverTab()
         return made;
     };
 
-    auto* group = new QGroupBox(tr("Screen Saver"));
+    auto* group = new QGroupBox(isXp ? tr("Screen saver") : tr("Screen Saver"));
     auto* column = new QVBoxLayout(group);
     column->setContentsMargins(9, 4, 9, 6);
     column->setSpacing(6);
     auto* first = new QHBoxLayout;
-    for (auto const& saver : s_savers)
+    for (auto const& saver : isXp ? std::span(std::begin(s_saversOfXp), std::end(s_saversOfXp)) : std::span(std::begin(s_savers), std::end(s_savers)))
         m_savers->addItem(QCoreApplication::translate("ScreenSavers", saver.name), QString::fromLatin1(saver.id));
     m_savers->setAccessibleName(tr("Screen Saver"));
     m_savers->setMinimumWidth(160);
@@ -78,11 +95,18 @@ ScreenSaverTab::ScreenSaverTab()
     wait->setBuddy(m_minutes);
     m_minutes->setRange(1, 24 * 60);
     m_minutes->setFixedWidth(55);
-    second->addWidget(m_lock);
-    second->addStretch(1);
+    if (!isXp) {
+        second->addWidget(m_lock);
+        second->addStretch(1);
+    }
     second->addWidget(wait);
     second->addWidget(m_minutes);
     second->addWidget(new QLabel(tr("minutes")));
+    if (isXp) {
+        second->addSpacing(4);
+        second->addWidget(m_lock);
+        second->addStretch(1);
+    }
     column->addLayout(second);
     column->addWidget(m_beforeSleep);
     m_note = new QLabel;
@@ -90,9 +114,9 @@ ScreenSaverTab::ScreenSaverTab()
     column->addWidget(m_note);
     layout->addWidget(group);
 
-    auto* energy = new QGroupBox(tr("Energy saving features of monitor"));
+    auto* energy = new QGroupBox(isXp ? tr("Monitor power") : tr("Energy saving features of monitor"));
     auto* row = new QHBoxLayout(energy);
-    auto* text = new QLabel(tr("To adjust the power settings for your monitor, click Power."));
+    auto* text = new QLabel(isXp ? tr("To adjust monitor power settings and save energy, click Power.") : tr("To adjust the power settings for your monitor, click Power."));
     text->setWordWrap(true);
     auto* power = button(tr("P&ower..."));
     row->addWidget(text, 1);

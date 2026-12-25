@@ -51,6 +51,7 @@ public:
     TrayItem(QString id, QObject* parent);
 
     QString const& Id() const { return m_id; }
+    QString const& Program() const { return m_program; } // as it calls itself
     QIcon const& Icon() const { return m_icon; }
     QString const& ToolTip() const { return m_toolTip; }
     bool IsVisible() const { return m_loaded && !m_passive; }
@@ -77,6 +78,7 @@ private:
     QString m_service;
     QString m_path;
     QIcon m_icon;
+    QString m_program;
     QString m_toolTip;
     QString m_menu;
     bool m_isMenu { false };

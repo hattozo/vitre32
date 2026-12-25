@@ -266,6 +266,12 @@ void VitreStyle::drawPrimitive(PrimitiveElement element, QStyleOption const* opt
         return;
 
     case PE_FrameStatusBarItem:
+        if (auto const* skin = theme.GetSkin()) {
+            // Windows XP only has a line between two parts.
+            if (rect.x > 4)
+                skin->Draw(canvas, { rect.x - 2, rect.y + 1, 2, rect.height - 2 }, "status.pane");
+            return;
+        }
         StylePainter::DrawFrame(canvas, rect, theme, FrameStyle::SunkenPanel);
         return;
 
@@ -280,6 +286,9 @@ void VitreStyle::drawPrimitive(PrimitiveElement element, QStyleOption const* opt
     case PE_PanelMenu:
         if (widget && widget->property("vitreStartPanel").toBool())
             return; // draws itself
+        // Those of the start menu of Windows XP have a blue edge at the left.
+        if (auto const* skin = theme.GetSkin(); skin && widget && widget->property("vitreShellMenu").toInt() == 16 && skin->Draw(canvas, rect, "startmenu::toolbar"))
+            return;
         StylePainter::DrawMenuPanel(canvas, rect, theme);
         return;
 
@@ -545,6 +554,8 @@ static MenuMetrics MetricsFor(QWidget const* menu, int textHeight)
     int const height = StylePainter::MenuItemHeight(textHeight);
     if (icon >= 32)
         return { icon, 2, icon + 10, qMax(height, icon), 8 };
+    if (auto const* skin = ThemeWatcher::Instance().Current().GetSkin(); icon > 0 && skin && skin->Has("startmenu::toolbar"))
+        return { icon, 8, icon + 16, qMax(height, icon + 7), 8 };
     if (icon > 0)
         return { icon, 2, icon + 9, qMax(height, icon + 4), 8 };
     return { 16, 2, StylePainter::MenuCheckWidth, height, StylePainter::MenuSeparatorHeight };
@@ -909,6 +920,10 @@ int VitreStyle::pixelMetric(PixelMetric metric, QStyleOption const* option, QWid
 int VitreStyle::styleHint(StyleHint hint, QStyleOption const* option, QWidget const* widget, QStyleHintReturn* data) const
 {
     switch (hint) {
+    case SH_GroupBox_TextLabelColor:
+        if (auto const* skin = CurrentTheme().GetSkin(); skin && option && option->state & State_Enabled)
+            return int(ToQColor(skin->ColorOf("button.groupbox", "textcolor", CurrentTheme()[ColorRole::ButtonText])).rgba());
+        return QProxyStyle::styleHint(hint, option, widget, data);
     case SH_EtchDisabledText:
     case SH_MenuBar_MouseTracking:
     case SH_Menu_MouseTracking:

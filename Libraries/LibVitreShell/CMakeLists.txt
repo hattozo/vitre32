@@ -1,6 +1,7 @@
 find_package(Qt6 REQUIRED COMPONENTS DBus)
 add_library(LibVitreShell STATIC
     Account.cpp
+    HardwareWatcher.cpp
     Welcome.cpp
     About.cpp
     Banner.cpp

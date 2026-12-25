@@ -41,6 +41,9 @@ static constexpr struct {
     { "SystemStart", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Start Windows") },
     { "EmptyRecycleBin", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Empty Recycle Bin") },
     { "Navigating", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Start Navigation") },
+    { "DeviceConnect", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Device Connect"), true },
+    { "DeviceDisconnect", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Device Disconnect"), true },
+    { "DeviceFail", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Device Failed to Connect"), true },
     { "SystemNotification", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "System Notification"), true },
     { "WindowsLogoff", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Windows Logoff"), true },
 };

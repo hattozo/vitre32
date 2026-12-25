@@ -4,6 +4,8 @@
 #include <LibVitreCore/Sound.h>
 
 #include <QDBusArgument>
+#include <QDBusConnection>
+#include <QDBusMessage>
 #include <QPainter>
 #include <QRegularExpression>
 #include <QUrl>
@@ -145,6 +147,19 @@ uint NotificationService::Notify(QString const& program, uint replaces, QString 
         Close(notification.id - s_maximum, ReasonExpired); // a program that went mad
     if (notification.id != replaces && !hints.value(QStringLiteral("suppress-sound")).toBool())
         Sound::Play("SystemNotification"); // only Windows XP has one
+    if (NotificationView::IsXp()) {
+        // Its tail points to the icon that it is about.
+        auto const place = hints.value(QStringLiteral("x-vitre32-anchor"));
+        if (place.isValid()) {
+            notification.anchor = place.toInt();
+        } else {
+            auto question = QDBusMessage::createMethodCall(QStringLiteral("org.vitre32.Taskbar"), QStringLiteral("/Tray"), QStringLiteral("org.vitre32.Tray"), QStringLiteral("PlaceOf"));
+            question << notification.program << program;
+            question.setAutoStartService(false);
+            if (auto const answer = QDBusConnection::sessionBus().call(question, QDBus::Block, 200); answer.type() == QDBusMessage::ReplyMessage)
+                notification.anchor = answer.arguments().value(0).toInt();
+        }
+    }
     m_stack.Show(notification);
     return notification.id;
 }

@@ -8,7 +8,7 @@ add_library(LibVitreCore STATIC
     ProcessList$<IF:$<PLATFORM_ID:Linux>,Linux,Ps>.cpp
     SysInfo${VITRE_SYSINFO_IMPL}.cpp
     WinePrefixes.cpp
-    XdgPaths.cpp)
+    NextSession.cpp XdgPaths.cpp)
 set_target_properties(LibVitreCore PROPERTIES OUTPUT_NAME Vitre32Core)
 target_include_directories(LibVitreCore PUBLIC "${PROJECT_SOURCE_DIR}/Libraries")
 set_property(SOURCE PortablePty.cpp PROPERTY

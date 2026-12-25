@@ -1,4 +1,4 @@
-find_package(Qt6 REQUIRED COMPONENTS DBus)
+find_package(Qt6 REQUIRED COMPONENTS DBus Network)
 
 add_executable(Taskbar
     Applets.cpp
@@ -8,6 +8,8 @@ add_executable(Taskbar
     CoverScreen.cpp
     Dialogs.cpp
     EndTask.cpp
+    HardwareApplet.cpp
+    NetworkApplet.cpp
     Logo.cpp
     Main.cpp
     PasswordChanger.cpp
@@ -26,5 +28,5 @@ add_executable(Taskbar
     VolumeApplet.cpp
     WorkspacePicker.cpp)
 set_target_properties(Taskbar PROPERTIES AUTOMOC ON)
-target_link_libraries(Taskbar PRIVATE LibVitreCapture LibVitreShell LibVitreWayland LibVitreQtTheme LibVitreExt Qt6::DBus Qt6::Widgets)
+target_link_libraries(Taskbar PRIVATE LibVitreCapture LibVitreShell LibVitreWayland LibVitreQtTheme LibVitreExt Qt6::DBus Qt6::Network Qt6::Widgets)
 install(TARGETS Taskbar RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")

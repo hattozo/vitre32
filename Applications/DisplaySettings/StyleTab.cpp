@@ -271,12 +271,13 @@ ThemesTab::ThemesTab(BackgroundTab& background, StyleTab& style)
     , m_delete(new QPushButton(tr("&Delete")))
     , m_sample(new AppearancePreview)
 {
+    m_sample->setFixedSize(351, 222);
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(11, 11, 11, 11);
     auto* text = new QLabel(tr("A theme is a background plus a set of sounds, icons, and other elements to help you personalize your computer with one click."));
     text->setWordWrap(true);
     layout->addWidget(text);
-    layout->addSpacing(10);
+    layout->addSpacing(4);
     auto* label = new QLabel(tr("&Theme:"));
     label->setBuddy(m_themes);
     layout->addWidget(label);
@@ -288,7 +289,7 @@ ThemesTab::ThemesTab(BackgroundTab& background, StyleTab& style)
         row->addWidget(button);
     }
     layout->addLayout(row);
-    layout->addSpacing(12);
+    layout->addSpacing(4);
     layout->addWidget(new QLabel(tr("Sample:")));
     layout->addWidget(m_sample, 0, Qt::AlignHCenter);
     layout->addStretch(1);

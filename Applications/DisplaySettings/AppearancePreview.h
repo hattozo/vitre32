@@ -15,6 +15,7 @@ class AppearancePreview final : public QFrame {
 public:
     AppearancePreview();
     void Show(Theme const&);
+    // One window on this wallpaper, as for the themes of Windows XP
     void ShowOn(QPixmap const& wallpaper);
 
 Q_SIGNALS:
@@ -28,6 +29,7 @@ private:
     void Add(QRect const&, char const* item);
     Theme m_theme;
     QPixmap m_wallpaper;
+    bool m_isTheme { false };
     QList<std::pair<QRect, QString>> m_parts; // the last one is on top
 };
 

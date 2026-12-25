@@ -72,6 +72,14 @@ static int LayOutText(QString text, QFont const& font, QRect const& area, QPaint
 // Windows XP has a picture for the button that closes it, which is always there.
 static Theme const& CurrentTheme() { return ThemeWatcher::Instance().Current(); }
 static bool HasClosePicture() { return CurrentTheme().GetSkin() && CurrentTheme().GetSkin()->Has("tooltip.close"); }
+bool NotificationView::IsXp() { return HasClosePicture(); }
+// Not that of titlebars there
+static QFont TitleFont()
+{
+    auto font = LoadFont(HasClosePicture() ? FontKind::System : FontKind::Title);
+    font.setBold(true);
+    return font;
+}
 static int Raise() { return HasClosePicture() ? s_higher : 0; }
 
 NotificationView::NotificationView(Notification content, QWidget* parent)
@@ -101,7 +109,7 @@ void NotificationView::SetContent(Notification content)
     setAccessibleDescription(m_content.text);
     // As wide as the text needs
     QFontMetrics const metrics(LoadFont(FontKind::System));
-    int wanted = QFontMetrics(LoadFont(FontKind::Title)).horizontalAdvance(m_content.title) + TitleLeft() - TextLeft() + (HasClosePicture() ? CloseButton().width() : 0);
+    int wanted = QFontMetrics(TitleFont()).horizontalAdvance(m_content.title) + TitleLeft() - TextLeft() + (HasClosePicture() ? CloseButton().width() : 0);
     for (auto const& line : m_content.text.split(QLatin1Char('\n')))
         wanted = std::max(wanted, metrics.horizontalAdvance(line) + 2);
     for (auto const& [key, label] : m_content.actions)
@@ -234,7 +242,7 @@ void NotificationView::paintEvent(QPaintEvent*)
     auto const& theme = CurrentTheme();
     painter.setPen(ToQColor(theme[R::WindowFrame]));
     painter.setBrush(ToQColor(theme[R::InfoWindow]));
-    painter.drawRoundedRect(rect().adjusted(0, 0, -1, -1), s_radius, s_radius);
+    painter.drawRoundedRect(rect().adjusted(0, 0, -1, -1), HasClosePicture() ? 8 : s_radius, HasClosePicture() ? 8 : s_radius);
     if (m_hasTail) {
         painter.setPen(ToQColor(theme[R::InfoWindow]));
         painter.drawLine(width() - TailRight - TailWidth + 1, height() - 1, width() - TailRight - 2, height() - 1);
@@ -242,7 +250,7 @@ void NotificationView::paintEvent(QPaintEvent*)
     painter.setPen(ToQColor(theme[R::InfoText]));
     if (!m_content.icon.isNull())
         painter.drawPixmap(s_margin, s_top - Raise(), m_content.icon);
-    auto const titleFont = LoadFont(FontKind::Title);
+    auto const titleFont = TitleFont();
     auto const textFont = LoadFont(FontKind::System);
     painter.setFont(titleFont);
     painter.drawText(TitleLeft(), s_titleLine - Raise(), QFontMetrics(titleFont).elidedText(m_content.title, Qt::ElideRight, width() - s_margin - TitleLeft() - (HasClosePicture() ? CloseButton().width() : 0)));

@@ -144,6 +144,43 @@ static ConfigFile SchemeOf(ConfigFile const& style, std::string const& name, std
     return scheme;
 }
 
+// "Tahoma, 8, bold" in [SysMetrics] becomes "Tahoma,-11,bold", in the same place:
+// the spaces make room for it. Lines without enough of them stay as they are.
+static void SetPixelSizes(std::vector<std::uint8_t>& data, std::size_t start, std::size_t size)
+{
+    std::string text; // by letters of UTF-16
+    for (std::size_t at = 0; at + 2 <= size; at += 2)
+        text += data[start + at + 1] == 0 ? char(data[start + at]) : '?';
+    std::string section;
+    for (std::size_t from = 0; from < text.size();) {
+        auto const end = std::min(text.find_first_of("\r\n", from), text.size());
+        auto const line = text.substr(from, end - from);
+        auto const plain = Trimmed(std::string_view(line).substr(0, line.find(';')));
+        if (plain.starts_with('['))
+            section = Lower(plain);
+        auto const equals = plain.find('=');
+        if (section == "[sysmetrics]" && equals != std::string::npos && Lower(Trimmed(plain.substr(0, equals))).ends_with("font")) {
+            std::istringstream parts(plain.substr(equals + 1));
+            std::string made = Trimmed(plain.substr(0, equals)) + "=";
+            std::string part;
+            for (int i = 0; std::getline(parts, part, ','); ++i) {
+                part = Trimmed(part);
+                if (int const points = i == 1 ? std::atoi(part.c_str()) : 0; points > 0)
+                    part = "-" + std::to_string(std::lround(points * 96 / 72.0));
+                made += (i ? "," : "") + part;
+            }
+            if (made.size() <= line.size()) {
+                made.resize(line.size(), ' ');
+                for (std::size_t i = 0; i < made.size(); ++i) {
+                    data[start + 2 * (from + i)] = std::uint8_t(made[i]);
+                    data[start + 2 * (from + i) + 1] = 0;
+                }
+            }
+        }
+        from = end + 1;
+    }
+}
+
 // A list of names, each with a zero at its end
 static std::vector<std::string> NamesIn(PortableExecutable const& program, char const* resource)
 {
@@ -248,9 +285,14 @@ std::vector<std::string> ImportVisualStyle(PortableExecutable const& program, st
     }
     if (made.empty())
         throw Error("this visual style has no settings that could be read");
-    // Wine can use the original.
+    // Wine can use the original, but takes the sizes of these fonts for pixels.
+    std::vector<std::uint8_t> data(program.File().Data(), program.File().Data() + program.File().Size());
+    for (auto const& file : files) {
+        if (auto const text = program.Find({ 0, "TEXTFILE" }, { 0, file }))
+            SetPixelSizes(data, std::size_t(text->Data() - program.File().Data()), text->Size());
+    }
     std::ofstream original(styles / (prefix + ".msstyles"), std::ios::binary | std::ios::trunc);
-    original.write(reinterpret_cast<char const*>(program.File().Data()), std::streamsize(program.File().Size()));
+    original.write(reinterpret_cast<char const*>(data.data()), std::streamsize(data.size()));
     if (!original.flush())
         throw Error("could not write to " + styles.string());
     return made;

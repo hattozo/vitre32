@@ -13,8 +13,14 @@ class TrayItem;
 // The icons that programs put into the tray.
 class TrayWidget final : public QWidget {
     Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.vitre32.Tray")
 public:
     explicit TrayWidget(QWidget* parent = nullptr);
+
+public Q_SLOTS:
+    // For notifications: how far the icon of a program is from the right edge of
+    // the screen, or -1 without one. By any of its names
+    int PlaceOf(QString const& program, QString const& name) const;
 
 private:
     void Add(TrayItem*);

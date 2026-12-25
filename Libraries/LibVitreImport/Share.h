@@ -12,10 +12,13 @@ namespace Vitre::Import {
 // worked. Returns the new directory. Throws Error.
 std::filesystem::path Share(std::filesystem::path const& import, std::filesystem::path const& target = "/usr/local/share/Vitre32/Windows");
 
+inline constexpr char const* LoginSettings = "/usr/local/share/Vitre32/Login/Vitre32/Settings.ini";
+
 // Gives the login screen the user's layout of screens and keyboard, so that it
 // shows on the right screen and takes passwords as typed. Nothing else: like that
 // of Windows, it doesn't follow anyone's colors. `target` is what vitre32-login
-// uses as its settings. Throws Error.
-void ShareSettings(std::filesystem::path const& settings, std::filesystem::path const& target = "/usr/local/share/Vitre32/Login/Vitre32/Settings.ini");
+// uses as its settings. `edition` is used instead of that in the settings, if it
+// isn't empty. Throws Error.
+void ShareSettings(std::filesystem::path const& settings, std::filesystem::path const& target = LoginSettings, std::string const& edition = {});
 
 }

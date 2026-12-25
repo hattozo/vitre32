@@ -30,6 +30,7 @@
 #include <QPrinter>
 #include <QPushButton>
 #include <QSizeGrip>
+#include <QStatusBar>
 #include <QTextBlock>
 
 namespace Vitre {
@@ -175,6 +176,24 @@ void NotepadWindow::CreateMenus()
     wrap->setObjectName(QStringLiteral("wrap"));
     wrap->setCheckable(true);
     add(format, tr("&Font..."), {}, [this] { ChooseFont(); });
+    if (XdgPaths::Edition() != "2000") {
+        // It only counts lines that are not wrapped, so one goes without the other.
+        auto* view = menuBar()->addMenu(tr("&View"));
+        m_statusBar = view->addAction(tr("&Status Bar"));
+        m_statusBar->setCheckable(true);
+        m_place = new QLabel;
+        m_place->setFixedWidth(150);
+        statusBar()->addPermanentWidget(m_place);
+        m_statusBar->setChecked(ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).GetBool(s_section, "StatusBar").value_or(false));
+        connect(m_statusBar, &QAction::toggled, this, [this](bool on) {
+            auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+            settings.Set(s_section, "StatusBar", on ? "true" : "false");
+            settings.Save(XdgPaths::SettingsFile());
+            ShowPlace();
+        });
+        connect(m_edit, &QPlainTextEdit::cursorPositionChanged, this, &NotepadWindow::ShowPlace);
+        ShowPlace();
+    }
     AddHelpMenu(*this, tr("Notepad"));
 }
 
@@ -366,12 +385,24 @@ void NotepadWindow::InsertTime()
     m_edit->insertPlainText(QLocale().toString(now.time(), QLocale::ShortFormat) + QLatin1Char(' ') + QLocale().toString(now.date(), QLocale::ShortFormat));
 }
 
+void NotepadWindow::ShowPlace()
+{
+    if (!m_statusBar)
+        return;
+    bool const wraps = m_edit->lineWrapMode() != QPlainTextEdit::NoWrap;
+    m_statusBar->setEnabled(!wraps);
+    statusBar()->setVisible(m_statusBar->isChecked() && !wraps);
+    auto const cursor = m_edit->textCursor();
+    m_place->setText(tr("   Ln %1, Col %2").arg(cursor.blockNumber() + 1).arg(cursor.positionInBlock() + 1));
+}
+
 void NotepadWindow::SetWordWrap(bool on)
 {
     m_edit->setLineWrapMode(on ? QPlainTextEdit::WidgetWidth : QPlainTextEdit::NoWrap);
     m_edit->setHorizontalScrollBarPolicy(on ? Qt::ScrollBarAlwaysOff : Qt::ScrollBarAlwaysOn);
     if (auto* action = findChild<QAction*>(QStringLiteral("wrap")))
         action->setChecked(on);
+    ShowPlace();
 }
 
 void NotepadWindow::ChooseFont()

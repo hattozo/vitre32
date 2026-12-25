@@ -33,9 +33,10 @@ int main(int argc, char** argv)
             return 0;
         }
         if ((arguments.size() == 2 || arguments.size() == 3) && arguments[0] == "--share") {
-            std::cout << "Copied to " << Import::Share(arguments[1]).string() << '\n';
+            auto const shared = Import::Share(arguments[1]);
+            std::cout << "Copied to " << shared.string() << '\n';
             if (arguments.size() == 3)
-                Import::ShareSettings(arguments[2]); // which looks for that
+                Import::ShareSettings(arguments[2], Import::LoginSettings, shared.filename().string());
             return 0;
         }
         if (arguments.size() == 2 && arguments[0] == "--share-settings") {

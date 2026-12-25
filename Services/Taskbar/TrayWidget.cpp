@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "TrayWidget.h"
+#include "Balloon.h"
+#include "NetworkApplet.h"
 
 #include "RemoteMenu.h"
 #include "StatusNotifier.h"
@@ -62,6 +64,9 @@ private:
 
 }
 
+// The network has an icon of ours. The program itself is still needed for passwords.
+static bool IsShown(TrayItem const& item) { return item.IsVisible() && !(item.Program() == QLatin1String("nm-applet") && NetworkApplet::IsWanted()); }
+
 TrayWidget::TrayWidget(QWidget* parent)
     : QWidget(parent)
     , m_layout(new QHBoxLayout(this))
@@ -77,6 +82,10 @@ TrayWidget::TrayWidget(QWidget* parent)
     for (auto* item : host.Items())
         Add(item);
     UpdateVisibility();
+    auto bus = QDBusConnection::sessionBus();
+    bus.unregisterObject(QStringLiteral("/Tray")); // of one on a screen that is gone
+    bus.registerObject(QStringLiteral("/Tray"), this, QDBusConnection::ExportAllSlots);
+    bus.registerService(QStringLiteral("org.vitre32.Taskbar"));
 }
 
 void TrayWidget::Add(TrayItem* item)
@@ -86,7 +95,7 @@ void TrayWidget::Add(TrayItem* item)
     m_layout->addWidget(icon);
     auto const update = [this, item, icon] {
         icon->setToolTip(item->ToolTip());
-        icon->setVisible(item->IsVisible());
+        icon->setVisible(IsShown(*item));
         icon->update();
         UpdateVisibility();
     };
@@ -96,10 +105,27 @@ void TrayWidget::Add(TrayItem* item)
         [this](QString const& service, QString const& path, QPoint corner) { RemoteMenu::Popup(service, path, corner, window()); });
 }
 
+int TrayWidget::PlaceOf(QString const& program, QString const& name) const
+{
+    for (auto const& wanted : { program, name }) {
+        // "org.kde.kdeconnect" and "KDE Connect" are the same.
+        auto const plain = [](QString text) { return text.section(QLatin1Char('.'), -1).remove(QLatin1Char(' ')).remove(QLatin1Char('-')).toLower(); };
+        auto const other = plain(wanted);
+        if (other.size() < 3)
+            continue;
+        for (auto it = m_icons.begin(); it != m_icons.end(); ++it) {
+            auto const own = plain(it.key()->Program());
+            if (IsShown(*it.key()) && own.size() >= 3 && (own.contains(other) || other.contains(own)))
+                return PlaceInTray(*it.value());
+        }
+    }
+    return -1;
+}
+
 void TrayWidget::UpdateVisibility()
 {
     // An empty widget would still get the layout's spacing.
-    setVisible(std::any_of(m_icons.keyBegin(), m_icons.keyEnd(), [](auto const* item) { return item->IsVisible(); }));
+    setVisible(std::any_of(m_icons.keyBegin(), m_icons.keyEnd(), [](auto const* item) { return IsShown(*item); }));
 }
 
 }

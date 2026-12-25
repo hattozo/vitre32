@@ -18,6 +18,9 @@ optdepends=('greetd: the login screen'
     'wireplumber: sharing the screen'
     'qt6-multimedia: the Media Player'
     'qt6-svg: SVG icons'
+    'hwdata: names in the Device Manager'
+    'udisks2: removing drives safely, and ISOs'
+    'networkmanager: wireless networks'
     'fluidsynth: MIDI files')
 provides=(vitre32)
 conflicts=(vitre32)

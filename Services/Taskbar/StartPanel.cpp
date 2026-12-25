@@ -282,7 +282,7 @@ void StartPanel::OpenMenu(Item const& item)
     disconnect(item.menu, &QMenu::triggered, this, nullptr);
     connect(item.menu, &QMenu::triggered, this, [this] { close(); });
     auto const size = item.menu->sizeHint();
-    auto at = mapToGlobal(QPoint(item.area.right() - (item.isLeft ? 12 : 2), item.isLeft ? item.area.bottom() - size.height() + 4 : item.area.top() - 3));
+    auto at = mapToGlobal(QPoint(item.area.right() - (item.isLeft ? 38 : 2), item.isLeft ? item.area.bottom() - size.height() + 4 : item.area.top() - 3));
     item.menu->popup(at);
 }
 

@@ -51,7 +51,7 @@ BackgroundTab::BackgroundTab()
     layout->setSpacing(0);
     layout->addWidget(m_picture, 0, Qt::AlignHCenter);
     layout->addSpacing(29);
-    auto* label = new QLabel(tr("&Select a background picture as Wallpaper:"));
+    auto* label = new QLabel(XdgPaths::Edition() == "XP" ? tr("Bac&kground:") : tr("&Select a background picture as Wallpaper:"));
     label->setBuddy(m_wallpapers);
     layout->addWidget(label);
     layout->addSpacing(3);
@@ -63,7 +63,7 @@ BackgroundTab::BackgroundTab()
     column->addSpacing(1);
     column->addWidget(browse);
     column->addSpacing(14);
-    auto* mode = new QLabel(tr("&Picture Display:"));
+    auto* mode = new QLabel(XdgPaths::Edition() == "XP" ? tr("&Position:") : tr("&Picture Display:"));
     mode->setBuddy(m_mode);
     column->addWidget(mode);
     column->addSpacing(3);
