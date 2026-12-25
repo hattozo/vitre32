@@ -2,6 +2,7 @@
 // Reads what the package managers print, and changes packages with programs that
 // only pretend.
 #include <PackageWindow.h>
+#include <Repositories.h>
 
 #include <QComboBox>
 #include <QDir>
@@ -65,6 +66,78 @@ class TestPackageManager final : public QObject {
     }
 
 private Q_SLOTS:
+    void changesRepositories()
+    {
+        QTemporaryDir root;
+        auto const write = [&](QString const& path, QByteArray const& text) {
+            QVERIFY(QDir().mkpath(QFileInfo(root.filePath(path)).path()));
+            QFile file(root.filePath(path));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(text);
+        };
+        auto const names = [](QList<Repository> const& all) {
+            QStringList text;
+            for (auto const& each : all)
+                text << each.name + (each.isOn ? "" : " off") + (each.isVital ? " vital" : "");
+            return text.join(", ");
+        };
+        auto const find = [](QList<Repository> const& all, QString const& name) {
+            return *std::find_if(all.begin(), all.end(), [&](auto const& each) { return each.name == name; });
+        };
+
+        // Of Arch Linux, with another file behind the last one
+        QByteArray const conf = "# [text] about it\n[options]\n#IgnorePkg =\nSigLevel = Required DatabaseOptional\n\n#[core-testing]\n#Include = /etc/pacman.d/mirrorlist\n\n"
+                                "[core]\nInclude = /etc/pacman.d/mirrorlist\n\n#[multilib]\n#Include = /etc/pacman.d/mirrorlist\n\n"
+                                "# An example\n#[custom]\n#SigLevel = Optional TrustAll\n#Server = file:///home/custompkgs\n\n"
+                                "[other]\nServer = https://example.org/$arch\nInclude = /etc/pacman.d/more.conf\n";
+        write("etc/pacman.conf", conf);
+        write("etc/pacman.d/mirrorlist", "## Arch\n#Server = https://a.org\nServer = https://b.org\n");
+        write("etc/pacman.d/more.conf", "[more]\nServer = https://more.org\n");
+        auto const pacman = RepositoryList::For("pacman", root.path());
+        auto const all = pacman->Read();
+        QCOMPARE(names(all), "core-testing off, core vital, multilib off, other, more");
+        QCOMPARE(find(all, "more").file, "/etc/pacman.d/more.conf");
+        auto change = pacman->Switch(find(all, "multilib"), true);
+        QCOMPARE(change.files.first().after, QString::fromUtf8(QByteArray(conf).replace("#[multilib]\n#Include", "[multilib]\nInclude")));
+        QCOMPARE(change.Describe(), QStringList({ "/etc/pacman.conf:", "-  #[multilib]", "-  #Include = /etc/pacman.d/mirrorlist", "+  [multilib]", "+  Include = /etc/pacman.d/mirrorlist" }));
+        // The other file stays, although the line for it comes behind.
+        change = pacman->Remove(find(all, "other"));
+        QVERIFY(change.files.first().after.endsWith("custompkgs\n\nInclude = /etc/pacman.d/more.conf\n"));
+        change = pacman->Add({ "new", "https://new.org/$repo/$arch", "0123 4567 89AB CDEF", false });
+        QVERIFY(change.error.isEmpty());
+        QVERIFY(change.files.first().after.endsWith("more.conf\n\n[new]\nServer = https://new.org/$repo/$arch\n"));
+        QVERIFY(change.command.last().contains("--lsign-key 0123456789ABCDEF"));
+        // Nothing that could mean something else in that file or to the shell
+        for (auto const& bad : { NewRepository { "a]\n[b", "https://x.org", {}, false }, NewRepository { "options", "https://x.org", {}, false }, NewRepository { "core", "https://x.org", {}, false },
+                 NewRepository { "x", "https://x.org\nSigLevel = Never", {}, false }, NewRepository { "x", "https://x.org", "1; rm -rf /", false }, NewRepository { "-x", "https://x.org", {}, false } })
+            QVERIFY(!pacman->Add(bad).error.isEmpty());
+        write("etc/pacman.conf", "[options]\n");
+        QVERIFY(!pacman->Remove(find(all, "other")).error.isEmpty()); // it is gone
+
+        write("etc/yum.repos.d/fedora.repo", "[fedora]\nname=Fedora 44\nmetalink=https://m.org\nenabled=1\n\n[fedora-source]\nname=Source\nenabled=0\nmetalink=https://s.org\n");
+        auto const dnf = RepositoryList::For("dnf", root.path());
+        QCOMPARE(names(dnf->Read()), "fedora vital, fedora-source off");
+        QVERIFY(dnf->Switch(dnf->Read()[1], true).files.first().after.contains("name=Source\nenabled=1\nmetalink=https://s.org\n"));
+        QCOMPARE(dnf->Remove(dnf->Read()[1]).files.first().after, "[fedora]\nname=Fedora 44\nmetalink=https://m.org\nenabled=1\n\n");
+        QCOMPARE(dnf->Add({ "new", "https://new.org/", {}, false }).files.first().path, "/etc/yum.repos.d/new.repo");
+
+        write("etc/apt/sources.list", "# deb cdrom:[Debian]/ stable main\ndeb http://deb.debian.org/debian stable main contrib\n# deb-src http://deb.debian.org/debian stable main\n");
+        write("etc/apt/sources.list.d/x.sources", "Types: deb\nURIs: https://x.org\nSuites: stable\nComponents: main\n\nTypes: deb\nURIs: https://y.org\nSuites: sid\nEnabled: no\n");
+        auto const apt = RepositoryList::For("apt", root.path());
+        QCOMPARE(names(apt->Read()), "stable main contrib vital, stable main (source code) off, stable main, sid off");
+        QVERIFY(apt->Switch(apt->Read()[1], true).files.first().after.endsWith("contrib\ndeb-src http://deb.debian.org/debian stable main\n"));
+        QVERIFY(apt->Switch(apt->Read()[2], false).files.first().after.startsWith("Enabled: no\nTypes: deb\nURIs: https://x.org"));
+        QVERIFY(apt->Switch(apt->Read()[3], true).files.first().after.endsWith("Suites: sid\nEnabled: yes\n"));
+        QVERIFY(apt->Add({ "new", "deb [signed-by=/etc/k.gpg] https://n.org/debian stable main", {}, false }).error.isEmpty());
+        QVERIFY(!apt->Add({ "new", "deb https://n.org/debian stable main\nevil", {}, false }).error.isEmpty());
+
+        write("etc/apk/repositories", "https://dl.org/alpine/v3.23/main\n#https://dl.org/alpine/v3.23/community\n");
+        auto const apk = RepositoryList::For("apk", root.path());
+        QCOMPARE(names(apk->Read()), "v3.23/main vital, v3.23/community off");
+        QCOMPARE(apk->Switch(apk->Read()[1], true).files.first().after, "https://dl.org/alpine/v3.23/main\nhttps://dl.org/alpine/v3.23/community\n");
+        QVERIFY(!RepositoryList::For("pkg_add"));
+    }
+
     void initTestCase()
     {
         QVERIFY(QDir().mkpath(m_directory.filePath("bin")));

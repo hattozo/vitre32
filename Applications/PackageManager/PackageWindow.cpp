@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "PackageWindow.h"
 
+#include "RepositoryDialog.h"
+
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreShell/HelpMenu.h>
@@ -226,6 +228,11 @@ void PackageWindow::CreateMenus()
     auto* package = menuBar()->addMenu(tr("&Package"));
     m_actAction = package->addAction(QString(), this, &PackageWindow::Act);
     m_detailsAction = package->addAction(tr("&Details..."), this, &PackageWindow::ShowDetails);
+    package->addSeparator();
+    package->addAction(tr("&Repositories..."), this, [this] {
+        RepositoryDialog dialog(m_backends, this);
+        dialog.exec();
+    });
     package->addSeparator();
     package->addAction(tr("&Close"), QKeySequence(Qt::CTRL | Qt::Key_W), this, &QWidget::close);
     auto* view = menuBar()->addMenu(tr("&View"));
