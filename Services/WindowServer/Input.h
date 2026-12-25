@@ -7,6 +7,7 @@
 
 #include <LibVitreCore/ConfigFile.h>
 
+#include <map>
 #include <optional>
 #include <utility>
 #include <set>
@@ -83,7 +84,7 @@ private:
     enum class Grab { None, Move, Resize, TitleButton, Menu };
 
     void AddKeyboard(wlr_keyboard*);
-    static void ApplyLayout(wlr_keyboard*);
+    void ApplyLayout(wlr_keyboard*) const;
     void Configure(wlr_input_device&) const;
     void Key(Keyboard&, wlr_keyboard_key_event const&);
     bool HandleBinding(std::uint32_t modifiers, xkb_keysym_t);
@@ -100,6 +101,13 @@ private:
     void Pressed(wlr_pointer_button_event const&);
     void Released(wlr_pointer_button_event const&);
     void PressedOnFrame(Toplevel&, Frame::Hit const&, wlr_pointer_button_event const&);
+    // Accessibility
+    void StickyKey(wlr_keyboard_key_event const&);
+    void ApplySticky(wlr_keyboard*);
+    bool MouseKey(Keyboard const&, wlr_keyboard_key_event const&);
+    void MoveWithKeys();
+    void PressButton(std::uint32_t button, bool down, std::uint32_t time);
+
     void HoverFrame(Toplevel*, Frame::Hit const&);
     void BeginMove(Toplevel&);
     void BeginResize(Toplevel&, std::uint32_t edges);
@@ -121,6 +129,28 @@ private:
     bool m_leftHanded { false };
     bool m_swapped { false }; // the same, but not changed while a button is down
     std::set<std::uint32_t> m_buttonsDown;
+
+    // [Keyboard]
+    std::string m_layout; // all of its settings, to see whether they changed
+    int m_repeatDelay { 600 };
+    int m_repeatRate { 25 };
+    // [Accessibility]
+    bool m_stickyKeys { false };
+    std::uint32_t m_stickyCandidate { 0 }; // a modifier that is down, alone so far
+    std::uint32_t m_latched { 0 };         // modifiers that count for the next key
+    std::uint32_t m_lockedDown { 0 };      // that count until they are pressed again
+    std::uint32_t m_unlatchAfter { 0 };
+    wl_event_source* m_stickyIdle { nullptr };
+    bool m_toggleSounds { false };
+    std::uint32_t m_lastLocks { 0 };
+    int m_bounceTime { 0 }; // milliseconds
+    std::map<std::uint32_t, std::uint32_t> m_released; // when each key was
+    bool m_mouseKeys { false };
+    int m_mouseKeySpeed { 5 }; // 1 to 10
+    std::set<std::uint32_t> m_moving; // keys of the number pad
+    std::uint32_t m_keyButton { 0 };  // that the 5 presses
+    int m_moveSteps { 0 };
+    wl_event_source* m_moveTimer { nullptr };
     std::uint32_t m_doubleClickTime { 500 };
     wlr_keyboard m_noKeyboard {}; // stands in while there is no real one
     std::string m_cursorName; // empty while a client sets the cursor

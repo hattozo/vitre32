@@ -18,6 +18,7 @@ add_executable(WindowServer
     Popup.cpp
     PopupEffects.cpp
     PopupMenu.cpp
+    PowerSaver.cpp
     Server.cpp
     SessionLock.cpp
     Shadow.cpp

@@ -143,7 +143,7 @@ add_test(NAME TestTaskbar
 set_tests_properties(TestTaskbar PROPERTIES TIMEOUT 120
     ENVIRONMENT "VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins")
 set_tests_properties(TestWindowServer PROPERTIES TIMEOUT 90
-    ENVIRONMENT "VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res")
+    ENVIRONMENT "VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;VITRE_TEST_POWER_SECONDS=1")
 
 vitre_add_test_client(TestNotifications Notifications/TestNotifications.cpp)
 add_dependencies(TestNotifications Notifications WindowServer VitreStyle VitrePlatformTheme)

@@ -148,6 +148,7 @@ struct Client {
     std::uint32_t enterSerial { 0 };
     wl_surface* keyboardSurface { nullptr };
     std::vector<std::uint32_t> keys;
+    std::uint32_t latched { 0 }; // modifiers that nobody holds down
 
     Client()
         : display(wl_display_connect(nullptr))
@@ -350,7 +351,7 @@ struct Client {
                 if (state == WL_KEYBOARD_KEY_STATE_PRESSED)
                     static_cast<Client*>(data)->keys.push_back(key);
             },
-            .modifiers = [](void*, wl_keyboard*, std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t) {},
+            .modifiers = [](void* data, wl_keyboard*, std::uint32_t, std::uint32_t, std::uint32_t held, std::uint32_t, std::uint32_t) { static_cast<Client*>(data)->latched = held; },
             .repeat_info = [](void*, wl_keyboard*, std::int32_t, std::int32_t) {},
         };
         wl_keyboard_add_listener(wl_seat_get_keyboard(seat), &keyboardListener, this);
@@ -397,6 +398,12 @@ struct Client {
         zwp_virtual_keyboard_v1_key(keyboard, time += 10, key, down ? WL_KEYBOARD_KEY_STATE_PRESSED : WL_KEYBOARD_KEY_STATE_RELEASED);
         xkb_state_update_key(xkb, key + 8, down ? XKB_KEY_DOWN : XKB_KEY_UP);
         zwp_virtual_keyboard_v1_modifiers(keyboard, xkb_state_serialize_mods(xkb, XKB_STATE_MODS_DEPRESSED), 0, 0, 0);
+        Sync();
+    }
+    // Leaves the modifiers to the compositor.
+    void PlainKey(std::uint32_t key, bool down)
+    {
+        zwp_virtual_keyboard_v1_key(keyboard, time += 10, key, down ? WL_KEYBOARD_KEY_STATE_PRESSED : WL_KEYBOARD_KEY_STATE_RELEASED);
         Sync();
     }
     // Holds all but the last key down while pressing that one.

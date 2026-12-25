@@ -16,6 +16,7 @@ class Input;
 class LayerSurface;
 class Monitors;
 class Output;
+class PowerSaver;
 class PopupEffects;
 class PopupMenu;
 class SessionLock;
@@ -72,6 +73,7 @@ public:
     Input& GetInput() const { return *m_input; }
     SessionLock& Lock() const { return *m_lock; }
     void NotifyActivity(); // the user is there
+    PowerSaver& Power() { return *m_power; }
 
     // Outputs
     std::vector<std::unique_ptr<Output>> const& Outputs() const { return m_outputs; }
@@ -175,6 +177,7 @@ private:
     std::unique_ptr<ShellProtocol> m_shell;
     std::unique_ptr<SessionLock> m_lock;
     wlr_idle_notifier_v1* m_idleNotifier { nullptr };
+    std::unique_ptr<PowerSaver> m_power;
     int m_idleInhibitors { 0 };
     std::unique_ptr<Xwayland> m_xwayland;
     std::unique_ptr<PopupMenu> m_menu;

@@ -9,6 +9,7 @@
 
 #include <utility>
 #include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/Sound.h>
 #include <LibVitreCore/XdgPaths.h>
 
 #include <algorithm>
@@ -148,6 +149,10 @@ Input::Input(Server& server)
 Input::~Input()
 {
     wl_event_source_remove(m_dragTimer);
+    if (m_moveTimer)
+        wl_event_source_remove(m_moveTimer);
+    if (m_stickyIdle)
+        wl_event_source_remove(m_stickyIdle);
     m_keyboards.clear();
     wlr_keyboard_finish(&m_noKeyboard);
     // wlroots insists that nobody listens to a cursor that it destroys.
@@ -210,9 +215,191 @@ void Input::LoadSettings(ConfigFile const& settings)
     m_accelerated = settings.GetBool("Mouse", "Acceleration").value_or(true);
     for (auto const& mouse : m_mice)
         Configure(*mouse->device);
+
+    m_repeatDelay = std::clamp(settings.GetInt("Keyboard", "RepeatDelay").value_or(500), 100, 2000);
+    m_repeatRate = std::clamp(settings.GetInt("Keyboard", "RepeatRate").value_or(30), 1, 100);
+    std::string layout;
+    for (auto const* key : { "Layout", "Variant", "Options" })
+        layout += settings.Get("Keyboard", key).value_or("") + '\n';
+    bool const isNew = std::exchange(m_layout, layout) != layout;
+    for (auto const& entry : m_keyboards) {
+        // A virtual keyboard brings its own keymap.
+        if (isNew && !wlr_input_device_get_virtual_keyboard(&entry->keyboard->base))
+            ApplyLayout(entry->keyboard);
+        else
+            wlr_keyboard_set_repeat_info(entry->keyboard, m_repeatRate, m_repeatDelay);
+    }
+    m_toggleSounds = settings.GetBool("Accessibility", "ToggleKeys").value_or(false);
+    m_bounceTime = std::clamp(settings.GetInt("Accessibility", "BounceTime").value_or(0), 0, 2000);
+    m_mouseKeys = settings.GetBool("Accessibility", "MouseKeys").value_or(false);
+    m_mouseKeySpeed = std::clamp(settings.GetInt("Accessibility", "MouseKeysSpeed").value_or(5), 1, 10);
+    m_stickyKeys = settings.GetBool("Accessibility", "StickyKeys").value_or(false);
+    if (!m_stickyKeys && (m_latched || m_lockedDown)) {
+        m_latched = m_lockedDown = 0;
+        for (auto const& entry : m_keyboards)
+            ApplySticky(entry->keyboard);
+    }
 }
 
-void Input::ApplyLayout(wlr_keyboard* keyboard)
+static std::uint32_t ModifierOf(std::uint32_t code)
+{
+    switch (code) {
+    case KEY_LEFTSHIFT:
+    case KEY_RIGHTSHIFT:
+        return WLR_MODIFIER_SHIFT;
+    case KEY_LEFTCTRL:
+    case KEY_RIGHTCTRL:
+        return WLR_MODIFIER_CTRL;
+    case KEY_LEFTALT:
+        return WLR_MODIFIER_ALT;
+    case KEY_LEFTMETA:
+    case KEY_RIGHTMETA:
+        return WLR_MODIFIER_LOGO;
+    default:
+        return 0;
+    }
+}
+
+void Input::ApplySticky(wlr_keyboard* keyboard)
+{
+    static constexpr std::uint32_t all = WLR_MODIFIER_SHIFT | WLR_MODIFIER_CTRL | WLR_MODIFIER_ALT | WLR_MODIFIER_LOGO;
+    auto const& now = keyboard->modifiers;
+    // A lock would not count for our own shortcuts, so both are latched.
+    wlr_keyboard_notify_modifiers(keyboard, now.depressed, (now.latched & ~all) | m_latched | m_lockedDown, now.locked & ~all, now.group);
+}
+
+// One at a time: a modifier that is pressed alone counts for the next key, and
+// one that is pressed twice until it is pressed again.
+void Input::StickyKey(wlr_keyboard_key_event const& event)
+{
+    auto const modifier = ModifierOf(event.keycode);
+    bool const down = event.state == WL_KEYBOARD_KEY_STATE_PRESSED;
+    bool changed = false;
+    if (down) {
+        m_stickyCandidate = modifier && !m_stickyCandidate ? event.keycode : 0;
+        if (!modifier && m_latched)
+            m_unlatchAfter = event.keycode;
+    } else if (modifier && m_stickyCandidate == event.keycode) {
+        m_stickyCandidate = 0;
+        if (m_lockedDown & modifier)
+            m_lockedDown &= ~modifier;
+        else if (m_latched & modifier) {
+            m_latched &= ~modifier;
+            m_lockedDown |= modifier;
+        } else {
+            m_latched |= modifier;
+        }
+        changed = true;
+    } else if (m_unlatchAfter && m_unlatchAfter == event.keycode) {
+        m_unlatchAfter = 0;
+        m_latched = 0;
+        changed = true;
+    }
+    // wlroots itself looks at the key only after this.
+    if (changed && !m_stickyIdle) {
+        m_stickyIdle = wl_event_loop_add_idle(wl_display_get_event_loop(m_server.Display()), [](void* data) {
+            auto* self = static_cast<Input*>(data);
+            self->m_stickyIdle = nullptr;
+            if (auto* current = wlr_seat_get_keyboard(self->m_seat))
+                self->ApplySticky(current); }, this);
+    }
+}
+
+void Input::PressButton(std::uint32_t button, bool down, std::uint32_t time)
+{
+    // Not swapped for left-handed people: the keys stay where they are.
+    wlr_pointer_button_event event {};
+    event.time_msec = time;
+    event.button = m_leftHanded && button != BTN_MIDDLE ? (button == BTN_LEFT ? BTN_RIGHT : BTN_LEFT) : button;
+    event.state = down ? WL_POINTER_BUTTON_STATE_PRESSED : WL_POINTER_BUTTON_STATE_RELEASED;
+    ButtonEvent(event);
+    wlr_seat_pointer_notify_frame(m_seat);
+}
+
+// As in Windows, with Num Lock on: 1 to 9 move, 5 clicks, + clicks twice, 0
+// holds the button down and the comma releases it. The three keys above choose
+// the button.
+bool Input::MouseKey(Keyboard const& keyboard, wlr_keyboard_key_event const& event)
+{
+    auto const& state = keyboard.keyboard->modifiers;
+    bool const down = event.state == WL_KEYBOARD_KEY_STATE_PRESSED;
+    if (!down) {
+        m_moving.erase(event.keycode);
+        return false; // it is swallowed if it was before
+    }
+    if (!m_mouseKeys || !((state.locked | state.latched) & WLR_MODIFIER_MOD2) || m_server.Lock().IsLocked())
+        return false;
+    if (!m_keyButton)
+        m_keyButton = BTN_LEFT;
+    switch (event.keycode) {
+    case KEY_KP1:
+    case KEY_KP2:
+    case KEY_KP3:
+    case KEY_KP4:
+    case KEY_KP6:
+    case KEY_KP7:
+    case KEY_KP8:
+    case KEY_KP9:
+        if (m_moving.empty()) {
+            m_moveSteps = 0;
+            m_moving.insert(event.keycode);
+            MoveWithKeys();
+        }
+        m_moving.insert(event.keycode);
+        return true;
+    case KEY_KPSLASH:
+        m_keyButton = BTN_LEFT;
+        return true;
+    case KEY_KPASTERISK:
+        m_keyButton = BTN_MIDDLE;
+        return true;
+    case KEY_KPMINUS:
+        m_keyButton = BTN_RIGHT;
+        return true;
+    case KEY_KP5:
+    case KEY_KPPLUS:
+        for (int i = 0; i < (event.keycode == KEY_KP5 ? 1 : 2); ++i) {
+            PressButton(m_keyButton, true, event.time_msec);
+            PressButton(m_keyButton, false, event.time_msec);
+        }
+        return true;
+    case KEY_KP0:
+    case KEY_KPDOT:
+        PressButton(m_keyButton, event.keycode == KEY_KP0, event.time_msec);
+        return true;
+    default:
+        return false;
+    }
+}
+
+void Input::MoveWithKeys()
+{
+    static constexpr int interval = 16;
+    if (m_moving.empty())
+        return;
+    int dx = 0;
+    int dy = 0;
+    for (auto const key : m_moving) {
+        dx += (key == KEY_KP3 || key == KEY_KP6 || key == KEY_KP9) - (key == KEY_KP1 || key == KEY_KP4 || key == KEY_KP7);
+        dy += (key == KEY_KP1 || key == KEY_KP2 || key == KEY_KP3) - (key == KEY_KP7 || key == KEY_KP8 || key == KEY_KP9);
+    }
+    // One pixel for a tap, and faster the longer it is held
+    double const step = m_moveSteps == 0 ? 1 : std::min(1.0 + m_moveSteps / 15.0, 1.0) + std::min(m_moveSteps / 60.0, 1.0) * 2 * m_mouseKeySpeed;
+    ++m_moveSteps;
+    m_server.NotifyActivity();
+    wlr_cursor_move(m_cursor, nullptr, std::clamp(dx, -1, 1) * step, std::clamp(dy, -1, 1) * step);
+    Refresh();
+    m_textCursor.Update();
+    wlr_seat_pointer_notify_frame(m_seat);
+    if (!m_moveTimer) {
+        m_moveTimer = wl_event_loop_add_timer(wl_display_get_event_loop(m_server.Display()), [](void* data) {
+            static_cast<Input*>(data)->MoveWithKeys();
+            return 0; }, this);
+    }
+    wl_event_source_timer_update(m_moveTimer, m_moveSteps == 1 ? 250 : interval);
+}
+
+void Input::ApplyLayout(wlr_keyboard* keyboard) const
 {
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
     auto const layout = settings.Get("Keyboard", "Layout").value_or("");
@@ -232,7 +419,7 @@ void Input::ApplyLayout(wlr_keyboard* keyboard)
     wlr_keyboard_set_keymap(keyboard, keymap);
     xkb_keymap_unref(keymap);
     xkb_context_unref(context);
-    wlr_keyboard_set_repeat_info(keyboard, 25, 600);
+    wlr_keyboard_set_repeat_info(keyboard, m_repeatRate, m_repeatDelay);
 }
 
 void Input::AddKeyboard(wlr_keyboard* keyboard)
@@ -250,6 +437,10 @@ void Input::AddKeyboard(wlr_keyboard* keyboard)
         wlr_seat_keyboard_notify_modifiers(m_seat, &k->keyboard->modifiers);
         if (!(wlr_keyboard_get_modifiers(k->keyboard) & WLR_MODIFIER_ALT))
             m_server.EndCycle(true);
+        // Caps Lock and Num Lock
+        auto const locks = k->keyboard->modifiers.locked & (WLR_MODIFIER_CAPS | WLR_MODIFIER_MOD2);
+        if (auto const before = std::exchange(m_lastLocks, locks); m_toggleSounds && before != locks)
+            Sound::Play(locks & ~before ? "SystemAsterisk" : "SystemDefault");
     });
     k->destroy.Connect(keyboard->base.events.destroy, [this, k](void*) {
         bool const current = wlr_seat_get_keyboard(m_seat) == k->keyboard;
@@ -289,6 +480,21 @@ void Input::FocusKeyboard(wlr_surface* surface)
 void Input::Key(Keyboard& keyboard, wlr_keyboard_key_event const& event)
 {
     m_server.NotifyActivity();
+    if (m_bounceTime) {
+        // Pressed again by a hand that shakes
+        if (event.state == WL_KEYBOARD_KEY_STATE_RELEASED) {
+            m_released[event.keycode] = event.time_msec;
+        } else if (auto const it = m_released.find(event.keycode); it != m_released.end() && event.time_msec - it->second < std::uint32_t(m_bounceTime)) {
+            keyboard.swallowed.insert(event.keycode);
+            return;
+        }
+    }
+    if (m_stickyKeys)
+        StickyKey(event);
+    if (MouseKey(keyboard, event)) {
+        keyboard.swallowed.insert(event.keycode);
+        return;
+    }
     bool const isSuper = event.keycode == KEY_LEFTMETA || event.keycode == KEY_RIGHTMETA;
     bool const openMenu = isSuper && m_superAlone && event.state == WL_KEYBOARD_KEY_STATE_RELEASED;
     m_superAlone = isSuper && event.state == WL_KEYBOARD_KEY_STATE_PRESSED && m_grab == Grab::None;

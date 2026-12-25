@@ -7,6 +7,7 @@
 #include "Output.h"
 #include "Popup.h"
 #include "PopupEffects.h"
+#include "PowerSaver.h"
 #include "PopupMenu.h"
 #include "SessionLock.h"
 #include "Shadow.h"
@@ -284,14 +285,18 @@ void Server::CreateGlobals()
 
     m_lock = std::make_unique<SessionLock>(*this);
     m_idleNotifier = wlr_idle_notifier_v1_create(m_display);
+    m_power = std::make_unique<PowerSaver>(*this);
+    m_power->LoadSettings(ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}));
     auto* inhibit = wlr_idle_inhibit_v1_create(m_display);
     m_newIdleInhibitor.Connect(inhibit->events.new_inhibitor, [this](void* data) {
         // A video plays, for example.
         auto* destroyed = new WlListener;
         wlr_idle_notifier_v1_set_inhibited(m_idleNotifier, ++m_idleInhibitors > 0);
+        m_power->SetInhibited(true);
         destroyed->Connect(static_cast<wlr_idle_inhibitor_v1*>(data)->events.destroy, [this, destroyed](void*) {
             delete destroyed;
             wlr_idle_notifier_v1_set_inhibited(m_idleNotifier, --m_idleInhibitors > 0);
+            m_power->SetInhibited(m_idleInhibitors > 0);
         });
     });
 
@@ -362,6 +367,8 @@ void Server::LoadAppearance()
         m_effects->Load(settings);
     if (m_input)
         m_input->LoadSettings(settings);
+    if (m_power)
+        m_power->LoadSettings(settings);
 }
 
 void Server::ReloadTheme()
@@ -567,7 +574,11 @@ void Server::RestoreKeyboardFocus()
         FocusMostRecent();
 }
 
-void Server::NotifyActivity() { wlr_idle_notifier_v1_notify_activity(m_idleNotifier, m_input->Seat()); }
+void Server::NotifyActivity()
+{
+    wlr_idle_notifier_v1_notify_activity(m_idleNotifier, m_input->Seat());
+    m_power->NotifyActivity();
+}
 
 void Server::CycleFocus(int direction)
 {

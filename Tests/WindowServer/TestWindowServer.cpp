@@ -5,6 +5,7 @@
 
 #include "TestClient.h"
 
+#include <array>
 #include <fstream>
 #include <map>
 #include <utility>
@@ -785,6 +786,136 @@ TEST(LeftHandedMouse)
     CHECK(ConfigFile {}.Save(XdgPaths::SettingsFile()));
     vitre_shell_v1_reload_theme(client.shell);
     CHECK(client.WaitFor([&] { return client.themeChanges > swapped; }));
+}
+
+namespace {
+
+// Changes the settings and waits until they apply.
+void Apply(Client& client, std::vector<std::array<char const*, 3>> const& values)
+{
+    ConfigFile settings;
+    for (auto const& [section, key, value] : values)
+        settings.Set(section, key, value);
+    CHECK(settings.Save(XdgPaths::SettingsFile()));
+    int const before = client.themeChanges;
+    vitre_shell_v1_reload_theme(client.shell);
+    CHECK(client.WaitFor([&] { return client.themeChanges > before; }));
+}
+
+}
+
+TEST(StickyKeys)
+{
+    Client client;
+    client.StartInput();
+    TestWindow window(client, "Sticky", Green);
+    CHECK(client.WaitFor([&] { return client.keyboardSurface == window.surface; }));
+    auto const tap = [&](std::uint32_t key) {
+        client.PlainKey(key, true);
+        client.PlainKey(key, false);
+    };
+    tap(KEY_LEFTSHIFT);
+    client.Sync();
+    CHECK(client.latched == 0); // only when it is wanted
+    Apply(client, { { "Accessibility", "StickyKeys", "true" } });
+    tap(KEY_LEFTSHIFT);
+    CHECK(client.WaitFor([&] { return client.latched == 1; }));
+    client.keys.clear();
+    client.PlainKey(KEY_A, true);
+    CHECK(client.WaitFor([&] { return client.keys.size() == 1; }));
+    CHECK(client.latched == 1);
+    client.PlainKey(KEY_A, false);
+    CHECK(client.WaitFor([&] { return client.latched == 0; }));
+    // Twice: until it is pressed again
+    tap(KEY_LEFTCTRL);
+    tap(KEY_LEFTCTRL);
+    tap(KEY_A);
+    client.Sync();
+    CHECK(client.latched == 4);
+    tap(KEY_LEFTCTRL);
+    CHECK(client.WaitFor([&] { return client.latched == 0; }));
+    // Our own shortcuts work, too.
+    tap(KEY_LEFTMETA);
+    tap(KEY_R);
+    CHECK(client.WaitFor([&] { return client.lastShortcut == 0; }));
+    // Held together with another key, it is no longer alone.
+    client.PlainKey(KEY_LEFTSHIFT, true);
+    tap(KEY_A);
+    client.PlainKey(KEY_LEFTSHIFT, false);
+    client.Sync();
+    CHECK(client.latched == 0);
+    Apply(client, {});
+}
+
+TEST(BounceKeys)
+{
+    Client client;
+    client.StartInput();
+    TestWindow window(client, "Bounce", Green);
+    CHECK(client.WaitFor([&] { return client.keyboardSurface == window.surface; }));
+    Apply(client, { { "Accessibility", "BounceTime", "300" } });
+    client.keys.clear();
+    for (int i = 0; i < 3; ++i) { // 20 ms apart
+        client.PlainKey(KEY_A, true);
+        client.PlainKey(KEY_A, false);
+    }
+    client.PlainKey(KEY_B, true);
+    client.PlainKey(KEY_B, false);
+    CHECK(client.WaitFor([&] { return client.keys == std::vector<std::uint32_t> { KEY_A, KEY_B }; }));
+    client.time += 1000;
+    client.PlainKey(KEY_A, true);
+    client.PlainKey(KEY_A, false);
+    CHECK(client.WaitFor([&] { return client.keys.size() == 3; }));
+    Apply(client, {});
+}
+
+TEST(MouseKeys)
+{
+    Client client;
+    client.StartInput();
+    TestWindow window(client, "Mouse", Green);
+    client.MovePointer(X + 100, Y + 100);
+    CHECK(client.WaitFor([&] { return client.pointerSurface == window.surface; }));
+    Apply(client, { { "Accessibility", "MouseKeys", "true" } });
+    double const x = client.pointerX;
+    double const y = client.pointerY;
+    int const clicks = client.clicks;
+    client.keys.clear();
+    // Without Num Lock, they are keys like all others.
+    client.PlainKey(KEY_KP6, true);
+    client.PlainKey(KEY_KP6, false);
+    CHECK(client.WaitFor([&] { return client.keys.size() == 1; }));
+    zwp_virtual_keyboard_v1_modifiers(client.keyboard, 0, 0, 16, 0);
+    client.PlainKey(KEY_KP6, true);
+    client.PlainKey(KEY_KP6, false);
+    CHECK(client.WaitFor([&] { return client.pointerX == x + 1; }));
+    client.PlainKey(KEY_KP2, true);
+    CHECK(client.WaitFor([&] { return client.pointerY > y + 10; }));
+    client.PlainKey(KEY_KP2, false);
+    CHECK(client.pointerX == x + 1);
+    client.PlainKey(KEY_KP5, true);
+    client.PlainKey(KEY_KP5, false);
+    CHECK(client.WaitFor([&] { return client.clicks == clicks + 1; }));
+    CHECK(client.keys.size() == 1);
+    zwp_virtual_keyboard_v1_modifiers(client.keyboard, 0, 0, 0, 0);
+    Apply(client, {});
+}
+
+// Seconds instead of minutes, see Tests/CMakeLists.txt.
+TEST(ScreensTurnOff)
+{
+    Client client;
+    client.StartInput();
+    CHECK(client.Screenshot()->At(5, 5) != 0);
+    Apply(client, { { "Power", "ScreenOff", "1" } });
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(5, 5) == 0; }));
+    client.MovePointer(100, 100);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(5, 5) != 0; }));
+    // It begins again.
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(5, 5) == 0; }));
+    client.Shortcut({ KEY_A });
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(5, 5) != 0; }));
+    Apply(client, {});
 }
 
 TEST(ThemeReloads)
