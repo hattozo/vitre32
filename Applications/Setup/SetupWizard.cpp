@@ -222,7 +222,7 @@ VersionPage::VersionPage(SetupWizard& wizard)
     layout->setSpacing(4);
     for (auto const& entry : s_editions) {
         auto const edition = QLatin1String(entry.edition);
-        bool const supported = Import::IsSupported(entry.edition);
+        bool const supported = Import::IsReady(entry.edition);
         auto* choice = new QRadioButton(Tr(entry.name));
         choice->setProperty("edition", edition);
         choice->setEnabled(supported);

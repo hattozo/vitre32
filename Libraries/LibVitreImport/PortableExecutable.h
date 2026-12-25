@@ -11,7 +11,7 @@ namespace Vitre::Import {
 // run.
 class PortableExecutable {
 public:
-    enum Type { Cursor = 1, Bitmap = 2, Icon = 3, GroupCursor = 12, GroupIcon = 14, Version = 16, Html = 23 };
+    enum Type { Cursor = 1, Bitmap = 2, Icon = 3, String = 6, GroupCursor = 12, GroupIcon = 14, Version = 16, Html = 23 };
 
     struct Name {
         std::uint32_t id { 0 };
@@ -33,6 +33,8 @@ public:
     // In the first language.
     std::optional<Bytes> Find(Name const& type, Name const& name) const;
     std::vector<Name> Names(Name const& type) const;
+    // A text of its string table. Empty if there is none.
+    std::string Text(std::uint32_t id) const;
 
     enum class Directory { Exports, Imports, Resources, Exceptions, Certificates, DotNet = 14 };
     // Where it is in memory, or in the file for the certificates. Zero if there

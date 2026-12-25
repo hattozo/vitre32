@@ -99,6 +99,18 @@ std::uint32_t PortableExecutable::AddressOf(Directory directory) const
     return index < m_directories.size() ? m_directories[index] : 0;
 }
 
+std::string PortableExecutable::Text(std::uint32_t id) const
+{
+    // They are in blocks of 16, each with its length.
+    auto const block = Find({ String, {} }, { id / 16 + 1, {} });
+    if (!block)
+        return {};
+    std::size_t at = 0;
+    for (std::uint32_t i = 0; i < id % 16; ++i)
+        at += 2 + 2 * std::size_t(block->U16(at));
+    return FromUtf16(*block, at + 2, block->U16(at));
+}
+
 std::optional<Bytes> PortableExecutable::Find(Name const& type, Name const& name) const
 {
     for (auto const& resource : m_resources) {

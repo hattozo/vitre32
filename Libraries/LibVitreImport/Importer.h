@@ -13,6 +13,8 @@ namespace Vitre::Import {
 std::string Identify(std::filesystem::path const& iso);
 // Whether ImportIso() can read that version.
 bool IsSupported(std::string_view edition);
+// Whether the desktop can look like that version, and not only read its ISO.
+bool IsReady(std::string_view edition);
 
 struct Result {
     std::string edition; // 2000, and later XP, Vista and 7

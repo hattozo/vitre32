@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "VisualStyle.h"
 
+#include "BinaryStyle.h"
 #include "Image.h"
 #include "SetupInf.h"
 
@@ -206,14 +207,99 @@ static std::string FileName(std::string text)
     return text.substr(0, 100);
 }
 
-std::vector<std::string> ImportVisualStyle(PortableExecutable const& program, std::string const& id, fs::path const& styles, fs::path const& schemes)
+// "Segoe UI Bold, 9, Quality:ClearType" is another way to say "bold".
+static std::string FontOfVista(std::string text)
 {
+    if (auto const at = text.find(" Bold,"); at != std::string::npos)
+        text = text.substr(0, at) + text.substr(at + 5) + ", bold";
+    return FontOf(text);
+}
+
+static ConfigFile SchemeOfVista(ConfigFile const& style, std::string const& name, std::string const& skin)
+{
+    ConfigFile scheme;
+    scheme.Set("Theme", "Name", name);
+    scheme.Set("Style", "Skin", skin);
+    // Here, the style has all colors of the system.
+    static constexpr std::pair<char const*, char const*> colors[] = {
+        { "Scrollbar", "scrollbar" }, { "Background", "background" }, { "ActiveTitle", "activecaption" }, { "InactiveTitle", "inactivecaption" }, { "Menu", "menu" },
+        { "Window", "window" }, { "WindowFrame", "windowframe" }, { "MenuText", "menutext" }, { "WindowText", "windowtext" }, { "TitleText", "captiontext" },
+        { "ActiveBorder", "activeborder" }, { "InactiveBorder", "inactiveborder" }, { "AppWorkSpace", "appworkspace" }, { "Hilight", "highlight" },
+        { "HilightText", "highlighttext" }, { "ButtonFace", "btnface" }, { "ButtonShadow", "btnshadow" }, { "GrayText", "graytext" }, { "ButtonText", "btntext" },
+        { "InactiveTitleText", "inactivecaptiontext" }, { "ButtonHilight", "btnhighlight" }, { "ButtonDkShadow", "dkshadow3d" }, { "ButtonLight", "light3d" },
+        { "InfoText", "infotext" }, { "InfoWindow", "infobk" }, { "ButtonAlternateFace", "buttonalternateface" }, { "HotTrackingColor", "hottracking" },
+        { "GradientActiveTitle", "gradientactivecaption" }, { "GradientInactiveTitle", "gradientinactivecaption" }
+    };
+    for (auto const& [to, from] : colors) {
+        if (auto const color = ColorOf(style.Get("sysmetrics", from).value_or("")))
+            scheme.Set("Colors", to, Hex(*color));
+    }
+    static constexpr std::pair<char const*, char const*> metrics[] = {
+        { "BorderWidth", "sizingborderwidth" }, { "PaddedBorderWidth", "paddedborderwidth" }, { "ScrollWidth", "scrollbarwidth" }, { "ScrollHeight", "scrollbarheight" },
+        { "CaptionWidth", "captionbarwidth" }, { "CaptionHeight", "captionbarheight" }, { "SmCaptionWidth", "smcaptionbarwidth" }, { "SmCaptionHeight", "smcaptionbarheight" },
+        { "MenuWidth", "menubarwidth" }, { "MenuHeight", "menubarheight" }
+    };
+    for (auto const& [to, from] : metrics) {
+        if (auto const value = style.GetInt("sysmetrics", from))
+            scheme.Set("Metrics", to, std::to_string(*value));
+    }
+    for (auto const& [to, from] : { std::pair { "Caption", "captionfont" }, { "SmCaption", "smallcaptionfont" }, { "Menu", "menufont" }, { "Status", "statusfont" }, { "Message", "msgboxfont" }, { "Icon", "icontitlefont" } }) {
+        if (auto const font = style.Get("sysmetrics", from))
+            scheme.Set("Fonts", to, FontOfVista(*font));
+    }
+    return scheme;
+}
+
+static void WriteOriginal(fs::path const& path, std::span<std::uint8_t const> data)
+{
+    std::ofstream original(path, std::ios::binary | std::ios::trunc);
+    original.write(reinterpret_cast<char const*>(data.data()), std::streamsize(data.size()));
+    if (!original.flush())
+        throw Error("could not write to " + path.string());
+}
+
+static std::vector<std::string> ImportStyleOfVista(PortableExecutable const& program, std::string const& id, fs::path const& styles, fs::path const& schemes, StyleOptions const& options)
+{
+    auto const prefix = Lower(FileName(id));
+    auto const skin = prefix + "-normalcolor";
+    ImportBinaryStyle(program, options.texts, styles / skin);
+    auto const style = ConfigFile::Load(styles / skin / "Style.ini");
+    if (!style)
+        throw Error("could not read what was written to " + (styles / skin).string());
+    fs::create_directories(schemes);
+    std::vector<std::string> made;
+    for (bool const glass : { true, false }) {
+        auto name = FileName(glass ? options.glassName : options.basicName);
+        if (name.empty())
+            name = glass ? FileName(id) : FileName(id) + " (Basic)";
+        auto scheme = SchemeOfVista(*style, name, skin);
+        scheme.Set("Style", "Style", FileName(id));
+        scheme.Set("Style", "Color", "NormalColor");
+        scheme.Set("Style", "Size", "NormalSize");
+        scheme.Set("Style", "File", prefix + ".msstyles");
+        scheme.Set("Style", "ColorName", "NormalColor");
+        scheme.Set("Style", "SizeName", "NormalSize");
+        scheme.Set("Style", "Glass", glass ? "true" : "false");
+        if (glass && !options.glassColor.empty())
+            scheme.Set("Style", "GlassColor", options.glassColor);
+        if (!scheme.Save(schemes / (name + ".ini")))
+            throw Error("could not write to " + schemes.string());
+        made.push_back(name);
+    }
+    WriteOriginal(styles / (prefix + ".msstyles"), { program.File().Data(), program.File().Size() });
+    return made;
+}
+
+std::vector<std::string> ImportVisualStyle(PortableExecutable const& program, std::string const& id, fs::path const& styles, fs::path const& schemes, StyleOptions const& options)
+{
+    if (IsBinaryStyle(program))
+        return ImportStyleOfVista(program, id, styles, schemes, options);
     // For each color, a file for each size
     auto const files = NamesIn(program, "FILERESNAMES");
     auto const colors = NamesIn(program, "COLORNAMES");
     auto const sizes = NamesIn(program, "SIZENAMES");
     if (files.empty() || colors.empty() || sizes.empty())
-        throw Error("this is no visual style for Windows XP");
+        throw Error("this is no visual style for Windows XP, Vista or 7");
     ConfigFile names;
     if (auto const text = program.Find({ 0, "TEXTFILE" }, { 0, "THEMES_INI" }))
         names = Normalize(ToText(*text));
@@ -291,10 +377,7 @@ std::vector<std::string> ImportVisualStyle(PortableExecutable const& program, st
         if (auto const text = program.Find({ 0, "TEXTFILE" }, { 0, file }))
             SetPixelSizes(data, std::size_t(text->Data() - program.File().Data()), text->Size());
     }
-    std::ofstream original(styles / (prefix + ".msstyles"), std::ios::binary | std::ios::trunc);
-    original.write(reinterpret_cast<char const*>(data.data()), std::streamsize(data.size()));
-    if (!original.flush())
-        throw Error("could not write to " + styles.string());
+    WriteOriginal(styles / (prefix + ".msstyles"), data);
     return made;
 }
 

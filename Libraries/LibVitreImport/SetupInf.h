@@ -19,6 +19,11 @@ public:
         std::vector<std::uint8_t> binary;
     };
 
+    SetupInf() = default;
+    explicit SetupInf(std::vector<Value> values)
+        : m_values(std::move(values))
+    {
+    }
     static SetupInf Parse(Bytes);
 
     std::vector<Value> const& Values() const { return m_values; }

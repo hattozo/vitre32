@@ -3,6 +3,7 @@
 
 #include "BitmapFont.h"
 #include "Image.h"
+#include "RegistryHive.h"
 #include "Scheme.h"
 #include "SevenZip.h"
 #include "VisualStyle.h"
@@ -14,6 +15,7 @@
 #include <map>
 #include <memory>
 #include <set>
+#include <span>
 #include <sstream>
 
 namespace Vitre::Import {
@@ -21,7 +23,7 @@ namespace Vitre::Import {
 namespace fs = std::filesystem;
 
 // Raise it when an earlier import lacks something that programs rely on.
-static constexpr char const* FormatVersion = "14"; // raise it when an import gives more than before
+static constexpr char const* FormatVersion = "15"; // raise it when an import gives more than before
 
 static std::optional<fs::path> FindIn(fs::path const& directory, std::string_view name)
 {
@@ -66,7 +68,9 @@ static std::string EditionOf(fs::path const& iso, fs::path const& directory)
     return {};
 }
 
-bool IsSupported(std::string_view edition) { return edition == "2000" || edition == "XP"; }
+bool IsSupported(std::string_view edition) { return IsReady(edition) || edition == "Vista"; }
+
+bool IsReady(std::string_view edition) { return edition == "2000" || edition == "XP"; }
 
 std::string Identify(fs::path const& iso)
 {
@@ -104,11 +108,13 @@ public:
         Files("Fonts");
         PixelFonts();
         Files("Wine");
-        Wallpapers();
+        Pictures("Wallpapers");
+        Pictures("UserPictures");
         Bitmaps();
+        Resources();
         Report("Reading color schemes", 90);
         Schemes();
-        ForEach("VisualStyles", [&](Item const& item) { ImportVisualStyle(Open(item.file), item.names[0], m_out / "Styles", m_out / "Schemes"); });
+        VisualStyles();
         SoundSchemes();
         Finish();
         Report("Done", 100);
@@ -171,8 +177,15 @@ private:
             std::istringstream source(line.substr(equals + 1));
             source >> item.file >> item.resource >> item.position >> item.last;
             // Long names may contain spaces.
-            if (section == "Sounds" || section == "Wallpapers" || section == "Fonts")
+            if (section == "Sounds" || section == "Wallpapers" || section == "Fonts") {
                 item.names = { line.substr(0, line.find_last_not_of(' ', equals - 1) + 1) };
+                if (IsInImage())
+                    item.file = line.substr(std::min(line.find_first_not_of(' ', equals + 1), line.size()));
+            }
+            if (section == "Resources")
+                item.names = { line.substr(0, line.find_last_not_of(' ', equals - 1) + 1) };
+            if (section == "Places")
+                item.file = line.substr(std::min(line.find_first_not_of(' ', equals + 1), line.size()));
             m_items[section].push_back(std::move(item));
         }
     }
@@ -186,8 +199,92 @@ private:
         return name;
     }
 
+    // Since Vista, all of Windows is in one large file, sources/install.wim, as it
+    // will be on the disk.
+    bool IsInImage() const { return m_result.edition != "2000" && m_result.edition != "XP"; }
+
+    // The number of the most complete edition among those in the file
+    static std::string BestImage(Bytes xml)
+    {
+        auto const text = FromUtf16(xml, 2, xml.Size() / 2 - 1);
+        std::string best;
+        static constexpr char const* start = "<IMAGE INDEX=\"";
+        for (auto at = text.find(start); at != std::string::npos;) {
+            auto const next = text.find(start, at + 1);
+            auto const image = text.substr(at, next == std::string::npos ? next : next - at);
+            auto const from = std::string_view(start).size();
+            auto const number = image.substr(from, image.find_first_not_of("0123456789", from) - from);
+            if (!number.empty() && (best.empty() || image.find("ULTIMATE") != std::string::npos))
+                best = number;
+            at = next;
+        }
+        if (best.empty())
+            throw Error("the ISO does not say which editions of Windows it has");
+        return best;
+    }
+
+    void UnpackImage()
+    {
+        // It is unpacked for a moment, and has 3.5 GB in the case of Vista.
+        std::error_code ec;
+        auto const space = fs::space(m_work.Path(), ec);
+        if (!ec && space.available < std::uintmax_t(6) << 30)
+            throw Error("unpacking Windows " + m_result.edition + " needs 6 GB of free space for a moment, in " + m_target.string());
+        Report("Unpacking Windows from the ISO", 5);
+        auto const packed = m_work.Path() / "Packed";
+        SevenZip::Extract(m_iso, { "sources/install.wim" }, packed);
+        auto const image = FindIn(packed, "install.wim");
+        if (!image)
+            throw Error("the ISO has no sources/install.wim");
+        Report("Unpacking files", 20);
+        SevenZip::Extract(*image, { "[1].xml" }, packed);
+        // Some with only one edition have no list of them.
+        auto const list = FindIn(packed, "[1].xml");
+        auto const number = list ? BestImage(ReadFile(*list)) : "1";
+
+        // Files are in System32 if [Places] has nothing about them or the section.
+        std::map<std::string, std::string> places;
+        for (auto const& item : m_items["Places"])
+            places[ToLower(item.names[0])] = item.file;
+        std::set<std::string> names { "Users/Default/NTUSER.DAT", "Windows/System32/config/DEFAULT", "Windows/Resources/Themes/aero.theme",
+            // Texts are in a directory called like the language.
+            "Windows/System32/*/themeui.dll.mui", "Windows/Resources/Themes/Aero/*/aero.msstyles.mui" };
+        for (auto const& [section, items] : m_items) {
+            if (section == "Places")
+                continue;
+            for (auto const& item : items) {
+                auto place = places.find(ToLower(item.file));
+                if (place == places.end())
+                    place = places.find(ToLower(section));
+                names.insert((place == places.end() ? "Windows/System32" : place->second) + "/" + item.file);
+            }
+        }
+        // 7-Zip leaves the number out if there is only one.
+        std::vector<std::string> paths;
+        for (auto const& name : names) {
+            paths.push_back(number + "/" + name);
+            paths.push_back(name);
+        }
+        SevenZip::Extract(*image, paths, m_work.Path() / "Files");
+        fs::remove_all(packed);
+        FindFiles();
+    }
+
+    void FindFiles()
+    {
+        for (auto const* directory : { "Packed", "Files" }) {
+            std::error_code ec;
+            for (fs::directory_iterator it(m_work.Path() / directory, ec), end; !ec && it != end; it.increment(ec))
+                m_files.emplace(ToLower(it->path().filename().string()), it->path());
+        }
+    }
+
     void Unpack()
     {
+        if (IsInImage()) {
+            UnpackImage();
+            return;
+        }
         Report("Unpacking files from the ISO", 5);
         std::set<std::string> names { "I386/HIVEDEF.INF" };
         for (auto const& [section, items] : m_items) {
@@ -203,11 +300,7 @@ private:
                 cabinets.push_back(entry.path());
         }
         SevenZip::ExpandAll(cabinets, m_work.Path() / "Files");
-        for (auto const* directory : { "Packed", "Files" }) {
-            std::error_code ec;
-            for (fs::directory_iterator it(m_work.Path() / directory, ec), end; !ec && it != end; it.increment(ec))
-                m_files.emplace(ToLower(it->path().filename().string()), it->path());
-        }
+        FindFiles();
     }
 
     std::vector<std::uint8_t> Read(std::string const& name) const
@@ -280,7 +373,10 @@ private:
 
     void Icons()
     {
-        static constexpr int sizes[] = { 16, 24, 32, 48 };
+        // Large ones came with Vista. Nobody before has those of 24 pixels.
+        static constexpr int all[] = { 16, 24, 32, 48, 256 };
+        bool const hasLarge = IsInImage();
+        auto const sizes = std::span(all).first(hasLarge ? 5 : 4);
         auto const theme = IconTheme();
         std::string directories;
         std::string sections;
@@ -288,14 +384,14 @@ private:
             auto const name = std::to_string(size) + "x" + std::to_string(size);
             fs::create_directories(theme / name);
             directories += (directories.empty() ? "" : ",") + name;
-            sections += "\n[" + name + "]\nSize=" + std::to_string(size) + "\nType=" + (size == 48 ? "Threshold\nThreshold=16\n" : "Fixed\n");
+            sections += "\n[" + name + "]\nSize=" + std::to_string(size) + "\nType=" + (size == 256 ? "Scalable\nMinSize=65\nMaxSize=512\n" : size == 48 ? "Threshold\nThreshold=16\n" : "Fixed\n");
         }
         ForEach("Icons", [&](Item const& item) {
             auto const images = ReadGroup(Open(item.file), ResourceName(item.resource), false);
             if (images.empty())
                 throw Error(item.file + " has no icon " + item.resource);
             for (int const size : sizes) {
-                auto const* image = size == 24 ? nullptr : Best(images, size); // nobody has these
+                auto const* image = size == 24 && !hasLarge ? nullptr : Best(images, size);
                 if (!image)
                     continue; // the theme lookup scales another
                 auto const directory = theme / (std::to_string(size) + "x" + std::to_string(size));
@@ -380,10 +476,10 @@ private:
         });
     }
 
-    void Wallpapers()
+    void Pictures(char const* section)
     {
-        ForEach("Wallpapers", [&](Item const& item) {
-            auto const to = m_out / "Wallpapers" / item.names[0];
+        ForEach(section, [&](Item const& item) {
+            auto const to = m_out / section / item.names[0];
             fs::create_directories(to.parent_path());
             if (to.extension() == ".png")
                 WritePng(ReadBmp(Read(item.file)), to);
@@ -407,10 +503,77 @@ private:
         });
     }
 
+    // Those that are whole files: pictures, which stay JPEG if they are, and sounds
+    void Resources()
+    {
+        ForEach("Resources", [&](Item const& item) {
+            auto const data = Open(item.file).Find(ResourceName(item.resource), { std::uint32_t(std::max(item.position, 0)), {} });
+            if (!data)
+                throw Error(item.file + " has no " + item.resource + " " + std::to_string(item.position));
+            auto const to = m_out / item.names[0];
+            fs::create_directories(to.parent_path());
+            bool const isPng = data->StartsWith("\x89PNG");
+            if (to.extension() != (isPng ? ".png" : data->StartsWith("\xff\xd8") ? ".jpg" : data->StartsWith("RIFF") ? ".wav" : ""))
+                throw Error(item.file + " has something else as " + item.resource + " " + std::to_string(item.position) + " than expected");
+            if (isPng)
+                WritePng(ReadPng(*data), to);
+            else
+                Write(to, { reinterpret_cast<char const*>(data->Data()), data->Size() });
+        });
+    }
+
+    // The library for the language of the ISO. Null without one
+    PortableExecutable const* Texts(std::string const& file)
+    {
+        try {
+            return &Open(file + ".mui");
+        } catch (Error const&) {
+            return nullptr;
+        }
+    }
+
+    // "@themeui.dll,-855" is a text of that library.
+    std::string SchemeName(std::string const& name)
+    {
+        static constexpr std::string_view start = "@themeui.dll,-";
+        if (!name.starts_with(start))
+            return name;
+        int const id = std::atoi(name.c_str() + start.size());
+        // Programs look for these, whatever the language is.
+        if (id == 854 || id == 855)
+            return id == 854 ? "Windows Classic" : "Windows Standard";
+        auto const* texts = Texts("themeui.dll");
+        auto text = texts ? texts->Text(std::uint32_t(id)) : "";
+        return text.empty() ? "Scheme " + std::to_string(id) : text;
+    }
+
+    void VisualStyles()
+    {
+        ForEach("VisualStyles", [&](Item const& item) {
+            StyleOptions options;
+            if (IsInImage()) {
+                options.texts = Texts(item.file);
+                options.glassName = "Windows Aero";
+                options.basicName = "Windows " + m_result.edition + " Basic";
+                // Such as "ColorizationColor=0x45409efe"
+                auto const theme = m_files.find("aero.theme");
+                auto const data = theme == m_files.end() ? std::vector<std::uint8_t> {} : ReadFile(theme->second);
+                std::string const text(data.begin(), data.end());
+                static constexpr std::string_view key = "ColorizationColor=0x";
+                if (auto const at = text.find(key); at != std::string::npos) {
+                    auto const color = text.substr(at + key.size(), 8);
+                    if (color.size() == 8 && color.find_first_not_of("0123456789abcdefABCDEF") == std::string::npos)
+                        options.glassColor = "#" + color;
+                }
+            }
+            ImportVisualStyle(Open(item.file), item.names[0], m_out / "Styles", m_out / "Schemes", options);
+        });
+    }
+
     void Schemes()
     {
         fs::create_directories(m_out / "Schemes");
-        auto const inf = SetupInf::Parse(Read("hivedef.inf"));
+        auto const inf = IsInImage() ? ReadHive(Read("default"), "Control Panel\\Appearance\\Schemes") : SetupInf::Parse(Read("hivedef.inf"));
         auto const save = [&](std::string const& name, ConfigFile const& scheme) {
             // Names come from the ISO and become the names of files.
             std::string file;
@@ -423,11 +586,14 @@ private:
             if (!EqualsIgnoringCase(value.key, "Control Panel\\Appearance\\Schemes") || value.binary.empty())
                 continue;
             try {
-                save(value.name, ReadScheme(value.name, value.binary));
+                auto const name = SchemeName(value.name);
+                save(name, ReadScheme(name, value.binary));
             } catch (Error const& error) {
                 Problem("the color scheme " + value.name + ": " + error.what());
             }
         }
+        if (IsInImage())
+            return;
         // After the others, as one of them has the same name.
         save("Windows Standard", ReadDefaultScheme("Windows Standard", inf));
     }
@@ -438,9 +604,7 @@ private:
     {
         std::map<std::string, std::string> names;
         std::map<std::string, ConfigFile> schemes;
-        auto const read = [&](std::string const& file) {
-            auto const contents = Read(file);
-            auto const inf = SetupInf::Parse(contents);
+        auto const readValues = [&](SetupInf const& inf) {
             for (auto const& value : inf.Values()) {
                 std::vector<std::string> parts;
                 std::istringstream key(value.key);
@@ -449,14 +613,22 @@ private:
                 if (parts.size() < 4 || !EqualsIgnoringCase(parts[0], "AppEvents") || !EqualsIgnoringCase(parts[1], "Schemes") || value.text.empty())
                     continue;
                 if (parts.size() == 4 && EqualsIgnoringCase(parts[2], "Names")) {
-                    names[parts[3]] = value.text;
+                    names[parts[3]] = value.text.starts_with('@') ? parts[3] == ".Default" ? "Windows Default" : "" : value.text;
                 } else if (parts.size() == 6 && EqualsIgnoringCase(parts[2], "Apps") && (parts[3] == ".Default" || EqualsIgnoringCase(parts[3], "Explorer"))) {
                     auto const event = parts[4] == ".Default" ? "SystemDefault" : parts[4];
-                    schemes[parts[5]].Set("Sounds", event, value.text.substr(value.text.find_last_of('\\') + 1));
+                    schemes[IsInImage() && EqualsIgnoringCase(parts[5], ".Default") ? ".Default" : parts[5]].Set("Sounds", event, value.text.substr(value.text.find_last_of('\\') + 1));
                 }
             }
         };
-        read("hivedef.inf");
+        auto const read = [&](std::string const& file) { readValues(SetupInf::Parse(Read(file))); };
+        if (IsInImage()) {
+            readValues(ReadHive(Read("ntuser.dat"), "AppEvents\\Schemes"));
+            // The logon screen plays it, without asking the registry.
+            if (auto const start = "Windows Startup.wav"; fs::exists(m_out / "Sounds" / start))
+                schemes[".Default"].Set("Sounds", "SystemStart", start);
+        } else {
+            read("hivedef.inf");
+        }
         ForEach("SoundSchemes", [&](Item const& item) { read(item.file); });
         // Windows 2000 has a sound for this, but does not use it by default.
         if (auto const logoff = "Windows Logoff Sound.wav"; fs::exists(m_out / "Sounds" / logoff) && !schemes[".Default"].Get("Sounds", "SystemExit"))
@@ -467,7 +639,7 @@ private:
         fs::create_directories(m_out / "SoundSchemes");
         for (auto const& [id, scheme] : schemes) {
             auto const name = names.find(id);
-            if (name == names.end())
+            if (name == names.end() || name->second.empty())
                 continue; // .Current, the one in use
             if (name->second[0] == '.' || name->second.find('/') != std::string::npos || !scheme.Save(m_out / "SoundSchemes" / (name->second + ".ini")))
                 Problem("the sound scheme " + name->second + " could not be saved");

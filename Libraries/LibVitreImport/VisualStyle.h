@@ -19,6 +19,16 @@ namespace Vitre::Import {
 //   imagefile=12-button.png
 // The original goes beside these directories, for Wine.
 // Transparent pixels are already transparent in the pictures. Throws Error.
-std::vector<std::string> ImportVisualStyle(PortableExecutable const&, std::string const& id, std::filesystem::path const& styles, std::filesystem::path const& schemes);
+//
+// Styles of Windows Vista and 7 work, too: see BinaryStyle.h. They have only one
+// color, but give two schemes: with frames of glass, and without.
+struct StyleOptions {
+    PortableExecutable const* texts { nullptr }; // the .mui file of one for Vista
+    // What the schemes of that are called. By default, like the file
+    std::string glassName;
+    std::string basicName;
+    std::string glassColor; // such as #45409efe, with the opacity first
+};
+std::vector<std::string> ImportVisualStyle(PortableExecutable const&, std::string const& id, std::filesystem::path const& styles, std::filesystem::path const& schemes, StyleOptions const& = {});
 
 }

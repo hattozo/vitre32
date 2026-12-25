@@ -6,6 +6,7 @@
 #include <LibVitreImport/Image.h>
 #include <LibVitreImport/Importer.h>
 #include <LibVitreImport/ProgramDetails.h>
+#include <LibVitreImport/RegistryHive.h>
 #include <LibVitreImport/ResourcePatcher.h>
 #include <LibVitreImport/Scheme.h>
 #include <LibVitreImport/SevenZip.h>
@@ -515,6 +516,223 @@ TEST(ImportsVisualStyles)
         } catch (std::filesystem::filesystem_error const&) {
         }
     }
+}
+
+namespace {
+
+std::vector<std::uint8_t> SmallPng(std::uint32_t color, int width = 2, int height = 1)
+{
+    TemporaryDirectory const directory(std::filesystem::temp_directory_path());
+    Image image(width, height);
+    std::fill(image.pixels.begin(), image.pixels.end(), color);
+    WritePng(image, directory.Path() / "a.png");
+    return ReadFile(directory.Path() / "a.png");
+}
+
+// One setting: numbers, or a resource instead of them
+Writer& Setting(Writer& w, int property, int type, int ofClass, int part, int state, std::vector<int> const& numbers, int resource = 0)
+{
+    w.U32(std::uint32_t(property)).U32(std::uint32_t(type)).U32(std::uint32_t(ofClass)).U32(std::uint32_t(part)).U32(std::uint32_t(state));
+    w.U32(std::uint32_t(resource)).U32(0).U32(resource ? 16 : std::uint32_t(4 * numbers.size()));
+    for (int const number : numbers)
+        w.U32(std::uint32_t(number));
+    return w.PadTo((w.data.size() + 7) / 8 * 8);
+}
+
+// A visual style of Windows Vista, with a button and another one based on it
+std::vector<std::uint8_t> SmallStyleOfVista()
+{
+    Writer classes;
+    for (auto const* name : { "documentation", "globals", "sysmetrics", "Button", "Own::Button", "DWMWindow", "Bad]\n[x" })
+        classes.Wide(name, std::string_view(name).size() + 1).PadTo((classes.data.size() + 7) / 8 * 8);
+    // The first class is none, so the numbers of these begin after it.
+    Writer bases;
+    bases.U32(6);
+    for (int const base : { -1, -1, -1, 2, -1, -1 })
+        bases.U32(std::uint32_t(base));
+    Writer w;
+    Setting(w, 1616, 204, 2, 0, 0, { 0x030201 });    // btnface
+    Setting(w, 1205, 207, 2, 0, 0, { 19 });          // captionbarheight
+    Setting(w, 801, 210, 2, 0, 0, {}, 503);          // captionfont
+    Setting(w, 4001, 200, 3, 1, 0, { 0 });           // bgtype: a picture
+    Setting(w, 3001, 206, 3, 1, 0, {}, 12);          // imagefile
+    Setting(w, 2401, 202, 3, 1, 0, { 2 });           // imagecount
+    Setting(w, 3601, 205, 3, 1, 0, { 1, 2, 3, 4 });  // sizingmargins
+    Setting(w, 3803, 204, 3, 1, 2, { 0x0000ff });    // textcolor while hot
+    Setting(w, 3803, 204, 3, 1, 0, { 0x00ff00 });
+    Setting(w, 3803, 204, 4, 0, 0, { 0xff0000 });    // of the class of the other
+    Setting(w, 3803, 204, 4, 0, 3, { 0x808080 });    // of its state "3"
+    Setting(w, 6000, 211, 3, 1, 0, { 5, 2, 0, 100, 200, 0 });
+    Setting(w, 213, 213, 5, 0, 0, {}, 850);
+    Setting(w, 8002, 209, 5, 57, 0, { 1, 2, 3, 4 }); // atlasrect
+    Setting(w, 3001, 206, 5, 57, 0, {}, 99);         // a picture that is missing
+    Setting(w, 9999, 202, 5, 57, 0, { 7 });
+    Setting(w, 3803, 204, 6, 0, 0, { 0 });
+    Writer texts; // of 496 to 511
+    for (int i = 0; i < 16; ++i) {
+        std::string const text = i == 7 ? "Segoe UI Bold, 9, Quality:ClearType" : "";
+        texts.U16(unsigned(text.size())).Wide(text, text.size());
+    }
+    return Library({ { { 0, "CMAP" }, { 0, "CMAP" }, classes.data }, { { 0, "BCMAP" }, { 0, "BCMAP" }, bases.data }, { { 0, "VARIANT" }, { 0, "NORMAL" }, w.data },
+        { { 0, "IMAGE" }, { 12, {} }, SmallPng(0xff008000, 2, 2) }, { { 0, "STREAM" }, { 850, {} }, SmallPng(0x80ffffff) }, { { PE::String, {} }, { 32, {} }, texts.data } });
+}
+
+// A file of the registry: AppEvents\\Schemes with two values, and a short one
+std::vector<std::uint8_t> SmallHive()
+{
+    Writer w;
+    w.Text("regf").PadTo(36).U32(32).PadTo(4096 + 32);
+    auto const at = [&] { return std::uint32_t(w.data.size() - 4096); };
+    auto const cell = [&](std::vector<std::uint8_t> const& data) {
+        auto const place = at();
+        w.U32(std::uint32_t(-std::int32_t(4 + (data.size() + 7) / 8 * 8 + 4)));
+        w.Add(data).PadTo(4096 + place + 8 + (data.size() + 7) / 8 * 8);
+        return place;
+    };
+    auto const key = [](std::string const& name, std::uint32_t children, std::uint32_t list, std::uint32_t values, std::uint32_t valueList) {
+        return Writer().Text("nk").U16(0x20).PadTo(20).U32(children).U32(0).U32(list).U32(0).U32(values).U32(valueList).PadTo(72).U16(unsigned(name.size())).U16(0).Text(name).data;
+    };
+    // The root comes first, and is completed at the end.
+    cell(key("Root", 1, 0, 0, 0));
+    std::string const file = "%SystemRoot%\\media\\Ding.wav";
+    auto const text = cell(Writer().Wide(file, file.size() + 1).data);
+    auto const first = cell(Writer().Text("vk").U16(0).U32(std::uint32_t(2 * file.size() + 2)).U32(text).U32(2).U16(1).U16(0).data);
+    auto const second = cell(Writer().Text("vk").U16(5).U32(0x80000004).U32(42).U32(4).U16(1).U16(0).Text("Speed").data);
+    auto const values = cell(Writer().U32(first).U32(second).data);
+    auto const schemes = cell(key("Schemes", 0, 0, 2, values));
+    auto const deeper = cell(Writer().Text("lh").U16(1).U32(schemes).U32(0).data);
+    auto const events = cell(key("AppEvents", 1, deeper, 0, 0));
+    auto const leaf = cell(Writer().Text("li").U16(1).U32(events).data);
+    auto const list = cell(Writer().Text("ri").U16(1).U32(leaf).data);
+    w.Put32(4096 + 32 + 4 + 28, list);
+    return w.data;
+}
+
+}
+
+TEST(ImportsVisualStylesOfVista)
+{
+    TemporaryDirectory const directory(std::filesystem::temp_directory_path());
+    auto const styles = directory.Path() / "Vitre32/Styles";
+    auto const schemes = directory.Path() / "Vitre32/Schemes";
+    auto const program = SmallStyleOfVista();
+    PE const file(program);
+    CHECK(file.Text(503) == "Segoe UI Bold, 9, Quality:ClearType" && file.Text(504).empty() && file.Text(5000).empty());
+    StyleOptions options;
+    options.basicName = "../Plain";
+    auto const names = ImportVisualStyle(file, "Glass", styles, schemes, options);
+    CHECK((names == std::vector<std::string> { "Glass", "-Plain" }));
+
+    ::setenv("XDG_DATA_HOME", directory.Path().c_str(), 1);
+    auto const theme = Vitre::Theme::Load(schemes / "Glass.ini");
+    CHECK(theme && (*theme)[Vitre::ColorRole::ButtonFace] == Vitre::Color::FromRgb(0x010203));
+    CHECK((*theme)[Vitre::MetricRole::CaptionHeight] == 19 && (*theme)[Vitre::FontRole::Caption].family == "Segoe UI");
+    CHECK((*theme)[Vitre::FontRole::Caption].bold && (*theme)[Vitre::FontRole::Caption].pixels == 12);
+    auto const* skin = theme->GetSkin();
+    CHECK(skin);
+    CHECK(skin->Get("button.pushbutton", "sizingmargins") == "1, 2, 3, 4");
+    CHECK(skin->Get("button.pushbutton", "transitiondurations") == "5, 2, 0, 100, 200, 0");
+    CHECK(skin->Get("button.pushbutton(hot)", "textcolor") == "255 0 0" && skin->Get("button.pushbutton(pressed)", "textcolor") == "0 255 0");
+    CHECK(skin->Get("button.pushbutton(hot)", "imagecount") == "2");
+    // A part of the class below counts before the class itself.
+    CHECK(skin->Has("own::button.pushbutton") && skin->Get("own::button.pushbutton(hot)", "textcolor") == "255 0 0");
+    CHECK(skin->Get("own::button.pushbutton", "textcolor") == "0 255 0");
+    CHECK(skin->Get("own::button.other", "textcolor") == "0 0 255" && skin->Get("own::button.other(3)", "textcolor") == "128 128 128");
+    CHECK(skin->Get("own::button", "textcolor") == "0 0 255" && skin->Get("button", "textcolor").empty());
+    CHECK(skin->Get("dwmwindow", "diskstream") == "stream-850.png" && skin->Get("dwmwindow.topframe", "atlasrect") == "1, 2, 3, 4");
+    CHECK(skin->Get("dwmwindow.topframe", "imagefile").empty() && skin->Get("dwmwindow.topframe", "property9999") == "7");
+    auto const stream = ReadPng(ReadFile(styles / "glass-normalcolor/stream-850.png"));
+    CHECK(stream.width == 2 && stream.pixels[0] == 0x80ffffff);
+    // A name cannot make sections of its own.
+    CHECK(skin->Get("x", "textcolor").empty());
+    std::vector<std::uint32_t> pixels(4 * 2, 0xffffffff);
+    Vitre::PixelCanvas canvas(pixels.data(), 4, 2, 4);
+    CHECK(skin->Draw(canvas, { 0, 0, 4, 2 }, "own::button.pushbutton", 1) && pixels[0] == 0xff008000);
+    CHECK(Vitre::ConfigFile::Load(schemes / "Glass.ini")->GetBool("Style", "Glass") == true);
+    CHECK(Vitre::ConfigFile::Load(schemes / "-Plain.ini")->GetBool("Style", "Glass") == false);
+    // Whoever is based on themselves
+    auto style = *Vitre::ConfigFile::Load(styles / "glass-normalcolor/Style.ini");
+    style.Set("button", "inherits", "own::button");
+    std::filesystem::create_directories(styles / "circle");
+    CHECK(style.Save(styles / "circle/Style.ini"));
+    CHECK(Vitre::Skin::Load("circle")->Get("button.nothing", "nothing").empty());
+    ::unsetenv("XDG_DATA_HOME");
+
+    std::mt19937 random(11);
+    for (int i = 0; i < 400; ++i) {
+        auto broken = program;
+        for (int k = 0; k < 6; ++k)
+            broken[0x200 + random() % (broken.size() - 0x200)] = std::uint8_t(random() % 3 ? random() : 0xff);
+        try {
+            ImportVisualStyle(PE(broken), "Broken", styles, schemes);
+        } catch (Error const&) {
+        }
+    }
+}
+
+TEST(ReadsTheRegistry)
+{
+    auto const hive = SmallHive();
+    auto const all = ReadHive(hive, "");
+    CHECK(all.Values().size() == 2);
+    auto const some = ReadHive(hive, "appevents\\SCHEMES");
+    CHECK(some.Text("AppEvents\\Schemes", "") == "%SystemRoot%\\media\\Ding.wav" && some.Text("AppEvents\\Schemes", "Speed") == "42");
+    CHECK(ReadHive(hive, "AppEvents\\None").Values().empty());
+    CHECK(Throws([&] { ReadHive(SmallProgram(), ""); }));
+    Mistreat(hive, [](std::vector<std::uint8_t> const& data) { ReadHive(data, ""); });
+    // A list that contains itself
+    Writer circle { hive };
+    for (std::size_t i = 4096; i + 8 < hive.size(); i += 4) {
+        if (Bytes(hive).From(i).StartsWith("ri"))
+            circle.Put32(i + 4, std::uint32_t(i - 4 - 4096));
+    }
+    CHECK(circle.data != hive && Throws([&] { ReadHive(circle.data, ""); }));
+}
+
+// The smallest Windows Vista there is, packed as the ISO is
+TEST(ImportsFromAnImage)
+{
+    TemporaryDirectory const directory(std::filesystem::temp_directory_path());
+    auto const root = directory.Path();
+    auto const write = [&](std::filesystem::path const& path, std::vector<std::uint8_t> const& data) {
+        std::filesystem::create_directories((root / path).parent_path());
+        std::ofstream(root / path, std::ios::binary).write(reinterpret_cast<char const*>(data.data()), std::streamsize(data.size()));
+    };
+    Writer version;
+    version.PadTo(40).U32(0xfeef04bd).U32(0x10000).U32(0).U32(0).U32(6 << 16).PadTo(100);
+    write("iso/sources/setup.exe", SmallProgram(&version.data));
+    Writer icon;
+    icon.U16(0).U16(1).U16(1).U8(0).U8(0).U8(0).U8(0).U16(1).U16(32).U32(1).U16(9);
+    write("wim/Windows/System32/imageres.dll", Library({ { { PE::GroupIcon, {} }, { 3, {} }, icon.data }, { { PE::Icon, {} }, { 9, {} }, SmallPng(0x7f123456, 256, 256) } }));
+    write("wim/Windows/System32/authui.dll", Library({ { { 0, "IMAGE" }, { 17000, {} }, SmallPng(0xff000000) }, { { 0, "IMAGE" }, { 17001, {} }, { 1, 2, 3 } } }));
+    write("wim/Windows/Resources/Themes/Aero/aero.msstyles", SmallStyleOfVista());
+    write("wim/Windows/Resources/Themes/aero.theme", Writer().Text("[VisualStyles]\r\nColorizationColor=0x45409efe\r\n").data);
+    write("wim/Windows/Media/Windows Ding.wav", Writer().Text("RIFF").data);
+    write("wim/Users/Default/NTUSER.DAT", SmallHive());
+    write("wim/Windows/System32/config/DEFAULT", SmallHive());
+    auto const pack = [&](std::string const& format, std::string const& from, std::string const& to) {
+        return std::system(("cd '" + (root / from).string() + "' && { command -v 7z || command -v 7zz || command -v 7za; } > /dev/null && $(command -v 7z || command -v 7zz || command -v 7za) a " + format + " '" + (root / to).string() + "' . > /dev/null").c_str());
+    };
+    CHECK(pack("-twim", "wim", "iso/sources/install.wim") == 0);
+    CHECK(pack("-tzip", "iso", "vista.iso") == 0);
+
+    CHECK(Identify(root / "vista.iso") == "Vista" && IsSupported("Vista") && !IsReady("Vista"));
+    auto const result = ImportIso(root / "vista.iso", root / "out");
+    CHECK(result.edition == "Vista" && result.directory == root / "out/Vista");
+    auto const icons = result.directory / "Icons/Vitre32-Vista";
+    auto const large = ReadPng(ReadFile(icons / "256x256/folder.png"));
+    CHECK(large.width == 256 && large.pixels[0] == 0x7f123456);
+    CHECK(!std::filesystem::exists(icons / "48x48/folder.png"));
+    CHECK(std::filesystem::exists(result.directory / "Bitmaps/Orb1.png") && !std::filesystem::exists(result.directory / "Bitmaps/Orb2.png"));
+    CHECK(std::filesystem::exists(result.directory / "Sounds/Windows Ding.wav"));
+    auto const aero = Vitre::ConfigFile::Load(result.directory / "Schemes/Windows Aero.ini");
+    CHECK(aero && aero->Get("Style", "GlassColor") == "#45409efe" && aero->Get("Colors", "ButtonFace") == "#010203");
+    CHECK(std::filesystem::exists(result.directory / "Schemes/Windows Vista Basic.ini"));
+    // Nothing of the large file stays, whether it works or not.
+    CHECK(std::distance(std::filesystem::directory_iterator(root / "out"), {}) == 1);
+    CHECK(pack("-tzip", "wim", "none.iso") == 0 && Identify(root / "none.iso").empty());
+    CHECK(Throws([&] { ImportIso(root / "none.iso", root / "out"); }));
+    CHECK(std::distance(std::filesystem::directory_iterator(root / "out"), {}) == 1);
 }
 
 TEST(PatchesIcons)

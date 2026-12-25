@@ -45,6 +45,23 @@ static void CheckImport(Result const& result)
         auto const utopia = Vitre::ConfigFile::Load(root / "SoundSchemes/Utopia Sound Scheme.ini");
         CHECK(utopia && fs::exists(root / "Sounds" / utopia->Get("Sounds", "Minimize").value_or("missing")));
     }
+    if (result.edition == "Vista") {
+        auto const folder = ReadPng(ReadFile(root / "Icons/Vitre32-Vista/256x256/folder.png"));
+        CHECK(folder.width == 256 && folder.height == 256);
+        auto const aero = Vitre::ConfigFile::Load(root / "Schemes/Windows Aero.ini");
+        CHECK(aero && aero->Get("Colors", "ButtonFace") == "#f0f0f0" && aero->Get("Fonts", "Caption") == "Segoe UI,-12,400,0");
+        CHECK(aero && aero->GetInt("Metrics", "PaddedBorderWidth") == 4 && aero->Get("Style", "GlassColor") == "#45409efe");
+        CHECK(fs::exists(root / "Schemes/Windows Vista Basic.ini") && fs::exists(root / "Schemes/Windows Standard.ini"));
+        auto const style = Vitre::ConfigFile::Load(root / "Styles/aero-normalcolor/Style.ini");
+        CHECK(style && style->Get("dwmwindow", "diskstream") && style->Get("dwmwindow.topframe", "atlasrect") == "15, 692, 36, 746");
+        CHECK(style && style->Get("explorer::listview", "inherits") == "listview" && style->Get("button.pushbutton", "bgtype") == "imagefile");
+        auto const sounds = Vitre::ConfigFile::Load(root / "SoundSchemes/Windows Default.ini");
+        for (auto const* event : { "SystemStart", "SystemExit", "WindowsLogon", "WindowsLogoff", "Navigating", "SystemDefault", "SystemHand", "EmptyRecycleBin", "WindowsUAC" })
+            CHECK(sounds && fs::exists(root / "Sounds" / sounds->Get("Sounds", event).value_or("missing")));
+        CHECK(fs::file_size(root / "Sounds/Windows Startup.wav") > 500000); // not the silent one
+        for (auto const* file : { "Bitmaps/Orb4.png", "Bitmaps/Logon1920x1200.jpg", "Wallpapers/img24.jpg", "Fonts/segoeui.ttf", "UserPictures/user.png" })
+            CHECK(fs::exists(root / file));
+    }
 }
 
 int main()

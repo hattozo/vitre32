@@ -46,10 +46,13 @@ public:
     // The size of one of its pictures. Zero without any
     Rect SizeOf(std::string const& part) const;
     Margins ContentMargins(std::string const& part) const { return MarginsOf(part, "contentmargins"); }
+    // Classes of Vista can be based on others, whose parts count before the class.
     std::string Get(std::string const& part, char const* key) const;
     Color ColorOf(std::string const& part, char const* key, Color fallback) const;
 
 private:
+    std::string GetLayered(std::string const& part, char const* key) const;
+
     struct Part {
         Image const* image { nullptr };
         Image const* glyph { nullptr };
@@ -70,6 +73,7 @@ private:
 
     ConfigFile m_file;
     std::filesystem::path m_directory;
+    bool m_isLayered { false }; // as those of Vista and 7 are
     // Read when they are needed for the first time
     mutable std::map<std::string, Part> m_parts;
     mutable std::map<std::string, std::unique_ptr<Image>> m_images;

@@ -31,12 +31,41 @@ std::shared_ptr<Skin const> Skin::Load(std::string const& name)
     auto skin = std::make_shared<Skin>();
     skin->m_file = std::move(*file);
     skin->m_directory = path->parent_path();
+    skin->m_isLayered = skin->m_file.GetInt("format", "version") == 2;
     s_loaded[key] = skin;
     return skin;
 }
 
+std::string Skin::GetLayered(std::string const& part, char const* key) const
+{
+    auto const bracket = std::min(part.find('('), part.size());
+    auto const dot = part.rfind('.', bracket);
+    auto const className = part.substr(0, dot == std::string::npos ? bracket : dot);
+    auto const name = dot == std::string::npos ? "" : part.substr(dot, bracket - dot);
+    auto const state = part.substr(bracket);
+    // Files made by others could be based on themselves.
+    static constexpr std::size_t MaxBases = 10;
+    std::vector<std::string> classes;
+    for (auto next = className; !next.empty() && classes.size() < MaxBases; next = m_file.Get(next, "inherits").value_or(""))
+        classes.push_back(next);
+    // From the most exact to the least: a part and its state, the part, the state
+    // of the class, and the class
+    std::vector<std::string> const levels { name + state, name, state, "" };
+    for (std::size_t i = 0; i < levels.size(); ++i) {
+        if (std::find(levels.begin(), levels.begin() + std::ptrdiff_t(i), levels[i]) != levels.begin() + std::ptrdiff_t(i))
+            continue;
+        for (auto const& from : classes) {
+            if (auto value = m_file.Get(from + levels[i], key))
+                return *value;
+        }
+    }
+    return {};
+}
+
 std::string Skin::Get(std::string const& part, char const* key) const
 {
+    if (m_isLayered)
+        return GetLayered(part, key);
     if (auto value = m_file.Get(part, key))
         return *value;
     // The part without its state, and then its class

@@ -1,11 +1,13 @@
 find_package(PNG REQUIRED)
 add_library(LibVitreImport STATIC
+    BinaryStyle.cpp
     BitmapFont.cpp
     Bytes.cpp
     Image.cpp
     Importer.cpp
     PortableExecutable.cpp
     ProgramDetails.cpp
+    RegistryHive.cpp
     ResourcePatcher.cpp
     Scheme.cpp
     SetupInf.cpp
