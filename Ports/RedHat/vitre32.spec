@@ -1,0 +1,50 @@
+Name:           vitre32
+Version:        0.1.0
+Release:        %{?vitre_release}%{!?vitre_release:1}%{?dist}
+Summary:        Wayland desktop that replicates Windows 2000, XP, Vista and 7
+License:        BSD-2-Clause AND LGPL-2.1-or-later AND GPL-2.0-or-later
+URL:            https://github.com/hattozo/vitre32
+Source0:        vitre32.tar.gz
+
+BuildRequires:  cmake ninja-build gcc-c++ pkgconf wayland-devel wayland-protocols-devel
+BuildRequires:  qt6-qtbase-devel qt6-qtbase-private-devel qt6-qtwayland-devel qt6-qtmultimedia-devel qt6-qtsvg-devel
+BuildRequires:  pkgconfig(wlroots-0.20) pkgconfig(wayland-server) pkgconfig(xkbcommon) pkgconfig(libinput)
+BuildRequires:  pkgconfig(libdrm) pkgconfig(gbm) pkgconfig(pixman-1) pkgconfig(pangocairo) pkgconfig(fontconfig)
+BuildRequires:  pkgconfig(libpng) pkgconfig(xcb) pkgconfig(xcb-ewmh) pkgconfig(xcb-icccm) pkgconfig(libpipewire-0.3)
+BuildRequires:  pam-devel
+# It uses parts of Qt that change with every version.
+%{?_qt6:Requires: %{_qt6}%{?_isa} = %{_qt6_version}}
+Requires:       xorg-x11-server-Xwayland dbus-daemon adwaita-icon-theme shared-mime-info 7zip
+Recommends:     xdg-desktop-portal pipewire wireplumber qt6-qtsvg qt6-qtmultimedia
+Suggests:       greetd wine fluidsynth fluid-soundfont-gm
+
+%description
+A desktop environment with its own compositor, taskbar, Explorer, Control Panel,
+Notepad, Paint, Media Player and login screen. It contains no files from
+Microsoft: the pictures, sounds and fonts come from the ISO of a Windows version
+that you own.
+
+%prep
+%autosetup -n vitre32
+
+%build
+%cmake -G Ninja -DBUILD_TESTING=OFF -DCMAKE_INSTALL_LIBEXECDIR=lib
+%cmake_build
+
+%install
+%cmake_install
+
+%files
+%license LICENSE Licenses
+%{_bindir}/vitre32-login
+%{_prefix}/lib/Vitre32
+%{_libdir}/libVitre32QtTheme.so*
+%{_libdir}/qt6/plugins/*/*vitre32*.so
+%{_datadir}/Vitre32
+%{_datadir}/applications/org.vitre32.*.desktop
+%{_datadir}/applications/vitre32-mimeapps.list
+%{_datadir}/wayland-sessions/Vitre32.desktop
+%{_datadir}/xdg-desktop-portal/portals/vitre32.portal
+%{_datadir}/xdg-desktop-portal/vitre32-portals.conf
+
+%changelog

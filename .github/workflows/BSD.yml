@@ -1,0 +1,23 @@
+# Vitre32 is meant for the BSDs too, but has never been compiled there. This
+# shows how far it gets, when someone starts it by hand.
+name: BSD
+on: workflow_dispatch
+permissions:
+  contents: read
+
+jobs:
+  freebsd:
+    name: FreeBSD
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: vmactions/freebsd-vm@v1
+        with:
+          usesh: true
+          prepare: >
+            pkg install -y cmake ninja pkgconf qt6-base qt6-wayland qt6-multimedia qt6-svg wlroots020 wayland wayland-protocols
+            libxkbcommon libinput libdrm pango fontconfig png libxcb xcb-util-wm xwayland 7-zip
+          run: |
+            cmake -B Build -G Ninja
+            cmake --build Build
+            ctest --test-dir Build --output-on-failure -E Gpu

@@ -1,0 +1,102 @@
+# Builds the packages in Ports/, each in a container of its system, and runs the
+# tests on Arch Linux.
+name: Packages
+on:
+  push:
+    branches: [master]
+    tags: ['*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: packages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - name: Install what it needs
+        run: >
+          pacman -Syu --noconfirm --needed git cmake ninja qt6-base qt6-multimedia qt6-svg wlroots0.20 wayland wayland-protocols
+          libxkbcommon libinput libdrm mesa pango fontconfig libpng libxcb xcb-util-wm xorg-xwayland seatd dbus pam adwaita-icon-theme
+          pipewire wireplumber xdg-desktop-portal python-gobject gst-plugin-pipewire 7zip ttf-dejavu fluidsynth soundfont-fluid
+      - uses: actions/checkout@v4
+      - run: cmake -B Build -G Ninja
+      - run: cmake --build Build
+      # Not as root, which may read and write everything. There is no graphics card.
+      - name: Test
+        run: |
+          useradd -m tester
+          chown -R tester Build
+          runuser -u tester -- ctest --test-dir Build -j4 --output-on-failure -E Gpu
+      - name: No files from Microsoft
+        run: "! find . -path ./Build -prune -o -type f \\( -iname '*.iso' -o -iname '*.dll' -o -iname '*.exe' -o -iname '*.cpl' \\) -print | grep ."
+
+  arch:
+    name: Arch Linux
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - run: pacman -Syu --noconfirm --needed git
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # makepkg refuses to run as root, and needs to install what is missing.
+      - name: Build
+        run: |
+          useradd -m builder
+          echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
+          chown -R builder .
+          runuser -u builder -- Ports/Arch/Build.sh --syncdeps --noconfirm
+      - name: Install
+        run: pacman -U --noconfirm Ports/Out/*.pkg.tar.zst && /usr/lib/Vitre32/SessionManager --help
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Arch
+          path: Ports/Out/*
+
+  debian:
+    name: Debian
+    runs-on: ubuntu-latest
+    container: debian:sid
+    steps:
+      - run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates dpkg-dev debhelper
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build
+        run: |
+          git config --global --add safe.directory "$PWD"
+          apt-get build-dep -y ./Ports/Debian
+          Ports/Debian/Build.sh
+      - name: Install
+        run: apt-get install -y ./Ports/Out/vitre32_*.deb && /usr/lib/Vitre32/SessionManager --help
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Debian
+          path: Ports/Out/*
+
+  redhat:
+    name: Fedora
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    steps:
+      - run: dnf install -y git rpm-build dnf5-plugins
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build
+        run: |
+          git config --global --add safe.directory "$PWD"
+          dnf builddep -y Ports/RedHat/vitre32.spec
+          Ports/RedHat/Build.sh
+      - name: Install
+        run: dnf install -y Ports/Out/*.rpm && /usr/lib/Vitre32/SessionManager --help
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Fedora
+          path: Ports/Out/*

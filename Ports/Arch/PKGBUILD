@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# VITRE_SOURCE can be a local repository, as in Build.sh.
+pkgname=vitre32-git
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='A Wayland desktop environment that replicates Windows 2000, XP, Vista and 7'
+arch=(x86_64 aarch64)
+url='https://github.com/hattozo/vitre32'
+license=('BSD-2-Clause' 'LGPL-2.1-or-later' 'GPL-2.0-or-later')
+depends=(qt6-base wlroots0.20 wayland libxkbcommon libinput libdrm mesa pango fontconfig libpng
+    libxcb xcb-util-wm xorg-xwayland seatd dbus pam adwaita-icon-theme hicolor-icon-theme shared-mime-info 7zip)
+makedepends=(git cmake ninja wayland-protocols qt6-multimedia qt6-svg pipewire)
+optdepends=('greetd: the login screen'
+    'wine: programs for Windows'
+    'xdg-desktop-portal: sharing the screen, global hotkeys and file dialogs of other programs'
+    'pipewire: sharing the screen'
+    'wireplumber: sharing the screen'
+    'qt6-multimedia: the Media Player'
+    'qt6-svg: SVG icons'
+    'fluidsynth: MIDI files')
+provides=(vitre32)
+conflicts=(vitre32)
+source=("vitre32::git+${VITRE_SOURCE:-https://github.com/hattozo/vitre32.git}")
+sha256sums=(SKIP)
+
+pkgver() {
+    cd vitre32
+    printf '0.1.0.r%s.g%s' "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
+}
+
+build() {
+    cmake -S vitre32 -B build -G Ninja -DCMAKE_BUILD_TYPE=None -DCMAKE_INSTALL_PREFIX=/usr \
+        -DCMAKE_INSTALL_LIBEXECDIR=lib -DBUILD_TESTING=OFF
+    cmake --build build
+}
+
+package() {
+    DESTDIR="$pkgdir" cmake --install build
+    install -Dm644 vitre32/LICENSE -t "$pkgdir/usr/share/licenses/$pkgname"
+    cp -r vitre32/Licenses/. "$pkgdir/usr/share/licenses/$pkgname"
+}

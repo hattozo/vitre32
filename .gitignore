@@ -2,3 +2,4 @@ Build*/
 build*/
 .cache/
 compile_commands.json
+/Ports/Out/
