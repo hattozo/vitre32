@@ -125,10 +125,18 @@ void Monitors::Enable(wlr_output* output)
 Output* Monitors::Main() const
 {
     Output* best = nullptr;
-    auto const rank = [](Output const& output) {
+    auto const rank = [this](Output const& output) {
         std::string_view const name(output.Handle()->name);
         bool const isInternal = name.starts_with("eDP") || name.starts_with("LVDS") || name.starts_with("DSI");
-        return std::tuple(isInternal, output.Handle()->refresh / 1000, output.Handle()->width * output.Handle()->height);
+        int refresh = output.Handle()->refresh;
+        // The login screen leaves them at the rate of the console, but should be
+        // on the same one as the desktop.
+        if (std::getenv("VITRE_LOGIN")) {
+            auto const* setup = Find(output.Handle()->name);
+            if (auto const* mode = ModeFor(output.Handle(), setup ? *setup : Setup {}))
+                refresh = mode->refresh;
+        }
+        return std::tuple(isInternal, refresh / 1000, output.Handle()->width * output.Handle()->height);
     };
     for (auto const& output : m_server.Outputs()) {
         if (output->Handle()->name == m_main)
