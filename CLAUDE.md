@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Vitre32 is a Wayland desktop environment that replicates Windows 2000, XP, Vista and 7 on Unix-like systems (C++20, Qt 6, wlroots 0.20). It is a fork of Serene (`../serene`), which replicates SerenityOS. Windows 2000 is done; XP, Vista, 7 and a package manager follow.
+Vitre32 is a Wayland desktop environment that replicates Windows 2000, XP, Vista and 7 on Unix-like systems (C++20, Qt 6, wlroots 0.20). Windows 2000 is done; XP, Vista, 7 and a package manager follow.
 
 **Names.** Code says `Vitre` (namespace, `LibVitre...`, `VITRE_...`). What is installed or stored says `Vitre32` (`~/.config/Vitre32`, `org.vitre32.*`, the icon theme), to not clash with the older project `vitre`.
 
@@ -147,7 +147,6 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 ## Decisions
 
 - One workspace by default, as Windows has no more. `[Workspaces]` turns them on.
-- Keep Qt; do not port SerenityOS's LibGUI, which is tied to its window server. Artwork, themes, geometry and self-contained logic are reused.
 - No LibVitreIPC, although the original plan (`git show 27c328d:AGENT_HANDOFF.md`) had it. Programs watch files, and `vitre_shell_v1` covers the rest.
 - A window that asks for no frame gets none, as in KDE.
 
@@ -155,4 +154,4 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 
 - PascalCase for files, directories, types and functions, except where overriding Qt's; `m_` for members and `s_` for statics.
 - No systemd dependency, and Linux, FreeBSD, OpenBSD and NetBSD are all targets. Platform differences go into `CMake/VitrePlatform.cmake` and per-platform files such as `SysInfoLinux.cpp`.
-- The project is BSD 2-Clause. Code derived from SerenityOS keeps its copyright notices in the file; its license is in `Licenses/SerenityOS.txt`.
+- The project is BSD 2-Clause.
