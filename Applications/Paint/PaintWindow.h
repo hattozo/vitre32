@@ -11,7 +11,7 @@ class QScrollArea;
 
 namespace Vitre {
 
-class Canvas;
+class PaintCanvas;
 class ColorBox;
 class ToolBox;
 
@@ -24,7 +24,7 @@ public:
     bool Open(QString const& path);
     // How it is stored depends on the ending, and for bitmaps on the depth.
     bool SaveTo(QString const& path, int bitmapDepth = 24);
-    Canvas& Picture() { return *m_canvas; }
+    PaintCanvas& Picture() { return *m_canvas; }
 
 protected:
     void closeEvent(QCloseEvent*) override;
@@ -48,7 +48,7 @@ private:
     void ShowBitmap();
     void Print();
 
-    Canvas* m_canvas;
+    PaintCanvas* m_canvas;
     QScrollArea* m_scroll;
     ToolBox* m_tools;
     ColorBox* m_colors;

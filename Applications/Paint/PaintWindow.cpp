@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "PaintWindow.h"
 
-#include "Canvas.h"
+#include "PaintCanvas.h"
 #include "Dialogs.h"
 #include "ToolBox.h"
 
@@ -67,7 +67,7 @@ private:
 };
 
 PaintWindow::PaintWindow()
-    : m_canvas(new Canvas)
+    : m_canvas(new PaintCanvas)
     , m_scroll(new QScrollArea)
     , m_tools(new ToolBox(*m_canvas))
     , m_colors(new ColorBox(*m_canvas))
@@ -101,14 +101,14 @@ PaintWindow::PaintWindow()
         statusBar()->addPermanentWidget(label);
     }
     connect(m_tools, &ToolBox::Described, help, [help](QString const& text) { help->setText(text.isEmpty() ? tr("For Help, click Help Topics on the Help Menu.") : text); });
-    connect(m_canvas, &Canvas::PointerMoved, this, [this](std::optional<QPoint> point) { m_position->setText(point ? QStringLiteral("%1,%2").arg(point->x()).arg(point->y()) : QString()); });
-    connect(m_canvas, &Canvas::SizeShown, this, [this](std::optional<QSize> size) { m_size->setText(size ? QStringLiteral("%1x%2").arg(size->width()).arg(size->height()) : QString()); });
-    connect(m_canvas, &Canvas::ColorPicked, this, [this](QColor color, bool foreground) {
+    connect(m_canvas, &PaintCanvas::PointerMoved, this, [this](std::optional<QPoint> point) { m_position->setText(point ? QStringLiteral("%1,%2").arg(point->x()).arg(point->y()) : QString()); });
+    connect(m_canvas, &PaintCanvas::SizeShown, this, [this](std::optional<QSize> size) { m_size->setText(size ? QStringLiteral("%1x%2").arg(size->width()).arg(size->height()) : QString()); });
+    connect(m_canvas, &PaintCanvas::ColorPicked, this, [this](QColor color, bool foreground) {
         m_canvas->SetColors(foreground ? color : m_canvas->Foreground(), foreground ? m_canvas->Background() : color);
         m_colors->update();
     });
     CreateTextBar();
-    connect(m_canvas, &Canvas::TextStarted, this, [this](bool started) {
+    connect(m_canvas, &PaintCanvas::TextStarted, this, [this](bool started) {
         m_textBar->setVisible(started && m_showTextBar);
     });
     CreateMenus();
@@ -189,7 +189,7 @@ void PaintWindow::CreateMenus()
         for (auto* action : { cut, copy, clear, copyTo })
             action->setEnabled(m_canvas->HasSelection());
     };
-    connect(m_canvas, &Canvas::Changed, this, update);
+    connect(m_canvas, &PaintCanvas::Changed, this, update);
     update();
 
     auto* view = menuBar()->addMenu(tr("&View"));

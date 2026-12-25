@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-#include "Canvas.h"
+#include "PaintCanvas.h"
 
 #include <QBitmap>
 #include <QMouseEvent>
@@ -14,7 +14,7 @@ namespace Vitre {
 static constexpr int s_steps = 50; // to undo
 static constexpr qint64 s_undoBytes = 512ll * 1024 * 1024;
 
-Canvas::Canvas(QWidget* parent)
+PaintCanvas::PaintCanvas(QWidget* parent)
     : QWidget(parent)
 {
     setMouseTracking(true);
@@ -34,7 +34,7 @@ Canvas::Canvas(QWidget* parent)
     SetPicture(Drawing::Resized({}, { 512, 384 }, Qt::white));
 }
 
-QImage Canvas::Picture() const
+QImage PaintCanvas::Picture() const
 {
     auto picture = m_picture;
     if (!m_floating.isNull())
@@ -42,7 +42,7 @@ QImage Canvas::Picture() const
     return picture;
 }
 
-void Canvas::SetPicture(QImage const& picture)
+void PaintCanvas::SetPicture(QImage const& picture)
 {
     Cancel();
     m_picture = picture.convertToFormat(QImage::Format_RGB32);
@@ -53,16 +53,16 @@ void Canvas::SetPicture(QImage const& picture)
     Q_EMIT Changed();
 }
 
-void Canvas::Refit()
+void PaintCanvas::Refit()
 {
     resize(sizeHint());
     updateGeometry();
     update();
 }
 
-QSize Canvas::sizeHint() const { return m_picture.size() * m_zoom + QSize(s_border + 6, s_border + 6); }
+QSize PaintCanvas::sizeHint() const { return m_picture.size() * m_zoom + QSize(s_border + 6, s_border + 6); }
 
-void Canvas::Remember()
+void PaintCanvas::Remember()
 {
     m_undo.append(m_picture);
     m_redo.clear();
@@ -75,9 +75,9 @@ void Canvas::Remember()
     Q_EMIT Changed();
 }
 
-void Canvas::SetModified(bool modified) { m_modified = modified; }
+void PaintCanvas::SetModified(bool modified) { m_modified = modified; }
 
-void Canvas::Undo()
+void PaintCanvas::Undo()
 {
     if (m_text || HasSelection() || !m_points.isEmpty()) {
         bool const wasOnlyMarked = m_floating.isNull();
@@ -98,7 +98,7 @@ void Canvas::Undo()
     Q_EMIT Changed();
 }
 
-void Canvas::Redo()
+void PaintCanvas::Redo()
 {
     if (m_redo.isEmpty())
         return;
@@ -110,7 +110,7 @@ void Canvas::Redo()
     Q_EMIT Changed();
 }
 
-void Canvas::Change(QString const&, std::function<QImage(QImage const&)> const& change)
+void PaintCanvas::Change(QString const&, std::function<QImage(QImage const&)> const& change)
 {
     Finish();
     Remember();
@@ -119,7 +119,7 @@ void Canvas::Change(QString const&, std::function<QImage(QImage const&)> const& 
     Q_EMIT Changed();
 }
 
-void Canvas::ChangeSelected(std::function<QImage(QImage const&)> const& change)
+void PaintCanvas::ChangeSelected(std::function<QImage(QImage const&)> const& change)
 {
     if (!HasSelection()) {
         Change({}, change);
@@ -134,7 +134,7 @@ void Canvas::ChangeSelected(std::function<QImage(QImage const&)> const& change)
     Q_EMIT Changed();
 }
 
-void Canvas::SetTool(Tool tool)
+void PaintCanvas::SetTool(Tool tool)
 {
     if (tool == m_tool)
         return;
@@ -146,7 +146,7 @@ void Canvas::SetTool(Tool tool)
     UpdateCursor(mapFromGlobal(QCursor::pos()));
 }
 
-void Canvas::OptionsChanged()
+void PaintCanvas::OptionsChanged()
 {
     if (!m_points.isEmpty() && (m_tool == Tool::Curve || m_tool == Tool::Polygon)) {
         m_preview = m_picture;
@@ -155,7 +155,7 @@ void Canvas::OptionsChanged()
     update();
 }
 
-void Canvas::SetColors(QColor foreground, QColor background)
+void PaintCanvas::SetColors(QColor foreground, QColor background)
 {
     m_foreground = foreground;
     m_background = background;
@@ -168,7 +168,7 @@ void Canvas::SetColors(QColor foreground, QColor background)
     update();
 }
 
-void Canvas::SetZoom(int zoom)
+void PaintCanvas::SetZoom(int zoom)
 {
     FinishText();
     m_zoom = std::clamp(zoom, 1, 8);
@@ -176,18 +176,18 @@ void Canvas::SetZoom(int zoom)
     Q_EMIT ZoomChanged();
 }
 
-void Canvas::SetGrid(bool grid)
+void PaintCanvas::SetGrid(bool grid)
 {
     m_grid = grid;
     update();
 }
 
-QPoint Canvas::ToPicture(QPoint point) const
+QPoint PaintCanvas::ToPicture(QPoint point) const
 {
     return { int(std::floor(double(point.x() - s_border) / m_zoom)), int(std::floor(double(point.y() - s_border) / m_zoom)) };
 }
 
-QRect Canvas::ToWidget(QRect const& rect) const { return { rect.topLeft() * m_zoom + QPoint(s_border, s_border), rect.size() * m_zoom }; }
+QRect PaintCanvas::ToWidget(QRect const& rect) const { return { rect.topLeft() * m_zoom + QPoint(s_border, s_border), rect.size() * m_zoom }; }
 
 // The eight squares around a selection, or the three that the picture has: at
 // the right, the corner and the bottom.
@@ -203,7 +203,7 @@ static QList<QRect> Handles(QRect const& around, int size)
     return { { { left, top }, s }, { { middle, top }, s }, { { right, top }, s }, { { left, center }, s }, { { right, center }, s }, { { left, bottom }, s }, { { middle, bottom }, s }, { { right, bottom }, s } };
 }
 
-int Canvas::HandleAt(QPoint point, QRect const& around, bool all) const
+int PaintCanvas::HandleAt(QPoint point, QRect const& around, bool all) const
 {
     auto const handles = Handles(ToWidget(around), s_handle);
     for (int i = 0; i < 8; ++i) {
@@ -214,7 +214,7 @@ int Canvas::HandleAt(QPoint point, QRect const& around, bool all) const
     return -1;
 }
 
-QImage Canvas::Selection() const
+QImage PaintCanvas::Selection() const
 {
     auto image = m_floating.isNull() ? m_picture.copy(m_selection) : m_floating;
     image = image.convertToFormat(QImage::Format_ARGB32);
@@ -228,7 +228,7 @@ QImage Canvas::Selection() const
     return image;
 }
 
-void Canvas::SelectAll()
+void PaintCanvas::SelectAll()
 {
     Finish();
     SetTool(Tool::Select);
@@ -239,7 +239,7 @@ void Canvas::SelectAll()
     Q_EMIT Changed();
 }
 
-void Canvas::Lift()
+void PaintCanvas::Lift()
 {
     if (!HasSelection() || !m_floating.isNull())
         return;
@@ -258,7 +258,7 @@ void Canvas::Lift()
     }
 }
 
-void Canvas::Drop()
+void PaintCanvas::Drop()
 {
     if (!m_floating.isNull()) {
         auto const image = Selection();
@@ -270,7 +270,7 @@ void Canvas::Drop()
     m_ants.stop();
 }
 
-void Canvas::DeleteSelection()
+void PaintCanvas::DeleteSelection()
 {
     if (!HasSelection())
         return;
@@ -283,7 +283,7 @@ void Canvas::DeleteSelection()
     Q_EMIT Changed();
 }
 
-void Canvas::Paste(QImage const& image)
+void PaintCanvas::Paste(QImage const& image)
 {
     if (image.isNull())
         return;
@@ -307,7 +307,7 @@ void Canvas::Paste(QImage const& image)
     Q_EMIT Changed();
 }
 
-void Canvas::Finish()
+void PaintCanvas::Finish()
 {
     FinishText();
     if (HasSelection())
@@ -329,7 +329,7 @@ void Canvas::Finish()
     Q_EMIT Changed();
 }
 
-void Canvas::Cancel()
+void PaintCanvas::Cancel()
 {
     if (m_text) {
         std::exchange(m_text, nullptr)->deleteLater();
@@ -354,7 +354,7 @@ void Canvas::Cancel()
 }
 
 // With Shift: squares, circles and straight lines
-QPoint Canvas::Constrained(QPoint to) const
+QPoint PaintCanvas::Constrained(QPoint to) const
 {
     auto const d = to - m_start;
     bool const isLine = m_tool == Tool::Line || m_tool == Tool::Curve || m_tool == Tool::Pencil || m_tool == Tool::Polygon;
@@ -366,7 +366,7 @@ QPoint Canvas::Constrained(QPoint to) const
     return m_start + QPoint(d.x() < 0 ? -longest : longest, d.y() < 0 ? -longest : longest);
 }
 
-void Canvas::DrawShape(QImage& image, QPoint to) const
+void PaintCanvas::DrawShape(QImage& image, QPoint to) const
 {
     auto const line = m_right ? m_background : m_foreground;
     auto const inside = m_right ? m_foreground : m_background;
@@ -407,7 +407,7 @@ void Canvas::DrawShape(QImage& image, QPoint to) const
     }
 }
 
-void Canvas::mousePressEvent(QMouseEvent* event)
+void PaintCanvas::mousePressEvent(QMouseEvent* event)
 {
     auto const button = event->button();
     if (button != Qt::LeftButton && button != Qt::RightButton)
@@ -543,7 +543,7 @@ void Canvas::mousePressEvent(QMouseEvent* event)
     update();
 }
 
-void Canvas::mouseMoveEvent(QMouseEvent* event)
+void PaintCanvas::mouseMoveEvent(QMouseEvent* event)
 {
     auto point = ToPicture(event->pos());
     Q_EMIT PointerMoved(m_picture.rect().contains(point) ? std::optional(point) : std::nullopt);
@@ -626,7 +626,7 @@ void Canvas::mouseMoveEvent(QMouseEvent* event)
     update();
 }
 
-void Canvas::mouseReleaseEvent(QMouseEvent* event)
+void PaintCanvas::mouseReleaseEvent(QMouseEvent* event)
 {
     if (event->button() != (m_right && m_drag == Drag::Draw ? Qt::RightButton : Qt::LeftButton) && !(m_drag == Drag::Select && m_right))
         return;
@@ -713,7 +713,7 @@ void Canvas::mouseReleaseEvent(QMouseEvent* event)
     Q_EMIT Changed();
 }
 
-void Canvas::mouseDoubleClickEvent(QMouseEvent* event)
+void PaintCanvas::mouseDoubleClickEvent(QMouseEvent* event)
 {
     if (m_tool == Tool::Polygon && m_points.size() > 1)
         Finish();
@@ -721,9 +721,9 @@ void Canvas::mouseDoubleClickEvent(QMouseEvent* event)
         mousePressEvent(event);
 }
 
-void Canvas::leaveEvent(QEvent*) { Q_EMIT PointerMoved({}); }
+void PaintCanvas::leaveEvent(QEvent*) { Q_EMIT PointerMoved({}); }
 
-void Canvas::keyPressEvent(QKeyEvent* event)
+void PaintCanvas::keyPressEvent(QKeyEvent* event)
 {
     if (event->key() == Qt::Key_Escape) {
         // It stays where it is, as there.
@@ -742,14 +742,14 @@ void Canvas::keyPressEvent(QKeyEvent* event)
     QWidget::keyPressEvent(event);
 }
 
-void Canvas::SetTextFont(QFont const& font)
+void PaintCanvas::SetTextFont(QFont const& font)
 {
     m_font = font;
     if (m_text)
         m_text->setFont(font);
 }
 
-void Canvas::FinishText()
+void PaintCanvas::FinishText()
 {
     if (!m_text)
         return;
@@ -776,7 +776,7 @@ void Canvas::FinishText()
     update();
 }
 
-void Canvas::UpdateCursor(QPoint point)
+void PaintCanvas::UpdateCursor(QPoint point)
 {
     static constexpr Qt::CursorShape shapes[] = { Qt::SizeFDiagCursor, Qt::SizeVerCursor, Qt::SizeBDiagCursor, Qt::SizeHorCursor, Qt::SizeHorCursor, Qt::SizeBDiagCursor, Qt::SizeVerCursor, Qt::SizeFDiagCursor };
     if (HasSelection()) {
@@ -797,7 +797,7 @@ void Canvas::UpdateCursor(QPoint point)
         unsetCursor();
 }
 
-void Canvas::paintEvent(QPaintEvent* event)
+void PaintCanvas::paintEvent(QPaintEvent* event)
 {
     QPainter painter(this);
     painter.setClipRect(event->rect());

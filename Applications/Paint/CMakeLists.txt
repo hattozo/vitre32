@@ -1,5 +1,5 @@
 find_package(Qt6 REQUIRED COMPONENTS PrintSupport)
-add_executable(Paint Canvas.cpp Dialogs.cpp Drawing.cpp Main.cpp PaintWindow.cpp ToolBox.cpp)
+add_executable(Paint PaintCanvas.cpp Dialogs.cpp Drawing.cpp Main.cpp PaintWindow.cpp ToolBox.cpp)
 set_target_properties(Paint PROPERTIES AUTOMOC ON)
 target_link_libraries(Paint PRIVATE LibVitreShell LibVitreQtTheme Qt6::PrintSupport Qt6::Widgets)
 install(TARGETS Paint RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")

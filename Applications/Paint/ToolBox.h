@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-#include "Canvas.h"
+#include "PaintCanvas.h"
 
 #include <QPixmap>
 #include <QWidget>
@@ -14,7 +14,7 @@ namespace Vitre {
 class OptionBox final : public QWidget {
     Q_OBJECT
 public:
-    explicit OptionBox(Canvas&);
+    explicit OptionBox(PaintCanvas&);
 
 protected:
     void paintEvent(QPaintEvent*) override;
@@ -29,13 +29,13 @@ private:
     };
     QList<Choice> Choices() const;
 
-    Canvas& m_canvas;
+    PaintCanvas& m_canvas;
 };
 
 class ToolBox final : public QWidget {
     Q_OBJECT
 public:
-    explicit ToolBox(Canvas&);
+    explicit ToolBox(PaintCanvas&);
 
 Q_SIGNALS:
     void Described(QString const&); // for the status bar, empty when it is over
@@ -52,7 +52,7 @@ private:
 class ColorBox final : public QWidget {
     Q_OBJECT
 public:
-    explicit ColorBox(Canvas&);
+    explicit ColorBox(PaintCanvas&);
     QSize sizeHint() const override { return { 270, 40 }; }
     void EditColor();
 
@@ -65,7 +65,7 @@ private:
     int ColorAt(QPoint) const;
     static QRect Cell(int);
 
-    Canvas& m_canvas;
+    PaintCanvas& m_canvas;
     QList<QColor> m_colors;
     int m_last { 0 };
 };

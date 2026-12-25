@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Draws with the mouse, as a user does.
-#include <Canvas.h>
+#include <PaintCanvas.h>
 #include <PaintWindow.h>
 
 #include <QFile>
@@ -19,12 +19,12 @@ class TestPaint final : public QObject {
     static constexpr int Border = 3;
     static QPoint At(int x, int y) { return { x + Border, y + Border }; }
 
-    static void Send(Canvas& canvas, QEvent::Type type, QPoint point, Qt::MouseButton button, Qt::KeyboardModifiers modifiers = {})
+    static void Send(PaintCanvas& canvas, QEvent::Type type, QPoint point, Qt::MouseButton button, Qt::KeyboardModifiers modifiers = {})
     {
         QMouseEvent event(type, point, canvas.mapToGlobal(point), type == QEvent::MouseMove ? Qt::NoButton : button, type == QEvent::MouseButtonRelease ? Qt::NoButton : button, modifiers);
         QApplication::sendEvent(&canvas, &event);
     }
-    static void Drag(Canvas& canvas, QPoint from, QPoint to, Qt::MouseButton button = Qt::LeftButton, Qt::KeyboardModifiers modifiers = {})
+    static void Drag(PaintCanvas& canvas, QPoint from, QPoint to, Qt::MouseButton button = Qt::LeftButton, Qt::KeyboardModifiers modifiers = {})
     {
         Send(canvas, QEvent::MouseButtonPress, from, button, modifiers);
         Send(canvas, QEvent::MouseMove, to, button, modifiers);
@@ -39,7 +39,7 @@ class TestPaint final : public QObject {
         }
         return count;
     }
-    static void Reset(Canvas& canvas)
+    static void Reset(PaintCanvas& canvas)
     {
         canvas.SetPicture(Drawing::Resized({}, { 100, 80 }, Qt::white));
         canvas.SetColors(Qt::black, Qt::white);
@@ -51,7 +51,7 @@ private Q_SLOTS:
 
     void drawsLines()
     {
-        Canvas canvas;
+        PaintCanvas canvas;
         Reset(canvas);
         canvas.SetTool(Tool::Pencil);
         Drag(canvas, At(10, 10), At(19, 10));
@@ -72,7 +72,7 @@ private Q_SLOTS:
 
     void drawsShapesAndFills()
     {
-        Canvas canvas;
+        PaintCanvas canvas;
         Reset(canvas);
         canvas.SetColors(Qt::red, Qt::blue);
         canvas.SetTool(Tool::Rectangle);
@@ -93,7 +93,7 @@ private Q_SLOTS:
 
     void drawsCurvesAndPolygons()
     {
-        Canvas canvas;
+        PaintCanvas canvas;
         Reset(canvas);
         canvas.SetTool(Tool::Curve);
         Drag(canvas, At(10, 40), At(90, 40));
@@ -116,7 +116,7 @@ private Q_SLOTS:
 
     void erasesColors()
     {
-        Canvas canvas;
+        PaintCanvas canvas;
         Reset(canvas);
         auto picture = Drawing::Resized({}, { 100, 80 }, Qt::white);
         Drawing::Rectangle(picture, { 0, 0, 50, 80 }, Qt::red, Qt::red, Drawing::Fill::Solid, 1);
@@ -133,7 +133,7 @@ private Q_SLOTS:
 
     void movesSelections()
     {
-        Canvas canvas;
+        PaintCanvas canvas;
         Reset(canvas);
         auto picture = Drawing::Resized({}, { 100, 80 }, Qt::white);
         Drawing::Rectangle(picture, { 10, 10, 10, 10 }, Qt::red, Qt::red, Drawing::Fill::Solid, 1);
@@ -171,7 +171,7 @@ private Q_SLOTS:
 
     void writesText()
     {
-        Canvas canvas;
+        PaintCanvas canvas;
         Reset(canvas);
         canvas.show();
         canvas.SetColors(Qt::blue, Qt::white);

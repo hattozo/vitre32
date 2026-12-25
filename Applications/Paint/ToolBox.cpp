@@ -140,7 +140,7 @@ static QPixmap Drawn(Tool tool)
     return pixmap;
 }
 
-ToolBox::ToolBox(Canvas& canvas)
+ToolBox::ToolBox(PaintCanvas& canvas)
     : m_tools(new QButtonGroup(this))
 {
     // As measured: buttons of 25 pixels in two columns, and the box below.
@@ -161,7 +161,7 @@ ToolBox::ToolBox(Canvas& canvas)
     }
     m_tools->button(int(canvas.CurrentTool()))->setChecked(true);
     connect(m_tools, &QButtonGroup::idClicked, &canvas, [&canvas](int id) { canvas.SetTool(Tool(id)); });
-    connect(&canvas, &Canvas::ToolChanged, this, [this](Tool tool) { m_tools->button(int(tool))->setChecked(true); });
+    connect(&canvas, &PaintCanvas::ToolChanged, this, [this](Tool tool) { m_tools->button(int(tool))->setChecked(true); });
     auto* options = new OptionBox(canvas);
     options->setParent(this);
     options->setGeometry(9, 208, 41, 66);
@@ -177,12 +177,12 @@ bool ToolBox::eventFilter(QObject* object, QEvent* event)
     return QWidget::eventFilter(object, event);
 }
 
-OptionBox::OptionBox(Canvas& canvas)
+OptionBox::OptionBox(PaintCanvas& canvas)
     : m_canvas(canvas)
 {
     setAccessibleName(tr("Settings of the tool"));
-    connect(&canvas, &Canvas::ToolChanged, this, qOverload<>(&QWidget::update));
-    connect(&canvas, &Canvas::ZoomChanged, this, qOverload<>(&QWidget::update));
+    connect(&canvas, &PaintCanvas::ToolChanged, this, qOverload<>(&QWidget::update));
+    connect(&canvas, &PaintCanvas::ZoomChanged, this, qOverload<>(&QWidget::update));
 }
 
 QList<OptionBox::Choice> OptionBox::Choices() const
@@ -342,7 +342,7 @@ void OptionBox::mousePressEvent(QMouseEvent* event)
     }
 }
 
-ColorBox::ColorBox(Canvas& canvas)
+ColorBox::ColorBox(PaintCanvas& canvas)
     : m_canvas(canvas)
 {
     for (auto const color : { 0x000000, 0x808080, 0x800000, 0x808000, 0x008000, 0x008080, 0x000080, 0x800080, 0x808040, 0x004040, 0x0080ff, 0x004080, 0x4000ff, 0x804000,
@@ -350,7 +350,7 @@ ColorBox::ColorBox(Canvas& canvas)
         m_colors << QColor::fromRgb(QRgb(color));
     setFixedHeight(40);
     setAccessibleName(tr("Colors"));
-    connect(&canvas, &Canvas::Changed, this, qOverload<>(&QWidget::update));
+    connect(&canvas, &PaintCanvas::Changed, this, qOverload<>(&QWidget::update));
 }
 
 QRect ColorBox::Cell(int number) { return { 36 + number % 14 * 16, 4 + number / 14 * 16, 16, 16 }; }

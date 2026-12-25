@@ -27,10 +27,10 @@ struct ToolOptions {
 };
 
 // The picture and everything that the mouse does to it.
-class Canvas final : public QWidget {
+class PaintCanvas final : public QWidget {
     Q_OBJECT
 public:
-    explicit Canvas(QWidget* parent = nullptr);
+    explicit PaintCanvas(QWidget* parent = nullptr);
 
     // The picture with a selection that floats above it
     QImage Picture() const;
