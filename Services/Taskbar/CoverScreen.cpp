@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "CoverScreen.h"
 
+#include <LibVitreCapture/Grab.h>
 #include <LibVitreCore/Sound.h>
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/QtTheme.h>
@@ -12,11 +13,14 @@
 #include <QApplication>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QEventLoop>
+#include <QHash>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPushButton>
 #include <QScreen>
 #include <QStyle>
+#include <QTimer>
 
 #include <utility>
 
@@ -132,16 +136,25 @@ void CoverWindow::mouseReleaseEvent(QMouseEvent* event)
 // The screen
 
 // Every other pixel is black, and the others stay as they are.
-static void PaintBackground(QPainter& painter, QRect const& area, CoverScreen::Background background)
+static void PaintBackground(QPainter& painter, QRect const& area, CoverScreen::Background background, FadingPicture const& picture, double progress)
 {
     if (background == CoverScreen::Background::Plain) {
         painter.fillRect(area, ToQColor(ThemeWatcher::Instance().Current()[ColorRole::Background]));
         return;
     }
-    if (background == CoverScreen::Background::Veil) {
-        painter.setCompositionMode(QPainter::CompositionMode_Source);
-        painter.fillRect(area, QColor(90, 90, 90, 140));
-        painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
+    if (background == CoverScreen::Background::Fade) {
+        if (picture.gray.isNull()) {
+            // Without a picture of the screen, a gray veil
+            painter.setCompositionMode(QPainter::CompositionMode_Source);
+            painter.fillRect(area, QColor(90, 90, 90, 140));
+            painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
+            return;
+        }
+        painter.drawImage(area, picture.gray);
+        painter.setOpacity(1 - progress);
+        if (progress < 1)
+            painter.drawImage(area, picture.colored);
+        painter.setOpacity(1);
         return;
     }
     static QImage const s_tile = [] {
@@ -160,20 +173,25 @@ namespace {
 
 class OtherScreen final : public QWidget {
 public:
-    explicit OtherScreen(CoverScreen::Background background)
+    OtherScreen(CoverScreen::Background background, FadingPicture picture, QVariantAnimation& fade)
         : m_background(background)
+        , m_picture(std::move(picture))
+        , m_fade(fade)
     {
+        connect(&fade, &QVariantAnimation::valueChanged, this, qOverload<>(&QWidget::update));
     }
 
 protected:
     void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
-        PaintBackground(painter, rect(), m_background);
+        PaintBackground(painter, rect(), m_background, m_picture, m_fade.currentValue().toDouble());
     }
 
 private:
     CoverScreen::Background const m_background;
+    FadingPicture const m_picture;
+    QVariantAnimation& m_fade;
 };
 
 class Message final : public CoverWindow {
@@ -232,16 +250,43 @@ static bool Cover(QWidget& widget, QScreen& screen, bool withKeyboard, QString c
 
 CoverScreen* CoverScreen::Current() { return s_open; }
 
+// What the screens show now
+static QHash<QString, FadingPicture> TakePictures()
+{
+    QHash<QString, FadingPicture> pictures;
+    CaptureDisplay display;
+    if (!display.IsUsable())
+        return pictures;
+    // The start menu has to be gone.
+    QEventLoop loop;
+    QTimer::singleShot(120, &loop, &QEventLoop::quit);
+    loop.exec(QEventLoop::ExcludeUserInputEvents);
+    for (auto* screen : QGuiApplication::screens()) {
+        auto image = Grab(display, false, screen->name(), false);
+        if (image.isNull())
+            continue;
+        image = image.convertToFormat(QImage::Format_RGB32);
+        image.setDevicePixelRatio(1);
+        auto gray = image.convertToFormat(QImage::Format_Grayscale8).convertToFormat(QImage::Format_RGB32);
+        pictures.insert(screen->name(), { std::move(image), std::move(gray) });
+    }
+    return pictures;
+}
+
 CoverScreen* CoverScreen::Open(Background background, QString const& name)
 {
-    if (s_open)
+    static bool s_opening = false;
+    if (s_open || s_opening)
         return nullptr;
+    s_opening = true;
+    auto const pictures = background == Background::Fade ? TakePictures() : QHash<QString, FadingPicture> {};
+    s_opening = false;
     auto* main = MainScreen::Instance().Get();
     if (!main)
         main = QGuiApplication::primaryScreen();
     if (!main)
         return nullptr;
-    auto* screen = new CoverScreen(background);
+    auto* screen = new CoverScreen(background, pictures.value(main->name()));
     if (!Cover(*screen, *main, true, name)) {
         delete screen;
         return nullptr;
@@ -250,7 +295,7 @@ CoverScreen* CoverScreen::Open(Background background, QString const& name)
     for (auto* other : QGuiApplication::screens()) {
         if (other == main)
             continue;
-        auto* cover = new OtherScreen(background);
+        auto* cover = new OtherScreen(background, pictures.value(other->name()), screen->m_fade);
         if (Cover(*cover, *other, false, name))
             screen->m_others << cover;
         else
@@ -259,9 +304,17 @@ CoverScreen* CoverScreen::Open(Background background, QString const& name)
     return screen;
 }
 
-CoverScreen::CoverScreen(Background background)
+CoverScreen::CoverScreen(Background background, FadingPicture picture)
     : m_background(background)
+    , m_picture(std::move(picture))
 {
+    m_fade.setStartValue(0.0);
+    m_fade.setEndValue(1.0);
+    m_fade.setDuration(3000);
+    if (!m_picture.gray.isNull()) {
+        connect(&m_fade, &QVariantAnimation::valueChanged, this, qOverload<>(&QWidget::update));
+        m_fade.start();
+    }
 }
 
 CoverScreen::~CoverScreen()
@@ -324,7 +377,7 @@ void CoverScreen::keyPressEvent(QKeyEvent* event)
 void CoverScreen::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
-    PaintBackground(painter, rect(), m_background);
+    PaintBackground(painter, rect(), m_background, m_picture, m_fade.currentValue().toDouble());
 }
 
 }

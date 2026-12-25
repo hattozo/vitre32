@@ -26,5 +26,5 @@ add_executable(Taskbar
     VolumeApplet.cpp
     WorkspacePicker.cpp)
 set_target_properties(Taskbar PROPERTIES AUTOMOC ON)
-target_link_libraries(Taskbar PRIVATE LibVitreShell LibVitreWayland LibVitreQtTheme LibVitreExt Qt6::DBus Qt6::Widgets)
+target_link_libraries(Taskbar PRIVATE LibVitreCapture LibVitreShell LibVitreWayland LibVitreQtTheme LibVitreExt Qt6::DBus Qt6::Widgets)
 install(TARGETS Taskbar RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")

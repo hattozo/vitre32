@@ -1,12 +1,20 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
+#include <QImage>
 #include <QPointer>
+#include <QVariantAnimation>
 #include <QWidget>
 
 namespace Vitre {
 
 class CoverScreen;
+
+// The pictures of a screen for Background::Fade
+struct FadingPicture {
+    QImage colored;
+    QImage gray;
+};
 
 // A window that is drawn here and not by the compositor, as it belongs to the
 // picture that covers the screen. Its content comes from the subclass.
@@ -52,7 +60,7 @@ class CoverScreen final : public QWidget {
 public:
     enum class Background {
         Dots,  // black ones, above the desktop
-        Veil,  // a gray one, as in Windows XP
+        Fade,  // what was on the screen slowly loses its colors, as in Windows XP
         Plain, // where Windows asks for passwords
     };
 
@@ -71,12 +79,14 @@ protected:
 
 private:
     friend class CoverWindow;
-    explicit CoverScreen(Background);
+    CoverScreen(Background, FadingPicture);
     ~CoverScreen() override;
     void Pop(CoverWindow*);
     void Arrange();
 
     Background const m_background;
+    FadingPicture const m_picture;
+    QVariantAnimation m_fade;
     QList<CoverWindow*> m_windows;
     QList<QPointer<QWidget>> m_others; // on the other screens
 };

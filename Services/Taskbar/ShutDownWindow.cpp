@@ -27,7 +27,7 @@ static constexpr char const* s_descriptions[] = {
 void ShutDownWindow::Open(ShellClient& shell, bool onlyLogOff)
 {
     if (TurnOffWindow::IsAvailable()) {
-        if (auto* screen = CoverScreen::Open(CoverScreen::Background::Veil, QStringLiteral("shut-down")))
+        if (auto* screen = CoverScreen::Open(CoverScreen::Background::Fade, QStringLiteral("shut-down")))
             screen->Push(new TurnOffWindow(shell, onlyLogOff ? TurnOffWindow::Question::LogOff : TurnOffWindow::Question::TurnOff));
         return;
     }
