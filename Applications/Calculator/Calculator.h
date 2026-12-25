@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2019-2020, Sergey Bugaev <bugaevc@serenityos.org>
  * Copyright (c) 2022, the SerenityOS developers.
- * Copyright (c) 2026, the Serene developers.
+ * Copyright (c) 2026, the Vitre32 developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */

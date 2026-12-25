@@ -2,7 +2,7 @@
  * Copyright (c) 2021, Cesar Torres <shortanemoia@protonmail.com>
  * Copyright (c) 2021, the SerenityOS developers.
  * Copyright (c) 2022, Gregory Bertilson <zaggy1024@gmail.com>
- * Copyright (c) 2026, the Serene developers.
+ * Copyright (c) 2026, the Vitre32 developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  *

@@ -4,7 +4,7 @@
  * Copyright (c) 2021-2022, Filiph Sandström <filiph.sandstrom@filfatstudios.com>
  * Copyright (c) 2022, Cameron Youell <cameronyouell@gmail.com>
  * Copyright (c) 2022, the SerenityOS developers.
- * Copyright (c) 2026, the Serene developers.
+ * Copyright (c) 2026, the Vitre32 developers.
  * Copyright (c) 2026, the Vitre32 developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause

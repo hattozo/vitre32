@@ -3,7 +3,7 @@
  * Copyright (c) 2021, Glenford Williams <gw_dev@outlook.com>
  * Copyright (c) 2021, Max Wipfli <mail@maxwipfli.ch>
  * Copyright (c) 2022, the SerenityOS developers.
- * Copyright (c) 2026, the Serene developers.
+ * Copyright (c) 2026, the Vitre32 developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  *

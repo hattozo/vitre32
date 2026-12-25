@@ -2,7 +2,7 @@
  * Copyright (c) 2020, Andreas Kling <kling@serenityos.org>
  * Copyright (c) 2024, Sam Atkins <atkinssj@serenityos.org>
  * Copyright (c) 2021-2022, Filiph Sandström <filiph.sandstrom@filfatstudios.com>
- * Copyright (c) 2026, the Serene developers.
+ * Copyright (c) 2026, the Vitre32 developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  *
