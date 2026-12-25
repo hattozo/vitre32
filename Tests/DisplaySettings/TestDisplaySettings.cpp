@@ -12,6 +12,7 @@
 
 #include <LibVitreCore/Sound.h>
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreWayland/LayerShell.h>
 #include <LibVitreWayland/MainScreen.h>
 #include <LibVitreWayland/ShellClient.h>
 
@@ -320,6 +321,39 @@ private Q_SLOTS:
         QCOMPARE(Sound::CurrentScheme(), std::string("Current Settings"));
         QVERIFY(Sound::FileFor("SystemHand", Sound::CurrentScheme()));
         QVERIFY(Sound::FileFor("SystemDefault", Sound::CurrentScheme()));
+    }
+
+    // Menus of the taskbar were elsewhere after a screen had moved, as the taskbar
+    // itself doesn't notice.
+    void panelsKnowWhereTheyAre()
+    {
+        QTRY_COMPARE(QGuiApplication::screens().size(), 2);
+        auto* screen = QGuiApplication::screens().constFirst();
+        auto const place = [&] { return QRect(screen->geometry().left(), screen->geometry().bottom() + 1 - 28, screen->geometry().width(), 28); };
+        QWidget panel;
+        panel.setFixedHeight(28);
+        panel.resize(screen->size().width(), 28);
+        LayerOptions options;
+        options.screen = screen;
+        options.anchors = Qt::BottomEdge | Qt::LeftEdge | Qt::RightEdge;
+        QVERIFY(MakeLayerSurface(panel, options));
+        panel.show();
+        QTRY_COMPARE(panel.geometry(), place());
+
+        auto const before = screen->geometry().topLeft();
+        auto settings = Settings();
+        auto const section = "Monitor " + screen->name().toStdString();
+        auto const other = "Monitor " + QGuiApplication::screens().at(1)->name().toStdString();
+        settings.Set(section, "Position", "1280,720");
+        settings.Set(other, "Position", "0,0");
+        QVERIFY(settings.Save(XdgPaths::SettingsFile()));
+        QTRY_VERIFY(screen->geometry().topLeft() != before);
+        QTRY_COMPARE(panel.geometry(), place());
+        settings.Remove(section, "Position");
+        settings.Remove(other, "Position");
+        QVERIFY(settings.Save(XdgPaths::SettingsFile()));
+        QTRY_COMPARE(screen->geometry().topLeft(), before);
+        QTRY_COMPARE(panel.geometry(), place());
     }
 
     void changesMainScreen()

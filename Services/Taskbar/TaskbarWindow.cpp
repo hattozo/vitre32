@@ -368,8 +368,10 @@ void TaskbarWindow::PlaceItself()
     m_quickLaunchGripper->setVisible(showQuickLaunch && !HasSkin()); // Windows XP locks the taskbar
     bool const onTop = settings.GetBool("Taskbar", "AlwaysOnTop").value_or(true);
     bool const autoHide = settings.GetBool("Taskbar", "AutoHide").value_or(false);
-    if (onTop == m_onTop && autoHide == m_autoHide)
+    // It is lower in the classic schemes.
+    if (onTop == m_onTop && autoHide == m_autoHide && m_placedHeight == Height())
         return;
+    m_placedHeight = Height();
     m_onTop = onTop;
     m_autoHide = autoHide;
     if (autoHide)

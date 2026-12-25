@@ -69,6 +69,7 @@ private:
     ButtonSorter* m_sorter;
     QHash<ShellWindow*, TaskButton*> m_buttons;
     QTimer m_slide;
+    int m_placedHeight { 0 };
     bool m_onTop { true };
     bool m_autoHide { false };
     int m_hidden { 0 }; // how many of its rows are below the screen

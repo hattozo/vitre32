@@ -62,9 +62,21 @@ public:
             Stretches(Qt::TopEdge | Qt::BottomEdge) ? 0 : std::uint32_t(size.height()));
         zwlr_layer_surface_v1_set_exclusive_zone(m_surface, options.exclusiveZone);
         zwlr_layer_surface_v1_set_keyboard_interactivity(m_surface, std::uint32_t(options.keyboard));
+        // A screen can move without the surface getting another size, for example
+        // when a second one comes up at the logon. The compositor says nothing then.
+        if (auto* where = options.screen ? options.screen.data() : window->window()->screen()) {
+            m_screenMoved = QObject::connect(where, &QScreen::geometryChanged, window->window(), [this] {
+                if (m_configured && !m_size.isEmpty())
+                    ReportPosition();
+            });
+        }
     }
 
-    ~LayerSurface() override { zwlr_layer_surface_v1_destroy(m_surface); }
+    ~LayerSurface() override
+    {
+        QObject::disconnect(m_screenMoved);
+        zwlr_layer_surface_v1_destroy(m_surface);
+    }
 
     void Update(LayerOptions::Layer layer, int exclusiveZone, int margin)
     {
@@ -72,6 +84,10 @@ public:
             zwlr_layer_surface_v1_set_layer(m_surface, std::uint32_t(layer));
         zwlr_layer_surface_v1_set_exclusive_zone(m_surface, exclusiveZone);
         zwlr_layer_surface_v1_set_margin(m_surface, margin, margin, margin, margin);
+        // The taskbar is lower in the classic schemes.
+        auto const size = window()->window()->size();
+        zwlr_layer_surface_v1_set_size(m_surface, Stretches(Qt::LeftEdge | Qt::RightEdge) ? 0 : std::uint32_t(size.width()),
+            Stretches(Qt::TopEdge | Qt::BottomEdge) ? 0 : std::uint32_t(size.height()));
         wl_surface_commit(wlSurface());
     }
 
@@ -82,7 +98,12 @@ public:
         if (m_serial)
             zwlr_layer_surface_v1_ack_configure(m_surface, m_serial);
         m_serial = 0;
-        // Tell Qt where the surface is, or it would place menus wrongly.
+        ReportPosition();
+    }
+
+    // Tells Qt where the surface is, or it would place menus wrongly.
+    void ReportPosition()
+    {
         auto const screen = (m_options.screen ? m_options.screen.data() : window()->window()->screen())->geometry();
         QPoint position = screen.topLeft();
         if (!(m_options.anchors & Qt::LeftEdge) && (m_options.anchors & Qt::RightEdge))
@@ -118,6 +139,7 @@ private:
     }
 
     LayerOptions m_options;
+    QMetaObject::Connection m_screenMoved;
     zwlr_layer_surface_v1* m_surface;
     QSize m_size;
     std::uint32_t m_serial { 0 };
