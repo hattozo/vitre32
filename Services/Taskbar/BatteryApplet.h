@@ -24,12 +24,10 @@ protected:
 
 private:
     void Update();
-    void Warn();
     void ShowSchemes();
 
     Battery m_battery;
     QTimer m_clickTimer; // to tell one click from two
-    int m_warnedAt { 101 }; // percent; none since it was charged
 };
 
 }

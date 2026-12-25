@@ -2,6 +2,7 @@
 #include "ShellProtocol.h"
 
 #include "Popup.h"
+#include "PowerSaver.h"
 
 #include "Input.h"
 #include "Output.h"
@@ -121,11 +122,15 @@ static struct vitre_shell_v1_interface const s_implementation = {
         if (auto* toplevel = shell ? shell->ToplevelOf(handle) : nullptr)
             vitre_shell_v1_send_toplevel_status(resource, handle, std::uint32_t(toplevel->ProcessId()), toplevel->IsResponding());
     },
+    .set_power_source = [](wl_client*, wl_resource* resource, std::uint32_t onBattery) {
+        if (auto* shell = From(resource))
+            shell->GetServer().Power().SetOnBattery(onBattery);
+    },
 };
 
 ShellProtocol::ShellProtocol(Server& server)
     : m_server(server)
-    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 9, this, Bind))
+    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 10, this, Bind))
 {
 }
 
@@ -256,7 +261,8 @@ void ShellProtocol::RequestSystemMenu()
 
 void ShellProtocol::SendShortcut(Shortcut shortcut)
 {
-    auto const since = shortcut == Shortcut::Security ? VITRE_SHELL_V1_SHORTCUT_SECURITY_SINCE_VERSION : VITRE_SHELL_V1_SHORTCUT_PRESSED_SINCE_VERSION;
+    auto const since = shortcut > Shortcut::Security ? VITRE_SHELL_V1_SHORTCUT_POWER_BUTTON_SINCE_VERSION
+        : shortcut == Shortcut::Security ? VITRE_SHELL_V1_SHORTCUT_SECURITY_SINCE_VERSION : VITRE_SHELL_V1_SHORTCUT_PRESSED_SINCE_VERSION;
     for (auto* resource : m_resources) {
         if (wl_resource_get_version(resource) >= since)
             vitre_shell_v1_send_shortcut_pressed(resource, std::uint32_t(shortcut));

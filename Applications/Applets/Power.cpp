@@ -3,11 +3,16 @@
 
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreShell/Battery.h>
+#include <LibVitreShell/Power.h>
+#include <LibVitreShell/PowerOptions.h>
 #include <LibVitreShell/PowerSchemes.h>
 #include <LibVitreWayland/ShellClient.h>
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCoreApplication>
+#include <QDBusConnection>
+#include <QDBusConnectionInterface>
 #include <QDialog>
 #include <QGroupBox>
 #include <QLabel>
@@ -20,7 +25,7 @@ namespace {
 class SchemesTab final : public SettingsTab {
     Q_OBJECT
 public:
-    SchemesTab()
+    explicit SchemesTab(Battery& battery)
     {
         Picture(this, "power-options", 12, 12);
         Text(this, tr("Select the power scheme with the most appropriate settings for this computer. Changing the settings below makes a scheme of your own."), 61, 13, 300, 42);
@@ -31,12 +36,13 @@ public:
         for (auto const& scheme : PowerSchemes)
             m_schemes->addItem(NameOf(scheme));
         m_schemes->addItem(tr("Custom"));
-        (new QGroupBox(tr("Settings for this power scheme"), this))->setGeometry(13, 134, 355, 90);
-        auto const times = [&](QString const& name, int y) {
-            Text(this, name, 23, y + 4, 115);
+        (new QGroupBox(tr("Settings for this power scheme"), this))->setGeometry(13, 134, 355, 104);
+        auto const times = [&](QString const& name, int y, bool onBattery = false) {
+            if (!onBattery)
+                Text(this, name, 23, y + 4, 115);
             auto* box = new QComboBox(this);
-            box->setGeometry(139, y, 219, 21);
-            box->setAccessibleName(name);
+            box->setGeometry(onBattery ? 253 : 139, y, 219, 21);
+            box->setAccessibleName(onBattery ? tr("%1 on batteries").arg(name) : name);
             for (int const minutes : { 1, 2, 3, 5, 10, 15, 20, 25, 30, 45, 60, 120, 180, 240, 300 })
                 box->addItem(minutes == 1 ? tr("After 1 min") : minutes < 60 ? tr("After %1 mins").arg(minutes) : minutes == 60 ? tr("After 1 hour") : tr("After %1 hours").arg(minutes / 60), minutes);
             box->addItem(tr("Never"), 0);
@@ -46,17 +52,35 @@ public:
             });
             return box;
         };
-        m_screen = times(tr("Turn off monitor:"), 155);
-        m_standby = times(tr("System standby:"), 187);
+        m_screen = times(tr("Turn off monitor:"), 173);
+        m_standby = times(tr("System standby:"), 203);
+        m_batteryScreen = times(tr("Turn off monitor:"), 173, true);
+        m_batteryStandby = times(tr("System standby:"), 203, true);
+        // As there: two columns once there is a battery
+        auto* plugged = Text(this, tr("Plugged in"), 139, 153, 105);
+        auto* running = Text(this, tr("Running on batteries"), 253, 153, 110);
+        auto const showColumns = [=, this, &battery] {
+            bool const both = battery.Current().isPresent;
+            for (QWidget* widget : { static_cast<QWidget*>(plugged), static_cast<QWidget*>(running), static_cast<QWidget*>(m_batteryScreen), static_cast<QWidget*>(m_batteryStandby) })
+                widget->setVisible(both);
+            for (auto* box : { m_screen, m_standby })
+                box->setFixedWidth(both ? 105 : 219);
+            for (auto* box : { m_batteryScreen, m_batteryStandby })
+                box->setFixedWidth(105);
+        };
+        connect(&battery, &Battery::Changed, this, showColumns);
+        showColumns();
         connect(m_schemes, &QComboBox::activated, this, [this](int index) {
             if (index >= int(std::size(PowerSchemes)))
                 return;
             m_preferred = PowerSchemes[index].name;
             m_screen->setCurrentIndex(m_screen->findData(PowerSchemes[index].screen));
             m_standby->setCurrentIndex(m_standby->findData(PowerSchemes[index].standby));
+            m_batteryScreen->setCurrentIndex(m_batteryScreen->findData(PowerSchemes[index].screenBattery));
+            m_batteryStandby->setCurrentIndex(m_batteryStandby->findData(PowerSchemes[index].standbyBattery));
             Q_EMIT Modified();
         });
-        Text(this, tr("Videos and presentations keep the monitor on. When the screen locks is in Display Properties."), 15, 236, 350, 30);
+        Text(this, tr("Videos and presentations keep the monitor on. When the screen locks is in Display Properties."), 15, 250, 350, 30);
     }
     void Load(ConfigFile const& settings) override
     {
@@ -68,12 +92,16 @@ public:
         m_preferred = settings.Get("Power", "Scheme").value_or("");
         choose(m_screen, settings.GetInt("Power", "ScreenOff").value_or(20));
         choose(m_standby, settings.GetInt("Power", "Suspend").value_or(0));
+        choose(m_batteryScreen, settings.GetInt("Power", "ScreenOffBattery").value_or(m_screen->currentData().toInt()));
+        choose(m_batteryStandby, settings.GetInt("Power", "SuspendBattery").value_or(m_standby->currentData().toInt()));
         ShowScheme();
     }
     void Save(ConfigFile& settings) override
     {
         settings.Set("Power", "ScreenOff", std::to_string(m_screen->currentData().toInt()));
         settings.Set("Power", "Suspend", std::to_string(m_standby->currentData().toInt()));
+        settings.Set("Power", "ScreenOffBattery", std::to_string(m_batteryScreen->currentData().toInt()));
+        settings.Set("Power", "SuspendBattery", std::to_string(m_batteryStandby->currentData().toInt()));
         settings.Set("Power", "Scheme", m_preferred);
     }
 
@@ -87,6 +115,165 @@ private:
     QComboBox* m_schemes;
     QComboBox* m_screen;
     QComboBox* m_standby;
+    QComboBox* m_batteryScreen;
+    QComboBox* m_batteryStandby;
+};
+
+using What = PowerOptions::Do;
+
+// A list of what can happen then
+QComboBox* ActionBox(SettingsTab* parent, QString const& name, int x, int y, int width, bool mayAsk)
+{
+    auto* box = new QComboBox(parent);
+    box->setGeometry(x, y, width, 21);
+    box->setAccessibleName(name);
+    static bool const s_canHibernate = Power::CanHibernate();
+    box->addItem(QCoreApplication::translate("Power", "Do nothing"), int(What::Nothing));
+    if (mayAsk)
+        box->addItem(QCoreApplication::translate("Power", "Ask me what to do"), int(What::Ask));
+    box->addItem(QCoreApplication::translate("Power", "Stand by"), int(What::StandBy));
+    if (s_canHibernate)
+        box->addItem(QCoreApplication::translate("Power", "Hibernate"), int(What::Hibernate));
+    box->addItem(QCoreApplication::translate("Power", "Power off"), int(What::ShutDown));
+    QObject::connect(box, &QComboBox::activated, parent, &SettingsTab::Modified);
+    return box;
+}
+void Choose(QComboBox& box, What what) { box.setCurrentIndex(std::max(0, box.findData(int(what)))); }
+std::string Chosen(QComboBox const& box) { return std::string(PowerOptions::Names[std::size_t(box.currentData().toInt())]); }
+
+class AlarmsTab final : public SettingsTab {
+    Q_OBJECT
+public:
+    AlarmsTab()
+    {
+        auto const add = [&](QString const& title, int y, QCheckBox*& on, QSlider*& level) {
+            (new QGroupBox(title, this))->setGeometry(13, y, 355, 112);
+            on = new QCheckBox(tr("Set off the alarm when the power level reaches:"), this);
+            on->setGeometry(23, y + 20, 270, 17);
+            auto* percent = Text(this, {}, 300, y + 21, 50);
+            level = Slider(this, 40, y + 44, 300, 100, title);
+            level->setTickInterval(10);
+            Text(this, tr("0%"), 42, y + 78, 40);
+            Text(this, tr("100%"), 316, y + 78, 40);
+            connect(level, &QSlider::valueChanged, this, [this, percent](int value) {
+                percent->setText(tr("%1%").arg(value));
+                Q_EMIT Modified();
+            });
+            connect(on, &QCheckBox::toggled, level, &QWidget::setEnabled);
+            connect(on, &QCheckBox::clicked, this, &SettingsTab::Modified);
+        };
+        add(tr("Low battery alarm"), 14, m_lowOn, m_low);
+        add(tr("Critical battery alarm"), 136, m_criticalOn, m_critical);
+        Text(this, tr("One minute after the critical alarm:"), 15, 264, 190);
+        m_action = ActionBox(this, tr("One minute after the critical alarm:"), 210, 260, 158, false);
+    }
+    void Load(ConfigFile const& settings) override
+    {
+        QSignalBlocker const blocker(this);
+        auto const options = PowerOptions::Load(settings);
+        m_lowOn->setChecked(options.low > 0);
+        m_criticalOn->setChecked(options.critical > 0);
+        m_low->setValue(options.low);
+        m_critical->setValue(options.critical);
+        m_low->setEnabled(options.low > 0);
+        m_critical->setEnabled(options.critical > 0);
+        Choose(*m_action, options.whenCritical);
+    }
+    void Save(ConfigFile& settings) override
+    {
+        settings.Set("Power", "LowBattery", std::to_string(m_lowOn->isChecked() ? m_low->value() : 0));
+        settings.Set("Power", "CriticalBattery", std::to_string(m_criticalOn->isChecked() ? m_critical->value() : 0));
+        settings.Set("Power", "CriticalAction", Chosen(*m_action));
+    }
+
+private:
+    QCheckBox* m_lowOn;
+    QSlider* m_low;
+    QCheckBox* m_criticalOn;
+    QSlider* m_critical;
+    QComboBox* m_action;
+};
+
+class AdvancedTab final : public SettingsTab {
+    Q_OBJECT
+public:
+    explicit AdvancedTab(Battery& battery)
+    {
+        Picture(this, "power-options", 12, 12);
+        Text(this, tr("Select the power-saving settings you want to use."), 61, 20, 300);
+        (new QGroupBox(tr("Options"), this))->setGeometry(13, 54, 355, 66);
+        auto const option = [&](QString const& text, int y) {
+            auto* box = new QCheckBox(text, this);
+            box->setGeometry(24, y, 330, 17);
+            connect(box, &QCheckBox::clicked, this, &SettingsTab::Modified);
+            return box;
+        };
+        m_icon = option(tr("Al&ways show icon on the taskbar."), 73);
+        m_password = option(tr("Prompt for &password when computer goes off standby."), 94);
+        (new QGroupBox(tr("Power buttons"), this))->setGeometry(13, 130, 355, 112);
+        auto const add = [&](QString const& name, int y) {
+            Text(this, name, 24, y + 4, 190);
+            return ActionBox(this, name, 215, y, 143, true);
+        };
+        m_power = add(tr("When I press the power button:"), 148);
+        m_sleep = add(tr("When I press the sleep button:"), 178);
+        m_lid = add(tr("When I close the lid of my computer:"), 208);
+        // Only with the program that knows them
+        auto const known = QDBusConnection::systemBus().interface();
+        bool const hasProfiles = known && (known->isServiceRegistered(QStringLiteral("net.hadess.PowerProfiles")) || known->activatableServiceNames().value().contains(QStringLiteral("net.hadess.PowerProfiles")));
+        auto const profile = [&](QString const& name, int y) {
+            Text(this, name, 24, y + 4, 190)->setVisible(hasProfiles);
+            auto* box = new QComboBox(this);
+            box->setGeometry(215, y, 143, 21);
+            box->setAccessibleName(name);
+            box->addItem(tr("Leave as it is"), QString());
+            box->addItem(tr("Save power"), QStringLiteral("power-saver"));
+            box->addItem(tr("Balanced"), QStringLiteral("balanced"));
+            box->addItem(tr("Performance"), QStringLiteral("performance"));
+            box->setVisible(hasProfiles);
+            connect(box, &QComboBox::activated, this, &SettingsTab::Modified);
+            return box;
+        };
+        auto* group = new QGroupBox(tr("Speed of the processor"), this);
+        group->setGeometry(13, 252, 355, 82);
+        group->setVisible(hasProfiles);
+        group->lower();
+        m_profile = profile(tr("Plugged in:"), 270);
+        m_batteryProfile = profile(tr("Running on batteries:"), 300);
+        if (!hasProfiles)
+            Text(this, tr("The package power-profiles-daemon adds the choice between saving power and performance."), 15, 256, 350, 30);
+        (void)battery;
+    }
+    void Load(ConfigFile const& settings) override
+    {
+        auto const options = PowerOptions::Load(settings);
+        m_icon->setChecked(settings.GetBool("Taskbar", "ShowPower").value_or(true));
+        m_password->setChecked(settings.GetBool("ScreenLock", "BeforeSleep").value_or(true));
+        Choose(*m_power, options.powerButton);
+        Choose(*m_sleep, options.sleepButton);
+        Choose(*m_lid, options.lid);
+        m_profile->setCurrentIndex(std::max(0, m_profile->findData(QString::fromStdString(options.profile))));
+        m_batteryProfile->setCurrentIndex(std::max(0, m_batteryProfile->findData(QString::fromStdString(options.profileOnBattery))));
+    }
+    void Save(ConfigFile& settings) override
+    {
+        settings.Set("Taskbar", "ShowPower", m_icon->isChecked() ? "true" : "false");
+        settings.Set("ScreenLock", "BeforeSleep", m_password->isChecked() ? "true" : "false");
+        settings.Set("Power", "PowerButton", Chosen(*m_power));
+        settings.Set("Power", "SleepButton", Chosen(*m_sleep));
+        settings.Set("Power", "LidClosed", Chosen(*m_lid));
+        settings.Set("Power", "Profile", m_profile->currentData().toString().toStdString());
+        settings.Set("Power", "ProfileBattery", m_batteryProfile->currentData().toString().toStdString());
+    }
+
+private:
+    QCheckBox* m_icon;
+    QCheckBox* m_password;
+    QComboBox* m_power;
+    QComboBox* m_sleep;
+    QComboBox* m_lid;
+    QComboBox* m_profile;
+    QComboBox* m_batteryProfile;
 };
 
 class MeterTab final : public SettingsTab {
@@ -215,12 +402,14 @@ void ShowPower(QString const& page)
     auto* window = new SettingsWindow(SchemesTab::tr("Power Options Properties"));
     window->setAttribute(Qt::WA_DeleteOnClose);
     window->setFixedSize(398, 423);
-    window->AddTab(new SchemesTab, SchemesTab::tr("Power Schemes"), QStringLiteral("schemes"));
     // It takes a moment until it is known whether there is one.
     auto* battery = new Battery(window);
+    window->AddTab(new SchemesTab(*battery), SchemesTab::tr("Power Schemes"), QStringLiteral("schemes"));
+    window->AddTab(new AdvancedTab(*battery), SchemesTab::tr("Advanced"), QStringLiteral("advanced"));
     auto const add = [window, battery, page] {
         if (!battery->Current().isPresent || window->findChild<MeterTab*>())
             return;
+        window->AddTab(new AlarmsTab, SchemesTab::tr("Alarms"), QStringLiteral("alarms"));
         window->AddTab(new MeterTab(*battery), SchemesTab::tr("Power Meter"), QStringLiteral("meter"));
         window->OpenTab(page);
     };

@@ -2,6 +2,8 @@
 // Only ever finds programs that this test has made, never the real ones.
 #include <LibVitreShell/Battery.h>
 #include <LibVitreShell/Power.h>
+#include <LibVitreShell/PowerOptions.h>
+#include <LibVitreShell/PowerSchemes.h>
 
 #include <QApplication>
 #include <QDir>
@@ -33,6 +35,22 @@ private Q_SLOTS:
         for (auto const* name : { "systemctl", "loginctl", "shutdown", "zzz" })
             QFile::remove(m_directory.filePath(QLatin1String(name)));
         qputenv("PATH", m_directory.path().toUtf8());
+    }
+
+    void readsOptions()
+    {
+        ConfigFile settings;
+        auto const defaults = PowerOptions::Load(settings);
+        QVERIFY(defaults.powerButton == PowerOptions::Do::Ask && defaults.lid == PowerOptions::Do::StandBy);
+        settings.Set("Power", "LidClosed", "Hibernate");
+        settings.Set("Power", "PowerButton", "Explode");
+        settings.Set("Power", "CriticalBattery", "500");
+        auto const options = PowerOptions::Load(settings);
+        QVERIFY(options.lid == PowerOptions::Do::Hibernate && options.powerButton == PowerOptions::Do::Ask);
+        QCOMPARE(options.critical, 100);
+        SetPowerScheme(settings, PowerSchemes[1]);
+        QCOMPARE(CurrentPowerScheme(settings), 1);
+        QCOMPARE(settings.GetInt("Power", "ScreenOffBattery"), 5);
     }
 
     void readsBatteries()

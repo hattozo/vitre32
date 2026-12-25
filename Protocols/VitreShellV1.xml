@@ -5,7 +5,7 @@
     SPDX-License-Identifier: BSD-2-Clause
   </copyright>
 
-  <interface name="vitre_shell_v1" version="9">
+  <interface name="vitre_shell_v1" version="10">
     <description summary="workspaces and theme of the Vitre32 desktop">
       For Vitre32's own shell components, such as the taskbar's workspace
       picker. On binding, the compositor sends workspace_count and
@@ -279,6 +279,12 @@
       <entry name="explorer" value="1"/>
       <entry name="search" value="2"/>
       <entry name="security" value="3" since="9" summary="Ctrl+Alt+Del"/>
+      <entry name="power_button" value="4" since="10"/>
+      <entry name="sleep_button" value="5" since="10"/>
+      <entry name="lid_closed" value="6" since="10"/>
+      <entry name="lid_opened" value="7" since="10"/>
+      <entry name="brighter" value="8" since="10" summary="the keys for the screen"/>
+      <entry name="darker" value="9" since="10"/>
     </enum>
 
     <event name="shortcut_pressed" since="7">
@@ -313,6 +319,13 @@
       <arg name="process" type="uint" summary="its number, or 0"/>
       <arg name="responding" type="uint"/>
     </event>
+
+    <request name="set_power_source" since="10">
+      <description summary="tell whether the computer runs on a battery">
+        Other times count then until the screens turn off.
+      </description>
+      <arg name="on_battery" type="uint"/>
+    </request>
 
     <enum name="modifiers" bitfield="true">
       <entry name="shift" value="1"/>

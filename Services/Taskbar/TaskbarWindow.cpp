@@ -75,7 +75,7 @@ TaskbarWindow::TaskbarWindow()
             ShowRunDialog(m_launcher);
         else if (shortcut == ShellClient::Shortcut::Security)
             ShowSecurityWindow(m_shell);
-        else
+        else if (shortcut == ShellClient::Shortcut::Explorer || shortcut == ShellClient::Shortcut::Search)
             Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager"), shortcut == ShellClient::Shortcut::Explorer ? QStringLiteral("computer:/") : QStringLiteral("--search") });
     });
     layout->addWidget(m_startButton);

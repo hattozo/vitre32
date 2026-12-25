@@ -11,6 +11,7 @@ add_executable(Taskbar
     Logo.cpp
     Main.cpp
     PasswordChanger.cpp
+    PowerManager.cpp
     QuickLaunch.cpp
     RemoteMenu.cpp
     SecurityWindow.cpp

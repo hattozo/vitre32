@@ -82,6 +82,11 @@ private:
         wlr_input_device* device;
         WlListener destroy;
     };
+    struct Switch { // such as the lid of a laptop
+        wlr_input_device* device;
+        WlListener toggle;
+        WlListener destroy;
+    };
     enum class Grab { None, Move, Resize, TitleButton, Menu };
 
     void AddKeyboard(wlr_keyboard*);
@@ -125,6 +130,7 @@ private:
     TextCursor m_textCursor;
     wlr_xcursor_manager* m_cursorTheme;
     std::vector<std::unique_ptr<Keyboard>> m_keyboards;
+    std::vector<std::unique_ptr<Switch>> m_switches;
     std::vector<std::unique_ptr<Mouse>> m_mice; // that libinput can configure
     int m_speed { 0 };                          // -5 to 5
     bool m_accelerated { true };

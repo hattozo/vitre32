@@ -35,12 +35,30 @@ void PowerSaver::LoadSettings(ConfigFile const& settings)
     // Tests have no time for minutes.
     int const unit = std::getenv("VITRE_TEST_POWER_SECONDS") ? 1 : 60;
     auto const read = [&](char const* key, int fallback) { return std::clamp(settings.GetInt("Power", key).value_or(fallback), 0, 24 * 60) * unit; };
-    m_screenOff = read("ScreenOff", 20);
-    m_suspend = read("Suspend", 0);
+    m_screenOffTimes[0] = read("ScreenOff", 20);
+    m_suspendTimes[0] = read("Suspend", 0);
+    m_screenOffTimes[1] = settings.GetInt("Power", "ScreenOffBattery") ? read("ScreenOffBattery", 0) : m_screenOffTimes[0];
+    m_suspendTimes[1] = settings.GetInt("Power", "SuspendBattery") ? read("SuspendBattery", 0) : m_suspendTimes[0];
     // A window on another desktop is no screen of its own.
     if (std::getenv("VITRE_NESTED") || (!m_server.Session() && unit == 60))
-        m_screenOff = m_suspend = 0;
+        m_screenOffTimes[0] = m_screenOffTimes[1] = m_suspendTimes[0] = m_suspendTimes[1] = 0;
+    UseTimes();
+}
+
+void PowerSaver::UseTimes()
+{
+    m_screenOff = m_screenOffTimes[m_onBattery];
+    m_suspend = m_suspendTimes[m_onBattery];
     Check();
+}
+
+void PowerSaver::SetOnBattery(bool onBattery)
+{
+    if (onBattery == m_onBattery)
+        return;
+    m_onBattery = onBattery;
+    m_lastActivity = Now(); // someone was there
+    UseTimes();
 }
 
 void PowerSaver::NotifyActivity()

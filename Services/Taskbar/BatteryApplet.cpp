@@ -2,7 +2,6 @@
 #include "BatteryApplet.h"
 
 #include <LibVitreCore/ConfigFile.h>
-#include <LibVitreCore/Sound.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreShell/Launcher.h>
@@ -12,8 +11,6 @@
 #include <QApplication>
 #include <QContextMenuEvent>
 #include <QCoreApplication>
-#include <QDBusConnection>
-#include <QDBusMessage>
 #include <QIcon>
 #include <QMenu>
 #include <QPainter>
@@ -41,31 +38,6 @@ void BatteryApplet::Update()
     setVisible(status.isPresent && (status.isInUse || settings.GetBool("Taskbar", "ShowPower").value_or(true)));
     setToolTip(Battery::Describe(status));
     update();
-    Warn();
-}
-
-void BatteryApplet::Warn()
-{
-    auto const& status = m_battery.Current();
-    if (!status.isPresent || !status.isInUse) {
-        m_warnedAt = 101;
-        return;
-    }
-    // As in Windows, once when it gets low and once when it is almost empty.
-    for (int const limit : { 3, 10 }) {
-        if (status.percent > limit)
-            continue;
-        if (m_warnedAt <= limit)
-            return;
-        m_warnedAt = limit;
-        auto message = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.Notifications"), QStringLiteral("/org/freedesktop/Notifications"), QStringLiteral("org.freedesktop.Notifications"), QStringLiteral("Notify"));
-        auto const text = status.isUps ? tr("The power has failed, and the UPS is almost empty. Save your work and shut down the computer.")
-                                       : tr("You should change your battery or switch to outlet power immediately to keep from losing your work.");
-        message << QStringLiteral("Vitre32") << uint(0) << QStringLiteral("dialog-warning") << (limit == 3 ? tr("Critical Battery Alarm") : tr("Low Battery")) << text << QStringList() << QVariantMap { { QStringLiteral("urgency"), QVariant::fromValue(uchar(2)) } } << -1;
-        QDBusConnection::sessionBus().call(message, QDBus::NoBlock);
-        Sound::Play("SystemExclamation");
-        return;
-    }
 }
 
 void BatteryApplet::paintEvent(QPaintEvent*)

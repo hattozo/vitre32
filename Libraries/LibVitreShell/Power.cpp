@@ -2,6 +2,8 @@
 #include "Power.h"
 
 #include <QCoreApplication>
+#include <QDBusConnection>
+#include <QDBusMessage>
 #include <QFileInfo>
 #include <QMessageBox>
 #include <QPointer>
@@ -16,14 +18,15 @@ bool HasSystemd() { return QFileInfo(QStringLiteral("/run/systemd/system")).isDi
 
 QStringList CommandFor(Action action, bool hasSystemd)
 {
-    auto const verb = action == Action::Restart ? QStringLiteral("reboot") : action == Action::StandBy ? QStringLiteral("suspend") : QStringLiteral("poweroff");
+    auto const verb = action == Action::Restart ? QStringLiteral("reboot") : action == Action::StandBy ? QStringLiteral("suspend") : action == Action::Hibernate ? QStringLiteral("hibernate") : QStringLiteral("poweroff");
     // It would ask on the console, which nobody sees.
     if (auto const program = QStandardPaths::findExecutable(QStringLiteral("systemctl")); hasSystemd && !program.isEmpty())
         return { program, QStringLiteral("--no-ask-password"), verb };
     if (auto const program = QStandardPaths::findExecutable(QStringLiteral("loginctl")); !hasSystemd && !program.isEmpty())
         return { program, verb };
-    if (action == Action::StandBy) {
-        auto const program = QStandardPaths::findExecutable(QStringLiteral("zzz"));
+    if (action == Action::StandBy || action == Action::Hibernate) {
+        // "ZZZ" hibernates.
+        auto const program = QStandardPaths::findExecutable(action == Action::StandBy ? QStringLiteral("zzz") : QStringLiteral("ZZZ"));
         return program.isEmpty() ? QStringList {} : QStringList { program };
     }
     // Works for members of the operator group on the BSDs.
@@ -38,10 +41,17 @@ QStringList CommandFor(Action action, bool hasSystemd)
     return { program, action == Action::Restart ? QStringLiteral("-r") : off, QStringLiteral("now") };
 }
 
+bool CanHibernate()
+{
+    auto const question = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.login1"), QStringLiteral("/org/freedesktop/login1"), QStringLiteral("org.freedesktop.login1.Manager"), QStringLiteral("CanHibernate"));
+    auto const answer = QDBusConnection::systemBus().call(question, QDBus::Block, 1000).arguments().value(0).toString();
+    return answer == QLatin1String("yes");
+}
+
 void Do(Action action, QWidget* parent)
 {
     auto const complain = [action, parent = QPointer<QWidget>(parent)](QString const& why) {
-        auto const what = action == Action::Restart ? Tr("The computer could not be restarted.") : action == Action::StandBy ? Tr("The computer could not be put on standby.") : Tr("The computer could not be shut down.");
+        auto const what = action == Action::Restart ? Tr("The computer could not be restarted.") : action == Action::StandBy ? Tr("The computer could not be put on standby.") : action == Action::Hibernate ? Tr("The computer could not hibernate.") : Tr("The computer could not be shut down.");
         QMessageBox::warning(parent, Tr("Shut Down Windows"), why.isEmpty() ? what : what + QStringLiteral("\n\n") + why);
     };
     auto command = CommandFor(action);

@@ -97,7 +97,7 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 | `[ScreenLock]` | `Minutes` (0 for never), `BeforeSleep` |
 | `[Keyboard]` | `Layout`, `Variant`, `Options` (of XKB, separated by commas), `RepeatDelay`, `CursorBlink` (milliseconds), `RepeatRate` (letters per second) |
 | `[Accessibility]` | `StickyKeys`, `ToggleKeys`, `BounceTime` (milliseconds, 0 for off), `MouseKeys`, `MouseKeysSpeed` (1 to 10); `HighContrast`, `SchemeBefore` |
-| `[Power]` | `ScreenOff`, `Suspend` (minutes, 0 for never); `Scheme`, `ShowDetails` |
+| `[Power]` | `ScreenOff`, `Suspend` (minutes, 0 for never), `ScreenOffBattery`, `SuspendBattery`; `Scheme`, `ShowDetails`; `PowerButton`, `SleepButton`, `LidClosed`, `CriticalAction` (`Nothing`, `Ask`, `StandBy`, `Hibernate`, `ShutDown`); `LowBattery`, `CriticalBattery` (percent); `Profile`, `ProfileBattery` (of power-profiles-daemon) |
 | `[Notepad]`, `[Paint]` | `Width`, `Height`; `Font`, `WordWrap` |
 | `[Workspaces]` | `Rows`, `Columns` |
 | `[FileManager]` | `View` (0 to 2), `ShowDotfiles`, `ShowToolbar`, `ShowLocationBar`, `ShowStatusBar`, `ShowFolderPane`, `FullAddress`; `WebView`, `OwnWindow`, `SingleClick` (of Folder Options, the last also for the desktop) |
@@ -138,6 +138,8 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 **Programs that hang.** The compositor pings them (`Toplevel::IsResponding`) when Task Manager asks, with `check_toplevel`. "End Task" (`EndTask.cpp`) closes a window and, if that has no effect, offers `kill_toplevel`.
 
 **Batteries.** `Battery` (in `LibVitreShell`) asks UPower, which also knows UPSs, and otherwise the system. `VITRE_TEST_POWER_SUPPLY=directory` pretends one. The virtual machine shows the original behaviour with a made-up ACPI table (`-acpitable`).
+
+**Power manager.** `PowerManager` in the taskbar does what PowerDevil does in KDE: the compositor passes on the power and sleep buttons, the lid and the brightness keys (`ShortcutPressed`), and logind leaves them to us through an inhibitor. It also warns of an empty battery and tells the compositor whether other times count (`set_power_source`). It never acts on a made-up battery or in a nested session.
 
 **Console.** It is seen for a moment between two sessions, so `SessionManager` and `vitre32-login` clear it and print nothing there. The login screen's messages are in `journalctl -t vitre32-login`.
 

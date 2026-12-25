@@ -17,19 +17,21 @@ struct PowerScheme {
     char const* name;
     int screen;
     int standby;
+    int screenBattery; // the same on a battery
+    int standbyBattery;
 };
 inline constexpr PowerScheme PowerSchemes[] = {
-    { QT_TRANSLATE_NOOP("PowerSchemes", "Home/Office Desk"), 20, 0 },
-    { QT_TRANSLATE_NOOP("PowerSchemes", "Portable/Laptop"), 15, 20 },
-    { QT_TRANSLATE_NOOP("PowerSchemes", "Presentation"), 0, 0 },
-    { QT_TRANSLATE_NOOP("PowerSchemes", "Always On"), 20, 0 },
-    { QT_TRANSLATE_NOOP("PowerSchemes", "Minimal Power Management"), 15, 0 },
-    { QT_TRANSLATE_NOOP("PowerSchemes", "Max Battery"), 1, 2 },
+    { QT_TRANSLATE_NOOP("PowerSchemes", "Home/Office Desk"), 20, 0, 5, 5 },
+    { QT_TRANSLATE_NOOP("PowerSchemes", "Portable/Laptop"), 15, 20, 5, 5 },
+    { QT_TRANSLATE_NOOP("PowerSchemes", "Presentation"), 0, 0, 0, 0 },
+    { QT_TRANSLATE_NOOP("PowerSchemes", "Always On"), 20, 0, 15, 0 },
+    { QT_TRANSLATE_NOOP("PowerSchemes", "Minimal Power Management"), 15, 0, 5, 5 },
+    { QT_TRANSLATE_NOOP("PowerSchemes", "Max Battery"), 1, 2, 1, 2 },
 };
 
 inline QString NameOf(PowerScheme const& scheme) { return QCoreApplication::translate("PowerSchemes", scheme.name); }
 
-// The one with these times, or -1. Two are alike, so `preferred` is the name of
+// The one with these times while plugged in, or -1. Two are alike, so `preferred` is the name of
 // the one that was chosen.
 inline int FindPowerScheme(int screen, int standby, std::string const& preferred)
 {
@@ -51,6 +53,8 @@ inline void SetPowerScheme(ConfigFile& settings, PowerScheme const& scheme)
 {
     settings.Set("Power", "ScreenOff", std::to_string(scheme.screen));
     settings.Set("Power", "Suspend", std::to_string(scheme.standby));
+    settings.Set("Power", "ScreenOffBattery", std::to_string(scheme.screenBattery));
+    settings.Set("Power", "SuspendBattery", std::to_string(scheme.standbyBattery));
     settings.Set("Power", "Scheme", scheme.name);
 }
 

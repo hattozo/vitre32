@@ -13,6 +13,7 @@ class Server;
 //   [Power]
 //   ScreenOff=20      minutes without input, 0 for never
 //   Suspend=0         the same
+//   ScreenOffBattery, SuspendBattery    instead of these on a battery
 class PowerSaver {
 public:
     explicit PowerSaver(Server&);
@@ -22,6 +23,7 @@ public:
 
     void LoadSettings(ConfigFile const&);
     void NotifyActivity();
+    void SetOnBattery(bool);
     // While a video plays, for example
     void SetInhibited(bool);
     bool IsOff() const { return m_isOff; }
@@ -33,7 +35,12 @@ private:
 
     Server& m_server;
     wl_event_source* m_timer;
-    int m_screenOff { 0 }; // seconds
+    void UseTimes();
+
+    bool m_onBattery { false };
+    int m_screenOffTimes[2] {}; // seconds, plugged in and on a battery
+    int m_suspendTimes[2] {};
+    int m_screenOff { 0 }; // of these
     int m_suspend { 0 };
     std::int64_t m_lastActivity { 0 }; // milliseconds
     bool m_inhibited { false };

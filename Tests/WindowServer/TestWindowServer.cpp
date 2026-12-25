@@ -1049,6 +1049,16 @@ TEST(ScreensTurnOff)
     CHECK(client.WaitFor([&] { return client.Screenshot()->At(5, 5) == 0; }));
     client.Shortcut({ KEY_A });
     CHECK(client.WaitFor([&] { return client.Screenshot()->At(5, 5) != 0; }));
+    // Other times on a battery
+    Apply(client, { { "Power", "ScreenOff", "0" }, { "Power", "ScreenOffBattery", "1" } });
+    usleep(1500 * 1000);
+    client.Sync();
+    CHECK(client.Screenshot()->At(5, 5) != 0);
+    vitre_shell_v1_set_power_source(client.shell, 1);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(5, 5) == 0; }));
+    vitre_shell_v1_set_power_source(client.shell, 0);
+    client.MovePointer(120, 100);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(5, 5) != 0; }));
     Apply(client, {});
 }
 

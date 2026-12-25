@@ -245,7 +245,7 @@ ShellClient::ShellClient(QObject* parent)
             auto* self = static_cast<ShellClient*>(data);
             std::string_view const interface(type);
             if (interface == vitre_shell_v1_interface.name) {
-                self->m_shell = static_cast<vitre_shell_v1*>(wl_registry_bind(registry, name, &vitre_shell_v1_interface, std::min(version, 9u)));
+                self->m_shell = static_cast<vitre_shell_v1*>(wl_registry_bind(registry, name, &vitre_shell_v1_interface, std::min(version, 10u)));
                 static auto const shellListener = [] {
                     auto l = EmptyShellListener();
                     l.workspace_count = [](void* d, vitre_shell_v1*, std::uint32_t count) {
@@ -361,6 +361,13 @@ void ShellClient::ToggleShowDesktop()
 {
     if (m_shell && vitre_shell_v1_get_version(m_shell) >= VITRE_SHELL_V1_TOGGLE_SHOW_DESKTOP_SINCE_VERSION)
         vitre_shell_v1_toggle_show_desktop(m_shell);
+    Flush();
+}
+
+void ShellClient::SetPowerSource(bool onBattery)
+{
+    if (m_shell && vitre_shell_v1_get_version(m_shell) >= VITRE_SHELL_V1_SET_POWER_SOURCE_SINCE_VERSION)
+        vitre_shell_v1_set_power_source(m_shell, onBattery);
     Flush();
 }
 

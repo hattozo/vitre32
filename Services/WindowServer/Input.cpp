@@ -180,6 +180,19 @@ void Input::AddDevice(wlr_input_device* device)
         AddKeyboard(wlr_keyboard_from_input_device(device));
         return;
     }
+    if (device->type == WLR_INPUT_DEVICE_SWITCH) {
+        auto& lid = *m_switches.emplace_back(std::make_unique<Switch>());
+        lid.device = device;
+        lid.toggle.Connect(wlr_switch_from_input_device(device)->events.toggle, [this](void* data) {
+            auto const* event = static_cast<wlr_switch_toggle_event*>(data);
+            if (event->switch_type == WLR_SWITCH_TYPE_LID)
+                m_server.Shell().SendShortcut(event->switch_state == WLR_SWITCH_STATE_ON ? ShellProtocol::Shortcut::LidClosed : ShellProtocol::Shortcut::LidOpened);
+        });
+        lid.destroy.Connect(device->events.destroy, [this, device](void*) {
+            std::erase_if(m_switches, [&](auto const& other) { return other->device == device; });
+        });
+        return;
+    }
     if (device->type != WLR_INPUT_DEVICE_POINTER)
         return;
     if (wlr_input_device_is_libinput(device)) {
@@ -573,6 +586,20 @@ bool Input::HandleBinding(std::uint32_t modifiers, xkb_keysym_t key)
         return m_server.Shell().SendVolumeKey(ShellProtocol::VolumeKey::Down);
     if (key == XKB_KEY_XF86AudioMute)
         return m_server.Shell().SendVolumeKey(ShellProtocol::VolumeKey::Mute);
+    // The buttons of the case. The taskbar knows what they do.
+    static constexpr std::pair<xkb_keysym_t, ShellProtocol::Shortcut> buttons[] = {
+        { XKB_KEY_XF86PowerOff, ShellProtocol::Shortcut::PowerButton },
+        { XKB_KEY_XF86Sleep, ShellProtocol::Shortcut::SleepButton },
+        { XKB_KEY_XF86Suspend, ShellProtocol::Shortcut::SleepButton },
+        { XKB_KEY_XF86MonBrightnessUp, ShellProtocol::Shortcut::Brighter },
+        { XKB_KEY_XF86MonBrightnessDown, ShellProtocol::Shortcut::Darker },
+    };
+    for (auto const& [button, shortcut] : buttons) {
+        if (key == button) {
+            m_server.Shell().SendShortcut(shortcut);
+            return true;
+        }
+    }
     if (m_server.Lock().IsLocked())
         return false;
     if ((modifiers & WLR_MODIFIER_CTRL) && (modifiers & WLR_MODIFIER_ALT) && (key == XKB_KEY_Delete || key == XKB_KEY_KP_Delete)) {

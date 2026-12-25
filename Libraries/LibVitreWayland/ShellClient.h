@@ -97,8 +97,9 @@ public:
     void ToggleShowDesktop();
     enum class Arrangement { Cascade, TileHorizontally, TileVertically };
     void ArrangeWindows(Arrangement);
-    enum class Shortcut { Run, Explorer, Search, Security }; // the last is Ctrl+Alt+Del
+    enum class Shortcut { Run, Explorer, Search, Security /* Ctrl+Alt+Del */, PowerButton, SleepButton, LidClosed, LidOpened, Brighter, Darker };
     void Lock();
+    void SetPowerSource(bool onBattery);
 
     // Hears of a key wherever the focus is, as KeyChanged(). Modifiers are
     // those of the protocol, and the key is an XKB one.
