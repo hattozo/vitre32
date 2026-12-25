@@ -44,16 +44,16 @@ public:
     }
 
     wlr_scene_node* Node() const { return m_node; }
-    double Progress() const { return std::min((Now() - m_start) / s_duration, 1.0); }
 
-    void Apply() const
+    // Returns whether it is complete, which must be what was drawn.
+    bool Apply() const
     {
         if (!m_node)
-            return;
-        double const progress = Progress();
+            return true;
+        double const progress = std::min((Now() - m_start) / s_duration, 1.0);
         if (m_style == Style::Fade) {
             SetOpacity(m_node, float(progress));
-            return;
+            return progress >= 1;
         }
         int const width = m_direction.x ? std::max(1, int(m_size.width * progress)) : m_size.width;
         int const height = m_direction.y ? std::max(1, int(m_size.height * progress)) : m_size.height;
@@ -73,6 +73,7 @@ public:
             wlr_scene_subsurface_tree_set_clip(m_content, progress < 1 ? &clip : nullptr);
             wlr_scene_node_set_position(m_content, m_x + x - hiddenX, m_y + y - hiddenY);
         }
+        return progress >= 1;
     }
 
 private:
@@ -187,10 +188,7 @@ void PopupEffects::Vanish(wlr_scene_node* node, wlr_box const& item)
 
 void PopupEffects::Update()
 {
-    std::erase_if(m_appearing, [](auto const& effect) {
-        effect->Apply();
-        return !effect->Node() || effect->Progress() >= 1;
-    });
+    std::erase_if(m_appearing, [](auto const& effect) { return effect->Apply(); });
     std::erase_if(m_vanishing, [](auto const& effect) { return !effect->Update(); });
     if (!m_appearing.empty() || !m_vanishing.empty())
         wl_event_source_timer_update(m_timer, s_interval);
