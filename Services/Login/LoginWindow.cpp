@@ -1,0 +1,196 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#include "LoginWindow.h"
+
+#include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/XdgPaths.h>
+#include <LibVitreShell/Banner.h>
+#include <LibVitreShell/Launcher.h>
+#include <LibVitreWayland/ShellClient.h>
+
+#include <QCloseEvent>
+#include <QComboBox>
+#include <QCompleter>
+#include <QGridLayout>
+#include <QInputDialog>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QStandardPaths>
+#include <QVBoxLayout>
+
+namespace Vitre {
+
+LoginWindow::LoginWindow(GreetdClient& client, QList<Session> sessions, QStringList const& users, QString state)
+    : m_client(client)
+    , m_sessions(std::move(sessions))
+    , m_state(std::move(state))
+    , m_user(new QLineEdit)
+    , m_password(new QLineEdit)
+    , m_sessionLabel(new QLabel(tr("&Log on to:")))
+    , m_session(new QComboBox)
+    , m_message(new QLabel)
+    , m_ok(new QPushButton(tr("OK")))
+    , m_cancel(new QPushButton(tr("Cancel")))
+    , m_shutDown(new QPushButton(tr("&Shutdown...")))
+    , m_options(new QPushButton)
+{
+    setWindowTitle(tr("Log On to %1").arg(QString::fromStdString(XdgPaths::EditionName()).section(QLatin1Char(' '), 0, 0)));
+    MarkAsDialog(*this);
+    m_password->setEchoMode(QLineEdit::Password);
+    m_password->setContextMenuPolicy(Qt::NoContextMenu);
+    m_user->setCompleter(new QCompleter(users, m_user));
+    m_user->completer()->setCompletionMode(QCompleter::InlineCompletion);
+    for (auto const& session : m_sessions)
+        m_session->addItem(session.name);
+    m_message->setWordWrap(true);
+    m_message->setTextFormat(Qt::PlainText);
+    m_message->hide();
+
+    auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+    layout->addWidget(new Banner("LogonBanner"));
+    auto* grid = new QGridLayout;
+    grid->setContentsMargins(12, 14, 12, 12);
+    grid->setHorizontalSpacing(8);
+    grid->setVerticalSpacing(8);
+    grid->setColumnMinimumWidth(0, 82);
+    grid->setColumnStretch(1, 1);
+    int row = 0;
+    auto* userLabel = new QLabel(tr("&User name:"));
+    auto* passwordLabel = new QLabel(tr("&Password:"));
+    for (auto const& [label, widget] : { std::pair<QLabel*, QWidget*> { userLabel, m_user }, { passwordLabel, m_password }, { m_sessionLabel, m_session } }) {
+        label->setBuddy(widget);
+        grid->addWidget(label, row, 0);
+        grid->addWidget(widget, row++, 1);
+    }
+    grid->addWidget(m_message, row++, 0, 1, 2);
+    auto* buttons = new QHBoxLayout;
+    buttons->setContentsMargins(0, 6, 0, 0);
+    buttons->setSpacing(6);
+    buttons->addStretch(1);
+    for (auto* button : { m_ok, m_cancel, m_shutDown, m_options }) {
+        button->setFixedSize(75, 23);
+        button->setAutoDefault(false);
+        buttons->addWidget(button);
+    }
+    m_ok->setDefault(true);
+    grid->addLayout(buttons, row, 0, 1, 2);
+    layout->addLayout(grid);
+    layout->setSizeConstraint(QLayout::SetFixedSize);
+
+    // Who was here last
+    auto const last = ConfigFile::Load(m_state.toStdString()).value_or(ConfigFile {});
+    m_user->setText(QString::fromStdString(last.Get("Last", "User").value_or(users.size() == 1 ? users.first().toStdString() : "")));
+    for (int i = 0; i < m_sessions.size(); ++i) {
+        if (m_sessions[i].id == QString::fromStdString(last.Get("Last", "Session").value_or("")))
+            m_session->setCurrentIndex(i);
+    }
+    ShowOptions(m_session->currentIndex() > 0);
+    (m_user->text().isEmpty() ? m_user : m_password)->setFocus();
+
+    connect(m_ok, &QPushButton::clicked, this, &LoginWindow::Submit);
+    connect(m_cancel, &QPushButton::clicked, this, [this] {
+        m_client.Cancel();
+        m_password->clear();
+        m_message->hide();
+        SetBusy(false);
+    });
+    connect(m_shutDown, &QPushButton::clicked, this, &LoginWindow::ShutDown);
+    connect(m_options, &QPushButton::clicked, this, [this] { ShowOptions(m_session->isHidden()); });
+    connect(&client, &GreetdClient::Told, this, [this](QString const& text) {
+        m_message->setText(text);
+        m_message->show();
+    });
+    connect(&client, &GreetdClient::Asked, this, [this](QString const& question, bool isSecret) {
+        bool ok = false;
+        auto const answer = QInputDialog::getText(this, windowTitle(), question, isSecret ? QLineEdit::Password : QLineEdit::Normal, {}, &ok);
+        if (ok) {
+            m_client.Answer(answer);
+        } else {
+            m_client.Cancel();
+            SetBusy(false);
+        }
+    }, Qt::QueuedConnection);
+    connect(&client, &GreetdClient::Refused, this, [this] {
+        SetBusy(false);
+        QMessageBox::warning(this, tr("Logon Message"), tr("The system could not log you on. Make sure your User name is correct, then type your password again. Letters in passwords must be typed using the correct case."));
+        m_password->clear();
+        m_password->setFocus();
+    }, Qt::QueuedConnection);
+    connect(&client, &GreetdClient::Failed, this, [this](QString const& why) {
+        SetBusy(false);
+        QMessageBox::critical(this, tr("Logon Message"), tr("You could not be logged on: %1").arg(why));
+        m_password->clear();
+        m_password->setFocus();
+    }, Qt::QueuedConnection);
+    connect(&client, &GreetdClient::Started, this, [this] {
+        ConfigFile state;
+        state.Set("Last", "User", m_user->text().trimmed().toStdString());
+        state.Set("Last", "Session", m_sessions.value(m_session->currentIndex()).id.toStdString());
+        state.Save(m_state.toStdString());
+        QDialog::accept();
+    });
+}
+
+void LoginWindow::Submit()
+{
+    auto const user = m_user->text().trimmed();
+    if (user.isEmpty()) {
+        m_user->setFocus();
+        return;
+    }
+    if (m_sessions.isEmpty()) {
+        QMessageBox::critical(this, tr("Logon Message"), tr("There is no desktop to log on to. Its file belongs into wayland-sessions."));
+        return;
+    }
+    auto const& session = m_sessions[std::max(0, m_session->currentIndex())];
+    m_message->hide();
+    SetBusy(true);
+    // Never null, which would mean that it was already used.
+    m_client.LogIn(user, m_password->text().isNull() ? QStringLiteral("") : m_password->text(), session.command, session.Environment());
+}
+
+void LoginWindow::SetBusy(bool busy)
+{
+    // PAM waits a moment after a wrong password.
+    for (QWidget* widget : { static_cast<QWidget*>(m_user), static_cast<QWidget*>(m_password), static_cast<QWidget*>(m_session), static_cast<QWidget*>(m_ok), static_cast<QWidget*>(m_shutDown) })
+        widget->setEnabled(!busy);
+}
+
+void LoginWindow::ShowOptions(bool show)
+{
+    m_sessionLabel->setVisible(show);
+    m_session->setVisible(show);
+    m_shutDown->setVisible(show);
+    m_options->setText(show ? tr("&Options <<") : tr("&Options >>"));
+}
+
+void LoginWindow::ShutDown()
+{
+    QMessageBox question(QMessageBox::Question, tr("Shut Down"), tr("What do you want the computer to do?"), QMessageBox::NoButton, this);
+    auto* off = question.addButton(tr("&Shut down"), QMessageBox::AcceptRole);
+    auto* restart = question.addButton(tr("&Restart"), QMessageBox::AcceptRole);
+    question.addButton(QMessageBox::Cancel);
+    question.exec();
+    if (question.clickedButton() != off && question.clickedButton() != restart)
+        return;
+    bool const again = question.clickedButton() == restart;
+    if (!QStandardPaths::findExecutable(QStringLiteral("loginctl")).isEmpty())
+        Launcher::Run({ QStringLiteral("loginctl"), again ? QStringLiteral("reboot") : QStringLiteral("poweroff") });
+    else
+        Launcher::Run({ QStringLiteral("shutdown"), again ? QStringLiteral("-r") : QStringLiteral("-p"), QStringLiteral("now") });
+}
+
+void LoginWindow::closeEvent(QCloseEvent* event) { event->ignore(); }
+
+void LoginWindow::keyPressEvent(QKeyEvent* event)
+{
+    if (event->key() == Qt::Key_Escape)
+        m_cancel->click();
+    else
+        QDialog::keyPressEvent(event);
+}
+
+}

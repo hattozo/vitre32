@@ -53,6 +53,7 @@ foreach(component
         Services/Taskbar
         Services/Desktop
         Services/LockScreen
+        Services/Login
         Services/Notifications
         Services/Portal
         Services/WineStyle

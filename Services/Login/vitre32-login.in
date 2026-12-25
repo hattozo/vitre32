@@ -1,0 +1,8 @@
+#!/bin/sh
+# SPDX-License-Identifier: BSD-2-Clause
+# The login screen of Vitre32, which greetd starts. See greetd.toml.
+set -eu
+export QT_PLUGIN_PATH="@VITRE_PLUGINS@${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
+export QT_QPA_PLATFORM=wayland QT_QPA_PLATFORMTHEME=vitre32
+export VITRE_SKIP_SETUP=1
+exec "@VITRE_PROGRAMS@/WindowServer" -- "@VITRE_PROGRAMS@/Login"

@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: BSD-2-Clause
+// Logs on to a pretended greetd, never to a real one.
+#include <LoginWindow.h>
+
+#include <QComboBox>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QLineEdit>
+#include <QLocalServer>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QScopeGuard>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QTimer>
+
+using namespace Vitre;
+
+// Knows one user, whose password is "secret". A user "careful" also needs a code.
+class Greetd final : public QObject {
+public:
+    QLocalServer server;
+    QList<QJsonObject> requests;
+    QLocalSocket* socket { nullptr };
+    QString user;
+    int step { 0 };
+
+    explicit Greetd(QString const& path)
+    {
+        server.listen(path);
+        connect(&server, &QLocalServer::newConnection, this, [this] {
+            socket = server.nextPendingConnection();
+            connect(socket, &QLocalSocket::readyRead, this, [this] {
+                while (socket->bytesAvailable() >= 4) {
+                    quint32 size = 0;
+                    socket->read(reinterpret_cast<char*>(&size), 4);
+                    while (socket->bytesAvailable() < size && socket->waitForReadyRead(1000)) { }
+                    Handle(QJsonDocument::fromJson(socket->read(size)).object());
+                }
+            });
+        });
+    }
+
+    void Send(QJsonObject const& message)
+    {
+        auto const text = QJsonDocument(message).toJson(QJsonDocument::Compact);
+        auto const size = quint32(text.size());
+        // In pieces, as a real one may
+        socket->write(reinterpret_cast<char const*>(&size), 4);
+        socket->flush();
+        socket->write(text.left(5));
+        socket->flush();
+        socket->write(text.mid(5));
+        socket->flush();
+    }
+    void Ask(char const* kind, char const* text) { Send({ { "type", "auth_message" }, { "auth_message_type", kind }, { "auth_message", text } }); }
+
+    void Handle(QJsonObject const& request)
+    {
+        requests << request;
+        auto const type = request["type"].toString();
+        if (type == "create_session") {
+            user = request["username"].toString();
+            step = 0;
+            Ask("info", "Welcome");
+        } else if (type == "post_auth_message_response") {
+            if (step == 0) {
+                step = 1;
+                Ask("secret", "Password:");
+            } else if (step == 1 && request["response"] != "secret") {
+                Send({ { "type", "error" }, { "error_type", "auth_error" }, { "description", "pam_authenticate: AUTH_ERR" } });
+            } else if (step == 1 && user == "careful") {
+                step = 2;
+                Ask("visible", "Code:");
+            } else if (step == 2 && request["response"] != "42") {
+                Send({ { "type", "error" }, { "error_type", "auth_error" }, { "description", "" } });
+            } else {
+                Send({ { "type", "success" } });
+            }
+        } else {
+            Send({ { "type", "success" } });
+        }
+    }
+};
+
+class TestLogin final : public QObject {
+    Q_OBJECT
+
+    QTemporaryDir m_directory;
+    QList<Session> const m_sessions { { "Vitre32.desktop", "Vitre32", { "/bin/vitre32" }, { "Vitre32" } }, { "other.desktop", "Other", { "other", "--flag" }, {} } };
+
+    static QLineEdit* Password(LoginWindow& window)
+    {
+        for (auto* edit : window.findChildren<QLineEdit*>()) {
+            if (edit->echoMode() == QLineEdit::Password)
+                return edit;
+        }
+        return nullptr;
+    }
+    static void Press(QWidget& window, char const* text)
+    {
+        for (auto* button : window.findChildren<QPushButton*>()) {
+            if (button->text().remove('&') == QLatin1String(text))
+                button->click();
+        }
+    }
+
+private Q_SLOTS:
+    void logsOn()
+    {
+        Greetd greetd(m_directory.filePath("a"));
+        GreetdClient client(greetd.server.fullServerName());
+        QVERIFY(client.IsUsable());
+        auto const state = m_directory.filePath("Login.ini");
+        {
+            LoginWindow window(client, m_sessions, { "someone" }, state);
+            window.show();
+            QVERIFY(!window.close()); // there is nothing else
+            QVERIFY(window.isVisible());
+            Password(window)->setText("secret");
+            window.findChild<QComboBox*>()->setCurrentIndex(1);
+            Press(window, "OK");
+            QTRY_COMPARE(window.result(), int(QDialog::Accepted));
+        }
+        QCOMPARE(greetd.requests.first()["username"], "someone");
+        QCOMPARE(greetd.requests.last()["type"], "start_session");
+        QCOMPARE(greetd.requests.last()["cmd"].toArray(), (QJsonArray { "other", "--flag" }));
+        QVERIFY(greetd.requests.last()["env"].toArray().contains("XDG_SESSION_TYPE=wayland"));
+        // It knows who was here, but not the password.
+        LoginWindow again(client, m_sessions, { "a", "b" }, state);
+        QCOMPARE(again.findChild<QComboBox*>()->currentIndex(), 1);
+        QFile file(state);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        auto const text = file.readAll();
+        QVERIFY(text.contains("someone") && !text.contains("secret"));
+    }
+
+    void refusesWrongPasswords()
+    {
+        Greetd greetd(m_directory.filePath("b"));
+        GreetdClient client(greetd.server.fullServerName());
+        LoginWindow window(client, m_sessions, { "someone" }, m_directory.filePath("none.ini"));
+        window.show();
+        int messages = 0;
+        QTimer closer;
+        connect(&closer, &QTimer::timeout, this, [&] {
+            if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                ++messages;
+                box->close();
+            }
+        });
+        closer.start(20);
+        Password(window)->setText("guess");
+        Press(window, "OK");
+        QTRY_COMPARE(messages, 1);
+        QTRY_VERIFY(Password(window)->isEnabled());
+        QVERIFY(Password(window)->text().isEmpty());
+        QTRY_VERIFY(!client.IsBusy());
+        QCOMPARE(greetd.requests.last()["type"], "cancel_session");
+        // The next try starts from the beginning.
+        Password(window)->setText("secret");
+        Press(window, "OK");
+        QTRY_COMPARE(window.result(), int(QDialog::Accepted));
+        QCOMPARE(messages, 1);
+    }
+
+    void asksForMore()
+    {
+        Greetd greetd(m_directory.filePath("c"));
+        GreetdClient client(greetd.server.fullServerName());
+        LoginWindow window(client, m_sessions, { "careful" }, m_directory.filePath("none2.ini"));
+        window.show();
+        QTimer answers;
+        connect(&answers, &QTimer::timeout, this, [&] {
+            if (auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
+                dialog->findChild<QLineEdit*>()->setText("42");
+                dialog->accept();
+            }
+        });
+        answers.start(20);
+        Password(window)->setText("secret");
+        Press(window, "OK");
+        QTRY_COMPARE(window.result(), int(QDialog::Accepted));
+        QCOMPARE(greetd.requests.last()["type"], "start_session");
+    }
+
+    void worksWithoutTheService()
+    {
+        GreetdClient client(QStringLiteral(""));
+        QVERIFY(!client.IsUsable());
+        QString why;
+        connect(&client, &GreetdClient::Failed, this, [&](QString const& text) { why = text; });
+        client.LogIn("a", "b", { "c" }, {});
+        QVERIFY(!why.isEmpty());
+    }
+
+    void findsSessions()
+    {
+        QDir().mkpath(m_directory.filePath("data/wayland-sessions"));
+        for (auto const& [name, text] : { std::pair { "aaa.desktop", "Name=Aaa\nExec=aaa \"two words\"\nDesktopNames=A;B\n" }, { "Vitre32.desktop", "Name=Vitre32\nExec=/x/SessionManager\n" }, { "gone.desktop", "Name=Gone\nExec=x\nHidden=true\n" } }) {
+            QFile file(m_directory.filePath(QStringLiteral("data/wayland-sessions/") + name));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(QByteArray("[Desktop Entry]\nType=Application\n") + text);
+        }
+        qputenv("XDG_DATA_DIRS", m_directory.filePath("data").toUtf8());
+        auto const cleanup = qScopeGuard([] { qunsetenv("XDG_DATA_DIRS"); });
+        auto const sessions = LoadSessions();
+        QCOMPARE(sessions.size(), 2);
+        QCOMPARE(sessions[0].id, "Vitre32.desktop");
+        QCOMPARE(sessions[1].command, (QStringList { "aaa", "two words" }));
+        QVERIFY(sessions[1].Environment().contains("XDG_CURRENT_DESKTOP=A:B"));
+    }
+};
+
+QTEST_MAIN(TestLogin)
+#include "TestLogin.moc"

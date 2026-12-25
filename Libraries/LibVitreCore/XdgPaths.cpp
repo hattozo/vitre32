@@ -75,6 +75,11 @@ std::vector<fs::path> ResourceDirs()
     std::error_code ec;
     if (auto imported = DataHome() / "Vitre32/Windows" / Edition(); fs::is_directory(imported, ec))
         dirs.push_back(std::move(imported));
+    // One for all users, which the login screen can see, too
+    for (auto const& dir : DataDirs()) {
+        if (auto imported = dir / "Vitre32/Windows" / Edition(); fs::is_directory(imported, ec))
+            dirs.push_back(std::move(imported));
+    }
     if (auto dir = AbsoluteFromEnv("VITRE_RES_DIR"))
         dirs.push_back(*dir);
     dirs.push_back(DataHome() / "Vitre32");

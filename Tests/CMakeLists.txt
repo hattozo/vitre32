@@ -55,6 +55,14 @@ target_include_directories(TestNotepad PRIVATE "${notepad}")
 set_target_properties(TestNotepad PROPERTIES AUTOMOC ON)
 set_property(TEST TestNotepad APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+find_package(Qt6 REQUIRED COMPONENTS Network)
+set(login "${PROJECT_SOURCE_DIR}/Services/Login")
+vitre_add_test(TestLogin SOURCES Login/TestLogin.cpp ${login}/GreetdClient.cpp ${login}/LoginWindow.cpp ${login}/Sessions.cpp
+    LIBRARIES LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::Network Qt6::Widgets Qt6::Test)
+target_include_directories(TestLogin PRIVATE "${login}")
+set_target_properties(TestLogin PROPERTIES AUTOMOC ON)
+set_property(TEST TestLogin APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 set(paint "${PROJECT_SOURCE_DIR}/Applications/Paint")
 vitre_add_test(TestPaint SOURCES Paint/TestPaint.cpp ${paint}/Canvas.cpp ${paint}/Dialogs.cpp ${paint}/Drawing.cpp ${paint}/PaintWindow.cpp ${paint}/ToolBox.cpp
     LIBRARIES LibVitreShell LibVitreQtTheme Qt6::PrintSupport Qt6::Widgets Qt6::Test)

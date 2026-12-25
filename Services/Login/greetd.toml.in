@@ -1,0 +1,15 @@
+# For /etc/greetd/config.toml, to log in with Vitre32's own screen.
+#
+# Then turn off the login screen that you have now, and turn on greetd. With
+# systemd that is, for example:
+#   systemctl disable display-manager && systemctl enable greetd
+# Without it, a text console still works: Ctrl+Alt+F2.
+[terminal]
+vt = 1
+
+[general]
+source_profile = true
+
+[default_session]
+command = "@CMAKE_INSTALL_FULL_BINDIR@/vitre32-login"
+user = "greeter"
