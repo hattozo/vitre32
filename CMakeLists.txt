@@ -65,6 +65,8 @@ foreach(component
         Applications/MediaPlayer
         Applications/MissingParts
         Applications/MouseSettings
+        Applications/Notepad
+        Applications/Paint
         Applications/Setup
         Applications/Shot
         Applications/SoundSettings

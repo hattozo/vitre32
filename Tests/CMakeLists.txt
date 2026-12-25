@@ -47,6 +47,21 @@ set_property(TEST TestFileManager APPEND PROPERTY ENVIRONMENT
     "QT_QPA_PLATFORMTHEME=vitre32"
     "QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins")
 
+find_package(Qt6 REQUIRED COMPONENTS PrintSupport)
+set(notepad "${PROJECT_SOURCE_DIR}/Applications/Notepad")
+vitre_add_test(TestNotepad SOURCES Notepad/TestNotepad.cpp ${notepad}/NotepadWindow.cpp ${notepad}/SearchDialog.cpp ${notepad}/TextFile.cpp
+    LIBRARIES LibVitreShell LibVitreQtTheme Qt6::PrintSupport Qt6::Widgets Qt6::Test)
+target_include_directories(TestNotepad PRIVATE "${notepad}")
+set_target_properties(TestNotepad PROPERTIES AUTOMOC ON)
+set_property(TEST TestNotepad APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+set(paint "${PROJECT_SOURCE_DIR}/Applications/Paint")
+vitre_add_test(TestPaint SOURCES Paint/TestPaint.cpp ${paint}/Canvas.cpp ${paint}/Dialogs.cpp ${paint}/Drawing.cpp ${paint}/PaintWindow.cpp ${paint}/ToolBox.cpp
+    LIBRARIES LibVitreShell LibVitreQtTheme Qt6::PrintSupport Qt6::Widgets Qt6::Test)
+target_include_directories(TestPaint PRIVATE "${paint}")
+set_target_properties(TestPaint PROPERTIES AUTOMOC ON)
+set_property(TEST TestPaint APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 set(media_player "${PROJECT_SOURCE_DIR}/Applications/MediaPlayer")
 vitre_add_test(TestMidi SOURCES MediaPlayer/TestMidi.cpp ${media_player}/MidiFile.cpp LIBRARIES LibVitreShell Qt6::Test)
 target_include_directories(TestMidi PRIVATE "${media_player}")

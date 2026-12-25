@@ -51,3 +51,6 @@ video/x-flv=org.vitre32.MediaPlayer.desktop
 video/3gpp=org.vitre32.MediaPlayer.desktop
 video/mp2t=org.vitre32.MediaPlayer.desktop
 video/x-m4v=org.vitre32.MediaPlayer.desktop
+text/plain=org.vitre32.Notepad.desktop
+text/x-log=org.vitre32.Notepad.desktop
+text/x-readme=org.vitre32.Notepad.desktop

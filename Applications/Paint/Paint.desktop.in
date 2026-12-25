@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Paint
+Comment=Creates and edits drawings
+Exec="@VITRE_PROGRAM@" %f
+Icon=accessories-paint
+Categories=Graphics;2DGraphics;RasterGraphics;
+MimeType=image/png;image/bmp;image/jpeg;image/gif;image/webp;image/x-icon;
+StartupWMClass=org.vitre32.Paint
+OnlyShowIn=Vitre32;

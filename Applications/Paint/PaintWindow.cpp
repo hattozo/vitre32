@@ -1,0 +1,506 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#include "PaintWindow.h"
+
+#include "Canvas.h"
+#include "Dialogs.h"
+#include "ToolBox.h"
+
+#include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/XdgPaths.h>
+#include <LibVitreShell/FileDialog.h>
+#include <LibVitreShell/HelpMenu.h>
+
+#include <QApplication>
+#include <QClipboard>
+#include <QCloseEvent>
+#include <QComboBox>
+#include <QDir>
+#include <QFileInfo>
+#include <QFontComboBox>
+#include <QHBoxLayout>
+#include <QImageReader>
+#include <QImageWriter>
+#include <QLabel>
+#include <QMenuBar>
+#include <QMessageBox>
+#include <QMimeData>
+#include <QPageSetupDialog>
+#include <QPainter>
+#include <QPrintDialog>
+#include <QPrinter>
+#include <QSaveFile>
+#include <QScrollArea>
+#include <QStandardPaths>
+#include <QStatusBar>
+#include <QToolButton>
+#include <QVBoxLayout>
+
+namespace Vitre {
+
+static constexpr char const* s_section = "Paint";
+
+// A window of its own that shows only the picture
+class BitmapView final : public QWidget {
+public:
+    explicit BitmapView(QImage const& image)
+        : m_image(image)
+    {
+        setAttribute(Qt::WA_DeleteOnClose);
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        painter.fillRect(rect(), palette().color(QPalette::Dark));
+        QRect area({}, m_image.size());
+        area.moveCenter(rect().center());
+        if (m_image.width() > width() || m_image.height() > height())
+            area.moveTopLeft({ std::max(0, area.x()), std::max(0, area.y()) });
+        painter.drawImage(area.topLeft(), m_image);
+    }
+    void mousePressEvent(QMouseEvent*) override { close(); }
+    void keyPressEvent(QKeyEvent*) override { close(); }
+
+private:
+    QImage m_image;
+};
+
+PaintWindow::PaintWindow()
+    : m_canvas(new Canvas)
+    , m_scroll(new QScrollArea)
+    , m_tools(new ToolBox(*m_canvas))
+    , m_colors(new ColorBox(*m_canvas))
+    , m_position(new QLabel)
+    , m_size(new QLabel)
+{
+    setWindowIcon(QIcon::fromTheme(QStringLiteral("accessories-paint")));
+    setAcceptDrops(true);
+    auto dark = m_scroll->palette();
+    dark.setColor(QPalette::Window, QColor(0x808080));
+    m_scroll->viewport()->setPalette(dark);
+    m_scroll->viewport()->setAutoFillBackground(true);
+    m_scroll->setWidget(m_canvas);
+    auto* center = new QWidget;
+    auto* column = new QVBoxLayout(center);
+    column->setContentsMargins(0, 0, 0, 0);
+    column->setSpacing(0);
+    auto* row = new QHBoxLayout;
+    row->setSpacing(0);
+    row->addWidget(m_tools);
+    row->addWidget(m_scroll, 1);
+    column->addLayout(row, 1);
+    column->addWidget(m_colors);
+    setCentralWidget(center);
+
+    auto* help = new QLabel(tr("For Help, click Help Topics on the Help Menu."));
+    help->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    statusBar()->addWidget(help, 1);
+    for (auto* label : { m_position, m_size }) {
+        label->setMinimumWidth(95);
+        statusBar()->addPermanentWidget(label);
+    }
+    connect(m_tools, &ToolBox::Described, help, [help](QString const& text) { help->setText(text.isEmpty() ? tr("For Help, click Help Topics on the Help Menu.") : text); });
+    connect(m_canvas, &Canvas::PointerMoved, this, [this](std::optional<QPoint> point) { m_position->setText(point ? QStringLiteral("%1,%2").arg(point->x()).arg(point->y()) : QString()); });
+    connect(m_canvas, &Canvas::SizeShown, this, [this](std::optional<QSize> size) { m_size->setText(size ? QStringLiteral("%1x%2").arg(size->width()).arg(size->height()) : QString()); });
+    connect(m_canvas, &Canvas::ColorPicked, this, [this](QColor color, bool foreground) {
+        m_canvas->SetColors(foreground ? color : m_canvas->Foreground(), foreground ? m_canvas->Background() : color);
+        m_colors->update();
+    });
+    CreateTextBar();
+    connect(m_canvas, &Canvas::TextStarted, this, [this](bool started) {
+        m_textBar->setVisible(started && m_showTextBar);
+    });
+    CreateMenus();
+    auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    resize(std::clamp(settings.GetInt(s_section, "Width").value_or(640), 280, 4000), std::clamp(settings.GetInt(s_section, "Height").value_or(500), 380, 4000));
+    UpdateTitle();
+}
+
+PaintWindow::~PaintWindow()
+{
+    // It tells about its end, when the others are gone.
+    m_canvas->disconnect(this);
+}
+
+void PaintWindow::CreateMenus()
+{
+    auto const add = [this](QMenu* menu, QString const& text, QKeySequence const& shortcut, auto&& callback) {
+        auto* action = menu->addAction(text);
+        action->setShortcut(shortcut);
+        connect(action, &QAction::triggered, this, callback);
+        return action;
+    };
+    auto* file = menuBar()->addMenu(tr("&File"));
+    add(file, tr("&New"), QKeySequence::New, [this] {
+        if (!MayDiscard())
+            return;
+        m_path.clear();
+        m_canvas->SetPicture(Drawing::Resized({}, m_canvas->Picture().size(), Qt::white));
+        UpdateTitle();
+    });
+    add(file, tr("&Open..."), QKeySequence::Open, [this] {
+        if (!MayDiscard())
+            return;
+        FileDialog dialog(FileDialog::Mode::Open, this);
+        dialog.SetFilters({ { tr("All Picture Files"), { "*.png", "*.bmp", "*.jpg", "*.jpeg", "*.gif", "*.webp", "*.ico", "*.tif", "*.tiff" } }, { tr("All Files"), { "*" } } });
+        dialog.SetDirectory(m_path.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::PicturesLocation) : QFileInfo(m_path).absolutePath());
+        if (dialog.exec() == QDialog::Accepted)
+            Open(dialog.Files().first());
+    });
+    add(file, tr("&Save"), QKeySequence::Save, [this] { Save(); });
+    add(file, tr("Save &As..."), {}, [this] { SaveAs(); });
+    file->addSeparator();
+    add(file, tr("Page Se&tup..."), {}, [this] {
+        if (!m_printer)
+            m_printer = std::make_unique<QPrinter>(QPrinter::HighResolution);
+        QPageSetupDialog(m_printer.get(), this).exec();
+    });
+    add(file, tr("&Print..."), QKeySequence::Print, [this] { Print(); });
+    file->addSeparator();
+    auto* tiled = add(file, tr("Set As &Wallpaper (Tiled)"), {}, [this] { SetAsWallpaper("Tiled"); });
+    auto* centered = add(file, tr("Set As Wa&llpaper (Centered)"), {}, [this] { SetAsWallpaper("Centered"); });
+    file->addSeparator();
+    add(file, tr("E&xit"), QKeySequence(Qt::ALT | Qt::Key_F4), [this] { close(); });
+    connect(file, &QMenu::aboutToShow, this, [this, tiled, centered] {
+        // It has to be a file first.
+        tiled->setEnabled(!m_path.isEmpty());
+        centered->setEnabled(!m_path.isEmpty());
+    });
+
+    auto* edit = menuBar()->addMenu(tr("&Edit"));
+    auto* undo = add(edit, tr("&Undo"), QKeySequence::Undo, [this] { m_canvas->Undo(); });
+    auto* redo = add(edit, tr("&Repeat"), QKeySequence(Qt::CTRL | Qt::Key_Y), [this] { m_canvas->Redo(); });
+    edit->addSeparator();
+    auto* cut = add(edit, tr("Cu&t"), QKeySequence::Cut, [this] {
+        Copy();
+        m_canvas->DeleteSelection();
+    });
+    auto* copy = add(edit, tr("&Copy"), QKeySequence::Copy, [this] { Copy(); });
+    add(edit, tr("&Paste"), QKeySequence::Paste, [this] { m_canvas->Paste(QApplication::clipboard()->image()); });
+    auto* clear = add(edit, tr("C&lear Selection"), QKeySequence(Qt::Key_Delete), [this] { m_canvas->DeleteSelection(); });
+    add(edit, tr("Select &All"), QKeySequence::SelectAll, [this] { m_canvas->SelectAll(); });
+    edit->addSeparator();
+    auto* copyTo = add(edit, tr("C&opy To..."), {}, [this] { CopyTo(); });
+    add(edit, tr("Paste &From..."), {}, [this] { PasteFrom(); });
+    auto const update = [=, this] {
+        undo->setEnabled(m_canvas->CanUndo());
+        redo->setEnabled(m_canvas->CanRedo());
+        for (auto* action : { cut, copy, clear, copyTo })
+            action->setEnabled(m_canvas->HasSelection());
+    };
+    connect(m_canvas, &Canvas::Changed, this, update);
+    update();
+
+    auto* view = menuBar()->addMenu(tr("&View"));
+    auto const toggle = [&](QString const& text, QKeySequence const& shortcut, QWidget* widget) {
+        auto* action = add(view, text, shortcut, [widget](bool on) { widget->setVisible(on); });
+        action->setCheckable(true);
+        action->setChecked(true);
+    };
+    toggle(tr("&Tool Box"), QKeySequence(Qt::CTRL | Qt::Key_T), m_tools);
+    toggle(tr("&Color Box"), QKeySequence(Qt::CTRL | Qt::Key_L), m_colors);
+    toggle(tr("&Status Bar"), {}, statusBar());
+    auto* textBar = add(view, tr("T&ext Toolbar"), {}, [this](bool on) {
+        m_showTextBar = on;
+        m_textBar->setVisible(on && m_canvas->CurrentTool() == Tool::Text);
+    });
+    textBar->setCheckable(true);
+    textBar->setChecked(true);
+    view->addSeparator();
+    auto* zoom = view->addMenu(tr("&Zoom"));
+    add(zoom, tr("&Normal Size"), QKeySequence(Qt::CTRL | Qt::Key_PageUp), [this] { m_canvas->SetZoom(1); });
+    add(zoom, tr("&Large Size"), QKeySequence(Qt::CTRL | Qt::Key_PageDown), [this] { m_canvas->SetZoom(4); });
+    add(zoom, tr("&Double Size"), {}, [this] { m_canvas->SetZoom(2); });
+    add(zoom, tr("&Eightfold Size"), {}, [this] { m_canvas->SetZoom(8); });
+    zoom->addSeparator();
+    auto* grid = add(zoom, tr("Show &Grid"), QKeySequence(Qt::CTRL | Qt::Key_G), [this](bool on) { m_canvas->SetGrid(on); });
+    grid->setCheckable(true);
+    add(view, tr("&View Bitmap"), QKeySequence(Qt::CTRL | Qt::Key_F), [this] { ShowBitmap(); });
+
+    auto* image = menuBar()->addMenu(tr("&Image"));
+    add(image, tr("&Flip/Rotate..."), QKeySequence(Qt::CTRL | Qt::Key_R), [this] { FlipOrRotate(); });
+    add(image, tr("&Stretch/Skew..."), QKeySequence(Qt::CTRL | Qt::Key_W), [this] { StretchAndSkew(); });
+    add(image, tr("&Invert Colors"), QKeySequence(Qt::CTRL | Qt::Key_I), [this] { m_canvas->ChangeSelected(Drawing::Inverted); });
+    add(image, tr("&Attributes..."), QKeySequence(Qt::CTRL | Qt::Key_E), [this] { ChangeAttributes(); });
+    add(image, tr("&Clear Image"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N), [this] {
+        m_canvas->Change({}, [this](QImage const& picture) { return Drawing::Resized({}, picture.size(), m_canvas->Background()); });
+    });
+    auto* opaque = add(image, tr("&Draw Opaque"), {}, [this](bool on) {
+        m_canvas->Options().opaque = on;
+        m_canvas->SetColors(m_canvas->Foreground(), m_canvas->Background());
+        m_tools->update();
+        for (auto* child : m_tools->findChildren<OptionBox*>())
+            child->update();
+    });
+    opaque->setCheckable(true);
+    connect(image, &QMenu::aboutToShow, this, [this, opaque] { opaque->setChecked(m_canvas->Options().opaque); });
+    auto* colors = menuBar()->addMenu(tr("&Colors"));
+    add(colors, tr("&Edit Colors..."), {}, [this] { m_colors->EditColor(); });
+    AddHelpMenu(*this, tr("Paint"));
+}
+
+void PaintWindow::CreateTextBar()
+{
+    m_textBar = new QWidget(this, Qt::Tool);
+    m_textBar->setAttribute(Qt::WA_ShowWithoutActivating);
+    m_textBar->setWindowTitle(tr("Fonts"));
+    auto* row = new QHBoxLayout(m_textBar);
+    row->setContentsMargins(3, 3, 3, 3);
+    row->setSpacing(3);
+    auto* family = new QFontComboBox;
+    family->setAccessibleName(tr("Font"));
+    family->setCurrentFont(font());
+    auto* size = new QComboBox;
+    size->setEditable(true);
+    size->setAccessibleName(tr("Size"));
+    size->setFixedWidth(52);
+    for (int const points : { 8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72 })
+        size->addItem(QString::number(points));
+    size->setCurrentText(QStringLiteral("10"));
+    row->addWidget(family);
+    row->addWidget(size);
+    QList<QToolButton*> styles;
+    for (auto const& [text, name] : { std::pair { "B", tr("Bold") }, { "I", tr("Italic") }, { "U", tr("Underline") } }) {
+        auto* button = new QToolButton;
+        button->setText(QLatin1String(text));
+        button->setToolTip(name);
+        button->setAccessibleName(name);
+        button->setCheckable(true);
+        button->setFixedSize(23, 22);
+        auto font = button->font();
+        font.setBold(*text == 'B');
+        font.setItalic(*text == 'I');
+        font.setUnderline(*text == 'U');
+        button->setFont(font);
+        row->addWidget(button);
+        styles << button;
+    }
+    auto const apply = [this, family, size, styles] {
+        auto font = family->currentFont();
+        font.setPointSize(std::clamp(size->currentText().toInt(), 1, 500));
+        font.setBold(styles[0]->isChecked());
+        font.setItalic(styles[1]->isChecked());
+        font.setUnderline(styles[2]->isChecked());
+        m_canvas->SetTextFont(font);
+    };
+    connect(family, &QFontComboBox::currentFontChanged, this, apply);
+    connect(size, &QComboBox::currentTextChanged, this, apply);
+    for (auto* button : styles)
+        connect(button, &QToolButton::toggled, this, apply);
+    apply();
+    m_textBar->hide();
+}
+
+void PaintWindow::UpdateTitle() { setWindowTitle(tr("%1 - Paint").arg(m_path.isEmpty() ? tr("untitled") : QFileInfo(m_path).fileName())); }
+
+bool PaintWindow::Open(QString const& path)
+{
+    QImageReader reader(path);
+    reader.setAutoTransform(true);
+    auto const image = reader.read();
+    if (image.isNull()) {
+        QMessageBox::warning(this, tr("Paint"), tr("Paint cannot read this file.\n\n%1: %2").arg(QFileInfo(path).fileName(), reader.errorString()));
+        return false;
+    }
+    m_path = QFileInfo(path).absoluteFilePath();
+    m_depth = image.depth() == 1 ? 1 : image.depth() == 8 ? 8 : 24;
+    // What was transparent becomes white.
+    m_canvas->SetPicture(Drawing::Resized(image, image.size(), Qt::white));
+    UpdateTitle();
+    return true;
+}
+
+bool PaintWindow::SaveTo(QString const& path, int bitmapDepth)
+{
+    auto image = m_canvas->Picture();
+    auto const suffix = QFileInfo(path).suffix().toLower();
+    if (suffix == QLatin1String("bmp") || suffix == QLatin1String("dib")) {
+        if (bitmapDepth == 1)
+            image = image.convertToFormat(QImage::Format_Mono, Qt::MonoOnly | Qt::ThresholdDither);
+        else if (bitmapDepth == 8)
+            image = image.convertToFormat(QImage::Format_Indexed8);
+        else
+            image = image.convertToFormat(QImage::Format_RGB888);
+    }
+    // Either all of it is written or nothing is lost.
+    QSaveFile file(path);
+    file.setDirectWriteFallback(true);
+    auto error = file.open(QIODevice::WriteOnly) ? QString() : file.errorString();
+    if (error.isEmpty()) {
+        QImageWriter writer(&file, suffix == QLatin1String("dib") ? QByteArray("bmp") : suffix.toLatin1());
+        writer.setQuality(suffix == QLatin1String("png") ? -1 : 92);
+        if (!writer.write(image))
+            error = writer.errorString();
+        else if (!file.commit())
+            error = file.errorString();
+    }
+    if (!error.isEmpty()) {
+        QMessageBox::warning(this, tr("Paint"), tr("\"%1\" can't be saved: %2").arg(QFileInfo(path).fileName(), error));
+        return false;
+    }
+    m_path = QFileInfo(path).absoluteFilePath();
+    m_depth = bitmapDepth;
+    m_canvas->SetModified(false);
+    UpdateTitle();
+    return true;
+}
+
+bool PaintWindow::Save()
+{
+    // GIF and others can only be read.
+    if (m_path.isEmpty() || !QImageWriter::supportedImageFormats().contains(QFileInfo(m_path).suffix().toLower().toLatin1()))
+        return SaveAs();
+    return SaveTo(m_path, m_depth);
+}
+
+bool PaintWindow::SaveAs()
+{
+    FileDialog dialog(FileDialog::Mode::Save, this);
+    static constexpr int depths[] = { 24, 24, 24, 8, 1 };
+    auto const suffix = QFileInfo(m_path).suffix().toLower();
+    int const current = suffix.startsWith(QLatin1String("jp")) ? 1 : suffix == QLatin1String("bmp") ? (m_depth == 1 ? 4 : m_depth == 8 ? 3 : 2) : 0;
+    dialog.SetFilters({ { tr("PNG"), { "*.png" } }, { tr("JPEG"), { "*.jpg", "*.jpeg" } }, { tr("24-bit Bitmap"), { "*.bmp", "*.dib" } }, { tr("256 Color Bitmap"), { "*.bmp", "*.dib" } }, { tr("Monochrome Bitmap"), { "*.bmp", "*.dib" } } }, current);
+    dialog.SetDirectory(m_path.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::PicturesLocation) : QFileInfo(m_path).absolutePath());
+    dialog.SetName(m_path.isEmpty() ? tr("untitled") + QStringLiteral(".png") : QFileInfo(m_path).fileName());
+    return dialog.exec() == QDialog::Accepted && SaveTo(dialog.Files().first(), depths[std::clamp(dialog.CurrentFilter(), 0, 4)]);
+}
+
+bool PaintWindow::MayDiscard()
+{
+    if (!m_canvas->IsModified())
+        return true;
+    auto const answer = QMessageBox::warning(this, tr("Paint"), tr("Save changes to %1?").arg(m_path.isEmpty() ? tr("untitled") : QFileInfo(m_path).fileName()),
+        QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel, QMessageBox::Yes);
+    return answer == QMessageBox::No || (answer == QMessageBox::Yes && Save());
+}
+
+void PaintWindow::Copy()
+{
+    if (m_canvas->HasSelection())
+        QApplication::clipboard()->setImage(m_canvas->Selection());
+}
+
+void PaintWindow::CopyTo()
+{
+    FileDialog dialog(FileDialog::Mode::Save, this);
+    dialog.setWindowTitle(tr("Copy To"));
+    dialog.SetFilters({ { tr("PNG"), { "*.png" } }, { tr("JPEG"), { "*.jpg", "*.jpeg" } }, { tr("Bitmap"), { "*.bmp" } } });
+    if (dialog.exec() == QDialog::Accepted && !m_canvas->Selection().save(dialog.Files().first()))
+        QMessageBox::warning(this, tr("Paint"), tr("The file could not be saved."));
+}
+
+void PaintWindow::PasteFrom()
+{
+    FileDialog dialog(FileDialog::Mode::Open, this);
+    dialog.setWindowTitle(tr("Paste From"));
+    dialog.SetFilters({ { tr("All Picture Files"), { "*.png", "*.bmp", "*.jpg", "*.jpeg", "*.gif", "*.webp" } }, { tr("All Files"), { "*" } } });
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    if (QImage const image(dialog.Files().first()); !image.isNull())
+        m_canvas->Paste(image);
+    else
+        QMessageBox::warning(this, tr("Paint"), tr("Paint cannot read this file."));
+}
+
+void PaintWindow::SetAsWallpaper(char const* mode)
+{
+    if (m_canvas->IsModified() && !Save())
+        return;
+    auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    settings.Set("Desktop", "Wallpaper", m_path.toStdString());
+    settings.Set("Desktop", "WallpaperMode", mode);
+    if (!settings.Save(XdgPaths::SettingsFile()))
+        QMessageBox::warning(this, tr("Paint"), tr("The settings could not be saved."));
+}
+
+void PaintWindow::FlipOrRotate()
+{
+    auto const wanted = AskForFlipOrRotate(this);
+    if (!wanted)
+        return;
+    m_canvas->ChangeSelected([&](QImage const& image) {
+        if (wanted->degrees)
+            return Drawing::Rotated(image, wanted->degrees);
+        return image.flipped(wanted->horizontal ? Qt::Horizontal : Qt::Vertical);
+    });
+}
+
+void PaintWindow::StretchAndSkew()
+{
+    auto const wanted = AskForStretchAndSkew(this);
+    if (!wanted)
+        return;
+    m_canvas->ChangeSelected([&](QImage const& image) {
+        return Drawing::Skewed(Drawing::Stretched(image, wanted->stretchHorizontal, wanted->stretchVertical), wanted->skewHorizontal, wanted->skewVertical, m_canvas->Background());
+    });
+}
+
+void PaintWindow::ChangeAttributes()
+{
+    auto const wanted = AskForAttributes(this, m_canvas->Picture().size(), m_path);
+    if (!wanted || (wanted->size == m_canvas->Picture().size() && !wanted->blackAndWhite))
+        return;
+    m_canvas->Change({}, [&](QImage const& image) {
+        auto const resized = Drawing::Resized(image, wanted->size, m_canvas->Background());
+        return wanted->blackAndWhite ? Drawing::BlackAndWhite(resized) : resized;
+    });
+}
+
+void PaintWindow::ShowBitmap()
+{
+    auto* view = new BitmapView(m_canvas->Picture());
+    view->setWindowTitle(windowTitle());
+    view->showFullScreen();
+}
+
+void PaintWindow::Print()
+{
+    if (!m_printer)
+        m_printer = std::make_unique<QPrinter>(QPrinter::HighResolution);
+    QPrintDialog dialog(m_printer.get(), this);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    QPainter painter(m_printer.get());
+    auto const image = m_canvas->Picture();
+    // At its natural size, but never larger than the page
+    auto size = QSizeF(image.size()) * m_printer->resolution() / 96;
+    auto const page = painter.viewport().size();
+    if (size.width() > page.width() || size.height() > page.height())
+        size.scale(page, Qt::KeepAspectRatio);
+    painter.drawImage(QRectF({}, size), image);
+}
+
+void PaintWindow::closeEvent(QCloseEvent* event)
+{
+    m_canvas->Finish();
+    if (!MayDiscard()) {
+        event->ignore();
+        return;
+    }
+    auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    auto const before = settings.ToString();
+    if (!isMaximized()) {
+        settings.Set(s_section, "Width", std::to_string(width()));
+        settings.Set(s_section, "Height", std::to_string(height()));
+    }
+    if (settings.ToString() != before)
+        settings.Save(XdgPaths::SettingsFile());
+    QMainWindow::closeEvent(event);
+}
+
+void PaintWindow::dragEnterEvent(QDragEnterEvent* event)
+{
+    if (event->mimeData()->hasUrls())
+        event->acceptProposedAction();
+}
+
+void PaintWindow::dropEvent(QDropEvent* event)
+{
+    auto const path = event->mimeData()->urls().value(0).toLocalFile();
+    event->acceptProposedAction();
+    if (!path.isEmpty() && MayDiscard())
+        Open(path);
+}
+
+}

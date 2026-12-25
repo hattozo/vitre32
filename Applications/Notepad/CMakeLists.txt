@@ -1,0 +1,6 @@
+find_package(Qt6 REQUIRED COMPONENTS PrintSupport)
+add_executable(Notepad Main.cpp NotepadWindow.cpp SearchDialog.cpp TextFile.cpp)
+set_target_properties(Notepad PROPERTIES AUTOMOC ON)
+target_link_libraries(Notepad PRIVATE LibVitreShell LibVitreQtTheme Qt6::PrintSupport Qt6::Widgets)
+install(TARGETS Notepad RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
+vitre_add_desktop_entry(Notepad)
