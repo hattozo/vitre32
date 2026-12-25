@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "ShutDownWindow.h"
+#include "TurnOffWindow.h"
 
 #include <LibVitreCore/Sound.h>
 #include <LibVitreShell/Banner.h>
@@ -23,8 +24,13 @@ static constexpr char const* s_descriptions[] = {
     QT_TRANSLATE_NOOP("Vitre::ShutDownWindow", "Maintains your session, keeping the computer running on low power with data still in memory."),
 };
 
-void ShutDownWindow::Open(ShellClient& shell)
+void ShutDownWindow::Open(ShellClient& shell, bool onlyLogOff)
 {
+    if (TurnOffWindow::IsAvailable()) {
+        if (auto* screen = CoverScreen::Open(CoverScreen::Background::Veil, QStringLiteral("shut-down")))
+            screen->Push(new TurnOffWindow(shell, onlyLogOff ? TurnOffWindow::Question::LogOff : TurnOffWindow::Question::TurnOff));
+        return;
+    }
     if (auto* screen = CoverScreen::Open(CoverScreen::Background::Dots, QStringLiteral("shut-down")))
         screen->Push(new ShutDownWindow(shell));
 }
@@ -84,10 +90,15 @@ void ShutDownWindow::Accept()
         return;
     }
     auto const action = chosen == Restart ? Power::Action::Restart : chosen == StandBy ? Power::Action::StandBy : Power::Action::ShutDown;
-    // The whole sound, as nothing plays any more once the system goes down.
-    auto const wait = chosen == StandBy ? std::chrono::milliseconds(0) : Sound::PlayAtEnd("SystemExit");
-    QTimer::singleShot(wait, qApp, [action] { Power::Do(action); });
+    Do(action);
     Screen().close();
+}
+
+void ShutDownWindow::Do(Power::Action action)
+{
+    // The whole sound, as nothing plays any more once the system goes down.
+    auto const wait = action == Power::Action::StandBy ? std::chrono::milliseconds(0) : Sound::PlayAtEnd("SystemExit");
+    QTimer::singleShot(wait, qApp, [action] { Power::Do(action); });
 }
 
 }

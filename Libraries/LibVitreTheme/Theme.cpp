@@ -134,6 +134,11 @@ void Theme::WriteTo(ConfigFile& file) const
         file.Set("Fonts", s_fontNames[i], m_fonts[i].ToString());
 }
 
+bool Theme::IsFor(std::string const& edition, std::filesystem::path const& scheme)
+{
+    return edition != "2000" || ConfigFile::Load(scheme).value_or(ConfigFile {}).Get("Style", "Skin").value_or("").empty();
+}
+
 std::filesystem::path Theme::ActivePath()
 {
     std::string name;

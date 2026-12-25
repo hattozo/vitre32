@@ -16,13 +16,13 @@ namespace Vitre {
 void Wallpaper::Load()
 {
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
-    auto const path = QString::fromStdString(settings.Get("Desktop", "Wallpaper").value_or(""));
+    auto const path = QString::fromStdString(XdgPaths::Wallpaper());
     if (path != m_path || m_original.isNull())
         m_original = path.isEmpty() ? QPixmap() : QPixmap(path);
     m_path = path;
     m_mode = QString::fromStdString(settings.Get("Desktop", "WallpaperMode").value_or("Fill"));
     m_color = QColor::fromString(QString::fromStdString(settings.Get("Desktop", "Color").value_or("")));
-    m_labelShadows = settings.GetBool("Appearance", "IconLabelShadows").value_or(false);
+    m_labelShadows = settings.GetBool("Appearance", "IconLabelShadows").value_or(XdgPaths::Edition() == "XP");
     m_fittedTo = {};
 }
 

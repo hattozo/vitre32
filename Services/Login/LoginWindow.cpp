@@ -71,6 +71,8 @@ LoginWindow::LoginWindow(GreetdClient& client, QList<Session> sessions, QStringL
     m_import->setAutoDefault(false);
     grid->addWidget(m_importLabel, row, 0);
     grid->addWidget(m_import, row++, 1, Qt::AlignLeft);
+    m_welcomeRow = row++;
+    m_grid = grid;
     grid->addWidget(m_message, row++, 0, 1, 2);
     auto* buttons = new QHBoxLayout;
     buttons->setContentsMargins(0, 6, 0, 0);
@@ -104,7 +106,7 @@ LoginWindow::LoginWindow(GreetdClient& client, QList<Session> sessions, QStringL
         SetBusy(false);
     });
     connect(m_import, &QPushButton::clicked, this, &LoginWindow::Import);
-    connect(m_shutDown, &QPushButton::clicked, this, &LoginWindow::ShutDown);
+    connect(m_shutDown, &QPushButton::clicked, this, [this] { ShutDown(this); });
     connect(m_options, &QPushButton::clicked, this, [this] { ShowOptions(m_session->isHidden()); });
     connect(&client, &GreetdClient::Told, this, [this](QString const& text) {
         m_message->setText(text);
@@ -188,20 +190,32 @@ void LoginWindow::ShowOptions(bool show)
     m_session->setVisible(show);
     m_importLabel->setVisible(show && !m_importCommand.isEmpty());
     m_import->setVisible(show && !m_importCommand.isEmpty());
+    if (m_welcome)
+        m_welcome->setVisible(show);
     m_shutDown->setVisible(show);
     m_options->setText(show ? tr("&Options <<") : tr("&Options >>"));
 }
 
-void LoginWindow::ShutDown()
+void LoginWindow::OfferWelcome()
 {
-    QMessageBox question(QMessageBox::Question, tr("Shut Down"), tr("What do you want the computer to do?"), QMessageBox::NoButton, this);
+    m_welcome = new QPushButton(tr("Use the &Welcome screen"));
+    m_welcome->setFixedHeight(23);
+    m_welcome->setAutoDefault(false);
+    m_grid->addWidget(m_welcome, m_welcomeRow, 1, Qt::AlignLeft);
+    m_welcome->setVisible(!m_session->isHidden());
+    connect(m_welcome, &QPushButton::clicked, this, &LoginWindow::WelcomeWanted);
+}
+
+void LoginWindow::ShutDown(QWidget* parent)
+{
+    QMessageBox question(QMessageBox::Question, tr("Shut Down"), tr("What do you want the computer to do?"), QMessageBox::NoButton, parent);
     auto* off = question.addButton(tr("&Shut down"), QMessageBox::AcceptRole);
     auto* restart = question.addButton(tr("&Restart"), QMessageBox::AcceptRole);
     question.addButton(QMessageBox::Cancel);
     question.exec();
     if (question.clickedButton() != off && question.clickedButton() != restart)
         return;
-    Power::Do(question.clickedButton() == restart ? Power::Action::Restart : Power::Action::ShutDown, this);
+    Power::Do(question.clickedButton() == restart ? Power::Action::Restart : Power::Action::ShutDown, parent);
 }
 
 void LoginWindow::closeEvent(QCloseEvent* event) { event->ignore(); }

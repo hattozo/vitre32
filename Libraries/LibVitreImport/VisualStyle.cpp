@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <fstream>
 #include <map>
 #include <optional>
 #include <sstream>
@@ -237,6 +238,9 @@ std::vector<std::string> ImportVisualStyle(PortableExecutable const& program, st
             scheme.Set("Style", "Style", title);
             scheme.Set("Style", "Color", colorName);
             scheme.Set("Style", "Size", sizeName);
+            scheme.Set("Style", "File", prefix + ".msstyles");
+            scheme.Set("Style", "ColorName", colors[color]);
+            scheme.Set("Style", "SizeName", sizes[size]);
             if (!style.Save(directory / (size == 0 ? "Style.ini" : "Style-" + variant.substr(1) + ".ini")) || !scheme.Save(schemes / (name + ".ini")))
                 throw Error("could not write to " + directory.string());
             made.push_back(name);
@@ -244,6 +248,11 @@ std::vector<std::string> ImportVisualStyle(PortableExecutable const& program, st
     }
     if (made.empty())
         throw Error("this visual style has no settings that could be read");
+    // Wine can use the original.
+    std::ofstream original(styles / (prefix + ".msstyles"), std::ios::binary | std::ios::trunc);
+    original.write(reinterpret_cast<char const*>(program.File().Data()), std::streamsize(program.File().Size()));
+    if (!original.flush())
+        throw Error("could not write to " + styles.string());
     return made;
 }
 

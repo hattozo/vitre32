@@ -13,6 +13,8 @@ add_executable(FileManager
     MainWindow.cpp
     PropertiesDialog.cpp
     SearchWindow.cpp
+    TaskPane.cpp
+    TileView.cpp
     TrashView.cpp)
 add_executable(RootFiles FileTransfer.cpp RootFiles.cpp)
 target_link_libraries(RootFiles PRIVATE Qt6::Core)

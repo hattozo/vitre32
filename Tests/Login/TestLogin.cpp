@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Logs on to a pretended greetd, never to a real one.
 #include <LoginWindow.h>
+#include <WelcomeWindow.h>
 
 #include <QComboBox>
 #include <QJsonArray>
@@ -12,6 +13,7 @@
 #include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QSignalSpy>
 #include <QTimer>
 
 using namespace Vitre;
@@ -133,6 +135,38 @@ private Q_SLOTS:
         QVERIFY(file.open(QIODevice::ReadOnly));
         auto const text = file.readAll();
         QVERIFY(text.contains("someone") && !text.contains("secret"));
+    }
+
+    void welcomesPeople()
+    {
+        Greetd greetd(m_directory.filePath("w"));
+        GreetdClient client(greetd.server.fullServerName());
+        auto const state = m_directory.filePath("Welcome.ini");
+        WelcomeWindow window(client, m_sessions, { "somebody", "someone", "third" }, state);
+        window.resize(800, 600);
+        window.show();
+        QVERIFY(!window.close());
+        auto* password = window.findChild<QLineEdit*>();
+        QVERIFY(!password->isVisible()); // until somebody is chosen
+        QTest::keyClick(&window, Qt::Key_Down);
+        QVERIFY(password->isVisible());
+        QTest::keyClick(password, Qt::Key_Down);
+        // A wrong one can be corrected.
+        QTest::keyClicks(password, "wrong");
+        QTest::keyClick(password, Qt::Key_Return);
+        QTRY_VERIFY(password->isEnabled() && password->text().isEmpty());
+        QSignalSpy done(&window, &WelcomeWindow::LoggedOn);
+        QTRY_VERIFY(!client.IsBusy());
+        QTest::keyClicks(password, "secret");
+        QTest::keyClick(password, Qt::Key_Return);
+        QTRY_COMPARE(done.size(), 1);
+        QCOMPARE(greetd.requests.last()["type"], "start_session");
+        QCOMPARE(greetd.user, "someone");
+        // They are chosen already the next time.
+        WelcomeWindow again(client, m_sessions, { "somebody", "someone" }, state);
+        again.resize(800, 600);
+        again.show();
+        QVERIFY(again.findChild<QLineEdit*>()->isVisible());
     }
 
     void refusesWrongPasswords()

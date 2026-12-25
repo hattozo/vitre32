@@ -29,6 +29,8 @@ class FileTable;
 class AddressBar;
 class FolderTree;
 class InfoPanel;
+class TaskPane;
+class TileView;
 class TrashView;
 
 class MainWindow final : public QMainWindow {
@@ -68,6 +70,8 @@ private:
     void CreateToolBars();
     void ShowComputer();
     void ShowControlPanel();
+    void ShowCategories();
+    static QString CategoryOf(DesktopEntry const&);
     void ShowTrash();
     void DescribeTrash();
     // My Computer, the Control Panel and the Recycle Bin, which are no directories.
@@ -106,6 +110,7 @@ private:
     void UpdateActions();
     void UpdateStatus();
     void UpdateInfo();
+    void UpdateTasks();
     void FitInfo();
     void ApplyOptions();
     void OpenFolder(QString const& path);
@@ -128,8 +133,12 @@ private:
     QListView* m_computer; // the disks, and the Control Panel
     QStandardItemModel* m_computerModel;
     InfoPanel* m_info;
+    TaskPane* m_tasks; // instead of it in Windows XP
     QListView* m_control;    // the programs that change settings
     QStandardItemModel* m_controlModel;
+    TileView* m_categories; // of it, in Windows XP
+    QStandardItemModel* m_categoryModel;
+    QString m_category; // the one that is open
     TrashView* m_trashView;
     AddressBar* m_address;
     QLabel* m_status;

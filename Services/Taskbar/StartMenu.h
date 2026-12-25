@@ -16,6 +16,13 @@ class StartMenu final : public QMenu {
 public:
     StartMenu(Launcher&, ShellClient&, QWidget* parent = nullptr);
 
+    // Also for the start menu of Windows XP
+    QMenu* Programs() const { return m_programs; }
+    QMenu* Documents() const { return m_documents; }
+
+Q_SIGNALS:
+    void Rebuilt();
+
 protected:
     void paintEvent(QPaintEvent*) override;
 

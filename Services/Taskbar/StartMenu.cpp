@@ -140,6 +140,7 @@ void StartMenu::Rebuild()
         menu->deleteLater();
     clear();
     Fill();
+    Q_EMIT Rebuilt();
 }
 
 void StartMenu::LoadBanner()

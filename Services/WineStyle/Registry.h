@@ -24,6 +24,9 @@ struct RegistryValue {
 // What makes programs look like a color scheme. It always lists the same
 // values, so those from before can be saved.
 std::vector<RegistryValue> ValuesFor(Theme const&, std::filesystem::path const& fonts, bool smoothFonts = false);
+// The same for a visual style of Windows XP, which Wine can draw itself. Goes after
+// the others. Nothing if this scheme has none.
+std::vector<RegistryValue> StyleValues(std::filesystem::path const& scheme);
 
 // The icons of folders, drives and the like, from the original programs in this
 // directory. Nothing if they are not there. Wine only looks for them in the part

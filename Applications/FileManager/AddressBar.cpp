@@ -5,6 +5,7 @@
 #include "BarButton.h"
 #include "FolderTree.h"
 
+#include <LibVitreShell/Banner.h>
 #include <LibVitreShell/Launcher.h>
 
 #include <QComboBox>
@@ -16,6 +17,7 @@
 #include <QLineEdit>
 #include <QStandardPaths>
 #include <QToolButton>
+#include <QBitmap>
 #include <QUrl>
 
 namespace Vitre {
@@ -29,6 +31,12 @@ AddressBar::AddressBar(QWidget* parent)
     layout->setContentsMargins(BandLines::Left, 0, 6, BandLines::Below);
     layout->setSpacing(0);
     auto* label = new QLabel(tr("A&ddress"));
+    if (BarButton::IsLarge()) {
+        label->setText(tr("Address"));
+        label->setEnabled(false); // it only looks like that
+        setFixedHeight(22);
+        layout->setContentsMargins(5, 0, 6, 0);
+    }
     label->setBuddy(m_box);
     label->setContentsMargins(0, 1, 0, 0);
     layout->addWidget(label);
@@ -51,7 +59,9 @@ AddressBar::AddressBar(QWidget* parent)
     go->setFixedWidth(43);
     layout->addWidget(go, 0, Qt::AlignBottom);
     go->setText(tr("Go"));
-    go->setIcon(Launcher::ToolbarIcon("go", "go-next"));
+    auto green = ImportedBitmap("WelcomeGo");
+    green.setMask(green.createMaskFromColor(QColor(255, 0, 255)));
+    go->setIcon(BarButton::IsLarge() && !green.isNull() ? QIcon(green.scaled(18, 18, Qt::KeepAspectRatio, Qt::SmoothTransformation)) : Launcher::ToolbarIcon("go", "go-next"));
     go->setFocusPolicy(Qt::NoFocus);
     // Qt passes the Enter key on to the box, which sends it here once more.
     auto const later = [this] {

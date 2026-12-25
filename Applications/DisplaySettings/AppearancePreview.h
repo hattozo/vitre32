@@ -4,6 +4,7 @@
 #include <LibVitreTheme/Theme.h>
 
 #include <QFrame>
+#include <QPixmap>
 
 namespace Vitre {
 
@@ -14,6 +15,7 @@ class AppearancePreview final : public QFrame {
 public:
     AppearancePreview();
     void Show(Theme const&);
+    void ShowOn(QPixmap const& wallpaper);
 
 Q_SIGNALS:
     void PartClicked(QString const& item); // one of AppearanceTab's
@@ -25,6 +27,7 @@ protected:
 private:
     void Add(QRect const&, char const* item);
     Theme m_theme;
+    QPixmap m_wallpaper;
     QList<std::pair<QRect, QString>> m_parts; // the last one is on top
 };
 

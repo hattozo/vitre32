@@ -5,6 +5,7 @@
 #include "OpenWithDialog.h"
 #include "ProgramFile.h"
 #include "RootFiles.h"
+#include "Usage.h"
 
 #include <LibVitreCore/XdgPaths.h>
 
@@ -118,6 +119,27 @@ QIcon Launcher::ToolbarIcon(char const* name, char const* fallback)
 {
     auto const base = QStringLiteral("toolbar-") + QLatin1String(name);
     auto const normal = QIcon::fromTheme(base).pixmap(16, 16);
+    if (auto const themed = QIcon::fromTheme(base); themed.availableSizes().contains(QSize(24, 24))) {
+        // Those of Windows XP are in color, and pale when disabled.
+        auto const large = themed.pixmap(QSize(24, 24), 1.0);
+        auto const hot = QIcon::fromTheme(base + QStringLiteral("-hot")).pixmap(QSize(24, 24), 1.0);
+        QIcon icon;
+        auto gray = large.toImage().convertToFormat(QImage::Format_ARGB32);
+        for (int y = 0; y < gray.height(); ++y) {
+            for (int x = 0; x < gray.width(); ++x) {
+                auto const pixel = gray.pixel(x, y);
+                int const value = 128 + qGray(pixel) / 2;
+                gray.setPixel(x, y, qRgba(value, value, value, qAlpha(pixel) * 2 / 3));
+            }
+        }
+        for (int const size : { 24, 16 }) {
+            auto const fit = [size](QImage const& image) { return QPixmap::fromImage(image.scaled(size, size, Qt::KeepAspectRatio, Qt::SmoothTransformation)); };
+            icon.addPixmap(fit(large.toImage()), QIcon::Normal);
+            icon.addPixmap(fit(hot.toImage()), QIcon::Active);
+            icon.addPixmap(fit(gray), QIcon::Disabled);
+        }
+        return icon;
+    }
     if (normal.isNull())
         return QIcon::fromTheme(QLatin1String(fallback));
     QIcon icon(normal);
@@ -184,6 +206,7 @@ bool Launcher::Run(QStringList command, QString const& workingDirectory, QString
 
 void Launcher::Launch(DesktopEntry const& entry, QStringList const& files)
 {
+    CountUse(QString::fromStdString(entry.id));
     auto const name = QString::fromStdString(entry.name);
     QStringList command;
     std::vector<std::string> names;

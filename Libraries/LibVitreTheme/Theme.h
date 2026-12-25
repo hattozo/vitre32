@@ -72,6 +72,8 @@ public:
     // The scheme the user chose: $VITRE_SCHEME, else [Theme] Scheme in the
     // settings file, else Windows Standard. Both take a name or an absolute path.
     static std::filesystem::path ActivePath();
+    // Windows 2000 offers no visual styles, even if there are some.
+    static bool IsFor(std::string const& edition, std::filesystem::path const& scheme);
 
     // Writes this theme's values into a file, leaving its other entries alone.
     void WriteTo(ConfigFile&) const;

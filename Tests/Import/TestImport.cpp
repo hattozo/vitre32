@@ -11,6 +11,9 @@
 #include <LibVitreImport/SevenZip.h>
 #include <LibVitreImport/Share.h>
 #include <LibVitreImport/Shortcut.h>
+#include <LibVitreImport/VisualStyle.h>
+#include <LibVitreTheme/Skin.h>
+#include <LibVitreTheme/Theme.h>
 
 #include <algorithm>
 #include <cstdlib>
@@ -136,6 +139,66 @@ std::vector<std::uint8_t> SmallProgram(std::vector<std::uint8_t> const* version 
     w.Put32(optional + 96 + 16, address);
     w.Text(".rsrc").PadTo(optional + 224 + 8).U32(std::uint32_t(r.data.size())).U32(address).U32(std::uint32_t(r.data.size())).U32(offset).PadTo(offset);
     return w.Add(r.data).data;
+}
+
+// A library with these resources, of which each can have a name or a number.
+struct NamedResource {
+    PE::Name type;
+    PE::Name name;
+    std::vector<std::uint8_t> data;
+};
+std::vector<std::uint8_t> Library(std::vector<NamedResource> const& resources)
+{
+    static constexpr std::uint32_t address = 0x1000;
+    static constexpr std::uint32_t offset = 0x200;
+    auto const count = std::uint32_t(resources.size());
+    std::uint32_t const names = 16 + 8 * count;
+    std::uint32_t const languages = names + 24 * count;
+    std::uint32_t const entries = languages + 24 * count;
+    std::uint32_t const texts = entries + 16 * count;
+    Writer text;
+    auto const reference = [&](PE::Name const& name) {
+        if (name.text.empty())
+            return name.id;
+        auto const at = texts + std::uint32_t(text.data.size());
+        text.U16(unsigned(name.text.size())).Wide(name.text, name.text.size());
+        return at | 0x80000000;
+    };
+    Writer directory, second, third, table;
+    directory.U32(0).U32(0).U32(0).U16(0).U16(count);
+    for (std::uint32_t i = 0; i < count; ++i) {
+        directory.U32(reference(resources[i].type)).U32((names + 24 * i) | 0x80000000);
+        second.U32(0).U32(0).U32(0).U16(0).U16(1).U32(reference(resources[i].name)).U32((languages + 24 * i) | 0x80000000);
+        third.U32(0).U32(0).U32(0).U16(0).U16(1).U32(1033).U32(entries + 16 * i);
+    }
+    std::uint32_t data = texts + std::uint32_t(text.data.size());
+    for (auto const& resource : resources) {
+        table.U32(address + data).U32(std::uint32_t(resource.data.size())).U32(0).U32(0);
+        data += std::uint32_t(resource.data.size());
+    }
+    Writer r;
+    r.Add(directory.data).Add(second.data).Add(third.data).Add(table.data).Add(text.data);
+    for (auto const& resource : resources)
+        r.Add(resource.data);
+    Writer w;
+    w.Text("MZ").PadTo(0x3c).U32(0x40);
+    w.U32(0x4550).U16(0x14c).U16(1).U32(0).U32(0).U32(0).U16(224).U16(0);
+    std::size_t const optional = w.data.size();
+    w.U16(0x10b).PadTo(optional + 92).U32(16).PadTo(optional + 224);
+    w.Put32(optional + 96 + 16, address);
+    w.Text(".rsrc").PadTo(optional + 224 + 8).U32(std::uint32_t(r.data.size())).U32(address).U32(std::uint32_t(r.data.size())).U32(offset).PadTo(offset);
+    return w.Add(r.data).data;
+}
+
+// A visual style of one color and size, with a button of 2x1 pixels: one is
+// green, and one transparent.
+std::vector<std::uint8_t> SmallStyle(std::string const& settings)
+{
+    auto const wide = [](std::string const& text) { return Writer().Wide(text, text.size() + 1).data; };
+    Writer bitmap;
+    bitmap.U32(40).U32(2).U32(1).U16(1).U16(24).U32(0).U32(0).U32(0).U32(0).U32(0).U32(0).U8(0).U8(0x80).U8(0).U8(0xff).U8(0).U8(0xff).U16(0);
+    return Library({ { { 0, "FILERESNAMES" }, { 1, {} }, wide("NORMALBLUE_INI") }, { { 0, "COLORNAMES" }, { 1, {} }, wide("NormalColor") }, { { 0, "SIZENAMES" }, { 1, {} }, wide("NormalSize") },
+        { { 0, "TEXTFILE" }, { 0, "NORMALBLUE_INI" }, wide(settings) }, { { 0, "TEXTFILE" }, { 0, "THEMES_INI" }, wide("[documentation]\nDisplayName = ../Nice\n") }, { { PE::Bitmap, {} }, { 0, "BLUE_BUTTON_BMP" }, bitmap.data } });
 }
 
 std::vector<std::uint8_t> SmallAnimation()
@@ -414,6 +477,46 @@ TEST(ReadsSchemes)
     Mistreat(SmallScheme(), [](auto const& data) { ReadScheme("Bad", data); });
 }
 
+TEST(ImportsVisualStyles)
+{
+    TemporaryDirectory const directory(std::filesystem::temp_directory_path());
+    auto const styles = directory.Path() / "Vitre32/Styles";
+    auto const schemes = directory.Path() / "Vitre32/Schemes";
+    auto const program = SmallStyle("[SysMetrics]\r\nBtnFace = 1 2 3 ; a comment\r\nCaptionBarHeight=30\r\nCaptionFont=Tahoma, 9, bold\r\n"
+                                    "[Button.PushButton]\r\nImageFile=Blue\\Button.bmp\r\nBgType=ImageFile\r\nImageCount=1\r\nSizingMargins=1, 1, 0, 0\r\n[Missing]\r\nImageFile=None.bmp\r\n");
+    auto const names = ImportVisualStyle(PE(program), "Own", styles, schemes);
+    // Neither names nor files lead out of the directories.
+    CHECK(names.size() == 1 && names[0].find('/') == std::string::npos);
+    CHECK(std::filesystem::is_regular_file(schemes / (names[0] + ".ini")));
+
+    ::setenv("XDG_DATA_HOME", directory.Path().c_str(), 1);
+    auto const theme = Vitre::Theme::Load(schemes / (names[0] + ".ini"));
+    CHECK(theme && (*theme)[Vitre::ColorRole::ButtonFace] == Vitre::Color::FromRgb(0x010203));
+    CHECK((*theme)[Vitre::MetricRole::CaptionHeight] == 30 && (*theme)[Vitre::FontRole::Caption].bold && (*theme)[Vitre::FontRole::Caption].pixels == 12);
+    auto const* skin = theme->GetSkin();
+    CHECK(skin && skin->Has("button.pushbutton") && !skin->Has("missing") && !skin->Has("nothing"));
+    // The green side grows, and the transparent one shows what is below.
+    std::vector<std::uint32_t> pixels(4 * 2, 0xffffffff);
+    Vitre::PixelCanvas canvas(pixels.data(), 4, 2, 4);
+    CHECK(skin && skin->Draw(canvas, { 0, 0, 4, 2 }, "button.pushbutton"));
+    CHECK(pixels[0] == 0xff008000 && pixels[3] == 0xffffffff);
+    ::unsetenv("XDG_DATA_HOME");
+
+    CHECK(Throws([&] { ImportVisualStyle(PE(SmallProgram()), "Own", styles, schemes); }));
+    // Broken ones may fail, but not crash.
+    std::mt19937 random(7);
+    for (int i = 0; i < 300; ++i) {
+        auto broken = program;
+        for (int k = 0; k < 6; ++k)
+            broken[0x200 + random() % (broken.size() - 0x200)] = std::uint8_t(random());
+        try {
+            ImportVisualStyle(PE(broken), "Own", styles, schemes);
+        } catch (Error const&) {
+        } catch (std::filesystem::filesystem_error const&) {
+        }
+    }
+}
+
 TEST(PatchesIcons)
 {
     // As a linker would write it
@@ -591,6 +694,13 @@ TEST(SharesOnlyLayouts)
     CHECK(shared.Get("Keyboard", "Layout") == "de" && shared.Get("Display", "Main") == "DP-2");
     CHECK(shared.Get("Monitor DP-2", "Mode") == "1920x1080@60000" && shared.Get("Monitor DP-2", "Position") == "0,0");
     CHECK(!shared.Get("Theme", "Scheme") && !shared.Get("Run", "Command1") && !shared.Get("Keyboard", "RepeatRate"));
+    // The version of Windows only counts with its artwork.
+    std::ofstream(mine) << "[Shell]\nEdition=XP\nWelcomeScreen=false\n";
+    ShareSettings(mine, target);
+    CHECK(!Vitre::ConfigFile::Load(target).value().Get("Shell", "Edition"));
+    std::filesystem::create_directories(directory.Path() / "Windows/XP");
+    ShareSettings(mine, target);
+    CHECK(Vitre::ConfigFile::Load(target).value().Get("Shell", "Edition") == "XP" && Vitre::ConfigFile::Load(target).value().GetBool("Shell", "WelcomeScreen") == false);
     // Someone without settings gets the defaults back.
     ShareSettings(directory.Path() / "none.ini", target);
     CHECK(Vitre::ConfigFile::Load(target).value().Sections().empty());

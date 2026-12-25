@@ -1,6 +1,6 @@
 # Shared, not static: the style and the platform theme are separate plugins in
 # one process, and must see the same ThemeWatcher.
-add_library(LibVitreQtTheme SHARED QtCanvas.cpp QtTheme.cpp ThemeWatcher.cpp WindowPainter.cpp)
+add_library(LibVitreQtTheme SHARED QtCanvas.cpp QtTheme.cpp SoftText.cpp ThemeWatcher.cpp WindowPainter.cpp)
 set_target_properties(LibVitreQtTheme PROPERTIES
     OUTPUT_NAME Vitre32QtTheme
     AUTOMOC ON

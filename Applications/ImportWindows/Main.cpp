@@ -33,9 +33,13 @@ int main(int argc, char** argv)
             return 0;
         }
         if ((arguments.size() == 2 || arguments.size() == 3) && arguments[0] == "--share") {
-            if (arguments.size() == 3)
-                Import::ShareSettings(arguments[2]);
             std::cout << "Copied to " << Import::Share(arguments[1]).string() << '\n';
+            if (arguments.size() == 3)
+                Import::ShareSettings(arguments[2]); // which looks for that
+            return 0;
+        }
+        if (arguments.size() == 2 && arguments[0] == "--share-settings") {
+            Import::ShareSettings(arguments[1]);
             return 0;
         }
         std::filesystem::path target;
@@ -48,6 +52,7 @@ int main(int argc, char** argv)
             std::cerr << "Usage: ImportWindows [--to DIRECTORY] WINDOWS.ISO\n"
                          "       ImportWindows --update\n"
                          "       ImportWindows --share IMPORT [SETTINGS.INI]\n"
+                         "       ImportWindows --share-settings SETTINGS.INI\n"
                          "       ImportWindows --style THEME.MSSTYLES\n"
                          "       ImportWindows --dump PROGRAM.EXE DIRECTORY\n";
             return 2;

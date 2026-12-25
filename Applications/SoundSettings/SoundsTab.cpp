@@ -23,6 +23,7 @@ namespace Vitre {
 static constexpr struct {
     char const* id;
     char const* name;
+    bool isNew { false }; // since Windows XP
 } s_events[] = {
     { "SystemAsterisk", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Asterisk") },
     { "Close", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Close program") },
@@ -40,6 +41,8 @@ static constexpr struct {
     { "SystemStart", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Start Windows") },
     { "EmptyRecycleBin", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Empty Recycle Bin") },
     { "Navigating", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Start Navigation") },
+    { "SystemNotification", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "System Notification"), true },
+    { "WindowsLogoff", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Windows Logoff"), true },
 };
 
 static std::filesystem::path OwnSchemes() { return XdgPaths::DataHome() / "Vitre32/SoundSchemes"; }
@@ -62,7 +65,9 @@ SoundsTab::SoundsTab()
     windows->setIcon(0, QIcon::fromTheme(QStringLiteral("application-x-executable")));
     auto* explorer = new QTreeWidgetItem(m_events, { tr("Windows Explorer") });
     explorer->setIcon(0, QIcon::fromTheme(QStringLiteral("system-file-manager")));
-    for (auto const& [id, name] : s_events) {
+    for (auto const& [id, name, isNew] : s_events) {
+        if (isNew && XdgPaths::Edition() == "2000")
+            continue;
         auto* item = new QTreeWidgetItem(qstrcmp(id, "EmptyRecycleBin") == 0 || qstrcmp(id, "Navigating") == 0 ? explorer : windows, { tr(name) });
         item->setData(0, Qt::UserRole, QString::fromLatin1(id));
     }

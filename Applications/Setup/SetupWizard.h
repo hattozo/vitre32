@@ -149,6 +149,7 @@ public:
 private:
     QComboBox* m_scheme;
     QComboBox* m_keyboard;
+    QString m_edition; // that the schemes are for
     QRadioButton* m_clock12;
     QRadioButton* m_clock24;
     QCheckBox* m_wine;

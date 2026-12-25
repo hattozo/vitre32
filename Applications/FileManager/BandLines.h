@@ -20,15 +20,20 @@ public:
     static constexpr int Below = 5;  // the end of the last one, and some space
     static constexpr int FlagWidth = 38;
 
-    BandLines(QWidget* bar, bool isLast)
+    BandLines(QWidget* bar, bool isLast, int height = Height)
         : QWidget(bar)
         , m_isLast(isLast)
     {
         setAttribute(Qt::WA_TransparentForMouseEvents);
-        bar->setFixedHeight(Height + (isLast ? Below : 0));
+        if (IsSkinned())
+            bar->setFixedHeight(isLast ? 22 : height); // the lines are at the bottom
+        else
+            bar->setFixedHeight(height + (isLast ? Below : 0));
         bar->installEventFilter(this);
         setGeometry(bar->rect());
     }
+
+    static bool IsSkinned() { return ThemeWatcher::Instance().Current().GetSkin(); }
 
     // Windows' flag at the right, which has a line of its own.
     void SetFlag(QPixmap const& flag) { m_flag = flag; }
@@ -47,9 +52,20 @@ protected:
     {
         QPainter painter(this);
         auto const& theme = ThemeWatcher::Instance().Current();
-        int const flag = width() - 2 - FlagWidth;
+        int const flag = width() - (IsSkinned() ? 0 : 2) - FlagWidth;
         if (!m_flag.isNull())
-            painter.drawPixmap(flag, 2, m_flag);
+            painter.drawPixmap(flag, IsSkinned() ? 0 : 2, m_flag);
+        if (auto const* skin = theme.GetSkin()) {
+            // One pale line below each. Windows XP locks them, so they have no grip.
+            auto const shadow = ToQColor(skin->ColorOf("rebar.band", "edgeshadowcolor", theme[ColorRole::ButtonShadow]));
+            if (!m_isLast) {
+                painter.fillRect(0, height() - 2, width(), 1, shadow);
+                painter.fillRect(0, height() - 1, width(), 1, Qt::white);
+            }
+            if (!m_flag.isNull())
+                painter.fillRect(flag - 1, 0, 1, height() - 2, shadow);
+            return;
+        }
         painter.setPen(ToQColor(theme[ColorRole::ButtonShadow]));
         painter.drawLine(0, 0, width() - 2, 0);
         painter.drawLine(0, 0, 0, Height - 1);

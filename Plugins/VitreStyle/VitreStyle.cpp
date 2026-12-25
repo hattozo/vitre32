@@ -278,6 +278,8 @@ void VitreStyle::drawPrimitive(PrimitiveElement element, QStyleOption const* opt
     }
 
     case PE_PanelMenu:
+        if (widget && widget->property("vitreStartPanel").toBool())
+            return; // draws itself
         StylePainter::DrawMenuPanel(canvas, rect, theme);
         return;
 
@@ -371,6 +373,24 @@ void VitreStyle::DrawTreeBranch(QStyleOption const& option, QPainter& painter) c
     }
 }
 
+// A menu bar or toolbar. In Explorer, all of them share one picture, whose height
+// is a property of the window.
+static void PaintBar(QPainter* painter, QRect const& area, Theme const& theme, QWidget const* widget)
+{
+    QtCanvas canvas(*painter);
+    auto const* skin = theme.GetSkin();
+    int const height = skin && widget ? widget->window()->property("vitreRebar").toInt() : 0;
+    if (height == 0) {
+        canvas.FillRect(FromQRect(area), theme[skin ? ColorRole::ButtonFace : ColorRole::Menu]);
+        return;
+    }
+    int const above = widget->mapTo(widget->window(), QPoint(0, 0)).y();
+    painter->save();
+    painter->setClipRect(area, Qt::IntersectClip);
+    skin->Draw(canvas, { 0, -above, widget->window()->width(), height }, "rebar");
+    painter->restore();
+}
+
 void VitreStyle::drawControl(ControlElement element, QStyleOption const* option, QPainter* painter, QWidget const* widget) const
 {
     if (!option || !painter)
@@ -395,18 +415,21 @@ void VitreStyle::drawControl(ControlElement element, QStyleOption const* option,
         return; // PE_PanelMenu covered it
 
     case CE_MenuBarEmptyArea:
-        canvas.FillRect(rect, theme[theme.GetSkin() ? R::ButtonFace : R::Menu]);
+        PaintBar(painter, option->rect, theme, widget);
         return;
 
     case CE_ToolBar:
         // Qt draws lines between toolbars. Explorer has its own.
-        canvas.FillRect(rect, theme[R::ButtonFace]);
+        if (theme.GetSkin())
+            PaintBar(painter, option->rect, theme, widget);
+        else
+            canvas.FillRect(rect, theme[R::ButtonFace]);
         return;
 
     case CE_MenuBarItem:
         if (auto const* item = qstyleoption_cast<QStyleOptionMenuItem const*>(option)) {
             // Menus are white with a skin, but not their bar.
-            canvas.FillRect(rect, theme[theme.GetSkin() ? R::ButtonFace : R::Menu]);
+            PaintBar(painter, option->rect, theme, widget);
             if (theme.GetSkin()) {
                 bool const isOn = option->state & State_Selected;
                 if (isOn)
@@ -841,6 +864,8 @@ int VitreStyle::pixelMetric(PixelMetric metric, QStyleOption const* option, QWid
     case PM_ScrollBarSliderMin:
         return 8;
     case PM_MenuPanelWidth:
+        if (widget && widget->property("vitreStartPanel").toBool())
+            return 0;
         return StylePainter::MenuFrame;
     case PM_MenuHMargin:
     case PM_MenuVMargin:
@@ -849,9 +874,9 @@ int VitreStyle::pixelMetric(PixelMetric metric, QStyleOption const* option, QWid
         return -3;
     case PM_SmallIconSize:
     case PM_MenuBarHMargin:
-        return IsMenuBand(widget) ? 11 : QProxyStyle::pixelMetric(metric, option, widget); // beside its grip
+        return IsMenuBand(widget) ? (ThemeWatcher::Instance().Current().GetSkin() ? 1 : 11) : QProxyStyle::pixelMetric(metric, option, widget); // beside its grip
     case PM_MenuBarVMargin:
-        return IsMenuBand(widget) ? 3 : QProxyStyle::pixelMetric(metric, option, widget);
+        return IsMenuBand(widget) ? (ThemeWatcher::Instance().Current().GetSkin() ? 1 : 3) : QProxyStyle::pixelMetric(metric, option, widget);
 
     case PM_ToolBarIconSize:
     case PM_ButtonIconSize:

@@ -3,6 +3,8 @@
 
 #include "CoverScreen.h"
 
+#include <LibVitreShell/Power.h>
+
 class QComboBox;
 
 namespace Vitre {
@@ -15,7 +17,9 @@ class ShutDownWindow final : public CoverWindow {
 public:
     explicit ShutDownWindow(ShellClient&);
     // From the start menu. Does nothing if it is open already.
-    static void Open(ShellClient&);
+    static void Open(ShellClient&, bool onlyLogOff = false);
+    // With the sound of Windows' end
+    static void Do(Power::Action);
 
 private:
     void Accept();

@@ -61,6 +61,17 @@ std::string Edition()
     return "2000";
 }
 
+std::string Wallpaper()
+{
+    auto const settings = ConfigFile::Load(SettingsFile());
+    if (auto const chosen = settings ? settings->Get("Desktop", "Wallpaper") : std::nullopt)
+        return *chosen;
+    if (Edition() != "XP")
+        return "";
+    auto const path = FindResource("Wallpapers/Bliss.jpg");
+    return path ? path->string() : "";
+}
+
 std::string EditionName() { return "Windows " + Edition(); }
 
 std::string IconTheme()

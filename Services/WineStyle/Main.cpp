@@ -83,6 +83,10 @@ int main(int argc, char** argv)
                 auto values = Wine::ValuesFor(theme, fonts, FontSettings::Load(theme).antialias);
                 auto const icons = Wine::IconValues(XdgPaths::FindResource("Wine").value_or(std::filesystem::path {}));
                 auto const sounds = Wine::SoundValues([scheme = Sound::CurrentScheme()](std::string const& event) { return Sound::FileFor(event, scheme).value_or(std::filesystem::path {}); });
+                for (auto const& own : Wine::StyleValues(Theme::ActivePath())) {
+                    std::erase_if(values, [&](auto const& value) { return value.key == own.key && value.name == own.name; });
+                    values.push_back(own);
+                }
                 values.insert(values.end(), icons.begin(), icons.end());
                 values.insert(values.end(), sounds.begin(), sounds.end());
                 for (auto& prefix : Wine::Prefix::All()) {

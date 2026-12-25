@@ -52,6 +52,7 @@ class CoverScreen final : public QWidget {
 public:
     enum class Background {
         Dots,  // black ones, above the desktop
+        Veil,  // a gray one, as in Windows XP
         Plain, // where Windows asks for passwords
     };
 

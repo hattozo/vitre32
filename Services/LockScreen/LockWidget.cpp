@@ -5,6 +5,7 @@
 #include <LibVitreQtTheme/QtTheme.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreQtTheme/WindowPainter.h>
+#include <LibVitreShell/Account.h>
 #include <LibVitreShell/Banner.h>
 
 #include <QGridLayout>
@@ -15,21 +16,7 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 
-#include <pwd.h>
-#include <unistd.h>
-
 namespace Vitre {
-
-static QString UserName()
-{
-    auto const* user = ::getpwuid(::getuid());
-    if (!user)
-        return QString::number(::getuid());
-    // The full name comes first in the comment field, and may be missing.
-    auto const full = QString::fromLocal8Bit(user->pw_gecos).section(QLatin1Char(','), 0, 0).trimmed();
-    auto const name = QString::fromLocal8Bit(user->pw_name);
-    return full.isEmpty() || full.contains(QLatin1Char('&')) ? name : full;
-}
 
 LockWidget::LockWidget(Authenticator& authenticator)
     : m_authenticator(authenticator)

@@ -28,6 +28,7 @@ public:
     // The data must outlive it. Throws Error.
     explicit PortableExecutable(Bytes);
 
+    Bytes File() const { return m_file; }
     std::vector<Resource> const& Resources() const { return m_resources; }
     // In the first language.
     std::optional<Bytes> Find(Name const& type, Name const& name) const;
@@ -52,6 +53,7 @@ private:
         std::uint32_t offset;
     };
 
+    Bytes m_file;
     bool m_is64Bit { false };
     std::uint16_t m_machine { 0 };
     std::uint16_t m_characteristics { 0 };

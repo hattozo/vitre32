@@ -131,6 +131,11 @@ void ShareSettings(fs::path const& settings, fs::path const& target)
                 shared.Set(section, key, *value);
         }
     };
+    // Without the artwork of that version, the usual look is better.
+    auto const edition = mine.Get("Shell", "Edition").value_or("");
+    std::error_code missing;
+    if (IsSupported(edition) && fs::is_directory(target.parent_path().parent_path().parent_path() / "Windows" / edition, missing))
+        take("Shell", { "Edition", "WelcomeScreen" });
     take("Display", { "Main" });
     take("Keyboard", { "Layout", "Variant", "Options" });
     for (auto const& section : mine.Sections()) {

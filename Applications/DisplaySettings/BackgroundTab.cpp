@@ -121,10 +121,22 @@ void BackgroundTab::Browse()
         Select(path);
 }
 
+QString BackgroundTab::Wallpaper() const { return m_picture->Wallpaper(); }
+QString BackgroundTab::Mode() const { return m_mode->currentData().toString(); }
+
+void BackgroundTab::Choose(QString const& wallpaper, QString const& mode)
+{
+    Select(wallpaper);
+    if (int const index = m_mode->findData(mode); index >= 0)
+        m_mode->setCurrentIndex(index);
+    m_picture->SetMode(Mode());
+    Q_EMIT Modified();
+}
+
 void BackgroundTab::Load(ConfigFile const& settings)
 {
     QSignalBlocker const blocker(this);
-    auto const path = QString::fromStdString(settings.Get("Desktop", "Wallpaper").value_or(""));
+    auto const path = QString::fromStdString(XdgPaths::Wallpaper());
     Select(path);
     m_picture->SetWallpaper(path);
     m_mode->setEnabled(!path.isEmpty());
@@ -139,7 +151,10 @@ void BackgroundTab::Load(ConfigFile const& settings)
 void BackgroundTab::Save(ConfigFile& settings)
 {
     if (m_picture->Wallpaper().isEmpty())
-        settings.Remove("Desktop", "Wallpaper");
+        if (XdgPaths::Edition() == "XP")
+            settings.Set("Desktop", "Wallpaper", ""); // none, not even its own
+        else
+            settings.Remove("Desktop", "Wallpaper");
     else
         settings.Set("Desktop", "Wallpaper", m_picture->Wallpaper().toStdString());
     settings.Set("Desktop", "WallpaperMode", m_mode->currentData().toString().toStdString());

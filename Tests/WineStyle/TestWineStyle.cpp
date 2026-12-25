@@ -68,6 +68,24 @@ TEST(EventsWithoutASoundAreSilent)
     CHECK(heard == 1);
 }
 
+TEST(GivesWineAVisualStyle)
+{
+    char name[] = "/tmp/Vitre32WineTestXXXXXX";
+    fs::path const root = ::mkdtemp(name);
+    fs::create_directories(root / "Vitre32/Styles");
+    auto const scheme = root / "Scheme.ini";
+    std::ofstream(scheme) << "[Style]\nFile=own.msstyles\nColorName=Blue\nSizeName=NormalSize\n";
+    ::setenv("XDG_DATA_HOME", root.c_str(), 1);
+    CHECK(Wine::StyleValues(scheme).empty()); // the file is missing
+    std::ofstream(root / "Vitre32/Styles/own.msstyles") << "x";
+    auto const values = Wine::StyleValues(scheme);
+    CHECK(values.size() == 5 && values[0].name == "ThemeActive" && values[0].data == "\"1\"");
+    std::ofstream(scheme) << "[Style]\nFile=../own.msstyles\n";
+    CHECK(Wine::StyleValues(scheme).empty());
+    ::unsetenv("XDG_DATA_HOME");
+    fs::remove_all(root);
+}
+
 // With a program that stands in for Wine and only notes what it is given.
 TEST(SavesOnceAndRestores)
 {

@@ -138,6 +138,12 @@ static void PaintBackground(QPainter& painter, QRect const& area, CoverScreen::B
         painter.fillRect(area, ToQColor(ThemeWatcher::Instance().Current()[ColorRole::Background]));
         return;
     }
+    if (background == CoverScreen::Background::Veil) {
+        painter.setCompositionMode(QPainter::CompositionMode_Source);
+        painter.fillRect(area, QColor(90, 90, 90, 140));
+        painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
+        return;
+    }
     static QImage const s_tile = [] {
         QImage tile(2, 2, QImage::Format_ARGB32_Premultiplied);
         tile.fill(Qt::transparent);

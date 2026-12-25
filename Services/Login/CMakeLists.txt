@@ -1,7 +1,7 @@
 # The login screen. It runs in the same compositor as the desktop, and greetd,
 # a small daemon, checks the password and starts the session.
 find_package(Qt6 REQUIRED COMPONENTS Network)
-add_executable(Login GreetdClient.cpp LoginWindow.cpp Main.cpp Sessions.cpp)
+add_executable(Login GreetdClient.cpp LoginWindow.cpp Main.cpp Sessions.cpp WelcomeWindow.cpp)
 set_target_properties(Login PROPERTIES AUTOMOC ON)
 target_link_libraries(Login PRIVATE LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::Network Qt6::Widgets)
 install(TARGETS Login RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")

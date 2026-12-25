@@ -2,7 +2,9 @@
 #include "TaskButton.h"
 
 #include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreQtTheme/SoftText.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
+#include <LibVitreShell/Banner.h>
 #include <LibVitreTheme/StylePainter.h>
 
 #include <QEvent>
@@ -27,8 +29,19 @@ QFont TaskButton::LabelFont() const
     return result;
 }
 
+static Skin const* CurrentSkin()
+{
+    auto const* skin = ThemeWatcher::Instance().Current().GetSkin();
+    return skin && skin->Has("start::button") ? skin : nullptr;
+}
+
+// The one of the start button
+static QFont StartFont() { return SoftFont(QStringLiteral("Franklin Gothic Medium"), 19, true); }
+
 QSize TaskButton::sizeHint() const
 {
+    if (m_bold && CurrentSkin()) // as wide as its picture for "start"
+        return { std::max(99, 41 + QFontMetrics(StartFont()).horizontalAdvance(text().toLower()) + 16), 30 };
     if (text().isEmpty())
         return { 23, 22 };
     return { 23 + QFontMetrics(LabelFont()).horizontalAdvance(text()) + 3, 22 };
@@ -57,6 +70,34 @@ void TaskButton::paintEvent(QPaintEvent*)
     state.hovered = underMouse();
     state.pressed = isDown();
     state.checked = isChecked();
+    if (auto const* skin = CurrentSkin(); skin && m_bold) {
+        // Its picture goes on below the screen.
+        skin->Draw(canvas, { 0, 0, width(), std::max(height(), skin->SizeOf("start::button").height) }, "start::button", state.pressed ? 2 : state.hovered ? 1 : 0);
+        int const shift = state.pressed ? 1 : 0;
+        static QPixmap const s_flag = ImportedBitmap("StartFlag");
+        if (s_flag.width() > 16)
+            painter.drawPixmap(10 + shift, 5 + shift, s_flag);
+        else
+            icon().paint(&painter, QRect(12 + shift, 7 + shift, 16, 16));
+        DrawSoftText(painter, { 34 + shift, 21 + shift }, text().toLower(), StartFont(), Qt::white, ToQColor(skin->ColorOf("start::button", "textshadowcolor", Color::FromRgb(0))));
+        return;
+    }
+    if (auto const* skin = CurrentSkin()) {
+        if (m_flat) {
+            // Quick Launch only shows one when the pointer is over it.
+            if (state.hovered || state.pressed)
+                skin->Draw(canvas, FromQRect(rect()), "taskbar::toolbar.button", state.pressed ? 2 : 1);
+        } else {
+            StylePainter::DrawButton(canvas, FromQRect(rect()), theme, ButtonStyle::Task, state);
+        }
+        int const left = text().isEmpty() ? (width() - 16) / 2 : 12;
+        icon().paint(&painter, QRect(left, (height() - 16) / 2, 16, 16));
+        painter.setFont(font());
+        painter.setPen(ToQColor(skin->ColorOf("taskband::toolbar", "textcolor", Color::FromRgb(0xffffff))));
+        QRect const area(33, 0, width() - 33 - 8, height());
+        painter.drawText(area, Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine, painter.fontMetrics().elidedText(text(), Qt::ElideRight, area.width()));
+        return;
+    }
     StylePainter::DrawButton(canvas, FromQRect(rect()), theme, m_flat ? ButtonStyle::Tool : ButtonStyle::Task, state);
 
     int const shift = state.pressed || state.checked ? 1 : 0;

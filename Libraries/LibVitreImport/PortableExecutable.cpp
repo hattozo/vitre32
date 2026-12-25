@@ -18,6 +18,7 @@ std::size_t PortableExecutable::OffsetOf(std::uint32_t address) const
 }
 
 PortableExecutable::PortableExecutable(Bytes file)
+    : m_file(file)
 {
     if (!file.StartsWith("MZ"))
         throw Error("not a program for Windows");

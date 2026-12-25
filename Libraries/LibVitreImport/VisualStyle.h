@@ -17,6 +17,7 @@ namespace Vitre::Import {
 // Style.ini has the settings of the style as they are, with names in lower case:
 //   [button.pushbutton]
 //   imagefile=12-button.png
+// The original goes beside these directories, for Wine.
 // Transparent pixels are already transparent in the pictures. Throws Error.
 std::vector<std::string> ImportVisualStyle(PortableExecutable const&, std::string const& id, std::filesystem::path const& styles, std::filesystem::path const& schemes);
 

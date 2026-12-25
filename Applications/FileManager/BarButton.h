@@ -3,6 +3,7 @@
 
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
+#include <LibVitreTheme/StylePainter.h>
 
 #include <QPainter>
 #include <QStyleOptionToolButton>
@@ -18,12 +19,21 @@ public:
     static constexpr int Height = 24;
     static constexpr int Top = 2;
 
-    explicit BarButton(bool withText = false)
+    // Those of Windows XP have icons of 24 pixels.
+    static bool IsLarge()
+    {
+        static bool const s_isLarge = ThemeWatcher::Instance().Current().GetSkin() && !QIcon::fromTheme(QStringLiteral("toolbar-back")).pixmap(24, 24).isNull() && QIcon::fromTheme(QStringLiteral("toolbar-back")).availableSizes().contains(QSize(24, 24));
+        return s_isLarge;
+    }
+    static int HeightOf(bool mayBeLarge) { return mayBeLarge && IsLarge() ? 40 : Height; }
+
+    explicit BarButton(bool withText = false, bool mayBeLarge = false)
+        : m_isLarge(mayBeLarge && IsLarge())
     {
         setAutoRaise(true);
         setToolButtonStyle(withText ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonIconOnly);
-        setIconSize({ 16, 16 });
-        setFixedHeight(Height);
+        setIconSize(m_isLarge ? QSize(24, 24) : QSize(16, 16));
+        setFixedHeight(HeightOf(mayBeLarge));
         setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     }
 
@@ -33,6 +43,8 @@ public:
     QSize sizeHint() const override
     {
         int const text = HasText() ? fontMetrics().horizontalAdvance(Text()) : 0;
+        if (m_isLarge)
+            return { 6 + 24 + (HasText() ? 4 + text : 0) + 6 + (menu() && !m_hideArrow ? s_arrow : 0), HeightOf(true) };
         if (popupMode() == MenuButtonPopup)
             return { (HasText() ? text + 27 : 24) + s_arrow, Height };
         if (menu() && !m_hideArrow)
@@ -45,6 +57,10 @@ protected:
     void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
+        if (ThemeWatcher::Instance().Current().GetSkin()) {
+            PaintSkin(painter);
+            return;
+        }
         painter.translate(0, Top);
         QtCanvas canvas(painter);
         int const height = Height - Top;
@@ -96,6 +112,37 @@ protected:
     }
 
 private:
+    void PaintSkin(QPainter& painter)
+    {
+        QtCanvas canvas(painter);
+        auto const& theme = ThemeWatcher::Instance().Current();
+        QStyleOptionToolButton option;
+        initStyleOption(&option);
+        ButtonState state;
+        state.enabled = isEnabled();
+        state.hovered = isEnabled() && (option.state & QStyle::State_MouseOver);
+        state.pressed = option.state & QStyle::State_Sunken;
+        state.checked = isChecked();
+        bool const split = popupMode() == MenuButtonPopup;
+        int const mainWidth = split ? width() - s_arrow : width();
+        int const room = m_isLarge ? height() - 2 : height(); // without the lines below
+        Rect const all { 0, 0, width(), room };
+        StylePainter::DrawButton(canvas, { all.x, all.y, mainWidth, all.height }, theme, ButtonStyle::Tool, state);
+        if (split)
+            StylePainter::DrawButton(canvas, { mainWidth, all.y, s_arrow, all.height }, theme, ButtonStyle::Tool, state);
+        int const size = m_isLarge ? 24 : 16;
+        int const left = m_isLarge ? 6 : 4;
+        auto const mode = !isEnabled() ? QIcon::Disabled : state.hovered ? QIcon::Active : QIcon::Normal;
+        auto const pixmap = icon().pixmap(QSize(size, size), devicePixelRatio(), mode);
+        painter.drawPixmap(left, (room - size) / 2, pixmap);
+        painter.setPen(ToQColor(theme[isEnabled() ? ColorRole::ButtonText : ColorRole::GrayText]));
+        if (HasText())
+            painter.drawText(QRect(left + size + 4, 0, width(), room), Qt::AlignVCenter | Qt::AlignLeft, Text());
+        if (split || (menu() && !m_hideArrow))
+            StylePainter::DrawArrow(canvas, { width() - s_arrow, 0, s_arrow, room }, Arrow::Down, 3, theme[isEnabled() ? ColorRole::ButtonText : ColorRole::GrayText]);
+    }
+
+    bool const m_isLarge;
     static constexpr int s_arrow = 13; // the part with the arrow
 
     bool HasText() const { return toolButtonStyle() == Qt::ToolButtonTextBesideIcon; }
@@ -108,13 +155,17 @@ private:
 // The line between groups of them.
 class BarSeparator final : public QWidget {
 public:
-    BarSeparator() { setFixedSize(6, BarButton::Height); }
+    BarSeparator() { setFixedSize(6, BarButton::HeightOf(true)); }
 
 protected:
     void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
         auto const& theme = ThemeWatcher::Instance().Current();
+        if (auto const* skin = theme.GetSkin()) {
+            painter.fillRect(2, 1, 1, height() - 2, ToQColor(skin->ColorOf("rebar.band", "edgeshadowcolor", theme[ColorRole::ButtonShadow])));
+            return;
+        }
         painter.fillRect(2, 2 + BarButton::Top, 1, 20, ToQColor(theme[ColorRole::ButtonShadow]));
         painter.fillRect(3, 2 + BarButton::Top, 1, 20, ToQColor(theme[ColorRole::ButtonHilight]));
     }

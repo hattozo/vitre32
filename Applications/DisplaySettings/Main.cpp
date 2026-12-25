@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
+#include "StyleTab.h"
 #include "Tabs.h"
+
+#include <LibVitreCore/XdgPaths.h>
 
 #include <LibVitreWayland/OnlyOne.h>
 
@@ -24,6 +27,19 @@ int main(int argc, char** argv)
 
     SettingsWindow window(QCoreApplication::translate("DisplaySettings", "Display Properties"));
     auto* background = new BackgroundTab;
+    if (XdgPaths::Edition() == "XP") {
+        auto* style = new StyleTab(*background);
+        window.AddTab(new ThemesTab(*background, *style), QCoreApplication::translate("DisplaySettings", "Themes"), QStringLiteral("themes"));
+        window.AddTab(background, QCoreApplication::translate("DisplaySettings", "Desktop"), QStringLiteral("background"));
+        window.AddTab(new ScreenSaverTab, QCoreApplication::translate("DisplaySettings", "Screen Saver"), QStringLiteral("screensaver"));
+        window.AddTab(style, QCoreApplication::translate("DisplaySettings", "Appearance"), QStringLiteral("appearance"));
+        window.AddTab(new MonitorTab, QCoreApplication::translate("DisplaySettings", "Settings"), QStringLiteral("settings"));
+        auto const open = [&window](QString const& tab) { window.OpenTab(tab == QLatin1String("effects") ? QStringLiteral("appearance") : tab); };
+        open(parser.value(tab));
+        QObject::connect(&onlyOne, &OnlyOne::Wanted, &window, open);
+        window.show();
+        return app.exec();
+    }
     window.AddTab(background, QCoreApplication::translate("DisplaySettings", "Background"), QStringLiteral("background"));
     window.AddTab(new ScreenSaverTab, QCoreApplication::translate("DisplaySettings", "Screen Saver"), QStringLiteral("screensaver"));
     window.AddTab(new AppearanceTab(*background), QCoreApplication::translate("DisplaySettings", "Appearance"), QStringLiteral("appearance"));

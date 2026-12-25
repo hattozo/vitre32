@@ -17,7 +17,9 @@ add_executable(Taskbar
     SecurityWindow.cpp
     StatusNotifier.cpp
     ShutDownWindow.cpp
+    TurnOffWindow.cpp
     StartMenu.cpp
+    StartPanel.cpp
     TaskButton.cpp
     TaskbarWindow.cpp
     TrayWidget.cpp

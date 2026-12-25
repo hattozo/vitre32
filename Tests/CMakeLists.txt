@@ -11,7 +11,7 @@ endfunction()
 vitre_add_test(TestCore SOURCES Core/TestCore.cpp LIBRARIES LibVitreCore)
 vitre_add_test(TestTheme SOURCES Theme/TestTheme.cpp LIBRARIES LibVitreTheme)
 vitre_add_test(TestExt SOURCES Ext/TestExt.cpp LIBRARIES LibVitreExt)
-vitre_add_test(TestImport SOURCES Import/TestImport.cpp LIBRARIES LibVitreImport)
+vitre_add_test(TestImport SOURCES Import/TestImport.cpp LIBRARIES LibVitreImport LibVitreTheme)
 # Set VITRE_TEST_ISO_DIR to a directory with ISOs of Windows.
 vitre_add_test(TestImportIso SOURCES Import/TestImportIso.cpp LIBRARIES LibVitreImport)
 set_tests_properties(TestImportIso PROPERTIES SKIP_RETURN_CODE 77)
@@ -37,7 +37,7 @@ set(file_manager "${PROJECT_SOURCE_DIR}/Applications/FileManager")
 vitre_add_test(TestFileManager
     SOURCES FileManager/TestFileManager.cpp ${file_manager}/ArchiveOperation.cpp ${file_manager}/DiscImage.cpp ${file_manager}/FileOperation.cpp ${file_manager}/FileTable.cpp
         ${file_manager}/FileTransfer.cpp ${file_manager}/FolderOptions.cpp ${file_manager}/InfoPanel.cpp ${file_manager}/UndoHistory.cpp ${file_manager}/MainWindow.cpp ${file_manager}/AddressBar.cpp ${file_manager}/FolderTree.cpp
-        ${file_manager}/PropertiesDialog.cpp ${file_manager}/SearchWindow.cpp ${file_manager}/TrashView.cpp
+        ${file_manager}/PropertiesDialog.cpp ${file_manager}/SearchWindow.cpp ${file_manager}/TaskPane.cpp ${file_manager}/TileView.cpp ${file_manager}/TrashView.cpp
     LIBRARIES LibVitreSettings LibVitreShell LibVitreQtTheme Qt6::Widgets Qt6::Test)
 target_include_directories(TestFileManager PRIVATE "${file_manager}")
 set_target_properties(TestFileManager PROPERTIES AUTOMOC ON)
@@ -57,7 +57,7 @@ set_property(TEST TestNotepad APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offsc
 
 find_package(Qt6 REQUIRED COMPONENTS Network)
 set(login "${PROJECT_SOURCE_DIR}/Services/Login")
-vitre_add_test(TestLogin SOURCES Login/TestLogin.cpp ${login}/GreetdClient.cpp ${login}/LoginWindow.cpp ${login}/Sessions.cpp
+vitre_add_test(TestLogin SOURCES Login/TestLogin.cpp ${login}/GreetdClient.cpp ${login}/LoginWindow.cpp ${login}/WelcomeWindow.cpp ${login}/Sessions.cpp
     LIBRARIES LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::Network Qt6::Widgets Qt6::Test)
 target_include_directories(TestLogin PRIVATE "${login}")
 set_target_properties(TestLogin PROPERTIES AUTOMOC ON)

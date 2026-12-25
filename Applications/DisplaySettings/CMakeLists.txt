@@ -8,6 +8,7 @@ add_executable(DisplaySettings
     AppearancePreview.h
     AppearanceTab.cpp
     ScreenSaverTab.cpp
+    StyleTab.cpp
     )
 set_target_properties(DisplaySettings PROPERTIES AUTOMOC ON)
 target_link_libraries(DisplaySettings PRIVATE LibVitreShell LibVitreSettings LibVitreWayland LibVitreQtTheme LibVitreFont Qt6::Widgets)

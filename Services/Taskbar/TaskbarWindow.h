@@ -4,6 +4,7 @@
 #include "Applets.h"
 #include <LibVitreShell/Launcher.h>
 #include "StartMenu.h"
+#include "StartPanel.h"
 #include "TaskButton.h"
 
 #include <LibVitreWayland/ShellClient.h>
@@ -24,7 +25,9 @@ class QuickLaunch;
 class TaskbarWindow final : public QWidget {
     Q_OBJECT
 public:
-    static constexpr int Height = 28;
+    // With pictures, or as in Windows 2000
+    static bool HasSkin();
+    static int Height();
 
     TaskbarWindow();
 
@@ -46,6 +49,8 @@ private:
     void AddWindow(ShellWindow*);
     void ReturnFocus();
     void LoadStartButton();
+    void ApplySkin();
+    QMenu* CurrentMenu() const;
     void RemoveWindow(ShellWindow*);
     void ShowWindowMenu(ShellWindow*, QPoint);
     void OpenSystemMenu();
@@ -55,6 +60,9 @@ private:
     SystemApplets m_applets;
     TaskButton* m_startButton;
     StartMenu* m_menu;
+    StartPanel* m_panel; // instead of it in Windows XP
+    QWidget* m_tray;
+    QWidget* m_secondGripper;
     QuickLaunch* m_quickLaunch;
     QWidget* m_quickLaunchGripper;
     QHBoxLayout* m_windowLayout;

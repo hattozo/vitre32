@@ -1,0 +1,237 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#include "TileView.h"
+
+#include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreQtTheme/ThemeWatcher.h>
+
+#include <QMouseEvent>
+#include <QPainter>
+#include <QScrollBar>
+
+namespace Vitre {
+
+// Measured from Windows XP
+static constexpr int s_icon = 48;
+
+TileView::TileView(Look look, QWidget* parent)
+    : QListView(parent)
+    , m_look(look)
+{
+    setIconSize({ s_icon, s_icon });
+    setVerticalScrollMode(ScrollPerPixel);
+    setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    setMouseTracking(true);
+    setSelectionMode(SingleSelection);
+}
+
+void TileView::SetTitle(QString const& title)
+{
+    m_title = title;
+    Arrange();
+    viewport()->update();
+}
+
+int TileView::verticalOffset() const { return verticalScrollBar()->value(); }
+
+void TileView::Arrange()
+{
+    m_places.clear();
+    m_titles.clear();
+    m_height = 0;
+    if (!model())
+        return;
+    bool const isCategories = m_look == Look::Categories;
+    int const pitchX = isCategories ? 272 : 218;
+    int const pitchY = isCategories ? 62 : 58;
+    int const left = isCategories ? 20 : 16;
+    int const columns = std::max(1, (viewport()->width() - left) / pitchX);
+    int y = isCategories ? 62 : 0;
+    int column = 0;
+    QString group;
+    for (int row = 0; row < model()->rowCount(rootIndex()); ++row) {
+        auto const next = model()->index(row, 0, rootIndex()).data(GroupRole).toString();
+        if (!isCategories && (row == 0 || next != group)) {
+            if (column > 0)
+                y += pitchY;
+            if (row > 0)
+                y += 11;
+            group = next;
+            m_titles << Title { group, y };
+            y += 31;
+            column = 0;
+        }
+        if (column == columns) {
+            column = 0;
+            y += pitchY;
+        }
+        m_places << QRect(left + column * pitchX, y, pitchX - 8, s_icon + 6);
+        ++column;
+    }
+    m_height = y + pitchY + 10;
+}
+
+void TileView::doItemsLayout()
+{
+    Arrange();
+    QListView::doItemsLayout();
+    updateGeometries();
+}
+
+void TileView::updateGeometries()
+{
+    Arrange();
+    verticalScrollBar()->setRange(0, std::max(0, m_height - viewport()->height()));
+    verticalScrollBar()->setPageStep(viewport()->height());
+    verticalScrollBar()->setSingleStep(20);
+}
+
+QRect TileView::visualRect(QModelIndex const& index) const
+{
+    return index.isValid() && index.row() < m_places.size() ? m_places[index.row()].translated(0, -verticalOffset()) : QRect();
+}
+
+QModelIndex TileView::indexAt(QPoint const& point) const
+{
+    for (int row = 0; row < m_places.size(); ++row) {
+        if (m_places[row].contains(point + QPoint(0, verticalOffset())))
+            return model()->index(row, 0, rootIndex());
+    }
+    return {};
+}
+
+void TileView::scrollTo(QModelIndex const& index, ScrollHint)
+{
+    auto const rect = visualRect(index);
+    if (rect.top() < 0)
+        verticalScrollBar()->setValue(verticalOffset() + rect.top());
+    else if (rect.bottom() > viewport()->height())
+        verticalScrollBar()->setValue(verticalOffset() + rect.bottom() - viewport()->height());
+}
+
+void TileView::setSelection(QRect const& rect, QItemSelectionModel::SelectionFlags flags)
+{
+    QItemSelection selection;
+    for (int row = 0; row < m_places.size(); ++row) {
+        auto const index = model()->index(row, 0, rootIndex());
+        if (visualRect(index).intersects(rect))
+            selection.select(index, index);
+    }
+    selectionModel()->select(selection, flags);
+}
+
+QModelIndex TileView::moveCursor(CursorAction action, Qt::KeyboardModifiers)
+{
+    int const count = int(m_places.size());
+    if (count == 0)
+        return {};
+    int const now = currentIndex().isValid() ? currentIndex().row() : -1;
+    if (now < 0)
+        return model()->index(0, 0, rootIndex());
+    auto const at = [this](int row) { return model()->index(row, 0, rootIndex()); };
+    switch (action) {
+    case MoveHome:
+        return at(0);
+    case MoveEnd:
+        return at(count - 1);
+    case MoveLeft:
+    case MovePrevious:
+        return at(std::max(0, now - 1));
+    case MoveRight:
+    case MoveNext:
+        return at(std::min(count - 1, now + 1));
+    default:
+        break;
+    }
+    // The next one in the same column
+    int const step = action == MoveUp || action == MovePageUp ? -1 : 1;
+    for (int row = now + step; row >= 0 && row < count; row += step) {
+        if (m_places[row].x() == m_places[now].x())
+            return at(row);
+    }
+    return at(now);
+}
+
+void TileView::mouseMoveEvent(QMouseEvent* event)
+{
+    auto const index = indexAt(event->position().toPoint());
+    if (m_look == Look::Categories && index != m_hovered) {
+        m_hovered = index;
+        viewport()->setCursor(index.isValid() ? Qt::PointingHandCursor : Qt::ArrowCursor);
+        viewport()->update();
+    }
+    QListView::mouseMoveEvent(event);
+}
+
+void TileView::mouseReleaseEvent(QMouseEvent* event)
+{
+    QListView::mouseReleaseEvent(event);
+    // Categories are links.
+    if (auto const index = indexAt(event->position().toPoint()); m_look == Look::Categories && index.isValid() && event->button() == Qt::LeftButton)
+        Q_EMIT activated(index);
+}
+
+void TileView::leaveEvent(QEvent* event)
+{
+    m_hovered = QModelIndex();
+    viewport()->update();
+    QListView::leaveEvent(event);
+}
+
+void TileView::paintEvent(QPaintEvent*)
+{
+    QPainter painter(viewport());
+    auto const& theme = ThemeWatcher::Instance().Current();
+    bool const isCategories = m_look == Look::Categories;
+    int const offset = verticalOffset();
+    auto bold = font();
+    bold.setBold(true);
+    if (isCategories) {
+        painter.fillRect(viewport()->rect(), QColor(0x6375d6));
+        QFont large(QStringLiteral("Franklin Gothic Medium"));
+        large.setPixelSize(29);
+        large.setBold(true);
+        large.setStyleStrategy(QFont::PreferAntialias);
+        painter.setFont(large);
+        painter.setPen(QColor(0xd6dff5));
+        painter.drawText(QRect(24, 20 - offset, viewport()->width(), 40), Qt::AlignLeft | Qt::AlignTop, m_title);
+    } else {
+        painter.fillRect(viewport()->rect(), palette().base());
+        for (auto const& title : m_titles) {
+            painter.setFont(bold);
+            painter.setPen(Qt::black);
+            painter.drawText(13, title.y + 14 - offset, title.text);
+            QLinearGradient line(0, 0, 300, 0);
+            line.setColorAt(0, QColor(0x70bfff));
+            line.setColorAt(1, Qt::white);
+            painter.fillRect(0, title.y + 18 - offset, 300, 1, line);
+        }
+    }
+    for (int row = 0; row < m_places.size(); ++row) {
+        auto const index = model()->index(row, 0, rootIndex());
+        auto const area = visualRect(index);
+        if (!area.intersects(viewport()->rect()))
+            continue;
+        bool const isSelected = !isCategories && selectionModel()->isSelected(index);
+        auto const icon = index.data(Qt::DecorationRole).value<QIcon>();
+        icon.paint(&painter, QRect(area.x(), area.y() + 3, s_icon, s_icon), Qt::AlignCenter, isSelected ? QIcon::Selected : QIcon::Normal);
+        auto const text = index.data().toString();
+        auto const detail = index.data(DetailRole).toString();
+        auto used = isCategories ? bold : font();
+        used.setUnderline(isCategories && index == m_hovered);
+        painter.setFont(used);
+        QRect place(area.x() + s_icon + (isCategories ? 6 : 4), area.y(), area.width() - s_icon - 8, area.height());
+        auto const all = detail.isEmpty() ? text : text + QLatin1Char('\n') + detail;
+        auto const box = painter.fontMetrics().boundingRect(place, Qt::AlignVCenter | Qt::AlignLeft | Qt::TextWordWrap, all);
+        if (isSelected)
+            painter.fillRect(box.adjusted(-2, -1, 2, 1), palette().color(hasFocus() ? QPalette::Active : QPalette::Inactive, QPalette::Highlight));
+        painter.setPen(isCategories ? QColor(Qt::white) : isSelected && hasFocus() ? palette().color(QPalette::HighlightedText) : ToQColor(theme[ColorRole::WindowText]));
+        painter.drawText(box, Qt::AlignTop | Qt::AlignLeft | Qt::TextWordWrap, text);
+        if (!detail.isEmpty()) {
+            if (!isSelected)
+                painter.setPen(ToQColor(theme[ColorRole::GrayText]));
+            painter.drawText(box, Qt::AlignBottom | Qt::AlignLeft, detail);
+        }
+    }
+}
+
+}

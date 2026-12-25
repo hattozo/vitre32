@@ -12,6 +12,8 @@
 #include "FolderTree.h"
 #include "PropertiesDialog.h"
 #include "SearchWindow.h"
+#include "TaskPane.h"
+#include "TileView.h"
 #include "TrashView.h"
 #include "UndoHistory.h"
 
@@ -48,6 +50,7 @@
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QStandardItemModel>
+#include <QStandardPaths>
 #include <QStatusBar>
 #include <QStorageInfo>
 #include <QTabBar>
@@ -59,6 +62,8 @@
 #include <QTreeView>
 #include <QUrl>
 #include <QVBoxLayout>
+
+#include <array>
 
 namespace Vitre {
 
@@ -442,7 +447,8 @@ void MainWindow::CreateViews()
     SetUpView(*m_list);
 
     m_computerModel = new QStandardItemModel(this);
-    m_computer = new IconView(false);
+    // Windows XP has groups of tiles.
+    m_computer = TaskPane::IsAvailable() ? static_cast<QListView*>(new TileView(TileView::Look::Groups)) : new IconView(false);
     m_computer->setObjectName(QStringLiteral("computer"));
     m_computer->setModel(m_computerModel);
     m_computer->setMovement(QListView::Static);
@@ -485,6 +491,26 @@ void MainWindow::CreateViews()
             ShowControlPanel();
     });
 
+    m_categoryModel = new QStandardItemModel(this);
+    m_categories = new TileView(TileView::Look::Categories);
+    m_categories->setModel(m_categoryModel);
+    m_categories->SetTitle(tr("Pick a category"));
+    connect(m_categories, &QAbstractItemView::activated, this, [this](QModelIndex const& index) {
+        // One with a single program opens that.
+        auto const category = index.data(Qt::UserRole).toString();
+        std::vector<DesktopEntry> programs;
+        for (auto const& entry : m_launcher.Entries()) {
+            if (entry.IsInControlPanel() && CategoryOf(entry) == category)
+                programs.push_back(entry);
+        }
+        if (programs.size() == 1) {
+            m_launcher.Launch(programs.front());
+            return;
+        }
+        m_category = category;
+        ShowControlPanel();
+        UpdateStatus();
+    });
     m_trashView = new TrashView;
     connect(m_trashView, &TrashView::Changed, this, [this] {
         if (m_path != TrashPlace)
@@ -510,18 +536,23 @@ void MainWindow::CreateViews()
     });
 
     m_views = new QStackedWidget;
-    for (auto* view : { static_cast<QWidget*>(m_icons), static_cast<QWidget*>(m_table), static_cast<QWidget*>(m_list), static_cast<QWidget*>(m_computer), static_cast<QWidget*>(m_control), static_cast<QWidget*>(m_trashView) })
+    for (auto* view : { static_cast<QWidget*>(m_icons), static_cast<QWidget*>(m_table), static_cast<QWidget*>(m_list), static_cast<QWidget*>(m_computer), static_cast<QWidget*>(m_control), static_cast<QWidget*>(m_categories), static_cast<QWidget*>(m_trashView) })
         m_views->addWidget(view);
 
     auto* splitter = new QSplitter;
     splitter->addWidget(m_pane);
     auto* page = new QFrame;
-    page->setFrameStyle(int(QFrame::StyledPanel) | int(QFrame::Sunken));
+    if (TaskPane::IsAvailable())
+        page->setFrameStyle(QFrame::NoFrame);
+    else
+        page->setFrameStyle(int(QFrame::StyledPanel) | int(QFrame::Sunken));
     auto* pageRow = new QHBoxLayout(page);
     pageRow->setContentsMargins(0, 0, 0, 0);
     pageRow->setSpacing(0);
     m_info = new InfoPanel;
     pageRow->addWidget(m_info);
+    m_tasks = new TaskPane;
+    pageRow->addWidget(m_tasks);
     pageRow->addWidget(m_views, 1);
     for (auto* view : m_views->findChildren<QAbstractItemView*>())
         view->setFrameStyle(QFrame::NoFrame);
@@ -680,7 +711,7 @@ void MainWindow::CreateActions()
     auto* bars = new QMenu(tr("&Toolbars"), this);
     bars->addAction(addToLayout(tr("&Standard Buttons"), "ShowToolbar", {}, [this](bool show) { m_tools->setVisible(show); }));
     bars->addAction(addToLayout(tr("&Address Bar"), "ShowLocationBar", {}, [this](bool show) { m_location->setVisible(show); }));
-    auto* status = addToLayout(tr("Status &Bar"), "ShowStatusBar", {}, [this](bool show) { statusBar()->setVisible(show); });
+    auto* status = addToLayout(tr("Status &Bar"), "ShowStatusBar", {}, [this](bool show) { statusBar()->setVisible(show); }, !TaskPane::IsAvailable());
     m_showFolders = addToLayout(tr("&Folders"), "ShowFolderPane", QKeySequence(Qt::CTRL | Qt::Key_P), [this](bool show) {
         m_pane->setVisible(show);
         FitInfo();
@@ -770,14 +801,17 @@ void MainWindow::CreateActions()
 void MainWindow::CreateToolBars()
 {
     auto* lines = new BandLines(menuBar(), false);
-    if (auto const picture = ImportedBitmap("Throbber"); !picture.isNull()) {
+    if (auto const picture = ImportedBitmap(BarButton::IsLarge() ? "Flag" : "Throbber"); !picture.isNull()) {
         QPixmap box(BandLines::FlagWidth, 22);
-        box.fill(picture.toImage().pixelColor(0, 0));
+        box.fill(BarButton::IsLarge() ? QColor(Qt::white) : picture.toImage().pixelColor(0, 0));
         QPainter painter(&box);
         painter.drawPixmap(8, 0, picture, 0, 0, 22, 22);
         painter.end();
         lines->SetFlag(box);
     }
+    // The style paints one picture behind all of them.
+    if (BandLines::IsSkinned())
+        setProperty("vitreRebar", 24 + BarButton::HeightOf(true) + 22);
     menuBar()->setProperty("vitreMenuBand", true); // its items are wider: see VitreStyle
 
     auto* tools = m_tools = addToolBar(tr("Standard Buttons"));
@@ -786,12 +820,12 @@ void MainWindow::CreateToolBars()
     tools->setIconSize({ 16, 16 });
     tools->layout()->setContentsMargins(0, 0, 0, 0);
     tools->layout()->setSpacing(0);
-    new BandLines(tools, false);
+    new BandLines(tools, false, BarButton::HeightOf(true));
     auto* grip = new QWidget;
-    grip->setFixedSize(BandLines::Left + 1, BandLines::Height);
+    grip->setFixedSize(BandLines::IsSkinned() ? 3 : BandLines::Left + 1, 24);
     tools->addWidget(grip);
     auto const add = [tools](QAction* action, char const* icon, char const* fallback, bool withText) {
-        auto* button = new BarButton(withText);
+        auto* button = new BarButton(withText, true);
         button->setDefaultAction(action);
         // The menus show the smaller icons of the actions.
         QObject::connect(action, &QAction::changed, button, [button, icon, fallback] { button->setIcon(Launcher::ToolbarIcon(icon, fallback)); });
@@ -815,7 +849,9 @@ void MainWindow::CreateToolBars()
     tools->addWidget(new BarSeparator);
     add(m_searchHere, "search", "system-search", true)->setText(tr("Search"));
     add(m_showFolders, "folders", "folder", true);
-    auto* history = new BarButton(true);
+    // Windows XP shows fewer of them.
+    bool const isLarge = BarButton::IsLarge();
+    auto* history = new BarButton(true, true);
     history->setText(tr("History"));
     history->HideArrow();
     history->setIcon(Launcher::ToolbarIcon("history", "document-open-recent"));
@@ -828,10 +864,15 @@ void MainWindow::CreateToolBars()
         for (int i = int(m_history.size()) - 1; i >= 0 && i >= m_history.size() - 15; --i)
             places->addAction(IconOfPlace(m_history[i]), NameOfPlace(m_history[i]), this, [this, step = i - m_position] { GoInHistory(step); });
     });
-    tools->addWidget(history);
+    if (isLarge)
+        history->hide();
+    else
+        tools->addWidget(history);
     tools->addWidget(new BarSeparator);
-    add(m_moveTo, "move-to", "edit-cut", false);
-    add(m_copyTo, "copy-to", "edit-copy", false);
+    if (!isLarge) {
+        add(m_moveTo, "move-to", "edit-cut", false);
+        add(m_copyTo, "copy-to", "edit-copy", false);
+    }
     // Windows does not gray these out when there is nothing to do.
     auto const always = [this, tools](QAction* action) {
         auto* copy = new QAction(action->toolTip(), tools);
@@ -839,10 +880,12 @@ void MainWindow::CreateToolBars()
         connect(copy, &QAction::triggered, action, &QAction::trigger);
         return copy;
     };
-    add(always(m_trash), "delete", "edit-delete", false);
-    add(always(m_undo), "undo", "edit-undo", false);
-    tools->addWidget(new BarSeparator);
-    auto* views = new BarButton;
+    if (!isLarge) {
+        add(always(m_trash), "delete", "edit-delete", false);
+        add(always(m_undo), "undo", "edit-undo", false);
+        tools->addWidget(new BarSeparator);
+    }
+    auto* views = new BarButton(false, true);
     views->setIcon(Launcher::ToolbarIcon("views", "view-list-icons"));
     views->setToolTip(tr("Views"));
     views->setPopupMode(QToolButton::InstantPopup);
@@ -927,24 +970,92 @@ QString MainWindow::ParentOf(QString const& path) const
 void MainWindow::ShowComputer()
 {
     m_computerModel->clear();
-    auto const add = [this](QIcon const& icon, QString const& name, QString const& path) {
+    auto const add = [this](QIcon const& icon, QString const& name, QString const& path, QString const& group = {}) {
         auto* item = new QStandardItem(icon, name);
+        item->setData(group, TileView::GroupRole);
         item->setEditable(false);
         item->setData(path, Qt::UserRole);
         m_computerModel->appendRow(item);
     };
-    for (auto const& volume : Volumes())
-        add(volume.icon, volume.name, volume.path);
-    add(IconOfPlace(ControlPlace), NameOfPlace(ControlPlace), ControlPlace);
+    if (qobject_cast<TileView*>(m_computer)) {
+        auto const files = tr("Files Stored on This Computer");
+        auto const documents = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+        add(QIcon::fromTheme(QStringLiteral("folder")), tr("%1's Documents").arg(qEnvironmentVariable("USER")), documents, files);
+        if (documents != QDir::homePath())
+            add(QIcon::fromTheme(QStringLiteral("folder")), tr("%1's Files").arg(qEnvironmentVariable("USER")), QDir::homePath(), files);
+        for (bool const isRemovable : { false, true }) {
+            for (auto const& volume : Volumes()) {
+                bool const canGo = volume.path.startsWith(QLatin1String("/run/media/")) || volume.path.startsWith(QLatin1String("/media/")) || DiscImage::CanUnmount(volume.path);
+                if (canGo == isRemovable)
+                    add(volume.icon, volume.name, volume.path, isRemovable ? tr("Devices with Removable Storage") : tr("Hard Disk Drives"));
+            }
+        }
+    } else {
+        for (auto const& volume : Volumes())
+            add(volume.icon, volume.name, volume.path);
+        add(IconOfPlace(ControlPlace), NameOfPlace(ControlPlace), ControlPlace);
+    }
     m_selection->clear();
     m_views->setCurrentWidget(m_computer);
 }
 
+// Those of Windows XP, in its order: down the first column, and then the second
+static constexpr struct {
+    char const* id;
+    char const* name;
+    char const* icon;
+    std::array<char const*, 6> programs;
+} s_categories[] = {
+    { "appearance", QT_TRANSLATE_NOOP("Vitre::MainWindow", "Appearance and Themes"), "category-appearance", { "DisplaySettings", "TaskbarSettings", "Fonts" } },
+    { "hardware", QT_TRANSLATE_NOOP("Vitre::MainWindow", "Printers and Other Hardware"), "category-hardware", { "MouseSettings", "KeyboardSettings", "cups", "printer" } },
+    { "network", QT_TRANSLATE_NOOP("Vitre::MainWindow", "Network and Internet Connections"), "category-network", { "NetworkConnections", "nm-", "bluetooth", "blueman" } },
+    { "users", QT_TRANSLATE_NOOP("Vitre::MainWindow", "User Accounts"), "system-users", { "UserAccounts" } },
+    { "programs", QT_TRANSLATE_NOOP("Vitre::MainWindow", "Add or Remove Programs"), "add-remove-programs", { "PackageManager", "DefaultPrograms" } },
+    { "regional", QT_TRANSLATE_NOOP("Vitre::MainWindow", "Date, Time, Language, and Regional Options"), "category-regional", { "ClockSettings", "RegionalOptions" } },
+    { "sounds", QT_TRANSLATE_NOOP("Vitre::MainWindow", "Sounds, Speech, and Audio Devices"), "category-sounds", { "SoundSettings", "VolumeMixer", "pavucontrol" } },
+    { "accessibility", QT_TRANSLATE_NOOP("Vitre::MainWindow", "Accessibility Options"), "preferences-desktop-accessibility", { "AccessibilityOptions" } },
+    { "performance", QT_TRANSLATE_NOOP("Vitre::MainWindow", "Performance and Maintenance"), "category-performance", { "SystemProperties", "SystemMonitor", "PowerOptions" } },
+};
+
+QString MainWindow::CategoryOf(DesktopEntry const& entry)
+{
+    auto const id = QString::fromStdString(entry.id);
+    for (auto const& category : s_categories) {
+        for (auto const* program : category.programs) {
+            if (program && id.contains(QLatin1String(program), Qt::CaseInsensitive))
+                return QLatin1String(category.id);
+        }
+    }
+    return QLatin1String(entry.HasCategory("HardwareSettings") || entry.HasCategory("Printing") ? "hardware" : entry.HasCategory("Network") ? "network" : "performance");
+}
+
+static bool HasClassicControlPanel() { return ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).GetBool("FileManager", "ClassicControlPanel").value_or(false); }
+
+void MainWindow::ShowCategories()
+{
+    m_categoryModel->clear();
+    for (auto const& category : s_categories) {
+        // Those of the usual icons are too small.
+        auto icon = QIcon::fromTheme(QLatin1String(category.icon));
+        auto* item = new QStandardItem(icon.isNull() ? QIcon::fromTheme(QStringLiteral("control-panel")) : icon, tr(category.name));
+        item->setEditable(false);
+        item->setToolTip(tr(category.name));
+        item->setData(QLatin1String(category.id), Qt::UserRole);
+        m_categoryModel->appendRow(item);
+    }
+    m_selection->clear();
+    m_views->setCurrentWidget(m_categories);
+}
+
 void MainWindow::ShowControlPanel()
 {
+    if (TaskPane::IsAvailable() && !HasClassicControlPanel() && m_category.isEmpty()) {
+        ShowCategories();
+        return;
+    }
     std::vector<DesktopEntry> programs;
     for (auto const& entry : m_launcher.Entries()) {
-        if (entry.IsInControlPanel())
+        if (entry.IsInControlPanel() && (m_category.isEmpty() || CategoryOf(entry) == m_category))
             programs.push_back(entry);
     }
     std::sort(programs.begin(), programs.end(), [](auto const& a, auto const& b) {
@@ -976,6 +1087,7 @@ void MainWindow::Navigate(QString const& wanted, bool remember)
         Sound::Play("Navigating");
     if (wanted == ComputerPlace || wanted == ControlPlace || wanted == TrashPlace) {
         m_path = wanted;
+        m_category.clear();
         m_toSelect.clear();
         if (remember) {
             m_history = m_history.mid(0, m_position + 1);
@@ -1037,7 +1149,7 @@ void MainWindow::GoInHistory(int step)
 void MainWindow::LocationChanged()
 {
     setWindowTitle(RootFiles::IsWindow() ? tr("%1 (Administrator)").arg(NameOfPlace(m_path)) : NameOfPlace(m_path));
-    setWindowIcon(m_path == ControlPlace || m_path == TrashPlace ? IconOfPlace(m_path) : QIcon::fromTheme(QStringLiteral("system-file-manager")));
+    setWindowIcon(m_path == ControlPlace || m_path == TrashPlace || TaskPane::IsAvailable() ? IconOfPlace(m_path) : QIcon::fromTheme(QStringLiteral("system-file-manager")));
     for (auto* action : m_fileOnly)
         action->setVisible(m_path != TrashPlace);
     m_delete->setVisible(m_path != TrashPlace);
@@ -1519,8 +1631,116 @@ void MainWindow::UpdateStatus()
                                           : tr("%1 object(s) (Disk free space: %2)").arg(count).arg(QLocale().formattedDataSize(QStorageInfo(m_path).bytesAvailable(), 2, QLocale::DataSizeTraditionalFormat)));
 }
 
+// The words of Windows XP
+void MainWindow::UpdateTasks()
+{
+    if (!TaskPane::IsAvailable())
+        return;
+    using Task = TaskPane::Task;
+    using Group = TaskPane::Group;
+    auto const icon = [](char const* name) { return QIcon::fromTheme(QLatin1String(name)); };
+    auto const run = [](char const* program, char const* argument = nullptr) {
+        return [program, argument] {
+            QStringList command { QCoreApplication::applicationDirPath() + QLatin1Char('/') + QLatin1String(program) };
+            if (argument)
+                command << QLatin1String(argument);
+            Launcher::Run(command);
+        };
+    };
+    auto const place = [this](QString const& path) { return Task { IconOfPlace(path), NameOfPlace(path), [this, path] { Navigate(path); } }; };
+    auto const documents = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    QList<Group> groups;
+    Group places { tr("Other Places") };
+    Group details { tr("Details") };
+    auto const selected = m_path == TrashPlace ? QStringList {} : Selection();
+    if (m_path == ComputerPlace) {
+        groups << Group { tr("System Tasks"), { { icon("document-properties"), tr("View system information"), run("SystemProperties") }, { icon("add-remove-programs"), tr("Add or remove programs"), run("PackageManager") }, { icon("control-panel"), tr("Change a setting"), [this] { Navigate(ControlPlace); } } } };
+        places.tasks << place(documents) << place(ControlPlace) << place(TrashPlace);
+    } else if (m_path == ControlPlace) {
+        bool const isClassic = HasClassicControlPanel();
+        Group panel { tr("Control Panel") };
+        panel.isSpecial = true;
+        if (!m_category.isEmpty())
+            panel.tasks << Task { icon("go-previous"), tr("Pick another category"), [this] { Navigate(ControlPlace); } };
+        panel.tasks << Task { icon("control-panel"), isClassic ? tr("Switch to Category View") : tr("Switch to Classic View"), [this, isClassic] {
+            Remember("ClassicControlPanel", !isClassic);
+            m_category.clear();
+            ShowControlPanel();
+            UpdateStatus();
+        } };
+        groups << panel;
+        groups << Group { tr("See Also"), { { icon("system-software-install"), tr("Package Manager"), run("PackageManager") }, { icon("preferences-desktop-default-applications"), tr("Default Programs"), run("Applets", "defaults") } } };
+        places.tasks << place(ComputerPlace) << place(documents);
+    } else if (m_path == TrashPlace) {
+        Group tasks { tr("Recycle Bin Tasks") };
+        auto const chosen = m_trashView->Selection();
+        if (!m_trashView->Items().isEmpty())
+            tasks.tasks << Task { icon("user-trash"), tr("Empty the Recycle Bin"), [this] { m_emptyTrash->trigger(); } };
+        if (!chosen.isEmpty())
+            tasks.tasks << Task { icon("edit-undo"), chosen.size() == 1 ? tr("Restore this item") : tr("Restore the selected items"), [this] { m_restore->trigger(); } };
+        else if (!m_trashView->Items().isEmpty())
+            tasks.tasks << Task { icon("edit-undo"), tr("Restore all items"), [this] { m_trashView->Restore(m_trashView->Items()); } };
+        groups << tasks;
+        places.tasks << Task { icon("user-desktop"), tr("Desktop"), [this] { Navigate(QStandardPaths::writableLocation(QStandardPaths::DesktopLocation)); } } << place(documents) << place(ComputerPlace);
+    } else {
+        Group tasks { tr("File and Folder Tasks") };
+        auto const add = [&](char const* name, QString const& text, QAction* action) {
+            if (action->isEnabled())
+                tasks.tasks << Task { icon(name), text, [action] { action->trigger(); } };
+        };
+        bool const isFolder = selected.size() == 1 && QFileInfo(selected.first()).isDir();
+        if (selected.isEmpty()) {
+            add("folder-new", tr("Make a new folder"), m_newFolder);
+            add("edit-paste", tr("Paste the copied items"), m_paste);
+            tasks.tasks << Task { icon("system-search"), tr("Search this folder"), [this] { m_searchHere->trigger(); } };
+        } else if (selected.size() == 1) {
+            add("task-rename", isFolder ? tr("Rename this folder") : tr("Rename this file"), m_rename);
+            add("task-move", isFolder ? tr("Move this folder") : tr("Move this file"), m_moveTo);
+            add("task-copy", isFolder ? tr("Copy this folder") : tr("Copy this file"), m_copyTo);
+            add("edit-delete", isFolder ? tr("Delete this folder") : tr("Delete this file"), m_trash);
+        } else {
+            add("task-move", tr("Move the selected items"), m_moveTo);
+            add("task-copy", tr("Copy the selected items"), m_copyTo);
+            add("edit-delete", tr("Delete the selected items"), m_trash);
+        }
+        groups << tasks;
+        if (auto const parent = ParentOf(m_path); parent != m_path && parent != ComputerPlace)
+            places.tasks << place(parent);
+        for (auto const& path : QStringList { documents, ComputerPlace, TrashPlace }) {
+            if (path != m_path && (places.tasks.isEmpty() || places.tasks.first().text != NameOfPlace(path)))
+                places.tasks << place(path);
+        }
+    }
+    groups << places;
+    auto const date = [](QFileInfo const& file) { return tr("Date Modified: %1").arg(QLocale().toString(file.lastModified(), QLocale::LongFormat)); };
+    if (selected.size() == 1) {
+        QFileInfo const file(selected.first());
+        details.details << file.fileName() << m_model->index(selected.first()).siblingAtColumn(FileModel::Type).data().toString() << date(file);
+        if (!file.isDir())
+            details.details << tr("Size: %1").arg(InfoPanel::ThreeDigits(file.size()));
+    } else if (selected.size() > 1) {
+        qint64 bytes = 0;
+        for (auto const& path : selected)
+            bytes += QFileInfo(path).isDir() ? 0 : QFileInfo(path).size();
+        details.details << tr("%1 items selected.").arg(selected.size()) << tr("Total File Size: %1").arg(InfoPanel::ThreeDigits(bytes));
+    } else {
+        details.details << NameOfPlace(m_path) << (IsVirtual() ? tr("System Folder") : tr("File Folder"));
+        auto const marked = m_path == ComputerPlace ? m_computer->selectionModel()->selectedIndexes() : QModelIndexList {};
+        for (auto const& volume : Volumes()) {
+            if (!marked.isEmpty() && volume.path == marked.first().data(Qt::UserRole).toString())
+                details.details = { marked.first().data().toString(), volume.type, tr("Free Space: %1").arg(InfoPanel::ThreeDigits(volume.free)), tr("Total Size: %1").arg(InfoPanel::ThreeDigits(volume.total)) };
+        }
+        if (!IsVirtual())
+            details.details << date(QFileInfo(m_path));
+    }
+    if (m_path != ControlPlace)
+        groups << details;
+    m_tasks->SetGroups(groups);
+}
+
 void MainWindow::UpdateInfo()
 {
+    UpdateTasks();
     m_info->SetPlace(IconOfPlace(m_path), NameOfPlace(m_path));
     if (m_path == TrashPlace) {
         DescribeTrash();
@@ -1595,7 +1815,11 @@ void MainWindow::resizeEvent(QResizeEvent* event)
 // The panel needs room, which the files need more.
 void MainWindow::FitInfo()
 {
-    m_info->setVisible(m_options.webView && width() - (m_pane->isHidden() ? 0 : m_pane->width()) >= 420);
+    // In Windows XP, the folders take the place of the tasks.
+    bool const hasTasks = TaskPane::IsAvailable();
+    bool const fits = m_options.webView && width() - (m_pane->isHidden() ? 0 : m_pane->width()) >= 420;
+    m_info->setVisible(fits && !hasTasks);
+    m_tasks->setVisible(fits && hasTasks && m_pane->isHidden());
 }
 
 }

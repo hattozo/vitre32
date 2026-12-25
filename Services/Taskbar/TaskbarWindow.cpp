@@ -40,12 +40,44 @@ namespace Vitre {
 
 static constexpr int s_slideStep = 15; // milliseconds
 
+namespace {
+
+// Around the clock and the icons beside it
+class TrayFrame final : public QWidget {
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        QtCanvas canvas(painter);
+        auto const& theme = ThemeWatcher::Instance().Current();
+        if (auto const* skin = theme.GetSkin(); !skin || !skin->Draw(canvas, FromQRect(rect()), "traynotifyhoriz::traynotify.background"))
+            StylePainter::DrawFrame(canvas, FromQRect(rect()), theme, FrameStyle::SunkenPanel);
+    }
+};
+
+}
+
+bool TaskbarWindow::HasSkin()
+{
+    auto const* skin = ThemeWatcher::Instance().Current().GetSkin();
+    return skin && skin->Has("taskbar.backgroundbottom");
+}
+
+int TaskbarWindow::Height() { return HasSkin() ? 30 : 28; }
+
+QMenu* TaskbarWindow::CurrentMenu() const
+{
+    auto const* skin = ThemeWatcher::Instance().Current().GetSkin();
+    return skin && skin->Has("startpanel.userpane") ? static_cast<QMenu*>(m_panel) : m_menu;
+}
+
 TaskbarWindow::TaskbarWindow()
     : m_startButton(new TaskButton(this))
     , m_menu(new StartMenu(m_launcher, m_shell, this))
+    , m_panel(new StartPanel(m_launcher, m_shell, *m_menu, this))
 {
     setWindowTitle(QStringLiteral("Taskbar"));
-    setFixedHeight(Height);
+    setFixedHeight(Height());
     setAcceptDrops(true); // for Quick Launch, which has no width while it is empty
     setAttribute(Qt::WA_AlwaysShowToolTips); // a panel is never the active window
 
@@ -68,7 +100,8 @@ TaskbarWindow::TaskbarWindow()
         menu->popup(mapToGlobal(QPoint(m_startButton->x(), 0)) - QPoint(0, menu->sizeHint().height()));
     });
     connect(m_startButton, &QAbstractButton::pressed, this, &TaskbarWindow::OpenSystemMenu);
-    connect(m_menu, &QMenu::aboutToHide, this, [this] { m_startButton->setDown(false); });
+    for (QMenu* menu : { static_cast<QMenu*>(m_menu), static_cast<QMenu*>(m_panel) })
+        connect(menu, &QMenu::aboutToHide, this, [this] { m_startButton->setDown(false); });
     connect(&m_shell, &ShellClient::SystemMenuRequested, this, &TaskbarWindow::OpenSystemMenu);
     connect(&m_shell, &ShellClient::ShortcutPressed, this, [this](ShellClient::Shortcut shortcut) {
         if (shortcut == ShellClient::Shortcut::Run)
@@ -94,7 +127,8 @@ TaskbarWindow::TaskbarWindow()
     layout->addWidget(m_quickLaunchGripper);
     layout->addWidget(m_quickLaunch);
     layout->addSpacing(5);
-    layout->addWidget(new Gripper);
+    m_secondGripper = new Gripper;
+    layout->addWidget(m_secondGripper);
     layout->addSpacing(1);
 
     m_windowLayout = new QHBoxLayout;
@@ -110,16 +144,31 @@ TaskbarWindow::TaskbarWindow()
     connect(&m_shell, &ShellClient::WindowRemoved, this, &TaskbarWindow::RemoveWindow);
 
     AddTray(*layout);
+    ApplySkin();
+    connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, &TaskbarWindow::ApplySkin);
     connect(&m_slide, &QTimer::timeout, this, &TaskbarWindow::Slide);
     connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, &TaskbarWindow::PlaceItself);
 }
 
+// The measures of both
+void TaskbarWindow::ApplySkin()
+{
+    bool const hasSkin = HasSkin();
+    setFixedHeight(Height());
+    layout()->setContentsMargins(hasSkin ? QMargins(0, 0, 0, 0) : QMargins(2, 4, 2, 2));
+    m_tray->setFixedHeight(hasSkin ? Height() : 22);
+    m_tray->layout()->setContentsMargins(hasSkin ? QMargins(19, 2, 4, 0) : QMargins(4, 1, 1, 1));
+    m_windowLayout->setSpacing(hasSkin ? 0 : 3);
+    m_secondGripper->setVisible(!hasSkin);
+    for (auto* button : std::as_const(m_buttons))
+        button->setFixedHeight(hasSkin ? 28 : 22);
+    LoadStartButton();
+}
+
 void TaskbarWindow::AddTray(QHBoxLayout& layout)
 {
-    auto* tray = new QFrame;
-    tray->setFrameStyle(int(QFrame::Panel) | int(QFrame::Sunken));
-    tray->setLineWidth(1);
-    tray->setFixedHeight(22);
+    auto* tray = new TrayFrame;
+    m_tray = tray;
     auto* row = new QHBoxLayout(tray);
     row->setContentsMargins(3, 0, 0, 0);
     row->setSpacing(2);
@@ -147,7 +196,7 @@ void TaskbarWindow::AddWindow(ShellWindow* window)
     button->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     button->setMinimumWidth(24);
     button->setMaximumWidth(160);
-    button->setFixedHeight(22);
+    button->setFixedHeight(HasSkin() ? 28 : 22);
     m_buttons.insert(window, button);
     button->installEventFilter(this);
     m_sorter->Watch(*button);
@@ -306,7 +355,7 @@ void TaskbarWindow::contextMenuEvent(QContextMenuEvent* event)
 void TaskbarWindow::PlaceItself()
 {
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
-    bool const showQuickLaunch = settings.GetBool("Taskbar", "ShowQuickLaunch").value_or(true);
+    bool const showQuickLaunch = settings.GetBool("Taskbar", "ShowQuickLaunch").value_or(!HasSkin());
     m_quickLaunch->setVisible(showQuickLaunch);
     m_quickLaunchGripper->setVisible(showQuickLaunch);
     bool const onTop = settings.GetBool("Taskbar", "AlwaysOnTop").value_or(true);
@@ -326,7 +375,7 @@ void TaskbarWindow::ApplyPlace()
 {
     // Out of the way, it takes no space from the windows.
     bool const takesSpace = m_onTop && !m_autoHide;
-    UpdateLayerSurface(*this, m_onTop ? LayerOptions::Layer::Top : LayerOptions::Layer::Bottom, takesSpace ? Height : 0, -m_hidden);
+    UpdateLayerSurface(*this, m_onTop ? LayerOptions::Layer::Top : LayerOptions::Layer::Bottom, takesSpace ? Height() : 0, -m_hidden);
     update(); // sends the change
 }
 
@@ -340,7 +389,7 @@ void TaskbarWindow::enterEvent(QEnterEvent* event)
 void TaskbarWindow::Slide()
 {
     bool const wanted = !m_autoHide || underMouse() || QApplication::activePopupWidget() || QApplication::mouseButtons() != Qt::NoButton;
-    int const target = wanted ? 0 : Height - 2; // two rows stay, for the pointer to find
+    int const target = wanted ? 0 : Height() - 2; // two rows stay, for the pointer to find
     if (m_hidden == target) {
         // Look again later whether the pointer is still there.
         if (wanted && m_autoHide)
@@ -361,21 +410,28 @@ void TaskbarWindow::OpenSystemMenu()
         ApplyPlace();
         m_slide.start(500);
     }
-    if (m_menu->isVisible()) {
-        m_menu->close();
+    auto* menu = CurrentMenu();
+    if (menu->isVisible()) {
+        menu->close();
         return;
     }
+    m_panel->Refresh();
     m_startButton->setDown(true);
     // The menu fills itself when shown; its size is needed before that.
-    m_menu->ensurePolished();
+    menu->ensurePolished();
     auto const corner = m_startButton->mapToGlobal(QPoint(0, 0));
-    m_menu->popup(QPoint(corner.x(), mapToGlobal(QPoint(0, 0)).y() - m_menu->sizeHint().height() + 2));
+    menu->popup(QPoint(corner.x(), mapToGlobal(QPoint(0, 0)).y() - menu->sizeHint().height() + (menu == m_menu ? 2 : 0)));
 }
 
 void TaskbarWindow::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
     auto const& theme = ThemeWatcher::Instance().Current();
+    if (HasSkin()) {
+        QtCanvas canvas(painter);
+        theme.GetSkin()->Draw(canvas, FromQRect(rect()), "taskbar.backgroundbottom");
+        return;
+    }
     painter.fillRect(rect(), ToQColor(theme[ColorRole::ButtonFace]));
     painter.fillRect(0, 1, width(), 1, ToQColor(theme[ColorRole::ButtonHilight]));
 }

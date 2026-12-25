@@ -31,6 +31,7 @@ static constexpr int s_lineHeight = 13;
 static constexpr int s_below = 12; // the last line
 static constexpr int s_iconSpace = 23; // of a small one and what is beside it
 static constexpr int s_radius = 6;
+static constexpr int s_higher = 4; // what everything is in Windows XP
 static constexpr int s_mostWidth = 300; // of the text
 static constexpr int s_leastWidth = 150;
 static constexpr int s_mostLines = 4; // until the pointer is over it
@@ -68,7 +69,10 @@ static int LayOutText(QString text, QFont const& font, QRect const& area, QPaint
     return shown * s_lineHeight;
 }
 
+// Windows XP has a picture for the button that closes it, which is always there.
 static Theme const& CurrentTheme() { return ThemeWatcher::Instance().Current(); }
+static bool HasClosePicture() { return CurrentTheme().GetSkin() && CurrentTheme().GetSkin()->Has("tooltip.close"); }
+static int Raise() { return HasClosePicture() ? s_higher : 0; }
 
 NotificationView::NotificationView(Notification content, QWidget* parent)
     : QWidget(parent)
@@ -97,7 +101,7 @@ void NotificationView::SetContent(Notification content)
     setAccessibleDescription(m_content.text);
     // As wide as the text needs
     QFontMetrics const metrics(LoadFont(FontKind::System));
-    int wanted = QFontMetrics(LoadFont(FontKind::Title)).horizontalAdvance(m_content.title) + TitleLeft() - TextLeft();
+    int wanted = QFontMetrics(LoadFont(FontKind::Title)).horizontalAdvance(m_content.title) + TitleLeft() - TextLeft() + (HasClosePicture() ? CloseButton().width() : 0);
     for (auto const& line : m_content.text.split(QLatin1Char('\n')))
         wanted = std::max(wanted, metrics.horizontalAdvance(line) + 2);
     for (auto const& [key, label] : m_content.actions)
@@ -118,7 +122,14 @@ void NotificationView::SetTail(bool on)
         update();
 }
 
-QRect NotificationView::CloseButton() const { return { width() - s_closeSize - 5, 5, s_closeSize, s_closeSize }; }
+QRect NotificationView::CloseButton() const
+{
+    if (HasClosePicture()) {
+        auto const size = CurrentTheme().GetSkin()->SizeOf("tooltip.close");
+        return { width() - size.width - 4, 4, size.width, size.height };
+    }
+    return { width() - s_closeSize - 5, 5, s_closeSize, s_closeSize };
+}
 
 // Pictures, such as those of people, are larger than icons, and beside all of the
 // text.
@@ -130,7 +141,7 @@ int NotificationView::HeightFor(int mostLines) const
 {
     int const text = m_content.text.isEmpty() ? s_titleLine : s_textLine - s_lineHeight + LayOutText(m_content.text, LoadFont(FontKind::System), { 0, 0, width() - TextLeft() - s_margin, 0 }, nullptr, mostLines);
     int const picture = HasPicture() ? s_top + m_content.icon.height() : 0;
-    return std::max(text, picture) + s_below + (m_content.actions.isEmpty() ? 0 : s_actionHeight + s_spacing);
+    return std::max(text, picture) - Raise() + s_below + (m_content.actions.isEmpty() ? 0 : s_actionHeight + s_spacing);
 }
 
 int NotificationView::RestingHeight() const { return m_content.isCritical ? FullHeight() : HeightFor(s_mostLines); }
@@ -230,19 +241,21 @@ void NotificationView::paintEvent(QPaintEvent*)
     }
     painter.setPen(ToQColor(theme[R::InfoText]));
     if (!m_content.icon.isNull())
-        painter.drawPixmap(s_margin, s_top, m_content.icon);
+        painter.drawPixmap(s_margin, s_top - Raise(), m_content.icon);
     auto const titleFont = LoadFont(FontKind::Title);
     auto const textFont = LoadFont(FontKind::System);
     painter.setFont(titleFont);
-    painter.drawText(TitleLeft(), s_titleLine, QFontMetrics(titleFont).elidedText(m_content.title, Qt::ElideRight, width() - s_margin - TitleLeft()));
+    painter.drawText(TitleLeft(), s_titleLine - Raise(), QFontMetrics(titleFont).elidedText(m_content.title, Qt::ElideRight, width() - s_margin - TitleLeft() - (HasClosePicture() ? CloseButton().width() : 0)));
     // During the animation, the text is uncovered.
     int const end = height() - 4 - (m_content.actions.isEmpty() ? 0 : s_actionHeight + s_spacing);
     painter.setClipRect(0, 0, width(), end);
-    LayOutText(m_content.text, textFont, { TextLeft(), s_textLine, width() - TextLeft() - s_margin, 0 }, &painter, height() <= HeightFor(s_mostLines) ? (m_content.isCritical ? 10000 : s_mostLines) : 10000);
+    LayOutText(m_content.text, textFont, { TextLeft(), s_textLine - Raise(), width() - TextLeft() - s_margin, 0 }, &painter, height() <= HeightFor(s_mostLines) ? (m_content.isCritical ? 10000 : s_mostLines) : 10000);
     painter.setClipping(false);
 
     // Windows 2000 has none, so it only appears with the pointer.
-    if (m_expanded) {
+    if (HasClosePicture()) {
+        theme.GetSkin()->Draw(canvas, FromQRect(CloseButton()), "tooltip.close", m_closePressed ? 2 : m_closeHovered ? 1 : 0);
+    } else if (m_expanded) {
         auto const close = CloseButton();
         painter.fillRect(close, ToQColor(theme[R::InfoWindow]));
         if (m_closeHovered)

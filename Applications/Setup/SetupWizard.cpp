@@ -151,6 +151,14 @@ bool SetupWizard::Save()
     auto const path = XdgPaths::SettingsFile();
     auto settings = ConfigFile::Load(path).value_or(ConfigFile {});
     auto const& preferences = *static_cast<PreferencesPage*>(page(Preferences));
+    if (settings.Get("Shell", "Edition").value_or("2000") != Edition.toStdString()) {
+        // What belongs to the other version. The user's own pictures stay.
+        if (settings.Get("Desktop", "Wallpaper").value_or("/Vitre32/Windows/").find("/Vitre32/Windows/") != std::string::npos)
+            settings.Remove("Desktop", "Wallpaper");
+        settings.Remove("Desktop", "Color");
+        settings.Remove("Sounds", "Scheme");
+        settings.Remove("Theme", "Name");
+    }
     settings.Set("Shell", "Edition", Edition.toStdString());
     settings.Set("Theme", "Scheme", preferences.Scheme().toStdString());
     settings.Set("Taskbar", "ClockFormat", preferences.ClockFormat().toStdString());
@@ -664,14 +672,28 @@ void PreferencesPage::initializePage()
     auto const before = Scheme();
     m_scheme->clear();
     QStringList names;
+    // Those of the version that was chosen, which the settings don't know yet
+    auto const edition = static_cast<SetupWizard*>(wizard())->Edition;
+    QStringList directories { ImportOf(edition) };
     for (auto const& resources : XdgPaths::ResourceDirs()) {
-        for (auto const& file : QDir(QString::fromStdString((resources / "Schemes").string())).entryInfoList({ QStringLiteral("*.ini") }, QDir::Files))
-            names << file.completeBaseName();
+        if (auto const path = QString::fromStdString(resources.string()); !path.contains(QLatin1String("/Vitre32/Windows/")))
+            directories << path;
+    }
+    for (auto const& directory : directories) {
+        for (auto const& file : QDir(directory + QStringLiteral("/Schemes")).entryInfoList({ QStringLiteral("*.ini") }, QDir::Files)) {
+            if (Theme::IsFor(edition.toStdString(), file.absoluteFilePath().toStdString()))
+                names << file.completeBaseName();
+        }
     }
     names.removeDuplicates();
     names.sort(Qt::CaseInsensitive);
     m_scheme->addItems(names);
-    m_scheme->setCurrentText(before.isEmpty() ? QString::fromStdString(Theme::ActivePath().stem().string()) : before);
+    auto const luna = QStringLiteral("Windows XP style - Default (blue)");
+    bool const isNew = edition != QString::fromStdString(XdgPaths::Edition());
+    auto const usual = isNew && names.contains(luna) ? luna : isNew ? QStringLiteral("Windows Standard") : QString::fromStdString(Theme::ActivePath().stem().string());
+    // What was chosen for one version is not wanted for another.
+    m_scheme->setCurrentText(!before.isEmpty() && std::exchange(m_edition, edition) == edition ? before : usual);
+    m_edition = edition;
 }
 
 QString PreferencesPage::Scheme() const { return m_scheme->currentText(); }

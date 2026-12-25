@@ -7,6 +7,7 @@
 #include <QDialog>
 
 class QComboBox;
+class QGridLayout;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -22,6 +23,13 @@ public:
     // on for that, as the login screen itself can't read anyone's files.
     LoginWindow(GreetdClient&, QList<Session>, QStringList const& users, QString state, QStringList importCommand = {});
 
+    // Shows a button that goes back to the Welcome screen of Windows XP.
+    void OfferWelcome();
+    static void ShutDown(QWidget* parent); // asks
+
+Q_SIGNALS:
+    void WelcomeWanted();
+
 protected:
     void closeEvent(QCloseEvent*) override;
     void keyPressEvent(QKeyEvent*) override;
@@ -32,7 +40,6 @@ private:
     void LogIn(QStringList const& command, QStringList const& environment);
     void SetBusy(bool);
     void ShowOptions(bool);
-    void ShutDown();
 
     GreetdClient& m_client;
     QList<Session> const m_sessions;
@@ -44,6 +51,9 @@ private:
     QComboBox* m_session;
     QLabel* m_importLabel;
     QPushButton* m_import;
+    QPushButton* m_welcome { nullptr };
+    QGridLayout* m_grid;
+    int m_welcomeRow { 0 };
     QLabel* m_message;
     QPushButton* m_ok;
     QPushButton* m_cancel;

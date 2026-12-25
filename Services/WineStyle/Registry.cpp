@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Registry.h"
 
+#include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/XdgPaths.h>
+
 #include <algorithm>
 #include <format>
 
@@ -95,6 +98,17 @@ std::vector<RegistryValue> ValuesFor(Theme const& theme, std::filesystem::path c
 
 // Works whatever drives the user has set up.
 static std::string WindowsPath(std::filesystem::path const& path) { return "\\\\?\\unix" + path.string(); }
+
+std::vector<RegistryValue> StyleValues(std::filesystem::path const& path)
+{
+    auto const scheme = ConfigFile::Load(path);
+    auto const get = [&](char const* key) { return scheme ? scheme->Get("Style", key).value_or("") : std::string(); };
+    auto const name = get("File");
+    auto const file = name.empty() || name.find('/') != std::string::npos ? std::nullopt : XdgPaths::FindResource("Styles/" + name);
+    if (!file)
+        return {};
+    return { { s_theme, "ThemeActive", "\"1\"" }, { s_theme, "DllName", Quoted(WindowsPath(*file)) }, { s_theme, "ColorName", Quoted(get("ColorName")) }, { s_theme, "SizeName", Quoted(get("SizeName")) }, { s_theme, "LoadedBefore", "\"1\"" } };
+}
 
 std::vector<RegistryValue> IconValues(std::filesystem::path const& directory)
 {

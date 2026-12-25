@@ -650,7 +650,7 @@ void Server::LogOut()
 {
     if (std::exchange(m_loggingOut, true))
         return;
-    auto const wait = Sound::PlayAtEnd("SystemExit");
+    auto const wait = Sound::PlayAtEnd(Sound::FileFor("WindowsLogoff", Sound::CurrentScheme()) ? "WindowsLogoff" : "SystemExit"); // Windows 2000 has only one
     if (wait.count() == 0) {
         Quit();
         return;

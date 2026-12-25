@@ -126,7 +126,8 @@ void VolumeApplet::paintEvent(QPaintEvent*)
     QIcon::fromTheme(QLatin1String(name)).paint(&painter, 0, (height() - 16) / 2, 16, 16);
     if (!m_showPercent)
         return;
-    painter.setPen(ToQColor(ThemeWatcher::Instance().Current()[ColorRole::ButtonText]));
+    auto const& theme = ThemeWatcher::Instance().Current();
+    painter.setPen(ToQColor(theme.GetSkin() ? theme.GetSkin()->ColorOf("traynotify::clock", "textcolor", theme[ColorRole::ButtonText]) : theme[ColorRole::ButtonText]));
     painter.drawText(rect().adjusted(18, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft, m_volume.IsMuted() ? tr("mute") : QStringLiteral("%1%").arg(percent));
 }
 

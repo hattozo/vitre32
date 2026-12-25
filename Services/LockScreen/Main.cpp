@@ -10,10 +10,12 @@
 //   BeforeSleep=true
 #include "LockWidget.h"
 #include "SleepWatcher.h"
+#include "WelcomeWidget.h"
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/Log.h>
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreShell/Welcome.h>
 #include <LibVitreWayland/SessionLocker.h>
 #include <LibVitreWayland/ShellClient.h>
 
@@ -34,7 +36,11 @@ int main(int argc, char** argv)
     Authenticator authenticator(arguments.size() == 3 && arguments[1] == QLatin1String("--check")
             ? arguments[2]
             : QCoreApplication::applicationDirPath() + QStringLiteral("/CheckPassword"));
-    SessionLocker locker([&authenticator](QScreen*) { return new LockWidget(authenticator); });
+    SessionLocker locker([&authenticator](QScreen*) -> QWidget* {
+        if (Welcome::IsWanted())
+            return new WelcomeWidget(authenticator);
+        return new LockWidget(authenticator);
+    });
     if (!locker.IsSupported()) {
         Log(LogLevel::Error, "LockScreen", "this compositor cannot lock the screen");
         return 1;

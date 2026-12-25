@@ -59,8 +59,9 @@ QSize ClockWidget::sizeHint() const
 void ClockWidget::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
-    painter.setPen(ToQColor(ThemeWatcher::Instance().Current()[ColorRole::ButtonText]));
-    painter.drawText(rect().adjusted(0, 1, 0, 1), Qt::AlignCenter, m_time);
+    auto const& theme = ThemeWatcher::Instance().Current();
+    painter.setPen(ToQColor(theme.GetSkin() ? theme.GetSkin()->ColorOf("traynotify::clock", "textcolor", theme[ColorRole::ButtonText]) : theme[ColorRole::ButtonText]));
+    painter.drawText(rect().adjusted(0, theme.GetSkin() ? -1 : 1, 0, theme.GetSkin() ? -1 : 1), Qt::AlignCenter, m_time);
 }
 
 void ClockWidget::mouseDoubleClickEvent(QMouseEvent* event)

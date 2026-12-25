@@ -1,5 +1,7 @@
 find_package(Qt6 REQUIRED COMPONENTS DBus)
 add_library(LibVitreShell STATIC
+    Account.cpp
+    Welcome.cpp
     About.cpp
     Banner.cpp
     Battery.cpp
@@ -20,6 +22,7 @@ add_library(LibVitreShell STATIC
     RootFiles.cpp
     Thumbnails.cpp
     TrashCan.cpp
+    Usage.cpp
     Volume.cpp
     WinePrograms.cpp)
 set_target_properties(LibVitreShell PROPERTIES OUTPUT_NAME Vitre32Shell AUTOMOC ON)

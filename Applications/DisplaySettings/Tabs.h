@@ -29,6 +29,9 @@ public:
     void Load(ConfigFile const&) override;
     void Save(ConfigFile&) override;
     bool HasNewColor() const { return m_colorChanged; }
+    QString Wallpaper() const;
+    QString Mode() const;
+    void Choose(QString const& wallpaper, QString const& mode);
 
 private:
     void Select(QString const& path);

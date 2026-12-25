@@ -90,6 +90,12 @@ void AppearancePreview::Show(Theme const& theme)
     update();
 }
 
+void AppearancePreview::ShowOn(QPixmap const& wallpaper)
+{
+    m_wallpaper = wallpaper.isNull() ? QPixmap() : wallpaper.scaled(size(), Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+    update();
+}
+
 void AppearancePreview::Add(QRect const& area, char const* item) { m_parts.append({ area, QLatin1String(item) }); }
 
 void AppearancePreview::mousePressEvent(QMouseEvent* event)
@@ -113,6 +119,8 @@ void AppearancePreview::paintEvent(QPaintEvent* event)
         auto const& theme = m_theme;
         auto const color = [&](ColorRole role) { return ToQColor(theme[role]); };
         painter.fillRect(inner, color(C::Background));
+        if (!m_wallpaper.isNull())
+            painter.drawPixmap(inner.topLeft(), m_wallpaper);
         Add(inner, "Desktop");
         auto const title = ToQFont(theme[F::Caption]);
         int const caption = theme[M::CaptionHeight];
@@ -130,12 +138,14 @@ void AppearancePreview::paintEvent(QPaintEvent* event)
         auto const active = window(inner.topLeft() + QPoint(10, 13 + caption), QSize(335, 151 - caption), WindowState::Active, tr("Active Window"), 3, true);
         // The menu
         painter.setFont(ToQFont(theme[F::Menu]));
-        QRect const menu(active.x(), active.y(), active.width(), theme[M::MenuHeight]);
+        QRect const menu(active.x(), active.y(), active.width(), theme.GetSkin() ? 0 : theme[M::MenuHeight]);
         painter.fillRect(menu, color(C::Menu));
         Add(menu, "Menu");
         int x = menu.x();
         int number = 0;
         for (auto const& text : { tr("Normal"), tr("Disabled"), tr("Selected") }) {
+            if (theme.GetSkin()) // whose pictures show less
+                break;
             QRect const cell(x, menu.y(), painter.fontMetrics().horizontalAdvance(text) + 12, menu.height() - 1);
             bool const selected = number == 2;
             if (selected) {
@@ -189,8 +199,10 @@ static std::map<QString, QString> SchemeFiles()
 {
     std::map<QString, QString> files; // name to path; the user's own come first
     for (auto const& resources : XdgPaths::ResourceDirs()) {
-        for (auto const& file : QDir(QString::fromStdString((resources / "Schemes").string())).entryInfoList({ QStringLiteral("*.ini") }, QDir::Files))
-            files.emplace(file.completeBaseName(), file.absoluteFilePath());
+        for (auto const& file : QDir(QString::fromStdString((resources / "Schemes").string())).entryInfoList({ QStringLiteral("*.ini") }, QDir::Files)) {
+            if (Theme::IsFor(XdgPaths::Edition(), file.absoluteFilePath().toStdString()))
+                files.emplace(file.completeBaseName(), file.absoluteFilePath());
+        }
     }
     return files;
 }

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "NotificationService.h"
 
+#include <LibVitreCore/Sound.h>
+
 #include <QDBusArgument>
 #include <QPainter>
 #include <QRegularExpression>
@@ -141,6 +143,8 @@ uint NotificationService::Notify(QString const& program, uint replaces, QString 
     notification.timeout = timeout > 0 ? std::max(timeout, 1000) : timeout == 0 || critical ? 0 : s_defaultTimeout;
     if (notification.id - replaces != 0 && notification.id > s_maximum)
         Close(notification.id - s_maximum, ReasonExpired); // a program that went mad
+    if (notification.id != replaces && !hints.value(QStringLiteral("suppress-sound")).toBool())
+        Sound::Play("SystemNotification"); // only Windows XP has one
     m_stack.Show(notification);
     return notification.id;
 }

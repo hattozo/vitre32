@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Vitre32 is a Wayland desktop environment that replicates Windows 2000, XP, Vista and 7 on Unix-like systems (C++20, Qt 6, wlroots 0.20). Windows 2000 and the Package Manager are done; XP, Vista and 7 follow.
+Vitre32 is a Wayland desktop environment that replicates Windows 2000, XP, Vista and 7 on Unix-like systems (C++20, Qt 6, wlroots 0.20). Windows 2000, XP and the Package Manager are done; Vista and 7 follow.
 
 **Names.** Code says `Vitre` (namespace, `LibVitre...`, `VITRE_...`). What is installed or stored says `Vitre32` (`~/.config/Vitre32`, `org.vitre32.*`, the icon theme), to not clash with the older project `vitre`.
 
@@ -35,7 +35,7 @@ cmake -B BuildSan -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
 cmake --build BuildSan && ASAN_OPTIONS=detect_leaks=0 ctest --test-dir BuildSan --output-on-failure
 ```
 
-To see something without a screen, run any command as the session of a headless compositor, usually a script that starts programs, waits and takes a picture. `Build/Bin/Screenshot file.ppm [x y]...` clicks at the points, then captures; it can also hover, right-click, press keys hold Alt+Tab, and record an effect in several frames (options at the top of `Tests/WindowServer/Screenshot.cpp`).
+To see something without a screen, run any command as the session of a headless compositor, usually a script that starts programs, waits and takes a picture. `Build/Bin/Screenshot file.ppm [x y]...` clicks at the points, then captures (the points are those of a screen of 1280x720, whatever its size); it can also hover, right-click, press keys hold Alt+Tab, and record an effect in several frames (options at the top of `Tests/WindowServer/Screenshot.cpp`).
 
 ```sh
 VITRE_RES_DIR=$PWD/Base/Res QT_PLUGIN_PATH=$PWD/Build/QtPlugins XDG_DATA_DIRS=$PWD/Build/Share:/usr/share \
@@ -57,6 +57,8 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 
 **One painter for everything.** `LibVitreTheme` has no Qt dependency. `StylePainter` draws on an abstract `Canvas`; the compositor implements it with raw pixels (`PixelCanvas`) and Qt code with `QtCanvas`. Whatever depends on the visual style belongs there, as XP's and later styles will be drawn from bitmaps. A `Theme` is a color scheme of Windows, with its names for colors, sizes and fonts. `Base/Res/Schemes/Windows Standard.ini` is compiled in as the fallback and must define everything.
 
+**Windows XP.** `[Shell] Edition=XP` chooses the version; whatever differs asks for `XdgPaths::Edition()` or for a skin, and must leave Windows 2000 as it is, to the pixel (compare pictures of both builds). `ImportVisualStyle` turns any `.msstyles` of XP into `Styles/<name>-<color>/` (pictures and `Style.ini`, with Windows' names for the parts) and a scheme for each color and size, whose `[Style] Skin` names it. `Theme::GetSkin()` is null for classic schemes; otherwise `Skin` draws the parts for `StylePainter`, the style plugin and the shell. Styles of Vista and 7 have another format. Only XP has: `StartPanel` (two columns; `Usage` counts in `Usage.ini` which programs are used most), `TaskPane`, `TileView` and the categories of the Control Panel in Explorer, `TurnOffWindow`, `ThemesTab` and `StyleTab` in Display Properties (themes are in `Themes/`), and the Welcome screen (`LibVitreShell/Welcome.h`), which the lock screen and the login screen share. `[Shell] WelcomeScreen=false` brings back the classic windows of both; User Accounts sets it, and tells the login screen with `ImportWindows --share-settings` as root. Large letters are drawn with `SoftText`. Wine gets the original `.msstyles` (`StyleValues`).
+
 **First start.** SessionManager runs `Setup`, the wizard that chooses the version and imports the ISO, before anything else until `[Setup] Done=true`. `VITRE_SKIP_SETUP` leaves it out, and `RunHeadless.sh` sets that and `VITRE_NO_SOUNDS`.
 
 **Sounds.** `LibVitreCore/Sound.h` plays the sound of an event, under Windows' names for them (`SystemHand`). A scheme in `SoundSchemes/` maps events to files in `Sounds/`; the importer makes them from `HIVEDEF.INF` and `MMOPT.INF`. The compositor, the style plugin (message boxes), Explorer (`Navigating`) and SessionManager play them. Logging out waits for the end of the sound (`Server::LogOut`).
@@ -77,11 +79,11 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 
 | Section | Keys |
 |---|---|
-| `[Shell]` | `Edition` (`2000`; later `XP`, `Vista`, `7`) |
+| `[Shell]` | `Edition` (`2000`, `XP`; later `Vista`, `7`), `WelcomeScreen` (of XP) |
 | `[Setup]` | `Done`; `IgnoredParts` (software that the user doesn't want to hear about) |
 | `[Environment]` | variables that SessionManager sets |
 | `[Sounds]` | `Scheme` (a file in `SoundSchemes/`), `Volume` (0 to 100) |
-| `[Theme]` | `Scheme` (a file in `Schemes/`), `ColorScheme` (of the Terminal) |
+| `[Theme]` | `Scheme` (a file in `Schemes/`), `ColorScheme` (of the Terminal), `Name` (of a theme of XP) |
 | `[Wine]` | `Restyle`, `OwnIcons`, `Prefixes` (separated by colons) |
 | `[Fonts]` | `Family`, `Size`, `TitleFamily`, `TitleSize`, `FixedFamily`, `FixedSize`, `Antialias` |
 | `[Appearance]` | `WindowShadows`, `MenuShadows`, `TooltipShadows` (`Shadows` for all), `IconLabelShadows`, `AnimateWindows`, `MenuEffect` (`Fade`, `Scroll`, `None`), `CursorShadow`, `Tooltips`, `ShowGeometry` (`OnMoveAndResize`, `OnMoveOnly`, `OnResizeOnly`, `Never`) |
@@ -101,7 +103,7 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 | `[Power]` | `ScreenOff`, `Suspend` (minutes, 0 for never), `ScreenOffBattery`, `SuspendBattery`; `Scheme`, `ShowDetails`; `PowerButton`, `SleepButton`, `LidClosed`, `CriticalAction` (`Nothing`, `Ask`, `StandBy`, `Hibernate`, `ShutDown`); `LowBattery`, `CriticalBattery` (percent); `Profile`, `ProfileBattery` (of power-profiles-daemon) |
 | `[Notepad]`, `[Paint]` | `Width`, `Height`; `Font`, `WordWrap` |
 | `[Workspaces]` | `Rows`, `Columns` |
-| `[FileManager]` | `View` (0 to 2), `ShowDotfiles`, `ShowToolbar`, `ShowLocationBar`, `ShowStatusBar`, `ShowFolderPane`, `FullAddress`; `WebView`, `OwnWindow`, `SingleClick` (of Folder Options, the last also for the desktop) |
+| `[FileManager]` | `View` (0 to 2), `ShowDotfiles`, `ShowToolbar`, `ShowLocationBar`, `ShowStatusBar`, `ShowFolderPane`, `FullAddress`, `ClassicControlPanel` (XP); `WebView`, `OwnWindow`, `SingleClick` (of Folder Options, the last also for the desktop) |
 | `[MediaPlayer]` | `Volume`; `Visualization` (`Bars`, `Samples`, `AlbumCover`) |
 | `[PackageManager]` | `Show` (`Programs`, `Explicit`, `Everything`) |
 | `[SystemMonitor]` | `AlwaysOnTop`, `MinimizeOnUse`, `HideWhenMinimized`, `UpdateSpeed` (`High`, `Normal`, `Low`, `Paused`), `ApplicationsView` (0 to 2), `GraphPerProcessor`, `KernelTimes`, `Column1` and so on, `Tab`, `Tree` |
@@ -194,6 +196,7 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 
 - Not tried for real: the login screen with a real greetd, screen sharing with Discord, turning real screens off and standby, the packages for Debian and Fedora and the workflows, printing, unlocking with a real password, locking before sleep, logging out of KDE from `Run.sh`, global hotkeys and notifications of real programs, scaled monitors, changing the time or the time zone, the volume mixer with real programs, the Package Manager with anything but pacman, pointer speed and acceleration with a real mouse, locking the pointer in real games, whether the sounds can be heard. The code for the BSDs has never been compiled.
 - Missing in the compositor: input methods, touchscreens and tablets, SVG icons in titlebars, `xdg-toplevel-icon-v1`.
+- Missing of Windows XP: the Search Companion, grouped task buttons, hidden tray icons, Fast User Switching, the look of its Task Manager and Media Player, screen savers.
 - Missing elsewhere: Printers, Scheduled Tasks, Game Controllers and Administrative Tools in the Control Panel, a Group Policy Editor, the pages Hardware and Wheel of Mouse Properties and pointers of one's own there, undo across several Explorer windows (each is a process with its own `UndoHistory`) and on the desktop, My Network Places, an agent for polkit, a Device Manager, ThemeEditor, ClipboardHistory, CrashReporter, a taskbar on every monitor, desktop icons at places of their own, a history of notifications, a theme for GTK, per-program volumes without PulseAudio or PipeWire.
 
 ## Decisions

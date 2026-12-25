@@ -28,6 +28,10 @@ std::string IconTheme();
 // The user may also choose another: [Mouse] Pointers.
 std::string CursorTheme();
 
+// [Desktop] Wallpaper, or that of the version of Windows if the user has never
+// chosen. Empty for none.
+std::string Wallpaper();
+
 // Directories that may hold Vitre32's resources, highest priority first: what
 // ImportWindows made of the user's ISO, $VITRE_RES_DIR, the user's data directory, the system data directories and
 // the install prefix.
