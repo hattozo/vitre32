@@ -1,0 +1,14 @@
+#!/bin/sh
+# SPDX-License-Identifier: BSD-2-Clause
+# MaySwitchUser INSTANCE: whether this request for another login screen comes
+# from whoever sits at the computer, and there is none yet. systemd calls the
+# instance NUMBER-PROCESS-USER.
+set -eu
+user=${1##*-}
+grep -q '^command *=.*vitre32-login' /etc/greetd/config.toml || exit 1
+active=$(loginctl show-seat seat0 --property=ActiveSession --value)
+[ -n "$active" ] || exit 1
+[ "$(loginctl show-session "$active" --property=User --value)" = "$user" ] || exit 1
+for session in $(loginctl show-seat seat0 --property=Sessions --value); do
+    [ "$(loginctl show-session "$session" --property=Class --value)" != greeter ] || exit 1
+done

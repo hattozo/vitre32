@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# "Switch User": a second login screen for whoever sits at the computer. It does
+# nothing unless the first one is that of Vitre32, too.
+[Unit]
+Description=Switching users in Vitre32
+
+[Socket]
+ListenStream=/run/vitre32-switch-user.socket
+SocketMode=0666
+Accept=yes
+MaxConnections=8

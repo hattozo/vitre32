@@ -91,13 +91,18 @@ public:
         });
         m_requestConfigure.Connect(events.request_configure, [this](void* data) {
             auto const* event = static_cast<wlr_xwayland_surface_configure_event*>(data);
-            // The size is up to the client, but not where the window is.
+            // The size is up to the client, but where the window is only for menus.
             if (!IsMapped()) {
                 m_width = event->width;
                 m_height = event->height;
                 wlr_xwayland_surface_configure(m_window, event->x, event->y, event->width, event->height);
             } else if (GetPlacement() == Placement::Floating) {
-                RequestSize(event->width, event->height);
+                m_width = event->width;
+                m_height = event->height;
+                if (PlacesItself() && !IsGrabbed())
+                    MoveTo(event->x, event->y);
+                else
+                    Acknowledge();
             } else {
                 Acknowledge();
             }
@@ -271,6 +276,18 @@ private:
             limits.maxHeight = hints->max_height;
         }
         return limits;
+    }
+
+    // Many programs for Windows make their menus of ordinary windows (those
+    // with Qt, or Photoshop), which Wine leaves to us. They have no frame and
+    // belong to another window.
+    bool PlacesItself() const { return !IsDecorated() && (m_window->parent || m_window->skip_taskbar); }
+    std::optional<std::pair<int, int>> OwnPlace() const override
+    {
+        auto const* hints = m_window->size_hints;
+        if (!PlacesItself() || !hints || !(hints->flags & (XCB_ICCCM_SIZE_HINT_US_POSITION | XCB_ICCCM_SIZE_HINT_P_POSITION)))
+            return {};
+        return std::pair(int(m_window->x), int(m_window->y));
     }
 
     bool HasParent() const override { return m_window->parent; }

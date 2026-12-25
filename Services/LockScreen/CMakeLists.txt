@@ -15,6 +15,7 @@ install(TARGETS CheckPassword RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/V
 find_package(Qt6 REQUIRED COMPONENTS DBus)
 add_executable(LockScreen
     Authenticator.cpp
+    LockService.h
     LockWidget.cpp
     Main.cpp
     SleepWatcher.cpp

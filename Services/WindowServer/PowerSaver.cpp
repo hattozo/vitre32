@@ -82,6 +82,9 @@ void PowerSaver::SetInhibited(bool inhibited)
 // mouse.
 void PowerSaver::Check()
 {
+    // While somebody else uses the computer, nothing of that is seen here.
+    if (auto const* session = m_server.Session(); session && !session->active)
+        m_lastActivity = Now();
     auto const idle = Now() - m_lastActivity;
     if (!m_inhibited && m_screenOff && !m_isOff && idle >= m_screenOff * 1000ll)
         SetScreens(false);

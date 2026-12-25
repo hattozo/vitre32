@@ -89,8 +89,10 @@ void DrawArrow(Canvas&, Rect const& button, Theme const&, Arrow, int rows, Butto
 inline int ScrollArrowRows(int barWidth) { return barWidth < 16 ? 3 : 4; }
 void DrawPixelGlyph(Canvas&, Rect const& centeredIn, PixelGlyph, Color, int scale = 1);
 void DrawScrollTrack(Canvas&, Rect const&, Theme const&, bool pressed, bool horizontal = false);
-// Tabs above or below a page. `r` is only for this tab.
-void DrawTab(Canvas&, Rect const& r, Theme const&, bool below, bool selected = false, bool hovered = false);
+// Tabs above or below a page. `r` is only for this tab, and `edge` the side of
+// the page that it ends at.
+enum class TabEdge { None, Left, Right };
+void DrawTab(Canvas&, Rect const& r, Theme const&, bool below, bool selected = false, bool hovered = false, TabEdge edge = TabEdge::None);
 // The bar that is dragged. The arrows are buttons with DrawArrow().
 void DrawScrollThumb(Canvas&, Rect const&, Theme const&, bool horizontal, ButtonState const&);
 void DrawHeader(Canvas&, Rect const&, Theme const&, ButtonState const&);

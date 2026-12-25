@@ -7,6 +7,7 @@
 #include <QWidget>
 
 class QLineEdit;
+class QPushButton;
 class QToolButton;
 
 namespace Vitre {
@@ -17,6 +18,9 @@ class WelcomeWidget final : public QWidget {
     Q_OBJECT
 public:
     explicit WelcomeWidget(Authenticator&);
+
+Q_SIGNALS:
+    void SwitchWanted(); // to the login screen
 
 protected:
     void paintEvent(QPaintEvent*) override;
@@ -30,6 +34,7 @@ private:
     Authenticator& m_authenticator;
     QLineEdit* m_password;
     QToolButton* m_go;
+    QPushButton* m_switch;
     QString m_message;
     QString const m_name;
     QPixmap const m_picture;

@@ -5,8 +5,10 @@
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreShell/Banner.h>
 #include <LibVitreShell/Power.h>
+#include <LibVitreShell/SwitchUser.h>
 #include <LibVitreWayland/ShellClient.h>
 
+#include <QApplication>
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QCompleter>
@@ -16,6 +18,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QTimer>
 #include <QVBoxLayout>
 
 namespace Vitre {
@@ -150,6 +153,11 @@ void LoginWindow::Submit()
         m_user->setFocus();
         return;
     }
+    if (auto const running = SwitchUser::SessionOf(user); !running.isEmpty()) {
+        m_password->clear();
+        Return(running, this);
+        return;
+    }
     if (m_sessions.isEmpty()) {
         QMessageBox::critical(this, tr("Logon Message"), tr("There is no desktop to log on to. Its file belongs into wayland-sessions."));
         return;
@@ -209,6 +217,8 @@ void LoginWindow::OfferWelcome()
 void LoginWindow::ShutDown(QWidget* parent)
 {
     QMessageBox question(QMessageBox::Question, tr("Shut Down"), tr("What do you want the computer to do?"), QMessageBox::NoButton, parent);
+    if (SwitchUser::AreOthersLoggedOn())
+        question.setInformativeText(tr("Other people are logged on to this computer. Shutting down Windows might cause them to lose data."));
     auto* off = question.addButton(tr("&Shut down"), QMessageBox::AcceptRole);
     auto* restart = question.addButton(tr("&Restart"), QMessageBox::AcceptRole);
     question.addButton(QMessageBox::Cancel);
@@ -216,6 +226,18 @@ void LoginWindow::ShutDown(QWidget* parent)
     if (question.clickedButton() != off && question.clickedButton() != restart)
         return;
     Power::Do(question.clickedButton() == restart ? Power::Action::Restart : Power::Action::ShutDown, parent);
+}
+
+void LoginWindow::Return(QString const& session, QWidget* parent)
+{
+    if (!SwitchUser::GoTo(session)) {
+        QMessageBox::warning(parent, tr("Logon Message"), tr("The computer could not switch to that user."));
+        return;
+    }
+    // One that was only started for this ends, and the first one waits for
+    // whoever logs on next. Not before the other session is on the screen.
+    if (qEnvironmentVariableIsSet("VITRE_SECOND_LOGIN"))
+        QTimer::singleShot(1500, qApp, [] { QCoreApplication::exit(0); });
 }
 
 void LoginWindow::closeEvent(QCloseEvent* event) { event->ignore(); }

@@ -12,9 +12,7 @@
 #include <QFile>
 #include <QHelpEvent>
 #include <QIcon>
-#include <QInputDialog>
 #include <QMenu>
-#include <QMessageBox>
 #include <QNetworkInterface>
 #include <QPainter>
 #include <QProcess>
@@ -182,7 +180,7 @@ void NetworkApplet::contextMenuEvent(QContextMenuEvent* event)
     menu->setAttribute(Qt::WA_DeleteOnClose);
     bool const hasWireless = std::ranges::any_of(QNetworkInterface::allInterfaces(), [](auto const& adapter) { return adapter.type() == QNetworkInterface::Wifi; });
     if (hasWireless && HasManager()) {
-        menu->addAction(tr("&View Available Wireless Networks"), this, &NetworkApplet::ShowNetworks);
+        menu->addAction(tr("&View Available Wireless Networks"), this, &NetworkApplet::ViewNetworks);
         menu->addSeparator();
     }
     menu->setDefaultAction(menu->addAction(tr("Stat&us"), this, &NetworkApplet::OpenStatus));
@@ -217,68 +215,6 @@ QList<WirelessNetwork> NetworkApplet::ParseNetworks(QString const& text)
     }
     std::stable_sort(networks.begin(), networks.end(), [](auto const& a, auto const& b) { return a.isCurrent != b.isCurrent ? a.isCurrent : a.signal > b.signal; });
     return networks;
-}
-
-void NetworkApplet::ShowNetworks()
-{
-    auto* menu = new QMenu(this);
-    menu->setAttribute(Qt::WA_DeleteOnClose);
-    menu->addAction(tr("Looking for wireless networks..."))->setEnabled(false);
-    auto const place = [this, menu] { menu->popup(mapToGlobal(QPoint(0, 0)) - QPoint(menu->sizeHint().width() - width(), menu->sizeHint().height())); };
-    place();
-    auto* program = new QProcess(menu);
-    connect(program, &QProcess::finished, menu, [this, menu, program, place] {
-        auto const networks = ParseNetworks(QString::fromUtf8(program->readAllStandardOutput()));
-        menu->clear();
-        if (networks.isEmpty())
-            menu->addAction(tr("No wireless networks were found in range."))->setEnabled(false);
-        for (auto const& network : networks.first(std::min<qsizetype>(networks.size(), 20))) {
-            auto text = tr("%1  (%2%)").arg(QString(network.name).replace(QLatin1Char('&'), QLatin1String("&&"))).arg(network.signal);
-            auto* action = menu->addAction(network.isSecured ? QIcon::fromTheme(QStringLiteral("dialog-password")) : QIcon(), text, this, [this, network] { Join(network); });
-            if (network.isCurrent) {
-                action->setIcon({});
-                action->setCheckable(true);
-                action->setChecked(true);
-            }
-        }
-        place();
-    });
-    program->start(QStringLiteral("nmcli"), { QStringLiteral("-t"), QStringLiteral("-f"), QStringLiteral("IN-USE,SIGNAL,SECURITY,SSID"), QStringLiteral("device"), QStringLiteral("wifi"), QStringLiteral("list") });
-}
-
-void NetworkApplet::Join(WirelessNetwork const& network)
-{
-    if (network.isCurrent)
-        return;
-    // One that was used before knows its password.
-    auto* program = new QProcess(this);
-    program->setProcessChannelMode(QProcess::MergedChannels);
-    connect(program, &QProcess::finished, this, [this, program, network](int code) {
-        program->deleteLater();
-        if (code == 0)
-            return;
-        auto const why = QString::fromUtf8(program->readAll()).trimmed().section(QLatin1Char('\n'), -1);
-        if (!network.isSecured) {
-            QMessageBox::warning(nullptr, tr("Wireless Network Connection"), tr("Windows is unable to connect to %1.\n\n%2").arg(network.name, why));
-            return;
-        }
-        bool ok = false;
-        auto const key = QInputDialog::getText(nullptr, tr("Wireless Network Connection"), tr("The network '%1' requires a network key.\n\nNetwork key:").arg(network.name), QLineEdit::Password, {}, &ok);
-        if (!ok || key.isEmpty())
-            return;
-        // Through its input, as everybody can see the arguments of a program
-        auto* again = new QProcess(this);
-        again->setProcessChannelMode(QProcess::MergedChannels);
-        connect(again, &QProcess::finished, this, [again, network](int result) {
-            again->deleteLater();
-            if (result != 0)
-                QMessageBox::warning(nullptr, tr("Wireless Network Connection"), tr("%1 could not be connected. The network key may be wrong.").arg(network.name));
-        });
-        again->start(QStringLiteral("nmcli"), { QStringLiteral("--ask"), QStringLiteral("device"), QStringLiteral("wifi"), QStringLiteral("connect"), network.name });
-        again->write(key.toUtf8() + '\n');
-        again->closeWriteChannel();
-    });
-    program->start(QStringLiteral("nmcli"), { QStringLiteral("connection"), QStringLiteral("up"), QStringLiteral("id"), network.name });
 }
 
 }

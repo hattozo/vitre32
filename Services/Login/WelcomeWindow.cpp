@@ -3,9 +3,10 @@
 #include "LoginWindow.h"
 
 #include <LibVitreCore/ConfigFile.h>
-#include <LibVitreQtTheme/SoftText.h>
 #include <LibVitreShell/Account.h>
+#include <LibVitreShell/SwitchUser.h>
 #include <LibVitreShell/Welcome.h>
+#include <LibVitreShell/WelcomeLink.h>
 
 #include <QCloseEvent>
 #include <QComboBox>
@@ -21,42 +22,6 @@ namespace Vitre {
 
 static constexpr int s_pitch = 80; // from one person to the next
 
-namespace {
-
-// White words that are underlined below the pointer, maybe with a picture
-class Link final : public QPushButton {
-public:
-    Link(QString const& text, QPixmap picture, bool isLarge, QWidget* parent)
-        : QPushButton(text, parent)
-        , m_picture(std::move(picture))
-        , m_font(isLarge ? SoftFont(QStringLiteral("Tahoma"), 19) : font())
-    {
-        setAttribute(Qt::WA_Hover);
-        setCursor(Qt::PointingHandCursor);
-        setAutoDefault(false);
-        int const left = m_picture.isNull() ? 0 : m_picture.width() + 5;
-        resize(left + QFontMetrics(m_font).horizontalAdvance(text) + 4, std::max(m_picture.height(), 20));
-    }
-
-protected:
-    void paintEvent(QPaintEvent*) override
-    {
-        QPainter painter(this);
-        painter.drawPixmap(0, (height() - m_picture.height()) / 2, m_picture);
-        auto used = m_font;
-        used.setUnderline(underMouse() || hasFocus());
-        painter.setFont(used);
-        painter.setPen(Qt::white);
-        painter.drawText(rect().adjusted(m_picture.isNull() ? 0 : m_picture.width() + 5, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft, text());
-    }
-
-private:
-    QPixmap const m_picture;
-    QFont const m_font;
-};
-
-}
-
 WelcomeWindow::WelcomeWindow(GreetdClient& client, QList<Session> sessions, QStringList const& users, QString state)
     : m_client(client)
     , m_sessions(std::move(sessions))
@@ -64,13 +29,15 @@ WelcomeWindow::WelcomeWindow(GreetdClient& client, QList<Session> sessions, QStr
     , m_password(new QLineEdit(this))
     , m_go(new QToolButton(this))
     , m_session(new QComboBox(this))
-    , m_turnOff(new Link(tr("Turn off computer"), Welcome::Picture("WelcomeOff"), true, this))
-    , m_classic(new Link(tr("Use the classic logon window"), {}, false, this))
+    , m_turnOff(new Welcome::Link(tr("Turn off computer"), Welcome::Picture("WelcomeOff"), true, this))
+    , m_classic(new Welcome::Link(tr("Use the classic logon window"), {}, false, this))
 {
     setWindowTitle(tr("Welcome"));
     setMouseTracking(true);
     for (auto const& user : users)
-        m_users << User { user, UserName(user), UserPicture(user) };
+        m_users << User { user, UserName(user), UserPicture(user), {} };
+    UpdateRunning();
+    SwitchUser::Watch(this, SLOT(UpdateRunning()));
     m_password->setEchoMode(QLineEdit::Password);
     m_password->setContextMenuPolicy(Qt::NoContextMenu);
     m_password->setAccessibleName(tr("Password"));
@@ -154,7 +121,8 @@ void WelcomeWindow::Select(int index)
         return;
     m_selected = index;
     m_password->clear();
-    m_message = tr("Type your password");
+    // Whoever is logged on already types it there, as the screen is locked.
+    m_message = IsRunning(index) ? tr("Logged on") : tr("Type your password");
     if (index >= 0) {
         if (index < m_first)
             m_first = index;
@@ -162,16 +130,33 @@ void WelcomeWindow::Select(int index)
             m_first = index - Visible() + 1;
     }
     Arrange();
-    if (index >= 0)
+    if (index >= 0 && !IsRunning(index))
         m_password->setFocus();
     else
         setFocus();
 }
 
+void WelcomeWindow::UpdateRunning()
+{
+    bool const wasRunning = IsRunning(m_selected);
+    for (auto& user : m_users)
+        user.session = SwitchUser::SessionOf(user.id);
+    if (IsRunning(m_selected) != wasRunning)
+        Select(m_selected);
+}
+
+bool WelcomeWindow::IsRunning(int index) const { return index >= 0 && index < m_users.size() && !m_users[index].session.isEmpty(); }
+
 void WelcomeWindow::Submit()
 {
     if (m_selected < 0 || m_client.IsBusy())
         return;
+    // The session may have ended without a signal, or a new one begun.
+    UpdateRunning();
+    if (IsRunning(m_selected)) {
+        LoginWindow::Return(m_users[m_selected].session, this);
+        return;
+    }
     if (m_sessions.isEmpty()) {
         QMessageBox::critical(this, tr("Logon Message"), tr("There is no desktop to log on to. Its file belongs into wayland-sessions."));
         return;
@@ -215,7 +200,7 @@ void WelcomeWindow::Arrange()
     if (m_isDone)
         return;
     m_first = std::clamp(m_first, 0, std::max(0, int(m_users.size()) - Visible()));
-    bool const isShown = m_selected >= m_first && m_selected < m_first + Visible();
+    bool const isShown = m_selected >= m_first && m_selected < m_first + Visible() && !IsRunning(m_selected);
     m_password->setVisible(isShown);
     m_go->setVisible(isShown);
     if (isShown) {
@@ -241,7 +226,7 @@ void WelcomeWindow::paintEvent(QPaintEvent*)
     }
     Welcome::PaintBackground(painter, size(), tr("To begin, click your user name"));
     for (int i = m_first; i < std::min(int(m_users.size()), m_first + Visible()); ++i)
-        Welcome::PaintTile(painter, Tile(i).topLeft(), { m_users[i].name, m_users[i].picture, m_message, i == m_selected, i == m_hovered });
+        Welcome::PaintTile(painter, Tile(i).topLeft(), { m_users[i].name, m_users[i].picture, i == m_selected ? m_message : IsRunning(i) ? tr("Logged on") : QString(), i == m_selected, i == m_hovered, !IsRunning(i) });
     if (m_session->isVisible()) {
         painter.setPen(Qt::white);
         painter.setFont(font());
@@ -270,6 +255,8 @@ void WelcomeWindow::mousePressEvent(QMouseEvent* event)
     int const index = At(event->position().toPoint());
     if (index != m_selected)
         Select(index);
+    if (IsRunning(index))
+        Submit();
     else if (index >= 0)
         m_password->setFocus();
 }
@@ -302,6 +289,8 @@ void WelcomeWindow::keyPressEvent(QKeyEvent* event)
         m_client.Cancel();
         SetBusy(false);
         Select(-1);
+    } else if ((event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) && IsRunning(m_selected)) {
+        Submit();
     } else if (count > 0 && (event->key() == Qt::Key_Up || event->key() == Qt::Key_Down)) {
         Select(m_selected < 0 ? 0 : std::clamp(m_selected + (event->key() == Qt::Key_Down ? 1 : -1), 0, count - 1));
     } else {

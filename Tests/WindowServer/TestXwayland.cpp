@@ -5,6 +5,7 @@
 
 #include "TestClient.h"
 
+#include <functional>
 #include <linux/input-event-codes.h>
 #include <xcb/xcb.h>
 
@@ -53,7 +54,7 @@ struct X11 {
         return atom;
     }
 
-    xcb_window_t Create(std::string const& title, std::uint32_t color, int left, int top, int w, int h, bool popup)
+    xcb_window_t Create(std::string const& title, std::uint32_t color, int left, int top, int w, int h, bool popup, std::function<void(xcb_window_t)> const& prepare = {})
     {
         auto const window = xcb_generate_id(connection);
         std::uint32_t const values[] = { color, popup,
@@ -64,6 +65,8 @@ struct X11 {
         xcb_change_property(connection, XCB_PROP_MODE_REPLACE, window, XCB_ATOM_WM_NAME, XCB_ATOM_STRING, 8, std::uint32_t(title.size()), title.c_str());
         auto const deleteWindow = Atom("WM_DELETE_WINDOW");
         xcb_change_property(connection, XCB_PROP_MODE_REPLACE, window, Atom("WM_PROTOCOLS"), XCB_ATOM_ATOM, 32, 1, &deleteWindow);
+        if (prepare)
+            prepare(window);
         xcb_map_window(connection, window);
         xcb_flush(connection);
         return window;
@@ -307,6 +310,49 @@ TEST(PopupPlacesItself)
     xcb_unmap_window(x11.connection, popup);
     xcb_flush(x11.connection);
     CHECK(WaitForPixel(client, x11, 40, 50, Desktop));
+}
+
+// Programs in Wine make menus of windows that the window manager looks after:
+// without a frame, for another window, and with a position.
+TEST(MenusOfWineStayWhereTheyWant)
+{
+    Client client;
+    WaitForEmptyDesktop(client);
+    X11 x11;
+    auto const parent = x11.Create("Parent", Green, 0, 0, 300, 200, false);
+    CHECK(WaitForPixel(client, x11, X, Y, Green));
+    auto const set = [&](xcb_window_t window, char const* name, char const* type, std::vector<std::uint32_t> const& values) {
+        xcb_change_property(x11.connection, XCB_PROP_MODE_REPLACE, window, x11.Atom(name), x11.Atom(type), 32, std::uint32_t(values.size()), values.data());
+    };
+    auto const like = [&](std::uint32_t decorations, bool hasPosition) {
+        return [&, decorations, hasPosition](xcb_window_t window) {
+            set(window, "_MOTIF_WM_HINTS", "_MOTIF_WM_HINTS", { 3, 0x26, decorations, 0, 0 });
+            set(window, "WM_TRANSIENT_FOR", "WINDOW", { parent });
+            std::vector<std::uint32_t> hints(18);
+            hints[0] = (hasPosition ? 4 : 0) | 512; // PPosition, PWinGravity
+            hints[17] = 10;                         // static
+            set(window, "WM_NORMAL_HINTS", "WM_SIZE_HINTS", hints);
+        };
+    };
+    auto const menu = x11.Create("", Red, 40, 50, 60, 70, false, like(0, true));
+    CHECK(WaitForPixel(client, x11, 40, 50, Red));
+    auto image = client.Screenshot();
+    CHECK(image->At(39, 50) == Desktop && image->At(99, 119) == Red && image->At(100, 119) == Desktop);
+    // It may also move while it is there.
+    std::uint32_t const place[] = { 200, 90 };
+    xcb_configure_window(x11.connection, menu, XCB_CONFIG_WINDOW_X | XCB_CONFIG_WINDOW_Y, place);
+    xcb_flush(x11.connection);
+    CHECK(WaitForPixel(client, x11, 200, 90, Red));
+    CHECK(WaitForPixel(client, x11, 40, 50, Desktop));
+    xcb_unmap_window(x11.connection, menu);
+    // Dialogs have a frame, and are centered on the window that they belong to.
+    x11.Create("Dialog", Red, 40, 50, 60, 70, false, like(1, true));
+    CHECK(WaitForPixel(client, x11, X + 150, Y + 100, Red));
+    // So is what doesn't say where it wants to be.
+    auto const lost = x11.Create("", 0x123456, 40, 50, 100, 90, false, like(0, false));
+    CHECK(WaitForPixel(client, x11, X + 150, Y + 100, 0x123456));
+    xcb_destroy_window(x11.connection, lost);
+    xcb_flush(x11.connection);
 }
 
 int main()

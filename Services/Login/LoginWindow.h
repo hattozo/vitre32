@@ -26,6 +26,8 @@ public:
     // Shows a button that goes back to the Welcome screen of Windows XP.
     void OfferWelcome();
     static void ShutDown(QWidget* parent); // asks
+    // Goes back to a session that is still there, see SwitchUser.
+    static void Return(QString const& session, QWidget* parent);
 
 Q_SIGNALS:
     void WelcomeWanted();

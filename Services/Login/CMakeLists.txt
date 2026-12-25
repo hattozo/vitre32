@@ -15,3 +15,19 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/greetd.toml" DESTINATION "${CMAKE_INS
 # The setup wizard runs it with sudo.
 configure_file(SetUpLogin.in SetUpLogin @ONLY)
 install(PROGRAMS "${CMAKE_CURRENT_BINARY_DIR}/SetUpLogin" DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
+
+# "Switch User" needs root for a second login screen. A socket starts it, which
+# is always there and does nothing without the first one.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(units "${CMAKE_INSTALL_PREFIX}/lib/systemd/system")
+    configure_file(greetd-second.toml.in greetd-second.toml @ONLY)
+    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/greetd-second.toml" DESTINATION "${CMAKE_INSTALL_DATADIR}/Vitre32")
+    install(PROGRAMS MaySwitchUser DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
+    foreach(unit vitre32-switch-user.socket vitre32-switch-user@.service)
+        configure_file("${unit}.in" "${unit}" @ONLY)
+        install(FILES "${CMAKE_CURRENT_BINARY_DIR}/${unit}" DESTINATION "${units}")
+    endforeach()
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/wants")
+    file(CREATE_LINK ../vitre32-switch-user.socket "${CMAKE_CURRENT_BINARY_DIR}/wants/vitre32-switch-user.socket" SYMBOLIC)
+    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/wants/vitre32-switch-user.socket" DESTINATION "${units}/sockets.target.wants")
+endif()

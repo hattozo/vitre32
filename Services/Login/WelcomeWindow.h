@@ -36,12 +36,17 @@ protected:
     void resizeEvent(QResizeEvent*) override;
     void wheelEvent(QWheelEvent*) override;
 
+private Q_SLOTS:
+    void UpdateRunning();
+
 private:
     struct User {
         QString id;
         QString name;
         QPixmap picture;
+        QString session; // that is already there, see SwitchUser
     };
+    bool IsRunning(int index) const;
     void Select(int index);
     void Submit();
     void SetBusy(bool);

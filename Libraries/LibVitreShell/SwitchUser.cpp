@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#include "SwitchUser.h"
+
+#include <QDBusArgument>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusObjectPath>
+#include <QFile>
+#include <QFileInfo>
+#include <QList>
+#include <QLocalSocket>
+#include <QVariantMap>
+
+#include <unistd.h>
+
+namespace Vitre::SwitchUser {
+
+static constexpr QLatin1String s_service("org.freedesktop.login1");
+static constexpr QLatin1String s_path("/org/freedesktop/login1");
+static constexpr QLatin1String s_manager("org.freedesktop.login1.Manager");
+// The unit vitre32-switch-user.socket: whoever connects to it gets a login screen.
+static constexpr QLatin1String s_socket("/run/vitre32-switch-user.socket");
+
+namespace {
+
+struct Seated {
+    QString id;
+    uint user { 0 };
+    QString login;
+    bool isLoginScreen { false };
+    bool isDesktop { false };
+};
+
+}
+
+static QDBusMessage Ask(QString const& path, QString const& interface, QString const& method, QVariantList const& arguments = {})
+{
+    auto question = QDBusMessage::createMethodCall(s_service, path, interface, method);
+    question.setArguments(arguments);
+    return QDBusConnection::systemBus().call(question, QDBus::Block, 2000);
+}
+
+static QString Seat() { return qEnvironmentVariable("XDG_SEAT", QStringLiteral("seat0")); }
+
+// Who is at this screen and keyboard
+static QList<Seated> Sessions()
+{
+    QList<Seated> result;
+    auto const answer = Ask(s_path, s_manager, QStringLiteral("ListSessions"));
+    if (answer.type() != QDBusMessage::ReplyMessage || answer.arguments().isEmpty())
+        return result;
+    auto const list = answer.arguments().first().value<QDBusArgument>();
+    list.beginArray();
+    while (!list.atEnd()) {
+        Seated session;
+        QString seat;
+        QDBusObjectPath path;
+        list.beginStructure();
+        list >> session.id >> session.user >> session.login >> seat >> path;
+        list.endStructure();
+        if (seat != Seat())
+            continue;
+        auto const details = Ask(path.path(), QStringLiteral("org.freedesktop.DBus.Properties"), QStringLiteral("GetAll"), { QStringLiteral("org.freedesktop.login1.Session") });
+        if (details.type() != QDBusMessage::ReplyMessage || details.arguments().isEmpty())
+            continue;
+        auto const properties = qdbus_cast<QVariantMap>(details.arguments().first());
+        // One that has ended, but left programs behind
+        if (properties.value(QStringLiteral("State")).toString() == QLatin1String("closing"))
+            continue;
+        auto const kind = properties.value(QStringLiteral("Class")).toString();
+        auto const type = properties.value(QStringLiteral("Type")).toString();
+        session.isLoginScreen = kind == QLatin1String("greeter");
+        session.isDesktop = kind.startsWith(QLatin1String("user")) && (type == QLatin1String("wayland") || type == QLatin1String("x11"));
+        result << session;
+    }
+    list.endArray();
+    return result;
+}
+
+static QString LoginScreen()
+{
+    for (auto const& session : Sessions()) {
+        if (session.isLoginScreen)
+            return session.id;
+    }
+    return {};
+}
+
+// SDDM and LightDM have one of their own.
+static QString OtherManager() { return qEnvironmentVariable("XDG_SEAT_PATH"); }
+
+bool IsAvailable()
+{
+    if (qEnvironmentVariableIsSet("VITRE_NESTED"))
+        return false;
+    if (!OtherManager().isEmpty())
+        return true;
+    QFile settings(QStringLiteral("/etc/greetd/config.toml"));
+    if (QFileInfo::exists(s_socket) && settings.open(QIODevice::ReadOnly) && settings.readAll().contains("vitre32-login"))
+        return true;
+    return !LoginScreen().isEmpty();
+}
+
+bool ShowLoginScreen()
+{
+    if (auto const open = LoginScreen(); !open.isEmpty())
+        return GoTo(open);
+    if (!OtherManager().isEmpty()) {
+        auto const question = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.DisplayManager"), OtherManager(), QStringLiteral("org.freedesktop.DisplayManager.Seat"), QStringLiteral("SwitchToGreeter"));
+        return QDBusConnection::systemBus().call(question, QDBus::Block, 5000).type() == QDBusMessage::ReplyMessage;
+    }
+    QLocalSocket socket;
+    socket.connectToServer(s_socket);
+    return socket.waitForConnected(2000);
+}
+
+QString SessionOf(QString const& login)
+{
+    for (auto const& session : Sessions()) {
+        if (session.isDesktop && session.login == login)
+            return session.id;
+    }
+    return {};
+}
+
+bool GoTo(QString const& session) { return Ask(s_path, s_manager, QStringLiteral("ActivateSession"), { session }).type() == QDBusMessage::ReplyMessage; }
+
+bool AreOthersLoggedOn()
+{
+    for (auto const& session : Sessions()) {
+        if (!session.isLoginScreen && session.user != ::getuid())
+            return true;
+    }
+    return false;
+}
+
+void Watch(QObject* receiver, char const* slot)
+{
+    for (auto const* signal : { "SessionNew", "SessionRemoved" })
+        QDBusConnection::systemBus().connect(s_service, s_path, s_manager, QLatin1String(signal), receiver, slot);
+}
+
+}

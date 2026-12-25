@@ -15,6 +15,7 @@
 #include "TrayWidget.h"
 #include "VolumeApplet.h"
 #include "WorkspacePicker.h"
+#include "WirelessWindow.h"
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
@@ -185,7 +186,9 @@ void TaskbarWindow::AddTray(QHBoxLayout& layout)
     auto* volume = new VolumeApplet;
     connect(&m_shell, &ShellClient::VolumeKeyPressed, volume, &VolumeApplet::Step);
     row->addWidget(new HardwareApplet);
-    row->addWidget(new NetworkApplet);
+    auto* network = new NetworkApplet;
+    connect(network, &NetworkApplet::ViewNetworks, this, &WirelessWindow::Open);
+    row->addWidget(network);
     row->addWidget(new BatteryApplet);
     row->addWidget(volume);
     row->addWidget(new ClockWidget);

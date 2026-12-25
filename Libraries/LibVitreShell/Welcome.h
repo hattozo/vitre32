@@ -31,8 +31,9 @@ struct Tile {
     QString name;
     QPixmap picture;
     QString message; // below the name
-    bool isSelected { false }; // and has room for the password
+    bool isSelected { false };
     bool isHovered { false };
+    bool hasField { true }; // for the password, if it is selected
 };
 void PaintTile(QPainter&, QPoint corner, Tile const&);
 // One of its pictures, whose magenta pixels are transparent

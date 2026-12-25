@@ -41,6 +41,7 @@ char const* IconOf(DeviceClass);
 struct DeviceResource {
     enum Kind { Io, Irq, Memory } kind;
     QString range;
+    bool operator==(DeviceResource const&) const = default;
 };
 
 struct Device {
@@ -62,7 +63,6 @@ struct Device {
     bool HasProblem() const { return !isDisabled && needsDriver && driver.isEmpty(); }
     bool operator==(Device const&) const = default;
 };
-inline bool operator==(DeviceResource const& a, DeviceResource const& b) { return a.kind == b.kind && a.range == b.range; }
 
 // Everything that this computer has. `root` is "" but for tests.
 QList<Device> ReadDevices(QString const& root = {});

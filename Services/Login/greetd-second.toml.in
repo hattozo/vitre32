@@ -1,0 +1,12 @@
+# Another login screen beside a session, for "Switch User". The unit
+# vitre32-switch-user@.service uses it; nothing has to be copied.
+[terminal]
+vt = "next"
+
+[general]
+source_profile = true
+runfile = "/run/vitre32-switch-user.run"
+
+[default_session]
+command = "@CMAKE_INSTALL_FULL_BINDIR@/vitre32-login --second"
+user = "greeter"

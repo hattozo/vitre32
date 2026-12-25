@@ -98,9 +98,11 @@ void PaintTile(QPainter& painter, QPoint corner, Tile const& tile)
     painter.setPen(s_letters);
     painter.setFont(LargeFont("Tahoma"));
     painter.drawText(QRect(corner + QPoint(71, 3), QSize(230, 24)), Qt::AlignVCenter | Qt::AlignLeft, painter.fontMetrics().elidedText(tile.name, Qt::ElideRight, 230));
-    if (tile.isSelected) {
+    if (!tile.message.isEmpty()) {
         painter.setFont(LoadFont(FontKind::System));
         painter.drawText(QRect(corner + QPoint(71, 26), QSize(230, 15)), Qt::AlignVCenter | Qt::AlignLeft, painter.fontMetrics().elidedText(tile.message, Qt::ElideRight, 230));
+    }
+    if (tile.isSelected && tile.hasField) {
         painter.drawPixmap(corner + QPoint(68, 42), Picture("WelcomeField"));
     }
 }

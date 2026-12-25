@@ -27,6 +27,9 @@ public:
     // From `nmcli -t -f IN-USE,SIGNAL,SECURITY,SSID`: the strongest of each name
     static QList<WirelessNetwork> ParseNetworks(QString const&);
 
+Q_SIGNALS:
+    void ViewNetworks(); // the wireless ones
+
 protected:
     void paintEvent(QPaintEvent*) override;
     bool event(QEvent*) override;
@@ -48,8 +51,6 @@ private:
     QString Speed() const;
     void Update();
     void OpenStatus();
-    void ShowNetworks();
-    void Join(WirelessNetwork const&);
 
     QTimer m_timer;
     State m_state;

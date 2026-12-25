@@ -1,0 +1,9 @@
+post_install() {
+    # Otherwise "Switch User" would only be there after the next start.
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload
+        systemctl start vitre32-switch-user.socket || true
+    fi
+}
+
+post_upgrade() { post_install; }

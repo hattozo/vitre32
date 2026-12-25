@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Power.h"
+#include "RootDialog.h"
+#include "SwitchUser.h"
 
 #include <QCoreApplication>
 #include <QDBusConnection>
@@ -54,7 +56,7 @@ void Do(Action action, QWidget* parent)
         auto const what = action == Action::Restart ? Tr("The computer could not be restarted.") : action == Action::StandBy ? Tr("The computer could not be put on standby.") : action == Action::Hibernate ? Tr("The computer could not hibernate.") : Tr("The computer could not be shut down.");
         QMessageBox::warning(parent, Tr("Shut Down Windows"), why.isEmpty() ? what : what + QStringLiteral("\n\n") + why);
     };
-    auto command = CommandFor(action);
+    auto const command = CommandFor(action);
     if (command.isEmpty()) {
         complain(Tr("No program for that was found."));
         return;
@@ -62,10 +64,21 @@ void Do(Action action, QWidget* parent)
     auto* process = new QProcess(qApp);
     process->setStandardInputFile(QProcess::nullDevice());
     process->setProcessChannelMode(QProcess::MergedChannels);
-    QObject::connect(process, &QProcess::finished, process, [process, complain](int code, QProcess::ExitStatus status) {
+    QObject::connect(process, &QProcess::finished, process, [process, complain, action, command, parent = QPointer<QWidget>(parent)](int code, QProcess::ExitStatus status) {
         process->deleteLater();
         // Being ended itself means that the system is going down.
-        if (status == QProcess::NormalExit && code != 0)
+        if (status == QProcess::NormalExit && code == 0)
+            return;
+        // Only an administrator may do that to others. The login screen has none.
+        if (status == QProcess::NormalExit && !qEnvironmentVariableIsSet("VITRE_LOGIN") && SwitchUser::AreOthersLoggedOn()) {
+            bool const isEnd = action == Action::ShutDown || action == Action::Restart;
+            auto asRoot = command;
+            if (HasSystemd())
+                asRoot << QStringLiteral("--check-inhibitors=no");
+            RootDialog::Run(parent, Tr("Shut Down Windows"), isEnd ? Tr("shut down while others are logged on") : Tr("do that while others are logged on"), asRoot);
+            return;
+        }
+        if (status == QProcess::NormalExit)
             complain(QString::fromLocal8Bit(process->readAll()).trimmed());
     });
     QObject::connect(process, &QProcess::errorOccurred, process, [process, complain](QProcess::ProcessError error) {
@@ -74,7 +87,7 @@ void Do(Action action, QWidget* parent)
         process->deleteLater();
         complain(process->errorString());
     });
-    process->start(command.takeFirst(), command);
+    process->start(command.first(), command.mid(1));
 }
 
 }

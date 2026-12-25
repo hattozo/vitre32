@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <tuple>
 
 namespace Vitre {
@@ -101,6 +102,11 @@ void Monitors::Enable(wlr_output* output)
     auto const* setup = Find(output->name);
     wlr_output_state state;
     Fill(state, output, setup ? *setup : Setup {});
+    // Some screens stay black for seconds when their refresh rate changes. The
+    // login screen is content with that of the console, which comes back before
+    // the session starts.
+    if (auto* now = output->current_mode; now && state.mode && std::getenv("VITRE_LOGIN") && now->width == state.mode->width && now->height == state.mode->height)
+        wlr_output_state_set_mode(&state, now);
     bool ok = wlr_output_commit_state(output, &state);
     wlr_output_state_finish(&state);
     if (ok)

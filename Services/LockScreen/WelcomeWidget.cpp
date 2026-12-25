@@ -2,7 +2,9 @@
 #include "WelcomeWidget.h"
 
 #include <LibVitreShell/Account.h>
+#include <LibVitreShell/SwitchUser.h>
 #include <LibVitreShell/Welcome.h>
+#include <LibVitreShell/WelcomeLink.h>
 
 #include <QLineEdit>
 #include <QPainter>
@@ -14,6 +16,7 @@ WelcomeWidget::WelcomeWidget(Authenticator& authenticator)
     : m_authenticator(authenticator)
     , m_password(new QLineEdit(this))
     , m_go(new QToolButton(this))
+    , m_switch(new Welcome::Link(tr("Switch User"), Welcome::Picture("LogOffButtons").copy(0, 0, 32, 32), true, this))
     , m_message(tr("Type your password"))
     , m_name(UserName())
     , m_picture(UserPicture())
@@ -44,6 +47,8 @@ WelcomeWidget::WelcomeWidget(Authenticator& authenticator)
                                                            : tr("The password could not be checked.");
         update();
     });
+    connect(m_switch, &QPushButton::clicked, this, &WelcomeWidget::SwitchWanted);
+    m_switch->setVisible(SwitchUser::IsAvailable());
     setFocusProxy(m_password);
     m_password->setFocus();
 }
@@ -66,6 +71,7 @@ void WelcomeWidget::resizeEvent(QResizeEvent*)
 {
     m_password->setGeometry(Welcome::Field.translated(Tile().topLeft()));
     m_go->setGeometry(Welcome::Go.translated(Tile().topLeft()));
+    m_switch->move(24, height() - Welcome::Foot + 21);
 }
 
 void WelcomeWidget::mousePressEvent(QMouseEvent*) { m_password->setFocus(); }

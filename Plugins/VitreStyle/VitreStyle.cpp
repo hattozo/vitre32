@@ -630,12 +630,15 @@ bool VitreStyle::DrawTab(QStyleOptionTab const& tab, QPainter& painter) const
     QtCanvas canvas(painter);
     bool const active = tab.state & State_Selected;
     auto r = FromQRect(tab.rect);
+    auto edge = StylePainter::TabEdge::None;
     if (active) {
         // The active tab overlaps its neighbors.
         bool const only = tab.position == QStyleOptionTab::OnlyOneTab;
         bool const atLeft = only || tab.position == (tab.direction == Qt::RightToLeft ? QStyleOptionTab::End : QStyleOptionTab::Beginning);
         bool const atRight = only || tab.position == (tab.direction == Qt::RightToLeft ? QStyleOptionTab::Beginning : QStyleOptionTab::End);
         r = { r.x - (atLeft ? 0 : 2), r.y, r.width + (atLeft ? 0 : 2) + (atRight ? 0 : 2), r.height };
+        if (tab.direction == Qt::RightToLeft ? atRight : atLeft)
+            edge = tab.direction == Qt::RightToLeft ? StylePainter::TabEdge::Right : StylePainter::TabEdge::Left;
     } else {
         // Shorter, and ending where the pane's frame begins.
         int const overlap = proxy()->pixelMetric(PM_TabBarBaseOverlap, &tab, nullptr);
@@ -644,7 +647,7 @@ bool VitreStyle::DrawTab(QStyleOptionTab const& tab, QPainter& painter) const
     if (r.width < 6 || r.height < 6)
         return true;
 
-    StylePainter::DrawTab(canvas, r, theme, bottom, active, tab.state & State_MouseOver);
+    StylePainter::DrawTab(canvas, r, theme, bottom, active, tab.state & State_MouseOver, edge);
     return true;
 }
 

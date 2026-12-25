@@ -9,6 +9,6 @@ out=$root/Ports/Out
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$out"
-cp "$here/PKGBUILD" "$work"
+cp "$here/PKGBUILD" "$here/vitre32.install" "$work"
 cd "$work"
 VITRE_SOURCE="file://$root" PKGDEST="$out" makepkg --force "$@"

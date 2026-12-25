@@ -8,6 +8,7 @@
 //   [ScreenLock]
 //   Minutes=10          without input until it locks; 0 for never
 //   BeforeSleep=true
+#include "LockService.h"
 #include "LockWidget.h"
 #include "SleepWatcher.h"
 #include "WelcomeWidget.h"
@@ -15,6 +16,7 @@
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/Log.h>
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreShell/SwitchUser.h>
 #include <LibVitreShell/Welcome.h>
 #include <LibVitreWayland/SessionLocker.h>
 #include <LibVitreWayland/ShellClient.h>
@@ -24,6 +26,7 @@
 #include <QPointer>
 
 #include <algorithm>
+#include <utility>
 
 int main(int argc, char** argv)
 {
@@ -36,9 +39,13 @@ int main(int argc, char** argv)
     Authenticator authenticator(arguments.size() == 3 && arguments[1] == QLatin1String("--check")
             ? arguments[2]
             : QCoreApplication::applicationDirPath() + QStringLiteral("/CheckPassword"));
-    SessionLocker locker([&authenticator](QScreen*) -> QWidget* {
-        if (Welcome::IsWanted())
-            return new WelcomeWidget(authenticator);
+    LockService service;
+    SessionLocker locker([&](QScreen*) -> QWidget* {
+        if (Welcome::IsWanted()) {
+            auto* widget = new WelcomeWidget(authenticator);
+            QObject::connect(widget, &WelcomeWidget::SwitchWanted, &service, &LockService::SwitchWanted);
+            return widget;
+        }
         return new LockWidget(authenticator);
     });
     if (!locker.IsSupported()) {
@@ -73,6 +80,30 @@ int main(int argc, char** argv)
         if (answer == Authenticator::Answer::Right)
             locker.Unlock(); }, Qt::QueuedConnection);
     QObject::connect(&locker, &SessionLocker::Refused, &app, [] { Log(LogLevel::Warning, "LockScreen", "another program already locked the screen"); });
+
+    // Nobody else may get at this session, so the lock comes first.
+    bool isLocked = false;
+    bool isSwitching = false;
+    auto const leave = [&] {
+        if (!std::exchange(isSwitching, false))
+            return;
+        if (!SwitchUser::ShowLoginScreen())
+            Log(LogLevel::Error, "LockScreen", "the login screen could not be started");
+    };
+    QObject::connect(&locker, &SessionLocker::Locked, &app, [&] {
+        isLocked = true;
+        leave();
+    });
+    QObject::connect(&authenticator, &Authenticator::Checked, &app, [&](Authenticator::Answer answer) {
+        if (answer == Authenticator::Answer::Right)
+            isLocked = false; });
+    QObject::connect(&service, &LockService::SwitchWanted, &app, [&] {
+        isSwitching = true;
+        if (isLocked)
+            leave();
+        else if (lock(true); !locker.IsActive())
+            isSwitching = false;
+    });
 
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
     if (int const minutes = std::clamp(settings.GetInt("ScreenLock", "Minutes").value_or(10), 0, 24 * 60); minutes > 0 && !nested) {

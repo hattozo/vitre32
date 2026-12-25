@@ -417,10 +417,15 @@ void DrawScrollTrack(Canvas& canvas, Rect const& rect, Theme const& theme, bool 
         FillHalftone(canvas, rect, theme);
 }
 
-void DrawTab(Canvas& canvas, Rect const& r, Theme const& theme, bool below, bool selected, bool hovered)
+void DrawTab(Canvas& canvas, Rect const& r, Theme const& theme, bool below, bool selected, bool hovered, TabEdge edge)
 {
-    if (auto const* skin = theme.GetSkin(); skin && !below && skin->Draw(canvas, r, "tab.tabitem", selected ? 2 : hovered ? 1 : 0))
-        return;
+    if (auto const* skin = theme.GetSkin(); skin && !below) {
+        int const state = selected ? 2 : hovered ? 1 : 0;
+        // Those at an edge continue the outline of the page below them.
+        auto const* part = edge == TabEdge::Left ? "tab.toptabitemleftedge" : edge == TabEdge::Right ? "tab.toptabitemrightedge" : "tab.tabitem";
+        if (skin->Draw(canvas, r, part, state) || skin->Draw(canvas, r, "tab.tabitem", state))
+            return;
+    }
     auto const hilight = theme[ButtonHilight];
     auto const shadow = theme[ButtonShadow];
     auto const dark = theme[ButtonDkShadow];

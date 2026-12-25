@@ -22,6 +22,10 @@ if [ "${1:-}" = --import ]; then
     # What the login screen starts as the user who has the ISO
     exec "@VITRE_PROGRAMS@/WindowServer" -- "@VITRE_PROGRAMS@/Setup" --login-screen
 fi
+if [ "${1:-}" = --second ]; then
+    # Beside the session of somebody else, see vitre32-switch-user.socket
+    export VITRE_SECOND_LOGIN=1
+fi
 # Written by that wizard: screens and keyboard
 shared=/usr/local/share/Vitre32/Login
 if [ -r "$shared/Vitre32/Settings.ini" ]; then

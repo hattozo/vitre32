@@ -254,6 +254,10 @@ void Toplevel::CenterOnOutput()
     auto const insets = Insets();
     auto const box = Geometry();
     auto area = output->UsableArea();
+    if (auto const place = OwnPlace(); place && !m_inCorner && (m_server.OutputAt(place->first, place->second) || m_server.OutputAt(place->first + box.width - 1, place->second + box.height - 1))) {
+        MoveTo(place->first, place->second);
+        return;
+    }
 
     // Dialogs are centered on their window.
     if (auto const* parent = Parent(); parent && parent->m_mapped)

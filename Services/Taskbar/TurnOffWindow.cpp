@@ -7,8 +7,13 @@
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreShell/Banner.h>
 #include <LibVitreShell/Power.h>
+#include <LibVitreShell/SwitchUser.h>
+#include <LibVitreShell/Welcome.h>
 #include <LibVitreWayland/ShellClient.h>
 
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCall>
 #include <QPainter>
 #include <QPushButton>
 
@@ -64,7 +69,7 @@ TurnOffWindow::TurnOffWindow(ShellClient& shell, Question question)
     setFixedSize(m_background.size());
     Content()->move(0, 0);
     QList<PictureButton*> buttons;
-    auto const strip = ImportedBitmap(question == Question::LogOff ? "LogOffButtons" : "ShutDownButtons");
+    auto const strip = Welcome::Picture(question == Question::LogOff ? "LogOffButtons" : "ShutDownButtons");
     auto const add = [&](int first, QString const& text, std::function<void()> action) {
         auto* button = new PictureButton(strip, first, text, Content());
         connect(button, &QPushButton::clicked, this, std::move(action));
@@ -73,6 +78,13 @@ TurnOffWindow::TurnOffWindow(ShellClient& shell, Question question)
     };
     PictureButton* usual = nullptr;
     if (question == Question::LogOff) {
+        if (SwitchUser::IsAvailable()) {
+            // It locks this session first, and only then shows the login screen.
+            add(0, tr("&Switch User"), [this] {
+                QDBusConnection::sessionBus().asyncCall(QDBusMessage::createMethodCall(QStringLiteral("org.vitre32.LockScreen"), QStringLiteral("/Lock"), QStringLiteral("org.vitre32.LockScreen"), QStringLiteral("SwitchUser")));
+                Screen().close();
+            });
+        }
         usual = add(3, tr("&Log Off"), [&shell] { shell.LogOut(); });
     } else {
         auto const act = [this](Power::Action action) {

@@ -8,6 +8,7 @@
 
 #include <chrono>
 #include <optional>
+#include <utility>
 
 namespace Vitre {
 
@@ -114,6 +115,9 @@ protected:
     virtual void SendVisible(bool) = 0;
     virtual std::uint32_t SendResizing(bool) = 0;
     virtual void SendPosition() { }
+    // Where the program itself wants a new window, such as a menu
+    virtual std::optional<std::pair<int, int>> OwnPlace() const { return {}; }
+    bool IsGrabbed() const { return m_grabbed; } // the user moves or resizes it
     virtual void Acknowledge() = 0; // a request that changes nothing
     virtual Limits SizeLimits() const = 0;
     virtual bool IsDecorated() const = 0;

@@ -13,7 +13,7 @@ import tempfile
 import time
 
 binaries, run_headless, log_out = sys.argv[1:]
-with tempfile.TemporaryDirectory() as name:
+with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as name:  # a program that is ending may still write there
     directory = pathlib.Path(name)
     artwork = directory / "data/Vitre32/Windows/2000"
     (artwork / "Sounds").mkdir(parents=True)

@@ -1,4 +1,4 @@
-find_package(Qt6 REQUIRED COMPONENTS DBus)
+find_package(Qt6 REQUIRED COMPONENTS DBus Network)
 add_library(LibVitreShell STATIC
     Account.cpp
     HardwareWatcher.cpp
@@ -18,6 +18,7 @@ add_library(LibVitreShell STATIC
     Places.cpp
     Power.cpp
     ProgramFile.cpp
+    SwitchUser.cpp
     RootCommand.cpp
     RootDialog.cpp
     RootFiles.cpp
@@ -27,4 +28,4 @@ add_library(LibVitreShell STATIC
     Volume.cpp
     WinePrograms.cpp)
 set_target_properties(LibVitreShell PROPERTIES OUTPUT_NAME Vitre32Shell AUTOMOC ON)
-target_link_libraries(LibVitreShell PUBLIC LibVitreCore LibVitreImport Qt6::Widgets PRIVATE Qt6::DBus LibVitreQtTheme)
+target_link_libraries(LibVitreShell PUBLIC LibVitreCore LibVitreImport Qt6::Widgets PRIVATE Qt6::DBus Qt6::Network LibVitreQtTheme)
