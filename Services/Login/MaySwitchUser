@@ -8,14 +8,18 @@
 # there does KeepScreen show the text.
 set -eu
 if [ "$1" = --start ]; then
+    # The user of the login screen is the one of the first, see SetUpLogin.
+    user=$(sed -n 's/^user *= *"\([^"]*\)".*/\1/p' /etc/greetd/config.toml | head -n 1)
+    config=/run/vitre32-greetd-second.toml
+    sed "s/^user = .*/user = \"${user:-greeter}\"/" "$2" >"$config"
     used=
     for session in $(loginctl show-seat seat0 --property=Sessions --value); do
         used="$used $(loginctl show-session "$session" --property=VTNr --value) "
     done
     for console in 8 9 10 11 12 13 14 15; do
-        case $used in *" $console "*) ;; *) exec greetd --config "$2" --vt "$console" ;; esac
+        case $used in *" $console "*) ;; *) exec greetd --config "$config" --vt "$console" ;; esac
     done
-    exec greetd --config "$2"
+    exec greetd --config "$config"
 fi
 user=${1##*-}
 grep -q '^command *=.*vitre32-login' /etc/greetd/config.toml || exit 1

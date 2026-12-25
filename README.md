@@ -3,14 +3,61 @@ A Wayland desktop environment for Unix-like operating systems that replicates Wi
 
 At the first start, a wizard asks which version of Windows you want, finds your ISO and sets up the rest. It is in the Control Panel if you need it for later.
 
-It is in development: Windows 2000 comes first. Without an ISO, the icons are those of ReactOS and the Tango project, which have licenses of their own (see `Licenses/ReactOSIcons`).
+It is in development: Windows 2000 and XP are done, Vista is being made, and 7 follows. Without an ISO, the icons are those of ReactOS and the Tango project, which have licenses of their own (see `Licenses/ReactOSIcons`).
 
 Programs in Wine follow the color scheme too, and get their old look back when the session ends. To turn that off, put `Restyle=false` under `[Wine]` in `~/.config/Vitre32/Settings.ini`.
 
 Vitre32 contains no files from Microsoft.
 
-## Installing
-`Ports/` has scripts that build packages for Arch Linux, Debian and Fedora, and explains how to turn on the login screen. To try it without installing: `cmake -B Build -G Ninja && cmake --build Build && ./Run.sh`.
+## Setting it up
+**1. Build and install the package.** On the computer where you want it:
+
+Arch Linux:
+```sh
+sudo pacman -S --needed base-devel git
+git clone https://github.com/hattozo/vitre32.git && cd vitre32
+Ports/Arch/Build.sh --syncdeps
+sudo pacman -U "$(ls -t Ports/Out/*.pkg.tar.zst | head -n 1)"
+```
+
+Debian 14, sid or Ubuntu 26.10 (older ones have no wlroots 0.20):
+```sh
+sudo apt install git dpkg-dev
+git clone https://github.com/hattozo/vitre32.git && cd vitre32
+sudo apt build-dep ./Ports/Debian
+Ports/Debian/Build.sh
+sudo apt install ./Ports/Out/*.deb
+```
+
+Fedora 44 or newer:
+```sh
+sudo dnf install git rpm-build dnf-plugins-core
+git clone https://github.com/hattozo/vitre32.git && cd vitre32
+sudo dnf builddep Ports/RedHat/vitre32.spec
+Ports/RedHat/Build.sh
+sudo dnf install ./Ports/Out/*.rpm
+```
+
+A package that you have built once works on your other computers too, as long as they have the same system and are up to date: copy the file from `Ports/Out` and only do the last step.
+
+**2. Start it.** Either way works, and nothing else has to be enabled or copied:
+- If your computer has a login screen, log out and choose **Vitre32** there. The choice is often in a corner or behind a gear.
+- If it starts with a text console, log on there as yourself and type `vitre32`.
+
+**3. Follow the wizard.** It opens at the first start and asks which version of Windows you want. Windows 2000 works without anything else. For its original artwork, and for Windows XP, have the ISO on the disk; the wizard looks for it.
+
+**4. The login screen, if you want it.** The wizard offers to replace the login screen of your computer with the one of Vitre32. You can do that later, too:
+```sh
+vitre32 login-screen on
+```
+This installs `greetd` if it is missing, writes its settings, turns off the login screen that you had and makes the computer start with this one. Don't do any of that by hand. It takes effect with the next start of the computer, and `vitre32 login-screen off` puts everything back. Vitre32 can only do this with systemd.
+
+### If something goes wrong
+- **The login screen doesn't work:** press Ctrl+Alt+F2, log on there, type `vitre32 login-screen off` and restart.
+- **The desktop doesn't start:** the reason is at the end of `~/.local/state/Vitre32/Session.log`. For the login screen, it is in `journalctl -b -t vitre32-login -u greetd`.
+- **It stopped working after an update of the system:** Qt was probably updated. Build the package again (`git pull`, then step 1).
+
+To try it without installing: `cmake -B Build -G Ninja && cmake --build Build && ./Run.sh`. What this needs is in the list of commands in `CLAUDE.md`. `Ports/README.md` has more about the packages.
 
 ## Is this made with AI?
 Yes. Yes it is.

@@ -6,6 +6,9 @@ target_link_libraries(SessionManager PRIVATE LibVitreCore LibVitreFont)
 add_dependencies(SessionManager ImportWindows)
 install(TARGETS SessionManager RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
 
+configure_file(vitre32.in vitre32 @ONLY)
+install(PROGRAMS "${CMAKE_CURRENT_BINARY_DIR}/vitre32" DESTINATION "${CMAKE_INSTALL_BINDIR}")
+
 # For login screens.
 set(VITRE_SESSION_COMMAND "${CMAKE_INSTALL_FULL_LIBEXECDIR}/Vitre32/SessionManager")
 configure_file(Vitre32.desktop.in Vitre32.desktop @ONLY)

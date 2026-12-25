@@ -1,0 +1,60 @@
+#!/bin/sh
+# SPDX-License-Identifier: BSD-2-Clause
+#   vitre32                              starts the desktop, for example from a text
+#                                        console, or in a window of another desktop
+#   vitre32 login-screen on|off|status   whether the computer starts with Vitre32's
+#                                        login screen; asks for the password
+#   vitre32 import WINDOWS.ISO           takes artwork from an ISO
+set -eu
+programs="@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32"
+
+usage() {
+    sed -n 's/^#   /  /p; s/^#    /  /p' "$0" >&2
+    exit 2
+}
+
+as_root() {
+    if [ "$(id -u)" = 0 ]; then
+        "$@"
+    else
+        sudo "$@"
+    fi
+}
+
+case ${1:-} in
+"")
+    if [ "$(id -u)" = 0 ]; then
+        echo "vitre32: log on as yourself, not as root" >&2
+        exit 1
+    fi
+    exec "$programs/SessionManager"
+    ;;
+import)
+    [ $# = 2 ] || usage
+    exec "$programs/ImportWindows" "$2"
+    ;;
+login-screen)
+    case ${2:-} in
+    status) exec "$programs/SetUpLogin" status ;;
+    on)
+        # With the artwork that this user has imported, and their screens
+        data=${XDG_DATA_HOME:-$HOME/.local/share}/Vitre32/Windows
+        settings=${XDG_CONFIG_HOME:-$HOME/.config}/Vitre32/Settings.ini
+        edition=$(sed -n '/^\[Shell\]/,/^\[/s/^Edition=//p' "$settings" 2>/dev/null | head -n 1)
+        set -- enable
+        if [ -e "$data/${edition:-2000}/Manifest.ini" ]; then
+            set -- enable "$data/${edition:-2000}" "$settings"
+        fi
+        as_root "$programs/SetUpLogin" "$@"
+        echo "The login screen of Vitre32 comes with the next start of the computer."
+        echo "To go back: vitre32 login-screen off"
+        ;;
+    off)
+        as_root "$programs/SetUpLogin" disable
+        echo "The computer starts as before the next time."
+        ;;
+    *) usage ;;
+    esac
+    ;;
+*) usage ;;
+esac

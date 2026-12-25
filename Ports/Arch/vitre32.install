@@ -1,4 +1,4 @@
-post_install() {
+update() {
     # Only does something where the login screen is turned on
     /usr/lib/Vitre32/SetUpLogin update || true
     # Otherwise "Switch User" would only be there after the next start.
@@ -8,4 +8,13 @@ post_install() {
     fi
 }
 
-post_upgrade() { post_install; }
+post_upgrade() { update; }
+
+post_install() {
+    update
+    cat <<'END'
+Vitre32 is installed. To start it, choose "Vitre32" in your login screen, or log on
+to a text console and type: vitre32
+A wizard asks for everything else. For Vitre32's own login screen: vitre32 login-screen on
+END
+}

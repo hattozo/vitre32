@@ -11,7 +11,8 @@ set -eu
 
 config=/etc/greetd/config.toml
 units=/etc/systemd/system
-state=/etc/greetd/before-vitre32 # the login service from before
+extra=$units/greetd.service.d/vitre32.conf
+state=/etc/greetd/before-vitre32 # the login service and the target from before
 
 fail() {
     echo "SetUpLogin: $*" >&2
@@ -42,6 +43,19 @@ open_wallet() {
 EOF
 }
 leave_wallet() { [ ! -f "$pam" ] || sed -i "/$mark\$/d" "$pam"; }
+
+# The user of the login screen has another name in Debian. What the package of
+# greetd brought says it, unless somebody has changed that.
+greeter() {
+    named=$(sed -n 's/^user *= *"\([^"]*\)".*/\1/p' "$config" 2>/dev/null | head -n 1)
+    for name in "$named" greeter _greetd greetd; do
+        if [ -n "$name" ] && [ "$name" != root ] && id "$name" >/dev/null 2>&1; then
+            echo "$name"
+            return
+        fi
+    done
+    return 1
+}
 
 install_greetd() {
     if command -v pacman >/dev/null; then
@@ -82,17 +96,29 @@ if [ "$1" = enable ]; then
     # Before anything is changed.
     command -v greetd >/dev/null || install_greetd
     if ! is_on; then
+        user=$(greeter) || fail "there is no user for the login screen, which the package of greetd should bring"
+        target=$(systemctl get-default)
         mkdir -p /etc/greetd
         [ ! -e "$config" ] || cp -p "$config" "$config.before-vitre32"
-        echo "$before" >"$state"
+        printf '%s\n%s\n' "$before" "$target" >"$state"
         # Whatever goes wrong now, nobody may be left without a login screen.
         undo() {
-            [ ! -e "$config.before-vitre32" ] || cp -p "$config.before-vitre32" "$config"
+            if [ -e "$config.before-vitre32" ]; then mv "$config.before-vitre32" "$config"; else rm -f "$config"; fi
+            rm -f "$state"
             systemctl disable greetd.service || true
             [ -z "$before" ] || systemctl enable "$before" || true
+            systemctl set-default "$target" || true
+            rm -f "$extra"
+            rmdir "${extra%/*}" || true
         } >&2
         trap undo EXIT
         install -m 644 "@CMAKE_INSTALL_FULL_DATADIR@/Vitre32/greetd.toml" "$config"
+        sed -i "s/^user = .*/user = \"$user\"/" "$config"
+        # It is on the first console, which Debian leaves to a text logon.
+        mkdir -p "${extra%/*}"
+        printf '%s\n' '# From Vitre32' '[Unit]' 'After=getty@tty1.service' 'Conflicts=getty@tty1.service' >"$extra"
+        # Otherwise a computer that starts with a text console goes on doing so.
+        [ "$target" = graphical.target ] || systemctl set-default graphical.target >&2
         [ -z "$before" ] || [ "$before" = greetd.service ] || systemctl disable "$before" >&2
         systemctl enable greetd.service >&2
         is_on || fail "greetd could not be turned on"
@@ -106,7 +132,8 @@ if [ "$1" = enable ]; then
 else
     is_on || exit 0
     old=
-    [ ! -r "$state" ] || read -r old <"$state" || true
+    target=
+    [ ! -r "$state" ] || { read -r old && read -r target; } <"$state" || true
     if [ -n "$old" ] && [ "$old" != greetd.service ]; then
         systemctl cat "$old" >/dev/null 2>&1 || fail "$old is not installed any more"
         systemctl disable greetd.service >&2
@@ -115,6 +142,13 @@ else
             fail "$old could not be turned on"
         }
     fi
+    if [ -z "$old" ]; then
+        # There was none, so the text console comes back.
+        systemctl disable greetd.service >&2 || true
+    fi
+    case $target in ?*.target) systemctl set-default "$target" >&2 || true ;; esac
+    rm -f "$extra"
+    rmdir "${extra%/*}" 2>/dev/null || true
     if [ -e "$config.before-vitre32" ]; then
         mv "$config.before-vitre32" "$config"
     fi

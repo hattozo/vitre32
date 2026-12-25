@@ -39,6 +39,7 @@ that you own.
 
 %files
 %license LICENSE Licenses
+%{_bindir}/vitre32
 %{_bindir}/vitre32-login
 %{_prefix}/lib/systemd/system/vitre32-switch-user*
 %{_prefix}/lib/systemd/system/vitre32-keep-screen.service
