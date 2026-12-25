@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "MonitorWindow.h"
-#include "OnlyOne.h"
+
+#include <LibVitreWayland/OnlyOne.h>
 
 #include <QApplication>
 #include <QCommandLineParser>
@@ -11,6 +12,7 @@
 #include <csignal>
 #include <ctime>
 #include <cstdlib>
+#include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -23,6 +25,12 @@ static void Guard()
     std::array<std::time_t, 3> crashes {};
     for (;;) {
         pid_t const child = ::fork();
+        if (child == 0) {
+            // It has to be back at once, and writing a report can take long. One
+            // byte means none, also where a program gets them.
+            rlimit const limit { 1, 1 };
+            ::setrlimit(RLIMIT_CORE, &limit);
+        }
         if (child <= 0)
             return; // without a guard if that failed
         s_child = child;
@@ -55,7 +63,7 @@ int main(int argc, char** argv)
     QCommandLineOption const tab({ QStringLiteral("t"), QStringLiteral("open-tab") }, QStringLiteral("Tab: applications, processes, graphs, graphics, fs or network"), QStringLiteral("tab"));
     parser.addOption(tab);
     parser.process(app);
-    Vitre::OnlyOne onlyOne;
+    Vitre::OnlyOne onlyOne(QStringLiteral("SystemMonitor"), Vitre::OnlyOne::IfHanging::Replace);
     if (!onlyOne.Start(parser.value(tab)))
         return 0;
     Vitre::MonitorWindow window;

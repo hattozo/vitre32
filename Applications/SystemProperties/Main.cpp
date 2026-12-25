@@ -4,6 +4,7 @@
 #include <LibVitreCore/SysInfo.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreShell/Banner.h>
+#include <LibVitreWayland/OnlyOne.h>
 
 #include <QApplication>
 #include <QBitmap>
@@ -88,14 +89,19 @@ int main(int argc, char** argv)
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("System"));
     app.setDesktopFileName(QStringLiteral("org.vitre32.SystemProperties"));
+    auto const arguments = app.arguments();
+    auto const page = arguments.size() == 3 && arguments[1] == QLatin1String("-t") ? arguments[2] : QString();
+    OnlyOne onlyOne(QStringLiteral("SystemProperties"));
+    if (!onlyOne.Start(page))
+        return 0;
     auto const translate = [](char const* text) { return QCoreApplication::translate("SystemProperties", text); };
     SettingsWindow window(translate("System Properties"));
     window.setFixedSize(404, 437);
     window.AddTab(new GeneralTab, translate("General"), QStringLiteral("general"));
     window.AddTab(new NetworkTab, translate("Network Identification"), QStringLiteral("network"));
     window.AddTab(new AdvancedTab, translate("Advanced"), QStringLiteral("advanced"));
-    if (auto const arguments = app.arguments(); arguments.size() == 3 && arguments[1] == QLatin1String("-t"))
-        window.OpenTab(arguments[2]);
+    window.OpenTab(page);
+    QObject::connect(&onlyOne, &OnlyOne::Wanted, &window, &SettingsWindow::OpenTab);
     window.show();
     return app.exec();
 }

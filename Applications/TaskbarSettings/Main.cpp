@@ -5,6 +5,8 @@
 #include "StartButtonTab.h"
 #include "WorkspacesTab.h"
 
+#include <LibVitreWayland/OnlyOne.h>
+
 #include <QApplication>
 
 int main(int argc, char** argv)
@@ -13,6 +15,9 @@ int main(int argc, char** argv)
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("Taskbar Settings"));
     app.setDesktopFileName(QStringLiteral("org.vitre32.TaskbarSettings"));
+    OnlyOne onlyOne(QStringLiteral("TaskbarSettings"));
+    if (!onlyOne.Start())
+        return 0;
     SettingsWindow window(QCoreApplication::translate("TaskbarSettings", "Taskbar and Start Menu Properties"));
     window.setFixedSize(339, 375);
     auto* general = new GeneralTab;

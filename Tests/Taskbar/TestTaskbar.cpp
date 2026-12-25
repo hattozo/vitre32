@@ -523,7 +523,7 @@ TEST(TaskManagerIsThereWhenNeeded)
     auto const id = [] {
         int number = 0;
         for (auto const& entry : fs::directory_iterator(s_directory / "Vitre32")) {
-            if (entry.path().extension() == ".pid")
+            if (entry.path().extension() == ".pid" && entry.path().filename().string().starts_with("SystemMonitor"))
                 std::ifstream(entry.path()) >> number;
         }
         return number;

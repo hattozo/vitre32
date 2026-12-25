@@ -35,7 +35,7 @@ set_property(TEST TestStyle APPEND PROPERTY ENVIRONMENT
 
 set(file_manager "${PROJECT_SOURCE_DIR}/Applications/FileManager")
 vitre_add_test(TestFileManager
-    SOURCES FileManager/TestFileManager.cpp ${file_manager}/FileOperation.cpp ${file_manager}/FileTable.cpp
+    SOURCES FileManager/TestFileManager.cpp ${file_manager}/ArchiveOperation.cpp ${file_manager}/DiscImage.cpp ${file_manager}/FileOperation.cpp ${file_manager}/FileTable.cpp
         ${file_manager}/FileTransfer.cpp ${file_manager}/FolderOptions.cpp ${file_manager}/InfoPanel.cpp ${file_manager}/UndoHistory.cpp ${file_manager}/MainWindow.cpp ${file_manager}/AddressBar.cpp ${file_manager}/FolderTree.cpp
         ${file_manager}/PropertiesDialog.cpp ${file_manager}/SearchWindow.cpp ${file_manager}/TrashView.cpp
     LIBRARIES LibVitreSettings LibVitreShell LibVitreQtTheme Qt6::Widgets Qt6::Test)
@@ -75,6 +75,7 @@ set_property(TEST TestPower APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscre
 set(package_manager "${PROJECT_SOURCE_DIR}/Applications/PackageManager")
 vitre_add_test(TestPackageManager SOURCES PackageManager/TestPackageManager.cpp ${package_manager}/Backend.cpp ${package_manager}/ChangeDialog.cpp
         ${package_manager}/PackageModel.cpp ${package_manager}/PackageWindow.cpp
+        ${package_manager}/Repositories.cpp ${package_manager}/RepositoryDialog.cpp
     LIBRARIES LibVitreShell LibVitreQtTheme Qt6::Widgets Qt6::Test)
 target_include_directories(TestPackageManager PRIVATE "${package_manager}")
 set_target_properties(TestPackageManager PROPERTIES AUTOMOC ON)
@@ -115,7 +116,7 @@ set(system_monitor "${PROJECT_SOURCE_DIR}/Applications/SystemMonitor")
 vitre_add_test(TestSystemMonitor
     SOURCES SystemMonitor/TestSystemMonitor.cpp ${system_monitor}/GraphWidget.cpp ${system_monitor}/MonitorWindow.cpp
         ${system_monitor}/NetworkTab.cpp ${system_monitor}/PerformanceTab.cpp ${system_monitor}/ProcessModel.cpp
-        ${system_monitor}/StorageTab.cpp ${system_monitor}/Tabs.h ${system_monitor}/ApplicationsTab.cpp ${system_monitor}/ProcessTree.cpp ${system_monitor}/OnlyOne.cpp
+        ${system_monitor}/StorageTab.cpp ${system_monitor}/Tabs.h ${system_monitor}/ApplicationsTab.cpp ${system_monitor}/ProcessTree.cpp
         "${PROJECT_SOURCE_DIR}/Services/Taskbar/Dialogs.cpp" "${PROJECT_SOURCE_DIR}/Services/Taskbar/EndTask.cpp"
     LIBRARIES LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::Network Qt6::Widgets Qt6::Test)
 target_include_directories(TestSystemMonitor PRIVATE "${system_monitor}" "${PROJECT_SOURCE_DIR}/Services")

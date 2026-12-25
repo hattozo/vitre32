@@ -21,6 +21,8 @@ VITRE_TEST_RENDERER=gles2 ctest --test-dir Build -R TestWindowServer   # on the 
 ./Run.sh                                            # the desktop: a window under X11/Wayland, full screen on a console
 ```
 
+GitHub runs the tests in a container without a language, a system bus or systemd, where "/" is on no disk: `bwrap` with `--clearenv` and a `--tmpfs /` shows what fails there.
+
 A test that exits with 77 is skipped, for example without a graphics card (`...Gpu`) or `gdbus`: look for that before trusting a pass.
 
 The Qt-free test programs always run all their `TEST()` cases. `TestStyle` is a Qt Test and takes a case name, but needs the environment that `Tests/CMakeLists.txt` sets.
@@ -107,7 +109,7 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 
 **Screens.** `Monitors` chooses the main screen and applies `[Display]` and `[Monitor NAME]`. The order in which drivers report screens means nothing, and Qt's primary screen is only the first of them: use `MainScreen`. Pass the screen in `LayerOptions` too, as Qt may believe that a window is on another.
 
-**Explorer.** `FileManager` also shows My Computer (`computer:/`), the Recycle Bin (`trash:/`, a `TrashView`) and the Control Panel (`control:/`), which lists programs of the category `Settings` except those of other desktops and package managers (`DesktopEntry::IsInControlPanel`). `InfoPanel` can also have buttons and links. Tabs, which Windows 2000 had not, are the user's wish: all share the views of the window (`MainWindow::Tab` is what differs), and with only one the window must look as if there were none. The dialogs there are programs of their own, whose measures are those of Windows 2000. So are those of the menu and the toolbars (`BandLines`, `BarButton`, `AddressBar`), which match it pixel by pixel. Setting the time goes through `org.freedesktop.timedate1`.
+**Explorer.** `FileManager` also shows My Computer (`computer:/`), the Recycle Bin (`trash:/`, a `TrashView`) and the Control Panel (`control:/`), which lists programs of the category `Settings` except those of other desktops and package managers (`DesktopEntry::IsInControlPanel`). `InfoPanel` can also have buttons and links. Tabs, which Windows 2000 had not, are the user's wish: all share the views of the window (`MainWindow::Tab` is what differs), and with only one the window must look as if there were none. `ArchiveOperation` unpacks and makes archives beside the target and then renames, so nothing half done or replaced is ever seen. `DiscImage` mounts ISOs with udisks: root makes the device, on behalf of the user, who can then eject it. The dialogs there are programs of their own, whose measures are those of Windows 2000. So are those of the menu and the toolbars (`BandLines`, `BarButton`, `AddressBar`), which match it pixel by pixel. Setting the time goes through `org.freedesktop.timedate1`.
 
 **Programs and scripts in Explorer.** `Launcher::RunProgram` gives `.exe`, `.msi` and `.bat` files to Wine, and runs scripts and Unix programs, those without windows in a terminal. A script needs no ending if it starts with `#!`. "Run" comes before "Open" in the menus, which shows the file in a program instead. What is not marked as executable needs the user's yes. `LibVitreImport` reads PE and ELF files (`ProgramDetails`), also for their icons and the Details page of `PropertiesDialog`.
 
@@ -117,7 +119,9 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 
 **Control Panel.** Its smaller programs are in one, `Applets`, whose argument says which.
 
-**Package Manager.** By the user's wish it has a practical layout of its own, with the controls of Windows 2000, and everything has to fit on 640x480 with the taskbar. `Backend.cpp` has a class for each package manager, which only knows commands and how to read their output (`TestPackageManager`). `ChangeDialog` shows what a change would do before it asks for the password. pacman's database is never refreshed on its own, as that leads to partial upgrades.
+**One window.** Programs that a session needs only once start with `OnlyOne` (in `LibVitreWayland`), which brings the first one to the front instead.
+
+**Package Manager.** By the user's wish it has a practical layout of its own, with the controls of Windows 2000, and everything has to fit on 640x480 with the taskbar. `Backend.cpp` has a class for each package manager, which only knows commands and how to read their output (`TestPackageManager`). `ChangeDialog` shows what a change would do before it asks for the password. pacman's database is never refreshed on its own, as that leads to partial upgrades. `Repositories.cpp` edits the files that say where packages come from: it only computes the new text, `RepositoryDialog` shows it and writes it as root. What the user types must never be able to become a second line there.
 
 **Commands as root.** `RootCommand` (in `LibVitreShell`) gives sudo the password and runs a command that neither ends with the program nor with the session; `RootDialog` asks for it. Nothing in the session answers polkit, so what other services refuse goes that way, too (`TimeService`). Never try it with the real sudo and a wrong password.
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "MonitorWindow.h"
-#include "OnlyOne.h"
+
+#include <LibVitreWayland/OnlyOne.h>
 
 #include <QAbstractItemModelTester>
 #include <QAction>
@@ -90,14 +91,14 @@ private Q_SLOTS:
         auto const before = qgetenv("XDG_RUNTIME_DIR");
         qputenv("XDG_RUNTIME_DIR", runtime.path().toUtf8());
         auto const cleanup = qScopeGuard([&] { qputenv("XDG_RUNTIME_DIR", before); });
-        OnlyOne first;
+        OnlyOne first("Test");
         QString page = "-";
         connect(&first, &OnlyOne::Wanted, this, [&](QString const& wanted) { page = wanted; });
         QVERIFY(first.Start(""));
         // The second one waits, so it needs a thread.
         std::atomic<int> result { -1 };
         std::thread second([&] {
-            OnlyOne other;
+            OnlyOne other("Test");
             result = other.Start("processes");
         });
         QTRY_COMPARE(result.load(), 0);

@@ -5,7 +5,6 @@ add_executable(SystemMonitor
     Main.cpp
     MonitorWindow.cpp
     NetworkTab.cpp
-    OnlyOne.cpp
     PerformanceTab.cpp
     ProcessModel.cpp
     ProcessTree.cpp

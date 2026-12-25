@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "MouseTabs.h"
 
+#include <LibVitreWayland/OnlyOne.h>
+
 #include <QApplication>
 
 int main(int argc, char** argv)
@@ -9,6 +11,9 @@ int main(int argc, char** argv)
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("Mouse"));
     app.setDesktopFileName(QStringLiteral("org.vitre32.MouseSettings"));
+    OnlyOne onlyOne(QStringLiteral("MouseSettings"));
+    if (!onlyOne.Start())
+        return 0;
     auto const tr = [](char const* text) { return QCoreApplication::translate("MouseSettings", text); };
     SettingsWindow window(tr("Mouse Properties"));
     window.setFixedSize(398, 423);

@@ -1,13 +1,13 @@
-find_package(Qt6 REQUIRED COMPONENTS WaylandClient)
+find_package(Qt6 REQUIRED COMPONENTS Network WaylandClient)
 find_package(Qt6WaylandClientPrivate ${Qt6_VERSION} EXACT QUIET)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(WaylandClient REQUIRED IMPORTED_TARGET wayland-client)
 pkg_get_variable(WAYLAND_PROTOCOLS_DIR wayland-protocols pkgdatadir)
 
-add_library(LibVitreWayland STATIC Global.cpp IdleInhibitor.cpp LayerShell.cpp MainScreen.cpp MonitorClient.cpp SessionLocker.cpp ShellClient.cpp)
+add_library(LibVitreWayland STATIC Global.cpp IdleInhibitor.cpp LayerShell.cpp MainScreen.cpp MonitorClient.cpp OnlyOne.cpp SessionLocker.cpp ShellClient.cpp)
 set_target_properties(LibVitreWayland PROPERTIES OUTPUT_NAME VitreWayland AUTOMOC ON)
 target_link_libraries(LibVitreWayland
-    PUBLIC Qt6::Widgets LibVitreCore
+    PUBLIC Qt6::Network Qt6::Widgets LibVitreCore
     PRIVATE Qt6::GuiPrivate Qt6::WaylandClientPrivate PkgConfig::WaylandClient)
 foreach(protocol
         "${PROJECT_SOURCE_DIR}/Protocols/VitreShellV1.xml"

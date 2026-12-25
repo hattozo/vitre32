@@ -2,6 +2,8 @@
 //   Applets keyboard | accessibility | power [schemes | meter] | regional | fonts [FILE] | users | network
 #include "Widgets.h"
 
+#include <LibVitreWayland/OnlyOne.h>
+
 #include <QApplication>
 #include <QUrl>
 
@@ -29,6 +31,12 @@ int main(int argc, char** argv)
         if (name != QLatin1String(applet.argument))
             continue;
         app.setDesktopFileName(QStringLiteral("org.vitre32.") + QLatin1String(applet.id));
+        // Several fonts can be looked at beside each other.
+        auto const more = app.arguments().value(2);
+        bool const isFile = name == QLatin1String("fonts") && !more.isEmpty();
+        OnlyOne onlyOne(name + (name == QLatin1String("power") && more == QLatin1String("meter") ? QStringLiteral("-meter") : QString()));
+        if (!isFile && !onlyOne.Start())
+            return 0;
         applet.show();
         return app.exec();
     }
