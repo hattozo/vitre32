@@ -25,9 +25,17 @@ LayerSurface::LayerSurface(Server& server, wlr_layer_surface_v1* surface)
     : m_server(server)
     , m_surface(surface)
     , m_scene(wlr_scene_layer_surface_v1_create(server.LayerTree(LayerFor(surface->pending.layer)), surface))
+    , m_popups(wlr_scene_tree_create(m_scene->tree))
 {
     m_scene->tree->node.data = this;
-    surface->surface->data = m_scene->tree; // the parent for popups
+    m_popups->node.data = this;
+    surface->surface->data = m_popups; // the parent for popups
+    m_popupsDestroy.Connect(m_popups->node.events.destroy, [this](void*) {
+        m_popupsDestroy.Disconnect();
+        m_popups = nullptr;
+        m_surface->surface->data = nullptr;
+    });
+    PlacePopups();
 
     m_commit.Connect(surface->surface->events.commit, [this](void*) {
         auto const& state = m_surface->current;
@@ -49,7 +57,26 @@ LayerSurface::LayerSurface(Server& server, wlr_layer_surface_v1* surface)
     m_destroy.Connect(surface->events.destroy, [this](void*) { m_server.RemoveLayerSurface(this); });
 }
 
-LayerSurface::~LayerSurface() { m_surface->surface->data = nullptr; }
+LayerSurface::~LayerSurface()
+{
+    if (m_popups)
+        wlr_scene_node_destroy(&m_popups->node);
+    m_surface->surface->data = nullptr;
+}
+
+void LayerSurface::PlacePopups()
+{
+    if (!m_popups)
+        return;
+    auto const layer = m_surface->initialized ? m_surface->current.layer : m_surface->pending.layer;
+    bool const isBelow = LayerFor(layer) < Layer::Windows;
+    wlr_scene_node_reparent(&m_popups->node, isBelow ? m_server.LayerTree(Layer::Menu) : m_scene->tree);
+    int x = 0;
+    int y = 0;
+    if (isBelow)
+        wlr_scene_node_coords(&m_scene->tree->node, &x, &y);
+    wlr_scene_node_set_position(&m_popups->node, x, y);
+}
 
 void LayerSurface::Arrange()
 {
@@ -60,6 +87,7 @@ void LayerSurface::Arrange()
 void LayerSurface::Configure(wlr_box const& full, wlr_box& usable)
 {
     wlr_scene_layer_surface_v1_configure(m_scene, &full, &usable);
+    PlacePopups();
 }
 
 bool LayerSurface::WantsKeyboard() const

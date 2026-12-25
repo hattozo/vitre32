@@ -570,10 +570,15 @@ private Q_SLOTS:
         QCOMPARE(ProgramTypeOf(QFileInfo(Path("script.sh"))), ProgramType::Script);
         QCOMPARE(ProgramTypeOf(QFileInfo(Path("page.html"))), ProgramType::None);
         QCOMPARE(ProgramTypeOf(QFileInfo(m_dir->path())), ProgramType::None);
-        // Without an ending, it depends on whether it may be run.
-        QCOMPARE(ProgramTypeOf(QFileInfo(Path("tool"))), ProgramType::None);
-        QFile::setPermissions(Path("tool"), QFile::ReadOwner | QFile::ExeOwner);
+        // Without an ending, its first line says it. With another one, it
+        // depends on whether it may be run.
         QCOMPARE(ProgramTypeOf(QFileInfo(Path("tool"))), ProgramType::Script);
+        Write("tool.py", "#!/usr/bin/python3");
+        QCOMPARE(ProgramTypeOf(QFileInfo(Path("tool.py"))), ProgramType::None);
+        QFile::setPermissions(Path("tool.py"), QFile::ReadOwner | QFile::ExeOwner);
+        QCOMPARE(ProgramTypeOf(QFileInfo(Path("tool.py"))), ProgramType::Script);
+        Write("text", "no program");
+        QCOMPARE(ProgramTypeOf(QFileInfo(Path("text"))), ProgramType::None);
         QCOMPARE(ProgramTypeOf(QFileInfo(QCoreApplication::applicationFilePath())), ProgramType::Unix);
         QVERIFY(ReadProgramIcon(QFileInfo(Path("setup.EXE"))).isNull());
     }
@@ -759,6 +764,55 @@ private Q_SLOTS:
         QCOMPARE(Read("target/kept"), "three"); // what the link pointed to
         QVERIFY(QDir(Path("data/Trash/info")).isEmpty());
         qunsetenv("XDG_DATA_HOME");
+    }
+
+    void trashIsAnExplorerWindow()
+    {
+        qputenv("XDG_DATA_HOME", Path("bin").toUtf8()); // never the user's own trash
+        auto const cleanup = qScopeGuard([] { qunsetenv("XDG_DATA_HOME"); });
+        QVERIFY(QDir().mkpath(Path("bin")));
+        Write("thrown/away.txt", "text");
+        Write("thrown/another.txt", "text");
+        for (auto const* name : { "thrown/away.txt", "thrown/another.txt" })
+            QVERIFY(QFile::moveToTrash(Path(name)));
+
+        auto* window = new MainWindow(TrashPlace);
+        auto const closing = qScopeGuard([&] { delete window; });
+        window->show();
+        QCOMPARE(window->windowTitle(), "Recycle Bin");
+        auto* view = window->findChild<QTreeWidget*>("trash");
+        QVERIFY(view && view->isVisible());
+        auto const row = [&]() -> QTreeWidgetItem* {
+            auto const found = view->findItems("away.txt", Qt::MatchExactly);
+            return found.isEmpty() ? nullptr : found.first();
+        };
+        QVERIFY(row());
+        QCOMPARE(row()->text(1), Path("thrown"));
+        auto const button = [&](char const* text) -> QAbstractButton* {
+            for (auto* candidate : window->findChildren<QAbstractButton*>()) {
+                if (candidate->text() == QLatin1String(text) && !candidate->isHidden())
+                    return candidate;
+            }
+            return nullptr;
+        };
+        QVERIFY(button("Empty Recycle Bin") && button("Restore All"));
+        row()->setSelected(true);
+        QVERIFY(!button("Restore All"));
+        QVERIFY(button("Restore"));
+        button("Restore")->click();
+        QCOMPARE(Read("thrown/away.txt"), "text");
+        QVERIFY(!QFile::exists(Path("thrown/another.txt")));
+        QVERIFY(!row());
+        // Its own entries of the menu are gone elsewhere.
+        window->findChildren<QAction*>();
+        auto const isShown = [&](char const* text) {
+            for (auto const* action : window->actions()) {
+                if (action->text().remove('&') == QLatin1String(text))
+                    return action->isVisible();
+            }
+            return false;
+        };
+        QVERIFY(isShown("Restore") && isShown("Empty Recycle Bin") && !isShown("Open"));
     }
 
     void choosesProgramsForFiles()

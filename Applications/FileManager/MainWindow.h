@@ -27,6 +27,7 @@ class FileTable;
 class AddressBar;
 class FolderTree;
 class InfoPanel;
+class TrashView;
 
 class MainWindow final : public QMainWindow {
     Q_OBJECT
@@ -47,7 +48,9 @@ private:
     void CreateToolBars();
     void ShowComputer();
     void ShowControlPanel();
-    // My Computer and the Control Panel, which hold no files.
+    void ShowTrash();
+    void DescribeTrash();
+    // My Computer, the Control Panel and the Recycle Bin, which are no directories.
     bool IsVirtual() const;
     void CopyOrMoveTo(bool move);
     void SetUpView(QAbstractItemView&);
@@ -101,6 +104,7 @@ private:
     InfoPanel* m_info;
     QListView* m_control;    // the programs that change settings
     QStandardItemModel* m_controlModel;
+    TrashView* m_trashView;
     AddressBar* m_address;
     QLabel* m_status;
     QLabel* m_sizes;
@@ -118,6 +122,7 @@ private:
     QAction* m_terminal;
     QAction* m_newFolder;
     QAction* m_newFile;
+    QAction* m_run; // only for programs and scripts
     QAction* m_open;
     QAction* m_rename;
     QAction* m_undo;
@@ -136,6 +141,10 @@ private:
     QAction* m_moveTo;
     QAction* m_searchHere;
     QActionGroup* m_viewActions;
+    QAction* m_restore;
+    QAction* m_emptyTrash;
+    QList<QAction*> m_fileOnly; // of the menu File
+    QList<QAction*> m_trashOnly;
 };
 
 }

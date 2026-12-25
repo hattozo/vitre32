@@ -308,7 +308,8 @@ void VitreStyle::drawPrimitive(PrimitiveElement element, QStyleOption const* opt
         auto const* header = qstyleoption_cast<QStyleOptionHeader const*>(option);
         if (!header || header->sortIndicator == QStyleOptionHeader::None)
             return;
-        StylePainter::DrawArrow(canvas, rect, header->sortIndicator == QStyleOptionHeader::SortUp ? Arrow::Up : Arrow::Down, 4, theme[R::ButtonShadow]);
+        // Windows points up from A to Z, for which Qt says "down".
+        StylePainter::DrawArrow(canvas, rect, header->sortIndicator == QStyleOptionHeader::SortDown ? Arrow::Up : Arrow::Down, 4, theme[R::ButtonShadow]);
         return;
     }
 

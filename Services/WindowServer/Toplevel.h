@@ -6,6 +6,9 @@
 #include "Server.h"
 #include "Shadow.h"
 
+#include <chrono>
+#include <optional>
+
 namespace Vitre {
 
 // An application window with its frame. Its position and size are those of the
@@ -26,6 +29,9 @@ public:
     virtual wlr_box SurfaceGeometry() const = 0;
     virtual void Close() = 0;
     virtual pid_t ProcessId() const = 0; // 0 if unknown
+    // Whether it answered the last time, and asks it again. A program gets some
+    // seconds for that.
+    bool IsResponding();
 
     wlr_foreign_toplevel_handle_v1* ForeignHandle() const { return m_foreign; }
     // The window's content on its own, whatever covers it on the screen. Only
@@ -80,6 +86,9 @@ public:
     void EndGrab();
 
 protected:
+    virtual void Ping() = 0;
+    virtual bool HasAnswered() const = 0;
+    void PingTimedOut() { m_pingTimedOut = true; } // after which wlroots forgets it
     struct Limits {
         int minWidth { 0 };
         int minHeight { 0 };
@@ -167,6 +176,10 @@ private:
     std::uint32_t m_resizeSerial { 0 };
     int m_anchorRight { 0 };
     int m_anchorBottom { 0 };
+
+    bool m_responding { true };
+    bool m_pingTimedOut { false };
+    std::optional<std::chrono::steady_clock::time_point> m_silentSince;
 
     WlListener m_foreignRectangle;
     WlListener m_foreignMaximize;

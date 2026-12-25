@@ -593,6 +593,21 @@ void Toplevel::SetGrabbed(bool grabbed)
     RefreshFrame();
 }
 
+bool Toplevel::IsResponding()
+{
+    using Clock = std::chrono::steady_clock;
+    if (HasAnswered()) {
+        m_responding = !std::exchange(m_pingTimedOut, false);
+        m_silentSince.reset();
+        Ping();
+    } else if (!m_silentSince) {
+        m_silentSince = Clock::now();
+    } else if (Clock::now() - *m_silentSince > std::chrono::seconds(3)) {
+        m_responding = false;
+    }
+    return m_responding;
+}
+
 void Toplevel::BeginResize(std::uint32_t edges)
 {
     auto const box = Geometry();

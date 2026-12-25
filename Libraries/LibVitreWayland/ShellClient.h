@@ -34,6 +34,10 @@ public:
     void SetMaximized(bool);
     void Close();
     void Kill(); // its program, at once
+    // Asks how its program is doing. StatusChanged() tells of anything new.
+    void Check();
+    int ProcessId() const { return m_process; } // 0 until then
+    bool IsResponding() const { return m_responding; }
     void MoveToWorkspace(int);
     void SetAlwaysOnTop(bool);
     void Move(); // with the pointer, until the user clicks
@@ -42,6 +46,7 @@ public:
 
 Q_SIGNALS:
     void Changed();
+    void StatusChanged();
 
 private:
     friend class ShellClient;
@@ -57,6 +62,8 @@ private:
     bool m_maximized { false };
     bool m_onTop { false };
     bool m_announced { false };
+    int m_process { 0 };
+    bool m_responding { true };
 };
 
 // Gives a window without a parent the titlebar of a dialog, with nothing but the

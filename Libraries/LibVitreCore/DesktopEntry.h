@@ -27,6 +27,9 @@ struct DesktopEntry {
     static std::optional<DesktopEntry> FromConfig(ConfigFile const&, std::string id, std::string const& locale);
 
     bool HasCategory(std::string_view) const;
+    // Whether it changes settings that matter here. Those of other desktops and
+    // package managers only claim to.
+    bool IsInControlPanel() const;
     // The command line, with the given files if the program takes any. Empty if
     // Exec is malformed.
     std::vector<std::string> Command(std::vector<std::string> const& files = {}) const;

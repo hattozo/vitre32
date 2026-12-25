@@ -1,0 +1,100 @@
+#!/bin/sh
+# SPDX-License-Identifier: BSD-2-Clause
+# Makes Vitre32's login screen the one of this computer, or goes back:
+#   SetUpLogin status                       prints "on" or "off"
+#   SetUpLogin enable [IMPORT [SETTINGS]]   as root; installs greetd if needed, and
+#                                           gives the login screen this artwork
+#   SetUpLogin disable                      as root; the one from before
+# Everything takes effect with the next start of the computer.
+set -eu
+
+config=/etc/greetd/config.toml
+units=/etc/systemd/system
+state=/etc/greetd/before-vitre32 # the login service from before
+
+fail() {
+    echo "SetUpLogin: $*" >&2
+    exit 1
+}
+
+# "sddm.service", or nothing
+current() {
+    if [ -L "$units/display-manager.service" ]; then
+        basename "$(readlink "$units/display-manager.service")"
+    fi
+}
+
+is_on() { [ "$(current)" = greetd.service ] && grep -q '^command *=.*vitre32-login' "$config" 2>/dev/null; }
+
+install_greetd() {
+    if command -v pacman >/dev/null; then
+        pacman -S --needed --noconfirm greetd
+    elif command -v apt-get >/dev/null; then
+        # It would ask which login screen to use.
+        DEBIAN_FRONTEND=noninteractive apt-get install -y greetd
+    elif command -v dnf >/dev/null; then
+        dnf install -y greetd
+    elif command -v zypper >/dev/null; then
+        zypper --non-interactive install greetd
+    else
+        fail "greetd is not installed, and there is no known package manager to do so"
+    fi >&2
+    command -v greetd >/dev/null || fail "greetd could not be installed"
+}
+
+case ${1:-} in
+status)
+    if is_on; then echo on; else echo off; fi
+    exit
+    ;;
+enable | disable) ;;
+*)
+    echo "usage: SetUpLogin status | enable [IMPORT [SETTINGS]] | disable" >&2
+    exit 2
+    ;;
+esac
+[ "$(id -u)" = 0 ] || fail "only root can do this"
+[ -d /run/systemd/system ] || fail "this needs systemd"
+
+before=$(current)
+if [ "$1" = enable ]; then
+    # Before anything is changed.
+    command -v greetd >/dev/null || install_greetd
+    if ! is_on; then
+        mkdir -p /etc/greetd
+        [ ! -e "$config" ] || cp -p "$config" "$config.before-vitre32"
+        echo "$before" >"$state"
+        # Whatever goes wrong now, nobody may be left without a login screen.
+        undo() {
+            [ ! -e "$config.before-vitre32" ] || cp -p "$config.before-vitre32" "$config"
+            systemctl disable greetd.service || true
+            [ -z "$before" ] || systemctl enable "$before" || true
+        } >&2
+        trap undo EXIT
+        install -m 644 "@CMAKE_INSTALL_FULL_DATADIR@/Vitre32/greetd.toml" "$config"
+        [ -z "$before" ] || [ "$before" = greetd.service ] || systemctl disable "$before" >&2
+        systemctl enable greetd.service >&2
+        is_on || fail "greetd could not be turned on"
+        trap - EXIT
+    fi
+    if [ -n "${2:-}" ]; then
+        # Without the artwork it looks plain, but works.
+        "@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/ImportWindows" --share "$2" ${3:+"$3"} >&2 || echo "SetUpLogin: the artwork could not be copied" >&2
+    fi
+else
+    is_on || exit 0
+    old=
+    [ ! -r "$state" ] || read -r old <"$state" || true
+    if [ -n "$old" ] && [ "$old" != greetd.service ]; then
+        systemctl cat "$old" >/dev/null 2>&1 || fail "$old is not installed any more"
+        systemctl disable greetd.service >&2
+        systemctl enable "$old" >&2 || {
+            systemctl enable greetd.service >&2
+            fail "$old could not be turned on"
+        }
+    fi
+    if [ -e "$config.before-vitre32" ]; then
+        mv "$config.before-vitre32" "$config"
+    fi
+    rm -f "$state"
+fi

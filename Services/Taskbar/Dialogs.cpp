@@ -4,7 +4,7 @@
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/SysInfo.h>
 #include <LibVitreCore/XdgPaths.h>
-#include <LibVitreShell/Banner.h>
+#include <LibVitreShell/About.h>
 #include <LibVitreShell/Launcher.h>
 #include <LibVitreWayland/ShellClient.h>
 
@@ -76,31 +76,9 @@ void ShowAboutDialog()
     static QPointer<QDialog> open;
     if (ShowExisting(open))
         return;
-    auto* dialog = new QDialog;
-    dialog->setWindowTitle(Tr("About Vitre32"));
-    auto* layout = new QVBoxLayout(dialog);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(0);
-    layout->addWidget(new Banner("About"));
-    auto* rest = new QVBoxLayout;
-    rest->setContentsMargins(104, 14, 11, 9);
-    rest->setSpacing(10);
-    auto const memory = SysInfo::ReadMemory();
-    auto* text = new QLabel(Tr("Vitre32\nVersion %1, in the style of Windows %2\n\nA desktop environment under the BSD 2-Clause License,\nderived from Serene and SerenityOS.\n\n%3")
-                                .arg(QStringLiteral(VITRE_VERSION), QString::fromStdString(XdgPaths::Edition()),
-                                    QSysInfo::prettyProductName() + QLatin1Char(' ') + QSysInfo::kernelVersion()));
-    rest->addWidget(text);
-    auto* line = new QFrame;
-    line->setFrameStyle(int(QFrame::HLine) | int(QFrame::Sunken));
-    rest->addWidget(line);
-    rest->addWidget(new QLabel(Tr("Physical memory available to Vitre32:   %1 KB").arg(QLocale().toString(qulonglong(memory ? memory->totalBytes / 1024 : 0)))));
-    rest->addSpacing(12);
-    auto* row = new QHBoxLayout;
-    row->addStretch(1);
-    QObject::connect(AddButton(*row, Tr("OK")), &QPushButton::clicked, dialog, &QDialog::accept);
-    rest->addLayout(row);
-    layout->addLayout(rest);
-    Show(open, dialog);
+    open = CreateAboutDialog(nullptr);
+    MarkAsDialog(*open);
+    open->show();
 }
 
 // The commands of before, the last one first.

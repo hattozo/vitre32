@@ -32,8 +32,9 @@ public:
     // These report failures in a message box.
     void Launch(DesktopEntry const&, QStringList const& files = {});
     // Shows a directory, starts a launcher that the user trusts, or opens
-    // anything else in the program chosen for its type.
-    void OpenFile(QFileInfo const&);
+    // anything else in the program chosen for its type. Programs and scripts are
+    // run, unless they shall be shown in another program.
+    void OpenFile(QFileInfo const&, bool mayRun = true);
     // Programs for Windows go to Wine. Scripts and programs without windows run
     // in a terminal, which stays open. Returns false for other files.
     bool RunProgram(QFileInfo const&);

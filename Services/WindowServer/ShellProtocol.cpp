@@ -116,6 +116,11 @@ static struct vitre_shell_v1_interface const s_implementation = {
         if (auto* shell = From(resource))
             shell->Kill(resource, handle);
     },
+    .check_toplevel = [](wl_client*, wl_resource* resource, wl_resource* handle) {
+        auto* shell = From(resource);
+        if (auto* toplevel = shell ? shell->ToplevelOf(handle) : nullptr)
+            vitre_shell_v1_send_toplevel_status(resource, handle, std::uint32_t(toplevel->ProcessId()), toplevel->IsResponding());
+    },
 };
 
 ShellProtocol::ShellProtocol(Server& server)

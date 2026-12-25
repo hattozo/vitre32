@@ -137,6 +137,8 @@ struct Client {
     int themeChanges { 0 };
     int menuRequests { 0 };
     int lastShortcut { -1 }; // of Super with another key
+    int lastProcess { -1 }; // of vitre_shell_v1_check_toplevel()
+    bool lastResponding { true };
 
     // What the seat last reported.
     wl_surface* pointerSurface { nullptr };
@@ -201,7 +203,7 @@ struct Client {
         bind(relativeManager, zwp_relative_pointer_manager_v1_interface, 1);
         bind(pointerManager, zwlr_virtual_pointer_manager_v1_interface, 1);
         bind(keyboardManager, zwp_virtual_keyboard_manager_v1_interface, 1);
-        bind(shell, vitre_shell_v1_interface, 7);
+        bind(shell, vitre_shell_v1_interface, 9);
 
         if (interface == xdg_wm_base_interface.name) {
             static xdg_wm_base_listener const listener = {
@@ -231,6 +233,10 @@ struct Client {
                 .grabbed_key = [](void*, vitre_shell_v1*, std::uint32_t, std::uint32_t, std::uint32_t) {},
                 .shortcut_pressed = [](void* data, vitre_shell_v1*, std::uint32_t shortcut) { static_cast<Client*>(data)->lastShortcut = int(shortcut); },
                 .logging_out = [](void*, vitre_shell_v1*) {},
+                .toplevel_status = [](void* data, vitre_shell_v1*, zwlr_foreign_toplevel_handle_v1*, std::uint32_t process, std::uint32_t responding) {
+                    static_cast<Client*>(data)->lastProcess = int(process);
+                    static_cast<Client*>(data)->lastResponding = responding;
+                },
             };
             vitre_shell_v1_add_listener(shell, &listener, this);
         }

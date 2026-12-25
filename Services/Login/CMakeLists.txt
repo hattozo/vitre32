@@ -12,3 +12,6 @@ configure_file(vitre32-login.in vitre32-login @ONLY)
 install(PROGRAMS "${CMAKE_CURRENT_BINARY_DIR}/vitre32-login" DESTINATION "${CMAKE_INSTALL_BINDIR}")
 configure_file(greetd.toml.in greetd.toml @ONLY)
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/greetd.toml" DESTINATION "${CMAKE_INSTALL_DATADIR}/Vitre32")
+# The setup wizard runs it with sudo.
+configure_file(SetUpLogin.in SetUpLogin @ONLY)
+install(PROGRAMS "${CMAKE_CURRENT_BINARY_DIR}/SetUpLogin" DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")

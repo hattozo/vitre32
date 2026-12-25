@@ -6,6 +6,9 @@
 #include "Output.h"
 #include "Toplevel.h"
 
+#include <algorithm>
+#include <cstdlib>
+
 namespace Vitre {
 
 #if WLR_HAS_XWAYLAND
@@ -13,6 +16,7 @@ namespace Vitre {
 namespace {
 
 void Manage(Server&, wlr_xwayland_surface*);
+wlr_xwayland* s_xwayland; // there is only one
 
 // Shows a surface. The scene removes a surface's nodes by itself when the
 // surface is destroyed, which may happen before or after we hear of it.
@@ -64,6 +68,7 @@ public:
         m_associate.Connect(events.associate, [this](void*) { Associated(); });
         m_dissociate.Connect(events.dissociate, [this](void*) { Dissociated(); });
         m_destroy.Connect(events.destroy, [this](void*) { GetServer().RemoveToplevel(this); });
+        m_pingTimeout.Connect(events.ping_timeout, [this](void*) { PingTimedOut(); });
         m_overrideRedirect.Connect(events.set_override_redirect, [this](void*) {
             if (!m_window->override_redirect)
                 return;
@@ -135,6 +140,22 @@ public:
     }
     void Close() override { wlr_xwayland_surface_close(m_window); }
     pid_t ProcessId() const override { return m_window->pid; }
+    void Ping() override
+    {
+        // Others would never answer.
+        auto* connection = wlr_xwayland_get_xwm_connection(s_xwayland);
+        static xcb_atom_t const s_ping = [&] {
+            static constexpr char name[] = "_NET_WM_PING";
+            auto* reply = xcb_intern_atom_reply(connection, xcb_intern_atom(connection, 0, sizeof name - 1, name), nullptr);
+            auto const atom = reply ? reply->atom : xcb_atom_t(XCB_ATOM_NONE);
+            std::free(reply);
+            return atom;
+        }();
+        auto const* end = m_window->protocols + m_window->protocols_len;
+        if (std::find(static_cast<xcb_atom_t const*>(m_window->protocols), end, s_ping) != end)
+            wlr_xwayland_surface_ping(m_window);
+    }
+    bool HasAnswered() const override { return !m_window->pinging; }
 
 private:
     void Associated()
@@ -238,6 +259,7 @@ private:
     SurfaceNode m_scene;
     int m_width { 1 }; // as last requested
     int m_height { 1 };
+    WlListener m_pingTimeout;
     WlListener m_associate;
     WlListener m_dissociate;
     WlListener m_destroy;
@@ -375,6 +397,7 @@ Xwayland::Xwayland(Server& server, wlr_xwayland* xwayland, std::function<void()>
     : m_server(server)
     , m_xwayland(xwayland)
 {
+    s_xwayland = m_xwayland;
     wlr_xwayland_set_seat(xwayland, server.GetInput().Seat());
     m_newSurface.Connect(xwayland->events.new_surface, [this](void* data) { Manage(m_server, static_cast<wlr_xwayland_surface*>(data)); });
     m_readyListener.Connect(xwayland->events.ready, [this, ready = std::move(ready)](void*) {

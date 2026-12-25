@@ -4,6 +4,7 @@
 #include "FolderTree.h"
 #include "MainWindow.h"
 
+#include <LibVitreShell/ProgramFile.h>
 #include <LibVitreShell/HumanSize.h>
 
 #include <QApplication>
@@ -124,7 +125,10 @@ SearchWindow::SearchWindow(QString const& directory)
         if (!item)
             return;
         QMenu menu(this);
-        menu.addAction(tr("&Open"), this, [this, path = pathOf(item)] { m_launcher.OpenFile(QFileInfo(path)); });
+        bool const isProgram = ProgramTypeOf(QFileInfo(pathOf(item))) != ProgramType::None;
+        if (isProgram)
+            menu.addAction(tr("&Run"), this, [this, path = pathOf(item)] { m_launcher.OpenFile(QFileInfo(path)); });
+        menu.addAction(tr("&Open"), this, [this, isProgram, path = pathOf(item)] { m_launcher.OpenFile(QFileInfo(path), !isProgram); });
         menu.setDefaultAction(menu.actions().first());
         menu.addAction(tr("Open Containing &Folder"), this, [path = pathOf(item)] { (new MainWindow(QFileInfo(path).isDir() ? QFileInfo(path).path() : path))->show(); });
         menu.exec(m_results->viewport()->mapToGlobal(at));

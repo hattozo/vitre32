@@ -5,7 +5,7 @@
 #include "MainWindow.h"
 #include "PropertiesDialog.h"
 #include "SearchWindow.h"
-#include "TrashWindow.h"
+#include "TrashView.h"
 
 #include <QApplication>
 #include <QDir>
@@ -19,11 +19,11 @@ int main(int argc, char** argv)
     app.setDesktopFileName(QStringLiteral("org.vitre32.FileManager"));
     auto const argument = app.arguments().value(1);
     if (argument == QLatin1String("--empty-trash")) {
-        TrashWindow::Empty(nullptr);
+        TrashView::Empty(nullptr);
         return 0;
     }
     if (argument.startsWith(QLatin1String("trash:"))) {
-        (new TrashWindow)->show();
+        (new MainWindow(TrashPlace))->show();
         return app.exec();
     }
     if (argument == QLatin1String("--open")) {

@@ -3,8 +3,10 @@
 
 #include "SettingsTabs.h"
 
+#include <LibVitreShell/About.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 
+#include <QDialog>
 #include <QApplication>
 #include <QBoxLayout>
 #include <QCheckBox>
@@ -89,7 +91,7 @@ void MainWindow::AddMenus()
 
     auto* help = menuBar()->addMenu(tr("&Help"));
     help->addAction(icon("utilities-terminal"), tr("&About Terminal"), this,
-        [this] { QMessageBox::about(this, tr("About Command Prompt"), tr("Command Prompt\nPart of Vitre32 %1").arg(QStringLiteral(VITRE_VERSION))); });
+        [this] { CreateAboutDialog(this, tr("Command Prompt"), windowIcon())->open(); });
 
     m_contextMenu->addAction(m_copy);
     m_contextMenu->addAction(paste);

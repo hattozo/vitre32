@@ -115,6 +115,24 @@ std::optional<DesktopEntry> DesktopEntry::FromConfig(ConfigFile const& file, std
     return entry;
 }
 
+bool DesktopEntry::IsInControlPanel() const
+{
+    if (!HasCategory("Settings"))
+        return false;
+    // Vitre32's own are hidden from the start menu, as they are there.
+    if (id.starts_with("org.vitre32."))
+        return true;
+    if (hidden || HasCategory("PackageManager"))
+        return false;
+    auto const command = Command();
+    auto const program = command.empty() ? "" : std::filesystem::path(command.front()).filename().string();
+    for (auto const* other : { "systemsettings", "kcmshell", "gnome-control-center", "gnome-tweaks", "xfce4-", "xfdesktop-", "xfwm4-", "lxqt-", "obconf", "cinnamon-settings", "mate-", "cosmic-settings", "budgie-", "plasma-" }) {
+        if (program.starts_with(other))
+            return false;
+    }
+    return true;
+}
+
 bool DesktopEntry::HasCategory(std::string_view category) const
 {
     return std::find(categories.begin(), categories.end(), category) != categories.end();

@@ -37,7 +37,7 @@ set(file_manager "${PROJECT_SOURCE_DIR}/Applications/FileManager")
 vitre_add_test(TestFileManager
     SOURCES FileManager/TestFileManager.cpp ${file_manager}/FileOperation.cpp ${file_manager}/FileTable.cpp
         ${file_manager}/FileTransfer.cpp ${file_manager}/FolderOptions.cpp ${file_manager}/InfoPanel.cpp ${file_manager}/UndoHistory.cpp ${file_manager}/MainWindow.cpp ${file_manager}/AddressBar.cpp ${file_manager}/FolderTree.cpp
-        ${file_manager}/PropertiesDialog.cpp ${file_manager}/SearchWindow.cpp ${file_manager}/TrashWindow.cpp
+        ${file_manager}/PropertiesDialog.cpp ${file_manager}/SearchWindow.cpp ${file_manager}/TrashView.cpp
     LIBRARIES LibVitreSettings LibVitreShell LibVitreQtTheme Qt6::Widgets Qt6::Test)
 target_include_directories(TestFileManager PRIVATE "${file_manager}")
 set_target_properties(TestFileManager PROPERTIES AUTOMOC ON)
@@ -107,9 +107,10 @@ set(system_monitor "${PROJECT_SOURCE_DIR}/Applications/SystemMonitor")
 vitre_add_test(TestSystemMonitor
     SOURCES SystemMonitor/TestSystemMonitor.cpp ${system_monitor}/GraphWidget.cpp ${system_monitor}/MonitorWindow.cpp
         ${system_monitor}/NetworkTab.cpp ${system_monitor}/PerformanceTab.cpp ${system_monitor}/ProcessModel.cpp
-        ${system_monitor}/StorageTab.cpp ${system_monitor}/Tabs.h
-    LIBRARIES LibVitreShell LibVitreQtTheme Qt6::Network Qt6::Widgets Qt6::Test)
-target_include_directories(TestSystemMonitor PRIVATE "${system_monitor}")
+        ${system_monitor}/StorageTab.cpp ${system_monitor}/Tabs.h ${system_monitor}/ApplicationsTab.cpp ${system_monitor}/ProcessTree.cpp
+        "${PROJECT_SOURCE_DIR}/Services/Taskbar/Dialogs.cpp" "${PROJECT_SOURCE_DIR}/Services/Taskbar/EndTask.cpp"
+    LIBRARIES LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::Network Qt6::Widgets Qt6::Test)
+target_include_directories(TestSystemMonitor PRIVATE "${system_monitor}" "${PROJECT_SOURCE_DIR}/Services")
 set_target_properties(TestSystemMonitor PROPERTIES AUTOMOC ON)
 add_dependencies(TestSystemMonitor VitreStyle VitrePlatformTheme)
 set_property(TEST TestSystemMonitor APPEND PROPERTY ENVIRONMENT

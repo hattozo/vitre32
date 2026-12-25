@@ -13,6 +13,7 @@
 #include <LibVitreShell/HelpMenu.h>
 
 #include <QActionGroup>
+#include <QGuiApplication>
 #include <QHeaderView>
 #include <QLabel>
 #include <QMenuBar>
@@ -31,6 +32,8 @@ namespace Vitre {
 
 static constexpr char const* s_section = "SystemMonitor";
 
+static constexpr char const* s_tabs[] = { "applications", "processes", "graphs", "fs", "network" };
+
 static void Remember(std::string const& key, std::string const& value)
 {
     auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
@@ -40,6 +43,7 @@ static void Remember(std::string const& key, std::string const& value)
 
 MonitorWindow::MonitorWindow()
     : m_tabs(new QTabWidget)
+    , m_applications(new ApplicationsTab)
     , m_processes(new QTreeView)
     , m_sorted(new QSortFilterProxyModel(this))
     , m_performance(new PerformanceTab)
@@ -74,6 +78,7 @@ MonitorWindow::MonitorWindow()
     auto* column = new QVBoxLayout(processTab);
     column->setContentsMargins(4, 4, 4, 4);
     column->addWidget(m_processes);
+    m_tabs->addTab(m_applications, tr("Applications"));
     m_tabs->addTab(processTab, tr("Processes"));
     m_tabs->addTab(m_performance, tr("Performance"));
     m_tabs->addTab(m_storage, tr("Storage"));
@@ -86,18 +91,35 @@ MonitorWindow::MonitorWindow()
     for (auto* label : { m_processCount, m_threadCount, m_cpu })
         statusBar()->addWidget(label, 1);
 
+    // Whatever is new in the tree shows what it has started.
+    connect(m_sorted, &QAbstractItemModel::rowsInserted, this, [this](QModelIndex const& parent) {
+        if (parent.isValid() && m_sorted->rowCount(parent) == 1)
+            m_processes->expand(parent);
+    });
+    connect(m_applications, &ApplicationsTab::GoToProcess, this, [this](int pid) {
+        OpenTab(QStringLiteral("processes"));
+        Select(pid);
+    });
+    connect(m_applications, &ApplicationsTab::SwitchedTo, this, &QWidget::showMinimized);
+
     CreateMenus();
-    connect(&m_timer, &QTimer::timeout, this, &MonitorWindow::Refresh);
+    connect(&m_timer, &QTimer::timeout, this, [this] {
+        // As in Windows, everything stands still while Ctrl is held.
+        if (!isActiveWindow() || !(QGuiApplication::queryKeyboardModifiers() & Qt::ControlModifier))
+            Refresh();
+    });
     // The other pages only change while someone looks at them.
     connect(m_tabs, &QTabWidget::currentChanged, this, [this] {
+        m_applications->isVisible() ? m_applications->Update() : void();
         m_storage->isVisible() ? m_storage->Update() : void();
         m_network->isVisible() ? m_network->Update() : void();
     });
     connect(m_processes->selectionModel(), &QItemSelectionModel::selectionChanged, this, &MonitorWindow::UpdateActions);
+    OpenTab(QString::fromStdString(ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).Get(s_section, "Tab").value_or("applications")));
+    connect(m_tabs, &QTabWidget::currentChanged, this, [](int index) { Remember("Tab", s_tabs[index]); });
     Refresh();
     UpdateActions();
     QTimer::singleShot(500, this, &MonitorWindow::Refresh); // the first differences
-    m_processes->setFocus();
 }
 
 void MonitorWindow::CreateMenus()
@@ -118,6 +140,8 @@ void MonitorWindow::CreateMenus()
     m_processActions = { kill, terminate, stop, resume };
 
     auto* file = menuBar()->addMenu(tr("&File"));
+    file->addAction(make(tr("&New Task (Run...)"), "", {}, [this] { m_applications->NewTask(); }));
+    file->addSeparator();
     file->addActions(m_processActions);
     file->addSeparator();
     file->addAction(make(tr("&Quit"), "", QKeySequence(Qt::CTRL | Qt::Key_Q), [this] { close(); }));
@@ -143,6 +167,15 @@ void MonitorWindow::CreateMenus()
     frequency->addAction(make(tr("&Refresh Now"), "view-refresh", QKeySequence(Qt::Key_F5), [this] { Refresh(); }));
 
     auto* view = menuBar()->addMenu(tr("&View"));
+    auto* tree = make(tr("Show Processes as &Tree"), "", QKeySequence(Qt::CTRL | Qt::Key_T), [this](bool show) {
+        ShowTree(show);
+        Remember("Tree", show ? "true" : "false");
+    });
+    tree->setCheckable(true);
+    tree->setChecked(settings.GetBool(s_section, "Tree").value_or(false));
+    view->addAction(tree);
+    if (tree->isChecked())
+        ShowTree(true);
     auto* columns = view->addMenu(tr("&Columns"));
     for (int column = 1; column < ProcessModel::ColumnCount; ++column) {
         auto const title = m_model.headerData(column, Qt::Horizontal, Qt::DisplayRole).toString();
@@ -161,26 +194,34 @@ void MonitorWindow::CreateMenus()
     AddHelpMenu(*this, tr("Task Manager"));
 
     m_processes->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(m_processes, &QWidget::customContextMenuRequested, this, [this, kill](QPoint position) {
+    connect(m_processes, &QWidget::customContextMenuRequested, this, [this, kill, tree](QPoint position) {
         if (!Selected())
             return;
         auto* menu = new QMenu(this);
         menu->setAttribute(Qt::WA_DeleteOnClose);
         menu->addActions(m_processActions);
         menu->setDefaultAction(kill);
+        menu->addSeparator();
+        menu->addAction(tree);
         menu->popup(m_processes->viewport()->mapToGlobal(position));
     });
 }
 
 void MonitorWindow::OpenTab(QString const& id)
 {
-    if (int const index = int(QStringList { QStringLiteral("processes"), QStringLiteral("graphs"), QStringLiteral("fs"), QStringLiteral("network") }.indexOf(id)); index >= 0)
-        m_tabs->setCurrentIndex(index);
+    for (int i = 0; i < m_tabs->count(); ++i) {
+        if (id == QLatin1String(s_tabs[i]))
+            m_tabs->setCurrentIndex(i);
+    }
 }
 
 void MonitorWindow::Refresh()
 {
     m_model.Update();
+    if (m_sorted->sourceModel() == &m_tree)
+        m_tree.Update();
+    if (m_applications->isVisible())
+        m_applications->Update();
     m_performance->Update(); // always, as its graphs tell the past
     if (m_storage->isVisible())
         m_storage->Update();
@@ -194,7 +235,40 @@ void MonitorWindow::Refresh()
 ProcessInfo const* MonitorWindow::Selected() const
 {
     auto const rows = m_processes->selectionModel()->selectedRows();
-    return rows.isEmpty() ? nullptr : &m_model.At(m_sorted->mapToSource(rows.first()).row());
+    if (rows.isEmpty())
+        return nullptr;
+    auto const index = m_sorted->mapToSource(rows.first());
+    if (m_sorted->sourceModel() != &m_tree)
+        return &m_model.At(index.row());
+    for (int row = 0; row < m_model.rowCount(); ++row) {
+        if (m_model.At(row).pid == m_tree.PidAt(index))
+            return &m_model.At(row);
+    }
+    return nullptr;
+}
+
+void MonitorWindow::ShowTree(bool show)
+{
+    auto const* selected = Selected();
+    int const pid = selected ? int(selected->pid) : 0;
+    if (show)
+        m_tree.Update();
+    m_sorted->setSourceModel(show ? static_cast<QAbstractItemModel*>(&m_tree) : &m_model);
+    m_processes->setRootIsDecorated(show);
+    if (show)
+        m_processes->expandAll();
+    if (pid)
+        Select(pid);
+    UpdateActions();
+}
+
+void MonitorWindow::Select(int pid)
+{
+    auto const found = m_sorted->match(m_sorted->index(0, ProcessModel::Pid), Qt::DisplayRole, pid, 1, Qt::MatchExactly | Qt::MatchRecursive);
+    if (found.isEmpty())
+        return;
+    m_processes->setCurrentIndex(found.first().siblingAtColumn(0));
+    m_processes->scrollTo(found.first());
 }
 
 void MonitorWindow::UpdateActions()

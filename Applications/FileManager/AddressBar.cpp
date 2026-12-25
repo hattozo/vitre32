@@ -70,7 +70,7 @@ AddressBar::AddressBar(QWidget* parent)
 // The special places have names, and everything else its path.
 QString AddressBar::TextFor(QString const& path)
 {
-    bool const isSpecial = path == ComputerPlace || path == ControlPlace || path == QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    bool const isSpecial = path == ComputerPlace || path == ControlPlace || path == TrashPlace || path == QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
     return isSpecial && path != QDir::homePath() ? NameOfPlace(path) : path;
 }
 
@@ -83,7 +83,7 @@ void AddressBar::FillList()
     paths << ComputerPlace;
     for (auto const& volume : Volumes())
         paths << volume.path;
-    paths << ControlPlace;
+    paths << ControlPlace << TrashPlace;
     paths.removeDuplicates();
     for (auto const& path : paths)
         m_box->addItem(IconOfPlace(path), TextFor(path), path);

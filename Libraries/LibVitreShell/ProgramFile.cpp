@@ -44,8 +44,9 @@ ProgramType ProgramTypeOf(QFileInfo const& info)
         using Kind = Import::ProgramDetails::Kind;
         return details && (details->kind == Kind::Window || details->kind == Kind::Console) ? ProgramType::Unix : ProgramType::None;
     }
-    // Other scripts are more often read than run, until they are made executable.
-    return start.startsWith("#!") && info.isExecutable() ? ProgramType::Script : ProgramType::None;
+    // A file without an ending has no other use. Those with one, such as ".py",
+    // are more often read than run, until they are made executable.
+    return start.startsWith("#!") && (info.isExecutable() || info.suffix().isEmpty()) ? ProgramType::Script : ProgramType::None;
 }
 
 std::optional<Import::ProgramDetails> ReadProgramDetails(QFileInfo const& info)

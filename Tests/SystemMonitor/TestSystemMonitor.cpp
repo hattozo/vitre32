@@ -51,8 +51,54 @@ private Q_SLOTS:
         QVERIFY(!c.isValid());
     }
 
+    void treeFollowsTheirParents()
+    {
+        auto const child = [](pid_t pid, pid_t parent) {
+            auto process = Process(pid, "x", 0);
+            process.parent = parent;
+            return process;
+        };
+        ProcessModel model;
+        ProcessTree tree(model);
+        QAbstractItemModelTester const tester(&tree);
+        auto const update = [&](std::vector<ProcessInfo> processes) {
+            model.Update(std::move(processes), 1);
+            tree.Update();
+        };
+        // "1(2(4) 3)", with the numbers in order
+        std::function<QString(QModelIndex const&)> const describe = [&](QModelIndex const& parent) {
+            QMap<int, QString> parts;
+            for (int row = 0; row < tree.rowCount(parent); ++row) {
+                auto const index = tree.index(row, 0, parent);
+                auto const inside = describe(index);
+                parts[tree.PidAt(index)] = QString::number(tree.PidAt(index)) + (inside.isEmpty() ? QString() : '(' + inside + ')');
+            }
+            return QStringList(parts.values()).join(' ');
+        };
+        // A child can be listed first, and a parent may be hidden.
+        update({ child(4, 2), child(1, 0), child(2, 1), child(3, 1), child(9, 77) });
+        QCOMPARE(describe({}), "1(2(4) 3) 9");
+        QPersistentModelIndex const four = tree.index(0, 0, tree.index(tree.rowCount(tree.index(0, 0)) - 2, 0, tree.index(0, 0)));
+        // 2 ends, and 4 goes to 1.
+        update({ child(1, 0), child(3, 1), child(4, 1), child(5, 4), child(9, 77) });
+        QCOMPARE(describe({}), "1(3 4(5)) 9");
+        QVERIFY(four.isValid() && tree.PidAt(four) == 4);
+        // A circle, which can't be, and a whole branch that ends
+        update({ child(1, 0), child(3, 9), child(9, 3) });
+        QCOMPARE(describe({}).count('1') + describe({}).count('3') + describe({}).count('9'), 3);
+        update({});
+        QCOMPARE(tree.rowCount(), 0);
+    }
+
+    void killsOnlyWhatWasSelected_data()
+    {
+        QTest::addColumn<bool>("tree");
+        QTest::newRow("list") << false;
+        QTest::newRow("tree") << true;
+    }
     void killsOnlyWhatWasSelected()
     {
+        QFETCH(bool, tree);
         QProcess other;
         QProcess victim;
         for (auto* process : { &other, &victim }) {
@@ -61,9 +107,15 @@ private Q_SLOTS:
         }
         MonitorWindow window;
         window.show();
+        window.OpenTab("processes");
+        for (auto* action : window.actions()) {
+            if (action->text().contains("as &Tree") && action->isChecked() != tree)
+                action->trigger();
+        }
         auto* view = window.findChild<QTreeView*>(QStringLiteral("processes"));
+        QCOMPARE(view->rootIsDecorated(), tree);
         auto const find = [&] {
-            auto const found = view->model()->match(view->model()->index(0, ProcessModel::Pid), Qt::DisplayRole, int(victim.processId()), 1, Qt::MatchExactly);
+            auto const found = view->model()->match(view->model()->index(0, ProcessModel::Pid), Qt::DisplayRole, int(victim.processId()), 1, Qt::MatchExactly | Qt::MatchRecursive);
             return found.isEmpty() ? QModelIndex() : found.first();
         };
         QTRY_VERIFY(find().isValid());

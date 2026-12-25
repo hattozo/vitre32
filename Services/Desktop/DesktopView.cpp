@@ -3,6 +3,7 @@
 
 #include "DesktopMenu.h"
 
+#include <LibVitreShell/ProgramFile.h>
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
@@ -115,7 +116,15 @@ void DesktopView::contextMenuEvent(QContextMenuEvent* event)
     QMenu menu(this);
     auto const index = indexAt(event->pos());
     if (index.isValid()) {
-        menu.addAction(tr("&Open"), this, [this, index = QPersistentModelIndex(index)] { Open(index); });
+        bool const isProgram = m_model.IsRemovable(index) && ProgramTypeOf(m_model.FileAt(index)) != ProgramType::None;
+        if (isProgram)
+            menu.addAction(tr("&Run"), this, [this, index = QPersistentModelIndex(index)] { Open(index); });
+        menu.addAction(tr("&Open"), this, [this, isProgram, index = QPersistentModelIndex(index)] {
+            if (isProgram)
+                m_launcher.OpenFile(m_model.FileAt(index), false);
+            else
+                Open(index);
+        });
         menu.setDefaultAction(menu.actions().first());
         if (m_model.IsTrash(index)) {
             menu.addSeparator();

@@ -22,6 +22,7 @@ XdgToplevel::XdgToplevel(Server& server, wlr_xdg_toplevel* toplevel)
         else
             Committed();
     });
+    m_pingTimeout.Connect(m_toplevel->base->events.ping_timeout, [this](void*) { PingTimedOut(); });
     m_map.Connect(surface.map, [this](void*) { Mapped(); });
     m_unmap.Connect(surface.unmap, [this](void*) { Unmapped(); });
 

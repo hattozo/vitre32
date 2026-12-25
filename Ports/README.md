@@ -14,7 +14,7 @@ Vitre32 uses parts of Qt that change with every version, so it has to be built a
 `.github/workflows/Packages.yml` runs the same scripts on GitHub, and the tests on Arch Linux. `BSD.yml` tries FreeBSD, and only when it is started by hand.
 
 ## The login screen
-It is part of the package, but nothing changes until you turn it on. Install `greetd`, look at `/usr/share/Vitre32/greetd.toml`, and copy it to `/etc/greetd/config.toml`.
+It is part of the package, but nothing changes until you turn it on. The setup wizard asks for it, and `sudo /usr/lib/Vitre32/SetUpLogin enable` does the same: it installs `greetd` if needed and remembers what was there before. `sudo /usr/lib/Vitre32/SetUpLogin disable` goes back. Fedora has it in `/usr/libexec/Vitre32`.
 
 Your own pictures from the ISO are in your home directory, where the login screen can't see them. To give them to it, type your name and password there, click "Options >>" and then "Import from ISO...". The wizard also takes over your layout of screens and keyboard, but not your colors, as in Windows. It needs `sudo`. This does the same for the pictures:
 

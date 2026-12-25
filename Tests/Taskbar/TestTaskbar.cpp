@@ -493,6 +493,22 @@ TEST(ScreenshotOfARegion)
     CHECK(client.WaitFor([&] { return CountColor(*client.Screenshot(), Green) == 600 * 300; }));
 }
 
+TEST(DesktopMenuIsAboveWindows)
+{
+    Client client;
+    client.StartInput();
+    TestWindow window(client, "Covers", Green, 600, 300);
+    CHECK(client.WaitFor([&] { return CountColor(*client.Screenshot(), Green) == 600 * 300; }));
+    auto const image = client.Screenshot();
+    int left = 0;
+    while (left < 1280 && image->At(left, 300) != Green)
+        ++left;
+    client.Click(left - 30, 300, BTN_RIGHT);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(left + 3, 320) != Green; }));
+    client.Shortcut({ KEY_ESC });
+    CHECK(client.WaitFor([&] { return CountColor(*client.Screenshot(), Green) == 600 * 300; }));
+}
+
 TEST(SecurityWindow)
 {
     Client client;

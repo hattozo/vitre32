@@ -25,7 +25,7 @@ namespace Vitre {
 class SetupWizard final : public QWizard {
     Q_OBJECT
 public:
-    enum Page { Welcome, Version, Artwork, Copying, Sharing, Preferences, Finished };
+    enum Page { Welcome, Version, Artwork, Copying, Preferences, Login, Sharing, Finished };
 
     enum class Purpose { Desktop, LoginScreen };
 
@@ -35,6 +35,8 @@ public:
 
     QString Edition; // as in [Shell] Edition
     QString Iso;     // empty to go on without
+    // Whether to change the login screen of the computer
+    enum class LoginChange { None, Enable, Disable } ChangeLogin { LoginChange::None };
 
     // What the pages chose, and that this has been done.
     bool Save();
@@ -95,6 +97,23 @@ private:
     bool m_done { false };
 };
 
+// Whether to use Vitre32's own login screen. Only where that can be set up.
+class LoginPage final : public QWizardPage {
+    Q_OBJECT
+public:
+    explicit LoginPage(SetupWizard&);
+    bool validatePage() override;
+
+    // The program that does it. Empty if this is not installed or not possible.
+    static QString Helper();
+
+private:
+    SetupWizard& m_wizard;
+    QRadioButton* m_use;
+    QRadioButton* m_keep;
+    bool m_isOn;
+};
+
 // Asks for the password of an administrator, for sudo.
 class SharingPage final : public QWizardPage {
     Q_OBJECT
@@ -106,8 +125,10 @@ public:
 
 private:
     void Ended(bool worked);
+    QStringList Command() const;
 
     SetupWizard& m_wizard;
+    QLabel* m_text;
     QLineEdit* m_password;
     QLabel* m_status;
     QProcess m_process;

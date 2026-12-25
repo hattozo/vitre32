@@ -10,16 +10,18 @@
 #include "FolderTree.h"
 #include "PropertiesDialog.h"
 #include "SearchWindow.h"
-#include "TrashWindow.h"
+#include "TrashView.h"
 #include "UndoHistory.h"
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/Sound.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
+#include <LibVitreShell/About.h>
 #include <LibVitreShell/Banner.h>
 #include <LibVitreShell/HumanSize.h>
 #include <LibVitreShell/IconView.h>
+#include <LibVitreShell/ProgramFile.h>
 
 #include <QActionGroup>
 #include <QBuffer>
@@ -158,10 +160,7 @@ void MainWindow::CreateViews()
     m_tree->expand(m_folders->index(0, 0));
     connect(m_tree->selectionModel(), &QItemSelectionModel::currentChanged, this, [this](QModelIndex const& index) {
         auto const path = m_folders->PathOf(index);
-        if (path == TrashPlace) {
-            (new TrashWindow)->show();
-            LocationChanged(); // selects the old one again
-        } else if (index.isValid() && path != m_path) {
+        if (index.isValid() && path != m_path) {
             Navigate(path);
         }
     });
@@ -224,15 +223,38 @@ void MainWindow::CreateViews()
             ShowControlPanel();
     });
 
+    m_trashView = new TrashView;
+    connect(m_trashView, &TrashView::Changed, this, [this] {
+        if (m_path != TrashPlace)
+            return;
+        UpdateActions();
+        UpdateStatus();
+    });
+    connect(m_trashView, &QTreeWidget::itemActivated, this, [this] { ShowProperties(); });
+    connect(m_trashView, &QWidget::customContextMenuRequested, this, [this](QPoint position) {
+        auto* menu = new QMenu(this);
+        menu->setAttribute(Qt::WA_DeleteOnClose);
+        if (m_trashView->itemAt(position)) {
+            menu->addAction(m_restore);
+            menu->addSeparator();
+            menu->addAction(m_trash);
+            menu->addSeparator();
+            menu->addAction(m_properties);
+        } else {
+            m_trashView->clearSelection();
+            menu->addAction(m_emptyTrash);
+        }
+        menu->popup(m_trashView->viewport()->mapToGlobal(position));
+    });
+
     m_views = new QStackedWidget;
-    for (auto* view : { static_cast<QWidget*>(m_icons), static_cast<QWidget*>(m_table), static_cast<QWidget*>(m_list), static_cast<QWidget*>(m_computer), static_cast<QWidget*>(m_control) })
+    for (auto* view : { static_cast<QWidget*>(m_icons), static_cast<QWidget*>(m_table), static_cast<QWidget*>(m_list), static_cast<QWidget*>(m_computer), static_cast<QWidget*>(m_control), static_cast<QWidget*>(m_trashView) })
         m_views->addWidget(view);
 
     auto* splitter = new QSplitter;
     splitter->addWidget(m_pane);
     auto* page = new QFrame;
-    page->setFrameStyle(int(QFrame::Panel) | int(QFrame::Sunken));
-    page->setLineWidth(2);
+    page->setFrameStyle(int(QFrame::StyledPanel) | int(QFrame::Sunken));
     auto* pageRow = new QHBoxLayout(page);
     pageRow->setContentsMargins(0, 0, 0, 0);
     pageRow->setSpacing(0);
@@ -305,9 +327,21 @@ void MainWindow::CreateActions()
     m_moveTo = make(tr("Mo&ve To Folder..."), "", {}, [this] { CopyOrMoveTo(true); });
     m_searchHere = make(tr("S&earch..."), "system-search-files", QKeySequence(Qt::Key_F3), [this] { (new SearchWindow(IsVirtual() ? QDir::homePath() : m_path))->show(); });
     m_open = make(tr("&Open"), "document-open", QKeySequence(Qt::CTRL | Qt::Key_O), [this] {
+        for (auto const& index : m_selection->selectedRows()) {
+            if (auto const info = m_model->fileInfo(index); ProgramTypeOf(info) != ProgramType::None)
+                m_launcher.OpenFile(info, false);
+            else
+                Open(index);
+        }
+    });
+    m_run = make(tr("&Run"), "system-run", {}, [this] {
         for (auto const& index : m_selection->selectedRows())
             Open(index);
     });
+    m_restore = make(tr("R&estore"), "", {}, [this] { m_trashView->Restore(m_trashView->Selection()); });
+    m_restore->setStatusTip(tr("Returns the selected items to their original locations."));
+    m_emptyTrash = make(tr("Empty Recycle &Bin"), "", {}, [this] { TrashView::Empty(this); });
+    m_emptyTrash->setStatusTip(tr("Empties the Recycle Bin."));
     m_rename = make(tr("Rena&me"), "", QKeySequence(Qt::Key_F2), [this] { Rename(); });
     m_trash = make(tr("&Delete"), "edit-delete", QKeySequence(Qt::Key_Delete), [this] { Trash(); });
     m_delete = make(tr("Delete Per&manently..."), "", QKeySequence(Qt::SHIFT | Qt::Key_Delete), [this] { DeleteForever(); });
@@ -393,9 +427,11 @@ void MainWindow::CreateActions()
     added->addActions({ m_newFolder });
     added->addSeparator();
     added->addAction(m_newFile);
+    m_fileOnly = { added->menuAction(), file->addSeparator(), m_open, m_terminal };
+    file->addActions({ m_run, m_open, m_terminal, m_restore });
     file->addSeparator();
-    file->addActions({ m_open, m_terminal });
-    file->addSeparator();
+    file->addAction(m_emptyTrash);
+    m_trashOnly = { m_restore, m_emptyTrash, file->addSeparator() };
     file->addActions({ m_trash, m_delete, m_rename, m_properties });
     file->addSeparator();
     file->addAction(make(tr("New Wi&ndow"), "", QKeySequence(Qt::CTRL | Qt::Key_T), [this] { (new MainWindow(m_path))->show(); }));
@@ -426,7 +462,7 @@ void MainWindow::CreateActions()
     go->addAction(m_home);
     go->addAction(make(tr("My &Computer"), "my-computer", {}, [this] { Navigate(ComputerPlace); }));
     go->addAction(make(tr("Control &Panel"), "control-panel", {}, [this] { Navigate(ControlPlace); }));
-    go->addAction(make(tr("Recycle &Bin"), "user-trash", QKeySequence(Qt::ALT | Qt::SHIFT | Qt::Key_T), [] { (new TrashWindow)->show(); }));
+    go->addAction(make(tr("Recycle &Bin"), "user-trash", QKeySequence(Qt::ALT | Qt::SHIFT | Qt::Key_T), [this] { Navigate(TrashPlace); }));
     go->addAction(make(tr("&Address..."), "", QKeySequence(Qt::CTRL | Qt::Key_L), [this] { m_address->Edit(); }));
     view->addAction(refresh);
     auto* favorites = menuBar()->addMenu(tr("F&avorites"));
@@ -439,7 +475,7 @@ void MainWindow::CreateActions()
     tools->addAction(make(tr("Folder &Options..."), "", {}, [this] { ShowFolderOptions(this); }));
     auto* help = menuBar()->addMenu(tr("&Help"));
     help->addAction(tr("&About Vitre32"), this, [this] {
-        QMessageBox::about(this, tr("About Vitre32"), tr("Windows Explorer\nPart of Vitre32 %1").arg(QStringLiteral(VITRE_VERSION)));
+        CreateAboutDialog(this)->open();
     });
 }
 
@@ -537,7 +573,7 @@ void MainWindow::CreateToolBars()
     location->layout()->setContentsMargins(0, 0, 0, 0);
     new BandLines(location, true);
     connect(m_address, &AddressBar::Chosen, this, [this](QString const& path) {
-        if (path != ComputerPlace && path != ControlPlace && !QFileInfo::exists(path)) {
+        if (path != ComputerPlace && path != ControlPlace && path != TrashPlace && !QFileInfo::exists(path)) {
             QMessageBox::critical(this, tr("Address Bar"), tr("Cannot find \"%1\". Make sure the path is correct.").arg(path));
             m_address->SetPath(m_path);
         } else {
@@ -588,11 +624,11 @@ void MainWindow::SetView(int number, bool settingsChanged)
 
 // Location
 
-bool MainWindow::IsVirtual() const { return m_path == ComputerPlace || m_path == ControlPlace; }
+bool MainWindow::IsVirtual() const { return m_path == ComputerPlace || m_path == ControlPlace || m_path == TrashPlace; }
 
 QString MainWindow::ParentOf(QString const& path) const
 {
-    if (path == QLatin1String("/") || path == ControlPlace || path == WineDrive())
+    if (path == QLatin1String("/") || path == ControlPlace || path == TrashPlace || path == WineDrive())
         return ComputerPlace;
     auto parent = QFileInfo(path).absolutePath();
     while (!QFileInfo(parent).isDir())
@@ -620,8 +656,7 @@ void MainWindow::ShowControlPanel()
 {
     std::vector<DesktopEntry> programs;
     for (auto const& entry : m_launcher.Entries()) {
-        // Vitre32's own are hidden from the start menu, as they are here.
-        if (entry.HasCategory("Settings") && (!entry.hidden || entry.id.starts_with("org.vitre32.")))
+        if (entry.IsInControlPanel())
             programs.push_back(entry);
     }
     std::sort(programs.begin(), programs.end(), [](auto const& a, auto const& b) {
@@ -639,11 +674,19 @@ void MainWindow::ShowControlPanel()
     m_views->setCurrentWidget(m_control);
 }
 
+void MainWindow::ShowTrash()
+{
+    m_selection->clear();
+    m_trashView->Load();
+    m_views->setCurrentWidget(m_trashView);
+    m_trashView->setFocus();
+}
+
 void MainWindow::Navigate(QString const& wanted, bool remember)
 {
     if (isVisible() && wanted != m_path)
         Sound::Play("Navigating");
-    if (wanted == ComputerPlace || wanted == ControlPlace) {
+    if (wanted == ComputerPlace || wanted == ControlPlace || wanted == TrashPlace) {
         m_path = wanted;
         m_toSelect.clear();
         if (remember) {
@@ -652,7 +695,7 @@ void MainWindow::Navigate(QString const& wanted, bool remember)
                 m_history << wanted;
             m_position = int(m_history.size()) - 1;
         }
-        wanted == ComputerPlace ? ShowComputer() : ShowControlPanel();
+        wanted == ComputerPlace ? ShowComputer() : wanted == ControlPlace ? ShowControlPanel() : ShowTrash();
         LocationChanged();
         return;
     }
@@ -702,7 +745,12 @@ void MainWindow::GoInHistory(int step)
 void MainWindow::LocationChanged()
 {
     setWindowTitle(NameOfPlace(m_path));
-    setWindowIcon(m_path == ControlPlace ? QIcon::fromTheme(QStringLiteral("control-panel")) : QIcon::fromTheme(QStringLiteral("system-file-manager")));
+    setWindowIcon(m_path == ControlPlace || m_path == TrashPlace ? IconOfPlace(m_path) : QIcon::fromTheme(QStringLiteral("system-file-manager")));
+    for (auto* action : m_fileOnly)
+        action->setVisible(m_path != TrashPlace);
+    m_delete->setVisible(m_path != TrashPlace);
+    for (auto* action : m_trashOnly)
+        action->setVisible(m_path == TrashPlace);
     m_address->SetPath(m_path);
     auto const index = m_folders->IndexOf(m_path);
     {
@@ -776,7 +824,7 @@ void MainWindow::Open(QModelIndex const& index)
     if (file.isDir())
         OpenFolder(file.absoluteFilePath());
     else
-        m_launcher.OpenFile(file);
+        m_launcher.OpenFile(file); // or runs it
 }
 
 void MainWindow::Create(QString const& name, bool directory)
@@ -871,6 +919,10 @@ void MainWindow::CopyOrMoveTo(bool move)
 
 void MainWindow::Trash()
 {
+    if (m_path == TrashPlace) {
+        m_trashView->DeleteSelected(); // for good, after a question
+        return;
+    }
     QStringList failed;
     QList<UndoHistory::Change> changes;
     for (auto const& path : Selection()) {
@@ -907,6 +959,12 @@ void MainWindow::DeleteForever()
 void MainWindow::ShowProperties()
 {
     auto files = Selection();
+    if (m_path == TrashPlace) {
+        for (auto const& item : m_trashView->Selection())
+            files << item.path;
+        if (files.isEmpty())
+            return;
+    }
     if (files.isEmpty())
         files << m_path;
     for (auto const& file : files.mid(0, 5))
@@ -934,8 +992,9 @@ void MainWindow::ShowContextMenu(QAbstractItemView& view, QPoint position)
         menu->addSeparator();
         menu->addAction(m_properties);
     } else {
+        menu->addAction(m_run);
         menu->addAction(m_open);
-        menu->setDefaultAction(m_open);
+        menu->setDefaultAction(m_run->isVisible() ? m_run : m_open);
         auto const file = m_model->fileInfo(index.siblingAtColumn(0));
         if (!file.isDir() && !Launcher::IsLauncher(file)) {
             auto const programs = m_launcher.ProgramsFor(file);
@@ -966,6 +1025,7 @@ void MainWindow::UpdateActions()
     bool const writable = !IsVirtual() && QFileInfo(m_path).isWritable();
     for (auto* action : { m_open, m_copy, m_copyTo })
         action->setEnabled(!selected.isEmpty());
+    m_run->setVisible(selected.size() == 1 && ProgramTypeOf(QFileInfo(selected.first())) != ProgramType::None);
     for (auto* action : { m_terminal, m_properties, m_copyPath })
         action->setEnabled(!IsVirtual());
     for (auto* action : { m_cut, m_trash, m_delete, m_moveTo })
@@ -975,11 +1035,29 @@ void MainWindow::UpdateActions()
     m_newFile->setEnabled(writable);
     auto const* data = QApplication::clipboard()->mimeData();
     m_paste->setEnabled(writable && data && data->hasUrls());
+    if (m_path != TrashPlace)
+        return;
+    bool const chosen = !m_trashView->selectedItems().isEmpty();
+    for (auto* action : { m_restore, m_trash, m_properties })
+        action->setEnabled(chosen);
+    m_emptyTrash->setEnabled(!m_trashView->Items().isEmpty());
 }
 
 void MainWindow::UpdateStatus()
 {
     UpdateInfo();
+    if (m_path == TrashPlace) {
+        auto const selected = m_trashView->Selection();
+        qint64 bytes = m_trashView->SizeOfAll();
+        if (!selected.isEmpty()) {
+            bytes = 0;
+            for (auto const& item : selected)
+                bytes += QFileInfo(item.path).isDir() ? 0 : QFileInfo(item.path).size();
+        }
+        m_status->setText(selected.isEmpty() ? tr("%1 object(s)").arg(m_trashView->Items().size()) : tr("%1 object(s) selected").arg(selected.size()));
+        m_sizes->setText(bytes < 1024 ? tr("%1 bytes").arg(bytes) : HumanSize(bytes));
+        return;
+    }
     if (IsVirtual()) {
         auto const* view = m_path == ControlPlace ? m_control : m_computer;
         auto const selection = view->selectionModel()->selectedIndexes();
@@ -1018,6 +1096,10 @@ void MainWindow::UpdateStatus()
 void MainWindow::UpdateInfo()
 {
     m_info->SetPlace(IconOfPlace(m_path), NameOfPlace(m_path));
+    if (m_path == TrashPlace) {
+        DescribeTrash();
+        return;
+    }
     m_info->SetHint(tr("Select an item to view its description."));
     if (IsVirtual()) {
         auto const selection = (m_path == ControlPlace ? m_control : m_computer)->selectionModel()->selectedIndexes();
@@ -1042,6 +1124,40 @@ void MainWindow::UpdateInfo()
     if (!file.isDir())
         details << QString() << tr("Size: %1").arg(InfoPanel::ThreeDigits(m_model->SizeOf(index)));
     m_info->SetItem(file.fileName(), details);
+}
+
+// The same words as in Windows 2000
+void MainWindow::DescribeTrash()
+{
+    using Part = InfoPanel::Part;
+    using Kind = Part::Kind;
+    auto const text = [](QString const& words) { return Part { Kind::Text, words }; };
+    auto const selected = m_trashView->Selection();
+    auto const restore = [this] { m_restore->trigger(); };
+    if (selected.size() == 1) {
+        auto const& item = selected.first();
+        QList<Part> parts { text(TrashView::TypeOf(item)) };
+        if (!item.original.isEmpty()) {
+            auto const directory = QFileInfo(item.original).path();
+            parts << text({}) << text(tr("Original Location:")) << Part { Kind::Link, directory, [this, directory] { OpenFolder(directory); } };
+        }
+        parts << text({}) << text(tr("Date Deleted:")) << text(QLocale().toString(item.deleted, QLocale::ShortFormat))
+              << text({}) << text(tr("To move this item back to its original location, click:")) << Part { Kind::Button, tr("Restore"), restore };
+        m_info->SetParts(QFileInfo(item.original.isEmpty() ? item.path : item.original).fileName(), parts);
+        return;
+    }
+    if (!selected.isEmpty()) {
+        m_info->SetParts({}, { text(tr("%1 items selected.").arg(selected.size())), text({}), text(tr("To move these items back to their original locations, click:")), Part { Kind::Button, tr("Restore"), restore } });
+        return;
+    }
+    QList<Part> parts { text(tr("This folder contains files and folders that you have deleted from your computer.")), text({}) };
+    if (m_trashView->Items().isEmpty())
+        parts << text(tr("There are no items in the Recycle Bin."));
+    else
+        parts << text(tr("To permanently remove all items and reclaim disk space, click:")) << Part { Kind::Button, tr("Empty Recycle Bin"), [this] { m_emptyTrash->trigger(); } }
+              << text({}) << text(tr("To move all items back to their original locations, click:")) << Part { Kind::Button, tr("Restore All"), [this] { m_trashView->Restore(m_trashView->Items()); } }
+              << text({}) << text(tr("Select an item to view its description."));
+    m_info->SetParts({}, parts);
 }
 
 void MainWindow::resizeEvent(QResizeEvent* event)

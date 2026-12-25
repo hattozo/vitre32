@@ -89,6 +89,56 @@ private Q_SLOTS:
         // The user's own desktop is as it was.
         QVERIFY(!QFile::exists(m_directory.filePath("config/Vitre32/Settings.ini")));
     }
+
+    void offersTheLoginScreen_data()
+    {
+        QTest::addColumn<QByteArray>("status");
+        QTest::addColumn<QByteArray>("wanted");
+        QTest::newRow("on") << QByteArray("off") << QByteArray("enable ");
+        QTest::newRow("back") << QByteArray("on") << QByteArray("disable");
+    }
+    void offersTheLoginScreen()
+    {
+        if (!QFileInfo(QStringLiteral("/run/systemd/system")).isDir())
+            QSKIP("only with systemd");
+        QFETCH(QByteArray, status);
+        QFETCH(QByteArray, wanted);
+        auto const helper = m_directory.filePath("bin/SetUpLogin");
+        Write(helper, "#!/bin/sh\necho " + status + "\n");
+        QFile::setPermissions(helper, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        qputenv("VITRE_TEST_LOGIN_HELPER", helper.toUtf8());
+        QFile::remove(m_directory.filePath("arguments"));
+        Write(m_directory.filePath("data/Vitre32/Windows/2000/Manifest.ini"), "[Import]\nEdition=2000\n");
+        for (bool const change : { false, true }) {
+            SetupWizard wizard;
+            wizard.show();
+            for (int i = 0; i < 10 && wizard.currentId() != int(SetupWizard::Login); ++i)
+                wizard.next();
+            QCOMPARE(wizard.currentId(), int(SetupWizard::Login));
+            // What is there now is chosen, so that nothing changes by accident.
+            auto const choices = wizard.currentPage()->findChildren<QRadioButton*>();
+            QCOMPARE(choices.first()->isChecked(), status == "on");
+            if (!change) {
+                wizard.next();
+                QCOMPARE(wizard.currentId(), int(SetupWizard::Finished));
+                QVERIFY(!QFile::exists(m_directory.filePath("arguments")));
+                continue;
+            }
+            choices.at(status == "on" ? 1 : 0)->click();
+            wizard.next();
+            QCOMPARE(wizard.currentId(), int(SetupWizard::Sharing));
+            wizard.currentPage()->findChild<QLineEdit*>()->setText("secret");
+            wizard.button(QWizard::NextButton)->click();
+            QTRY_COMPARE(wizard.currentId(), int(SetupWizard::Finished));
+            QFile file(m_directory.filePath("arguments"));
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            auto const arguments = file.readAll();
+            QVERIFY(arguments.contains(helper.toUtf8() + ' ' + wanted));
+            // The artwork goes along.
+            QCOMPARE(arguments.contains("data/Vitre32/Windows/2000"), status == "off");
+        }
+        qunsetenv("VITRE_TEST_LOGIN_HELPER");
+    }
 };
 
 QTEST_MAIN(TestSetup)

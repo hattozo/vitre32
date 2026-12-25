@@ -1,4 +1,5 @@
 add_library(LibVitreShell STATIC
+    About.cpp
     Banner.cpp
     FileDialog.cpp
     FileModel.cpp

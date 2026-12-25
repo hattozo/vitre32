@@ -67,7 +67,7 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 
 **Wine.** `Services/WineStyle` writes the color scheme to the registry of Wine with `regedit`, and restores the values from before when the session ends. It does nothing in a nested session unless `[Wine] Restyle=true`. Never test it on the user's `~/.wine`: set `WINEPREFIX` and `HOME`.
 
-**Live reload has no IPC.** Each process watches the settings and theme files: Qt processes through `ThemeWatcher`, WindowServer by polling once a second. `vitre_shell_v1` (`Protocols/VitreShellV1.xml`) carries workspaces, an immediate reload, locking, monitors, always on top, global hotkeys, arranging windows, dialogs without an icon, windows above the start button (`PlaceInCorner`), logging out, and the Super, volume and screenshot keys. Super with R, E or F goes to the taskbar (`ShortcutPressed`). A new request needs the version in `ShellProtocol.cpp` and in both places where `ShellClient.cpp` binds it. `LibVitreQtTheme` is a shared library because the style and platform theme plugins must share one `ThemeWatcher`.
+**Live reload has no IPC.** Each process watches the settings and theme files: Qt processes through `ThemeWatcher`, WindowServer by polling once a second. `vitre_shell_v1` (`Protocols/VitreShellV1.xml`) carries workspaces, an immediate reload, locking, monitors, always on top, global hotkeys, arranging windows, dialogs without an icon, windows above the start button (`PlaceInCorner`), logging out, and the Super, volume and screenshot keys. Super with R, E or F goes to the taskbar (`ShortcutPressed`). `ShortcutPressed` also tells of Ctrl+Alt+Del. A new request needs the version in `ShellProtocol.cpp` and in both places where `ShellClient.cpp` binds it. `LibVitreQtTheme` is a shared library because the style and platform theme plugins must share one `ThemeWatcher`.
 
 **WindowServer.** `Server` owns everything. `Toplevel` holds the window behaviour; `XdgToplevel` and the class in `Xwayland.cpp` connect it to the two kinds of clients. A window's position and size are those of its content; `Frame` and `Shadow` lie around that at negative coordinates. Windows get a frame unless they ask for none (`IsDecorated`). Input finds its target through scene nodes, whose `data` must only ever point to a `SceneOwner`. `wlr_surface::data` is the scene tree that popups attach to.
 
@@ -100,15 +100,15 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 | `[Workspaces]` | `Rows`, `Columns` |
 | `[FileManager]` | `View` (0 to 2), `ShowDotfiles`, `ShowToolbar`, `ShowLocationBar`, `ShowStatusBar`, `ShowFolderPane`, `FullAddress`; `WebView`, `OwnWindow`, `SingleClick` (of Folder Options, the last also for the desktop) |
 | `[MediaPlayer]` | `Volume`; `Visualization` (`Bars`, `Samples`, `AlbumCover`) |
-| `[SystemMonitor]` | `Frequency` (seconds, 0 for paused), `Column1` and so on |
+| `[SystemMonitor]` | `Frequency` (seconds, 0 for paused), `Column1` and so on, `Tab`, `Tree` |
 
 `FileDialog.ini` beside it is what the file dialog remembers, which must not make every program read the settings again. `Shortcuts.ini` holds the global hotkeys that the user allowed. The log of a session is `~/.local/state/Vitre32/Session.log`.
 
 **Screens.** `Monitors` chooses the main screen and applies `[Display]` and `[Monitor NAME]`. The order in which drivers report screens means nothing, and Qt's primary screen is only the first of them: use `MainScreen`. Pass the screen in `LayerOptions` too, as Qt may believe that a window is on another.
 
-**Explorer.** `FileManager` also shows My Computer (`computer:/`) and the Control Panel (`control:/`), which lists programs of the category `Settings`. The dialogs there are programs of their own, whose measures are those of Windows 2000. So are those of the menu and the toolbars (`BandLines`, `BarButton`, `AddressBar`), which match it pixel by pixel. Setting the time goes through `org.freedesktop.timedate1`.
+**Explorer.** `FileManager` also shows My Computer (`computer:/`), the Recycle Bin (`trash:/`, a `TrashView`) and the Control Panel (`control:/`), which lists programs of the category `Settings` except those of other desktops and package managers (`DesktopEntry::IsInControlPanel`). `InfoPanel` can also have buttons and links. The dialogs there are programs of their own, whose measures are those of Windows 2000. So are those of the menu and the toolbars (`BandLines`, `BarButton`, `AddressBar`), which match it pixel by pixel. Setting the time goes through `org.freedesktop.timedate1`.
 
-**Programs and scripts in Explorer.** `Launcher::RunProgram` gives `.exe`, `.msi` and `.bat` files to Wine, and runs scripts and Unix programs, those without windows in a terminal. What is not marked as executable needs the user's yes. `LibVitreImport` reads PE and ELF files (`ProgramDetails`), also for their icons and the Details page of `PropertiesDialog`.
+**Programs and scripts in Explorer.** `Launcher::RunProgram` gives `.exe`, `.msi` and `.bat` files to Wine, and runs scripts and Unix programs, those without windows in a terminal. A script needs no ending if it starts with `#!`. "Run" comes before "Open" in the menus, which shows the file in a program instead. What is not marked as executable needs the user's yes. `LibVitreImport` reads PE and ELF files (`ProgramDetails`), also for their icons and the Details page of `PropertiesDialog`.
 
 **Missing software.** `MissingParts` (in `LibVitreShell`) knows the optional parts, how to see whether they are there and their packages on each system. `MissingParts::Require("wine")` offers to install one in a terminal. SessionManager runs the program `MissingParts` for those that nothing else would ask for. `VITRE_TEST_MISSING=wine,portal` pretends.
 
@@ -116,9 +116,11 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 
 **Control Panel.** Its smaller programs are in one, `Applets`, whose argument says which.
 
-**Login screen.** `Login` runs in a WindowServer of its own (`vitre32-login`) and speaks with greetd, which does everything that needs root. Never write a replacement for that lightly: a mistake locks users out. By the user's wish it looks like Windows' defaults and follows nobody's colors. "Import from ISO..." in its options starts `Setup --login-screen` through greetd as the user who logs on, since the login screen can't read their files. That wizard runs `ImportWindows --share` with `sudo`, which copies the finished import and the layouts of screens and keyboard to `/usr/local/share/Vitre32`; ISOs are never read as root.
+**Login screen.** `Login` runs in a WindowServer of its own (`vitre32-login`) and speaks with greetd, which does everything that needs root. Never write a replacement for that lightly: a mistake locks users out. By the user's wish it looks like Windows' defaults and follows nobody's colors. "Import from ISO..." in its options starts `Setup --login-screen` through greetd as the user who logs on, since the login screen can't read their files. That wizard runs `ImportWindows --share` with `sudo`, which copies the finished import and the layouts of screens and keyboard to `/usr/local/share/Vitre32`; ISOs are never read as root. The setup wizard can also turn the login screen on and off, with `SetUpLogin` as root, which puts everything back if a step fails. Try that script only in a sandbox with an `/etc` of its own.
 
-**Shutting down.** `Power` (in `LibVitreShell`) finds the command. The `loginctl` of systemd can't turn the computer off, unlike that of elogind, so `systemctl` does it there. Never try this without a sandbox that hides `/run`: it works.
+**Ctrl+Alt+Del and shutting down.** `CoverScreen` in the taskbar covers all screens and has windows of its own on a stack (`CoverWindow`): `ShutDownWindow`, and those of `SecurityWindow.cpp`. `PasswordChanger` answers the questions of `passwd`.  `Power` (in `LibVitreShell`) finds the command. The `loginctl` of systemd can't turn the computer off, unlike that of elogind, so `systemctl` does it there. Never try this without a sandbox that hides `/run`: it works.
+
+**Programs that hang.** The compositor pings them (`Toplevel::IsResponding`) when Task Manager asks, with `check_toplevel`. "End Task" (`EndTask.cpp`) closes a window and, if that has no effect, offers `kill_toplevel`.
 
 **Console.** It is seen for a moment between two sessions, so `SessionManager` and `vitre32-login` clear it and print nothing there. The login screen's messages are in `journalctl -t vitre32-login`.
 
@@ -145,6 +147,8 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 - wlroots headers are only included through `Services/WindowServer/Wlr.h`, which renames what C++ rejects (`static` in array parameters, `class`, `namespace`, `delete`). Anything they include from elsewhere must be included before that.
 - wlroots destroys scene nodes together with their surface. Holding one longer needs a destroy listener, as in `SurfaceNode`.
 - X11 sizes that Xwayland reports lag behind requests. `Xwayland.cpp` remembers what it last asked for, and works around windows that wlroots 0.20.2 misses. Repeat `TestXwayland` in parallel after touching it.
+- Qt opens an invisible file dialog of its own beside ours, which is modal. Ours must be shown after it (`FileDialogHelper`).
+- Popups of surfaces below the windows are in `Layer::Menu`, not within their parent.
 - Private Qt API is confined to `LayerShell.cpp` and `VitrePlatformTheme.cpp`, and ties the build to the exact Qt version.
 - Do not create an empty `QFont` in the platform theme: Qt then settles on its default font before the theme can provide one.
 - Qt may log to the journal; set `QT_FORCE_STDERR_LOGGING=1` to see its messages.

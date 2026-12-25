@@ -11,7 +11,7 @@ add_executable(FileManager
     MainWindow.cpp
     PropertiesDialog.cpp
     SearchWindow.cpp
-    TrashWindow.cpp)
+    TrashView.cpp)
 set_target_properties(FileManager PROPERTIES AUTOMOC ON)
 target_link_libraries(FileManager PRIVATE LibVitreSettings LibVitreShell LibVitreQtTheme Qt6::Widgets)
 install(TARGETS FileManager RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")

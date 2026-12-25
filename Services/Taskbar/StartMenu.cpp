@@ -54,6 +54,7 @@ static constexpr struct {
     { QT_TRANSLATE_NOOP("StartMenu", "Accessories"), { "Utility", nullptr, nullptr } },
 };
 static constexpr int s_accessories = int(std::size(s_groups)) - 1;
+static constexpr int s_systemTools = s_accessories - 1;
 
 static int GroupOf(DesktopEntry const& entry)
 {
@@ -61,6 +62,8 @@ static int GroupOf(DesktopEntry const& entry)
     // The programs of this desktop are those that come with Windows.
     if (!isSetting && entry.id.starts_with("org.vitre32."))
         return s_accessories;
+    if (isSetting && !entry.IsInControlPanel())
+        return s_systemTools; // those of other desktops
     for (int i = 0; i < int(std::size(s_groups)); ++i) {
         for (auto const* category : s_groups[i].categories) {
             if (category && entry.HasCategory(category))
@@ -210,7 +213,7 @@ void StartMenu::Fill()
         auto* panel = settings->addMenu(QIcon::fromTheme(QStringLiteral("control-panel")), tr("&Control Panel"));
         panel->setProperty(s_shellMenu, s_smallIcon);
         for (auto const& entry : m_launcher.Entries()) {
-            if (entry.HasCategory("Settings") && (!entry.hidden || entry.id.starts_with("org.vitre32.")))
+            if (entry.IsInControlPanel())
                 panel->addAction(Launcher::IconFor(&entry), Escaped(QString::fromStdString(entry.name)), this, [this, entry] { m_launcher.Launch(entry); });
         }
     } else {

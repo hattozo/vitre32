@@ -113,6 +113,7 @@ SetupWizard::SetupWizard(Purpose purpose)
     setPage(Version, new VersionPage(*this));
     setPage(Artwork, new ArtworkPage(*this));
     setPage(Copying, new CopyingPage(*this));
+    setPage(Login, new LoginPage(*this));
     setPage(Sharing, new SharingPage(*this));
     setPage(Preferences, new PreferencesPage(*this));
     auto* finished = IsForLoginScreen() ? text(tr("The Login Screen Is Ready"), tr("It now looks like your copy of Windows.\n\nTo close this wizard and see it, click Finish.")) : text(tr("Setup Is Complete"), tr("Your desktop is ready.\n\nEverything can be changed later in the Control Panel, where you also find this wizard.\n\nTo close this wizard, click Finish."));
@@ -128,6 +129,10 @@ int SetupWizard::nextId() const
         return IsForLoginScreen() ? Artwork : Version;
     case Copying:
         return IsForLoginScreen() ? Sharing : Preferences;
+    case Preferences:
+        return LoginPage::Helper().isEmpty() ? Finished : Login;
+    case Login:
+        return ChangeLogin == LoginChange::None ? Finished : Sharing;
     case Sharing:
         return Finished;
     case Artwork:
@@ -431,19 +436,73 @@ void CopyingPage::Ended(QString const& error, QStringList const& problems)
     Q_EMIT completeChanged();
 }
 
-// For the login screen
+// The login screen
+
+QString LoginPage::Helper()
+{
+    // Not from the build directory, as root should only run what is installed.
+    auto const helper = qEnvironmentVariable("VITRE_TEST_LOGIN_HELPER", QCoreApplication::applicationDirPath() + QStringLiteral("/SetUpLogin"));
+    bool const isPossible = QFileInfo(helper).isExecutable() && QFileInfo(QStringLiteral("/run/systemd/system")).isDir() && !QStandardPaths::findExecutable(QStringLiteral("sudo")).isEmpty();
+    return isPossible ? helper : QString();
+}
+
+LoginPage::LoginPage(SetupWizard& wizard)
+    : m_wizard(wizard)
+    , m_use(new QRadioButton(tr("&Use the login screen of Vitre32")))
+    , m_keep(new QRadioButton)
+{
+    setTitle(tr("Login Screen"));
+    setSubTitle(tr("What should this computer show before anyone has logged on?"));
+    QProcess status;
+    if (auto const helper = Helper(); !helper.isEmpty()) {
+        status.start(helper, { QStringLiteral("status") });
+        status.waitForFinished(3000);
+    }
+    m_isOn = status.readAllStandardOutput().trimmed() == "on";
+    m_keep->setText(m_isOn ? tr("&Go back to the one from before") : tr("&Keep the one that is there now"));
+    (m_isOn ? m_use : m_keep)->setChecked(true);
+    auto* layout = new QVBoxLayout(this);
+    layout->setSpacing(4);
+    auto const add = [&](QRadioButton* choice, QString const& text) {
+        layout->addWidget(choice);
+        auto* description = new QLabel(text);
+        description->setWordWrap(true);
+        description->setIndent(19);
+        layout->addWidget(description);
+        layout->addSpacing(8);
+    };
+    bool const hasGreetd = !QStandardPaths::findExecutable(QStringLiteral("greetd")).isEmpty();
+    add(m_use, tr("\"Log On to Windows\", for all users of this computer, with the artwork from your ISO. Other desktops can still be chosen there.")
+            + (hasGreetd || m_isOn ? QString() : tr(" This also installs greetd, which checks the passwords.")));
+    add(m_keep, m_isOn ? tr("Turns greetd off again.") : tr("Nothing changes. You can run this wizard again later."));
+    layout->addStretch(1);
+    auto* note = new QLabel(tr("A change takes effect with the next start of the computer. Should the new screen ever fail, press Ctrl+Alt+F2, log on there and type:\n\nsudo %1 disable").arg(QCoreApplication::applicationDirPath() + QStringLiteral("/SetUpLogin")));
+    note->setWordWrap(true);
+    note->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    layout->addWidget(note);
+}
+
+bool LoginPage::validatePage()
+{
+    using Change = SetupWizard::LoginChange;
+    m_wizard.ChangeLogin = m_use->isChecked() == m_isOn ? Change::None : m_isOn ? Change::Disable : Change::Enable;
+    // The login screen gets the keyboard that was just chosen.
+    return m_wizard.ChangeLogin != Change::Enable || m_wizard.Save();
+}
+
+// Changing something for all users
 
 SharingPage::SharingPage(SetupWizard& wizard)
     : m_wizard(wizard)
+    , m_text(new QLabel)
     , m_password(new QLineEdit)
     , m_status(new QLabel)
 {
     setTitle(tr("Permission"));
     setSubTitle(tr("The login screen belongs to all users of this computer."));
     auto* layout = new QVBoxLayout(this);
-    auto* text = new QLabel(tr("To change it, type the password that you use to administer this computer. It is usually the one that you log on with.\n\nThe login screen also gets your layout of screens and keyboard."));
-    text->setWordWrap(true);
-    layout->addWidget(text);
+    m_text->setWordWrap(true);
+    layout->addWidget(m_text);
     layout->addSpacing(8);
     auto* row = new QHBoxLayout;
     auto* label = new QLabel(tr("&Password:"));
@@ -471,10 +530,31 @@ void SharingPage::initializePage()
     m_done = false;
     m_password->clear();
     m_status->clear();
+    auto text = tr("To change it, type the password that you use to administer this computer. It is usually the one that you log on with.");
+    if (m_wizard.ChangeLogin != SetupWizard::LoginChange::Disable)
+        text += QStringLiteral("\n\n") + tr("The login screen also gets your layout of screens and keyboard.");
+    m_text->setText(text);
     m_password->setFocus();
 }
 
 bool SharingPage::isComplete() const { return m_process.state() == QProcess::NotRunning && (m_done || !m_password->text().isEmpty()); }
+
+// What runs as root
+QStringList SharingPage::Command() const
+{
+    auto const import = ImportOf(m_wizard.Edition);
+    auto const settings = QString::fromStdString(XdgPaths::SettingsFile().string());
+    using Change = SetupWizard::LoginChange;
+    if (m_wizard.ChangeLogin == Change::Disable)
+        return { LoginPage::Helper(), QStringLiteral("disable") };
+    if (m_wizard.ChangeLogin == Change::Enable) {
+        QStringList command { LoginPage::Helper(), QStringLiteral("enable") };
+        if (IsImported(m_wizard.Edition))
+            command << import << settings;
+        return command;
+    }
+    return { QCoreApplication::applicationDirPath() + QStringLiteral("/ImportWindows"), QStringLiteral("--share"), import, settings };
+}
 
 bool SharingPage::validatePage()
 {
@@ -486,10 +566,11 @@ bool SharingPage::validatePage()
         m_status->setText(tr("This needs the program sudo, which is not installed. An administrator can run this instead:\n\n%1").arg(QCoreApplication::applicationDirPath() + QStringLiteral("/ImportWindows --share ") + ImportOf(m_wizard.Edition)));
         return false;
     }
-    m_status->setText(tr("Copying..."));
+    m_status->setText(m_wizard.ChangeLogin == SetupWizard::LoginChange::None ? tr("Copying...") : tr("Working... This can take a minute if something has to be installed."));
     m_password->setEnabled(false);
     // It asks only once, as nothing more follows. -k ignores what it remembers.
-    m_process.start(QStringLiteral("sudo"), { QStringLiteral("-S"), QStringLiteral("-k"), QStringLiteral("-p"), QString(), QStringLiteral("--"), QCoreApplication::applicationDirPath() + QStringLiteral("/ImportWindows"), QStringLiteral("--share"), ImportOf(m_wizard.Edition), QString::fromStdString(XdgPaths::SettingsFile().string()) });
+    QStringList const options { QStringLiteral("-S"), QStringLiteral("-k"), QStringLiteral("-p"), QString(), QStringLiteral("--") };
+    m_process.start(QStringLiteral("sudo"), options + Command());
     auto password = m_password->text().toUtf8() + '\n';
     m_process.write(password);
     m_process.closeWriteChannel();
@@ -510,8 +591,10 @@ void SharingPage::Ended(bool worked)
     }
     // Our own program says what went wrong, and sudo is the reason otherwise.
     auto const said = QString::fromLocal8Bit(m_process.readAllStandardError());
-    auto const ours = said.indexOf(QLatin1String("ImportWindows: "));
-    m_status->setText(ours >= 0 ? tr("The files could not be copied: %1").arg(said.mid(ours + 15).trimmed())
+    auto ours = said.indexOf(QLatin1String("ImportWindows: "));
+    if (m_wizard.ChangeLogin != SetupWizard::LoginChange::None)
+        ours = said.lastIndexOf(QLatin1String("SetUpLogin: "));
+    m_status->setText(ours >= 0 ? tr("This did not work, and nothing was changed: %1").arg(said.mid(said.indexOf(QLatin1Char(' '), ours) + 1).trimmed())
                                 : tr("The password is wrong, or you may not administer this computer. Letters in passwords must be typed using the correct case."));
     m_password->setFocus();
     Q_EMIT completeChanged();

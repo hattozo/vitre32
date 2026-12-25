@@ -44,10 +44,27 @@ Launcher::Launcher(QObject* parent)
     });
 }
 
+// "Add/Remove Software" could be ours. Such names get that of the program:
+// "Add/Remove Software (Pamac)".
+static void NamePackageManager(DesktopEntry& entry)
+{
+    auto const command = entry.Command();
+    if (!entry.HasCategory("PackageManager") || entry.id.starts_with("org.vitre32.") || command.empty())
+        return;
+    auto maker = QFileInfo(QString::fromStdString(command.front())).fileName().section(QLatin1Char('-'), 0, 0);
+    if (maker.size() < 3 || QString::fromStdString(entry.name).contains(maker, Qt::CaseInsensitive) || maker == QLatin1String("flatpak") || maker == QLatin1String("env"))
+        return;
+    maker[0] = maker[0].toUpper();
+    entry.name += " (" + maker.toStdString() + ")";
+}
+
 std::vector<DesktopEntry> const& Launcher::Entries()
 {
-    if (m_stale)
+    if (m_stale) {
         m_entries = LoadDesktopEntries();
+        for (auto& entry : m_entries)
+            NamePackageManager(entry);
+    }
     m_stale = false;
     return m_entries;
 }
@@ -306,7 +323,7 @@ bool Launcher::SetDefault(QString const& mimeType, QString const& id)
 std::optional<DesktopEntry> Launcher::AddProgram(QFileInfo const& program)
 {
     auto const type = ProgramTypeOf(program);
-    if (type == ProgramType::None && !(program.isFile() && program.isExecutable()))
+    if (type != ProgramType::Windows && !(program.isFile() && program.isExecutable()))
         return {};
     // As the specification of .desktop files wants it
     auto path = program.absoluteFilePath();
@@ -368,17 +385,16 @@ QString Launcher::ChooseDefault(QFileInfo const& file, QWidget* parent)
     return id;
 }
 
-void Launcher::OpenFile(QFileInfo const& file)
+void Launcher::OpenFile(QFileInfo const& file, bool mayRun)
 {
     if (!IsLauncher(file)) {
         auto const manager = QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager");
         if (file.isDir() && QFileInfo(manager).isExecutable() && Run({ manager, file.absoluteFilePath() }))
             return;
-        // Unless the user has chosen something else for this type
-        auto const* program = DefaultFor(file);
-        if (!program && RunProgram(file))
+        // First, as every script is also a text, which has a program.
+        if (mayRun && RunProgram(file))
             return;
-        if (program)
+        if (auto const* program = DefaultFor(file))
             Launch(*program, { file.absoluteFilePath() });
         else if (auto const programs = ProgramsFor(file); programs.size() == 1)
             Launch(programs.front(), { file.absoluteFilePath() });

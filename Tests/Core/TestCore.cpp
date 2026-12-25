@@ -273,3 +273,18 @@ TEST(SysInfoReadsMetrics)
     CHECK(SysInfo::CpuUsage({ 10, 100 }, { 35, 200 }) == 0.25);
     CHECK(SysInfo::CpuUsage({ 10, 100 }, { 10, 100 }) == 0);
 }
+
+TEST(ControlPanelLeavesOutOtherDesktops)
+{
+    auto const isThere = [](std::string const& id, std::string const& exec, std::string const& categories, std::string const& more = "") {
+        auto const file = ConfigFile::Parse("[Desktop Entry]\nType=Application\nName=X\nExec=" + exec + "\nCategories=" + categories + "\n" + more);
+        return DesktopEntry::FromConfig(file, id, "").value().IsInControlPanel();
+    };
+    CHECK(isThere("cups.desktop", "xdg-open http://localhost:631/", "System;Settings;Printing;"));
+    CHECK(isThere("nm.desktop", "nm-connection-editor", "GNOME;GTK;Settings;"));
+    CHECK(isThere("org.vitre32.Mouse.desktop", "x", "Settings;", "NoDisplay=true\n"));
+    CHECK(!isThere("kdesystemsettings.desktop", "systemsettings", "Qt;KDE;Settings;"));
+    CHECK(!isThere("pamac.desktop", "pamac-manager %U", "System;PackageManager;Settings;"));
+    CHECK(!isThere("hidden.desktop", "x", "Settings;", "NoDisplay=true\n"));
+    CHECK(!isThere("editor.desktop", "editor", "Utility;"));
+}

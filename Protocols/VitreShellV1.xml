@@ -299,6 +299,21 @@
       <arg name="toplevel" type="object" interface="zwlr_foreign_toplevel_handle_v1"/>
     </request>
 
+    <request name="check_toplevel" since="9">
+      <description summary="ask how the program of a window is doing">
+        A toplevel_status follows. It takes a few seconds until a program that
+        hangs is noticed, so ask again from time to time.
+      </description>
+      <arg name="toplevel" type="object" interface="zwlr_foreign_toplevel_handle_v1"/>
+    </request>
+
+    <event name="toplevel_status" since="9">
+      <description summary="the answer to check_toplevel"/>
+      <arg name="toplevel" type="object" interface="zwlr_foreign_toplevel_handle_v1"/>
+      <arg name="process" type="uint" summary="its number, or 0"/>
+      <arg name="responding" type="uint"/>
+    </event>
+
     <enum name="modifiers" bitfield="true">
       <entry name="shift" value="1"/>
       <entry name="control" value="2"/>

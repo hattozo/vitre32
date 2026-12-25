@@ -5,6 +5,9 @@
 
 #include "TestClient.h"
 
+#include <unistd.h>
+#include <csignal>
+#include <sys/wait.h>
 #include <array>
 #include <fstream>
 #include <map>
@@ -160,6 +163,47 @@ TEST(CloseButton)
     CHECK(!window.closed);
     client.Click(CloseX, TitleY, BTN_LEFT);
     CHECK(client.WaitFor([&] { return window.closed; }));
+}
+
+TEST(EndsProgramsThatHang)
+{
+    pid_t const other = ::fork();
+    if (other == 0) {
+        Client client;
+        TestWindow window(client, "Hangs", Green);
+        while (true) {
+            client.Sync();
+            ::usleep(20000);
+        }
+    }
+    Client client;
+    CHECK(client.WaitFor([&] { return client.Window("Hangs"); }));
+    auto const check = [&] {
+        vitre_shell_v1_check_toplevel(client.shell, client.Window("Hangs")->handle);
+        client.Sync();
+        ::usleep(100000);
+    };
+    for (int i = 0; i < 10; ++i)
+        check();
+    CHECK(client.lastProcess == other);
+    CHECK(client.lastResponding);
+    ::kill(other, SIGSTOP);
+    CHECK(client.WaitFor([&] {
+        check();
+        return !client.lastResponding;
+    }));
+    vitre_shell_v1_kill_toplevel(client.shell, client.Window("Hangs")->handle);
+    CHECK(client.WaitFor([&] { return client.Window("Hangs") == nullptr; }));
+    int status = 0;
+    CHECK(::waitpid(other, &status, 0) == other && WIFSIGNALED(status));
+}
+
+TEST(ControlAltDelete)
+{
+    Client client;
+    client.StartInput();
+    client.Shortcut({ KEY_LEFTCTRL, KEY_LEFTALT, KEY_DELETE });
+    CHECK(client.WaitFor([&] { return client.lastShortcut == VITRE_SHELL_V1_SHORTCUT_SECURITY; }));
 }
 
 TEST(DialogsOnlyHaveCloseButton)

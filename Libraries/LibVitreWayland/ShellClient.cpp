@@ -204,6 +204,13 @@ void ShellWindow::Kill()
     Flush();
 }
 
+void ShellWindow::Check()
+{
+    if (auto* shell = m_client.m_shell; shell && vitre_shell_v1_get_version(shell) >= VITRE_SHELL_V1_CHECK_TOPLEVEL_SINCE_VERSION)
+        vitre_shell_v1_check_toplevel(shell, m_handle);
+    Flush();
+}
+
 void ShellWindow::Move()
 {
     if (auto* shell = m_client.m_shell; shell && vitre_shell_v1_get_version(shell) >= VITRE_SHELL_V1_MOVE_TOPLEVEL_SINCE_VERSION)
@@ -262,6 +269,15 @@ ShellClient::ShellClient(QObject* parent)
                         for (auto* window : static_cast<ShellClient*>(d)->m_windows) {
                             if (window->m_handle == handle)
                                 window->m_onTop = onTop;
+                        }
+                    };
+                    l.toplevel_status = [](void* d, vitre_shell_v1*, zwlr_foreign_toplevel_handle_v1* handle, std::uint32_t process, std::uint32_t responding) {
+                        for (auto* window : QList(static_cast<ShellClient*>(d)->m_windows)) {
+                            if (window->m_handle != handle || (window->m_process == int(process) && window->m_responding == bool(responding)))
+                                continue;
+                            window->m_process = int(process);
+                            window->m_responding = responding;
+                            Q_EMIT window->StatusChanged();
                         }
                     };
                     l.grabbed_key = [](void* d, vitre_shell_v1*, std::uint32_t id, std::uint32_t pressed, std::uint32_t time) { Q_EMIT static_cast<ShellClient*>(d)->KeyChanged(int(id), pressed, time); };

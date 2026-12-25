@@ -17,6 +17,8 @@ public:
     Toplevel const* Parent() const override;
     wlr_box SurfaceGeometry() const override { return m_toplevel->base->geometry; }
     void Close() override { wlr_xdg_toplevel_send_close(m_toplevel); }
+    void Ping() override { wlr_xdg_surface_ping(m_toplevel->base); }
+    bool HasAnswered() const override { return m_toplevel->base->client->ping_serial == 0; }
     pid_t ProcessId() const override
     {
         pid_t pid = 0;
@@ -51,6 +53,7 @@ private:
     WlListener m_map;
     WlListener m_unmap;
     WlListener m_destroy;
+    WlListener m_pingTimeout;
     WlListener m_requestMaximize;
     WlListener m_requestFullscreen;
     WlListener m_requestMinimize;
