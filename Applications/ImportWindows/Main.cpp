@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include <LibVitreImport/Importer.h>
+#include <LibVitreImport/Share.h>
 
 #include <iostream>
 #include <string_view>
@@ -19,6 +20,12 @@ int main(int argc, char** argv)
                 std::cout << "Imported again, as this version of Vitre32 uses more of the ISO\n";
             return 0;
         }
+        if ((arguments.size() == 2 || arguments.size() == 3) && arguments[0] == "--share") {
+            if (arguments.size() == 3)
+                Import::ShareSettings(arguments[2]);
+            std::cout << "Copied to " << Import::Share(arguments[1]).string() << '\n';
+            return 0;
+        }
         std::filesystem::path target;
         std::size_t next = 0;
         if (arguments.size() == 3 && arguments[0] == "--to") {
@@ -28,6 +35,7 @@ int main(int argc, char** argv)
         if (arguments.size() != next + 1 || arguments[next].starts_with("--")) {
             std::cerr << "Usage: ImportWindows [--to DIRECTORY] WINDOWS.ISO\n"
                          "       ImportWindows --update\n"
+                         "       ImportWindows --share IMPORT [SETTINGS.INI]\n"
                          "       ImportWindows --dump PROGRAM.EXE DIRECTORY\n";
             return 2;
         }

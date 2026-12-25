@@ -15,6 +15,7 @@
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QLocale>
 #include <QMessageBox>
@@ -46,10 +47,12 @@ static QString Tr(char const* text) { return QCoreApplication::translate("Setup"
 
 static QString NameOf(QString const& edition) { return QStringLiteral("Windows ") + edition; }
 
-static bool IsImported(QString const& edition)
+static QString ImportOf(QString const& edition)
 {
-    return QFileInfo::exists(QString::fromStdString((XdgPaths::DataHome() / "Vitre32/Windows" / edition.toStdString() / "Manifest.ini").string()));
+    return QString::fromStdString((XdgPaths::DataHome() / "Vitre32/Windows" / edition.toStdString()).string());
 }
+
+static bool IsImported(QString const& edition) { return QFileInfo::exists(ImportOf(edition) + QStringLiteral("/Manifest.ini")); }
 
 // The picture of the first and the last page. Nothing from Windows is here yet.
 static QPixmap Watermark()
@@ -78,8 +81,9 @@ static void InBackground(QObject* receiver, Work work, Done done)
     }).detach();
 }
 
-SetupWizard::SetupWizard()
+SetupWizard::SetupWizard(Purpose purpose)
     : Edition(QString::fromStdString(XdgPaths::Edition()))
+    , m_purpose(purpose)
 {
     setWindowTitle(tr("Vitre32 Setup"));
     setWizardStyle(QWizard::ModernStyle);
@@ -104,13 +108,14 @@ SetupWizard::SetupWizard()
         layout->addStretch(1);
         return page;
     };
-    setPage(Welcome, text(tr("Welcome to Vitre32"), tr("This wizard sets up your desktop. You choose which version of Windows it should look like, and where to take the icons, sounds, fonts and pictures of that version from.\n\n"
+    setPage(Welcome, IsForLoginScreen() ? text(tr("Windows for the Login Screen"), tr("This wizard gives the login screen the pictures and fonts of your copy of Windows.\n\nHave its ISO at hand. You also need the password of an administrator, as the login screen belongs to all users of this computer.\n\nTo continue, click Next.")) : text(tr("Welcome to Vitre32"), tr("This wizard sets up your desktop. You choose which version of Windows it should look like, and where to take the icons, sounds, fonts and pictures of that version from.\n\n"
                                                        "Have the ISO of your copy of Windows at hand. You can also go on without one, and run this wizard again later from the Control Panel.\n\nTo continue, click Next.")));
     setPage(Version, new VersionPage(*this));
     setPage(Artwork, new ArtworkPage(*this));
     setPage(Copying, new CopyingPage(*this));
+    setPage(Sharing, new SharingPage(*this));
     setPage(Preferences, new PreferencesPage(*this));
-    auto* finished = text(tr("Setup Is Complete"), tr("Your desktop is ready.\n\nEverything can be changed later in the Control Panel, where you also find this wizard.\n\nTo close this wizard, click Finish."));
+    auto* finished = IsForLoginScreen() ? text(tr("The Login Screen Is Ready"), tr("It now looks like your copy of Windows.\n\nTo close this wizard and see it, click Finish.")) : text(tr("Setup Is Complete"), tr("Your desktop is ready.\n\nEverything can be changed later in the Control Panel, where you also find this wizard.\n\nTo close this wizard, click Finish."));
     finished->setFinalPage(true);
     setPage(Finished, finished);
     setFixedSize(503, 392);
@@ -119,7 +124,15 @@ SetupWizard::SetupWizard()
 int SetupWizard::nextId() const
 {
     switch (currentId()) {
+    case Welcome:
+        return IsForLoginScreen() ? Artwork : Version;
+    case Copying:
+        return IsForLoginScreen() ? Sharing : Preferences;
+    case Sharing:
+        return Finished;
     case Artwork:
+        if (IsForLoginScreen())
+            return Iso.isEmpty() ? Sharing : Copying;
         return Iso.isEmpty() ? Preferences : Copying;
     case Finished:
         return -1;
@@ -148,6 +161,10 @@ bool SetupWizard::Save()
 
 void SetupWizard::accept()
 {
+    if (IsForLoginScreen()) {
+        QWizard::accept();
+        return;
+    }
     if (!Save()) {
         QMessageBox::warning(this, windowTitle(), tr("%1 could not be saved.").arg(QString::fromStdString(XdgPaths::SettingsFile().string())));
         return;
@@ -160,6 +177,10 @@ void SetupWizard::reject()
     // The ISO is being read, which can't be stopped halfway.
     if (currentId() == Copying && !currentPage()->isComplete())
         return;
+    if (IsForLoginScreen()) {
+        QWizard::reject();
+        return;
+    }
     if (QMessageBox::question(this, windowTitle(), tr("Setup is not finished. If you quit now, the desktop starts with its default settings. You can run Setup again from the Control Panel.\n\nDo you want to quit?"))
         != QMessageBox::Yes)
         return;
@@ -267,6 +288,7 @@ void ArtworkPage::initializePage()
     m_use->setText(tr("&Take them from this ISO of %1:").arg(NameOf(m_wizard.Edition)));
     bool const imported = IsImported(m_wizard.Edition);
     m_without->setText(imported ? tr("&Keep those that were copied before") : tr("&Go on without an ISO, with icons from ReactOS"));
+    m_without->setVisible(imported || !m_wizard.IsForLoginScreen());
     (imported ? m_without : m_use)->setChecked(true);
     Search();
 }
@@ -364,6 +386,9 @@ void CopyingPage::initializePage()
 {
     m_done = false;
     m_progress->setValue(0);
+    // It can't be stopped, nor may it run twice. The wizard enables its buttons
+    // after this.
+    QMetaObject::invokeMethod(this, [this] { m_wizard.button(QWizard::BackButton)->setEnabled(false); }, Qt::QueuedConnection);
     struct Outcome {
         QString error;
         QStringList problems;
@@ -393,13 +418,102 @@ void CopyingPage::initializePage()
 void CopyingPage::Ended(QString const& error, QStringList const& problems)
 {
     m_progress->setValue(error.isEmpty() ? 100 : 0);
-    if (!error.isEmpty())
+    if (!error.isEmpty() && m_wizard.IsForLoginScreen())
+        m_what->setText(tr("The files could not be copied: %1.\n\nClick Back to choose another ISO.").arg(error));
+    else if (!error.isEmpty())
         m_what->setText(tr("The files could not be copied: %1.\n\nThe desktop will use other icons for now. You can run Setup again later.").arg(error));
     else if (problems.isEmpty())
         m_what->setText(tr("All files were copied. To continue, click Next."));
     else
         m_what->setText(tr("The files were copied, but this ISO lacks some of them:\n\n%1").arg(problems.mid(0, 8).join(QLatin1Char('\n'))));
-    m_done = true;
+    m_done = error.isEmpty() || !m_wizard.IsForLoginScreen();
+    m_wizard.button(QWizard::BackButton)->setEnabled(true);
+    Q_EMIT completeChanged();
+}
+
+// For the login screen
+
+SharingPage::SharingPage(SetupWizard& wizard)
+    : m_wizard(wizard)
+    , m_password(new QLineEdit)
+    , m_status(new QLabel)
+{
+    setTitle(tr("Permission"));
+    setSubTitle(tr("The login screen belongs to all users of this computer."));
+    auto* layout = new QVBoxLayout(this);
+    auto* text = new QLabel(tr("To change it, type the password that you use to administer this computer. It is usually the one that you log on with.\n\nThe login screen also gets your layout of screens and keyboard."));
+    text->setWordWrap(true);
+    layout->addWidget(text);
+    layout->addSpacing(8);
+    auto* row = new QHBoxLayout;
+    auto* label = new QLabel(tr("&Password:"));
+    label->setBuddy(m_password);
+    m_password->setEchoMode(QLineEdit::Password);
+    m_password->setContextMenuPolicy(Qt::NoContextMenu);
+    row->addWidget(label);
+    row->addWidget(m_password, 1);
+    layout->addLayout(row);
+    layout->addSpacing(8);
+    m_status->setWordWrap(true);
+    m_status->setTextFormat(Qt::PlainText);
+    layout->addWidget(m_status);
+    layout->addStretch(1);
+    connect(m_password, &QLineEdit::textChanged, this, &QWizardPage::completeChanged);
+    connect(&m_process, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) { Ended(status == QProcess::NormalExit && code == 0); });
+    connect(&m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart)
+            Ended(false);
+    });
+}
+
+void SharingPage::initializePage()
+{
+    m_done = false;
+    m_password->clear();
+    m_status->clear();
+    m_password->setFocus();
+}
+
+bool SharingPage::isComplete() const { return m_process.state() == QProcess::NotRunning && (m_done || !m_password->text().isEmpty()); }
+
+bool SharingPage::validatePage()
+{
+    if (m_done)
+        return true;
+    if (m_process.state() != QProcess::NotRunning)
+        return false;
+    if (QStandardPaths::findExecutable(QStringLiteral("sudo")).isEmpty()) {
+        m_status->setText(tr("This needs the program sudo, which is not installed. An administrator can run this instead:\n\n%1").arg(QCoreApplication::applicationDirPath() + QStringLiteral("/ImportWindows --share ") + ImportOf(m_wizard.Edition)));
+        return false;
+    }
+    m_status->setText(tr("Copying..."));
+    m_password->setEnabled(false);
+    // It asks only once, as nothing more follows. -k ignores what it remembers.
+    m_process.start(QStringLiteral("sudo"), { QStringLiteral("-S"), QStringLiteral("-k"), QStringLiteral("-p"), QString(), QStringLiteral("--"), QCoreApplication::applicationDirPath() + QStringLiteral("/ImportWindows"), QStringLiteral("--share"), ImportOf(m_wizard.Edition), QString::fromStdString(XdgPaths::SettingsFile().string()) });
+    auto password = m_password->text().toUtf8() + '\n';
+    m_process.write(password);
+    m_process.closeWriteChannel();
+    password.fill('x');
+    Q_EMIT completeChanged();
+    return false;
+}
+
+void SharingPage::Ended(bool worked)
+{
+    m_password->clear();
+    m_password->setEnabled(true);
+    m_done = worked;
+    if (worked) {
+        m_status->clear();
+        m_wizard.next();
+        return;
+    }
+    // Our own program says what went wrong, and sudo is the reason otherwise.
+    auto const said = QString::fromLocal8Bit(m_process.readAllStandardError());
+    auto const ours = said.indexOf(QLatin1String("ImportWindows: "));
+    m_status->setText(ours >= 0 ? tr("The files could not be copied: %1").arg(said.mid(ours + 15).trimmed())
+                                : tr("The password is wrong, or you may not administer this computer. Letters in passwords must be typed using the correct case."));
+    m_password->setFocus();
     Q_EMIT completeChanged();
 }
 

@@ -18,7 +18,9 @@ class LoginWindow final : public QDialog {
     Q_OBJECT
 public:
     // `state` is the file that remembers who was here last.
-    LoginWindow(GreetdClient&, QList<Session>, QStringList const& users, QString state);
+    // `importCommand` starts the wizard for the ISO. It runs as the user who logs
+    // on for that, as the login screen itself can't read anyone's files.
+    LoginWindow(GreetdClient&, QList<Session>, QStringList const& users, QString state, QStringList importCommand = {});
 
 protected:
     void closeEvent(QCloseEvent*) override;
@@ -26,6 +28,8 @@ protected:
 
 private:
     void Submit();
+    void Import();
+    void LogIn(QStringList const& command, QStringList const& environment);
     void SetBusy(bool);
     void ShowOptions(bool);
     void ShutDown();
@@ -33,10 +37,13 @@ private:
     GreetdClient& m_client;
     QList<Session> const m_sessions;
     QString const m_state;
+    QStringList const m_importCommand;
     QLineEdit* m_user;
     QLineEdit* m_password;
     QLabel* m_sessionLabel;
     QComboBox* m_session;
+    QLabel* m_importLabel;
+    QPushButton* m_import;
     QLabel* m_message;
     QPushButton* m_ok;
     QPushButton* m_cancel;

@@ -5,4 +5,14 @@ set -eu
 export QT_PLUGIN_PATH="@VITRE_PLUGINS@${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
 export QT_QPA_PLATFORM=wayland QT_QPA_PLATFORMTHEME=vitre32
 export VITRE_SKIP_SETUP=1
+if [ "${1:-}" = --import ]; then
+    # What the login screen starts as the user who has the ISO
+    exec "@VITRE_PROGRAMS@/WindowServer" -- "@VITRE_PROGRAMS@/Setup" --login-screen
+fi
+# Written by that wizard: screens and keyboard
+shared=/usr/local/share/Vitre32/Login
+if [ -r "$shared/Vitre32/Settings.ini" ]; then
+    export XDG_CONFIG_HOME="$shared"
+fi
+export VITRE_LOGIN="@CMAKE_INSTALL_FULL_BINDIR@/vitre32-login"
 exec "@VITRE_PROGRAMS@/WindowServer" -- "@VITRE_PROGRAMS@/Login"

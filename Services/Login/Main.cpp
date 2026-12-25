@@ -18,7 +18,10 @@ int main(int argc, char** argv)
     GreetdClient client(qEnvironmentVariable("GREETD_SOCK"));
     auto const directory = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + QStringLiteral("/Vitre32");
     QDir().mkpath(directory);
-    LoginWindow window(client, LoadSessions(), UserNames(), directory + QStringLiteral("/Login.ini"));
+    QStringList import;
+    if (auto const program = qEnvironmentVariable("VITRE_LOGIN"); !program.isEmpty())
+        import = { program, QStringLiteral("--import") };
+    LoginWindow window(client, LoadSessions(), UserNames(), directory + QStringLiteral("/Login.ini"), import);
     QObject::connect(&window, &QDialog::accepted, &app, &QApplication::quit, Qt::QueuedConnection);
     window.show();
     return app.exec();

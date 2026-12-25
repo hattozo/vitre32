@@ -10,7 +10,8 @@ int main(int argc, char** argv)
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("Setup"));
     app.setDesktopFileName(QStringLiteral("org.vitre32.Setup"));
-    Vitre::SetupWizard wizard;
+    using Vitre::SetupWizard;
+    SetupWizard wizard(app.arguments().contains(QLatin1String("--login-screen")) ? SetupWizard::Purpose::LoginScreen : SetupWizard::Purpose::Desktop);
     Vitre::MarkAsDialog(wizard);
     wizard.show();
     return app.exec();

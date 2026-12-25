@@ -16,7 +16,7 @@ Vitre32 uses parts of Qt that change with every version, so it has to be built a
 ## The login screen
 It is part of the package, but nothing changes until you turn it on. Install `greetd`, look at `/usr/share/Vitre32/greetd.toml`, and copy it to `/etc/greetd/config.toml`.
 
-Your own pictures from the ISO are in your home directory, where the login screen can't see them. This puts them where all users can:
+Your own pictures from the ISO are in your home directory, where the login screen can't see them. To give them to it, type your name and password there, click "Options >>" and then "Import from ISO...". The wizard also takes over your layout of screens and keyboard, but not your colors, as in Windows. It needs `sudo`. This does the same for the pictures:
 
 ```sh
 sudo XDG_DATA_HOME=/usr/local/share /usr/lib/Vitre32/ImportWindows path/to/windows.iso

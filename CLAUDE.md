@@ -116,7 +116,7 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 
 **Control Panel.** Its smaller programs are in one, `Applets`, whose argument says which.
 
-**Login screen.** `Login` runs in a WindowServer of its own (`vitre32-login`) and speaks with greetd, which does everything that needs root. Never write a replacement for that lightly: a mistake locks users out.
+**Login screen.** `Login` runs in a WindowServer of its own (`vitre32-login`) and speaks with greetd, which does everything that needs root. Never write a replacement for that lightly: a mistake locks users out. By the user's wish it looks like Windows' defaults and follows nobody's colors. "Import from ISO..." in its options starts `Setup --login-screen` through greetd as the user who logs on, since the login screen can't read their files. That wizard runs `ImportWindows --share` with `sudo`, which copies the finished import and the layouts of screens and keyboard to `/usr/local/share/Vitre32`; ISOs are never read as root.
 
 **Text cursor.** `TextCursor` inverts what is below the pointer, by reading the last image of the screen. It only does so for cursors that are nothing but black.
 

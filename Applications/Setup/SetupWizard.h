@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
+#include <QProcess>
 #include <QString>
 #include <QWizard>
 
 class QCheckBox;
 class QComboBox;
 class QLabel;
+class QLineEdit;
 class QListWidget;
 class QProgressBar;
 class QRadioButton;
@@ -16,12 +18,20 @@ namespace Vitre {
 // Asks for the version of Windows to look like, the ISO to take the artwork
 // from, and a few settings. SessionManager starts it before the desktop at the
 // first login, and the Control Panel later.
+//
+// For the login screen, which has no access to anyone's files, it only imports
+// an ISO and then copies the artwork to where all users can read it. The login
+// screen starts it as the user who wants that.
 class SetupWizard final : public QWizard {
     Q_OBJECT
 public:
-    enum Page { Welcome, Version, Artwork, Copying, Preferences, Finished };
+    enum Page { Welcome, Version, Artwork, Copying, Sharing, Preferences, Finished };
 
-    SetupWizard();
+    enum class Purpose { Desktop, LoginScreen };
+
+    explicit SetupWizard(Purpose = Purpose::Desktop);
+
+    bool IsForLoginScreen() const { return m_purpose == Purpose::LoginScreen; }
 
     QString Edition; // as in [Shell] Edition
     QString Iso;     // empty to go on without
@@ -33,6 +43,8 @@ private:
     void reject() override;
     void accept() override;
     int nextId() const override;
+
+    Purpose const m_purpose;
 };
 
 class VersionPage final : public QWizardPage {
@@ -80,6 +92,25 @@ private:
     SetupWizard& m_wizard;
     QLabel* m_what;
     QProgressBar* m_progress;
+    bool m_done { false };
+};
+
+// Asks for the password of an administrator, for sudo.
+class SharingPage final : public QWizardPage {
+    Q_OBJECT
+public:
+    explicit SharingPage(SetupWizard&);
+    void initializePage() override;
+    bool isComplete() const override;
+    bool validatePage() override; // goes on by itself once it has worked
+
+private:
+    void Ended(bool worked);
+
+    SetupWizard& m_wizard;
+    QLineEdit* m_password;
+    QLabel* m_status;
+    QProcess m_process;
     bool m_done { false };
 };
 

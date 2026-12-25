@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "TestHarness.h"
 
+#include <LibVitreCore/ConfigFile.h>
 #include <LibVitreImport/BitmapFont.h>
 #include <LibVitreImport/Image.h>
 #include <LibVitreImport/Importer.h>
 #include <LibVitreImport/ProgramDetails.h>
 #include <LibVitreImport/Scheme.h>
 #include <LibVitreImport/SevenZip.h>
+#include <LibVitreImport/Share.h>
 
 #include <algorithm>
 #include <cstdlib>
@@ -14,6 +16,7 @@
 #include <fstream>
 #include <iterator>
 #include <random>
+#include <sys/stat.h>
 #include <unistd.h>
 
 using namespace Vitre::Import;
@@ -423,4 +426,67 @@ TEST(RefusesLinksAndOtherFiles)
     CHECK(Throws([&] { ImportIso(directory.Path() / "missing.iso", directory.Path() / "out"); }));
     // Nothing is left behind.
     CHECK(std::filesystem::is_empty(directory.Path() / "out"));
+}
+
+TEST(SharesAnImport)
+{
+    namespace fs = std::filesystem;
+    TemporaryDirectory const directory(fs::temp_directory_path());
+    auto const import = directory.Path() / "Mine/2000";
+    auto const target = directory.Path() / "All/Windows";
+    fs::create_directories(import / "Icons");
+    std::ofstream(import / "Manifest.ini") << "[Import]\nEdition=2000\nFormat=5\nIso=/home/someone/secret.iso\n";
+    std::ofstream(import / "Icons/a.png") << "picture";
+    fs::permissions(import / "Icons/a.png", fs::perms(0600));
+    fs::create_symlink("a.png", import / "Icons/b.png");
+    auto const read = [](fs::path const& path) {
+        std::ifstream file(path);
+        return std::string(std::istreambuf_iterator<char>(file), {});
+    };
+
+    CHECK(Share(import, target) == target / "2000");
+    CHECK(read(target / "2000/Icons/b.png") == "picture");
+    CHECK(fs::is_symlink(target / "2000/Icons/b.png"));
+    CHECK(fs::status(target / "2000").permissions() == fs::perms(0755));
+    CHECK(fs::status(target / "2000/Icons/a.png").permissions() == fs::perms(0644));
+    CHECK(fs::status(target / "2000/Manifest.ini").permissions() == fs::perms(0644));
+    CHECK(read(target / "2000/Manifest.ini").find("secret") == std::string::npos);
+
+    // A second one replaces the first, without what is gone.
+    fs::remove(import / "Icons/b.png");
+    Share(import, target);
+    CHECK(!fs::exists(target / "2000/Icons/b.png"));
+
+    // Nothing may lead root elsewhere. The last good copy stays.
+    for (auto const* place : { "/etc/passwd", "../../../secret", "..", "Icons/a.png" }) {
+        fs::create_symlink(place, import / "Icons/c.png");
+        CHECK(Throws([&] { Share(import, target); }));
+        fs::remove(import / "Icons/c.png");
+    }
+    CHECK(::mkfifo((import / "pipe").c_str(), 0600) == 0);
+    CHECK(Throws([&] { Share(import, target); }));
+    CHECK(read(target / "2000/Icons/a.png") == "picture");
+    CHECK(std::distance(fs::directory_iterator(target), {}) == 1);
+
+    std::ofstream(import / "Manifest.ini") << "[Import]\nEdition=../../etc\n";
+    CHECK(Throws([&] { Share(import, target); }));
+    CHECK(Throws([&] { Share(directory.Path(), target); }));
+}
+
+TEST(SharesOnlyLayouts)
+{
+    TemporaryDirectory const directory(std::filesystem::temp_directory_path());
+    auto const mine = directory.Path() / "Settings.ini";
+    auto const target = directory.Path() / "Login/Vitre32/Settings.ini";
+    std::ofstream(mine) << "[Theme]\nScheme=Rose\n[Run]\nCommand1=secret\n[Keyboard]\nLayout=de\nRepeatRate=5\n"
+                           "[Display]\nMain=DP-2\n[Monitor DP-2]\nMode=1920x1080@60000\nPosition=0,0\n";
+    ShareSettings(mine, target);
+    CHECK(std::filesystem::status(target).permissions() == std::filesystem::perms(0644));
+    auto const shared = Vitre::ConfigFile::Load(target).value();
+    CHECK(shared.Get("Keyboard", "Layout") == "de" && shared.Get("Display", "Main") == "DP-2");
+    CHECK(shared.Get("Monitor DP-2", "Mode") == "1920x1080@60000" && shared.Get("Monitor DP-2", "Position") == "0,0");
+    CHECK(!shared.Get("Theme", "Scheme") && !shared.Get("Run", "Command1") && !shared.Get("Keyboard", "RepeatRate"));
+    // Someone without settings gets the defaults back.
+    ShareSettings(directory.Path() / "none.ini", target);
+    CHECK(Vitre::ConfigFile::Load(target).value().Sections().empty());
 }

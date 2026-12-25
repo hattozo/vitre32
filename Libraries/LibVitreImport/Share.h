@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#pragma once
+
+#include <filesystem>
+
+namespace Vitre::Import {
+
+// Copies a finished import, such as ~/.local/share/Vitre32/Windows/2000, to
+// `target`/2000, where all users and the login screen can read it. This runs as
+// root, so it takes nothing but plain files and links within a directory, and
+// never reads an ISO. An earlier copy is replaced only after this one has
+// worked. Returns the new directory. Throws Error.
+std::filesystem::path Share(std::filesystem::path const& import, std::filesystem::path const& target = "/usr/local/share/Vitre32/Windows");
+
+// Gives the login screen the user's layout of screens and keyboard, so that it
+// shows on the right screen and takes passwords as typed. Nothing else: like that
+// of Windows, it doesn't follow anyone's colors. `target` is what vitre32-login
+// uses as its settings. Throws Error.
+void ShareSettings(std::filesystem::path const& settings, std::filesystem::path const& target = "/usr/local/share/Vitre32/Login/Vitre32/Settings.ini");
+
+}

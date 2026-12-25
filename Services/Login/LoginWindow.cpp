@@ -21,14 +21,17 @@
 
 namespace Vitre {
 
-LoginWindow::LoginWindow(GreetdClient& client, QList<Session> sessions, QStringList const& users, QString state)
+LoginWindow::LoginWindow(GreetdClient& client, QList<Session> sessions, QStringList const& users, QString state, QStringList importCommand)
     : m_client(client)
     , m_sessions(std::move(sessions))
     , m_state(std::move(state))
+    , m_importCommand(std::move(importCommand))
     , m_user(new QLineEdit)
     , m_password(new QLineEdit)
     , m_sessionLabel(new QLabel(tr("&Log on to:")))
     , m_session(new QComboBox)
+    , m_importLabel(new QLabel(tr("Pictures:")))
+    , m_import(new QPushButton(tr("&Import from ISO...")))
     , m_message(new QLabel)
     , m_ok(new QPushButton(tr("OK")))
     , m_cancel(new QPushButton(tr("Cancel")))
@@ -65,6 +68,10 @@ LoginWindow::LoginWindow(GreetdClient& client, QList<Session> sessions, QStringL
         grid->addWidget(label, row, 0);
         grid->addWidget(widget, row++, 1);
     }
+    m_import->setFixedHeight(23);
+    m_import->setAutoDefault(false);
+    grid->addWidget(m_importLabel, row, 0);
+    grid->addWidget(m_import, row++, 1, Qt::AlignLeft);
     grid->addWidget(m_message, row++, 0, 1, 2);
     auto* buttons = new QHBoxLayout;
     buttons->setContentsMargins(0, 6, 0, 0);
@@ -97,6 +104,7 @@ LoginWindow::LoginWindow(GreetdClient& client, QList<Session> sessions, QStringL
         m_message->hide();
         SetBusy(false);
     });
+    connect(m_import, &QPushButton::clicked, this, &LoginWindow::Import);
     connect(m_shutDown, &QPushButton::clicked, this, &LoginWindow::ShutDown);
     connect(m_options, &QPushButton::clicked, this, [this] { ShowOptions(m_session->isHidden()); });
     connect(&client, &GreetdClient::Told, this, [this](QString const& text) {
@@ -146,16 +154,32 @@ void LoginWindow::Submit()
         return;
     }
     auto const& session = m_sessions[std::max(0, m_session->currentIndex())];
+    LogIn(session.command, session.Environment());
+}
+
+void LoginWindow::Import()
+{
+    if (m_user->text().trimmed().isEmpty() || m_password->text().isEmpty()) {
+        m_message->setText(tr("Type your user name and password first. The wizard opens as you, so that it can find the ISO among your files."));
+        m_message->show();
+        (m_user->text().trimmed().isEmpty() ? m_user : m_password)->setFocus();
+        return;
+    }
+    LogIn(m_importCommand, { QStringLiteral("XDG_SESSION_TYPE=wayland") });
+}
+
+void LoginWindow::LogIn(QStringList const& command, QStringList const& environment)
+{
     m_message->hide();
     SetBusy(true);
     // Never null, which would mean that it was already used.
-    m_client.LogIn(user, m_password->text().isNull() ? QStringLiteral("") : m_password->text(), session.command, session.Environment());
+    m_client.LogIn(m_user->text().trimmed(), m_password->text().isNull() ? QStringLiteral("") : m_password->text(), command, environment);
 }
 
 void LoginWindow::SetBusy(bool busy)
 {
     // PAM waits a moment after a wrong password.
-    for (QWidget* widget : { static_cast<QWidget*>(m_user), static_cast<QWidget*>(m_password), static_cast<QWidget*>(m_session), static_cast<QWidget*>(m_ok), static_cast<QWidget*>(m_shutDown) })
+    for (QWidget* widget : { static_cast<QWidget*>(m_user), static_cast<QWidget*>(m_password), static_cast<QWidget*>(m_session), static_cast<QWidget*>(m_import), static_cast<QWidget*>(m_ok), static_cast<QWidget*>(m_shutDown) })
         widget->setEnabled(!busy);
 }
 
@@ -163,6 +187,8 @@ void LoginWindow::ShowOptions(bool show)
 {
     m_sessionLabel->setVisible(show);
     m_session->setVisible(show);
+    m_importLabel->setVisible(show && !m_importCommand.isEmpty());
+    m_import->setVisible(show && !m_importCommand.isEmpty());
     m_shutDown->setVisible(show);
     m_options->setText(show ? tr("&Options <<") : tr("&Options >>"));
 }

@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#include "Share.h"
+
+#include "Bytes.h"
+#include "Importer.h"
+#include "SevenZip.h"
+
+#include <LibVitreCore/ConfigFile.h>
+
+#include <array>
+#include <cerrno>
+#include <cstring>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+namespace Vitre::Import {
+
+namespace fs = std::filesystem;
+
+static constexpr auto s_directoryMode = fs::perms(0755);
+static constexpr auto s_fileMode = fs::perms(0644);
+
+static void CopyFile(fs::path const& from, fs::path const& to)
+{
+    struct Descriptor {
+        int fd;
+        ~Descriptor()
+        {
+            if (fd >= 0)
+                ::close(fd);
+        }
+    };
+    auto const fail = [](fs::path const& path) { throw Error(path.string() + ": " + std::strerror(errno)); };
+    // Not blocking, should it have become a pipe
+    Descriptor const in { ::open(from.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC) };
+    struct stat info {};
+    if (in.fd < 0 || ::fstat(in.fd, &info) != 0)
+        fail(from);
+    if (!S_ISREG(info.st_mode))
+        throw Error(from.string() + " is not a file");
+    Descriptor const out { ::open(to.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0644) };
+    if (out.fd < 0)
+        fail(to);
+    std::array<char, 65536> buffer;
+    for (;;) {
+        auto const count = ::read(in.fd, buffer.data(), buffer.size());
+        if (count == 0)
+            break;
+        if (count < 0)
+            fail(from);
+        for (ssize_t done = 0; done < count;) {
+            auto const written = ::write(out.fd, buffer.data() + done, std::size_t(count - done));
+            if (written < 0)
+                fail(to);
+            done += written;
+        }
+    }
+}
+
+static void CopyDirectory(fs::path const& from, fs::path const& to, int depth)
+{
+    if (depth > 8)
+        throw Error(from.string() + " has too many levels");
+    fs::create_directory(to);
+    fs::permissions(to, s_directoryMode); // whatever the umask says
+    for (auto const& entry : fs::directory_iterator(from)) {
+        auto const target = to / entry.path().filename();
+        auto const type = entry.symlink_status().type();
+        if (type == fs::file_type::directory) {
+            CopyDirectory(entry.path(), target, depth + 1);
+        } else if (type == fs::file_type::regular) {
+            CopyFile(entry.path(), target);
+            fs::permissions(target, s_fileMode);
+        } else if (type == fs::file_type::symlink) {
+            // Icons with several names link to a file beside them.
+            auto const other = fs::read_symlink(entry.path());
+            if (other.has_parent_path() || other == ".." || other == ".")
+                throw Error(entry.path().string() + " leads elsewhere");
+            fs::create_symlink(other, target);
+        } else {
+            throw Error(entry.path().string() + " is not a file");
+        }
+    }
+}
+
+fs::path Share(fs::path const& import, fs::path const& target)
+{
+    try {
+        auto const manifest = ConfigFile::Load(import / "Manifest.ini");
+        auto const edition = manifest ? manifest->Get("Import", "Edition").value_or("") : "";
+        if (!IsSupported(edition))
+            throw Error(import.string() + " has no artwork of Windows");
+        // Directories that this makes are for everyone, too.
+        auto const before = ::umask(022);
+        struct Restore {
+            mode_t mask;
+            ~Restore() { ::umask(mask); }
+        } const restore { before };
+        fs::create_directories(target);
+        TemporaryDirectory const work(target);
+        CopyDirectory(import, work.Path() / "New", 0);
+        // Where someone keeps their ISO is nobody else's business.
+        auto shared = ConfigFile::Load(work.Path() / "New/Manifest.ini").value_or(ConfigFile {});
+        shared.Remove("Import", "Iso");
+        if (!shared.Save(work.Path() / "New/Manifest.ini"))
+            throw Error("could not write to " + target.string());
+        fs::permissions(work.Path() / "New/Manifest.ini", s_fileMode);
+        auto const result = target / edition;
+        std::error_code ec;
+        fs::rename(result, work.Path() / "Old", ec); // there may be none
+        fs::rename(work.Path() / "New", result, ec);
+        if (ec) {
+            std::error_code ignored;
+            fs::rename(work.Path() / "Old", result, ignored);
+            throw Error("could not write " + result.string() + ": " + ec.message());
+        }
+        return result;
+    } catch (fs::filesystem_error const& error) {
+        throw Error(error.what());
+    }
+}
+
+void ShareSettings(fs::path const& settings, fs::path const& target)
+{
+    auto const mine = ConfigFile::Load(settings).value_or(ConfigFile {});
+    ConfigFile shared;
+    auto const take = [&](std::string const& section, std::initializer_list<char const*> keys) {
+        for (auto const* key : keys) {
+            if (auto const value = mine.Get(section, key))
+                shared.Set(section, key, *value);
+        }
+    };
+    take("Display", { "Main" });
+    take("Keyboard", { "Layout", "Variant", "Options" });
+    for (auto const& section : mine.Sections()) {
+        if (section.starts_with("Monitor "))
+            take(section, { "Mode", "Scale", "Position" });
+    }
+    auto const before = ::umask(022);
+    std::error_code ec;
+    fs::create_directories(target.parent_path(), ec);
+    bool const saved = shared.Save(target);
+    ::umask(before);
+    if (saved)
+        fs::permissions(target, s_fileMode, ec);
+    if (!saved || ec)
+        throw Error("could not write " + target.string());
+}
+
+}

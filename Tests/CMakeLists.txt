@@ -63,6 +63,12 @@ target_include_directories(TestLogin PRIVATE "${login}")
 set_target_properties(TestLogin PROPERTIES AUTOMOC ON)
 set_property(TEST TestLogin APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+set(setup "${PROJECT_SOURCE_DIR}/Applications/Setup")
+vitre_add_test(TestSetup SOURCES Setup/TestSetup.cpp ${setup}/SetupWizard.cpp LIBRARIES LibVitreImport LibVitreTheme Qt6::Widgets Qt6::Test)
+target_include_directories(TestSetup PRIVATE "${setup}")
+set_target_properties(TestSetup PROPERTIES AUTOMOC ON)
+set_property(TEST TestSetup APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 set(paint "${PROJECT_SOURCE_DIR}/Applications/Paint")
 vitre_add_test(TestPaint SOURCES Paint/TestPaint.cpp ${paint}/PaintCanvas.cpp ${paint}/Dialogs.cpp ${paint}/Drawing.cpp ${paint}/PaintWindow.cpp ${paint}/ToolBox.cpp
     LIBRARIES LibVitreShell LibVitreQtTheme Qt6::PrintSupport Qt6::Widgets Qt6::Test)

@@ -184,6 +184,29 @@ private Q_SLOTS:
         QCOMPARE(greetd.requests.last()["type"], "start_session");
     }
 
+    void importsAsTheUser()
+    {
+        Greetd greetd(m_directory.filePath("d"));
+        GreetdClient client(greetd.server.fullServerName());
+        LoginWindow window(client, m_sessions, { "someone" }, m_directory.filePath("none3.ini"), { "/bin/login", "--import" });
+        window.show();
+        QPushButton* import = nullptr;
+        for (auto* button : window.findChildren<QPushButton*>()) {
+            if (button->text().contains("ISO"))
+                import = button;
+        }
+        QVERIFY(import && !import->isVisible());
+        Press(window, "Options >>");
+        QVERIFY(import->isVisible());
+        // It needs to know who.
+        import->click();
+        QVERIFY(greetd.requests.isEmpty() && !client.IsBusy());
+        Password(window)->setText("secret");
+        import->click();
+        QTRY_COMPARE(window.result(), int(QDialog::Accepted));
+        QCOMPARE(greetd.requests.last()["cmd"].toArray(), (QJsonArray { "/bin/login", "--import" }));
+    }
+
     void worksWithoutTheService()
     {
         GreetdClient client(QStringLiteral(""));
