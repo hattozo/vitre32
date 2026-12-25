@@ -166,6 +166,20 @@ add_test(NAME TestWindowServer
     COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/WindowServer/RunHeadless.sh"
         $<TARGET_FILE:WindowServer> $<TARGET_FILE:TestWindowServer>)
 
+# The compositor also draws the scene itself, where there is glass. Here it does
+# that with everything, and compares each picture with a complete one.
+vitre_add_test_client(TestGlass WindowServer/TestGlass.cpp)
+add_test(NAME TestSceneRenderer
+    COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/WindowServer/RunHeadless.sh"
+        $<TARGET_FILE:WindowServer> $<TARGET_FILE:TestWindowServer>)
+set_tests_properties(TestSceneRenderer PROPERTIES TIMEOUT 120
+    ENVIRONMENT "VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;VITRE_TEST_POWER_SECONDS=1;VITRE_TEST_SCENE_RENDERER=check")
+add_test(NAME TestGlassGpu
+    COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/WindowServer/RunHeadless.sh"
+        $<TARGET_FILE:WindowServer> $<TARGET_FILE:TestGlass>)
+set_tests_properties(TestGlassGpu PROPERTIES TIMEOUT 90 SKIP_RETURN_CODE 77
+    ENVIRONMENT "VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;VITRE_TEST_GLASS=1;VITRE_TEST_RENDERER=gles2;VITRE_TEST_SCENE_RENDERER=check")
+
 vitre_add_test_client(TestTaskbar Taskbar/TestTaskbar.cpp)
 add_executable(TrayProgram Taskbar/TrayProgram.cpp)
 target_link_libraries(TrayProgram PRIVATE Qt6::Widgets)

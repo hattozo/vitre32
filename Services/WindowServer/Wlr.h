@@ -97,6 +97,7 @@ extern "C" {
 #include <wlr/util/edges.h>
 #include <wlr/util/log.h>
 #include <wlr/util/region.h>
+#include <wlr/util/transform.h>
 #include <wlr/config.h>
 #ifndef WLR_HAS_XWAYLAND
 #error "wlr/config.h should say whether there is Xwayland support"

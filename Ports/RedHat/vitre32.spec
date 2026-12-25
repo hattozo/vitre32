@@ -10,7 +10,7 @@ BuildRequires:  cmake ninja-build gcc-c++ pkgconf wayland-devel wayland-protocol
 BuildRequires:  qt6-qtbase-devel qt6-qtbase-private-devel qt6-qtwayland-devel qt6-qtmultimedia-devel qt6-qtsvg-devel
 BuildRequires:  pkgconfig(wlroots-0.20) pkgconfig(wayland-server) pkgconfig(xkbcommon) pkgconfig(libinput)
 BuildRequires:  pkgconfig(libdrm) pkgconfig(gbm) pkgconfig(pixman-1) pkgconfig(pangocairo) pkgconfig(fontconfig)
-BuildRequires:  pkgconfig(libpng) pkgconfig(xcb) pkgconfig(xcb-ewmh) pkgconfig(xcb-icccm) pkgconfig(libpipewire-0.3)
+BuildRequires:  pkgconfig(libpng) pkgconfig(xcb) pkgconfig(xcb-ewmh) pkgconfig(xcb-icccm) pkgconfig(egl) pkgconfig(glesv2) pkgconfig(libpipewire-0.3)
 BuildRequires:  pam-devel
 # It uses parts of Qt that change with every version.
 %{?_qt6:Requires: %{_qt6}%{?_isa} = %{_qt6_version}}

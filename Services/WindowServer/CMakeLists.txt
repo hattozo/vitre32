@@ -2,11 +2,12 @@ find_package(PkgConfig REQUIRED)
 # wlroots breaks its API in every minor release, hence the exact version.
 pkg_check_modules(Wlroots REQUIRED IMPORTED_TARGET wlroots-0.20)
 pkg_check_modules(WindowServerDeps REQUIRED IMPORTED_TARGET
-    wayland-server xkbcommon libinput pixman-1 pangocairo xcb xcb-randr xcb-shape xcb-ewmh xcb-icccm)
+    egl glesv2 wayland-server xkbcommon libinput pixman-1 pangocairo xcb xcb-randr xcb-shape xcb-ewmh xcb-icccm)
 pkg_get_variable(WAYLAND_PROTOCOLS_DIR wayland-protocols pkgdatadir)
 set(WAYLAND_PROTOCOLS_DIR "${WAYLAND_PROTOCOLS_DIR}" CACHE INTERNAL "")
 
 add_executable(WindowServer
+    Backdrop.cpp
     Frame.cpp
     GeometryLabel.cpp
     Input.cpp
@@ -19,6 +20,7 @@ add_executable(WindowServer
     PopupEffects.cpp
     PopupMenu.cpp
     PowerSaver.cpp
+    SceneRenderer.cpp
     Server.cpp
     SessionLock.cpp
     Shadow.cpp

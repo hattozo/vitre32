@@ -4,6 +4,7 @@
 #include "Input.h"
 #include "LayerSurface.h"
 #include "Monitors.h"
+#include "SceneRenderer.h"
 #include "SessionLock.h"
 #include "Toplevel.h"
 
@@ -21,7 +22,7 @@ Output::Output(Server& server, wlr_output* output)
     m_frame.Connect(output->events.frame, [this](void*) {
         auto const* before = m_image;
         if (!m_server.IsFrozen())
-            wlr_scene_output_commit(m_sceneOutput, nullptr);
+            m_server.GetSceneRenderer().Commit(m_sceneOutput);
         if (m_image != before)
             m_server.GetInput().ScreenChanged();
         timespec now {};

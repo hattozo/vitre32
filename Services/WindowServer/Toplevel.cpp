@@ -8,6 +8,7 @@
 #include <LibVitreCore/Sound.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <utility>
 
 namespace Vitre {
@@ -30,6 +31,7 @@ Toplevel::~Toplevel()
     m_geometryLabel.reset();
     m_frame.reset();
     m_shadow.reset();
+    m_testGlass.reset();
     wlr_scene_node_destroy(&m_tree->node);
 }
 
@@ -573,6 +575,17 @@ void Toplevel::RefreshFrame(bool force)
     look.hovered = m_hoveredButton;
     look.pressed = m_pressedButton;
     m_frame->Update(look, m_server.CurrentTheme(), m_server.TitleText(), force);
+
+    static bool const s_testGlass = std::getenv("VITRE_TEST_GLASS");
+    if (!s_testGlass)
+        return;
+    if (!m_testGlass) {
+        m_testGlass = std::make_unique<GlassNode>(m_server.GetSceneRenderer(), m_tree);
+        wlr_scene_node_lower_to_bottom(m_testGlass->Node()); // below the frame, which would shine into it
+    }
+    auto const insets = Insets();
+    wlr_box const frame { -insets.left, -insets.top, box.width + insets.left + insets.right, box.height + insets.top + insets.bottom };
+    m_testGlass->Update({ { frame.x - 16, frame.y - 16, frame.width + 32, frame.height + 32 }, frame, 8, { 0, 0, 1, 0.25f } });
 }
 
 void Toplevel::MarkAsDialog()

@@ -8,7 +8,7 @@ arch=(x86_64 aarch64)
 options=(!debug)
 url='https://github.com/hattozo/vitre32'
 license=('BSD-2-Clause' 'LGPL-2.1-or-later' 'GPL-2.0-or-later')
-depends=(qt6-base wlroots0.20 wayland libxkbcommon libinput libdrm mesa pango fontconfig libpng
+depends=(qt6-base wlroots0.20 wayland libxkbcommon libinput libdrm libglvnd mesa pango fontconfig libpng
     libxcb xcb-util-wm xorg-xwayland seatd dbus pam adwaita-icon-theme hicolor-icon-theme shared-mime-info 7zip)
 makedepends=(git cmake ninja wayland-protocols qt6-multimedia qt6-svg pipewire)
 optdepends=('greetd: the login screen'

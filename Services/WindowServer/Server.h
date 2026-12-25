@@ -20,6 +20,7 @@ class Output;
 class PowerSaver;
 class PopupEffects;
 class PopupMenu;
+class SceneRenderer;
 class SessionLock;
 class ShellProtocol;
 class Toplevel;
@@ -76,6 +77,7 @@ public:
     wlr_session* Session() const { return m_session; }
     wlr_renderer* Renderer() const { return m_renderer; }
     wlr_allocator* Allocator() const { return m_allocator; }
+    SceneRenderer& GetSceneRenderer() const { return *m_sceneRenderer; }
     wlr_scene* Scene() const { return m_scene; }
     wlr_scene_tree* LayerTree(Layer layer) const { return m_layers[std::size_t(layer)]; }
     wlr_output_layout* OutputLayout() const { return m_outputLayout; }
@@ -175,6 +177,7 @@ private:
     wlr_backend* m_backend { nullptr };
     wlr_renderer* m_renderer { nullptr };
     wlr_allocator* m_allocator { nullptr };
+    std::unique_ptr<SceneRenderer> m_sceneRenderer;
     wlr_scene* m_scene { nullptr };
     wlr_scene_output_layout* m_sceneLayout { nullptr };
     wlr_scene_tree* m_layers[std::size_t(Layer::Count)] {};

@@ -4,6 +4,7 @@
 #include "Frame.h"
 #include "GeometryLabel.h"
 #include "Server.h"
+#include "SceneRenderer.h"
 #include "Shadow.h"
 
 #include <chrono>
@@ -161,6 +162,7 @@ private:
     wlr_ext_image_capture_source_v1* m_captureSource { nullptr };
     std::unique_ptr<Frame> m_frame;
     std::unique_ptr<Shadow> m_shadow;
+    std::unique_ptr<GlassNode> m_testGlass; // around the frame, with VITRE_TEST_GLASS
     std::unique_ptr<GeometryLabel> m_geometryLabel; // while grabbed
 
     int m_x { 0 };

@@ -9,6 +9,7 @@
 #include "PopupEffects.h"
 #include "PowerSaver.h"
 #include "PopupMenu.h"
+#include "SceneRenderer.h"
 #include "SessionLock.h"
 #include "Shadow.h"
 #include "ShellProtocol.h"
@@ -69,6 +70,7 @@ Server::~Server()
     m_outputs.clear();
     if (m_scene)
         wlr_scene_node_destroy(&m_scene->tree.node);
+    m_sceneRenderer.reset();
     if (m_allocator)
         wlr_allocator_destroy(m_allocator);
     if (m_renderer)
@@ -95,6 +97,7 @@ bool Server::Start()
         wlr_log(WLR_ERROR, "Could not create an allocator");
         return false;
     }
+    m_sceneRenderer = std::make_unique<SceneRenderer>(m_renderer, m_allocator);
 
     CreateGlobals();
 
