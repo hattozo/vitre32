@@ -6,6 +6,7 @@ add_library(LibVitreCore STATIC
     Sound.cpp
     ProcessList$<IF:$<PLATFORM_ID:Linux>,Linux,Ps>.cpp
     SysInfo${VITRE_SYSINFO_IMPL}.cpp
+    WinePrefixes.cpp
     XdgPaths.cpp)
 set_target_properties(LibVitreCore PROPERTIES OUTPUT_NAME Vitre32Core)
 target_include_directories(LibVitreCore PUBLIC "${PROJECT_SOURCE_DIR}/Libraries")

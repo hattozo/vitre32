@@ -3,6 +3,7 @@
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/Log.h>
+#include <LibVitreCore/WinePrefixes.h>
 #include <LibVitreCore/XdgPaths.h>
 
 #include <algorithm>
@@ -47,23 +48,9 @@ Prefix::Prefix(fs::path path)
 
 std::vector<Prefix> Prefix::All()
 {
-    std::vector<fs::path> paths;
-    auto const* chosen = std::getenv("WINEPREFIX");
-    paths.push_back(chosen && *chosen ? fs::path(chosen) : XdgPaths::Home() / ".wine");
-    if (auto const settings = ConfigFile::Load(XdgPaths::SettingsFile())) {
-        std::istringstream list(settings->Get("Wine", "Prefixes").value_or(""));
-        for (std::string path; std::getline(list, path, ':');)
-            paths.emplace_back(path);
-    }
     std::vector<Prefix> prefixes;
-    for (auto const& path : paths) {
-        std::error_code ec;
-        auto const real = fs::canonical(path, ec);
-        if (ec || !path.is_absolute() || !fs::is_regular_file(real / "system.reg", ec))
-            continue;
-        if (std::none_of(prefixes.begin(), prefixes.end(), [&](auto const& other) { return other.Path() == real; }))
-            prefixes.emplace_back(real);
-    }
+    for (auto const& path : WinePrefixes())
+        prefixes.emplace_back(path);
     return prefixes;
 }
 

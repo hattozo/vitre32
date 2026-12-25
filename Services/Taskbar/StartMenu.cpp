@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "StartMenu.h"
 
+#include <LibVitreShell/WinePrograms.h>
+
 #include "Dialogs.h"
 #include "ShutDownWindow.h"
 
@@ -12,6 +14,7 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
+#include <QFileSystemWatcher>
 #include <QFile>
 #include <QPainter>
 #include <QStandardPaths>
@@ -32,6 +35,7 @@ static constexpr int s_smallIcon = 16;
 // Tells VitreStyle to draw these menus differently.
 static constexpr char const* s_shellMenu = "vitreShellMenu";
 static constexpr int s_mostDocuments = 15;
+static constexpr char const* s_exportedByWine = "/applications/wine/";
 
 // Menu texts use '&' to mark a shortcut.
 static QString Escaped(QString text) { return text.replace(QLatin1Char('&'), QLatin1String("&&")); }
@@ -97,13 +101,14 @@ StartMenu::StartMenu(Launcher& launcher, ShellClient& shell, QWidget* parent)
     , m_shell(shell)
 {
     setProperty(s_shellMenu, s_largeIcon);
+    m_wineWatcher = new QFileSystemWatcher(this);
     Fill();
-    connect(&launcher, &Launcher::Changed, this, [this] {
-        if (isVisible())
-            m_stale = true;
-        else
-            FillPrograms();
-    });
+    connect(&launcher, &Launcher::Changed, this, &StartMenu::ProgramsChanged);
+    auto* settled = new QTimer(this);
+    settled->setSingleShot(true);
+    settled->setInterval(1000); // installers make several
+    connect(settled, &QTimer::timeout, this, &StartMenu::ProgramsChanged);
+    connect(m_wineWatcher, &QFileSystemWatcher::directoryChanged, settled, qOverload<>(&QTimer::start));
     connect(this, &QMenu::aboutToHide, this, [this] {
         // Not at once: the chosen action belongs to the old contents.
         if (std::exchange(m_stale, false))
@@ -119,6 +124,14 @@ StartMenu::StartMenu(Launcher& launcher, ShellClient& shell, QWidget* parent)
             Rebuild();
     });
     LoadBanner();
+}
+
+void StartMenu::ProgramsChanged()
+{
+    if (isVisible())
+        m_stale = true;
+    else
+        FillPrograms();
 }
 
 void StartMenu::Rebuild()
@@ -241,8 +254,13 @@ void StartMenu::FillPrograms()
     std::map<int, std::vector<DesktopEntry>> groups;
     auto const options = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
     auto const removed = QString::fromStdString(options.Get("StartMenu", "Hidden").value_or("")).split(QLatin1Char(','));
+    std::vector<DesktopEntry> wine;
     for (auto const& entry : m_launcher.Entries()) {
-        if (!entry.hidden && !removed.contains(QString::fromStdString(entry.id)))
+        if (entry.hidden || removed.contains(QString::fromStdString(entry.id)))
+            continue;
+        if (entry.path.string().find(s_exportedByWine) != std::string::npos)
+            wine.push_back(entry);
+        else
             groups[GroupOf(entry)].push_back(entry);
     }
     QList<int> order;
@@ -270,8 +288,60 @@ void StartMenu::FillPrograms()
         if (auto const* entry = m_launcher.FirstInCategory(category))
             add(*m_programs, *entry);
     }
-    if (order.isEmpty())
+    AddWinePrograms(wine);
+    if (m_programs->isEmpty())
         m_programs->addAction(tr("(Empty)"))->setEnabled(false);
+}
+
+// As in Windows, installed programs have folders of their own below "Programs".
+void StartMenu::AddWinePrograms(std::vector<DesktopEntry> const& exported)
+{
+    if (auto const directories = WineProgramDirs(); !directories.isEmpty())
+        m_wineWatcher->addPaths(directories);
+    struct Item {
+        QStringList folders;
+        QString name;
+        QString description;
+        QIcon icon;
+        std::function<void()> start;
+    };
+    QList<Item> items;
+    for (auto const& program : WinePrograms())
+        items.append({ program.folders, program.name, program.description, program.Icon(), [program] { program.Start(); } });
+    // Those of prefixes that we don't know.
+    for (auto const& entry : exported) {
+        auto const path = entry.path.string();
+        auto folders = QString::fromStdString(path.substr(path.find(s_exportedByWine) + std::string_view(s_exportedByWine).size())).split(QLatin1Char('/'));
+        folders.removeLast();
+        if (folders.value(0) == QLatin1String("Programs"))
+            folders.removeFirst();
+        auto const name = QString::fromStdString(entry.name);
+        if (std::none_of(items.begin(), items.end(), [&](auto const& item) { return item.name == name && item.folders == folders; }))
+            items.append({ folders, name, QString::fromStdString(entry.comment), Launcher::IconFor(&entry), [this, entry] { m_launcher.Launch(entry); } });
+    }
+    if (items.isEmpty())
+        return;
+    m_programs->addSeparator();
+    std::stable_sort(items.begin(), items.end(), [](auto const& a, auto const& b) { return !a.folders.isEmpty() && b.folders.isEmpty(); });
+    for (auto const& item : items) {
+        auto* menu = m_programs;
+        for (auto const& folder : item.folders) {
+            QMenu* next = nullptr;
+            for (auto* below : menu->findChildren<QMenu*>(Qt::FindDirectChildrenOnly)) {
+                if (below->title().compare(Escaped(folder), Qt::CaseInsensitive) == 0)
+                    next = below;
+            }
+            if (!next) {
+                next = menu->addMenu(QIcon::fromTheme(QStringLiteral("folder-programs")), Escaped(folder));
+                next->setProperty(s_shellMenu, s_smallIcon);
+                next->setToolTipsVisible(true);
+            }
+            menu = next;
+        }
+        auto* action = menu->addAction(item.icon, Escaped(item.name));
+        action->setToolTip(item.description);
+        connect(action, &QAction::triggered, this, [start = item.start] { start(); }, Qt::QueuedConnection);
+    }
 }
 
 void StartMenu::FillDocuments()

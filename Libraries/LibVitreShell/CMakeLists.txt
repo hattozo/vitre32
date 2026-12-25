@@ -19,6 +19,7 @@ add_library(LibVitreShell STATIC
     RootDialog.cpp
     Thumbnails.cpp
     TrashCan.cpp
-    Volume.cpp)
+    Volume.cpp
+    WinePrograms.cpp)
 set_target_properties(LibVitreShell PROPERTIES OUTPUT_NAME Vitre32Shell AUTOMOC ON)
 target_link_libraries(LibVitreShell PUBLIC LibVitreCore LibVitreImport Qt6::Widgets PRIVATE Qt6::DBus LibVitreQtTheme)

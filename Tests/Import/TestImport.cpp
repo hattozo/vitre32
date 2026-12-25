@@ -9,6 +9,7 @@
 #include <LibVitreImport/Scheme.h>
 #include <LibVitreImport/SevenZip.h>
 #include <LibVitreImport/Share.h>
+#include <LibVitreImport/Shortcut.h>
 
 #include <algorithm>
 #include <cstdlib>
@@ -410,6 +411,55 @@ TEST(ReadsSchemes)
     CHECK(scheme.GetInt("Metrics", "MenuHeight") == 20);
     CHECK(scheme.Get("Fonts", "Caption") == "Tahoma,-11,700,0");
     Mistreat(SmallScheme(), [](auto const& data) { ReadScheme("Bad", data); });
+}
+
+TEST(ReadsShortcuts)
+{
+    std::vector<std::uint8_t> data;
+    auto const u16 = [&](unsigned v) { data.push_back(std::uint8_t(v)); data.push_back(std::uint8_t(v >> 8)); };
+    auto const u32 = [&](std::uint32_t v) { u16(v & 0xffff); u16(v >> 16); };
+    auto const text = [&](std::string_view t) {
+        u16(unsigned(t.size()));
+        for (char const c : t)
+            u16(std::uint8_t(c));
+    };
+    u32(0x4c);
+    u32(0x00021401);
+    data.resize(0x14);
+    u32(1 | 2 | 4 | 0x40 | 0x80); // ids, link info, description, icon, Unicode
+    data.resize(0x4c);
+    u16(3);
+    data.resize(data.size() + 3);
+    std::string const path = "C:\\Program Files\\Test\\test.exe";
+    auto const info = data.size();
+    for (auto const v : { std::uint32_t(0x1c + path.size() + 1), 0x1cu, 1u, 0u, 0x1cu, 0u, std::uint32_t(0x1c + path.size()) })
+        u32(v);
+    data.insert(data.end(), path.begin(), path.end());
+    data.push_back(0);
+    CHECK(data.size() - info == 0x1c + path.size() + 1);
+    text("What it does");
+    text("C:\\icon.ico");
+
+    auto const shortcut = ReadShortcut(data);
+    CHECK(shortcut.target == path);
+    CHECK(shortcut.description == "What it does");
+    CHECK(shortcut.icon == "C:\\icon.ico");
+    // Shorter or changed ones may be refused, but nothing worse.
+    for (std::size_t size = 0; size < data.size(); ++size) {
+        try {
+            ReadShortcut(std::vector(data.begin(), data.begin() + std::ptrdiff_t(size)));
+            CHECK(false);
+        } catch (Error const&) {
+        }
+        for (auto const value : { 0x00, 0x7f, 0xff }) {
+            auto changed = data;
+            changed[size] = std::uint8_t(value);
+            try {
+                ReadShortcut(changed);
+            } catch (Error const&) {
+            }
+        }
+    }
 }
 
 TEST(WritesImagesAndCursors)

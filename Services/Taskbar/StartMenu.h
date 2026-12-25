@@ -6,6 +6,8 @@
 
 #include <QMenu>
 
+class QFileSystemWatcher;
+
 namespace Vitre {
 
 // The start menu of Windows 2000, with the banner at its side.
@@ -21,6 +23,8 @@ private:
     void Rebuild();
     void Fill();
     void FillPrograms();
+    void AddWinePrograms(std::vector<DesktopEntry> const& exported);
+    void ProgramsChanged();
     void FillDocuments();
     void LoadBanner();
     QMenu* AddLargeMenu(char const* icon, QString const& text);
@@ -29,6 +33,7 @@ private:
     Launcher& m_launcher;
     ShellClient& m_shell;
     QMenu* m_programs { nullptr };
+    QFileSystemWatcher* m_wineWatcher; // where its installers put shortcuts
     QMenu* m_documents { nullptr };
     QPixmap m_banner;
     bool m_hasBanner { true };
