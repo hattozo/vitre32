@@ -41,11 +41,13 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QScrollBar>
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QStandardItemModel>
 #include <QStatusBar>
 #include <QStorageInfo>
+#include <QTabBar>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QTimer>
@@ -127,6 +129,8 @@ bool MainWindow::eventFilter(QObject* object, QEvent* event)
     if (event->type() != QEvent::MouseButtonPress && event->type() != QEvent::MouseButtonDblClick)
         return QMainWindow::eventFilter(object, event);
     auto const button = static_cast<QMouseEvent*>(event)->button();
+    if (button == Qt::MiddleButton && MiddleClicked(object, static_cast<QMouseEvent*>(event)->position().toPoint()))
+        return true;
     auto const* widget = qobject_cast<QWidget*>(object);
     if ((button != Qt::BackButton && button != Qt::ForwardButton) || !widget || widget->window() != this)
         return QMainWindow::eventFilter(object, event);
@@ -141,6 +145,7 @@ MainWindow::MainWindow(QString const& path, bool withFolders)
 {
     setAttribute(Qt::WA_DeleteOnClose);
     m_model->setFilter(s_filter);
+    CreateTabs();
     CreateViews();
     CreateActions();
     CreateToolBars();
@@ -189,6 +194,179 @@ MainWindow::MainWindow(QString const& path, bool withFolders)
     connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, &MainWindow::ApplyOptions);
     SetView(std::clamp(settings.GetInt("FileManager", "View").value_or(0), 0, 2), false);
     Navigate(path);
+}
+
+// Tabs
+
+void MainWindow::CreateTabs()
+{
+    m_tabBar = new QTabBar;
+    m_tabBar->setObjectName(QStringLiteral("tabs"));
+    m_tabBar->setMovable(true);
+    m_tabBar->setExpanding(false);
+    m_tabBar->setElideMode(Qt::ElideRight);
+    m_tabBar->setUsesScrollButtons(true);
+    m_tabBar->setFocusPolicy(Qt::NoFocus);
+    // To take files to another tab
+    m_tabBar->setAcceptDrops(true);
+    m_tabBar->setChangeCurrentOnDrag(true);
+    m_tabBar->addTab(QString());
+    m_tabBar->setTabData(0, m_tab);
+    m_tabs.insert(m_tab, {});
+    m_tabBar->hide();
+    connect(m_tabBar, &QTabBar::currentChanged, this, &MainWindow::ShowTab);
+    connect(m_tabBar, &QTabBar::tabBarDoubleClicked, this, [this](int index) {
+        if (index < 0)
+            OpenTab(m_path);
+    });
+    m_tabBar->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_tabBar, &QWidget::customContextMenuRequested, this, [this](QPoint position) {
+        auto* menu = new QMenu(this);
+        menu->setAttribute(Qt::WA_DeleteOnClose);
+        int const index = m_tabBar->tabAt(position);
+        menu->addAction(tr("&New Tab"), this, [this] { OpenTab(m_path); });
+        if (index >= 0) {
+            auto const key = m_tabBar->tabData(index);
+            auto const now = [this, key] {
+                for (int i = 0; i < m_tabBar->count(); ++i) {
+                    if (m_tabBar->tabData(i) == key)
+                        return i;
+                }
+                return -1;
+            };
+            menu->addSeparator();
+            menu->addAction(tr("&Close"), this, [this, now] { CloseTab(now()); });
+            menu->addAction(tr("Close &Other Tabs"), this, [this, now] {
+                if (now() < 0)
+                    return;
+                m_tabBar->setCurrentIndex(now());
+                for (int i = m_tabBar->count() - 1; i >= 0; --i) {
+                    if (i != now())
+                        CloseTab(i);
+                }
+            });
+        }
+        menu->popup(m_tabBar->mapToGlobal(position));
+    });
+}
+
+void MainWindow::NameTab(int index, QString const& path)
+{
+    m_tabBar->setTabText(index, NameOfPlace(path).replace(QLatin1Char('&'), QLatin1String("&&")));
+    m_tabBar->setTabIcon(index, IconOfPlace(path));
+    m_tabBar->setTabToolTip(index, path.contains(QLatin1String(":/")) ? QString() : path);
+}
+
+void MainWindow::OpenTab(QString const& path, bool inBackground)
+{
+    int const key = ++m_lastTab;
+    m_tabs.insert(key, { .path = path, .history = { path }, .position = 0, .selection = {}, .scroll = 0 });
+    int index = 0;
+    {
+        QSignalBlocker const blocker(m_tabBar);
+        index = m_tabBar->insertTab(m_tabBar->currentIndex() + 1, QString());
+        m_tabBar->setTabData(index, key);
+    }
+    NameTab(index, path);
+    for (int i = 0; i < m_tabBar->count(); ++i) {
+        if (m_tabBar->tabButton(i, QTabBar::RightSide))
+            continue;
+        auto* button = new CloseButton;
+        button->setToolTip(tr("Close"));
+        connect(button, &QAbstractButton::clicked, this, [this, button] {
+            for (int tab = 0; tab < m_tabBar->count(); ++tab) {
+                if (m_tabBar->tabButton(tab, QTabBar::RightSide) == button) {
+                    CloseTab(tab);
+                    return;
+                }
+            }
+        });
+        m_tabBar->setTabButton(i, QTabBar::RightSide, button);
+    }
+    m_tabBar->show();
+    if (!inBackground)
+        m_tabBar->setCurrentIndex(index);
+}
+
+void MainWindow::ShowTab(int index)
+{
+    int const key = m_tabBar->tabData(index).toInt();
+    if (index < 0 || key == m_tab || !m_tabs.contains(key))
+        return;
+    if (auto const old = m_tabs.find(m_tab); old != m_tabs.end())
+        *old = { .path = m_path, .history = m_history, .position = m_position, .selection = Selection(), .scroll = CurrentView()->verticalScrollBar()->value() };
+    m_tab = key;
+    auto const tab = m_tabs.value(key);
+    m_path = tab.path; // no sound, as it isn't a new place
+    m_history = tab.history;
+    m_position = tab.position;
+    Navigate(tab.path, false);
+    if (m_path != tab.path)
+        return;
+    if (!IsVirtual()) {
+        for (auto const& path : tab.selection) {
+            if (auto const row = m_model->index(path); row.isValid() && row.parent() == m_icons->rootIndex())
+                m_selection->select(row, QItemSelectionModel::Select | QItemSelectionModel::Rows);
+        }
+    }
+    CurrentView()->setFocus();
+    QTimer::singleShot(0, this, [this, key, scroll = tab.scroll] {
+        if (key == m_tab)
+            CurrentView()->verticalScrollBar()->setValue(scroll);
+    });
+}
+
+void MainWindow::CloseTab(int index)
+{
+    if (index < 0)
+        return;
+    if (m_tabBar->count() == 1) {
+        close();
+        return;
+    }
+    m_tabs.remove(m_tabBar->tabData(index).toInt());
+    auto* button = m_tabBar->tabButton(index, QTabBar::RightSide);
+    m_tabBar->removeTab(index); // shows the next one
+    if (button)
+        button->deleteLater(); // it may be what was clicked
+    m_tabBar->setVisible(m_tabBar->count() > 1);
+}
+
+void MainWindow::StepTab(int step)
+{
+    int const count = m_tabBar->count();
+    m_tabBar->setCurrentIndex((m_tabBar->currentIndex() + step + count) % count);
+}
+
+QAbstractItemView* MainWindow::ViewOf(QObject const* viewport) const
+{
+    for (auto* view : { static_cast<QAbstractItemView*>(m_tree), static_cast<QAbstractItemView*>(m_icons), static_cast<QAbstractItemView*>(m_table), static_cast<QAbstractItemView*>(m_list), static_cast<QAbstractItemView*>(m_computer) }) {
+        if (view->viewport() == viewport)
+            return view;
+    }
+    return nullptr;
+}
+
+// Opens a folder in a tab, or closes a tab.
+bool MainWindow::MiddleClicked(QObject* object, QPoint position)
+{
+    if (object == m_tabBar) {
+        CloseTab(m_tabBar->tabAt(position));
+        return true;
+    }
+    auto* view = ViewOf(object);
+    if (!view)
+        return false;
+    auto const index = view->indexAt(position);
+    if (!index.isValid())
+        return true;
+    auto const path = view == m_tree ? m_folders->PathOf(index)
+        : view == m_computer         ? index.data(Qt::UserRole).toString()
+        : m_model->isDir(index)      ? m_model->filePath(index.siblingAtColumn(0))
+                                     : QString();
+    if (!path.isEmpty())
+        OpenTab(path, true);
+    return true;
 }
 
 void MainWindow::CreateViews()
@@ -319,7 +497,14 @@ void MainWindow::CreateViews()
     splitter->setStretchFactor(1, 1);
     splitter->setSizes({ 200, 444 });
     splitter->setChildrenCollapsible(false);
-    setCentralWidget(splitter);
+    // Below the address, as everything above follows the tab.
+    auto* central = new QWidget;
+    auto* below = new QVBoxLayout(central);
+    below->setContentsMargins(0, 0, 0, 0);
+    below->setSpacing(0);
+    below->addWidget(m_tabBar);
+    below->addWidget(splitter, 1);
+    setCentralWidget(central);
 
     m_status = new QLabel;
     m_sizes = new QLabel;
@@ -386,6 +571,20 @@ void MainWindow::CreateActions()
                 Open(index);
         }
     });
+    m_openInTab = make(tr("Open in New &Tab"), "", {}, [this] {
+        for (auto const& path : Selection()) {
+            if (QFileInfo(path).isDir())
+                OpenTab(path);
+        }
+    });
+    auto const step = [this](QList<QKeySequence> const& keys, int by) {
+        auto* action = new QAction(this);
+        action->setShortcuts(keys);
+        connect(action, &QAction::triggered, this, [this, by] { StepTab(by); });
+        addAction(action);
+    };
+    step({ QKeySequence(Qt::CTRL | Qt::Key_Tab), QKeySequence(Qt::CTRL | Qt::Key_PageDown) }, 1);
+    step({ QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Backtab), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Tab), QKeySequence(Qt::CTRL | Qt::Key_PageUp) }, -1);
     m_run = make(tr("&Run"), "system-run", {}, [this] {
         for (auto const& index : m_selection->selectedRows())
             Open(index);
@@ -486,7 +685,12 @@ void MainWindow::CreateActions()
     m_trashOnly = { m_restore, m_emptyTrash, file->addSeparator() };
     file->addActions({ m_trash, m_delete, m_rename, m_properties });
     file->addSeparator();
-    file->addAction(make(tr("New Wi&ndow"), "", QKeySequence(Qt::CTRL | Qt::Key_T), [this] { (new MainWindow(m_path))->show(); }));
+    file->addAction(make(tr("New &Tab"), "", QKeySequence(Qt::CTRL | Qt::Key_T), [this] { OpenTab(m_path); }));
+    file->addAction(make(tr("New Wi&ndow"), "", QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_T), [this] { (new MainWindow(m_path))->show(); }));
+    auto* closeTab = make(tr("C&lose Tab"), "", QKeySequence(Qt::CTRL | Qt::Key_W), [this] { CloseTab(m_tabBar->currentIndex()); });
+    file->addAction(closeTab);
+    connect(file, &QMenu::aboutToShow, closeTab, [this, closeTab] { closeTab->setVisible(m_tabBar->count() > 1); });
+    connect(file, &QMenu::aboutToHide, closeTab, [closeTab] { closeTab->setVisible(true); }); // for its key
     file->addAction(make(tr("&Close"), "", QKeySequence(Qt::ALT | Qt::Key_F4), [this] { close(); }));
     auto* edit = menuBar()->addMenu(tr("&Edit"));
     edit->addActions({ m_undo, m_redo });
@@ -804,6 +1008,7 @@ void MainWindow::LocationChanged()
     for (auto* action : m_trashOnly)
         action->setVisible(m_path == TrashPlace);
     m_address->SetPath(m_path);
+    NameTab(m_tabBar->currentIndex(), m_path);
     auto const index = m_folders->IndexOf(m_path);
     {
         QSignalBlocker const blocker(m_tree->selectionModel());
@@ -1044,8 +1249,12 @@ void MainWindow::ShowContextMenu(QAbstractItemView& view, QPoint position)
         menu->addSeparator();
         menu->addAction(m_properties);
     } else {
+        auto const selected = Selection();
+        bool const selectedFolder = selected.size() == 1 && QFileInfo(selected.first()).isDir();
         menu->addAction(m_run);
         menu->addAction(m_open);
+        if (selectedFolder)
+            menu->addAction(m_openInTab);
         menu->setDefaultAction(m_run->isVisible() ? m_run : m_open);
         auto const file = m_model->fileInfo(index.siblingAtColumn(0));
         if (!file.isDir() && !Launcher::IsLauncher(file)) {

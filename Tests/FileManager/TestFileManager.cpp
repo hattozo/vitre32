@@ -24,6 +24,9 @@
 #include <LibVitreCore/Sound.h>
 #include <LibVitreShell/TrashCan.h>
 
+#include <QFileSystemModel>
+#include <QPointer>
+#include <QTabBar>
 #include <QAbstractItemView>
 #include <QAction>
 #include <QCheckBox>
@@ -520,6 +523,74 @@ private Q_SLOTS:
         }
         QCOMPARE(window->windowTitle(), QStringLiteral("My Computer"));
         window->close();
+    }
+
+    void opensTabs()
+    {
+        QTemporaryDir home;
+        QDir const top(home.path());
+        QVERIFY(top.mkpath("One/Inner") && top.mkpath("Two"));
+        for (auto const* name : { "One/a.txt", "One/b.txt" }) {
+            QFile file(top.filePath(name));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+        }
+        auto* window = new MainWindow(top.filePath("One"));
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto* tabs = window->findChild<QTabBar*>("tabs");
+        auto* icons = window->findChild<QListView*>("files");
+        QVERIFY(!tabs->isVisible()); // as in Windows 2000
+        auto* model = qobject_cast<QFileSystemModel*>(icons->model());
+        auto const indexOf = [&](char const* name) { return model->index(top.filePath(name)); };
+        QTRY_COMPARE(model->rowCount(icons->rootIndex()), 3);
+        icons->selectionModel()->select(indexOf("One/b.txt"), QItemSelectionModel::ClearAndSelect);
+
+        // A middle click opens a folder behind this one.
+        QTest::mouseClick(icons->viewport(), Qt::MiddleButton, {}, icons->visualRect(indexOf("One/Inner")).center());
+        QCOMPARE(tabs->count(), 2);
+        QVERIFY(tabs->isVisible());
+        QCOMPARE(tabs->currentIndex(), 0);
+        QCOMPARE(window->windowTitle(), "One");
+        QCOMPARE(tabs->tabText(1), "Inner");
+        // Not a file.
+        QTest::mouseClick(icons->viewport(), Qt::MiddleButton, {}, icons->visualRect(indexOf("One/a.txt")).center());
+        QCOMPARE(tabs->count(), 2);
+
+        // Each has its own place, history and selection.
+        tabs->setCurrentIndex(1);
+        QCOMPARE(window->windowTitle(), "Inner");
+        QVERIFY(icons->selectionModel()->selectedIndexes().isEmpty());
+        QTest::keyClick(window, Qt::Key_Up, Qt::AltModifier);
+        QCOMPARE(tabs->tabText(1), "One");
+        QTest::keyClick(window, Qt::Key_Left, Qt::AltModifier);
+        QCOMPARE(tabs->tabText(1), "Inner");
+        tabs->setCurrentIndex(0);
+        QCOMPARE(window->windowTitle(), "One");
+        QTRY_VERIFY(icons->selectionModel()->isSelected(indexOf("One/b.txt")));
+        QTest::keyClick(window, Qt::Key_Left, Qt::AltModifier); // it has been nowhere else
+        QCOMPARE(window->windowTitle(), "One");
+
+        // Moving them keeps them apart.
+        tabs->moveTab(0, 1);
+        QCOMPARE(tabs->currentIndex(), 1);
+        QCOMPARE(tabs->tabText(0), "Inner");
+        QTest::keyClick(window, Qt::Key_T, Qt::ControlModifier);
+        QCOMPARE(tabs->count(), 3);
+        QCOMPARE(tabs->tabText(tabs->currentIndex()), "One");
+
+        // A folder that was deleted in the meantime
+        QVERIFY(top.rmdir("One/Inner"));
+        tabs->setCurrentIndex(0);
+        QTRY_COMPARE(window->windowTitle(), "One");
+
+        QTest::keyClick(window, Qt::Key_W, Qt::ControlModifier);
+        QCOMPARE(tabs->count(), 2);
+        QTest::mouseClick(tabs, Qt::MiddleButton, {}, tabs->tabRect(1).center());
+        QCOMPARE(tabs->count(), 1);
+        QVERIFY(!tabs->isVisible());
+        QPointer<MainWindow> const guard(window);
+        QTest::keyClick(window, Qt::Key_W, Qt::ControlModifier); // the last one takes the window with it
+        QTRY_VERIFY(!guard);
     }
 
     void changesProperties()

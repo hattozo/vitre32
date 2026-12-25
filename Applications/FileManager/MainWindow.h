@@ -7,6 +7,7 @@
 
 #include <LibVitreShell/Launcher.h>
 
+#include <QHash>
 #include <QMainWindow>
 
 class QAbstractItemView;
@@ -16,6 +17,7 @@ class QMenu;
 class QItemSelectionModel;
 class QListView;
 class QStackedWidget;
+class QTabBar;
 class QStandardItemModel;
 class QToolBar;
 class QTreeView;
@@ -35,6 +37,9 @@ public:
     // Whether the tree is shown is up to the settings, and to `withFolders`
     // until the user has chosen.
     explicit MainWindow(QString const& path, bool withFolders = false);
+    // With one tab, nothing shows that there could be more, as Windows 2000 has
+    // none.
+    void OpenTab(QString const& path, bool inBackground = false);
     // Pastes as soon as the clipboard can be read.
     void PasteOnceActive();
 
@@ -43,6 +48,21 @@ protected:
     void resizeEvent(QResizeEvent*) override;
 
 private:
+    // All tabs share the views. This is what differs.
+    struct Tab {
+        QString path;
+        QStringList history;
+        int position { -1 };
+        QStringList selection;
+        int scroll { 0 };
+    };
+    void CreateTabs();
+    void ShowTab(int index);
+    void CloseTab(int index);
+    void StepTab(int step);
+    void NameTab(int index, QString const& path);
+    QAbstractItemView* ViewOf(QObject const* viewport) const;
+    bool MiddleClicked(QObject*, QPoint);
     void CreateViews();
     void CreateActions();
     void CreateToolBars();
@@ -112,6 +132,10 @@ private:
     QString m_path;
     QString m_toSelect; // once the model has found it
     bool m_editSelected { false };
+    QTabBar* m_tabBar; // whose data are the keys of m_tabs
+    QHash<int, Tab> m_tabs;
+    int m_tab { 0 };
+    int m_lastTab { 0 };
     QStringList m_history;
     int m_position { -1 };
 
@@ -124,6 +148,7 @@ private:
     QAction* m_newFile;
     QAction* m_run; // only for programs and scripts
     QAction* m_open;
+    QAction* m_openInTab;
     QAction* m_rename;
     QAction* m_undo;
     QAction* m_redo;
