@@ -3,6 +3,7 @@
 
 #include "Banner.h"
 
+#include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/SysInfo.h>
 
 #include <QCoreApplication>
@@ -16,6 +17,18 @@
 namespace Vitre {
 
 static QString Tr(char const* text) { return QCoreApplication::translate("About", text); }
+
+// "Arch Linux", without a version, or "FreeBSD"
+static QString SystemName()
+{
+    for (auto const* file : { "/etc/os-release", "/usr/lib/os-release" }) {
+        auto const release = ConfigFile::Load(file);
+        auto const name = QString::fromStdString(release ? release->Get("", "NAME").value_or("") : "").remove(QLatin1Char('"')).remove(QLatin1Char('\'')).trimmed();
+        if (!name.isEmpty())
+            return name;
+    }
+    return QSysInfo::kernelType() == QLatin1String("linux") ? QStringLiteral("Linux") : QSysInfo::prettyProductName();
+}
 
 QDialog* CreateAboutDialog(QWidget* parent, QString const& program, QIcon const& icon)
 {
@@ -44,7 +57,7 @@ QDialog* CreateAboutDialog(QWidget* parent, QString const& program, QIcon const&
     rule->setFrameStyle(int(QFrame::HLine) | int(QFrame::Sunken));
     rule->setGeometry(105, 224, 298, 2);
     auto const memory = SysInfo::ReadMemory();
-    line(232, Tr("Physical memory available to Vitre32:   %1 KB").arg(QLocale().toString(qulonglong(memory ? memory->totalBytes / 1024 : 0))));
+    line(232, Tr("Physical memory available to %1:   %2 KB").arg(SystemName(), QLocale().toString(qulonglong(memory ? memory->totalBytes / 1024 : 0))));
     auto* ok = new QPushButton(Tr("OK"), dialog);
     ok->setGeometry(330, 274, 75, 23);
     ok->setDefault(true);
