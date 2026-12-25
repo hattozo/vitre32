@@ -5,6 +5,7 @@ add_library(LibVitreImport STATIC
     Image.cpp
     Importer.cpp
     PortableExecutable.cpp
+    ProgramDetails.cpp
     Scheme.cpp
     SetupInf.cpp
     SevenZip.cpp)

@@ -357,6 +357,9 @@ int RunComponents(char const* self)
     for (auto& component : components)
         start(component);
     Sound::Play("SystemStart");
+    // Nothing that is there could tell that these are not.
+    if (!std::getenv("VITRE_NESTED"))
+        Start({ programs / "MissingParts", "--at-start" });
 
     while (!s_stop && running > 0) {
         int status = 0;

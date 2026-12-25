@@ -31,17 +31,22 @@ PortableExecutable::PortableExecutable(Bytes file)
     if (magic != 0x10b && magic != 0x20b)
         throw Error("an unknown kind of program");
     std::size_t const directories = optional + (magic == 0x20b ? 112 : 96);
-    if (file.U32(directories - 4) < 3)
-        return; // no resources
-    auto const address = file.U32(directories + 2 * 8);
-    if (address == 0)
-        return;
+    m_is64Bit = magic == 0x20b;
+    m_machine = file.U16(header + 4);
+    m_time = file.U32(header + 8);
+    m_characteristics = file.U16(header + 22);
+    m_subsystem = file.U16(optional + 68);
+    for (std::size_t i = 0; i < std::min(file.U32(directories - 4), 16u); ++i)
+        m_directories.push_back(file.U32(directories + 8 * i));
 
     for (int i = 0; i < sections; ++i) {
         std::size_t const at = table + 40 * std::size_t(i);
         m_sections.push_back({ file.U32(at + 12), std::max(file.U32(at + 8), file.U32(at + 16)), file.U32(at + 20) });
     }
 
+    auto const address = AddressOf(Directory::Resources);
+    if (!address)
+        return;
     auto const root = file.From(OffsetOf(address));
     struct Entry {
         Name name;
@@ -85,6 +90,12 @@ PortableExecutable::PortableExecutable(Bytes file)
             }
         }
     }
+}
+
+std::uint32_t PortableExecutable::AddressOf(Directory directory) const
+{
+    auto const index = std::size_t(directory);
+    return index < m_directories.size() ? m_directories[index] : 0;
 }
 
 std::optional<Bytes> PortableExecutable::Find(Name const& type, Name const& name) const

@@ -4,8 +4,10 @@ add_library(LibVitreShell STATIC
     IconDelegate.cpp
     IconView.cpp
     Launcher.cpp
+    MissingParts.cpp
     OpenWithDialog.cpp
+    ProgramFile.cpp
     TrashCan.cpp
     Volume.cpp)
 set_target_properties(LibVitreShell PROPERTIES OUTPUT_NAME Vitre32Shell AUTOMOC ON)
-target_link_libraries(LibVitreShell PUBLIC LibVitreCore Qt6::Widgets PRIVATE LibVitreQtTheme)
+target_link_libraries(LibVitreShell PUBLIC LibVitreCore LibVitreImport Qt6::Widgets PRIVATE LibVitreQtTheme)

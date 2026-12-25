@@ -7,11 +7,11 @@
 
 namespace Vitre::Import {
 
-// The resources of a program or library for Windows. Nothing else in it is
-// looked at, and nothing is run.
+// A program or library for Windows: its headers and resources. Nothing in it is
+// run.
 class PortableExecutable {
 public:
-    enum Type { Cursor = 1, Bitmap = 2, Icon = 3, GroupCursor = 12, GroupIcon = 14, Html = 23 };
+    enum Type { Cursor = 1, Bitmap = 2, Icon = 3, GroupCursor = 12, GroupIcon = 14, Version = 16, Html = 23 };
 
     struct Name {
         std::uint32_t id { 0 };
@@ -33,14 +33,31 @@ public:
     std::optional<Bytes> Find(Name const& type, Name const& name) const;
     std::vector<Name> Names(Name const& type) const;
 
+    enum class Directory { Exports, Imports, Resources, Exceptions, Certificates, DotNet = 14 };
+    // Where it is in memory, or in the file for the certificates. Zero if there
+    // is none.
+    std::uint32_t AddressOf(Directory) const;
+    // In the file, for an address in memory. Throws Error.
+    std::size_t OffsetOf(std::uint32_t address) const;
+    bool Is64Bit() const { return m_is64Bit; }
+    std::uint16_t Machine() const { return m_machine; }
+    std::uint16_t Characteristics() const { return m_characteristics; }
+    std::uint16_t Subsystem() const { return m_subsystem; }
+    std::uint32_t Time() const { return m_time; } // in seconds since 1970, but not reliable
+
 private:
     struct Section {
         std::uint32_t address;
         std::uint32_t size;
         std::uint32_t offset;
     };
-    std::size_t OffsetOf(std::uint32_t address) const;
 
+    bool m_is64Bit { false };
+    std::uint16_t m_machine { 0 };
+    std::uint16_t m_characteristics { 0 };
+    std::uint16_t m_subsystem { 0 };
+    std::uint32_t m_time { 0 };
+    std::vector<std::uint32_t> m_directories;
     std::vector<Section> m_sections;
     std::vector<Resource> m_resources;
 };

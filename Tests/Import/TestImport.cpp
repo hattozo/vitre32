@@ -4,11 +4,15 @@
 #include <LibVitreImport/BitmapFont.h>
 #include <LibVitreImport/Image.h>
 #include <LibVitreImport/Importer.h>
+#include <LibVitreImport/ProgramDetails.h>
 #include <LibVitreImport/Scheme.h>
 #include <LibVitreImport/SevenZip.h>
 
+#include <algorithm>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
+#include <iterator>
 #include <random>
 #include <unistd.h>
 
@@ -78,7 +82,7 @@ std::vector<std::uint8_t> SmallCursorFile()
 }
 
 // A program with one icon, whose group is called 7, and one bitmap called "HI".
-std::vector<std::uint8_t> SmallProgram()
+std::vector<std::uint8_t> SmallProgram(std::vector<std::uint8_t> const* version = nullptr)
 {
     static constexpr std::uint32_t address = 0x1000;
     static constexpr std::uint32_t offset = 0x200;
@@ -91,7 +95,10 @@ std::vector<std::uint8_t> SmallProgram()
     group.U16(0).U16(1).U16(1).U8(2).U8(2).U8(0).U8(0).U16(1).U16(4).U32(std::uint32_t(SmallIcon().size())).U16(3);
     Writer bitmap;
     bitmap.U32(40).U32(1).U32(1).U16(1).U16(24).U32(0).U32(0).U32(0).U32(0).U32(0).U32(0).U8(0x33).U8(0x22).U8(0x11).U8(0);
-    std::vector<Resource> const resources { { PE::Bitmap, 0, bitmap.data }, { PE::Icon, 3, SmallIcon() }, { PE::GroupIcon, 7, group.data } };
+    std::vector<Resource> resources { { PE::Bitmap, 0, bitmap.data }, { PE::Icon, 3, SmallIcon() }, { PE::GroupIcon, 7, group.data } };
+
+    if (version)
+        resources.push_back({ PE::Version, 1, *version });
 
     // The directory, then each type's and name's, the entries, the name and the data.
     Writer r;
@@ -201,6 +208,59 @@ void ReadEverything(std::vector<std::uint8_t> const& data)
         ReadDib(*program.Find({ PE::Bitmap, {} }, name));
 }
 
+}
+
+TEST(ReadsWhatProgramsSay)
+{
+    // Every entry begins at a multiple of four.
+    auto const entry = [](char const* key, bool isText, std::vector<std::uint8_t> const& value, std::vector<std::vector<std::uint8_t>> const& children) {
+        Writer w;
+        w.U16(0).U16(std::uint16_t(value.size() / (isText ? 2 : 1))).U16(isText).Wide(key, std::strlen(key) + 1);
+        auto const align = [&] { w.PadTo((w.data.size() + 3) & ~std::size_t(3)); };
+        align();
+        w.Add(value);
+        for (auto const& child : children) {
+            align();
+            w.Add(child);
+        }
+        w.data[0] = std::uint8_t(w.data.size());
+        w.data[1] = std::uint8_t(w.data.size() >> 8);
+        return w.data;
+    };
+    auto const text = [&](char const* key, char const* value) {
+        Writer w;
+        return entry(key, true, w.Wide(value, std::strlen(value) + 1).data, {});
+    };
+    Writer numbers;
+    numbers.U32(0xfeef04bd).U32(0x10000).U32(0x00010002).U32(0x00030004).U32(0x00050000).U32(7).PadTo(52);
+    auto const version = entry("VS_VERSION_INFO", false, numbers.data,
+        { entry("StringFileInfo", true, {}, { entry("040904b0", true, {}, { text("ProductName", "Tiny"), text("FileDescription", "Does nothing") }) }) });
+
+    auto const program = SmallProgram(&version);
+    auto const details = ReadProgramDetails(program);
+    CHECK(details && details->format == ProgramDetails::Format::Windows);
+    CHECK(details->bits == 32 && details->machine == "x86");
+    CHECK(details->fileVersion == "1.2.3.4" && details->productVersion == "5.0.0.7");
+    CHECK(details->Version("ProductName") == "Tiny");
+    CHECK(details->Version("FileDescription") == "Does nothing");
+    CHECK(details->Version("Comments").empty());
+    Mistreat(program, [](auto const& data) { ReadProgramDetails(data); });
+
+    // This one, on systems that use the same format.
+    std::ifstream file("/proc/self/exe", std::ios::binary);
+    std::vector<std::uint8_t> const self(std::istreambuf_iterator<char>(file), {});
+    if (!self.empty()) {
+        auto const own = ReadProgramDetails(self);
+        CHECK(own && own->format == ProgramDetails::Format::Elf);
+        CHECK(own->bits == int(sizeof(void*)) * 8);
+        CHECK(own->kind == ProgramDetails::Kind::Console && !own->isStatic);
+        CHECK(!own->interpreter.empty());
+        CHECK(std::any_of(own->libraries.begin(), own->libraries.end(), [](auto const& name) { return name.starts_with("libc."); }));
+        // Only its beginning matters for most, and all of it would take long.
+        std::vector<std::uint8_t> const start(self.begin(), self.begin() + std::ptrdiff_t(std::min<std::size_t>(self.size(), 3000)));
+        Mistreat(start, [](auto const& data) { ReadProgramDetails(data); });
+    }
+    CHECK(!ReadProgramDetails(std::vector<std::uint8_t> { 'h', 'e', 'l', 'l', 'o' }));
 }
 
 TEST(ReadsIconsFromPrograms)

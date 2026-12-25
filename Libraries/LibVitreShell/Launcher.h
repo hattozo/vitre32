@@ -34,6 +34,9 @@ public:
     // Shows a directory, starts a launcher that the user trusts, or opens
     // anything else in the program chosen for its type.
     void OpenFile(QFileInfo const&);
+    // Programs for Windows go to Wine. Scripts and programs without windows run
+    // in a terminal, which stays open. Returns false for other files.
+    bool RunProgram(QFileInfo const&);
     void OpenTerminal(QString const& directory);
     // The visible programs that say they can open such files.
     std::vector<DesktopEntry> ProgramsFor(QFileInfo const&);
@@ -41,12 +44,18 @@ public:
     DesktopEntry const* DefaultFor(QFileInfo const&);
     static bool SetDefault(QString const& mimeType, QString const& id);
     void AskAndOpen(QFileInfo const&, QWidget* parent = nullptr);
+    // Lets the user choose the program for all files of this type. Returns its
+    // id, or nothing.
+    QString ChooseDefault(QFileInfo const&, QWidget* parent = nullptr);
     static bool Run(QStringList command, QString const& workingDirectory = {});
 
 Q_SIGNALS:
     void Changed(); // programs were installed or removed
 
 private:
+    bool RunInTerminal(QString const& name, QStringList const& command, QString const& directory = {}, bool keepOpen = false);
+    static bool AskForTrust(QFileInfo const&, QString const& question);
+
     std::vector<DesktopEntry> m_entries;
     QFileSystemWatcher* m_watcher;
     bool m_stale { true };

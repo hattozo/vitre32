@@ -8,6 +8,7 @@
 #include "MainWindow.h"
 #include "UndoHistory.h"
 #include "AddressBar.h"
+#include "PropertiesDialog.h"
 #include "FolderTree.h"
 #include "SearchWindow.h"
 
@@ -17,11 +18,15 @@
 #include <LibVitreShell/IconView.h>
 #include <LibVitreShell/Launcher.h>
 #include <LibVitreShell/OpenWithDialog.h>
+#include <LibVitreShell/MissingParts.h>
+#include <LibVitreShell/ProgramFile.h>
 #include <LibVitreCore/Sound.h>
 #include <LibVitreShell/TrashCan.h>
 
 #include <QAbstractItemView>
 #include <QAction>
+#include <QCheckBox>
+#include <QPushButton>
 #include <QApplication>
 #include <QClipboard>
 #include <QDir>
@@ -38,6 +43,7 @@
 #include <QTreeWidget>
 
 #include <filesystem>
+#include <sys/stat.h>
 #include <unistd.h>
 
 using namespace Vitre;
@@ -496,6 +502,76 @@ private Q_SLOTS:
         }
         QCOMPARE(window->windowTitle(), QStringLiteral("My Computer"));
         window->close();
+    }
+
+    void changesProperties()
+    {
+        Write("notes.txt", "text");
+        QFile::setPermissions(Path("notes.txt"), QFile::ReadOwner | QFile::WriteOwner | QFile::ReadGroup);
+        auto* dialog = new PropertiesDialog(QFileInfo(Path("notes.txt")));
+        dialog->show();
+        auto const box = [&](char const* text) -> QCheckBox* {
+            for (auto* other : dialog->findChildren<QCheckBox*>()) {
+                if (other->text().remove(QLatin1Char('&')) == QLatin1String(text))
+                    return other;
+            }
+            return nullptr;
+        };
+        auto const press = [&](char const* text) {
+            for (auto* button : dialog->findChildren<QPushButton*>()) {
+                if (button->text().remove(QLatin1Char('&')) == QLatin1String(text))
+                    button->click();
+            }
+        };
+        QVERIFY(!box("Read-only")->isChecked() && !box("Hidden")->isChecked() && !box("Executable")->isChecked());
+        box("Read-only")->click();
+        box("Executable")->click();
+        press("Apply");
+        struct stat info {};
+        QCOMPARE(::stat(QFile::encodeName(Path("notes.txt")).constData(), &info), 0);
+        QCOMPARE(info.st_mode & 0777u, 0550u);
+
+        // Hiding it changes its name, which can be undone.
+        box("Hidden")->click();
+        press("Apply");
+        QVERIFY(!QFileInfo::exists(Path("notes.txt")));
+        QCOMPARE(Read(".notes.txt"), "text");
+        QCOMPARE(dialog->windowTitle(), QStringLiteral(".notes.txt Properties"));
+        QCOMPARE(UndoHistory::Instance().Undo(), QStringList());
+        QCOMPARE(Read("notes.txt"), "text");
+        dialog->close();
+    }
+
+    void knowsPrograms()
+    {
+        Write("setup.EXE", "MZ");
+        Write("script.sh", "echo");
+        Write("tool", "#!/bin/sh");
+        Write("page.html", "<p>");
+        QCOMPARE(ProgramTypeOf(QFileInfo(Path("setup.EXE"))), ProgramType::Windows);
+        QCOMPARE(ProgramTypeOf(QFileInfo(Path("script.sh"))), ProgramType::Script);
+        QCOMPARE(ProgramTypeOf(QFileInfo(Path("page.html"))), ProgramType::None);
+        QCOMPARE(ProgramTypeOf(QFileInfo(m_dir->path())), ProgramType::None);
+        // Without an ending, it depends on whether it may be run.
+        QCOMPARE(ProgramTypeOf(QFileInfo(Path("tool"))), ProgramType::None);
+        QFile::setPermissions(Path("tool"), QFile::ReadOwner | QFile::ExeOwner);
+        QCOMPARE(ProgramTypeOf(QFileInfo(Path("tool"))), ProgramType::Script);
+        QCOMPARE(ProgramTypeOf(QFileInfo(QCoreApplication::applicationFilePath())), ProgramType::Unix);
+        QVERIFY(ReadProgramIcon(QFileInfo(Path("setup.EXE"))).isNull());
+    }
+
+    void offersMissingParts()
+    {
+        qputenv("VITRE_TEST_MISSING", "wine,portal");
+        auto const cleanup = qScopeGuard([] { qunsetenv("VITRE_TEST_MISSING"); });
+        QVERIFY(!MissingParts::IsInstalled(QStringLiteral("wine")));
+        QVERIFY(MissingParts::AtStart().contains(QStringLiteral("portal")));
+        QVERIFY(!MissingParts::AtStart().contains(QStringLiteral("wine"))); // only when it is needed
+        MissingPartsDialog dialog({ QStringLiteral("wine") });
+        QCOMPARE(dialog.windowTitle(), QStringLiteral("Wine Is Not Installed"));
+        // Where the package manager is known, the command names the package.
+        if (auto const command = MissingParts::InstallCommand({ QStringLiteral("wine") }); !command.isEmpty())
+            QVERIFY(command.last().endsWith(QLatin1String("wine")));
     }
 
     void searches()

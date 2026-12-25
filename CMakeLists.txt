@@ -63,6 +63,7 @@ foreach(component
         Applications/ImageViewer
         Applications/ImportWindows
         Applications/MediaPlayer
+        Applications/MissingParts
         Applications/MouseSettings
         Applications/Setup
         Applications/Shot
