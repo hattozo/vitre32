@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Package Manager
+Comment=Installs, updates and removes software
+Exec=@VITRE_EXEC@
+Icon=system-software-update
+Categories=Settings;
+NoDisplay=true
+OnlyShowIn=Vitre32;

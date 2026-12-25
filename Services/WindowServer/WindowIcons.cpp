@@ -17,8 +17,11 @@ static std::optional<fs::path> FindIcon(std::string const& name, bool large)
     if (name.front() == '/')
         return name.ends_with(".png") ? std::optional(fs::path(name)) : std::nullopt;
     for (auto const& theme : { XdgPaths::IconTheme(), std::string("Vitre32") }) {
-        if (auto const own = XdgPaths::FindResource("Icons/" + theme + (large ? "/32x32/" : "/16x16/") + name + ".png"))
-            return own;
+        // Some of Windows' icons only have one size.
+        for (auto const* size : { large ? "/32x32/" : "/16x16/", large ? "/16x16/" : "/32x32/" }) {
+            if (auto const own = XdgPaths::FindResource("Icons/" + theme + size + name + ".png"))
+                return own;
+        }
     }
 
     // The closest larger size looks best when it shrinks.

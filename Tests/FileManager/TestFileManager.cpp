@@ -621,6 +621,16 @@ private Q_SLOTS:
         view->selectionModel()->select(view->model()->index(2, 0, view->rootIndex()), QItemSelectionModel::Select | QItemSelectionModel::Rows);
         QCOMPARE(dialog.Files(), (QStringList { Path("in/file 2.txt"), Path("in/file 10.txt") }));
 
+        // The side buttons of the mouse
+        dialog.SetDirectory(Path("in/below"));
+        QTRY_COMPARE(names(), QStringList { "deep file.txt" });
+        QTest::mouseClick(view->viewport(), Qt::BackButton);
+        QCOMPARE(dialog.Directory(), Path("in"));
+        QTest::mouseClick(&dialog, Qt::ForwardButton, {}, QPoint(2, 2));
+        QCOMPARE(dialog.Directory(), Path("in/below"));
+        QTest::mouseClick(view->viewport(), Qt::BackButton);
+        QTRY_COMPARE(names().size(), 4);
+
         // Search looks below, too.
         for (auto* edit : dialog.findChildren<QLineEdit*>()) {
             if (edit->accessibleName() == QLatin1String("Search"))

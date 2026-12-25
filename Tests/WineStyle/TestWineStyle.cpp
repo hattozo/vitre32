@@ -52,9 +52,20 @@ TEST(ReadsWhatItWrites)
     CHECK(Wine::FromUtf16(Wine::ToUtf16(letters)) == letters);
     CHECK(Wine::ToUtf16("\u20ac") == std::string("\xff\xfe\xac\x20"));
     auto const wrapped = Wine::ParseExport("REGEDIT4\r\n\r\n[A\\B]\r\n\"Font\"=hex:01,\\\r\n  02,03\r\n\"T\\\\x\"=\"a\\\\b\"\r\n@=\"default\"\r\n");
-    CHECK(wrapped.size() == 2);
+    CHECK(wrapped.size() == 3 && wrapped.contains({ "a\\b", "" }));
     CHECK(wrapped.at({ "a\\b", "font" }) == "hex:01,02,03");
     CHECK(wrapped.at({ "a\\b", "t\\x" }) == "\"a\\\\b\"");
+}
+
+TEST(EventsWithoutASoundAreSilent)
+{
+    auto const sounds = Wine::SoundValues([](std::string const& event) { return event == "SystemHand" ? fs::path("/a b/chord.wav") : fs::path(); });
+    int heard = 0;
+    for (auto const& sound : sounds) {
+        CHECK(sound.data == "\"\"" || sound.data == "\"\\\\\\\\?\\\\unix/a b/chord.wav\"");
+        heard += sound.data != "\"\"";
+    }
+    CHECK(heard == 1);
 }
 
 // With a program that stands in for Wine and only notes what it is given.
@@ -105,6 +116,22 @@ case $4 in *Colors) printf 'REGEDIT4\r\n\r\n[%s]\r\n"ActiveTitle"="1 2 3"\r\n' "
     other.Set(ColorRole::ActiveTitle, Color::FromRgb(0x123456));
     CHECK(prefix.Apply(Wine::ValuesFor(other, {})));
     CHECK(Read(before) == saved);
+
+    // What a newer version sets in addition is saved, too, and the rest stays.
+    fs::create_directories(root / "icons");
+    std::ofstream(root / "icons/shell32.dll") << "MZ";
+    auto const icons = Wine::IconValues(root / "icons");
+    CHECK(icons.size() > 5 && icons.at(0).name.empty() && icons.at(0).data.ends_with("shell32.dll,-4\""));
+    CHECK(Wine::IconValues(root / "nowhere").empty());
+    auto more = values;
+    more.insert(more.end(), icons.begin(), icons.end());
+    CHECK(prefix.Apply(more));
+    auto const both = Wine::FromUtf16(Read(before));
+    CHECK(both.starts_with(Wine::FromUtf16(saved)));
+    CHECK(both.find("Folder\\DefaultIcon]\r\n@=-") != std::string::npos);
+    CHECK(both.find("Windows Registry", 10) == std::string::npos);
+    auto const again = Wine::ParseExport(both);
+    CHECK(again.at({ "hkey_local_machine\\software\\classes\\folder\\defaulticon", "" }) == "-");
 
     std::ofstream(root / "broken") << "";
     CHECK(!prefix.Restore());

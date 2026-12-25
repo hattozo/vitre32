@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "DateTab.h"
+#include "InternetTab.h"
 #include "ZoneTab.h"
 
 #include <QApplication>
@@ -14,6 +15,7 @@ int main(int argc, char** argv)
     window.setFixedSize(398, 316);
     window.AddTab(new DateTab, QCoreApplication::translate("ClockSettings", "Date && Time"), QStringLiteral("date"));
     window.AddTab(new ZoneTab, QCoreApplication::translate("ClockSettings", "Time Zone"), QStringLiteral("zone"));
+    window.AddTab(new InternetTab, QCoreApplication::translate("ClockSettings", "Internet Time"), QStringLiteral("internet"));
     window.show();
     return app.exec();
 }

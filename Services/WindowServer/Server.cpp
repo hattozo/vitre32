@@ -60,7 +60,7 @@ Server::~Server()
     m_lock.reset();
     m_shell.reset();
     m_input.reset();
-    for (auto* listener : { &m_newOutput, &m_layoutChange, &m_newToplevel, &m_newPopup, &m_newLayerSurface, &m_newDecoration,
+    for (auto* listener : { &m_bell, &m_newOutput, &m_layoutChange, &m_newToplevel, &m_newPopup, &m_newLayerSurface, &m_newDecoration,
              &m_newLegacyDecoration, &m_requestActivate, &m_applyOutputs, &m_testOutputs, &m_captureToplevel, &m_newIdleInhibitor })
         listener->Disconnect();
     // The backend destroys the outputs, which then remove themselves.
@@ -233,6 +233,14 @@ void Server::CreateGlobals()
         // Without a parent it belongs to a layer surface, which will tell us.
         if (auto* popup = static_cast<wlr_xdg_popup*>(data); popup->parent)
             new Popup(*this, popup);
+    });
+
+    // Rung by Xwayland for programs in Wine, among others. Some do so for every
+    // key that they don't like.
+    m_bell.Connect(wlr_xdg_system_bell_v1_create(m_display, 1)->events.ring, [this](void*) {
+        auto const now = std::chrono::steady_clock::now();
+        if (now - std::exchange(m_lastBell, now) > std::chrono::milliseconds(250))
+            Sound::Play("SystemDefault");
     });
 
     auto* decorations = wlr_xdg_decoration_manager_v1_create(m_display);

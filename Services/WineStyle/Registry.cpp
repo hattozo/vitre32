@@ -93,6 +93,68 @@ std::vector<RegistryValue> ValuesFor(Theme const& theme, std::filesystem::path c
     return values;
 }
 
+// Works whatever drives the user has set up.
+static std::string WindowsPath(std::filesystem::path const& path) { return "\\\\?\\unix" + path.string(); }
+
+std::vector<RegistryValue> IconValues(std::filesystem::path const& directory)
+{
+    static constexpr struct {
+        char const* type;
+        char const* program;
+        int icon;
+    } s_icons[] = {
+        { "Folder", "shell32.dll", 4 },
+        { "Directory", "shell32.dll", 4 },
+        { "Drive", "shell32.dll", 9 },
+        { "Unknown", "shell32.dll", 1 },
+        { "txtfile", "shell32.dll", 152 },
+        { "inifile", "shell32.dll", 151 },
+        { "batfile", "shell32.dll", 153 },
+        { "cmdfile", "shell32.dll", 153 },
+        { "dllfile", "shell32.dll", 154 },
+        { "CLSID\\{20D04FE0-3AEA-1069-A2D8-08002B30309D}", "shell32.dll", 16 }, // My Computer
+        { "CLSID\\{208D2C60-3AEA-1069-A2D7-08002B30309D}", "shell32.dll", 18 }, // My Network Places
+        { "CLSID\\{645FF040-5081-101B-9F08-00AA002F954E}", "shell32.dll", 32 }, // Recycle Bin
+        { "CLSID\\{21EC2020-3AEA-1069-A2DD-08002B30309D}", "shell32.dll", 137 }, // Control Panel
+        { "CLSID\\{9D20AAE8-0625-44B0-9CA7-71889C2254D9}", "shell32.dll", 9 }, // the root of Unix
+        { "CLSID\\{450D8FBA-AD25-11D0-98A8-0800361B1103}", "mydocs.dll", 100 }, // My Documents
+    };
+    std::vector<RegistryValue> values;
+    for (auto const& icon : s_icons) {
+        std::error_code ec;
+        if (auto const program = directory / icon.program; std::filesystem::is_regular_file(program, ec))
+            values.push_back({ std::string("HKEY_LOCAL_MACHINE\\Software\\Classes\\") + icon.type + "\\DefaultIcon", "", Quoted(std::format("{},-{}", WindowsPath(program), icon.icon)) });
+    }
+    return values;
+}
+
+std::vector<RegistryValue> SoundValues(std::function<std::filesystem::path(std::string const& event)> const& find)
+{
+    // By the program that has them and by the name that Windows gives the event
+    static constexpr struct {
+        char const* program;
+        char const* name;
+        char const* event;
+    } s_sounds[] = {
+        { ".Default", ".Default", "SystemDefault" },
+        { ".Default", "SystemDefault", "SystemDefault" }, // as Wine calls it
+        { ".Default", "SystemAsterisk", "SystemAsterisk" },
+        { ".Default", "SystemExclamation", "SystemExclamation" },
+        { ".Default", "SystemHand", "SystemHand" },
+        { ".Default", "SystemQuestion", "SystemQuestion" },
+        { ".Default", "MailBeep", "MailBeep" },
+        { ".Default", "AppGPFault", "AppGPFault" },
+        { "Explorer", "EmptyRecycleBin", "EmptyRecycleBin" },
+        { "Explorer", "Navigating", "Navigating" },
+    };
+    std::vector<RegistryValue> values;
+    for (auto const& sound : s_sounds) {
+        auto const file = find(sound.event);
+        values.push_back({ std::format("HKEY_CURRENT_USER\\AppEvents\\Schemes\\Apps\\{}\\{}\\.Current", sound.program, sound.name), "", Quoted(file.empty() ? std::string() : WindowsPath(file)) });
+    }
+    return values;
+}
+
 std::map<std::pair<std::string, std::string>, std::string> ParseExport(std::string_view text)
 {
     std::map<std::pair<std::string, std::string>, std::string> values;
@@ -114,6 +176,8 @@ std::map<std::pair<std::string, std::string>, std::string> ParseExport(std::stri
         }
         if (line.starts_with('[') && line.ends_with(']')) {
             key = Lower(std::string_view(line).substr(1, line.size() - 2));
+        } else if (line.starts_with("@=")) {
+            values[{ key, "" }] = line.substr(2);
         } else if (line.starts_with('"')) {
             std::string name;
             std::size_t i = 1;
@@ -185,7 +249,7 @@ std::string ToRegFile(std::vector<RegistryValue> const& values)
         if (value.key != key)
             text += "\r\n[" + value.key + "]\r\n";
         key = value.key;
-        text += Quoted(value.name) + '=' + (value.data.empty() ? "-" : value.data) + "\r\n";
+        text += (value.name.empty() ? "@" : Quoted(value.name)) + '=' + (value.data.empty() ? "-" : value.data) + "\r\n";
     }
     return text;
 }

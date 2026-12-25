@@ -4,6 +4,7 @@
 #include <LibVitreTheme/Theme.h>
 
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <string>
 #include <utility>
@@ -24,7 +25,15 @@ struct RegistryValue {
 // values, so those from before can be saved.
 std::vector<RegistryValue> ValuesFor(Theme const&, std::filesystem::path const& fonts, bool smoothFonts = false);
 
-// Reads what `regedit /E` writes: by key and name, both in lower case.
+// The icons of folders, drives and the like, from the original programs in this
+// directory. Nothing if they are not there. Wine only looks for them in the part
+// of the registry that is for all users of the prefix.
+std::vector<RegistryValue> IconValues(std::filesystem::path const& directory);
+// The sounds of Windows' events. Those without a file are silent.
+std::vector<RegistryValue> SoundValues(std::function<std::filesystem::path(std::string const& event)> const& find);
+
+// Reads what `regedit /E` writes: by key and name, both in lower case. The name
+// of a key's own value is empty.
 std::map<std::pair<std::string, std::string>, std::string> ParseExport(std::string_view);
 
 // A .reg file that sets these values, and removes the empty ones. As UTF-8,

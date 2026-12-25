@@ -114,16 +114,34 @@ bool Prefix::Regedit(std::vector<std::string> const& arguments) const
 // Works whatever drives the user has set up.
 static std::string WindowsPath(fs::path const& path) { return "\\\\?\\unix" + path.string(); }
 
+static std::pair<std::string, std::string> Lower(RegistryValue const& value)
+{
+    auto const lower = [](std::string text) {
+        std::transform(text.begin(), text.end(), text.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? char(c + 32) : c; });
+        return text;
+    };
+    return { lower(value.key), lower(value.name) };
+}
+
 bool Prefix::Save(std::vector<RegistryValue> const& values) const
 {
     auto const saved = StateFile(".before.reg");
     std::error_code ec;
-    if (fs::exists(saved, ec))
-        return true; // also if the last session could not restore them
+    // They may be there also if the last session could not restore them. A newer
+    // version of this program, or another sound scheme, may set more than that.
+    bool const isFirst = !fs::exists(saved, ec);
+    auto const known = isFirst ? std::map<std::pair<std::string, std::string>, std::string> {} : ParseExport(FromUtf16(ReadText(saved)));
+    std::vector<RegistryValue> old;
+    for (auto const& value : values) {
+        if (!known.contains(Lower(value)))
+            old.push_back(value);
+    }
+    if (old.empty())
+        return true;
     std::map<std::pair<std::string, std::string>, std::string> before;
     auto const exported = StateFile(".export");
     std::string last;
-    for (auto const& value : values) {
+    for (auto const& value : old) {
         if (value.key == last)
             continue;
         last = value.key;
@@ -134,18 +152,16 @@ bool Prefix::Save(std::vector<RegistryValue> const& values) const
     }
     fs::remove(exported, ec);
     // There are always some colors. If not, reading them went wrong.
-    if (before.empty())
+    if (before.empty() && isFirst)
         return false;
-    auto old = values;
     for (auto& value : old) {
-        auto lower = [](std::string text) {
-            std::transform(text.begin(), text.end(), text.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? char(c + 32) : c; });
-            return text;
-        };
-        auto const found = before.find({ lower(value.key), lower(value.name) });
+        auto const found = before.find(Lower(value));
         value.data = found == before.end() ? std::string() : found->second;
     }
-    return WriteText(saved, ToUtf16(ToRegFile(old)));
+    auto text = ToRegFile(old);
+    if (!isFirst) // without another first line
+        text = FromUtf16(ReadText(saved)) + text.substr(text.find('\n') + 1);
+    return WriteText(saved, ToUtf16(text));
 }
 
 bool Prefix::Apply(std::vector<RegistryValue> const& values)

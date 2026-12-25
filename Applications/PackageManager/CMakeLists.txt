@@ -1,0 +1,5 @@
+add_executable(PackageManager Backend.cpp ChangeDialog.cpp Main.cpp PackageModel.cpp PackageWindow.cpp)
+set_target_properties(PackageManager PROPERTIES AUTOMOC ON)
+target_link_libraries(PackageManager PRIVATE LibVitreShell LibVitreQtTheme Qt6::Widgets)
+install(TARGETS PackageManager RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
+vitre_add_desktop_entry(PackageManager)

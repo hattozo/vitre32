@@ -188,6 +188,9 @@ void StartMenu::Fill()
     m_hasBanner = !isOn("SmallIcons");
     setContentsMargins(m_hasBanner ? s_bannerWidth : 0, 0, 0, 0);
     setProperty(s_shellMenu, m_hasBanner ? s_largeIcon : s_smallIcon);
+    // Where Windows has "Windows Update"
+    AddLarge("system-software-update", tr("Package &Manager"), [] { RunOwn("PackageManager"); });
+    addSeparator();
     m_programs = AddLargeMenu("programs", tr("&Programs"));
     m_programs->setToolTipsVisible(true);
     if (isOn("ShowFavorites")) {

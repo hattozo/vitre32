@@ -13,6 +13,8 @@ add_library(LibVitreShell STATIC
     Places.cpp
     Power.cpp
     ProgramFile.cpp
+    RootCommand.cpp
+    RootDialog.cpp
     Thumbnails.cpp
     TrashCan.cpp
     Volume.cpp)

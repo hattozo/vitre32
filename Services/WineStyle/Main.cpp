@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Gives programs that run in Wine the look of the current color scheme, and
+// Gives programs that run in Wine the look of the current color scheme, and the
+// icons and sounds of Windows, and
 // their old look back when the session ends:
 //   WineStyle              follows the settings until it is told to end
 //   WineStyle --restore    only brings the old look back
@@ -13,6 +14,7 @@
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/Log.h>
+#include <LibVitreCore/Sound.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreFont/FontSettings.h>
 
@@ -75,7 +77,11 @@ int main(int argc, char** argv)
             if (IsWanted()) {
                 auto const fonts = XdgPaths::FindResource("Fonts").value_or(std::filesystem::path {});
                 auto const theme = Theme::Load(Theme::ActivePath()).value_or(Theme {});
-                auto const values = Wine::ValuesFor(theme, fonts, FontSettings::Load(theme).antialias);
+                auto values = Wine::ValuesFor(theme, fonts, FontSettings::Load(theme).antialias);
+                auto const icons = Wine::IconValues(XdgPaths::FindResource("Wine").value_or(std::filesystem::path {}));
+                auto const sounds = Wine::SoundValues([scheme = Sound::CurrentScheme()](std::string const& event) { return Sound::FileFor(event, scheme).value_or(std::filesystem::path {}); });
+                values.insert(values.end(), icons.begin(), icons.end());
+                values.insert(values.end(), sounds.begin(), sounds.end());
                 for (auto& prefix : Wine::Prefix::All()) {
                     if (!s_stop)
                         prefix.Apply(values);

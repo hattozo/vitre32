@@ -10,6 +10,8 @@
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
 
+#include <QApplication>
+#include <QMouseEvent>
 #include <QCollator>
 #include <QComboBox>
 #include <QCompleter>
@@ -594,6 +596,7 @@ QWidget* FileDialog::MakeBar()
     m_forward = add("forward", "go-next", tr("Forward"));
     m_up = add("up", "go-up", tr("Up One Level"));
     connect(m_back, &QToolButton::clicked, this, [this] { GoInHistory(-1); });
+    qApp->installEventFilter(this); // for the side buttons of the mouse
     connect(m_forward, &QToolButton::clicked, this, [this] { GoInHistory(1); });
     connect(m_up, &QToolButton::clicked, this, [this] { Navigate(m_isFound ? m_directory : QFileInfo(m_directory).absolutePath()); });
 
@@ -1081,6 +1084,16 @@ void FileDialog::keyPressEvent(QKeyEvent* event)
 
 bool FileDialog::eventFilter(QObject* object, QEvent* event)
 {
+    // The side buttons of a mouse, wherever in the dialog the pointer is.
+    // Pressing one twice quickly counts as two.
+    if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick) {
+        auto const button = static_cast<QMouseEvent*>(event)->button();
+        auto const* widget = qobject_cast<QWidget*>(object);
+        if ((button == Qt::BackButton || button == Qt::ForwardButton) && widget && widget->window() == this) {
+            (button == Qt::BackButton ? m_back : m_forward)->click(); // nothing if there is nowhere to go
+            return true;
+        }
+    }
     if (event->type() == QEvent::KeyPress) {
         int const key = static_cast<QKeyEvent*>(event)->key();
         if (object == m_name && key == Qt::Key_Down && !m_name->completer()->popup()->isVisible() && m_name->text().isEmpty()) {

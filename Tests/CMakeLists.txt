@@ -72,6 +72,14 @@ vitre_add_test(TestPower SOURCES Power/TestPower.cpp LIBRARIES LibVitreShell Qt6
 set_target_properties(TestPower PROPERTIES AUTOMOC ON)
 set_property(TEST TestPower APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+set(package_manager "${PROJECT_SOURCE_DIR}/Applications/PackageManager")
+vitre_add_test(TestPackageManager SOURCES PackageManager/TestPackageManager.cpp ${package_manager}/Backend.cpp ${package_manager}/ChangeDialog.cpp
+        ${package_manager}/PackageModel.cpp ${package_manager}/PackageWindow.cpp
+    LIBRARIES LibVitreShell LibVitreQtTheme Qt6::Widgets Qt6::Test)
+target_include_directories(TestPackageManager PRIVATE "${package_manager}")
+set_target_properties(TestPackageManager PROPERTIES AUTOMOC ON)
+set_property(TEST TestPackageManager APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 set(setup "${PROJECT_SOURCE_DIR}/Applications/Setup")
 vitre_add_test(TestSetup SOURCES Setup/TestSetup.cpp ${setup}/SetupWizard.cpp LIBRARIES LibVitreImport LibVitreTheme Qt6::Widgets Qt6::Test)
 target_include_directories(TestSetup PRIVATE "${setup}")

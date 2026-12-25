@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Vitre32 is a Wayland desktop environment that replicates Windows 2000, XP, Vista and 7 on Unix-like systems (C++20, Qt 6, wlroots 0.20). Windows 2000 is done; XP, Vista, 7 and a package manager follow.
+Vitre32 is a Wayland desktop environment that replicates Windows 2000, XP, Vista and 7 on Unix-like systems (C++20, Qt 6, wlroots 0.20). Windows 2000 and the Package Manager are done; XP, Vista and 7 follow.
 
 **Names.** Code says `Vitre` (namespace, `LibVitre...`, `VITRE_...`). What is installed or stored says `Vitre32` (`~/.config/Vitre32`, `org.vitre32.*`, the icon theme), to not clash with the older project `vitre`.
 
@@ -65,7 +65,7 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 
 **Popups.** The compositor fades or scrolls in the menus of all programs (`PopupEffects`). As in Windows, they disappear at once, and only the item that was chosen fades out: `VitreStyle` tells its place with `SetPopupChoice()`, so menus of programs without that style just disappear. Dropdowns always slide open and the volume window has no effect, which programs ask for with `SetPopupEffect()`.
 
-**Wine.** `Services/WineStyle` writes the color scheme to the registry of Wine with `regedit`, and restores the values from before when the session ends. It does nothing in a nested session unless `[Wine] Restyle=true`. Never test it on the user's `~/.wine`: set `WINEPREFIX` and `HOME`.
+**Wine.** `Services/WineStyle` writes the color scheme, the icons and the sounds to the registry of Wine with `regedit`, and restores the values from before when the session ends. The icons are taken from the original programs that an import keeps in `Wine/`, by type of file and only in `HKEY_LOCAL_MACHINE`, where Wine looks; its icon of the desktop can't be changed. The compositor plays `SystemDefault` for the bell that Wine's message boxes ring. It does nothing in a nested session unless `[Wine] Restyle=true`. Never test it on the user's `~/.wine`: set `WINEPREFIX` and `HOME`.
 
 **Live reload has no IPC.** Each process watches the settings and theme files: Qt processes through `ThemeWatcher`, WindowServer by polling once a second. `vitre_shell_v1` (`Protocols/VitreShellV1.xml`) carries workspaces, an immediate reload, locking, monitors, always on top, global hotkeys, arranging windows, dialogs without an icon, windows above the start button (`PlaceInCorner`), logging out, and the Super, volume and screenshot keys. Super with R, E or F goes to the taskbar (`ShortcutPressed`). `ShortcutPressed` also tells of Ctrl+Alt+Del. A new request needs the version in `ShellProtocol.cpp` and in both places where `ShellClient.cpp` binds it. `LibVitreQtTheme` is a shared library because the style and platform theme plugins must share one `ThemeWatcher`.
 
@@ -100,6 +100,7 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 | `[Workspaces]` | `Rows`, `Columns` |
 | `[FileManager]` | `View` (0 to 2), `ShowDotfiles`, `ShowToolbar`, `ShowLocationBar`, `ShowStatusBar`, `ShowFolderPane`, `FullAddress`; `WebView`, `OwnWindow`, `SingleClick` (of Folder Options, the last also for the desktop) |
 | `[MediaPlayer]` | `Volume`; `Visualization` (`Bars`, `Samples`, `AlbumCover`) |
+| `[PackageManager]` | `Show` (`Programs`, `Explicit`, `Everything`) |
 | `[SystemMonitor]` | `Frequency` (seconds, 0 for paused), `Column1` and so on, `Tab`, `Tree` |
 
 `FileDialog.ini` beside it is what the file dialog remembers, which must not make every program read the settings again. `Shortcuts.ini` holds the global hotkeys that the user allowed. The log of a session is `~/.local/state/Vitre32/Session.log`.
@@ -115,6 +116,10 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 **File dialog.** `FileDialog` serves all programs: Qt's through the platform theme (`FileDialogHelper`), others through the portal (`FileChooser`). By the user's wish it is as convenient as that of Vista and 7, and not a copy of the one in 2000.
 
 **Control Panel.** Its smaller programs are in one, `Applets`, whose argument says which.
+
+**Package Manager.** By the user's wish it has a practical layout of its own, with the controls of Windows 2000, and everything has to fit on 640x480 with the taskbar. `Backend.cpp` has a class for each package manager, which only knows commands and how to read their output (`TestPackageManager`). `ChangeDialog` shows what a change would do before it asks for the password. pacman's database is never refreshed on its own, as that leads to partial upgrades.
+
+**Commands as root.** `RootCommand` (in `LibVitreShell`) gives sudo the password and runs a command that neither ends with the program nor with the session; `RootDialog` asks for it. Nothing in the session answers polkit, so what other services refuse goes that way, too (`TimeService`). Never try it with the real sudo and a wrong password.
 
 **Login screen.** `Login` runs in a WindowServer of its own (`vitre32-login`) and speaks with greetd, which does everything that needs root. Never write a replacement for that lightly: a mistake locks users out. By the user's wish it looks like Windows' defaults and follows nobody's colors. "Import from ISO..." in its options starts `Setup --login-screen` through greetd as the user who logs on, since the login screen can't read their files. That wizard runs `ImportWindows --share` with `sudo`, which copies the finished import and the layouts of screens and keyboard to `/usr/local/share/Vitre32`; ISOs are never read as root. The setup wizard can also turn the login screen on and off, with `SetUpLogin` as root, which puts everything back if a step fails. Try that script only in a sandbox with an `/etc` of its own.
 
@@ -165,9 +170,9 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 
 ## Not done or not tested yet
 
-- Not tried for real: the login screen with a real greetd, screen sharing with Discord, turning real screens off and standby, the packages for Debian and Fedora and the workflows, printing, unlocking with a real password, locking before sleep, logging out of KDE from `Run.sh`, global hotkeys and notifications of real programs, scaled monitors, changing the time or the time zone, the volume mixer with real programs, pointer speed and acceleration with a real mouse, locking the pointer in real games, whether the sounds can be heard. The code for the BSDs has never been compiled.
+- Not tried for real: the login screen with a real greetd, screen sharing with Discord, turning real screens off and standby, the packages for Debian and Fedora and the workflows, printing, unlocking with a real password, locking before sleep, logging out of KDE from `Run.sh`, global hotkeys and notifications of real programs, scaled monitors, changing the time or the time zone, the volume mixer with real programs, the Package Manager with anything but pacman, pointer speed and acceleration with a real mouse, locking the pointer in real games, whether the sounds can be heard. The code for the BSDs has never been compiled.
 - Missing in the compositor: input methods, touchscreens and tablets, SVG icons in titlebars, `xdg-toplevel-icon-v1`.
-- Missing elsewhere: Printers, Scheduled Tasks, Game Controllers and Administrative Tools in the Control Panel, a Group Policy Editor, the pages Hardware and Wheel of Mouse Properties and pointers of one's own there, undo across several Explorer windows (each is a process with its own `UndoHistory`) and on the desktop, My Network Places, a Device Manager, ThemeEditor, ClipboardHistory, CrashReporter, a taskbar on every monitor, desktop icons at places of their own, a history of notifications, a theme for GTK, per-program volumes without PulseAudio or PipeWire.
+- Missing elsewhere: Printers, Scheduled Tasks, Game Controllers and Administrative Tools in the Control Panel, a Group Policy Editor, the pages Hardware and Wheel of Mouse Properties and pointers of one's own there, undo across several Explorer windows (each is a process with its own `UndoHistory`) and on the desktop, My Network Places, an agent for polkit, a Device Manager, ThemeEditor, ClipboardHistory, CrashReporter, a taskbar on every monitor, desktop icons at places of their own, a history of notifications, a theme for GTK, per-program volumes without PulseAudio or PipeWire.
 
 ## Decisions
 

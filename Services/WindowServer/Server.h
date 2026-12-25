@@ -197,6 +197,8 @@ private:
     pid_t m_child { -1 };
     int m_exitStatus { 0 };
 
+    WlListener m_bell;
+    std::chrono::steady_clock::time_point m_lastBell {};
     WlListener m_newOutput;
     WlListener m_layoutChange;
     WlListener m_newToplevel;
