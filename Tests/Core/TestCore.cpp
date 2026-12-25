@@ -138,6 +138,39 @@ TEST(XdgPathsFollowEnvironment)
     CHECK(!XdgPaths::FindResource("Schemes/NoSuchScheme.ini"));
 }
 
+// An import for all users is often older than the user's own, and must not show
+// through.
+TEST(UsesOnlyOneImport)
+{
+    std::string before[3];
+    char const* const names[] = { "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_DATA_DIRS" };
+    for (int i = 0; i < 3; ++i) {
+        auto const* value = std::getenv(names[i]);
+        before[i] = value ? value : "";
+    }
+    TempDir const directory;
+    ::setenv("XDG_CONFIG_HOME", (directory.path / "config").c_str(), 1);
+    ::setenv("XDG_DATA_HOME", (directory.path / "home").c_str(), 1);
+    ::setenv("XDG_DATA_DIRS", (directory.path / "all").c_str(), 1);
+    auto const imports = [&] {
+        std::vector<fs::path> found;
+        for (auto const& path : XdgPaths::ResourceDirs()) {
+            if (path.parent_path().filename() == "Windows")
+                found.push_back(path);
+        }
+        return found;
+    };
+    CHECK(imports().empty());
+    auto const all = directory.path / "all/Vitre32/Windows/2000";
+    auto const own = directory.path / "home/Vitre32/Windows/2000";
+    fs::create_directories(all);
+    CHECK(imports() == std::vector<fs::path> { all });
+    fs::create_directories(own);
+    CHECK(imports() == std::vector<fs::path> { own });
+    for (int i = 0; i < 3; ++i)
+        before[i].empty() ? ::unsetenv(names[i]) : ::setenv(names[i], before[i].c_str(), 1);
+}
+
 TEST(DesktopEntryParses)
 {
     auto const parse = [](std::string const& body, char const* locale = "de_AT.UTF-8") {
