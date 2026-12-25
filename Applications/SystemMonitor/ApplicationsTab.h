@@ -5,7 +5,9 @@
 
 #include <QWidget>
 
-class QAction;
+class QAbstractItemView;
+class QListView;
+class QStackedLayout;
 class QPushButton;
 class QTreeWidget;
 
@@ -22,8 +24,15 @@ public:
 
     void Update(); // asks all of them
     void NewTask();
+    void Arrange(int arrangement); // of ShellClient
+    void MinimizeSelected();
+    void MaximizeSelected();
+    void BringToFront();
+    enum class View { LargeIcons, SmallIcons, Details };
+    void SetView(View);
 
 Q_SIGNALS:
+    void FoundOwnWindow(Vitre::ShellWindow*);
     void GoToProcess(int pid);
     void SwitchedTo(); // Task Manager gets out of the way
 
@@ -32,11 +41,14 @@ private:
     ShellWindow* Selected() const;
     void SwitchTo();
     void UpdateButtons();
-    void ShowMenu(QPoint);
+    void ShowMenu(QAbstractItemView&, QPoint);
+    void HideOwn();
 
     Launcher m_launcher;
     ShellClient* m_shell;
     QTreeWidget* m_list;
+    QListView* m_icons; // shows the same
+    QStackedLayout* m_views;
     QPushButton* m_end;
     QPushButton* m_switch;
 };

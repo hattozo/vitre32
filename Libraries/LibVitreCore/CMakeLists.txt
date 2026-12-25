@@ -1,6 +1,7 @@
 add_library(LibVitreCore STATIC
     ConfigFile.cpp
     DesktopEntry.cpp
+    GpuInfo.cpp
     Log.cpp
     PortablePty.cpp
     Sound.cpp
@@ -14,4 +15,4 @@ set_property(SOURCE PortablePty.cpp PROPERTY
     COMPILE_DEFINITIONS "VITRE_PTY_HEADER=<${VITRE_PTY_HEADER}>")
 set_property(SOURCE XdgPaths.cpp PROPERTY
     COMPILE_DEFINITIONS "VITRE_RES_INSTALL_DIR=\"${VITRE_RES_INSTALL_DIR}\"")
-target_link_libraries(LibVitreCore PRIVATE ${VITRE_PTY_LIBS})
+target_link_libraries(LibVitreCore PRIVATE ${VITRE_PTY_LIBS} ${CMAKE_DL_LIBS})

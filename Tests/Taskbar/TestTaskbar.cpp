@@ -511,6 +511,41 @@ TEST(BatteryInTheTray)
     CHECK(client.WaitFor([&] { return client.Window("Power Meter") == nullptr; }));
 }
 
+// Also in front of a program in full screen that hangs.
+TEST(TaskManagerStaysOnTop)
+{
+    Client client;
+    client.StartInput();
+    auto const path = (fs::path(s_trayProgram).parent_path() / "SystemMonitor").string();
+    auto const start = [&] {
+        auto const program = StartProgram({ path.c_str() });
+        CHECK(client.WaitFor([&] { return client.Window("Windows Task Manager") != nullptr; }));
+        ::usleep(500000);
+        return program;
+    };
+    auto const isInFront = [&] { return client.Screenshot()->At(640, 360) != Green; };
+    pid_t program = start();
+    {
+        TestWindow game(client, "Game", Green, 1000, 600);
+        xdg_toplevel_set_fullscreen(game.toplevel, nullptr);
+        CHECK(client.WaitFor([&] { return client.keyboardSurface == game.surface && client.Screenshot()->At(20, 710) == Green; }));
+        CHECK(isInFront());
+        ::kill(program, SIGTERM);
+        ::waitpid(program, nullptr, 0);
+        CHECK(client.WaitFor([&] { return !isInFront(); }));
+        // Unless the user turned that off
+        auto const settings = fs::path(std::getenv("XDG_CONFIG_HOME")) / "Vitre32/Settings.ini";
+        std::ofstream(settings, std::ios::app) << "\n[SystemMonitor]\nAlwaysOnTop=false\n";
+        program = start();
+        CHECK(isInFront()); // as it is the active one
+        zwlr_foreign_toplevel_handle_v1_activate(client.Window("Game")->handle, client.seat);
+        CHECK(client.WaitFor([&] { return !isInFront(); }));
+    }
+    ::kill(program, SIGTERM);
+    ::waitpid(program, nullptr, 0);
+    CHECK(client.WaitFor([&] { return client.Window("Windows Task Manager") == nullptr; }));
+}
+
 TEST(DesktopMenuIsAboveWindows)
 {
     Client client;

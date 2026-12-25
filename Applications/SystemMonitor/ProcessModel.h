@@ -2,19 +2,16 @@
 #pragma once
 
 #include <LibVitreCore/ProcessList.h>
-#include <LibVitreShell/Launcher.h>
 
 #include <QAbstractTableModel>
 #include <QElapsedTimer>
-#include <QHash>
-#include <QIcon>
 
 namespace Vitre {
 
 class ProcessModel final : public QAbstractTableModel {
     Q_OBJECT
 public:
-    enum Column { Name, Pid, Cpu, User, Virtual, Private, Threads, State, Parent, Command, ColumnCount };
+    enum Column { Name, Pid, Cpu, User, Virtual, Private, Threads, State, Parent, Command, CpuTime, ColumnCount };
     static constexpr int SortRole = Qt::UserRole;
 
     explicit ProcessModel(QObject* parent = nullptr);
@@ -23,7 +20,7 @@ public:
     // stays with them.
     void Update(std::vector<ProcessInfo> processes, double secondsSinceLast);
     void Update();
-    static bool IsDefault(Column column) { return column <= Threads; }
+    static bool IsDefault(Column column) { return column <= Cpu || column == CpuTime || column == Private; }
 
     ProcessInfo const& At(int row) const { return m_rows[std::size_t(row)].process; }
     int ThreadCount() const;
@@ -38,12 +35,9 @@ private:
         ProcessInfo process;
         double cpu { 0 }; // percent of all processors
     };
-    QIcon IconFor(ProcessInfo const&) const;
 
     std::vector<Row> m_rows;
     QElapsedTimer m_time;
-    mutable Launcher m_launcher;
-    mutable QHash<QString, QIcon> m_icons;
 };
 
 }

@@ -6,12 +6,14 @@
 #include <LibVitreCore/PortablePty.h>
 #include <LibVitreCore/ProcessList.h>
 #include <LibVitreCore/Sound.h>
+#include <LibVitreCore/GpuInfo.h>
 #include <LibVitreCore/SysInfo.h>
 #include <LibVitreCore/XdgPaths.h>
 
 #include <cerrno>
 #include <csignal>
 #include <cstdlib>
+#include <tuple>
 #include <filesystem>
 #include <fstream>
 #include <poll.h>
@@ -260,6 +262,56 @@ TEST(SoundsKnowTheirLength)
     std::ofstream(path) << "RIFF";
     CHECK(Sound::LengthOf(path).count() == 0);
     std::filesystem::remove(path);
+}
+
+TEST(ReadsGraphicsCards)
+{
+    namespace fs = std::filesystem;
+    char name[] = "/tmp/VitreGpuXXXXXX";
+    fs::path const root = ::mkdtemp(name);
+    auto const write = [&](std::string const& path, std::string const& text) {
+        fs::create_directories((root / path).parent_path());
+        std::ofstream(root / path) << text << '\n';
+    };
+    // One of AMD, whose kernel driver tells everything, and one of Intel
+    for (auto const& [card, address, driver] : { std::tuple { "card0", "0000:03:00.0", "amdgpu" }, { "card1", "0000:00:02.0", "i915" } }) {
+        auto const device = std::string("sys/devices/") + address;
+        write(device + "/vendor", card[4] == '0' ? "0x1002" : "0x8086");
+        write(device + "/device", card[4] == '0' ? "0x73bf" : "0x4680");
+        fs::create_directories(root / "sys/drivers" / driver);
+        fs::create_directory_symlink(root / "sys/drivers" / driver, root / device / "driver");
+        fs::create_directories(root / "sys/class/drm" / card);
+        fs::create_directory_symlink(root / device, root / "sys/class/drm" / card / "device");
+    }
+    fs::create_directories(root / "sys/class/drm/card0-DP-1"); // only a socket of it
+    write("sys/devices/0000:03:00.0/gpu_busy_percent", "42");
+    write("sys/devices/0000:03:00.0/mem_info_vram_used", "1073741824");
+    write("sys/devices/0000:03:00.0/mem_info_vram_total", "17179869184");
+    write("sys/devices/0000:03:00.0/hwmon/hwmon3/temp1_input", "61000");
+    write("usr/share/hwdata/pci.ids", "# a comment\n1002  AMD\n\t73bf  Navi 21 [Radeon RX 6800]\n8086  Intel\n\t4680  AlderLake-S GT1");
+    // A program that has the card of Intel open twice
+    fs::create_directories(root / "proc/123/fd");
+    for (auto const* file : { "5", "6" })
+        fs::create_symlink("/dev/dri/renderD129", root / "proc/123/fd" / file);
+    auto const use = [&](char const* nanoseconds) {
+        for (auto const* file : { "5", "6" })
+            write(std::string("proc/123/fdinfo/") + file, std::string("pos:\t0\ndrm-pdev:\t0000:00:02.0\ndrm-client-id:\t7\ndrm-engine-render:\t") + nanoseconds + " ns\ndrm-engine-copy:\t5 ns");
+    };
+    use("1000");
+    GpuReader reader(root);
+    auto gpus = reader.Read();
+    CHECK(gpus.size() == 2);
+    CHECK(gpus[1].name == "Radeon RX 6800" && gpus[1].percent == 42 && gpus[1].temperature == 61);
+    CHECK(gpus[1].usedBytes == 1ull << 30 && gpus[1].totalBytes == 16ull << 30);
+    CHECK(gpus[0].name == "AlderLake-S GT1" && gpus[0].percent == 0 && gpus[0].totalBytes == 0);
+    ::usleep(100000);
+    use("50001000"); // about half of the time
+    gpus = reader.Read();
+    CHECK(gpus[0].percent > 5 && gpus[0].percent < 51);
+    // One that sleeps isn't asked.
+    write("sys/devices/0000:03:00.0/power/runtime_status", "suspended");
+    CHECK(reader.Read()[1].percent == 0);
+    fs::remove_all(root);
 }
 
 TEST(SysInfoReadsMetrics)

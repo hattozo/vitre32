@@ -8,8 +8,10 @@
 
 #include <QCoreApplication>
 #include <QHeaderView>
+#include <QListView>
 #include <QMenu>
 #include <QPushButton>
+#include <QStackedLayout>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -36,7 +38,18 @@ ApplicationsTab::ApplicationsTab()
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(15, 15, 15, 12);
     layout->setSpacing(7);
-    layout->addWidget(m_list, 1);
+    m_icons = new QListView;
+    m_icons->setModel(m_list->model());
+    m_icons->setSelectionModel(m_list->selectionModel());
+    m_icons->setMovement(QListView::Static);
+    m_icons->setResizeMode(QListView::Adjust);
+    m_icons->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_icons->setContextMenuPolicy(Qt::CustomContextMenu);
+    m_icons->setAccessibleName(tr("Applications"));
+    m_views = new QStackedLayout;
+    m_views->addWidget(m_list);
+    m_views->addWidget(m_icons);
+    layout->addLayout(m_views, 1);
     auto* row = new QHBoxLayout;
     row->setSpacing(4);
     row->addStretch(1);
@@ -55,7 +68,10 @@ ApplicationsTab::ApplicationsTab()
     connect(start, &QPushButton::clicked, this, &ApplicationsTab::NewTask);
     connect(m_list, &QTreeWidget::itemActivated, this, &ApplicationsTab::SwitchTo);
     connect(m_list, &QTreeWidget::itemSelectionChanged, this, &ApplicationsTab::UpdateButtons);
-    connect(m_list, &QWidget::customContextMenuRequested, this, &ApplicationsTab::ShowMenu);
+    connect(m_icons, &QAbstractItemView::activated, this, &ApplicationsTab::SwitchTo);
+    for (auto* view : { static_cast<QAbstractItemView*>(m_list), static_cast<QAbstractItemView*>(m_icons) })
+        connect(view, &QWidget::customContextMenuRequested, this, [this, view](QPoint position) { ShowMenu(*view, position); });
+    connect(m_list->model(), &QAbstractItemModel::layoutChanged, this, &ApplicationsTab::HideOwn);
     for (auto* window : m_shell->Windows())
         Add(*window);
     connect(m_shell, &ShellClient::WindowAdded, this, [this](ShellWindow* window) { Add(*window); });
@@ -70,12 +86,14 @@ void ApplicationsTab::Add(ShellWindow& window)
         item->setText(0, window.Title().isEmpty() ? window.AppId() : window.Title());
         item->setIcon(0, Launcher::IconFor(m_launcher.FindForWindow(window.AppId())));
         item->setText(1, window.IsResponding() ? tr("Running") : tr("Not Responding"));
-        // Not itself
-        item->setHidden(window.AppId() == QCoreApplication::applicationName() || window.ProcessId() == QCoreApplication::applicationPid());
+        item->setData(0, Qt::UserRole + 1, window.ProcessId() == QCoreApplication::applicationPid());
+        HideOwn();
+        if (window.ProcessId() == QCoreApplication::applicationPid())
+            Q_EMIT FoundOwnWindow(&window);
     };
     update();
     m_list->addTopLevelItem(item);
-    update(); // it can only be hidden now
+    HideOwn();
     connect(&window, &ShellWindow::Changed, this, update);
     connect(&window, &ShellWindow::StatusChanged, this, update);
     connect(&window, &QObject::destroyed, this, [this, item] {
@@ -83,6 +101,51 @@ void ApplicationsTab::Add(ShellWindow& window)
         UpdateButtons();
     });
     window.Check();
+}
+
+void ApplicationsTab::HideOwn()
+{
+    for (int row = 0; row < m_list->topLevelItemCount(); ++row) {
+        bool const own = m_list->topLevelItem(row)->data(0, Qt::UserRole + 1).toBool();
+        m_list->topLevelItem(row)->setHidden(own);
+        m_icons->setRowHidden(row, own);
+    }
+}
+
+void ApplicationsTab::SetView(View view)
+{
+    bool const isLarge = view == View::LargeIcons;
+    m_icons->setViewMode(isLarge ? QListView::IconMode : QListView::ListMode);
+    m_icons->setMovement(QListView::Static); // the mode changes these
+    m_icons->setResizeMode(QListView::Adjust);
+    m_icons->setWrapping(true);
+    m_icons->setIconSize(isLarge ? QSize(32, 32) : QSize(16, 16));
+    m_icons->setGridSize(isLarge ? QSize(75, 75) : QSize());
+    m_icons->setWordWrap(isLarge);
+    m_views->setCurrentIndex(view != View::Details);
+}
+
+void ApplicationsTab::Arrange(int arrangement) { m_shell->ArrangeWindows(ShellClient::Arrangement(arrangement)); }
+
+void ApplicationsTab::MinimizeSelected()
+{
+    if (auto* window = Selected())
+        window->SetMinimized(true);
+}
+
+void ApplicationsTab::MaximizeSelected()
+{
+    if (auto* window = Selected()) {
+        if (window->IsMinimized())
+            window->Activate();
+        window->SetMaximized(true);
+    }
+}
+
+void ApplicationsTab::BringToFront()
+{
+    if (auto* window = Selected())
+        window->Activate();
 }
 
 ShellWindow* ApplicationsTab::Selected() const
@@ -113,11 +176,11 @@ void ApplicationsTab::UpdateButtons()
         button->setEnabled(Selected());
 }
 
-void ApplicationsTab::ShowMenu(QPoint position)
+void ApplicationsTab::ShowMenu(QAbstractItemView& view, QPoint position)
 {
     auto* menu = new QMenu(this);
     menu->setAttribute(Qt::WA_DeleteOnClose);
-    auto* window = m_list->itemAt(position) ? Selected() : nullptr;
+    auto* window = view.indexAt(position).isValid() ? Selected() : nullptr;
     if (!window) {
         menu->addAction(tr("&New Task (Run...)"), this, &ApplicationsTab::NewTask);
     } else {
@@ -136,7 +199,7 @@ void ApplicationsTab::ShowMenu(QPoint position)
         menu->addAction(tr("&End Task"), window, [window] { EndTask(*window); });
         menu->addAction(tr("&Go To Process"), window, [this, window] { Q_EMIT GoToProcess(window->ProcessId()); })->setEnabled(window->ProcessId() > 0);
     }
-    menu->popup(m_list->viewport()->mapToGlobal(position));
+    menu->popup(view.viewport()->mapToGlobal(position));
 }
 
 }

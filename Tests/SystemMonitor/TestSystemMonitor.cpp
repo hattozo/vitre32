@@ -44,7 +44,7 @@ private Q_SLOTS:
         QCOMPARE(c.sibling(c.row(), ProcessModel::Cpu).data(ProcessModel::SortRole).toDouble(), 50.0);
         for (int row = 0; row < 3; ++row) {
             if (model.At(row).pid == 2)
-                QCOMPARE(model.index(row, ProcessModel::Cpu).data().toString(), QStringLiteral("0"));
+                QCOMPARE(model.index(row, ProcessModel::Cpu).data().toString(), QStringLiteral("00"));
         }
         model.Update({}, 1);
         QCOMPARE(model.rowCount(), 0);
@@ -123,7 +123,7 @@ private Q_SLOTS:
         auto const answer = [&](QMessageBox::StandardButton button) {
             QTimer::singleShot(100, &window, [&window, button] { window.findChild<QMessageBox*>()->button(button)->click(); });
             for (auto* action : window.actions()) {
-                if (action->text() == QLatin1String("&Kill Process"))
+                if (action->text() == QLatin1String("&End Process"))
                     action->trigger();
             }
         };

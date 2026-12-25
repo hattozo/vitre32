@@ -101,7 +101,7 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 | `[FileManager]` | `View` (0 to 2), `ShowDotfiles`, `ShowToolbar`, `ShowLocationBar`, `ShowStatusBar`, `ShowFolderPane`, `FullAddress`; `WebView`, `OwnWindow`, `SingleClick` (of Folder Options, the last also for the desktop) |
 | `[MediaPlayer]` | `Volume`; `Visualization` (`Bars`, `Samples`, `AlbumCover`) |
 | `[PackageManager]` | `Show` (`Programs`, `Explicit`, `Everything`) |
-| `[SystemMonitor]` | `Frequency` (seconds, 0 for paused), `Column1` and so on, `Tab`, `Tree` |
+| `[SystemMonitor]` | `AlwaysOnTop`, `MinimizeOnUse`, `HideWhenMinimized`, `UpdateSpeed` (`High`, `Normal`, `Low`, `Paused`), `ApplicationsView` (0 to 2), `GraphPerProcessor`, `KernelTimes`, `Column1` and so on, `Tab`, `Tree` |
 
 `FileDialog.ini` beside it is what the file dialog remembers, which must not make every program read the settings again. `Shortcuts.ini` holds the global hotkeys that the user allowed. The log of a session is `~/.local/state/Vitre32/Session.log`.
 
@@ -125,6 +125,8 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 
 **Ctrl+Alt+Del and shutting down.** `CoverScreen` in the taskbar covers all screens and has windows of its own on a stack (`CoverWindow`): `ShutDownWindow`, and those of `SecurityWindow.cpp`. `PasswordChanger` answers the questions of `passwd`.  `Power` (in `LibVitreShell`) finds the command. The `loginctl` of systemd can't turn the computer off, unlike that of elogind, so `systemctl` does it there. Never try this without a sandbox that hides `/run`: it works.
 
+**Task Manager.** `SystemMonitor` has the menus and measures of Windows 2000. By the user's wish, the Performance page says what people of today understand, the meters have plain text, and graphics cards have a page (`GpuReader`, which only asks once someone looks).
+
 **Programs that hang.** The compositor pings them (`Toplevel::IsResponding`) when Task Manager asks, with `check_toplevel`. "End Task" (`EndTask.cpp`) closes a window and, if that has no effect, offers `kill_toplevel`.
 
 **Batteries.** `Battery` (in `LibVitreShell`) asks UPower, which also knows UPSs, and otherwise the system. `VITRE_TEST_POWER_SUPPLY=directory` pretends one. The virtual machine shows the original behaviour with a made-up ACPI table (`-acpitable`).
@@ -141,7 +143,7 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 
 **Screen sharing.** `Services/Portal` is a backend for xdg-desktop-portal, built only with PipeWire. The compositor sends an image only after a change and counts a cancelled one as sent, hence `Capture::StartOver()`. Run `TestPortal` several times at once after touching it. Image formats depend on the graphics driver (NVIDIA offers only three bytes per pixel), so use `SharedImage` and the `...Gpu` tests. Images stay on the graphics card (`GraphicsMemory`) if the other program can take them there: with two cards, some programs only work that way.
 
-**Global hotkeys.** The portal's `GlobalShortcuts` asks the user and then grabs keys with `grab_key`, which the compositor allows only to programs from its own directory. Keys without a modifier still reach the windows.
+**Global hotkeys.** The portal's `GlobalShortcuts` asks the user and then grabs keys with `grab_key`, which the compositor allows only to programs from its own directory. Keys without a modifier still reach the windows. The portal refuses programs that it has no name for, and takes the name from the unit of systemd that they run in: `Launcher::Run` with an id goes through `StartProgram`, which enters one and then becomes the program. A later move misses what the program has started by then. Tests that call the portal from a shell of another desktop have a name and prove nothing.
 
 **Notifications.** `Services/Notifications` owns `org.freedesktop.Notifications`. All notifications share one layer surface, whose mask lets the mouse through beside them.
 
@@ -154,6 +156,8 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 - wlroots headers are only included through `Services/WindowServer/Wlr.h`, which renames what C++ rejects (`static` in array parameters, `class`, `namespace`, `delete`). Anything they include from elsewhere must be included before that.
 - wlroots destroys scene nodes together with their surface. Holding one longer needs a destroy listener, as in `SurfaceNode`.
 - Wine asks X11 for the space of maximized windows (`Xwayland::UpdateWorkArea`). With a wrong answer, programs that draw their own frame, such as FL Studio, cover the taskbar. Wine 11.11 (in Vinegar) asks for a titlebar for maximized windows that have their own, and cuts off the top of their content; 11.23 no longer does.
+- Wine reads the space for windows once and keeps it as long as any of its processes live, which is often longer than a session. It only reads it again when the screens change, so `Xwayland::UpdatePrimaryScreen` pretends that, also for each new `explorer.exe`.
+- Whether a window in full screen covers the others depends on the focus (`Toplevel::CoversEverything`). Its dialogs and windows that are always on top must stay visible.
 - X11 sizes that Xwayland reports lag behind requests. `Xwayland.cpp` remembers what it last asked for, and works around windows that wlroots 0.20.2 misses. Repeat `TestXwayland` in parallel after touching it.
 - Qt opens an invisible file dialog of its own beside ours, which is modal. Ours must be shown after it (`FileDialogHelper`).
 - Popups of surfaces below the windows are in `Layer::Menu`, not within their parent.

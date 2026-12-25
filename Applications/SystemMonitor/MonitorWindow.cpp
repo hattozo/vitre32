@@ -11,6 +11,7 @@
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreShell/HelpMenu.h>
+#include <LibVitreWayland/ShellClient.h>
 
 #include <QActionGroup>
 #include <QGuiApplication>
@@ -22,6 +23,13 @@
 #include <QStatusBar>
 #include <QTabWidget>
 #include <QTreeView>
+#include <QCheckBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QGridLayout>
+#include <QPainter>
+#include <QPushButton>
+#include <QSystemTrayIcon>
 #include <QVBoxLayout>
 
 #include <cerrno>
@@ -31,8 +39,6 @@
 namespace Vitre {
 
 static constexpr char const* s_section = "SystemMonitor";
-
-static constexpr char const* s_tabs[] = { "applications", "processes", "graphs", "fs", "network" };
 
 static void Remember(std::string const& key, std::string const& value)
 {
@@ -47,15 +53,18 @@ MonitorWindow::MonitorWindow()
     , m_processes(new QTreeView)
     , m_sorted(new QSortFilterProxyModel(this))
     , m_performance(new PerformanceTab)
+    , m_graphics(GpuReader::HasAny() ? new GraphicsTab : nullptr)
     , m_storage(new StorageTab)
     , m_network(new NetworkTab)
     , m_processCount(new QLabel)
-    , m_threadCount(new QLabel)
     , m_cpu(new QLabel)
+    , m_memory(new QLabel)
+    , m_endProcess(new QPushButton(tr("&End Process")))
+    , m_tray(new QSystemTrayIcon(this))
 {
     setWindowTitle(tr("Windows Task Manager"));
     setWindowIcon(QIcon::fromTheme(QStringLiteral("utilities-system-monitor")));
-    resize(420, 440);
+    resize(394, 420);
 
     m_sorted->setSourceModel(&m_model);
     m_sorted->setSortRole(ProcessModel::SortRole);
@@ -63,33 +72,47 @@ MonitorWindow::MonitorWindow()
     m_processes->setModel(m_sorted);
     m_processes->setRootIsDecorated(false);
     m_processes->setUniformRowHeights(true);
-    m_processes->setIconSize({ 16, 16 });
     m_processes->setSortingEnabled(true);
     m_processes->sortByColumn(ProcessModel::Cpu, Qt::DescendingOrder);
     m_processes->setAccessibleName(tr("Processes"));
     m_processes->setObjectName(QStringLiteral("processes"));
-    int const widths[] = { 150, 55, 55, 65, 70, 70, 62, 65, 55, 300 };
+    int const widths[] = { 108, 50, 42, 70, 70, 70, 55, 65, 50, 300, 60 };
     for (int column = 0; column < ProcessModel::ColumnCount; ++column)
         m_processes->setColumnWidth(column, widths[column]);
+    // Where Windows has them. The numbers are part of the settings.
+    m_processes->header()->moveSection(ProcessModel::CpuTime, 3);
+    m_processes->header()->moveSection(m_processes->header()->visualIndex(ProcessModel::Private), 4);
     m_processes->header()->setStretchLastSection(false);
     m_processes->header()->setContextMenuPolicy(Qt::CustomContextMenu);
 
     auto* processTab = new QWidget;
     auto* column = new QVBoxLayout(processTab);
-    column->setContentsMargins(4, 4, 4, 4);
-    column->addWidget(m_processes);
-    m_tabs->addTab(m_applications, tr("Applications"));
-    m_tabs->addTab(processTab, tr("Processes"));
-    m_tabs->addTab(m_performance, tr("Performance"));
-    m_tabs->addTab(m_storage, tr("Storage"));
-    m_tabs->addTab(m_network, tr("Network"));
+    column->setContentsMargins(15, 15, 15, 12);
+    column->setSpacing(7);
+    column->addWidget(m_processes, 1);
+    m_endProcess->setFixedSize(100, 23);
+    column->addWidget(m_endProcess, 0, Qt::AlignRight);
+    auto const add = [this](QWidget* page, QString const& title, char const* id) {
+        m_tabs->addTab(page, title);
+        m_pages << QLatin1String(id);
+    };
+    add(m_applications, tr("Applications"), "applications");
+    add(processTab, tr("Processes"), "processes");
+    add(m_performance, tr("Performance"), "graphs");
+    if (m_graphics)
+        add(m_graphics, tr("Graphics"), "graphics");
+    add(m_storage, tr("Storage"), "fs");
+    add(m_network, tr("Network"), "network");
     auto* central = new QWidget;
     auto* around = new QVBoxLayout(central);
     around->setContentsMargins(4, 4, 4, 0);
     around->addWidget(m_tabs);
     setCentralWidget(central);
-    for (auto* label : { m_processCount, m_threadCount, m_cpu })
-        statusBar()->addWidget(label, 1);
+    m_processCount->setFixedWidth(94);
+    m_cpu->setFixedWidth(116);
+    statusBar()->addWidget(m_processCount);
+    statusBar()->addWidget(m_cpu);
+    statusBar()->addWidget(m_memory, 1);
 
     // Whatever is new in the tree shows what it has started.
     connect(m_sorted, &QAbstractItemModel::rowsInserted, this, [this](QModelIndex const& parent) {
@@ -100,7 +123,16 @@ MonitorWindow::MonitorWindow()
         OpenTab(QStringLiteral("processes"));
         Select(pid);
     });
-    connect(m_applications, &ApplicationsTab::SwitchedTo, this, &QWidget::showMinimized);
+    connect(m_applications, &ApplicationsTab::SwitchedTo, this, [this] {
+        if (m_minimizeOnUse->isChecked())
+            m_window ? m_window->SetMinimized(true) : showMinimized();
+    });
+    connect(m_applications, &ApplicationsTab::FoundOwnWindow, this, &MonitorWindow::FoundWindow);
+    connect(m_tray, &QSystemTrayIcon::activated, this, [this] {
+        show();
+        if (m_window)
+            m_window->Activate();
+    });
 
     CreateMenus();
     connect(&m_timer, &QTimer::timeout, this, [this] {
@@ -113,10 +145,13 @@ MonitorWindow::MonitorWindow()
         m_applications->isVisible() ? m_applications->Update() : void();
         m_storage->isVisible() ? m_storage->Update() : void();
         m_network->isVisible() ? m_network->Update() : void();
+        m_graphics && m_graphics->isVisible() ? m_graphics->Update() : void();
+        ShowMenusOf(m_tabs->currentIndex());
     });
     connect(m_processes->selectionModel(), &QItemSelectionModel::selectionChanged, this, &MonitorWindow::UpdateActions);
     OpenTab(QString::fromStdString(ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).Get(s_section, "Tab").value_or("applications")));
-    connect(m_tabs, &QTabWidget::currentChanged, this, [](int index) { Remember("Tab", s_tabs[index]); });
+    connect(m_tabs, &QTabWidget::currentChanged, this, [this](int index) { Remember("Tab", m_pages[index].toStdString()); });
+    ShowMenusOf(m_tabs->currentIndex());
     Refresh();
     UpdateActions();
     QTimer::singleShot(500, this, &MonitorWindow::Refresh); // the first differences
@@ -132,69 +167,153 @@ void MonitorWindow::CreateMenus()
         addAction(action);
         return action;
     };
-    auto* kill = make(tr("&Kill Process"), "vitre32-kill", QKeySequence(Qt::CTRL | Qt::Key_K), [this] { Signal(SIGKILL, tr("Do you really want to kill \"%1\" (PID %2)?")); });
-    kill->setShortcuts({ QKeySequence(Qt::CTRL | Qt::Key_K), QKeySequence(Qt::Key_Delete) });
-    auto* terminate = make(tr("Ask to &End"), "window-close", QKeySequence(Qt::CTRL | Qt::Key_E), [this] { Signal(SIGTERM, {}); });
-    auto* stop = make(tr("&Stop Process"), "vitre32-stop", QKeySequence(Qt::CTRL | Qt::Key_S), [this] { Signal(SIGSTOP, tr("Do you really want to stop \"%1\" (PID %2)?")); });
-    auto* resume = make(tr("&Continue Process"), "vitre32-continue", QKeySequence(Qt::CTRL | Qt::Key_G), [this] { Signal(SIGCONT, {}); });
+    auto* kill = make(tr("&End Process"), "", QKeySequence(Qt::Key_Delete), [this] {
+        Signal(SIGKILL, tr("WARNING: Ending a process can cause undesired results including loss of data and system instability. The process will not be given the chance to save its state or data before it is ended.\n\nAre you sure you want to end \"%1\" (PID %2)?"));
+    });
+    kill->setShortcuts({ QKeySequence(Qt::Key_Delete), QKeySequence(Qt::CTRL | Qt::Key_K) });
+    auto* terminate = make(tr("Ask to &Close"), "", QKeySequence(Qt::CTRL | Qt::Key_E), [this] { Signal(SIGTERM, {}); });
+    auto* stop = make(tr("&Suspend"), "", QKeySequence(Qt::CTRL | Qt::Key_S), [this] { Signal(SIGSTOP, tr("Do you really want to suspend \"%1\" (PID %2)?")); });
+    auto* resume = make(tr("&Resume"), "", QKeySequence(Qt::CTRL | Qt::Key_G), [this] { Signal(SIGCONT, {}); });
     m_processActions = { kill, terminate, stop, resume };
+    connect(m_endProcess, &QPushButton::clicked, kill, &QAction::trigger);
 
+    // The menus of Windows 2000, with its explanations in the status bar. Some
+    // are only there on one page.
+    auto const explain = [](QAction* action, QString const& text) {
+        action->setStatusTip(text);
+        return action;
+    };
+    auto const only = [this](QString const& page, QList<QAction*> const& actions) {
+        for (auto* action : actions)
+            m_onlyOn.append({ action, page });
+    };
     auto* file = menuBar()->addMenu(tr("&File"));
-    file->addAction(make(tr("&New Task (Run...)"), "", {}, [this] { m_applications->NewTask(); }));
+    file->addAction(explain(make(tr("&New Task (Run...)"), "", {}, [this] { m_applications->NewTask(); }), tr("Runs a new program")));
     file->addSeparator();
-    file->addActions(m_processActions);
-    file->addSeparator();
-    file->addAction(make(tr("&Quit"), "", QKeySequence(Qt::CTRL | Qt::Key_Q), [this] { close(); }));
+    file->addAction(explain(make(tr("E&xit Task Manager"), "", QKeySequence(Qt::CTRL | Qt::Key_Q), [this] { close(); }), tr("Exits the Task Manager application")));
 
-    auto* frequency = menuBar()->addMenu(tr("F&requency"));
-    auto* group = new QActionGroup(this);
-    int const chosen = settings.GetInt(s_section, "Frequency").value_or(3);
-    auto const set = [this](int seconds) { seconds ? m_timer.start(seconds * 1000) : m_timer.stop(); };
-    for (int seconds : { 1, 3, 5, 0 }) {
-        auto* action = make(seconds ? tr("&%1 sec").arg(seconds) : tr("&Paused"), "", {}, [seconds, set] {
-            set(seconds);
-            Remember("Frequency", std::to_string(seconds));
+    auto* options = menuBar()->addMenu(tr("&Options"));
+    auto const option = [&](QString const& text, char const* key, bool byDefault, QString const& explanation, auto&& changed) {
+        auto* action = make(text, "", {}, [key, changed](bool on) {
+            Remember(key, on ? "true" : "false");
+            changed();
         });
         action->setCheckable(true);
-        action->setChecked(seconds == chosen);
-        group->addAction(action);
-        frequency->addAction(action);
-    }
-    if (!group->checkedAction())
-        group->actions().at(1)->setChecked(true);
-    set(chosen == 1 || chosen == 5 || chosen == 0 ? chosen : 3);
-    frequency->addSeparator();
-    frequency->addAction(make(tr("&Refresh Now"), "view-refresh", QKeySequence(Qt::Key_F5), [this] { Refresh(); }));
+        action->setChecked(settings.GetBool(s_section, key).value_or(byDefault));
+        options->addAction(explain(action, explanation));
+        return action;
+    };
+    m_onTop = option(tr("&Always On Top"), "AlwaysOnTop", true, tr("Task Manager remains in front of all other windows unless minimized"), [this] {
+        if (m_window)
+            m_window->SetAlwaysOnTop(m_onTop->isChecked());
+    });
+    m_minimizeOnUse = option(tr("&Minimize On Use"), "MinimizeOnUse", true, tr("Task Manager is minimized when a SwitchTo operation is performed"), [] {});
+    m_hideWhenMinimized = option(tr("&Hide When Minimized"), "HideWhenMinimized", false, tr("Hide the Task Manager when it is minimized"), [] {});
 
     auto* view = menuBar()->addMenu(tr("&View"));
-    auto* tree = make(tr("Show Processes as &Tree"), "", QKeySequence(Qt::CTRL | Qt::Key_T), [this](bool show) {
+    view->addAction(explain(make(tr("&Refresh Now"), "", QKeySequence(Qt::Key_F5), [this] { Refresh(); }), tr("Force Task Manager to update now, regardless of Update Speed setting")));
+    auto* speeds = view->addMenu(tr("&Update Speed"));
+    auto* group = new QActionGroup(this);
+    auto const chosen = QString::fromStdString(settings.Get(s_section, "UpdateSpeed").value_or("Normal"));
+    struct {
+        QString text;
+        char const* name;
+        int milliseconds;
+        QString explanation;
+    } const all[] = {
+        { tr("&High"), "High", 500, tr("Updates the display twice per second") },
+        { tr("&Normal"), "Normal", 1000, tr("Updates the display once per second") },
+        { tr("&Low"), "Low", 4000, tr("Updates the display every four seconds") },
+        { tr("&Paused"), "Paused", 0, tr("Display does not automatically update") },
+    };
+    for (auto const& speed : all) {
+        auto* action = make(speed.text, "", {}, [this, name = speed.name, milliseconds = speed.milliseconds] {
+            milliseconds ? m_timer.start(milliseconds) : m_timer.stop();
+            Remember("UpdateSpeed", name);
+        });
+        action->setCheckable(true);
+        group->addAction(action);
+        speeds->addAction(explain(action, speed.explanation));
+        if (chosen == QLatin1String(speed.name) || (!group->checkedAction() && speed.milliseconds == 1000)) {
+            action->setChecked(true);
+            speed.milliseconds ? m_timer.start(speed.milliseconds) : m_timer.stop();
+        }
+    }
+    view->addSeparator();
+
+    auto* icons = new QActionGroup(this);
+    int const shownAs = std::clamp(settings.GetInt(s_section, "ApplicationsView").value_or(2), 0, 2);
+    int number = 0;
+    for (auto const& [text, explanation] : { std::pair { tr("Lar&ge Icons"), tr("Displays tasks by using large icons") },
+             { tr("S&mall Icons"), tr("Displays tasks by using small icons") }, { tr("&Details"), tr("Displays information about each task") } }) {
+        auto* action = make(text, "", {}, [this, number] {
+            m_applications->SetView(ApplicationsTab::View(number));
+            Remember("ApplicationsView", std::to_string(number));
+        });
+        action->setCheckable(true);
+        action->setChecked(number == shownAs);
+        icons->addAction(action);
+        view->addAction(explain(action, explanation));
+        only(QStringLiteral("applications"), { action });
+        ++number;
+    }
+    m_applications->SetView(ApplicationsTab::View(shownAs));
+
+    m_showTree = make(tr("Show Processes as &Tree"), "", QKeySequence(Qt::CTRL | Qt::Key_T), [this](bool show) {
         ShowTree(show);
         Remember("Tree", show ? "true" : "false");
     });
-    tree->setCheckable(true);
-    tree->setChecked(settings.GetBool(s_section, "Tree").value_or(false));
-    view->addAction(tree);
-    if (tree->isChecked())
+    m_showTree->setCheckable(true);
+    m_showTree->setChecked(settings.GetBool(s_section, "Tree").value_or(false));
+    if (m_showTree->isChecked())
         ShowTree(true);
-    auto* columns = view->addMenu(tr("&Columns"));
-    for (int column = 1; column < ProcessModel::ColumnCount; ++column) {
-        auto const title = m_model.headerData(column, Qt::Horizontal, Qt::DisplayRole).toString();
-        auto const key = "Column" + std::to_string(column);
-        auto* action = columns->addAction(title, this, [this, column, key](bool show) {
-            m_processes->setColumnHidden(column, !show);
-            Remember(key, show ? "true" : "false");
+    auto* columns = make(tr("&Select Columns..."), "", {}, [this] { ChooseColumns(); });
+    view->addActions({ explain(columns, tr("Select which columns will be visible on the Process page")), explain(m_showTree, tr("Shows below each process those that it started")) });
+    only(QStringLiteral("processes"), { columns, m_showTree });
+    for (int column = 1; column < ProcessModel::ColumnCount; ++column)
+        m_processes->setColumnHidden(column, !settings.GetBool(s_section, "Column" + std::to_string(column)).value_or(ProcessModel::IsDefault(ProcessModel::Column(column))));
+    connect(m_processes->header(), &QWidget::customContextMenuRequested, columns, &QAction::trigger);
+
+    auto* history = view->addMenu(tr("&CPU History"));
+    auto* graphs = new QActionGroup(this);
+    bool const each = settings.GetBool(s_section, "GraphPerProcessor").value_or(true);
+    for (bool const isEach : { false, true }) {
+        auto* action = make(isEach ? tr("One Graph &Per CPU") : tr("&One Graph, All CPUs"), "", {}, [this, isEach] {
+            m_performance->ShowEachProcessor(isEach);
+            Remember("GraphPerProcessor", isEach ? "true" : "false");
         });
-        bool const shown = settings.GetBool(s_section, key).value_or(ProcessModel::IsDefault(ProcessModel::Column(column)));
         action->setCheckable(true);
-        action->setChecked(shown);
-        m_processes->setColumnHidden(column, !shown);
+        action->setChecked(isEach == each);
+        graphs->addAction(action);
+        history->addAction(explain(action, isEach ? tr("Each CPU has its own history graph") : tr("A single history graph shows total CPU usage")));
     }
-    connect(m_processes->header(), &QWidget::customContextMenuRequested, this,
-        [this, columns](QPoint position) { columns->popup(m_processes->header()->mapToGlobal(position)); });
+    m_performance->ShowEachProcessor(each);
+    auto* kernel = make(tr("&Show Kernel Times"), "", {}, [this](bool show) {
+        m_performance->ShowKernelTimes(show);
+        Remember("KernelTimes", show ? "true" : "false");
+    });
+    kernel->setCheckable(true);
+    kernel->setChecked(settings.GetBool(s_section, "KernelTimes").value_or(false));
+    m_performance->ShowKernelTimes(kernel->isChecked());
+    view->addAction(explain(kernel, tr("Displays kernel time in the performance graphs")));
+    only(QStringLiteral("graphs"), { history->menuAction(), kernel });
+
+    auto* windows = menuBar()->addMenu(tr("&Windows"));
+    using Arrangement = ShellClient::Arrangement;
+    auto const arrange = [&](QString const& text, Arrangement arrangement, QString const& explanation) {
+        windows->addAction(explain(make(text, "", {}, [this, arrangement] { m_applications->Arrange(int(arrangement)); }), explanation));
+    };
+    arrange(tr("Tile &Horizontally"), Arrangement::TileHorizontally, tr("Tiles the windows horizontally on the desktop"));
+    arrange(tr("Tile &Vertically"), Arrangement::TileVertically, tr("Tiles the windows vertically on the desktop"));
+    windows->addAction(explain(make(tr("&Minimize"), "", {}, [this] { m_applications->MinimizeSelected(); }), tr("Minimizes the windows")));
+    windows->addAction(explain(make(tr("Ma&ximize"), "", {}, [this] { m_applications->MaximizeSelected(); }), tr("Maximizes the windows")));
+    arrange(tr("&Cascade"), Arrangement::Cascade, tr("Cascades the windows diagonally on the desktop"));
+    windows->addAction(explain(make(tr("&Bring To Front"), "", {}, [this] { m_applications->BringToFront(); }), tr("Brings the windows to the front, but doesn't switch to them")));
+    only(QStringLiteral("applications"), { windows->menuAction() });
     AddHelpMenu(*this, tr("Task Manager"));
 
     m_processes->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(m_processes, &QWidget::customContextMenuRequested, this, [this, kill, tree](QPoint position) {
+    connect(m_processes, &QWidget::customContextMenuRequested, this, [this, kill](QPoint position) {
         if (!Selected())
             return;
         auto* menu = new QMenu(this);
@@ -202,15 +321,92 @@ void MonitorWindow::CreateMenus()
         menu->addActions(m_processActions);
         menu->setDefaultAction(kill);
         menu->addSeparator();
-        menu->addAction(tree);
+        menu->addAction(m_showTree);
         menu->popup(m_processes->viewport()->mapToGlobal(position));
     });
+}
+
+void MonitorWindow::ShowMenusOf(int page)
+{
+    for (auto const& [action, name] : m_onlyOn)
+        action->setVisible(name == m_pages[page]);
+}
+
+void MonitorWindow::ChooseColumns()
+{
+    auto* dialog = new QDialog(this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowTitle(tr("Select Columns"));
+    auto* layout = new QVBoxLayout(dialog);
+    layout->setContentsMargins(11, 11, 11, 11);
+    layout->setSpacing(8);
+    auto* text = new QLabel(tr("Select the columns that will appear on the Process page of the Task Manager."));
+    text->setWordWrap(true);
+    layout->addWidget(text);
+    auto* grid = new QGridLayout;
+    grid->setHorizontalSpacing(20);
+    QList<std::pair<int, QCheckBox*>> boxes;
+    int const rows = (ProcessModel::ColumnCount + 1) / 2;
+    for (int column = 0; column < ProcessModel::ColumnCount; ++column) {
+        auto* box = new QCheckBox(m_model.headerData(column, Qt::Horizontal, Qt::DisplayRole).toString());
+        box->setChecked(!m_processes->isColumnHidden(column));
+        box->setEnabled(column != ProcessModel::Name);
+        grid->addWidget(box, column % rows, column / rows);
+        boxes.append({ column, box });
+    }
+    layout->addLayout(grid);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    layout->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    connect(buttons, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
+    connect(dialog, &QDialog::accepted, this, [this, boxes] {
+        for (auto const& [column, box] : boxes) {
+            if (column == ProcessModel::Name)
+                continue;
+            m_processes->setColumnHidden(column, !box->isChecked());
+            Remember("Column" + std::to_string(column), box->isChecked() ? "true" : "false");
+        }
+    });
+    dialog->open();
+}
+
+// This one, or a dialog of it.
+void MonitorWindow::FoundWindow(ShellWindow* window)
+{
+    if (window == m_window || window->Title() != windowTitle())
+        return;
+    m_window = window;
+    window->SetAlwaysOnTop(m_onTop->isChecked());
+    // Qt never hears of it when the user minimizes a window on Wayland.
+    connect(window, &ShellWindow::Changed, this, [this, window] {
+        if (window == m_window && window->IsMinimized() && m_hideWhenMinimized->isChecked() && m_tray->isVisible())
+            hide();
+    });
+}
+
+// How busy the processors are, as long as Task Manager runs.
+void MonitorWindow::ShowInTray()
+{
+    int const percent = m_performance->CpuPercent();
+    QPixmap picture(16, 16);
+    picture.fill(Qt::transparent);
+    QPainter painter(&picture);
+    painter.fillRect(2, 1, 12, 14, QColor(0, 64, 0));
+    int const height = std::clamp((percent * 14 + 50) / 100, 0, 14);
+    painter.fillRect(2, 15 - height, 12, height, QColor(0, 255, 0));
+    painter.setPen(QColor(0, 128, 0));
+    painter.drawRect(1, 0, 13, 15);
+    painter.end();
+    m_tray->setIcon(picture);
+    m_tray->setToolTip(tr("CPU Usage: %1%").arg(percent));
+    if (!m_tray->isVisible())
+        m_tray->show();
 }
 
 void MonitorWindow::OpenTab(QString const& id)
 {
     for (int i = 0; i < m_tabs->count(); ++i) {
-        if (id == QLatin1String(s_tabs[i]))
+        if (id == m_pages[i])
             m_tabs->setCurrentIndex(i);
     }
 }
@@ -228,8 +424,12 @@ void MonitorWindow::Refresh()
     if (m_network->isVisible())
         m_network->Update();
     m_processCount->setText(tr("Processes: %1").arg(m_model.rowCount()));
-    m_threadCount->setText(tr("Threads: %1").arg(m_model.ThreadCount()));
-    m_cpu->setText(tr("CPU usage: %1%").arg(m_performance->CpuPercent()));
+    m_cpu->setText(tr("CPU Usage: %1%").arg(m_performance->CpuPercent()));
+    m_memory->setText(tr("Mem Usage: %1").arg(m_performance->MemoryText()));
+    m_performance->SetCounts(m_model.rowCount(), m_model.ThreadCount());
+    if (m_graphics)
+        m_graphics->Update();
+    ShowInTray();
 }
 
 ProcessInfo const* MonitorWindow::Selected() const
@@ -275,6 +475,7 @@ void MonitorWindow::UpdateActions()
 {
     for (auto* action : m_processActions)
         action->setEnabled(Selected());
+    m_endProcess->setEnabled(Selected());
 }
 
 void MonitorWindow::Signal(int number, QString const& question)

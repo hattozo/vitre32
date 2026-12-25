@@ -15,7 +15,6 @@ namespace Vitre {
 ProcessModel::ProcessModel(QObject* parent)
     : QAbstractTableModel(parent)
 {
-    connect(&m_launcher, &Launcher::Changed, this, [this] { m_icons.clear(); });
 }
 
 void ProcessModel::Update()
@@ -72,30 +71,10 @@ int ProcessModel::ThreadCount() const
     return count;
 }
 
-QIcon ProcessModel::IconFor(ProcessInfo const& process) const
-{
-    auto const name = QString::fromStdString(process.name);
-    auto it = m_icons.constFind(name);
-    if (it == m_icons.constEnd()) {
-        QIcon icon;
-        if (process.command.empty()) {
-            icon = QIcon::fromTheme(QStringLiteral("applications-system")); // the kernel's
-        } else if (auto const* entry = m_launcher.FindForWindow(name)) {
-            icon = Launcher::IconFor(entry);
-        }
-        if (icon.isNull())
-            icon = QIcon::fromTheme(QStringLiteral("application-x-executable"));
-        it = m_icons.insert(name, icon);
-    }
-    return *it;
-}
-
 QVariant ProcessModel::data(QModelIndex const& index, int role) const
 {
     auto const& row = m_rows[std::size_t(index.row())];
     auto const& process = row.process;
-    if (role == Qt::DecorationRole)
-        return index.column() == Name ? QVariant(IconFor(process)) : QVariant();
     if (role == Qt::TextAlignmentRole) {
         return headerData(index.column(), Qt::Horizontal, role);
     }
@@ -104,7 +83,7 @@ QVariant ProcessModel::data(QModelIndex const& index, int role) const
     if (role != Qt::DisplayRole && role != SortRole)
         return {};
     bool const shown = role == Qt::DisplayRole;
-    auto const size = [&](std::uint64_t bytes) { return shown ? QVariant(HumanSize(qint64(bytes))) : QVariant(qulonglong(bytes)); };
+    auto const size = [&](std::uint64_t bytes) { return shown ? QVariant(HumanSize(qint64(bytes)).replace(QLatin1String("iB"), QLatin1String("B"))) : QVariant(qulonglong(bytes)); };
     switch (index.column()) {
     case Name:
         return QString::fromStdString(process.name);
@@ -113,7 +92,13 @@ QVariant ProcessModel::data(QModelIndex const& index, int role) const
     case Cpu:
         if (!shown)
             return row.cpu;
-        return row.cpu < 0.05 ? QStringLiteral("0") : QString::number(row.cpu, 'f', 1);
+        return QStringLiteral("%1").arg(qRound(row.cpu), 2, 10, QLatin1Char('0'));
+    case CpuTime: {
+        if (!shown)
+            return process.cpuSeconds;
+        auto const time = qint64(process.cpuSeconds);
+        return QStringLiteral("%1:%2:%3").arg(time / 3600).arg(time / 60 % 60, 2, 10, QLatin1Char('0')).arg(time % 60, 2, 10, QLatin1Char('0'));
+    }
     case User:
         return QString::fromStdString(process.user);
     case Virtual:
@@ -158,16 +143,17 @@ QVariant ProcessModel::headerData(int section, Qt::Orientation orientation, int 
     if (role != Qt::DisplayRole)
         return {};
     switch (section) {
-    case Name: return tr("Name");
+    case Name: return tr("Image Name");
     case Pid: return tr("PID");
     case Cpu: return tr("CPU");
-    case User: return tr("User");
-    case Virtual: return tr("Virtual");
-    case Private: return tr("Private");
+    case User: return tr("User Name");
+    case Virtual: return tr("VM Size");
+    case Private: return tr("Mem Usage");
     case Threads: return tr("Threads");
     case State: return tr("State");
     case Parent: return tr("Parent");
     case Command: return tr("Command");
+    case CpuTime: return tr("CPU Time");
     default: return {};
     }
 }
