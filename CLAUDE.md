@@ -185,6 +185,7 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 - Wine reads the space for windows once and keeps it as long as any of its processes live, which is often longer than a session. It only reads it again when the screens change, so `Xwayland::UpdatePrimaryScreen` pretends that, also for each new `explorer.exe`.
 - Whether a window in full screen covers the others depends on the focus (`Toplevel::CoversEverything`). Its dialogs and windows that are always on top must stay visible. The dialogs of a window that is always on top are, too (`IsOnTop`).
 - Menus of many programs in Wine (with Qt, or Photoshop) are ordinary windows without a frame that belong to another one. Those are the only X11 windows that choose their place (`PlacesItself`); all others are centered.
+- Some programs, such as the overlay of GPU Screen Recorder, grab the keyboard and pass its keys on through a uinput device without lights. Caps Lock therefore belongs to all keyboards (`Input::ShareLocks`).
 - A menu that opens from an action of another menu is closed at once. Use a window, as `WirelessWindow` does.
 - X11 sizes that Xwayland reports lag behind requests. `Xwayland.cpp` remembers what it last asked for, and works around windows that wlroots 0.20.2 misses. Repeat `TestXwayland` in parallel after touching it.
 - Qt opens an invisible file dialog of its own beside ours, which is modal. Ours must be shown after it (`FileDialogHelper`).

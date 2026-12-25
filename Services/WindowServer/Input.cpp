@@ -446,6 +446,9 @@ void Input::AddKeyboard(wlr_keyboard* keyboard)
     k->keyboard = keyboard;
     k->key.Connect(keyboard->events.key, [this, k](void* data) { Key(*k, *static_cast<wlr_keyboard_key_event*>(data)); });
     k->modifiers.Connect(keyboard->events.modifiers, [this, k](void*) {
+        if (m_isSharingLocks)
+            return;
+        ShareLocks(*k->keyboard);
         wlr_seat_set_keyboard(m_seat, k->keyboard);
         wlr_seat_keyboard_notify_modifiers(m_seat, &k->keyboard->modifiers);
         if (!(wlr_keyboard_get_modifiers(k->keyboard) & WLR_MODIFIER_ALT))
@@ -461,8 +464,30 @@ void Input::AddKeyboard(wlr_keyboard* keyboard)
         if (current)
             wlr_seat_set_keyboard(m_seat, m_keyboards.empty() ? &m_noKeyboard : m_keyboards.back()->keyboard);
     });
+    auto const* before = wlr_seat_get_keyboard(m_seat);
     m_keyboards.push_back(std::move(entry));
+    if (before && before != &m_noKeyboard)
+        ShareLocks(*before);
     wlr_seat_set_keyboard(m_seat, keyboard);
+}
+
+// Caps Lock, Num Lock and the chosen layout are those of all keyboards, and so
+// are their lights: some programs take a keyboard for themselves, and pass its
+// keys on through one of their own that has none.
+void Input::ShareLocks(wlr_keyboard const& from)
+{
+    // One that brings its own keymap may count them differently.
+    auto const isOwn = [](wlr_keyboard const& keyboard) { return !wlr_input_device_get_virtual_keyboard(const_cast<wlr_input_device*>(&keyboard.base)); };
+    if (!isOwn(from))
+        return;
+    m_isSharingLocks = true;
+    for (auto const& entry : m_keyboards) {
+        auto* other = entry->keyboard;
+        auto const& now = other->modifiers;
+        if (other != &from && isOwn(*other) && (now.locked != from.modifiers.locked || now.group != from.modifiers.group))
+            wlr_keyboard_notify_modifiers(other, now.depressed, now.latched, from.modifiers.locked, from.modifiers.group);
+    }
+    m_isSharingLocks = false;
 }
 
 void Input::FocusKeyboard(wlr_surface* surface)

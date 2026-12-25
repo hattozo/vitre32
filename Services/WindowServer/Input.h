@@ -91,6 +91,8 @@ private:
 
     void AddKeyboard(wlr_keyboard*);
     void ApplyLayout(wlr_keyboard*) const;
+    void ShareLocks(wlr_keyboard const& from);
+    bool m_isSharingLocks { false };
     void Configure(wlr_input_device&) const;
     void Key(Keyboard&, wlr_keyboard_key_event const&);
     bool HandleBinding(std::uint32_t modifiers, xkb_keysym_t);
