@@ -4,6 +4,7 @@
 #include "Dialogs.h"
 #include "ShutDownScreen.h"
 
+#include <LibVitreShell/Places.h>
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
@@ -267,35 +268,6 @@ void StartMenu::FillPrograms()
         m_programs->addAction(tr("(Empty)"))->setEnabled(false);
 }
 
-// What programs opened lately, which GTK, Qt and many others note down.
-static QStringList RecentFiles()
-{
-    QFile file(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/recently-used.xbel"));
-    // One that is this large is not worth the wait.
-    if (!file.open(QIODevice::ReadOnly) || file.size() > 8 * 1024 * 1024)
-        return {};
-    std::vector<std::pair<QDateTime, QString>> found;
-    QXmlStreamReader xml(&file);
-    while (!xml.atEnd()) {
-        if (xml.readNext() != QXmlStreamReader::StartElement || xml.name() != QLatin1String("bookmark"))
-            continue;
-        QUrl const url(xml.attributes().value(QLatin1String("href")).toString());
-        if (url.isLocalFile())
-            found.emplace_back(QDateTime::fromString(xml.attributes().value(QLatin1String("modified")).toString(), Qt::ISODate), url.toLocalFile());
-    }
-    std::sort(found.begin(), found.end(), [](auto const& a, auto const& b) { return a.first > b.first; });
-    QStringList files;
-    for (auto const& [time, path] : found) {
-        if (files.size() == s_mostDocuments)
-            break;
-        // On a network drive that is gone, this could take long.
-        if (QFileInfo const info(path); info.isFile() && !files.contains(path))
-            files << path;
-    }
-    std::sort(files.begin(), files.end(), [](auto const& a, auto const& b) { return QFileInfo(a).fileName().compare(QFileInfo(b).fileName(), Qt::CaseInsensitive) < 0; });
-    return files;
-}
-
 void StartMenu::FillDocuments()
 {
     m_documents->clear();
@@ -317,7 +289,8 @@ void StartMenu::FillDocuments()
         m_documents->addAction(QIcon::fromTheme(QStringLiteral("my-documents")), tr("My Documents"), this, [own] { RunOwn("FileManager", { own }); });
     }
     m_documents->addSeparator();
-    auto const files = RecentFiles();
+    auto files = RecentFiles(s_mostDocuments);
+    std::sort(files.begin(), files.end(), [](auto const& a, auto const& b) { return QFileInfo(a).fileName().compare(QFileInfo(b).fileName(), Qt::CaseInsensitive) < 0; });
     for (auto const& path : files) {
         QFileInfo const file(path);
         auto const name = fontMetrics().elidedText(file.fileName(), Qt::ElideMiddle, 250);

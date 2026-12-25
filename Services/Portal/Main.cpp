@@ -3,6 +3,7 @@
 //   --take-over  first ends the programs that another desktop left behind
 //   --release    only does that, when Vitre32 ends
 #include "AppChooser.h"
+#include "FileChooser.h"
 #include "GlobalShortcuts.h"
 #include "ScreenCast.h"
 
@@ -54,6 +55,7 @@ int main(int argc, char** argv)
     // More interfaces of the same object
     new GlobalShortcuts(screenCast);
     new AppChooser(screenCast);
+    new FileChooser(screenCast);
     auto bus = QDBusConnection::sessionBus();
     if (!bus.registerObject(QStringLiteral("/org/freedesktop/portal/desktop"), &screenCast,
             QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllProperties | QDBusConnection::ExportAdaptors)

@@ -1,13 +1,17 @@
 add_library(LibVitreShell STATIC
     Banner.cpp
+    FileDialog.cpp
+    FileModel.cpp
     HelpMenu.cpp
     IconDelegate.cpp
     IconView.cpp
     Launcher.cpp
     MissingParts.cpp
     OpenWithDialog.cpp
+    PathBar.cpp
     Places.cpp
     ProgramFile.cpp
+    Thumbnails.cpp
     TrashCan.cpp
     Volume.cpp)
 set_target_properties(LibVitreShell PROPERTIES OUTPUT_NAME Vitre32Shell AUTOMOC ON)

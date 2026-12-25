@@ -231,6 +231,32 @@ def inner(programs):
 
         check(choose(28) == (0, {"choice": "org.vitre32.ImageViewer"}), "the program chosen last time is offered first")
         check(choose(1) == (1, {}), "choosing a program can be cancelled")
+
+        # Files, as GTK programs and browsers ask for them
+        def ask_for_file(method, options, *codes):
+            answers = []
+            bus.call("org.freedesktop.impl.portal.desktop.vitre32", path, "org.freedesktop.impl.portal.FileChooser", method,
+                     GLib.Variant("(osssa{sv})", (f"/org/freedesktop/portal/desktop/request/test/f{next(counter)}", "", "", "Files", options)),
+                     None, 0, 15000, None, lambda b, r: answers.append(b.call_finish(r).unpack()))
+            wait_for(lambda: False, 1)
+            press(*codes)
+            wait_for(lambda: answers)
+            return answers[0]
+
+        folder = os.environ["HOME"] + "/files"
+        os.makedirs(folder)
+        with open(folder + "/a b.txt", "w") as file:
+            file.write("x")
+        folder_bytes = GLib.Variant("ay", folder.encode() + b"\0")
+        filters = [("Texts", [(0, "*.txt")]), ("Pictures", [(1, "image/*")])]
+        response, results = ask_for_file("SaveFile", {
+            "current_folder": folder_bytes, "current_name": GLib.Variant("s", "c d.txt"), "filters": GLib.Variant("a(sa(us))", filters),
+            "current_filter": GLib.Variant("(sa(us))", filters[1]), "choices": GLib.Variant("a(ssa(ss)s)", [("ro", "Read only", [], "true"), ("enc", "Encoding", [("u", "UTF-8"), ("l", "Latin")], "l")])}, 28)
+        check(response == 0 and results["uris"] == [f"file://{folder}/c%20d.txt"], "a program can save a file")
+        check(results.get("current_filter") == filters[1] and dict(results.get("choices", [])) == {"ro": "true", "enc": "l"}, "and hears about the filter and its own options")
+        response, results = ask_for_file("OpenFile", {"current_file": GLib.Variant("ay", (folder + "/a b.txt").encode() + b"\0")}, 28)
+        check(response == 0 and results["uris"] == [f"file://{folder}/a%20b.txt"], "a program can open a file")
+        check(ask_for_file("OpenFile", {}, 1) == (1, {}), "choosing a file can be cancelled")
         check(children[2].poll() is None, "the backend survives")
     finally:
         for child in children:

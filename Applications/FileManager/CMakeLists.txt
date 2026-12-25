@@ -1,6 +1,5 @@
 add_executable(FileManager
     AddressBar.cpp
-    FileModel.cpp
     FileOperation.cpp
     FileTable.cpp
     FileTransfer.cpp

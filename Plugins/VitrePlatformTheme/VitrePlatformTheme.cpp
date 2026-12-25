@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
+#include "FileDialogHelper.h"
+
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtTheme.h>
@@ -73,6 +75,12 @@ public:
         if (!m_generic)
             m_generic = std::make_unique<QGenericUnixTheme>();
         return m_generic->createPlatformSystemTrayIcon();
+    }
+
+    bool usePlatformNativeDialog(DialogType type) const override { return type == FileDialog && FileDialogHelper::IsPossible(); }
+    QPlatformDialogHelper* createPlatformDialogHelper(DialogType type) const override
+    {
+        return usePlatformNativeDialog(type) ? new FileDialogHelper : nullptr;
     }
 
     Qt::ColorScheme colorScheme() const override

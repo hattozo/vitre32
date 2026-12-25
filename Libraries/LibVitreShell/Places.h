@@ -25,6 +25,9 @@ QList<MountedVolume> Volumes();
 // Drive C: of the user's Wine, which is one of them. Empty without Wine.
 QString WineDrive();
 
+// The files that were opened lately in any program, the last one first
+QStringList RecentFiles(int most);
+
 // "My Documents" instead of the name of its directory, and so on.
 QString NameOfPlace(QString const& path);
 QIcon IconOfPlace(QString const& path);

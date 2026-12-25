@@ -2,9 +2,12 @@
 #include "Places.h"
 
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QStandardPaths>
 #include <QStorageInfo>
+#include <QUrl>
+#include <QXmlStreamReader>
 
 #include <algorithm>
 
@@ -93,6 +96,34 @@ QIcon IconOfPlace(QString const& path)
         : path == QLatin1String("/") || (!path.isEmpty() && path == WineDrive())      ? QStringLiteral("drive-harddisk")
                                                                                      : QStringLiteral("folder");
     return QIcon::fromTheme(name);
+}
+
+// What programs opened lately, which GTK, Qt and many others note down.
+QStringList RecentFiles(int most)
+{
+    QFile file(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/recently-used.xbel"));
+    // One that is this large is not worth the wait.
+    if (!file.open(QIODevice::ReadOnly) || file.size() > 8 * 1024 * 1024)
+        return {};
+    std::vector<std::pair<QDateTime, QString>> found;
+    QXmlStreamReader xml(&file);
+    while (!xml.atEnd()) {
+        if (xml.readNext() != QXmlStreamReader::StartElement || xml.name() != QLatin1String("bookmark"))
+            continue;
+        QUrl const url(xml.attributes().value(QLatin1String("href")).toString());
+        if (url.isLocalFile())
+            found.emplace_back(QDateTime::fromString(xml.attributes().value(QLatin1String("modified")).toString(), Qt::ISODate), url.toLocalFile());
+    }
+    std::sort(found.begin(), found.end(), [](auto const& a, auto const& b) { return a.first > b.first; });
+    QStringList files;
+    for (auto const& [time, path] : found) {
+        if (files.size() == most)
+            break;
+        // On a network drive that is gone, this could take long.
+        if (QFileInfo const info(path); info.isFile() && !files.contains(path))
+            files << path;
+    }
+    return files;
 }
 
 }

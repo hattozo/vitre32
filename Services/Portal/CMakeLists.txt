@@ -11,6 +11,7 @@ find_package(Qt6 REQUIRED COMPONENTS DBus)
 
 add_executable(Portal
     AppChooser.cpp
+    FileChooser.cpp
     GlobalShortcuts.cpp
     Main.cpp
     PortalHandle.cpp

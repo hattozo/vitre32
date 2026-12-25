@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copying and moving files, where mistakes lose data; and the window.
-#include "FileModel.h"
+#include <LibVitreShell/FileDialog.h>
+#include <LibVitreShell/FileModel.h>
 #include "InfoPanel.h"
 #include "FileTable.h"
 #include "FileOperation.h"
@@ -39,6 +40,7 @@
 #include <QStatusBar>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimer>
 #include <QToolBar>
 #include <QTreeWidget>
 
@@ -588,6 +590,94 @@ private Q_SLOTS:
         // Where the package manager is known, the command names the package.
         if (auto const command = MissingParts::InstallCommand({ QStringLiteral("wine") }); !command.isEmpty())
             QVERIFY(command.last().endsWith(QLatin1String("wine")));
+    }
+
+    void fileDialogOpens()
+    {
+        for (auto const* name : { "in/file 10.txt", "in/file 2.txt", "in/picture.png", "in/.hidden.txt", "in/below/deep file.txt" })
+            Write(name, "x");
+        FileDialog dialog(FileDialog::Mode::OpenSeveral);
+        dialog.SetFilters({ FileDialog::ParseFilter(QStringLiteral("Texts (*.txt *.md)")), FileDialog::ParseFilter(QStringLiteral("All files (*)")) });
+        dialog.SetDirectory(Path("in"));
+        dialog.show();
+        auto* view = dialog.findChild<QListView*>();
+        auto const names = [&] {
+            QStringList list;
+            for (int row = 0; row < view->model()->rowCount(view->rootIndex()); ++row)
+                list << view->model()->index(row, 0, view->rootIndex()).data().toString();
+            return list;
+        };
+        // Directories first, and numbers by their value.
+        QTRY_COMPARE(names(), (QStringList { "below", "file 2.txt", "file 10.txt" }));
+        dialog.SetFilter(1);
+        QTRY_COMPARE(names(), (QStringList { "below", "file 2.txt", "file 10.txt", "picture.png" }));
+
+        view->selectionModel()->select(view->model()->index(1, 0, view->rootIndex()), QItemSelectionModel::Select | QItemSelectionModel::Rows);
+        view->selectionModel()->select(view->model()->index(2, 0, view->rootIndex()), QItemSelectionModel::Select | QItemSelectionModel::Rows);
+        QCOMPARE(dialog.Files(), (QStringList { Path("in/file 2.txt"), Path("in/file 10.txt") }));
+
+        // Search looks below, too.
+        for (auto* edit : dialog.findChildren<QLineEdit*>()) {
+            if (edit->accessibleName() == QLatin1String("Search"))
+                edit->setText(QStringLiteral("FILE deep"));
+        }
+        QTRY_COMPARE(names(), QStringList { "deep file.txt" });
+        view->setCurrentIndex(view->model()->index(0, 0));
+        QSignalSpy const accepted(&dialog, &QDialog::accepted);
+        QTest::keyClick(view, Qt::Key_Return);
+        QCOMPARE(accepted.count(), 1);
+        QCOMPARE(dialog.Files(), QStringList { Path("in/below/deep file.txt") });
+    }
+
+    void fileDialogSaves()
+    {
+        Write("in/old.png", "x");
+        FileDialog dialog(FileDialog::Mode::Save);
+        dialog.SetFilters({ FileDialog::ParseFilter(QStringLiteral("PNG (*.png)")), FileDialog::ParseFilter(QStringLiteral("JPEG (*.jpg *.jpeg)")) });
+        dialog.SetDirectory(m_dir->path());
+        dialog.SetName(QStringLiteral("new.png"));
+        dialog.show();
+        dialog.SetFilter(1); // changes the ending
+        QCOMPARE(dialog.Files(), QStringList { Path("new.jpg") });
+        auto* name = [&]() -> QLineEdit* {
+            for (auto* edit : dialog.findChildren<QLineEdit*>()) {
+                if (edit->text() == QLatin1String("new.jpg"))
+                    return edit;
+            }
+            return nullptr;
+        }();
+        QVERIFY(name);
+        // The name of a directory opens it.
+        QSignalSpy const accepted(&dialog, &QDialog::accepted);
+        name->setText(QStringLiteral("in"));
+        QTest::keyClick(name, Qt::Key_Return);
+        QCOMPARE(dialog.Directory(), Path("in"));
+        QCOMPARE(accepted.count(), 0);
+        // One that exists is only replaced after a question.
+        dialog.SetFilter(0);
+        name->setText(QStringLiteral("old"));
+        bool asked = false;
+        QTimer::singleShot(100, &dialog, [&] {
+            if (auto* question = QApplication::activeModalWidget()) {
+                asked = question != &dialog;
+                question->close();
+            }
+        });
+        QTest::keyClick(name, Qt::Key_Return);
+        name->setText(QStringLiteral("old.png"));
+        QTimer::singleShot(100, &dialog, [&] {
+            if (auto* question = QApplication::activeModalWidget(); question && question != &dialog) {
+                asked = true;
+                question->close();
+            }
+        });
+        QTest::keyClick(name, Qt::Key_Return);
+        QVERIFY(asked);
+        QCOMPARE(accepted.count(), 0);
+        name->setText(QStringLiteral("other"));
+        QTest::keyClick(name, Qt::Key_Return);
+        QCOMPARE(accepted.count(), 1);
+        QCOMPARE(dialog.Files(), QStringList { Path("in/other.png") });
     }
 
     void searches()
