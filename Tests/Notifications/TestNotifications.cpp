@@ -72,7 +72,8 @@ TEST(AppearsAndIsReplaced)
     CHECK(Notify("Other", "text", "", 0, id) == id);
     int const second = Notify("Second", "text");
     CHECK(second != id);
-    CHECK(client.WaitFor([&] { return client.Screenshot()->At(Left + 3, Lowest - 70) == Window; }));
+    // Once the first one is as small as its new text
+    CHECK(client.WaitFor([&] { auto const image = client.Screenshot(); return image->At(Left + 3, Lowest - 70) == Window && image->At(Left + 3, Lowest - 55) == Desktop; }));
     // The close button.
     client.MovePointer(1280 - 3 - 12, Lowest - 54 + 12);
     client.Click(1280 - 3 - 12, Lowest - 54 + 12, BTN_LEFT);

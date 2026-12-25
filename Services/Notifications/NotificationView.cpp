@@ -84,6 +84,7 @@ NotificationView::NotificationView(Notification content, QWidget* parent)
     });
     connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, qOverload<>(&QWidget::update));
     SetContent(std::move(content));
+    m_animation.stop(); // it appears at once
     setFixedHeight(RestingHeight());
 }
 
