@@ -95,6 +95,7 @@ private:
     void DeleteForever();
     void ShowProperties();
     void ShowContextMenu(QAbstractItemView&, QPoint);
+    void AddArchiveMenus(QMenu&);
     void FillFavorites(QMenu&);
     QStringList Selection() const;
     void UpdateActions();

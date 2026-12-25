@@ -35,7 +35,7 @@ static constexpr OptionalPart s_parts[] = {
     { "midi", QT_TRANSLATE_NOOP("Vitre::MissingParts", "FluidSynth with a sound font"),
         QT_TRANSLATE_NOOP("Vitre::MissingParts", "The Media Player needs them to play MIDI files."), false },
     { "7zip", QT_TRANSLATE_NOOP("Vitre::MissingParts", "7-Zip"),
-        QT_TRANSLATE_NOOP("Vitre::MissingParts", "It is needed to read the ISO of Windows."), false },
+        QT_TRANSLATE_NOOP("Vitre::MissingParts", "It is needed to read the ISO of Windows, and for archives."), false },
 };
 
 namespace {

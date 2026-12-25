@@ -9,6 +9,8 @@
 #include "MainWindow.h"
 #include "UndoHistory.h"
 #include "AddressBar.h"
+#include "ArchiveOperation.h"
+#include "DiscImage.h"
 #include "PropertiesDialog.h"
 #include "FolderTree.h"
 #include "SearchWindow.h"
@@ -34,6 +36,10 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QDir>
+#include <QInputDialog>
+#include <QMessageBox>
+#include <QProcess>
+#include <QStandardPaths>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListView>
@@ -523,6 +529,111 @@ private Q_SLOTS:
         }
         QCOMPARE(window->windowTitle(), QStringLiteral("My Computer"));
         window->close();
+    }
+
+    void extractsArchives()
+    {
+        QVERIFY(ArchiveOperation::BaseName(QFileInfo("/x/photos.tar.gz")) == "photos" && ArchiveOperation::BaseName(QFileInfo("/x/a.b.zip")) == "a.b");
+        if (QStandardPaths::findExecutable("7z").isEmpty())
+            QSKIP("7-Zip is not installed");
+        auto const dataHome = qgetenv("XDG_DATA_HOME");
+        qputenv("XDG_DATA_HOME", Path("bin").toUtf8()); // never the user's own trash
+        auto const cleanup = qScopeGuard([&] {
+            qputenv("XDG_DATA_HOME", dataHome);
+            qunsetenv("VITRE_NO_SOUNDS");
+        });
+        qputenv("VITRE_NO_SOUNDS", "1"); // of the message boxes
+        QVERIFY(QDir().mkpath(Path("bin")));
+        Write("arc/one/file", "text");
+        Write("arc/@two", "more");
+        QDir const dir(Path("arc"));
+        QFile::setPermissions(dir.filePath("one/file"), QFile::permissions(dir.filePath("one/file")) | QFile::ExeOwner);
+        auto const list = [](QString const& path) { return QDir(path).entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden, QDir::Name); };
+
+        ArchiveOperation::Compress({ dir.filePath("one"), dir.filePath("@two") }, "zip");
+        QTRY_COMPARE(list(dir.path()), (QStringList { "@two", "arc.zip", "one" }));
+        QVERIFY(ArchiveOperation::IsArchive(QFileInfo(dir.filePath("arc.zip"))) && !ArchiveOperation::IsArchive(QFileInfo(dir.filePath("@two"))));
+        ArchiveOperation::Extract(dir.filePath("arc.zip"), dir.path(), "arc");
+        QTRY_COMPARE(list(dir.filePath("arc")), (QStringList { "@two", "one" }));
+        // Nothing is replaced, and it can be undone.
+        ArchiveOperation::Extract(dir.filePath("arc.zip"), dir.path());
+        QTRY_COMPARE(list(dir.path()).size(), 6);
+        QCOMPARE(UndoHistory::Instance().UndoName(), "Extract");
+        QVERIFY(UndoHistory::Instance().Undo().isEmpty());
+        QCOMPARE(list(dir.path()), (QStringList { "@two", "arc", "arc.zip", "one" }));
+        ArchiveOperation::Extract(dir.filePath("arc.zip"), dir.filePath("arc/one"), {}, ArchiveOperation::Then::MoveToTrash);
+        QTRY_COMPARE(list(dir.filePath("arc/one")), (QStringList { "@two", "file", "one" }));
+        QTRY_VERIFY(!QFile::exists(dir.filePath("arc.zip")));
+
+        // tar keeps which file is a program.
+        QCOMPARE(QProcess::execute("tar", { "-C", dir.path(), "-czf", dir.filePath("t.tar.gz"), "one" }), 0);
+        ArchiveOperation::Extract(dir.filePath("t.tar.gz"), dir.path(), "t");
+        QTRY_VERIFY(QFileInfo(dir.filePath("t/one/file")).isExecutable());
+
+        // With a password: first none, then a wrong one, then the right one
+        QCOMPARE(QProcess::execute("sh", { "-c", "cd \"$1\" && 7z a -psecret -mhe=on s.7z one > /dev/null", "sh", dir.path() }), 0);
+        QStringList answers { "wrong", "secret" };
+        QTimer timer;
+        connect(&timer, &QTimer::timeout, this, [&] {
+            if (auto* dialog = qobject_cast<QInputDialog*>(QApplication::activeModalWidget()); dialog && !answers.isEmpty()) {
+                dialog->setTextValue(answers.takeFirst());
+                dialog->accept();
+            }
+        });
+        timer.start(50);
+        ArchiveOperation::Extract(dir.filePath("s.7z"), dir.path(), "s");
+        QTRY_COMPARE(list(dir.filePath("s/one")), QStringList { "file" });
+        QVERIFY(answers.isEmpty());
+        // A broken one leaves nothing behind.
+        Write("arc/broken.zip", "PK, but not really");
+        auto const before = list(dir.path());
+        bool wasTold = false;
+        connect(&timer, &QTimer::timeout, this, [&] {
+            if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                wasTold = true;
+                box->accept();
+            }
+        });
+        ArchiveOperation::Extract(dir.filePath("broken.zip"), dir.path());
+        QTRY_VERIFY(wasTold);
+        QTRY_COMPARE(list(dir.path()), before);
+    }
+
+    // With programs that pretend, as this needs an administrator.
+    void mountsImages()
+    {
+        QVERIFY(DiscImage::IsImage(QFileInfo("/proc/self/exe")) == false);
+        QVERIFY(QDir().mkpath(Path("fake")));
+        auto const program = [&](char const* name, QByteArray const& text) {
+            auto const path = QByteArray("fake/") + name;
+            Write(path.constData(), "#!/bin/sh\n" + text);
+            QFile::setPermissions(Path(path.constData()), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        };
+        auto const log = Path("fake/log").toUtf8();
+        program("udisksctl", "echo \"udisksctl $*\" >> '" + log + "'\necho \"Mapped file as /dev/loop12.\"\n");
+        // The first attempt comes too early.
+        program("gdbus", "echo \"gdbus $*\" >> '" + log + "'\ncase \"$*\" in *Mount*) [ -e '" + log + ".once' ] || { : > '" + log + ".once'; exit 1; } ;; esac\n");
+        auto const run = [&] {
+            QProcess process;
+            auto environment = QProcessEnvironment::systemEnvironment();
+            environment.insert("PATH", Path("fake") + ":" + environment.value("PATH"));
+            process.setProcessEnvironment(environment);
+            auto command = DiscImage::MountCommand("/tmp/it's a \"disk\".iso", "someone");
+            process.start(command.takeFirst(), command);
+            return process.waitForFinished() ? process.exitCode() : -1;
+        };
+        QCOMPARE(run(), 0);
+        QFile file(log);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        auto const lines = file.readAll().split('\n');
+        QCOMPARE(lines.size(), 5); // with an empty one
+        QVERIFY(lines[0].endsWith("--file /tmp/it's a \"disk\".iso"));
+        QCOMPARE(lines[2], "gdbus call --system --dest org.freedesktop.UDisks2 --object-path /org/freedesktop/UDisks2/block_devices/loop12 --method org.freedesktop.UDisks2.Filesystem.Mount {'as-user': <'someone'>, 'options': <'ro'>}");
+        QVERIFY(lines[3].endsWith("Loop.SetAutoclear true {}"));
+        // Nothing stays if it can't be mounted.
+        program("gdbus", "exit 1\n");
+        QCOMPARE(run(), 1);
+        QVERIFY(file.readAll().contains("loop-delete --no-user-interaction --block-device /dev/loop12"));
     }
 
     void opensTabs()

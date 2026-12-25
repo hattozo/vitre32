@@ -1,5 +1,7 @@
 add_executable(FileManager
     AddressBar.cpp
+    ArchiveOperation.cpp
+    DiscImage.cpp
     FileOperation.cpp
     FileTable.cpp
     FileTransfer.cpp

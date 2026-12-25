@@ -2,6 +2,8 @@
 #include "MainWindow.h"
 
 #include "AddressBar.h"
+#include "ArchiveOperation.h"
+#include "DiscImage.h"
 #include "BarButton.h"
 #include "BandLines.h"
 #include "FileOperation.h"
@@ -437,6 +439,26 @@ void MainWindow::CreateViews()
     m_computer->setSelectionMode(QAbstractItemView::SingleSelection);
     connect(m_computer, &QAbstractItemView::activated, this, [this](QModelIndex const& index) { OpenFolder(index.data(Qt::UserRole).toString()); });
     connect(m_computer->selectionModel(), &QItemSelectionModel::selectionChanged, this, &MainWindow::UpdateStatus);
+
+    m_computer->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_computer, &QWidget::customContextMenuRequested, this, [this](QPoint position) {
+        auto const index = m_computer->indexAt(position);
+        if (!index.isValid())
+            return;
+        auto const path = index.data(Qt::UserRole).toString();
+        auto* menu = new QMenu(this);
+        menu->setAttribute(Qt::WA_DeleteOnClose);
+        menu->setDefaultAction(menu->addAction(tr("&Open"), this, [this, path] { OpenFolder(path); }));
+        menu->addAction(tr("Open in New &Tab"), this, [this, path] { OpenTab(path); });
+        if (DiscImage::CanUnmount(path)) {
+            menu->addSeparator();
+            menu->addAction(tr("E&ject"), this, [this, path] {
+                if (DiscImage::Unmount(path, this) && m_path == ComputerPlace)
+                    ShowComputer();
+            });
+        }
+        menu->popup(m_computer->viewport()->mapToGlobal(position));
+    });
 
     m_controlModel = new QStandardItemModel(this);
     m_control = new IconView(false);
@@ -1228,6 +1250,39 @@ void MainWindow::ShowProperties()
         (new PropertiesDialog(QFileInfo(file), this))->show();
 }
 
+// What 7-Zip and Dolphin have there
+void MainWindow::AddArchiveMenus(QMenu& menu)
+{
+    using Then = ArchiveOperation::Then;
+    auto const files = Selection();
+    if (files.isEmpty() || IsVirtual() || !QFileInfo(m_path).isWritable())
+        return;
+    auto const shown = [this](QString const& name) { return fontMetrics().elidedText(name, Qt::ElideMiddle, 200).replace(QLatin1Char('&'), QLatin1String("&&")); };
+    if (std::all_of(files.begin(), files.end(), [](auto const& file) { return ArchiveOperation::IsArchive(QFileInfo(file)); })) {
+        auto const each = [files](auto const& extract) {
+            for (auto const& file : files)
+                extract(file);
+        };
+        auto* extract = menu.addMenu(tr("E&xtract"));
+        extract->addAction(tr("Extract &Here"), this, [each, to = m_path] { each([&](auto const& file) { ArchiveOperation::Extract(file, to); }); });
+        extract->addAction(files.size() == 1 ? tr("Extract to \"%1/\"").arg(shown(ArchiveOperation::BaseName(QFileInfo(files.first())))) : tr("Extract Each to a &Folder of Its Own"), this,
+            [each, to = m_path] { each([&](auto const& file) { ArchiveOperation::Extract(file, to, ArchiveOperation::BaseName(QFileInfo(file))); }); });
+        extract->addAction(tr("Extract &To..."), this, [this, each] {
+            if (auto const to = QFileDialog::getExistingDirectory(this, tr("Extract To"), m_path); !to.isEmpty())
+                each([&](auto const& file) { ArchiveOperation::Extract(file, to); });
+        });
+        extract->addSeparator();
+        extract->addAction(files.size() == 1 ? tr("Extract to \"%1/\" and T&rash Archive").arg(shown(ArchiveOperation::BaseName(QFileInfo(files.first())))) : tr("Extract to Folders and T&rash Archives"), this,
+            [each, to = m_path] { each([&](auto const& file) { ArchiveOperation::Extract(file, to, ArchiveOperation::BaseName(QFileInfo(file)), Then::MoveToTrash); }); });
+    }
+    QFileInfo const first(files.first());
+    auto const base = files.size() > 1 ? QFileInfo(m_path).fileName() : first.isDir() ? first.fileName() : first.completeBaseName();
+    auto* compress = menu.addMenu(tr("C&ompress"));
+    for (auto const* kind : { "zip", "7z" })
+        compress->addAction(tr("Add to \"%1\"").arg(shown(base + QLatin1Char('.') + QLatin1String(kind))), this, [files, kind] { ArchiveOperation::Compress(files, QLatin1String(kind)); });
+    menu.addSeparator();
+}
+
 void MainWindow::ShowContextMenu(QAbstractItemView& view, QPoint position)
 {
     auto* menu = new QMenu(this);
@@ -1268,6 +1323,13 @@ void MainWindow::ShowContextMenu(QAbstractItemView& view, QPoint position)
             with->addAction(tr("&Choose Program..."), this, [this, file] { m_launcher.AskAndOpen(file, this); });
         }
         menu->addSeparator();
+        if (DiscImage::IsImage(file) && DiscImage::CanMount()) {
+            menu->addAction(tr("&Mount"), this, [this, file] {
+                if (auto const place = DiscImage::Mount(file, this); !place.isEmpty())
+                    OpenFolder(place);
+            });
+        }
+        AddArchiveMenus(*menu);
         menu->addActions({ m_cut, m_copy, m_copyPath });
         menu->addSeparator();
         menu->addActions({ m_trash, m_rename });
