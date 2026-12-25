@@ -46,6 +46,32 @@ std::unique_ptr<ShadowImages> ShadowImages::Load()
     return images;
 }
 
+std::unique_ptr<ShadowImages> ShadowImages::OfXp()
+{
+    // Measured: a rectangle that is moved by four pixels, half black, whose
+    // edges take four pixels to fade
+    static constexpr int s_cell = 9;
+    static constexpr double s_fade[] = { 0.88, 0.66, 0.34, 0.11 };
+    auto const rise = [](int at) { return at < 4 ? 0.0 : at < 8 ? s_fade[7 - at] : 1.0; };
+    auto const fall = [](int at) { return at < 4 ? s_fade[at] : 0.0; };
+    auto images = std::make_unique<ShadowImages>();
+    auto& image = images->m_dark;
+    image.cell = s_cell;
+    image.pixels.assign(std::size_t(s_cell) * s_cell * 16, 0);
+    for (int column = 1; column < 8; ++column) {
+        for (int y = 0; y < s_cell; ++y) {
+            for (int x = 0; x < s_cell; ++x) {
+                bool const isBelow = column < 5; // or to the right
+                double const along = isBelow ? (column == 1 ? rise(x) : column == 4 ? fall(x) : 1.0) : (column == 5 ? rise(y) : 1.0);
+                double const away = fall(isBelow ? y : x);
+                image.pixels[std::size_t(((s_cell + y) * 8 + column) * s_cell + x)] = std::uint32_t(0.5 * along * away * 255 + 0.5) << 24;
+            }
+        }
+    }
+    images->m_light = image;
+    return images;
+}
+
 Shadow::Shadow(wlr_scene_tree* parent)
     : m_tree(wlr_scene_tree_create(parent))
 {

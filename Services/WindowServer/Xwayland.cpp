@@ -368,7 +368,9 @@ private:
         tree->node.data = this;
         wlr_scene_node_set_position(&tree->node, m_window->x, m_window->y);
         m_server.Effects().Appear(&tree->node, &tree->node, { 0, 0, m_window->surface->current.width, m_window->surface->current.height }, {});
+        UpdateShadow();
         m_commit.Connect(m_window->surface->events.commit, [this](void*) {
+            UpdateShadow();
             if (auto* shown = m_scene.Tree())
                 m_server.Effects().Refresh(&shown->node);
         });
@@ -380,9 +382,42 @@ private:
         m_server.GetInput().Refresh();
     }
 
+    // Menus say what they are, but those of Wine are dialogs that belong to a
+    // window. Its dropdowns belong to none.
+    Server::ShadowOf const* Kind() const
+    {
+        static constexpr auto s_menu = Server::ShadowOf::Menu;
+        static constexpr auto s_tooltip = Server::ShadowOf::Tooltip;
+        auto const is = [this](wlr_xwayland_net_wm_window_type type) { return wlr_xwayland_surface_has_window_type(m_window, type); };
+        if (is(WLR_XWAYLAND_NET_WM_WINDOW_TYPE_TOOLTIP))
+            return &s_tooltip;
+        bool const isOfWine = m_window->class_ && std::string_view(m_window->class_).ends_with(".exe");
+        if (is(WLR_XWAYLAND_NET_WM_WINDOW_TYPE_MENU) || is(WLR_XWAYLAND_NET_WM_WINDOW_TYPE_DROPDOWN_MENU) || is(WLR_XWAYLAND_NET_WM_WINDOW_TYPE_POPUP_MENU)
+            || (isOfWine && m_window->parent && is(WLR_XWAYLAND_NET_WM_WINDOW_TYPE_DIALOG)))
+            return &s_menu;
+        return nullptr;
+    }
+
+    void UpdateShadow()
+    {
+        auto* tree = m_scene.Tree();
+        auto const* kind = Kind();
+        // What is translucent has a shape or a shadow of its own.
+        auto const* images = kind && m_server.HasXpShadows() && !m_window->has_alpha ? m_server.Shadows(*kind) : nullptr;
+        if (!tree || !images) {
+            m_shadow.reset();
+            return;
+        }
+        if (!m_shadow)
+            m_shadow = std::make_unique<Shadow>(tree);
+        auto const& size = m_window->surface->current;
+        m_shadow->Update(images->For(false), { 0, 0, size.width, size.height });
+    }
+
     void Unmapped()
     {
         m_commit.Disconnect();
+        m_shadow.reset();
         if (auto* tree = m_scene.Tree())
             m_server.Effects().Vanish(&tree->node);
         m_scene.Hide();
@@ -394,6 +429,7 @@ private:
     Server& m_server;
     wlr_xwayland_surface* m_window;
     SurfaceNode m_scene;
+    std::unique_ptr<Shadow> m_shadow;
     bool m_tookFocus { false };
     WlListener m_commit;
     WlListener m_associate;

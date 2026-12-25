@@ -17,6 +17,8 @@ class ShadowImages {
 public:
     // Null if they can't be read.
     static std::unique_ptr<ShadowImages> Load();
+    // Those of menus and tooltips in Windows XP, only to the right and below
+    static std::unique_ptr<ShadowImages> OfXp();
 
     struct Image {
         int cell { 0 };

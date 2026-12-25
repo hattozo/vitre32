@@ -360,11 +360,12 @@ void Server::LoadAppearance()
     m_menuText = std::make_unique<TextRenderer>(m_theme, false);
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
     m_shadows = ShadowImages::Load();
+    m_xpShadows = XdgPaths::Edition() == "XP" ? ShadowImages::OfXp() : nullptr;
     // One switch for all, unless there is one for the kind. Windows 2000 has none.
     bool const shadows = settings.GetBool("Appearance", "Shadows").value_or(false);
     m_hasShadow[std::size_t(ShadowOf::Window)] = settings.GetBool("Appearance", "WindowShadows").value_or(shadows);
     m_hasShadow[std::size_t(ShadowOf::Menu)] = settings.GetBool("Appearance", "MenuShadows").value_or(shadows || XdgPaths::Edition() == "XP");
-    m_hasShadow[std::size_t(ShadowOf::Tooltip)] = settings.GetBool("Appearance", "TooltipShadows").value_or(shadows);
+    m_hasShadow[std::size_t(ShadowOf::Tooltip)] = settings.GetBool("Appearance", "TooltipShadows").value_or(shadows || XdgPaths::Edition() == "XP");
     auto const geometry = settings.Get("Appearance", "ShowGeometry").value_or("");
     m_showGeometry = geometry == "OnMoveAndResize" ? ShowGeometry::MoveAndResize
         : geometry == "OnMoveOnly"                 ? ShowGeometry::Move

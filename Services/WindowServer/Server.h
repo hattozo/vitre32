@@ -54,7 +54,9 @@ public:
     TextRenderer const& MenuText() const { return *m_menuText; }
     // Null if the user turned these shadows off.
     enum class ShadowOf { Window, Menu, Tooltip };
-    ShadowImages const* Shadows(ShadowOf what) const { return m_hasShadow[std::size_t(what)] ? m_shadows.get() : nullptr; }
+    // Windows XP gives them to the menus of all programs, but not to dropdowns.
+    bool HasXpShadows() const { return m_xpShadows != nullptr; }
+    ShadowImages const* Shadows(ShadowOf what) const { return !m_hasShadow[std::size_t(what)] ? nullptr : what != ShadowOf::Window && m_xpShadows ? m_xpShadows.get() : m_shadows.get(); }
     enum class ShowGeometry { Never, Move, Resize, MoveAndResize };
     ShowGeometry WhenToShowGeometry() const { return m_showGeometry; }
     MessageSounds& Messages() { return m_messages; }
@@ -152,6 +154,7 @@ private:
     std::unique_ptr<TextRenderer> m_titleText;
     std::unique_ptr<TextRenderer> m_menuText;
     std::unique_ptr<ShadowImages> m_shadows;
+    std::unique_ptr<ShadowImages> m_xpShadows; // only there in Windows XP
     bool m_hasShadow[3] {};
     ShowGeometry m_showGeometry { ShowGeometry::Never };
     std::string m_themeSignature;

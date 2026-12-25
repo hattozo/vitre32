@@ -92,7 +92,7 @@ void Popup::UpdateShadow()
     // A surface larger than its geometry already has a shadow of its own.
     // Menus take the input, which tooltips don't.
     auto const* images = m_server.Shadows(m_popup->seat ? Server::ShadowOf::Menu : Server::ShadowOf::Tooltip);
-    if (!tree || !images || geometry.width != surface.width || geometry.height != surface.height) {
+    if (!tree || !images || (m_effect == Effect::Dropdown && m_server.HasXpShadows()) || geometry.width != surface.width || geometry.height != surface.height) {
         m_shadow.reset();
         return;
     }
