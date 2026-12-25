@@ -326,6 +326,33 @@ TEST(SysInfoReadsMetrics)
     CHECK(SysInfo::CpuUsage({ 10, 100 }, { 10, 100 }) == 0);
 }
 
+TEST(AutostartFollowsTheStandard)
+{
+    namespace fs = std::filesystem;
+    auto const directory = fs::temp_directory_path() / ("VitreAutostart" + std::to_string(::getpid()));
+    auto const write = [&](char const* name, std::string const& body) {
+        fs::create_directories((directory / name).parent_path());
+        std::ofstream(directory / name) << "[Desktop Entry]\nType=Application\n" << body;
+    };
+    write("user/autostart/b.desktop", "Name=B\nExec=b --mine\n");
+    write("user/autostart/off.desktop", "Name=Off\nExec=off\nHidden=true\n");
+    write("system/autostart/b.desktop", "Name=B\nExec=b\n");
+    write("system/autostart/off.desktop", "Name=Off\nExec=off\n");
+    write("system/autostart/kde.desktop", "Name=K\nExec=k\nOnlyShowIn=KDE;\n");
+    write("system/autostart/gone.desktop", "Name=G\nExec=g\nTryExec=/no/such/program\n");
+    write("system/autostart/gnome.desktop", "Name=G\nExec=g\nX-GNOME-Autostart-enabled=false\n");
+    write("system/autostart/a.desktop", "Exec=a\nNoDisplay=true\n");
+    auto const before = std::getenv("XDG_CONFIG_HOME") ? std::string(std::getenv("XDG_CONFIG_HOME")) : "";
+    ::setenv("XDG_CONFIG_HOME", (directory / "user").c_str(), 1);
+    ::setenv("XDG_CONFIG_DIRS", (directory / "system").c_str(), 1);
+    auto const entries = LoadAutostart();
+    ::unsetenv("XDG_CONFIG_DIRS");
+    before.empty() ? ::unsetenv("XDG_CONFIG_HOME") : ::setenv("XDG_CONFIG_HOME", before.c_str(), 1);
+    fs::remove_all(directory);
+    CHECK(entries.size() == 2);
+    CHECK(entries.size() == 2 && entries[0].exec == "b --mine" && entries[1].id == "a.desktop");
+}
+
 TEST(ControlPanelLeavesOutOtherDesktops)
 {
     auto const isThere = [](std::string const& id, std::string const& exec, std::string const& categories, std::string const& more = "") {

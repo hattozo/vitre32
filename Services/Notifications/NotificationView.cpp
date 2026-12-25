@@ -22,36 +22,50 @@
 
 namespace Vitre {
 
-static constexpr int s_width = 220; // without the frame
-static constexpr int s_height = 60;
-static constexpr int s_border = 3;
+// Measured in Windows 2000
+static constexpr int s_margin = 12; // at the sides
+static constexpr int s_top = 9;     // of the icon
+static constexpr int s_titleLine = 23; // where the letters stand
+static constexpr int s_textLine = 42;
+static constexpr int s_lineHeight = 13;
+static constexpr int s_below = 12; // the last line
+static constexpr int s_iconSpace = 23; // of a small one and what is beside it
+static constexpr int s_radius = 6;
+static constexpr int s_mostWidth = 300; // of the text
+static constexpr int s_leastWidth = 150;
+static constexpr int s_mostLines = 4; // until the pointer is over it
 static constexpr int s_closeSize = 13;
-static constexpr int s_margin = 8;
-static constexpr int s_spacing = 6;
-static constexpr int s_iconSize = 32;
+static constexpr int s_spacing = 8;
 static constexpr int s_actionHeight = 22;
-static constexpr int s_textMargin = 6; // at the right
-static constexpr int s_titleOffset = 5;
-static constexpr int s_lineHeight = 14;
 
-// Lays out the text, and draws it if there is a painter. Returns the height.
-static int LayOutText(QString text, QFont const& font, QRect const& area, QPainter* painter)
+// Lays out the text, and draws it if there is a painter, with the first line
+// standing at the top of the area. Returns the height.
+static int LayOutText(QString text, QFont const& font, QRect const& area, QPainter* painter, int mostLines = 10000)
 {
     QTextLayout layout(text.replace(QLatin1Char('\n'), QChar::LineSeparator), font);
     QTextOption option(Qt::AlignLeft);
     option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
     layout.setTextOption(option);
     layout.beginLayout();
-    int y = 0;
+    int lines = 0;
     for (auto line = layout.createLine(); line.isValid(); line = layout.createLine()) {
         line.setLineWidth(area.width());
-        line.setPosition(QPointF(0, y));
-        y += s_lineHeight;
+        ++lines;
     }
     layout.endLayout();
-    if (painter)
-        layout.draw(painter, area.topLeft());
-    return y;
+    int const shown = std::min(lines, mostLines);
+    if (!painter)
+        return shown * s_lineHeight;
+    painter->setFont(font);
+    QFontMetrics const metrics(font);
+    for (int i = 0; i < shown; ++i) {
+        auto const line = layout.lineAt(i);
+        // The last one tells that there is more.
+        auto part = i + 1 == shown && shown < lines ? metrics.elidedText(text.mid(line.textStart()).simplified(), Qt::ElideRight, area.width()) : text.mid(line.textStart(), line.textLength());
+        part.remove(QChar::LineSeparator);
+        painter->drawText(area.left(), area.top() + i * s_lineHeight, part);
+    }
+    return shown * s_lineHeight;
 }
 
 static Theme const& CurrentTheme() { return ThemeWatcher::Instance().Current(); }
@@ -70,62 +84,64 @@ NotificationView::NotificationView(Notification content, QWidget* parent)
     });
     connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, qOverload<>(&QWidget::update));
     SetContent(std::move(content));
-    setFixedSize(FrameWidth(), RestingHeight());
+    setFixedHeight(RestingHeight());
 }
 
-int NotificationView::FrameWidth() { return s_width + 2 * s_border + s_closeSize + 6; }
+int NotificationView::MostWidth() { return s_mostWidth + 2 * s_margin + 40; }
 
 void NotificationView::SetContent(Notification content)
 {
     m_content = std::move(content);
     setAccessibleName(m_content.title);
     setAccessibleDescription(m_content.text);
+    // As wide as the text needs
+    QFontMetrics const metrics(LoadFont(FontKind::System));
+    int wanted = QFontMetrics(LoadFont(FontKind::Title)).horizontalAdvance(m_content.title) + TitleLeft() - TextLeft();
+    for (auto const& line : m_content.text.split(QLatin1Char('\n')))
+        wanted = std::max(wanted, metrics.horizontalAdvance(line) + 2);
+    for (auto const& [key, label] : m_content.actions)
+        wanted = std::max(wanted, int(m_content.actions.size()) * (metrics.horizontalAdvance(label) + 24 + s_spacing));
+    setFixedWidth(TextLeft() + std::clamp(wanted, s_leastWidth, s_mostWidth) + s_margin);
     if (m_content.timeout > 0 && !m_expanded)
         m_timer.start(m_content.timeout);
     else
         m_timer.stop();
-    if (m_expanded || m_content.isCritical)
-        AnimateTo(FullHeight());
+    AnimateTo(m_expanded ? FullHeight() : RestingHeight());
+    Q_EMIT Resized(); // the width may be another
     update();
 }
 
-QRect NotificationView::Content(int height) const { return { s_border, s_border, s_width, height - 2 * s_border }; }
-
-QRect NotificationView::CloseButton() const { return { width() - s_closeSize - 6, 6, s_closeSize, s_closeSize }; }
-
-int NotificationView::TextHeight() const
+void NotificationView::SetTail(bool on)
 {
-    return LayOutText(m_content.text, LoadFont(FontKind::System), TextArea(1000), nullptr);
+    if (std::exchange(m_hasTail, on) != on)
+        update();
 }
 
-QRect NotificationView::TextArea(int contentHeight) const
+QRect NotificationView::CloseButton() const { return { width() - s_closeSize - 5, 5, s_closeSize, s_closeSize }; }
+
+// Pictures, such as those of people, are larger than icons, and beside all of the
+// text.
+bool NotificationView::HasPicture() const { return m_content.icon.width() > 16; }
+int NotificationView::TextLeft() const { return s_margin + (HasPicture() ? m_content.icon.width() + s_spacing : 0); }
+int NotificationView::TitleLeft() const { return TextLeft() + (m_content.icon.isNull() || HasPicture() ? 0 : s_iconSpace); }
+
+int NotificationView::HeightFor(int mostLines) const
 {
-    int const left = s_border + s_margin + (m_content.icon.isNull() ? 0 : s_iconSize + s_spacing);
-    int const actions = ActionSpace();
-    return { left, s_border + s_margin, s_border + s_width - s_margin - s_textMargin - left, contentHeight - 2 * s_margin - actions };
+    int const text = m_content.text.isEmpty() ? s_titleLine : s_textLine - s_lineHeight + LayOutText(m_content.text, LoadFont(FontKind::System), { 0, 0, width() - TextLeft() - s_margin, 0 }, nullptr, mostLines);
+    int const picture = HasPicture() ? s_top + m_content.icon.height() : 0;
+    return std::max(text, picture) + s_below + (m_content.actions.isEmpty() ? 0 : s_actionHeight + s_spacing);
 }
 
-int NotificationView::ActionSpace() const { return m_content.actions.isEmpty() ? 0 : s_actionHeight + s_spacing; }
-
-int NotificationView::SmallHeight() const { return s_height + 2 * s_border + ActionSpace(); }
-
-int NotificationView::RestingHeight() const { return m_content.isCritical ? FullHeight() : SmallHeight(); }
-
-int NotificationView::FullHeight() const
-{
-    int const title = QFontMetrics(LoadFont(FontKind::Title)).height();
-    int const text = m_content.text.isEmpty() ? 0 : s_spacing + TextHeight();
-    int const actions = ActionSpace();
-    return std::max(SmallHeight(), title + text + actions + 2 * (s_margin + s_border));
-}
+int NotificationView::RestingHeight() const { return m_content.isCritical ? FullHeight() : HeightFor(s_mostLines); }
+int NotificationView::FullHeight() const { return HeightFor(10000); }
 
 QList<QRect> NotificationView::ActionButtons() const
 {
     QList<QRect> buttons;
     int const count = int(m_content.actions.size());
-    int const width = (s_width - 2 * s_margin - (count - 1) * s_spacing) / std::max(1, count);
+    int const space = (width() - TextLeft() - s_margin - (count - 1) * s_spacing) / std::max(1, count);
     for (int i = 0; i < count; ++i)
-        buttons << QRect(s_border + s_margin + i * (width + s_spacing), height() - s_border - s_margin - s_actionHeight, width, s_actionHeight);
+        buttons << QRect(TextLeft() + i * (space + s_spacing), height() - s_below + 2 - s_actionHeight, space, s_actionHeight);
     return buttons;
 }
 
@@ -204,44 +220,39 @@ void NotificationView::paintEvent(QPaintEvent*)
     QPainter painter(this);
     QtCanvas canvas(painter);
     auto const& theme = CurrentTheme();
-    auto const content = Content(height());
     painter.setPen(ToQColor(theme[R::WindowFrame]));
     painter.setBrush(ToQColor(theme[R::InfoWindow]));
-    painter.drawRoundedRect(rect().adjusted(0, 0, -1, -1), 7, 7);
-    auto const close = CloseButton();
-    if (m_closeHovered)
-        StylePainter::DrawButton(canvas, FromQRect(close), theme, ButtonStyle::Tool, { .hovered = true, .pressed = m_closePressed });
-    painter.drawLine(close.topLeft() + QPoint(4, 4), close.topLeft() + QPoint(8, 8));
-    painter.drawLine(close.topLeft() + QPoint(4, 8), close.topLeft() + QPoint(8, 4));
-
+    painter.drawRoundedRect(rect().adjusted(0, 0, -1, -1), s_radius, s_radius);
+    if (m_hasTail) {
+        painter.setPen(ToQColor(theme[R::InfoWindow]));
+        painter.drawLine(width() - TailRight - TailWidth + 1, height() - 1, width() - TailRight - 2, height() - 1);
+    }
+    painter.setPen(ToQColor(theme[R::InfoText]));
     if (!m_content.icon.isNull())
-        painter.drawPixmap(content.x() + s_margin, content.y() + (TextArea(content.height()).height() + 2 * s_margin - s_iconSize) / 2, m_content.icon);
-
-    auto area = TextArea(content.height());
+        painter.drawPixmap(s_margin, s_top, m_content.icon);
     auto const titleFont = LoadFont(FontKind::Title);
     auto const textFont = LoadFont(FontKind::System);
-    QFontMetrics const titleMetrics(titleFont);
-    QFontMetrics const textMetrics(textFont);
-    // One line while small. During the animation, the text is uncovered.
-    bool const small = height() <= SmallHeight() && !m_content.isCritical;
-    if (m_content.text.isEmpty())
-        area.setTop(area.top() + (SmallHeight() - 2 * s_border - ActionSpace() - 2 * s_margin - titleMetrics.height()) / 2);
-    else
-        area.setTop(area.top() + s_titleOffset); // the same in both sizes
-    painter.setClipRect(area.adjusted(0, 0, 1, s_titleOffset));
-    painter.setPen(ToQColor(theme[R::InfoText]));
     painter.setFont(titleFont);
-    painter.drawText(area, Qt::AlignLeft | Qt::AlignTop | Qt::TextSingleLine, titleMetrics.elidedText(m_content.title, Qt::ElideRight, area.width()));
-    painter.setFont(textFont);
-    area.setTop(area.top() + titleMetrics.height() + s_spacing);
-    auto elided = textMetrics.elidedText(m_content.text.simplified(), Qt::ElideRight, area.width());
-    elided.replace(QStringLiteral(" \u2026"), QStringLiteral("\u2026"));
-    if (small)
-        painter.drawText(area, Qt::AlignLeft | Qt::AlignTop | Qt::TextSingleLine, elided);
-    else
-        LayOutText(m_content.text, textFont, area, &painter);
+    painter.drawText(TitleLeft(), s_titleLine, QFontMetrics(titleFont).elidedText(m_content.title, Qt::ElideRight, width() - s_margin - TitleLeft()));
+    // During the animation, the text is uncovered.
+    int const end = height() - 4 - (m_content.actions.isEmpty() ? 0 : s_actionHeight + s_spacing);
+    painter.setClipRect(0, 0, width(), end);
+    LayOutText(m_content.text, textFont, { TextLeft(), s_textLine, width() - TextLeft() - s_margin, 0 }, &painter, height() <= HeightFor(s_mostLines) ? (m_content.isCritical ? 10000 : s_mostLines) : 10000);
     painter.setClipping(false);
 
+    // Windows 2000 has none, so it only appears with the pointer.
+    if (m_expanded) {
+        auto const close = CloseButton();
+        painter.fillRect(close, ToQColor(theme[R::InfoWindow]));
+        if (m_closeHovered)
+            StylePainter::DrawButton(canvas, FromQRect(close), theme, ButtonStyle::Tool, { .hovered = true, .pressed = m_closePressed });
+        painter.setPen(ToQColor(theme[R::InfoText]));
+        painter.drawLine(close.topLeft() + QPoint(4, 4), close.topLeft() + QPoint(8, 8));
+        painter.drawLine(close.topLeft() + QPoint(4, 8), close.topLeft() + QPoint(8, 4));
+    }
+
+    painter.setFont(textFont);
+    QFontMetrics const textMetrics(textFont);
     auto const buttons = ActionButtons();
     painter.setPen(ToQColor(theme[R::ButtonText]));
     for (int i = 0; i < buttons.size(); ++i) {

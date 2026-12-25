@@ -4,6 +4,8 @@
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/Log.h>
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreWayland/LayerShell.h>
 #include <LibVitreWayland/MainScreen.h>
 
@@ -14,7 +16,8 @@
 namespace Vitre {
 
 static constexpr int s_right = 3;   // to the edge of the screen
-static constexpr int s_bottom = 4; // to the taskbar
+static constexpr int s_bottom = 1; // to the taskbar
+static constexpr int s_tail = NotificationView::TailWidth; // it is as high
 static constexpr int s_gap = 3;
 static constexpr int s_shadow = 16; // room for it
 
@@ -41,9 +44,25 @@ protected:
     // See ShadowImages in WindowServer for what is where in the picture.
     void paintEvent(QPaintEvent*) override
     {
-        if (m_shadow.isNull())
-            return;
         QPainter painter(this);
+        if (!m_shadow.isNull())
+            DrawShadows(painter);
+        if (views.isEmpty())
+            return;
+        // Straight down at the right, and slanted at the left
+        auto const& theme = ThemeWatcher::Instance().Current();
+        auto const area = views.first()->geometry();
+        int const x = area.right() - NotificationView::TailRight;
+        for (int i = 0; i < s_tail; ++i) {
+            painter.fillRect(x - s_tail + 1 + i, area.bottom() + 1 + i, s_tail - i, 1, ToQColor(theme[ColorRole::InfoWindow]));
+            painter.fillRect(x - s_tail + 1 + i, area.bottom() + 1 + i, 1, 1, ToQColor(theme[ColorRole::WindowFrame]));
+            painter.fillRect(x, area.bottom() + 1 + i, 1, 1, ToQColor(theme[ColorRole::WindowFrame]));
+        }
+    }
+
+private:
+    void DrawShadows(QPainter& painter) const
+    {
         int const c = m_shadow.height() / 2;
         auto const cell = [&](int column, int row, int width = 1) { return QRect(column * c, row * c, width * c, c); };
         for (auto const* view : views) {
@@ -61,7 +80,6 @@ protected:
         }
     }
 
-private:
     QImage m_shadow;
 };
 
@@ -98,7 +116,7 @@ void NotificationStack::Open()
         return;
     m_surface = new Surface;
     m_surface->resized = [this] { Arrange(); };
-    m_surface->resize(NotificationView::FrameWidth() + s_right + s_shadow, screen->size().height());
+    m_surface->resize(NotificationView::MostWidth() + s_right + s_shadow, screen->size().height());
     for (auto const& notification : m_notifications)
         Show(Notification(notification));
     LayerOptions options;
@@ -176,9 +194,10 @@ void NotificationStack::Arrange()
     if (!m_surface)
         return;
     // The first one is at the bottom, next to the tray.
-    int bottom = m_surface->height() - s_bottom;
+    int bottom = m_surface->height() - s_bottom - s_tail;
     QRegion input;
     for (auto* view : m_surface->views) {
+        view->SetTail(view == m_surface->views.first());
         view->move(m_surface->width() - s_right - view->width(), bottom - view->height());
         bottom -= view->height() + s_gap;
         input += view->geometry();

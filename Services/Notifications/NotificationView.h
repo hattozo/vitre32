@@ -20,8 +20,9 @@ struct Notification {
     bool isCritical { false };                  // shows all of its text at once
 };
 
-// One notification, in a balloon like those of Windows 2000. It has one line of text, and grows to show everything while the pointer is
-// over it, or from the start if it is critical.
+// One notification, in a balloon like those of Windows 2000. It has a few lines
+// of text, and grows to show everything while the pointer is over it, or from the
+// start if it is critical.
 class NotificationView final : public QWidget {
     Q_OBJECT
 public:
@@ -29,7 +30,11 @@ public:
 
     Notification const& Content() const { return m_content; }
     void SetContent(Notification);
-    static int FrameWidth();
+    static int MostWidth();
+    // Of the one next to the tray, which the stack draws below it
+    static constexpr int TailWidth = 19;
+    static constexpr int TailRight = 14; // from the edge
+    void SetTail(bool);
 
 Q_SIGNALS:
     void Resized();
@@ -46,21 +51,21 @@ protected:
     void mouseMoveEvent(QMouseEvent*) override;
 
 private:
-    QRect Content(int height) const; // without the frame
     QRect CloseButton() const;
-    QRect TextArea(int contentHeight) const;
     QList<QRect> ActionButtons() const;
-    int TextHeight() const; // of all lines
-    int FullHeight() const; // of the frame
-    int SmallHeight() const;
+    bool HasPicture() const;
+    int TextLeft() const;
+    int TitleLeft() const;
+    int HeightFor(int mostLines) const;
+    int FullHeight() const;
     int RestingHeight() const; // without the pointer over it
-    int ActionSpace() const; // of the buttons
     void AnimateTo(int height);
 
     Notification m_content;
     QTimer m_timer;
     QVariantAnimation m_animation;
     bool m_expanded { false };
+    bool m_hasTail { false };
     bool m_closePressed { false };
     bool m_closeHovered { false };
     int m_actionPressed { -1 };

@@ -3,6 +3,7 @@
 
 #include "XdgPaths.h"
 
+#include <sstream>
 #include <algorithm>
 #include <cstdlib>
 #include <set>
@@ -258,6 +259,46 @@ std::vector<DesktopEntry> LoadDesktopEntries()
         int const order = ::strcasecmp(a.name.c_str(), b.name.c_str());
         return order ? order < 0 : a.id < b.id;
     });
+    return entries;
+}
+
+std::vector<DesktopEntry> LoadAutostart()
+{
+    namespace fs = std::filesystem;
+    std::vector<fs::path> directories { XdgPaths::ConfigHome() / "autostart" };
+    auto const* system = std::getenv("XDG_CONFIG_DIRS");
+    std::istringstream list(system && *system ? system : "/etc/xdg");
+    for (std::string directory; std::getline(list, directory, ':');) {
+        if (directory.starts_with('/'))
+            directories.push_back(fs::path(directory) / "autostart");
+    }
+    std::vector<DesktopEntry> entries;
+    std::set<std::string> seen;
+    for (auto const& directory : directories) {
+        std::vector<fs::path> files;
+        std::error_code ec;
+        for (fs::directory_iterator it(directory, ec), end; !ec && it != end; it.increment(ec)) {
+            if (it->path().extension() == ".desktop")
+                files.push_back(it->path());
+        }
+        std::sort(files.begin(), files.end());
+        for (auto const& path : files) {
+            auto const id = path.filename().string();
+            // Even one that is turned off replaces that of the system.
+            if (!seen.insert(id).second)
+                continue;
+            auto file = ConfigFile::Load(path);
+            // Other desktops write this one, too.
+            if (!file || file->GetBool(s_section, "X-GNOME-Autostart-enabled") == false)
+                continue;
+            if (file->Get(s_section, "Name").value_or("").empty())
+                file->Set(s_section, "Name", id);
+            // Not to be in a menu says nothing here.
+            file->Remove(s_section, "NoDisplay");
+            if (auto entry = DesktopEntry::FromConfig(*file, id, ""); entry && !entry->hidden)
+                entries.push_back(std::move(*entry));
+        }
+    }
     return entries;
 }
 

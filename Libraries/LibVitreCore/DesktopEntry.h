@@ -38,6 +38,10 @@ struct DesktopEntry {
 // All programs, sorted by name. An entry in the user's directory replaces the
 // system's one with the same id.
 std::vector<DesktopEntry> LoadDesktopEntries();
+// What starts together with the desktop: ~/.config/autostart, and those of the
+// system that the user has not turned off there. Without those that are only for
+// other desktops.
+std::vector<DesktopEntry> LoadAutostart();
 std::vector<std::filesystem::path> ApplicationDirs();
 // The program that a window belongs to, by its app id or X11 class. May be null.
 DesktopEntry const* FindEntryForWindow(std::vector<DesktopEntry> const&, std::string_view appId);

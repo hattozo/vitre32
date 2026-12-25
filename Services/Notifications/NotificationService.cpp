@@ -99,7 +99,7 @@ QPixmap NotificationService::FindIcon(QString const& program, QString const& ico
         if (path.startsWith(QLatin1Char('/')))
             return fit(QImage(path));
         auto const themed = QIcon::fromTheme(path);
-        return themed.isNull() ? QPixmap() : fit(themed.pixmap(s_iconSize, s_iconSize).toImage());
+        return themed.isNull() ? QPixmap() : themed.pixmap(QSize(16, 16), 1.0);
     };
     for (auto const* key : { "image-data", "image_data" }) {
         if (auto const image = fit(ReadImage(hints.value(QLatin1String(key)))); !image.isNull())
@@ -112,7 +112,7 @@ QPixmap NotificationService::FindIcon(QString const& program, QString const& ico
     if (auto const image = fit(ReadImage(hints.value(QStringLiteral("icon_data")))); !image.isNull())
         return image;
     auto const* entry = m_launcher.FindForWindow(program);
-    return entry ? fit(Launcher::IconFor(entry).pixmap(s_iconSize, s_iconSize).toImage()) : QPixmap();
+    return entry ? Launcher::IconFor(entry).pixmap(QSize(16, 16), 1.0) : QPixmap();
 }
 
 uint NotificationService::Notify(QString const& program, uint replaces, QString const& icon, QString const& summary, QString const& body, QStringList const& actions,

@@ -7,6 +7,7 @@
 //   WindowServer -- SessionManager --components
 //                                     keeps the taskbar and so on running
 #include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/DesktopEntry.h>
 #include <LibVitreCore/Log.h>
 #include <LibVitreCore/Sound.h>
 #include <LibVitreCore/XdgPaths.h>
@@ -375,12 +376,30 @@ int RunComponents(char const* self)
     // Nothing that is there could tell that these are not.
     if (!std::getenv("VITRE_NESTED"))
         Start({ programs / "MissingParts", "--at-start" });
+    // Once there is a tray for their icons. They have to end with the session, as
+    // some have no window that would tell them.
+    std::vector<pid_t> others;
+    if (!std::getenv("VITRE_NESTED") && !IsSet("VITRE_NO_AUTOSTART")) {
+        for (auto const& entry : LoadAutostart()) {
+            auto const command = entry.Command();
+            if (command.empty())
+                continue;
+            std::vector<std::string> all { "/bin/sh", "-c", "sleep 2; cd \"$1\" 2>/dev/null; shift; exec \"$@\"", "sh", entry.workingDirectory.empty() ? XdgPaths::Home().string() : entry.workingDirectory,
+                programs / "StartProgram", entry.id };
+            if (entry.terminal)
+                all.insert(all.end(), { programs / "Terminal", "-e" });
+            all.insert(all.end(), command.begin(), command.end());
+            if (pid_t const pid = Start(all); pid > 0)
+                others.push_back(pid);
+        }
+    }
 
     while (!s_stop && running > 0) {
         int status = 0;
         pid_t const pid = ::waitpid(-1, &status, 0);
         if (pid < 0)
             continue;
+        std::erase(others, pid);
         for (auto& component : components) {
             if (component.pid != pid)
                 continue;
@@ -404,6 +423,8 @@ int RunComponents(char const* self)
         if (component.pid > 0)
             ::kill(component.pid, SIGTERM);
     }
+    for (pid_t const pid : others)
+        ::kill(pid, SIGTERM);
     activation.Restore();
     // It gives Wine's programs their old look back, which takes a moment.
     for (auto const& component : components) {

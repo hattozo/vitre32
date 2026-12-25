@@ -18,8 +18,10 @@ namespace {
 
 constexpr std::uint32_t Desktop = 0x3a6ea5;
 constexpr std::uint32_t Window = 0xffffe1;
-constexpr int Left = 1280 - 3 - 245;
+// The narrowest is 174 pixels wide, and the lowest ends above its tail.
+constexpr int Left = 1280 - 3 - 174;
 constexpr int Inside = Left + 100;
+constexpr int Lowest = 719 - 20;
 
 std::string Run(std::string const& command)
 {
@@ -42,17 +44,19 @@ int Notify(std::string const& title, std::string const& body, std::string const&
     return id;
 }
 
-// How high the first notification is.
+// How high the first notification is, measured beside its text
 int Bottom(Client& client)
 {
     auto const image = client.Screenshot();
-    int height = 12;
-    while (height < 600 && image->At(Left + 4, 719 - height) == Window)
+    int height = 32;
+    while (height < 600 && image->At(1280 - 7, 719 - height) == Window)
         ++height;
     return height;
 }
 
-constexpr char const* LongText = "You probably want to install the binutils, gcc, and make ports from the root of the Serenity repository";
+constexpr char const* LongText = "You probably want to install the binutils, gcc, and make ports from the root of the Serenity repository. This text goes on for a while, "
+                                  "as only the first four lines are shown until someone points to it. Some programs write whole letters here, although nobody wants to read that much in "
+                                  "a small balloon, and so it has to end somewhere. Here is the end of the fifth line, and then there is one more.";
 
 }
 
@@ -63,18 +67,19 @@ TEST(AppearsAndIsReplaced)
     client.MovePointer(100, 100);
     int const id = Notify("make Not Available", LongText);
     CHECK(id > 0);
-    CHECK(client.WaitFor([&] { return client.Screenshot()->At(Left + 4, 707) == Window; }));
-    CHECK(client.Screenshot()->At(Left - 30, 707) == Desktop);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(Left + 3, Lowest - 8) == Window; }));
+    CHECK(client.Screenshot()->At(1280 - 3 - 330, Lowest - 8) == Desktop);
     CHECK(Notify("Other", "text", "", 0, id) == id);
     int const second = Notify("Second", "text");
     CHECK(second != id);
-    CHECK(client.WaitFor([&] { return client.Screenshot()->At(Left + 4, 629) == Window; }));
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(Left + 3, Lowest - 70) == Window; }));
     // The close button.
-    client.Click(1280 - 3 - 12, 716 - 66 + 12, BTN_LEFT);
-    CHECK(client.WaitFor([&] { return client.Screenshot()->At(Left + 4, 629) != Window; }));
+    client.MovePointer(1280 - 3 - 12, Lowest - 54 + 12);
+    client.Click(1280 - 3 - 12, Lowest - 54 + 12, BTN_LEFT);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(Left + 3, Lowest - 70) != Window; }));
     Run("gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications "
         "--method org.freedesktop.Notifications.CloseNotification " + std::to_string(second));
-    CHECK(client.WaitFor([&] { return client.Screenshot()->At(Left + 4, 707) == Desktop; }));
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(Left + 3, Lowest - 8) == Desktop; }));
 }
 
 TEST(GrowsWhileHovered)
@@ -84,11 +89,11 @@ TEST(GrowsWhileHovered)
     client.MovePointer(100, 100);
     int const id = Notify("make Not Available", LongText, "", 1500);
     CHECK(id > 0);
-    CHECK(client.WaitFor([&] { return client.Screenshot()->At(Left + 4, 707) == Window; }));
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(Left + 3, Lowest - 8) == Window; }));
     int const small = Bottom(client);
     auto const before = client.Screenshot();
-    CHECK(small < 75);
-    client.MovePointer(Inside, 690);
+    CHECK(small < 125);
+    client.MovePointer(Inside, 680);
     // Not at once, but in steps.
     std::vector<int> heights;
     CHECK(client.WaitFor([&] {
@@ -104,14 +109,14 @@ TEST(GrowsWhileHovered)
     CHECK(client.WaitFor([&] {
         auto const after = client.Screenshot();
         for (int y = 520; y < 720; ++y) {
-            for (int x = Left - 20; x < 1280; ++x) {
+            for (int x = 1280 - 350; x < 1280; ++x) {
                 if (after->At(x, y) != before->At(x, y))
                     return false;
             }
         }
         return true;
     }));
-    CHECK(client.WaitFor([&] { return client.Screenshot()->At(Left + 4, 707) == Desktop; })); // expired
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(Left + 3, Lowest - 8) == Desktop; })); // expired
 }
 
 TEST(CriticalOnesShowEverything)
@@ -121,11 +126,11 @@ TEST(CriticalOnesShowEverything)
     client.MovePointer(100, 100);
     int const id = Notify("Low Battery", LongText);
     CHECK(id > 0);
-    CHECK(client.WaitFor([&] { return client.Screenshot()->At(Left + 4, 707) == Window; }));
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(Left + 3, Lowest - 8) == Window; }));
     int const small = Bottom(client);
     CHECK(Notify("Low Battery", LongText, "", 2500, id, "{'urgency': <byte 2>}") == id);
     CHECK(client.WaitFor([&] { return Bottom(client) >= small + 10; }));
-    CHECK(client.WaitFor([&] { return client.Screenshot()->At(Left + 4, 707) == Desktop; }));
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(Left + 3, Lowest - 8) == Desktop; }));
 }
 
 TEST(LetsTheMouseThroughBesideIt)
@@ -134,11 +139,11 @@ TEST(LetsTheMouseThroughBesideIt)
     client.StartInput();
     TestWindow window(client, "Behind", 0x00aa00, 1270, 600);
     CHECK(Notify("One", "text", "", 1200) > 0);
-    CHECK(client.WaitFor([&] { return client.Screenshot()->At(Left + 4, 707) == Window; }));
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(Left + 3, Lowest - 8) == Window; }));
     client.clicks = 0;
     client.Click(Inside, 200, BTN_LEFT);
     CHECK(client.WaitFor([&] { return client.clicks == 1; }));
-    CHECK(client.WaitFor([&] { return client.Screenshot()->At(Left + 4, 707) != Window; }));
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(Left + 3, Lowest - 8) != Window; }));
 }
 
 TEST(TellsWhatWasClicked)
@@ -149,9 +154,9 @@ TEST(TellsWhatWasClicked)
     auto* monitor = ::popen("exec timeout 4 gdbus monitor --session --dest org.freedesktop.Notifications", "r");
     ::usleep(500000);
     CHECK(Notify("Question", "Really?", "\"default\", \"\", \"yes\", \"Yes\"") > 0);
-    CHECK(client.WaitFor([&] { return client.Screenshot()->At(Left + 4, 639) == Window; })); // taller, for the button
-    client.Click(Inside, 716 - 3 - 8 - 11, BTN_LEFT);
-    CHECK(client.WaitFor([&] { return client.Screenshot()->At(Left + 4, 707) == Desktop; }));
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(Left + 3, Lowest - 70) == Window; })); // taller, for the button
+    client.Click(Inside, Lowest - 12 + 2 - 11, BTN_LEFT);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(Left + 3, Lowest - 8) == Desktop; }));
     std::string output;
     std::array<char, 256> buffer;
     while (std::fgets(buffer.data(), buffer.size(), monitor))

@@ -157,7 +157,9 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 
 **Global hotkeys.** The portal's `GlobalShortcuts` asks the user and then grabs keys with `grab_key`, which the compositor allows only to programs from its own directory. Keys without a modifier still reach the windows. The portal refuses programs that it has no name for, and takes the name from the unit of systemd that they run in: `Launcher::Run` with an id goes through `StartProgram`, which enters one and then becomes the program. A later move misses what the program has started by then. Tests that call the portal from a shell of another desktop have a name and prove nothing.
 
-**Notifications.** `Services/Notifications` owns `org.freedesktop.Notifications`. All notifications share one layer surface, whose mask lets the mouse through beside them.
+**Notifications.** `Services/Notifications` owns `org.freedesktop.Notifications`. All notifications share one layer surface, whose mask lets the mouse through beside them. They look like the balloons of Windows 2000 (measured from a screenshot); the lowest one has the tail. Buttons, larger pictures and the X that appears with the pointer are ours.
+
+**Autostart.** SessionManager starts what `LoadAutostart()` finds in `~/.config/autostart` and `/etc/xdg/autostart`, as programs of the desktop called "Vitre32", and ends it with the session. `VITRE_NO_AUTOSTART` leaves that out, as in all tests.
 
 **Other desktops.** All sessions of a user share one message bus. SessionManager sets the environment of the programs that the bus starts and restores it afterwards, and `Portal --take-over` ends the xdg-desktop-portal of the desktop before. Chromium-based programs choose their password store by desktop name, hence `XDG_CURRENT_DESKTOP=Vitre32:KDE` for users of KWallet.
 
