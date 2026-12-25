@@ -4,6 +4,7 @@
 #include "RemoteMenu.h"
 #include "StatusNotifier.h"
 
+#include <QContextMenuEvent>
 #include <QHBoxLayout>
 #include <QMouseEvent>
 #include <QPainter>
@@ -41,6 +42,10 @@ protected:
         else if (event->button() == Qt::MiddleButton)
             m_item.SecondaryActivate(corner);
     }
+
+    // It follows the press, which has already asked for the program's own menu.
+    // Unhandled, it would open the taskbar's as well.
+    void contextMenuEvent(QContextMenuEvent* event) override { event->accept(); }
 
     void wheelEvent(QWheelEvent* event) override
     {

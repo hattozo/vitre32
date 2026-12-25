@@ -237,6 +237,33 @@ TEST(GamesTurnTheCamera)
     client.Button(BTN_RIGHT, false);
 }
 
+// Alt goes first, so that the window gets the keyboard while Tab is still held.
+TEST(AltTabLeavesNoKeyHeld)
+{
+    Client client;
+    client.StartInput();
+    WaitForEmptyDesktop(client);
+    X11 x11;
+    x11.Create("Fields", Green, 0, 0, 300, 200, false);
+    CHECK(WaitForPixel(client, x11, X, Y, Green));
+    TestWindow other(client, "Other", 0xff0000ff);
+    CHECK(client.WaitFor([&] { return client.keyboardSurface == other.surface; }));
+    client.Key(KEY_LEFTALT, true);
+    client.Key(KEY_TAB, true);
+    client.Key(KEY_LEFTALT, false);
+    CHECK(client.WaitFor([&] {
+        auto const* window = client.Window("Fields");
+        return window && window->Has(ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_ACTIVATED);
+    }));
+    client.Key(KEY_TAB, false);
+    ::usleep(1000000); // longer than X11 waits before it repeats a key
+    client.Sync();
+    x11.Handle();
+    CHECK(x11.keyPresses == 0);
+    client.Shortcut({ KEY_TAB });
+    CHECK(client.WaitFor([&] { x11.Handle(); return x11.keyPresses == 1; }));
+}
+
 TEST(PopupPlacesItself)
 {
     Client client;

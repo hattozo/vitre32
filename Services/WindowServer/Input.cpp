@@ -269,9 +269,17 @@ void Input::FocusKeyboard(wlr_surface* surface)
         wlr_seat_keyboard_notify_clear_focus(m_seat);
         return;
     }
-    auto const* keyboard = wlr_seat_get_keyboard(m_seat);
-    wlr_seat_keyboard_notify_enter(m_seat, surface, keyboard ? keyboard->keycodes : nullptr,
-        keyboard ? keyboard->num_keycodes : 0, keyboard ? &keyboard->modifiers : nullptr);
+    auto* keyboard = wlr_seat_get_keyboard(m_seat);
+    std::vector<std::uint32_t> held;
+    if (keyboard)
+        held.assign(keyboard->keycodes, keyboard->keycodes + keyboard->num_keycodes);
+    // The window will not learn when keys of our shortcuts are released, such as
+    // the Tab of Alt+Tab. Xwayland would repeat them forever.
+    for (auto const& entry : m_keyboards) {
+        if (entry->keyboard == keyboard)
+            std::erase_if(held, [&](auto key) { return entry->swallowed.contains(key); });
+    }
+    wlr_seat_keyboard_notify_enter(m_seat, surface, held.data(), held.size(), keyboard ? &keyboard->modifiers : nullptr);
 }
 
 void Input::Key(Keyboard& keyboard, wlr_keyboard_key_event const& event)

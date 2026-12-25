@@ -269,6 +269,9 @@ TEST(TrayIcon)
     // Its menu comes from the other program, and opens above the panel.
     client.Click(x, 706, BTN_RIGHT);
     CHECK(client.WaitFor([&] { return client.Screenshot()->At(x - 20, PanelTop - 10) != Desktop; }));
+    // The taskbar's own menu, which is much higher, stays closed.
+    ::usleep(300000);
+    CHECK(client.Screenshot()->At(x - 20, PanelTop - 100) == Desktop);
     client.Shortcut({ KEY_DOWN });
     client.Shortcut({ KEY_ENTER });
     CHECK(client.WaitFor([] { return fs::exists(s_directory / "tray-chosen"); }));
