@@ -11,21 +11,27 @@
 
 namespace Vitre {
 
-// The etched lines around the menu and the toolbars of Explorer. It lies on
-// top of one of them, which must leave two pixels at its edges.
+// The etched lines around the menu and the toolbars of Explorer, and the grip
+// at their left. It lies on top of one of them, which must leave room.
 class BandLines final : public QWidget {
 public:
     static constexpr int Height = 24; // of a bar, with the line above it
+    static constexpr int Left = 11;   // where its contents may begin
+    static constexpr int Below = 5;  // the end of the last one, and some space
+    static constexpr int FlagWidth = 38;
 
     BandLines(QWidget* bar, bool isLast)
         : QWidget(bar)
         , m_isLast(isLast)
     {
         setAttribute(Qt::WA_TransparentForMouseEvents);
-        bar->setFixedHeight(Height + (isLast ? 2 : 0));
+        bar->setFixedHeight(Height + (isLast ? Below : 0));
         bar->installEventFilter(this);
         setGeometry(bar->rect());
     }
+
+    // Windows' flag at the right, which has a line of its own.
+    void SetFlag(QPixmap const& flag) { m_flag = flag; }
 
 protected:
     bool eventFilter(QObject* object, QEvent* event) override
@@ -41,22 +47,36 @@ protected:
     {
         QPainter painter(this);
         auto const& theme = ThemeWatcher::Instance().Current();
+        int const flag = width() - 2 - FlagWidth;
+        if (!m_flag.isNull())
+            painter.drawPixmap(flag, 2, m_flag);
         painter.setPen(ToQColor(theme[ColorRole::ButtonShadow]));
         painter.drawLine(0, 0, width() - 2, 0);
-        painter.drawLine(0, 0, 0, height() - 1);
-        painter.drawLine(width() - 2, 0, width() - 2, height() - 1);
+        painter.drawLine(0, 0, 0, Height - 1);
+        painter.drawLine(width() - 2, 0, width() - 2, Height - 1);
         if (m_isLast)
-            painter.drawLine(0, height() - 2, width() - 2, height() - 2);
+            painter.drawLine(0, Height, width() - 2, Height);
+        if (!m_flag.isNull())
+            painter.drawLine(flag - 2, 2, flag - 2, Height - 1);
         painter.setPen(ToQColor(theme[ColorRole::ButtonHilight]));
         painter.drawLine(1, 1, width() - 3, 1);
-        painter.drawLine(1, 1, 1, height() - (m_isLast ? 3 : 1));
-        painter.drawLine(width() - 1, 0, width() - 1, height() - 1);
+        painter.drawLine(1, 1, 1, Height - 1);
+        painter.drawLine(width() - 1, 0, width() - 1, Height - 1 + m_isLast);
         if (m_isLast)
-            painter.drawLine(0, height() - 1, width() - 1, height() - 1);
+            painter.drawLine(0, Height + 1, width() - 1, Height + 1);
+        if (!m_flag.isNull())
+            painter.drawLine(flag - 1, 2, flag - 1, Height - 1);
+        // The grip
+        painter.drawLine(4, 4, 5, 4);
+        painter.drawLine(4, 4, 4, 20);
+        painter.setPen(ToQColor(theme[ColorRole::ButtonShadow]));
+        painter.drawLine(6, 4, 6, 21);
+        painter.drawLine(4, 21, 6, 21);
     }
 
 private:
     bool m_isLast;
+    QPixmap m_flag;
 };
 
 }

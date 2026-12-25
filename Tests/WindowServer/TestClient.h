@@ -7,6 +7,8 @@
 #include "virtual-keyboard-unstable-v1-client-protocol.h"
 #include "wlr-foreign-toplevel-management-unstable-v1-client-protocol.h"
 #include "wlr-screencopy-unstable-v1-client-protocol.h"
+#include "pointer-constraints-unstable-v1-client-protocol.h"
+#include "relative-pointer-unstable-v1-client-protocol.h"
 #include "wlr-virtual-pointer-unstable-v1-client-protocol.h"
 #include "xdg-decoration-unstable-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
@@ -118,6 +120,8 @@ struct Client {
     zwlr_screencopy_manager_v1* screencopy { nullptr };
     zwlr_virtual_pointer_manager_v1* pointerManager { nullptr };
     zwp_virtual_keyboard_manager_v1* keyboardManager { nullptr };
+    zwp_pointer_constraints_v1* constraints { nullptr };
+    zwp_relative_pointer_manager_v1* relativeManager { nullptr };
     vitre_shell_v1* shell { nullptr };
 
     zwlr_virtual_pointer_v1* pointer { nullptr };
@@ -137,6 +141,7 @@ struct Client {
     double pointerX { 0 };
     double pointerY { 0 };
     int clicks { 0 };
+    wl_pointer* seatPointer { nullptr };
     std::uint32_t clickSerial { 0 };
     wl_surface* keyboardSurface { nullptr };
     std::vector<std::uint32_t> keys;
@@ -187,6 +192,8 @@ struct Client {
         bind(layerShell, zwlr_layer_shell_v1_interface, 4);
         bind(foreignManager, zwlr_foreign_toplevel_manager_v1_interface, 3);
         bind(screencopy, zwlr_screencopy_manager_v1_interface, 1);
+        bind(constraints, zwp_pointer_constraints_v1_interface, 1);
+        bind(relativeManager, zwp_relative_pointer_manager_v1_interface, 1);
         bind(pointerManager, zwlr_virtual_pointer_manager_v1_interface, 1);
         bind(keyboardManager, zwp_virtual_keyboard_manager_v1_interface, 1);
         bind(shell, vitre_shell_v1_interface, 7);
@@ -328,7 +335,8 @@ struct Client {
             .axis_value120 = nullptr,
             .axis_relative_direction = nullptr,
         };
-        wl_pointer_add_listener(wl_seat_get_pointer(seat), &pointerListener, this);
+        seatPointer = wl_seat_get_pointer(seat);
+        wl_pointer_add_listener(seatPointer, &pointerListener, this);
         static wl_keyboard_listener const keyboardListener = {
             .keymap = [](void*, wl_keyboard*, std::uint32_t, int fd, std::uint32_t) { ::close(fd); },
             .enter = [](void* data, wl_keyboard*, std::uint32_t, wl_surface* surface, wl_array*) { static_cast<Client*>(data)->keyboardSurface = surface; },
@@ -347,6 +355,13 @@ struct Client {
     void MovePointer(int x, int y)
     {
         zwlr_virtual_pointer_v1_motion_absolute(pointer, time += 10, std::uint32_t(x), std::uint32_t(y), 1280, 720);
+        zwlr_virtual_pointer_v1_frame(pointer);
+        Sync();
+    }
+    // As a real mouse does, unlike the above.
+    void MovePointerBy(int dx, int dy)
+    {
+        zwlr_virtual_pointer_v1_motion(pointer, time += 10, wl_fixed_from_int(dx), wl_fixed_from_int(dy));
         zwlr_virtual_pointer_v1_frame(pointer);
         Sync();
     }

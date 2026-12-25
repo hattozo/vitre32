@@ -184,6 +184,59 @@ TEST(WindowMaximizesAndResizes)
     CHECK(client.WaitFor([&] { x11.Handle(); return x11.width == 350 && x11.height == 200; }));
 }
 
+// Wine's way of locking the pointer: hide it, and put it back after every move.
+TEST(GamesTurnTheCamera)
+{
+    Client client;
+    client.StartInput();
+    WaitForEmptyDesktop(client);
+    X11 x11;
+    auto const window = x11.Create("Camera", Green, 0, 0, 300, 200, false);
+    CHECK(WaitForPixel(client, x11, X + 150, Y + 100, Green));
+    client.MovePointer(X + 150, Y + 100);
+    auto const pixmap = xcb_generate_id(x11.connection);
+    xcb_create_pixmap(x11.connection, 1, pixmap, x11.screen->root, 1, 1);
+    auto const gc = xcb_generate_id(x11.connection);
+    std::uint32_t const black = 0;
+    xcb_create_gc(x11.connection, gc, pixmap, XCB_GC_FOREGROUND, &black);
+    xcb_rectangle_t const all { 0, 0, 1, 1 };
+    xcb_poly_fill_rectangle(x11.connection, pixmap, gc, 1, &all);
+    auto const hidden = xcb_generate_id(x11.connection);
+    xcb_create_cursor(x11.connection, hidden, pixmap, pixmap, 0, 0, 0, 0, 0, 0, 0, 0);
+    std::uint32_t const values[] = { XCB_EVENT_MASK_BUTTON_PRESS | XCB_EVENT_MASK_BUTTON_RELEASE | XCB_EVENT_MASK_POINTER_MOTION | XCB_EVENT_MASK_STRUCTURE_NOTIFY, hidden };
+    xcb_change_window_attributes(x11.connection, window, XCB_CW_EVENT_MASK | XCB_CW_CURSOR, values);
+    std::free(xcb_get_input_focus_reply(x11.connection, xcb_get_input_focus(x11.connection), nullptr));
+    client.Button(BTN_RIGHT, true); // the window gets no other events until it is released
+    auto const center = [&] { xcb_warp_pointer(x11.connection, XCB_NONE, window, 0, 0, 0, 0, 150, 100); };
+    center();
+    std::free(xcb_get_input_focus_reply(x11.connection, xcb_get_input_focus(x11.connection), nullptr));
+    ::usleep(200000);
+
+    int moved = 0;
+    for (int i = 0; i < 40; ++i) {
+        client.MovePointerBy(50, 0);
+        // Until the move arrived, and the pointer is back.
+        bool const came = client.WaitFor([&] {
+            bool arrived = false;
+            while (auto* event = xcb_poll_for_event(x11.connection)) {
+                if ((event->response_type & 0x7f) == XCB_MOTION_NOTIFY) {
+                    int const dx = reinterpret_cast<xcb_motion_notify_event_t*>(event)->event_x - 150;
+                    moved += dx;
+                    arrived = arrived || dx;
+                }
+                std::free(event);
+            }
+            return arrived;
+        });
+        if (!came)
+            break;
+        center();
+        std::free(xcb_get_input_focus_reply(x11.connection, xcb_get_input_focus(x11.connection), nullptr));
+    }
+    CHECK(moved == 2000);
+    client.Button(BTN_RIGHT, false);
+}
+
 TEST(PopupPlacesItself)
 {
     Client client;

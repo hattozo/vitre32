@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "AddressBar.h"
 
+#include "BandLines.h"
+#include "BarButton.h"
 #include "FolderTree.h"
 
 #include <LibVitreShell/Launcher.h>
@@ -23,31 +25,34 @@ AddressBar::AddressBar(QWidget* parent)
     , m_box(new QComboBox)
 {
     auto* layout = new QHBoxLayout(this);
-    layout->setContentsMargins(4, 0, 4, 0);
-    layout->setSpacing(5);
+    setFixedHeight(BandLines::Height + BandLines::Below);
+    layout->setContentsMargins(BandLines::Left, 0, 6, BandLines::Below);
+    layout->setSpacing(0);
     auto* label = new QLabel(tr("A&ddress"));
     label->setBuddy(m_box);
+    label->setContentsMargins(0, 1, 0, 0);
     layout->addWidget(label);
+    layout->addSpacing(4);
     m_box->setEditable(true);
     m_box->setInsertPolicy(QComboBox::NoInsert);
     m_box->setIconSize({ 16, 16 });
     m_box->setFixedHeight(22);
     m_box->setMaxVisibleItems(20);
     m_box->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-    layout->addWidget(m_box, 1);
+    layout->addWidget(m_box, 1, Qt::AlignBottom);
     auto* completer = new QCompleter(this);
     auto* model = new QFileSystemModel(completer);
     model->setFilter(QDir::AllDirs | QDir::NoDotAndDotDot | QDir::Hidden);
     model->setRootPath(QStringLiteral("/"));
     completer->setModel(model);
     m_box->setCompleter(completer);
-    auto* go = new QToolButton;
+    layout->addSpacing(2);
+    auto* go = new BarButton(true);
+    go->setFixedWidth(43);
+    layout->addWidget(go, 0, Qt::AlignBottom);
     go->setText(tr("Go"));
     go->setIcon(Launcher::ToolbarIcon("go", "go-next"));
-    go->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    go->setAutoRaise(true);
     go->setFocusPolicy(Qt::NoFocus);
-    layout->addWidget(go);
     // Qt passes the Enter key on to the box, which sends it here once more.
     auto const later = [this] {
         if (!std::exchange(m_going, true))

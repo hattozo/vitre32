@@ -33,13 +33,29 @@ Input::Input(Server& server)
     m_motion.Connect(m_cursor->events.motion, [this](void* data) {
         auto const* event = static_cast<wlr_pointer_motion_event*>(data);
         m_server.NotifyActivity();
-        wlr_cursor_move(m_cursor, &event->pointer->base, event->delta_x, event->delta_y);
+        m_absolute.reset();
+        double dx = event->delta_x;
+        double dy = event->delta_y;
+        if (!Moved(*event, dx, dy))
+            return;
+        wlr_cursor_move(m_cursor, &event->pointer->base, dx, dy);
         Motion(event->time_msec);
     });
     m_motionAbsolute.Connect(m_cursor->events.motion_absolute, [this](void* data) {
         auto const* event = static_cast<wlr_pointer_motion_absolute_event*>(data);
         m_server.NotifyActivity();
-        wlr_cursor_warp_absolute(m_cursor, &event->pointer->base, event->x, event->y);
+        double x = 0;
+        double y = 0;
+        wlr_cursor_absolute_to_layout_coords(m_cursor, &event->pointer->base, event->x, event->y, &x, &y);
+        auto const before = std::exchange(m_absolute, std::pair { x, y }).value_or(std::pair { m_cursor->x, m_cursor->y });
+        double dx = x - before.first;
+        double dy = y - before.second;
+        if (!Moved({ .pointer = event->pointer, .time_msec = event->time_msec, .delta_x = dx, .delta_y = dy, .unaccel_dx = dx, .unaccel_dy = dy }, dx, dy))
+            return;
+        if (m_constraint)
+            wlr_cursor_move(m_cursor, &event->pointer->base, dx, dy);
+        else
+            wlr_cursor_warp_absolute(m_cursor, &event->pointer->base, event->x, event->y);
         Motion(event->time_msec);
     });
     m_button.Connect(m_cursor->events.button, [this](void* data) { ButtonEvent(*static_cast<wlr_pointer_button_event*>(data)); });
@@ -50,6 +66,12 @@ Input::Input(Server& server)
             event->delta_discrete, event->source, event->relative_direction);
     });
     m_frame.Connect(m_cursor->events.frame, [this](void*) { wlr_seat_pointer_notify_frame(m_seat); });
+
+    m_relativePointers = wlr_relative_pointer_manager_v1_create(server.Display());
+    m_constraints = wlr_pointer_constraints_v1_create(server.Display());
+    m_newConstraint.Connect(m_constraints->events.new_constraint, [this](void*) { UpdateConstraint(); });
+    m_pointerFocus.Connect(m_seat->pointer_state.events.focus_change, [this](void*) { UpdateConstraint(); });
+    m_keyboardFocus.Connect(m_seat->keyboard_state.events.focus_change, [this](void*) { UpdateConstraint(); });
 
     m_requestCursor.Connect(m_seat->events.request_set_cursor, [this](void* data) {
         auto const* event = static_cast<wlr_seat_pointer_request_set_cursor_event*>(data);
@@ -512,6 +534,68 @@ static char const* CursorForEdges(std::uint32_t edges)
     }
 }
 
+bool Input::Moved(wlr_pointer_motion_event const& event, double& dx, double& dy)
+{
+    wlr_relative_pointer_manager_v1_send_relative_motion(m_relativePointers, m_seat, std::uint64_t(event.time_msec) * 1000,
+        event.delta_x, event.delta_y, event.unaccel_dx, event.unaccel_dy);
+    if (!m_constraint)
+        UpdateConstraint(); // the pointer may have reached its region
+    if (!m_constraint || m_grab != Grab::None)
+        return true;
+    if (m_constraint->type == WLR_POINTER_CONSTRAINT_V1_LOCKED)
+        return false;
+    double const x = m_seat->pointer_state.sx;
+    double const y = m_seat->pointer_state.sy;
+    double toX = x;
+    double toY = y;
+    if (!wlr_region_confine(&m_constraint->region, x, y, x + dx, y + dy, &toX, &toY))
+        return true; // the region changed, and the pointer is not in it
+    dx = toX - x;
+    dy = toY - y;
+    return true;
+}
+
+// Only the window that the user works with may hold the pointer, and only while
+// the pointer is on it. Hence it is free as soon as another window, the start
+// menu or the lock screen gets the keyboard.
+void Input::UpdateConstraint()
+{
+    auto* surface = m_seat->pointer_state.focused_surface;
+    auto* wanted = surface ? wlr_pointer_constraints_v1_constraint_for_surface(m_constraints, surface, m_seat) : nullptr;
+    if (wanted) {
+        auto* keyboard = m_seat->keyboard_state.focused_surface;
+        auto const* toplevel = m_server.ToplevelFor(surface);
+        if (toplevel && (!keyboard || m_server.ToplevelFor(keyboard) != toplevel))
+            wanted = nullptr;
+    }
+    if (wanted == m_constraint)
+        return;
+    EndConstraint();
+    // It waits until the pointer is where the program wants it.
+    if (!wanted || !pixman_region32_contains_point(&wanted->region, int(std::floor(m_seat->pointer_state.sx)), int(std::floor(m_seat->pointer_state.sy)), nullptr))
+        return;
+    m_constraint = wanted;
+    m_constraintDestroy.Connect(wanted->events.destroy, [this](void*) { EndConstraint(); });
+    wlr_pointer_constraint_v1_send_activated(wanted);
+}
+
+void Input::EndConstraint()
+{
+    auto* constraint = std::exchange(m_constraint, nullptr);
+    if (!constraint)
+        return;
+    m_constraintDestroy.Disconnect();
+    // Where the program drew a pointer of its own meanwhile.
+    if (auto const& hint = constraint->current.cursor_hint; constraint->type == WLR_POINTER_CONSTRAINT_V1_LOCKED && hint.enabled
+        && m_seat->pointer_state.focused_surface == constraint->surface
+        && pixman_region32_contains_point(&constraint->surface->input_region, int(std::floor(hint.x)), int(std::floor(hint.y)), nullptr)) {
+        wlr_cursor_warp(m_cursor, nullptr, m_cursor->x - m_seat->pointer_state.sx + hint.x, m_cursor->y - m_seat->pointer_state.sy + hint.y);
+        wlr_seat_pointer_warp(m_seat, hint.x, hint.y);
+    }
+    // Harmless if it is being destroyed. If not, it may be now.
+    wlr_pointer_constraint_v1_send_deactivated(constraint);
+}
+
 void Input::Motion(std::uint32_t time)
 {
     double const x = m_cursor->x;
@@ -591,7 +675,12 @@ void Input::Motion(std::uint32_t time)
     auto* toplevel = dynamic_cast<Toplevel*>(target.owner);
     if (target.surface) {
         HoverFrame(nullptr, {});
-        wlr_seat_pointer_notify_enter(m_seat, target.surface, target.x, target.y);
+        // Xwayland only knows where the pointer is after a motion, and would send
+        // a click elsewhere before. But wlroots leaves out a motion to the place
+        // where the pointer entered, so that is a little beside it.
+        static constexpr double nearby = 1.0 / 128;
+        bool const isNew = m_seat->pointer_state.focused_surface != target.surface;
+        wlr_seat_pointer_notify_enter(m_seat, target.surface, target.x + (isNew ? nearby : 0), target.y);
         wlr_seat_pointer_notify_motion(m_seat, time, target.x, target.y);
         return;
     }

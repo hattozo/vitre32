@@ -390,6 +390,11 @@ void VitreStyle::drawControl(ControlElement element, QStyleOption const* option,
         canvas.FillRect(rect, theme[R::Menu]);
         return;
 
+    case CE_ToolBar:
+        // Qt draws lines between toolbars. Explorer has its own.
+        canvas.FillRect(rect, theme[R::ButtonFace]);
+        return;
+
     case CE_MenuBarItem:
         if (auto const* item = qstyleoption_cast<QStyleOptionMenuItem const*>(option)) {
             canvas.FillRect(rect, theme[R::Menu]);
@@ -683,7 +688,7 @@ void VitreStyle::DrawComboBox(QStyleOptionComboBox const& combo, QPainter& paint
         state.checked = false; // means "popup is open" here
         state.pressed = (combo.state & State_On) || (state.pressed && combo.activeSubControls & SC_ComboBoxArrow);
         StylePainter::DrawButton(canvas, rect, ThemeFor(combo), ButtonStyle::Scroll, state);
-        StylePainter::DrawArrow(canvas, rect, theme, Arrow::Down, 4, state);
+        StylePainter::DrawArrow(canvas, rect.Translated(0, 1 - rect.height % 2), theme, Arrow::Down, 4, state);
     }
     if ((combo.subControls & SC_ComboBoxEditField) && !combo.editable && (combo.state & State_HasFocus)) {
         painter.fillRect(proxy()->subControlRect(CC_ComboBox, &combo, SC_ComboBoxEditField, widget), combo.palette.brush(QPalette::Highlight));
@@ -758,6 +763,20 @@ void VitreStyle::DrawSlider(QStyleOptionSlider const& slider, QPainter& painter,
     }
 }
 
+QRect VitreStyle::subControlRect(ComplexControl control, QStyleOptionComplex const* option, SubControl subControl, QWidget const* widget) const
+{
+    auto rect = QProxyStyle::subControlRect(control, option, subControl, widget);
+    // Before the icon of a box to type in, such as Explorer's address, Windows
+    // has less space.
+    if (auto const* combo = qstyleoption_cast<QStyleOptionComboBox const*>(option);
+        combo && subControl == SC_ComboBoxEditField && combo->editable && !combo->iconSize.isEmpty() && !combo->currentIcon.isNull())
+        rect.setLeft(rect.left() - 2);
+    return rect;
+}
+
+// Explorer's menu
+static bool IsMenuBand(QWidget const* widget) { return widget && widget->property("vitreMenuBand").toBool(); }
+
 int VitreStyle::pixelMetric(PixelMetric metric, QStyleOption const* option, QWidget const* widget) const
 {
     switch (metric) {
@@ -794,6 +813,11 @@ int VitreStyle::pixelMetric(PixelMetric metric, QStyleOption const* option, QWid
     case PM_SubMenuOverlap:
         return -3;
     case PM_SmallIconSize:
+    case PM_MenuBarHMargin:
+        return IsMenuBand(widget) ? 11 : QProxyStyle::pixelMetric(metric, option, widget); // beside its grip
+    case PM_MenuBarVMargin:
+        return IsMenuBand(widget) ? 3 : QProxyStyle::pixelMetric(metric, option, widget);
+
     case PM_ToolBarIconSize:
     case PM_ButtonIconSize:
     case PM_ListViewIconSize:
@@ -871,8 +895,8 @@ QSize VitreStyle::sizeFromContents(ContentsType type, QStyleOption const* option
     }
     auto size = QProxyStyle::sizeFromContents(type, option, contents, widget);
     // Explorer has more space between its menus than other programs.
-    if (type == CT_MenuBarItem && widget && widget->property("vitreMenuBand").toBool())
-        size = { size.width() + 4, 22 };
+    if (type == CT_MenuBarItem && IsMenuBand(widget))
+        size = { size.width() + 4, 19 };
     // Rows of lists and trees are a pixel higher than their icons.
     if (type == CT_ItemViewItem && size.height() == 18 && qobject_cast<QAbstractItemView const*>(widget))
         size.setHeight(17);

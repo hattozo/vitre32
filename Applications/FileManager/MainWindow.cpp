@@ -445,30 +445,27 @@ void MainWindow::CreateActions()
 
 void MainWindow::CreateToolBars()
 {
-    // The flag at the right of the menu.
+    auto* lines = new BandLines(menuBar(), false);
     if (auto const picture = ImportedBitmap("Throbber"); !picture.isNull()) {
-        QPixmap box(38, 22);
+        QPixmap box(BandLines::FlagWidth, 22);
         box.fill(picture.toImage().pixelColor(0, 0));
         QPainter painter(&box);
         painter.drawPixmap(8, 0, picture, 0, 0, 22, 22);
         painter.end();
-        auto* flag = new QLabel;
-        flag->setPixmap(box);
-        flag->setFixedSize(box.size());
-        menuBar()->setCornerWidget(flag);
+        lines->SetFlag(box);
     }
-    menuBar()->setContentsMargins(7, 2, 2, 0);
     menuBar()->setProperty("vitreMenuBand", true); // its items are wider: see VitreStyle
-    new BandLines(menuBar(), false);
 
     auto* tools = m_tools = addToolBar(tr("Standard Buttons"));
     tools->setObjectName(QStringLiteral("tools"));
     tools->setMovable(false);
     tools->setIconSize({ 16, 16 });
-    tools->setContentsMargins(4, 2, 2, 0);
     tools->layout()->setContentsMargins(0, 0, 0, 0);
     tools->layout()->setSpacing(0);
     new BandLines(tools, false);
+    auto* grip = new QWidget;
+    grip->setFixedSize(BandLines::Left + 1, BandLines::Height);
+    tools->addWidget(grip);
     auto const add = [tools](QAction* action, char const* icon, char const* fallback, bool withText) {
         auto* button = new BarButton(withText);
         button->setDefaultAction(action);
@@ -494,7 +491,8 @@ void MainWindow::CreateToolBars()
     tools->addWidget(new BarSeparator);
     add(m_searchHere, "search", "system-search", true)->setText(tr("Search"));
     add(m_showFolders, "folders", "folder", true);
-    auto* history = new BarButton;
+    auto* history = new BarButton(true);
+    history->setText(tr("History"));
     history->HideArrow();
     history->setIcon(Launcher::ToolbarIcon("history", "document-open-recent"));
     history->setToolTip(tr("History"));
@@ -510,8 +508,15 @@ void MainWindow::CreateToolBars()
     tools->addWidget(new BarSeparator);
     add(m_moveTo, "move-to", "edit-cut", false);
     add(m_copyTo, "copy-to", "edit-copy", false);
-    add(m_trash, "delete", "edit-delete", false);
-    add(m_undo, "undo", "edit-undo", false);
+    // Windows does not gray these out when there is nothing to do.
+    auto const always = [this, tools](QAction* action) {
+        auto* copy = new QAction(action->toolTip(), tools);
+        connect(action, &QAction::changed, copy, [copy, action] { copy->setToolTip(action->toolTip()); });
+        connect(copy, &QAction::triggered, action, &QAction::trigger);
+        return copy;
+    };
+    add(always(m_trash), "delete", "edit-delete", false);
+    add(always(m_undo), "undo", "edit-undo", false);
     tools->addWidget(new BarSeparator);
     auto* views = new BarButton;
     views->setIcon(Launcher::ToolbarIcon("views", "view-list-icons"));
@@ -529,7 +534,6 @@ void MainWindow::CreateToolBars()
     m_address = new AddressBar;
     m_address->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     location->addWidget(m_address);
-    location->setContentsMargins(2, 2, 2, 2);
     location->layout()->setContentsMargins(0, 0, 0, 0);
     new BandLines(location, true);
     connect(m_address, &AddressBar::Chosen, this, [this](QString const& path) {

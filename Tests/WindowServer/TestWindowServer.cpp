@@ -7,6 +7,7 @@
 
 #include <fstream>
 #include <map>
+#include <utility>
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
 
@@ -336,6 +337,16 @@ TEST(MinimizeAndTaskbarActivation)
     CHECK(client.Screenshot()->At(X, Y) == Green);
 }
 
+TEST(LaterTaskbarsKeepTheOrder)
+{
+    Client client;
+    TestWindow first(client, "First", Green);
+    TestWindow second(client, "Second", Blue);
+    Client taskbar;
+    CHECK(taskbar.WaitFor([&] { return taskbar.foreign.size() == 2 && !taskbar.foreign[1]->title.empty(); }));
+    CHECK(taskbar.foreign[0]->title == "First" && taskbar.foreign[1]->title == "Second");
+}
+
 TEST(PointerReachesClient)
 {
     Client client;
@@ -633,6 +644,112 @@ TEST(HeldButtonKeepsPanel)
     CHECK(client.pointerSurface == panel.surface);
     client.Button(BTN_LEFT, false);
     client.MovePointer(131, 500);
+    CHECK(client.WaitFor([&] { return client.pointerSurface == nullptr; }));
+}
+
+namespace {
+
+// What a game does while the camera turns.
+struct Lock {
+    Lock(Client& c, wl_surface* surface)
+        : client(c)
+        , relative(zwp_relative_pointer_manager_v1_get_relative_pointer(c.relativeManager, c.seatPointer))
+        , locked(zwp_pointer_constraints_v1_lock_pointer(c.constraints, surface, c.seatPointer, nullptr, ZWP_POINTER_CONSTRAINTS_V1_LIFETIME_PERSISTENT))
+    {
+        static zwp_relative_pointer_v1_listener const relativeListener = {
+            .relative_motion = [](void* data, zwp_relative_pointer_v1*, std::uint32_t, std::uint32_t, wl_fixed_t dx, wl_fixed_t, wl_fixed_t, wl_fixed_t) {
+                static_cast<Lock*>(data)->moved += wl_fixed_to_double(dx);
+            },
+        };
+        static zwp_locked_pointer_v1_listener const lockListener = {
+            .locked = [](void* data, zwp_locked_pointer_v1*) { static_cast<Lock*>(data)->isLocked = true; },
+            .unlocked = [](void* data, zwp_locked_pointer_v1*) { static_cast<Lock*>(data)->isLocked = false; },
+        };
+        zwp_relative_pointer_v1_add_listener(relative, &relativeListener, this);
+        zwp_locked_pointer_v1_add_listener(locked, &lockListener, this);
+        client.Sync();
+    }
+    void Unlock()
+    {
+        if (locked)
+            zwp_locked_pointer_v1_destroy(std::exchange(locked, nullptr));
+        client.Sync();
+    }
+    ~Lock()
+    {
+        Unlock();
+        zwp_relative_pointer_v1_destroy(relative);
+        client.Sync();
+    }
+    Lock(Lock const&) = delete;
+    Lock& operator=(Lock const&) = delete;
+
+    Client& client;
+    zwp_relative_pointer_v1* relative;
+    zwp_locked_pointer_v1* locked;
+    double moved { 0 };
+    bool isLocked { false };
+};
+
+}
+
+TEST(GamesLockThePointer)
+{
+    Client client;
+    client.StartInput();
+    TestWindow window(client, "Game", Green);
+    client.MovePointer(X + 40, Y + 30);
+    client.Button(BTN_RIGHT, true);
+    Lock lock(client, window.surface);
+    CHECK(client.WaitFor([&] { return lock.isLocked; }));
+    // Far more than there is space on the screen.
+    for (int i = 0; i < 40; ++i)
+        client.MovePointerBy(50, 0);
+    CHECK(client.WaitFor([&] { return lock.moved == 2000; }));
+    CHECK(client.pointerX == 40 && client.pointerY == 30);
+    client.Button(BTN_RIGHT, false);
+
+    // The program says where its own pointer was.
+    zwp_locked_pointer_v1_set_cursor_position_hint(lock.locked, wl_fixed_from_int(100), wl_fixed_from_int(60));
+    wl_surface_commit(window.surface);
+    lock.Unlock();
+    client.MovePointerBy(1, 0);
+    CHECK(client.WaitFor([&] { return client.pointerX == 101 && client.pointerY == 60; }));
+}
+
+TEST(OnlyTheActiveWindowLocksThePointer)
+{
+    Client client;
+    client.StartInput();
+    TestWindow window(client, "Game", Green);
+    client.MovePointer(20, 20);
+    Lock lock(client, window.surface);
+    CHECK(!lock.isLocked); // the pointer is elsewhere
+    client.MovePointer(X + 40, Y + 30);
+    CHECK(client.WaitFor([&] { return lock.isLocked; }));
+    {
+        TestPanel menu(client, 28, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE, Blue);
+        CHECK(client.WaitFor([&] { return !lock.isLocked; }));
+        client.MovePointerBy(5, 0);
+        CHECK(client.WaitFor([&] { return client.pointerX == 45; }));
+    }
+    CHECK(client.WaitFor([&] { return lock.isLocked; }));
+}
+
+TEST(WindowsConfineThePointer)
+{
+    Client client;
+    client.StartInput();
+    TestWindow window(client, "Game", Green);
+    client.MovePointer(X + 40, Y + 30);
+    auto* confined = zwp_pointer_constraints_v1_confine_pointer(client.constraints, window.surface, client.seatPointer, nullptr, ZWP_POINTER_CONSTRAINTS_V1_LIFETIME_PERSISTENT);
+    client.Sync();
+    client.MovePointerBy(1000, 10);
+    CHECK(client.WaitFor([&] { return client.pointerX > 298 && client.pointerX < 300 && client.pointerSurface == window.surface; }));
+    client.MovePointer(5, 5); // a tablet, or a nested session
+    CHECK(client.WaitFor([&] { return client.pointerX < 1 && client.pointerY < 1; }));
+    zwp_confined_pointer_v1_destroy(confined);
+    client.MovePointer(5, 5);
     CHECK(client.WaitFor([&] { return client.pointerSurface == nullptr; }));
 }
 

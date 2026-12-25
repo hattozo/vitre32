@@ -314,6 +314,18 @@ TEST(ButtonsCanBeRearranged)
     int const one = 160;
     int const two = one + 163;
     CHECK(client.WaitFor([&] { return client.Window("MMMMMMMM") != nullptr; }));
+    // The taskbar draws them a little after it learns of the windows.
+    auto const hasButton = [&](int x) {
+        auto const image = client.Screenshot();
+        for (int y = 698; y < 714; ++y) {
+            for (int i = x - 30; i < x + 10; ++i) {
+                if (image->At(i, y) == 0) // its text
+                    return true;
+            }
+        }
+        return false;
+    };
+    CHECK(client.WaitFor([&] { return hasButton(one) && hasButton(two); }));
     CHECK(focusedBy(one) == first.surface);
     CHECK(focusedBy(two) == second.surface);
     client.Drag(one, 706, two + 60, 706, BTN_LEFT);

@@ -11,10 +11,12 @@
 namespace Vitre {
 
 // A button of Explorer's toolbar, whose measures come from Windows 2000: they
-// differ from those of other toolbars.
+// differ from those of other toolbars. It is as high as the bar, of which the
+// first pixels belong to the lines above.
 class BarButton final : public QToolButton {
 public:
-    static constexpr int Height = 22;
+    static constexpr int Height = 24;
+    static constexpr int Top = 2;
 
     explicit BarButton(bool withText = false)
     {
@@ -43,7 +45,9 @@ protected:
     void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
+        painter.translate(0, Top);
         QtCanvas canvas(painter);
+        int const height = Height - Top;
         auto const& theme = ThemeWatcher::Instance().Current();
         using R = ColorRole;
         QStyleOptionToolButton option;
@@ -60,18 +64,18 @@ protected:
         };
         int const mainWidth = split ? width() - s_arrow : width();
         if (checked && !hovered)
-            canvas.FillDither({ 1, 1, mainWidth - 2, height() - 2 }, theme[R::ButtonHilight], theme[R::ButtonFace]);
+            canvas.FillDither({ 2, 2, mainWidth - 4, height - 4 }, theme[R::ButtonFace], theme[R::ButtonHilight]);
         if (hovered || checked || pressed) {
-            box({ 0, 0, mainWidth, height() }, checked || pressed);
+            box({ 0, 0, mainWidth, height }, checked || pressed);
             if (split)
-                box({ mainWidth, 0, s_arrow, height() }, pressed && (option.activeSubControls & QStyle::SC_ToolButtonMenu));
+                box({ mainWidth, 0, s_arrow, height }, pressed && (option.activeSubControls & QStyle::SC_ToolButtonMenu));
         }
         int const shift = checked || pressed ? 1 : 0;
-        int const left = (HasText() ? 5 : 4) + shift;
+        int const left = (HasText() && !split ? 5 : 4) + shift;
         auto const mode = !isEnabled() ? QIcon::Disabled : hovered ? QIcon::Active : QIcon::Normal;
         painter.drawPixmap(left, 3 + shift, icon().pixmap(QSize(17, 17), devicePixelRatio(), mode, checked ? QIcon::On : QIcon::Off));
         if (HasText()) {
-            QRect const place(23 + shift, 1 + shift, width(), height() - 2);
+            QRect const place((split ? 22 : 23) + shift, shift, width(), height - 2);
             if (!isEnabled()) {
                 painter.setPen(ToQColor(theme[R::ButtonHilight]));
                 painter.drawText(place.translated(1, 1), Qt::AlignVCenter | Qt::AlignLeft, Text());
@@ -111,8 +115,8 @@ protected:
     {
         QPainter painter(this);
         auto const& theme = ThemeWatcher::Instance().Current();
-        painter.fillRect(2, 1, 1, height() - 2, ToQColor(theme[ColorRole::ButtonShadow]));
-        painter.fillRect(3, 1, 1, height() - 2, ToQColor(theme[ColorRole::ButtonHilight]));
+        painter.fillRect(2, 2 + BarButton::Top, 1, 20, ToQColor(theme[ColorRole::ButtonShadow]));
+        painter.fillRect(3, 2 + BarButton::Top, 1, 20, ToQColor(theme[ColorRole::ButtonHilight]));
     }
 };
 

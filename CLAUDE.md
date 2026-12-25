@@ -101,9 +101,9 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 
 **Screens.** `Monitors` chooses the main screen and applies `[Display]` and `[Monitor NAME]`. The order in which drivers report screens means nothing, and Qt's primary screen is only the first of them: use `MainScreen`. Pass the screen in `LayerOptions` too, as Qt may believe that a window is on another.
 
-**Explorer.** `FileManager` also shows My Computer (`computer:/`) and the Control Panel (`control:/`), which lists programs of the category `Settings`. The dialogs there are programs of their own, whose measures are those of Windows 2000. Setting the time goes through `org.freedesktop.timedate1`.
+**Explorer.** `FileManager` also shows My Computer (`computer:/`) and the Control Panel (`control:/`), which lists programs of the category `Settings`. The dialogs there are programs of their own, whose measures are those of Windows 2000. So are those of the menu and the toolbars (`BandLines`, `BarButton`, `AddressBar`), which match it pixel by pixel. Setting the time goes through `org.freedesktop.timedate1`.
 
-**Mouse.** The compositor applies `[Mouse]`: it swaps the buttons itself, for all devices, and libinput does speed and acceleration. Qt programs get the double-click time from the platform theme.
+**Mouse.** The compositor applies `[Mouse]`: it swaps the buttons itself, for all devices, and libinput does speed and acceleration. Qt programs get the double-click time from the platform theme. Games lock the pointer or keep it in their window (`Input::UpdateConstraint`), which only works while their window has the keyboard. Xwayland needs a motion after the pointer entered a window, or it sends the next click elsewhere.
 
 **Programs.** `LibVitreVT` is the terminal emulation, without Qt and with its own tests (`TestVT`). `LibVitreSettings` is the window of all settings programs. `LibVitreCapture` takes images for the portal and for `Shot`. `LibVitreMedia` is what `MediaPlayer` uses for files and playlists. `Launcher` finds the program for a file and asks with `OpenWithDialog`; the portal shows the same dialog to other programs (`AppChooser`). Programs that open a new type of file need a line in `vitre32-mimeapps.list`. `vitre_add_desktop_entry` puts a program into the start menu, also when it runs from `Build/`.
 
@@ -129,7 +129,7 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 - Qt may log to the journal; set `QT_FORCE_STDERR_LOGGING=1` to see its messages.
 - Schemes give font sizes in pixels, for which `QFont::pointSize()` is -1: use `PointSizeOf()`. Windows' fonts are drawn without smoothing but with full hinting, others with smoothing.
 - `Tests/WindowServer/RunHeadless.sh` keeps the settings private but not `XDG_DATA_HOME` or `HOME`: set those too.
-- When matching Windows, compare pixels with real screenshots. The user also has a virtual machine (`~/Documents/win2000/Run.sh --try`): never write to its image. Titlebars are exact: their gradient runs only between the icon's and the buttons' space, in 16.16 fixed point (`TestTheme`).
+- When matching Windows, compare pixels with real screenshots. The user also has a virtual machine (`~/Documents/win2000/Run.sh --try`): work on an overlay (`qemu-img create -b`), and restart Windows after changing its colors, as Explorer chooses its icons at the start. Titlebars are exact: their gradient runs only between the icon's and the buttons' space, in 16.16 fixed point (`TestTheme`).
 - A Wayland object that the compositor sends new objects through, such as the window list, must be stopped and not just destroyed: a lost object number breaks the connection later.
 - Qt sends exported D-Bus signals later. One emitted right before its object is deleted gets lost: send the message directly, as in `PortalHandle`.
 - `QWidget::setMask()` on a translucent window also stops the area outside from being repainted. To let only the mouse through, use `windowHandle()->setMask()`.
@@ -140,8 +140,8 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 
 ## Not done or not tested yet
 
-- Not tried for real: unlocking with a real password, locking before sleep, logging out of KDE from `Run.sh`, global hotkeys and notifications of real programs, scaled monitors, installing with `cmake --install`, changing the time or the time zone, the volume mixer with real programs, pointer speed and acceleration with a real mouse, whether the sounds can be heard. The code for the BSDs has never been compiled.
-- Missing in the compositor: input methods, touchscreens and tablets, pointer constraints and relative motion (for games), dmabuf for screen sharing, SVG icons in titlebars, `xdg-toplevel-icon-v1`.
+- Not tried for real: unlocking with a real password, locking before sleep, logging out of KDE from `Run.sh`, global hotkeys and notifications of real programs, scaled monitors, installing with `cmake --install`, changing the time or the time zone, the volume mixer with real programs, pointer speed and acceleration with a real mouse, locking the pointer in real games, whether the sounds can be heard. The code for the BSDs has never been compiled.
+- Missing in the compositor: input methods, touchscreens and tablets, dmabuf for screen sharing, SVG icons in titlebars, `xdg-toplevel-icon-v1`.
 - Missing elsewhere: Keyboard Settings, the pages Hardware and Wheel of Mouse Properties and pointers of one's own there, undo across several Explorer windows (each is a process with its own `UndoHistory`) and on the desktop, My Network Places, a Device Manager, ThemeEditor, ClipboardHistory, CrashReporter, a taskbar on every monitor, desktop icons at places of their own, a history of notifications, a theme for GTK, per-program volumes without PulseAudio or PipeWire.
 
 ## Decisions

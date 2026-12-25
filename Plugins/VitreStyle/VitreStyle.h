@@ -18,6 +18,7 @@ public:
     void drawPrimitive(PrimitiveElement, QStyleOption const*, QPainter*, QWidget const*) const override;
     void drawControl(ControlElement, QStyleOption const*, QPainter*, QWidget const*) const override;
     void drawComplexControl(ComplexControl, QStyleOptionComplex const*, QPainter*, QWidget const*) const override;
+    QRect subControlRect(ComplexControl, QStyleOptionComplex const*, SubControl, QWidget const*) const override;
     int pixelMetric(PixelMetric, QStyleOption const*, QWidget const*) const override;
     int styleHint(StyleHint, QStyleOption const*, QWidget const*, QStyleHintReturn*) const override;
     QSize sizeFromContents(ContentsType, QStyleOption const*, QSize const&, QWidget const*) const override;

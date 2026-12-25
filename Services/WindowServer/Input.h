@@ -6,6 +6,8 @@
 
 #include <LibVitreCore/ConfigFile.h>
 
+#include <optional>
+#include <utility>
 #include <set>
 
 namespace Vitre {
@@ -86,6 +88,11 @@ private:
 
     Target TargetAt(double x, double y) const;
     void Motion(std::uint32_t time);
+    // A device moved, which a game may want to know without the pointer moving.
+    // Returns false if the pointer has to stay, and else how far it may go.
+    bool Moved(wlr_pointer_motion_event const&, double& dx, double& dy);
+    void UpdateConstraint();
+    void EndConstraint();
     void ButtonEvent(wlr_pointer_button_event const&);
     void Pressed(wlr_pointer_button_event const&);
     void Released(wlr_pointer_button_event const&);
@@ -130,6 +137,18 @@ private:
     Toplevel* m_lastClicked { nullptr };
     std::uint32_t m_lastClickTime { 0 };
 
+    // Games lock the pointer while they turn the camera, or keep it inside of
+    // their window. This one applies now.
+    wlr_relative_pointer_manager_v1* m_relativePointers;
+    wlr_pointer_constraints_v1* m_constraints;
+    wlr_pointer_constraint_v1* m_constraint { nullptr };
+    // Where the last absolute device is, since a locked pointer does not follow.
+    std::optional<std::pair<double, double>> m_absolute;
+
+    WlListener m_newConstraint;
+    WlListener m_constraintDestroy;
+    WlListener m_pointerFocus;
+    WlListener m_keyboardFocus;
     WlListener m_motion;
     WlListener m_motionAbsolute;
     WlListener m_button;

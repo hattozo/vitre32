@@ -127,6 +127,10 @@ void Toplevel::Mapped()
 void Toplevel::CreateForeignHandle()
 {
     m_foreign = wlr_foreign_toplevel_handle_v1_create(m_server.ForeignToplevels());
+    // wlroots puts it first, so that a taskbar that starts later would have all
+    // windows in reverse order.
+    wl_list_remove(&m_foreign->link);
+    wl_list_insert(m_server.ForeignToplevels()->toplevels.prev, &m_foreign->link);
     wlr_foreign_toplevel_handle_v1_set_title(m_foreign, Title().c_str());
     wlr_foreign_toplevel_handle_v1_set_app_id(m_foreign, AppId().c_str());
     if (auto const* output = CurrentOutput())
