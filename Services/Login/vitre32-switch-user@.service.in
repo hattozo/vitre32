@@ -9,7 +9,7 @@ CollectMode=inactive-or-failed
 ExecCondition=@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/MaySwitchUser %i
 # It ends with an error once somebody went back to their own session, hence the
 # dash. SuccessExitStatus would make the condition above always true.
-ExecStart=-greetd --config @CMAKE_INSTALL_FULL_DATADIR@/Vitre32/greetd-second.toml
+ExecStart=-@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/MaySwitchUser --start @CMAKE_INSTALL_FULL_DATADIR@/Vitre32/greetd-second.toml
 IgnoreSIGPIPE=no
 SendSIGHUP=yes
 TimeoutStopSec=30s

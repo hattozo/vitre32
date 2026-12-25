@@ -62,11 +62,14 @@ public:
         Dots,  // black ones, above the desktop
         Fade,  // what was on the screen slowly loses its colors, as in Windows XP
         Plain, // where Windows asks for passwords
+        Status, // the Welcome screen of Windows XP, which only says something
     };
 
     // Null if there is no screen, or if one is open already.
     static CoverScreen* Open(Background, QString const& name);
     static CoverScreen* Current();
+    // Replaces the one that may be open.
+    static CoverScreen* OpenStatus(QString const& text);
 
     void Push(CoverWindow*);
     // With one button.

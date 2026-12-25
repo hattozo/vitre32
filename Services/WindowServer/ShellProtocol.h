@@ -26,6 +26,7 @@ public:
     enum class Shortcut { Run, Explorer, Search, Security, PowerButton, SleepButton, LidClosed, LidOpened, Brighter, Darker };
     void SendShortcut(Shortcut);
     void LoggingOut();
+    void Staying();
     enum class VolumeKey : std::uint32_t { Up, Down, Mute };
     // False if nobody handles it.
     bool SendVolumeKey(VolumeKey);

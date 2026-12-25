@@ -78,6 +78,11 @@ void SetPopupChoice(QWidget&, QRect const& item);
 // Above the start button, where Windows has Run. Call it before it is shown.
 void PlaceInCorner(QWidget&);
 
+// How far the end of the session is: only the wallpaper is left, or the picture
+// doesn't change any more, until something else has the screen.
+enum class Ending { None, Hidden, Frozen };
+void SetEnding(Ending);
+
 // The compositor's windows and workspaces, for the taskbar.
 class ShellClient final : public QObject {
     Q_OBJECT
@@ -115,6 +120,7 @@ Q_SIGNALS:
     void LockRequested();
     void ShortcutPressed(Vitre::ShellClient::Shortcut);
     void LoggingOut(); // in a moment
+    void Staying();    // after all
     void KeyChanged(int id, bool pressed, uint time);
     void ScreenshotRequested(int kind); // the desktop, a region or a window
 

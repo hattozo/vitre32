@@ -1062,6 +1062,19 @@ TEST(ScreensTurnOff)
     Apply(client, {});
 }
 
+TEST(EndsWithAnEmptyDesktop)
+{
+    Client client;
+    TestWindow window(client, "Window", Green);
+    TestPanel panel(client, 28, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE, Blue);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(600, 710) == Blue; }));
+    vitre_shell_v1_set_ending(client.shell, VITRE_SHELL_V1_ENDING_HIDDEN);
+    CHECK(client.WaitFor([&] { auto const image = client.Screenshot(); return image->At(600, 710) == Desktop && image->At(X + 5, Y + 50) == Desktop; }));
+    // The system refused to turn off.
+    vitre_shell_v1_set_ending(client.shell, VITRE_SHELL_V1_ENDING_NONE);
+    CHECK(client.WaitFor([&] { auto const image = client.Screenshot(); return image->At(600, 710) == Blue && image->At(X + 5, Y + 50) == Green; }));
+}
+
 TEST(ThemeReloads)
 {
     Client client;

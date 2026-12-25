@@ -17,6 +17,7 @@ add_executable(Taskbar
     QuickLaunch.cpp
     RemoteMenu.cpp
     SecurityWindow.cpp
+    SessionEnd.cpp
     StatusNotifier.cpp
     ShutDownWindow.cpp
     TurnOffWindow.cpp

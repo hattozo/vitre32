@@ -116,7 +116,7 @@ set(system_monitor "${PROJECT_SOURCE_DIR}/Applications/SystemMonitor")
 vitre_add_test(TestSystemMonitor
     SOURCES SystemMonitor/TestSystemMonitor.cpp ${system_monitor}/GraphWidget.cpp ${system_monitor}/MonitorWindow.cpp
         ${system_monitor}/NetworkTab.cpp ${system_monitor}/PerformanceTab.cpp ${system_monitor}/ProcessModel.cpp
-        ${system_monitor}/StorageTab.cpp ${system_monitor}/Tabs.h ${system_monitor}/ApplicationsTab.cpp ${system_monitor}/ProcessTree.cpp
+        ${system_monitor}/StorageTab.cpp ${system_monitor}/Tabs.h ${system_monitor}/ApplicationsTab.cpp ${system_monitor}/ProcessTree.cpp ${system_monitor}/ProgramPath.cpp
         "${PROJECT_SOURCE_DIR}/Services/Taskbar/Dialogs.cpp" "${PROJECT_SOURCE_DIR}/Services/Taskbar/EndTask.cpp"
     LIBRARIES LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::Network Qt6::Widgets Qt6::Test)
 target_include_directories(TestSystemMonitor PRIVATE "${system_monitor}" "${PROJECT_SOURCE_DIR}/Services")
@@ -246,7 +246,7 @@ add_test(NAME TestShot
 set_tests_properties(TestShot PROPERTIES TIMEOUT 60
     ENVIRONMENT "VITRE_TEST_SCREENS=2;VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins;QT_QPA_PLATFORM=wayland;QT_QPA_PLATFORMTHEME=vitre32;QT_FORCE_STDERR_LOGGING=1")
 
-pkg_check_modules(TestXcb REQUIRED IMPORTED_TARGET xcb)
+pkg_check_modules(TestXcb REQUIRED IMPORTED_TARGET xcb xcb-shape)
 vitre_add_test_client(TestXwayland WindowServer/TestXwayland.cpp)
 target_link_libraries(TestXwayland PRIVATE PkgConfig::TestXcb)
 add_test(NAME TestXwayland

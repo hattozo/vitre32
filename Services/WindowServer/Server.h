@@ -47,7 +47,15 @@ public:
     int Run(); // the exit status for the process
     // Hides everything, and quits once the sound for this has been heard.
     void LogOut();
-    void Quit() { wl_display_terminate(m_display); }
+    enum class Ending { None, Hidden, Frozen }; // as in the protocol
+    void SetEnding(Ending);
+    bool IsEnding() const { return m_loggingOut || m_ending != Ending::None; }
+    bool IsFrozen() const { return m_ending == Ending::Frozen; }
+    void Quit()
+    {
+        m_ending = Ending::Frozen; // what programs leave behind as they end is not to be seen
+        wl_display_terminate(m_display);
+    }
 
     Theme const& CurrentTheme() const { return m_theme; }
     TextRenderer const& TitleText() const { return *m_titleText; }
@@ -138,6 +146,7 @@ public:
     void SwitchWorkspace(int);
 
 private:
+    void ShowLayers(bool); // all but the background
     void CreateGlobals();
     void CreateCaptureGlobals();
     void ApplyOutputConfiguration(wlr_output_configuration_v1*, bool testOnly);
@@ -176,6 +185,7 @@ private:
     std::vector<wl_event_source*> m_eventSources;
     wl_event_source* m_themeTimer { nullptr };
     bool m_loggingOut { false };
+    Ending m_ending { Ending::None };
     wl_event_source* m_replugTimer { nullptr };
     wl_event_source* m_startTimer { nullptr };
 

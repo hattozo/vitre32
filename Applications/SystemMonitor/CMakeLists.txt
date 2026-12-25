@@ -8,6 +8,7 @@ add_executable(SystemMonitor
     PerformanceTab.cpp
     ProcessModel.cpp
     ProcessTree.cpp
+    ProgramPath.cpp
     StorageTab.cpp
     Tabs.h
     # The same windows as those of the taskbar

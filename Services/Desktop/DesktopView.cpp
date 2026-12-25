@@ -72,9 +72,9 @@ void DesktopView::paintEvent(QPaintEvent* event)
         IconView::paintEvent(event);
 }
 
-void DesktopView::HideIcons()
+void DesktopView::ShowIcons(bool show)
 {
-    m_iconsHidden = true;
+    m_iconsHidden = !show;
     viewport()->repaint(); // the session is about to end
 }
 

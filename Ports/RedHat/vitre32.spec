@@ -34,10 +34,15 @@ that you own.
 %install
 %cmake_install
 
+%post
+%{_prefix}/lib/Vitre32/SetUpLogin update || :
+
 %files
 %license LICENSE Licenses
 %{_bindir}/vitre32-login
 %{_prefix}/lib/systemd/system/vitre32-switch-user*
+%{_prefix}/lib/systemd/system/vitre32-keep-screen.service
+%{_prefix}/lib/systemd/system/greetd.service.wants/vitre32-keep-screen.service
 %{_prefix}/lib/systemd/system/sockets.target.wants/vitre32-switch-user.socket
 %{_prefix}/lib/Vitre32
 %{_libdir}/libVitre32QtTheme.so*

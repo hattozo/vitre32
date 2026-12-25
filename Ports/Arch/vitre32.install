@@ -1,4 +1,6 @@
 post_install() {
+    # Only does something where the login screen is turned on
+    /usr/lib/Vitre32/SetUpLogin update || true
     # Otherwise "Switch User" would only be there after the next start.
     if [ -d /run/systemd/system ]; then
         systemctl daemon-reload

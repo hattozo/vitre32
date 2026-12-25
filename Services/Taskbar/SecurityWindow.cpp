@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "SecurityWindow.h"
+#include "SessionEnd.h"
 
 #include "CoverScreen.h"
 #include "PasswordChanger.h"
@@ -74,7 +75,10 @@ public:
         yes->setDefault(true);
         auto* no = new QPushButton(tr("&No"), Content());
         no->setGeometry(143, 63, 75, 23);
-        connect(yes, &QPushButton::clicked, this, [&shell] { shell.LogOut(); });
+        connect(yes, &QPushButton::clicked, this, [this, &shell] {
+            SessionEnd::Start(shell, {});
+            Screen().close();
+        });
         connect(no, &QPushButton::clicked, this, &LogOffWindow::Leave);
         yes->setFocus();
     }

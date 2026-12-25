@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "TurnOffWindow.h"
+#include "SessionEnd.h"
 #include "ShutDownWindow.h"
 
 #include <LibVitreCore/XdgPaths.h>
@@ -85,11 +86,14 @@ TurnOffWindow::TurnOffWindow(ShellClient& shell, Question question)
                 Screen().close();
             });
         }
-        usual = add(3, tr("&Log Off"), [&shell] { shell.LogOut(); });
+        usual = add(3, tr("&Log Off"), [this, &shell] {
+            SessionEnd::Start(shell, {});
+            Screen().close();
+        });
     } else {
-        auto const act = [this](Power::Action action) {
-            return [this, action] {
-                ShutDownWindow::Do(action);
+        auto const act = [this, &shell](Power::Action action) {
+            return [this, &shell, action] {
+                ShutDownWindow::Do(shell, action);
                 Screen().close();
             };
         };

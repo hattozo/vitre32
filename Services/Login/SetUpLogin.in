@@ -5,6 +5,7 @@
 #   SetUpLogin enable [IMPORT [SETTINGS]]   as root; installs greetd if needed, and
 #                                           gives the login screen this artwork
 #   SetUpLogin disable                      as root; the one from before
+#   SetUpLogin update                       as root; what newer versions need
 # Everything takes effect with the next start of the computer.
 set -eu
 
@@ -25,6 +26,22 @@ current() {
 }
 
 is_on() { [ "$(current)" = greetd.service ] && grep -q '^command *=.*vitre32-login' "$config" 2>/dev/null; }
+
+# The wallet of KDE and the keyring of GNOME have the password of the user, and
+# open with the logon, as with other login screens. Without them these lines
+# mean nothing, hence the dashes.
+pam=/etc/pam.d/greetd
+mark='# Vitre32: open the wallet'
+open_wallet() {
+    [ -f "$pam" ] && ! grep -q 'pam_kwallet\|pam_gnome_keyring' "$pam" || return 0
+    cat >>"$pam" <<EOF
+-auth       optional     pam_kwallet5.so $mark
+-auth       optional     pam_gnome_keyring.so $mark
+-session    optional     pam_kwallet5.so auto_start $mark
+-session    optional     pam_gnome_keyring.so auto_start $mark
+EOF
+}
+leave_wallet() { [ ! -f "$pam" ] || sed -i "/$mark\$/d" "$pam"; }
 
 install_greetd() {
     if command -v pacman >/dev/null; then
@@ -47,13 +64,17 @@ status)
     if is_on; then echo on; else echo off; fi
     exit
     ;;
-enable | disable) ;;
+enable | disable | update) ;;
 *)
-    echo "usage: SetUpLogin status | enable [IMPORT [SETTINGS]] | disable" >&2
+    echo "usage: SetUpLogin status | enable [IMPORT [SETTINGS]] | disable | update" >&2
     exit 2
     ;;
 esac
 [ "$(id -u)" = 0 ] || fail "only root can do this"
+if [ "$1" = update ]; then
+    grep -q '^command *=.*vitre32-login' "$config" 2>/dev/null && open_wallet
+    exit 0
+fi
 [ -d /run/systemd/system ] || fail "this needs systemd"
 
 before=$(current)
@@ -77,6 +98,7 @@ if [ "$1" = enable ]; then
         is_on || fail "greetd could not be turned on"
         trap - EXIT
     fi
+    open_wallet
     if [ -n "${2:-}" ]; then
         # Without the artwork it looks plain, but works.
         "@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/ImportWindows" --share "$2" ${3:+"$3"} >&2 || echo "SetUpLogin: the artwork could not be copied" >&2
@@ -97,4 +119,5 @@ else
         mv "$config.before-vitre32" "$config"
     fi
     rm -f "$state"
+    leave_wallet
 fi

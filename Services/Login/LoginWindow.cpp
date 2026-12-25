@@ -142,6 +142,7 @@ LoginWindow::LoginWindow(GreetdClient& client, QList<Session> sessions, QStringL
         state.Set("Last", "User", m_user->text().trimmed().toStdString());
         state.Set("Last", "Session", m_sessions.value(m_session->currentIndex()).id.toStdString());
         state.Save(m_state.toStdString());
+        SetEnding(Ending::Frozen); // until the desktop is there
         QDialog::accept();
     });
 }

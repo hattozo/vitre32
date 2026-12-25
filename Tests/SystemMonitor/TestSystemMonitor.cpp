@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "MonitorWindow.h"
+#include "ProgramPath.h"
 
 #include <LibVitreWayland/OnlyOne.h>
 
@@ -9,6 +10,7 @@
 #include <QPushButton>
 #include <QProcess>
 #include <QTemporaryDir>
+#include <unistd.h>
 #include <QScopeGuard>
 #include <QTest>
 #include <QTreeView>
@@ -35,6 +37,22 @@ class TestSystemMonitor final : public QObject {
     }
 
 private Q_SLOTS:
+    void findsPrograms()
+    {
+        ProcessInfo self;
+        self.pid = getpid();
+        QCOMPARE(ProgramPath(self), QCoreApplication::applicationFilePath());
+        QCOMPARE(ProgramPath(ProcessInfo {}), QString()); // such as a part of the kernel
+        // Wine doesn't care about case.
+        QTemporaryDir prefix;
+        QVERIFY(QDir(prefix.path()).mkpath("drive_c/Program Files/Thing") && QDir(prefix.path()).mkpath("dosdevices"));
+        QVERIFY(QFile::link("../drive_c", prefix.filePath("dosdevices/c:")));
+        QFile program(prefix.filePath("drive_c/Program Files/Thing/Thing.exe"));
+        QVERIFY(program.open(QIODevice::WriteOnly));
+        QCOMPARE(WinePath(prefix.path(), "C:\\program files\\Thing\\THING.EXE"), QFileInfo(program.fileName()).canonicalFilePath());
+        QCOMPARE(WinePath(prefix.path(), "C:\\nothing.exe"), QString());
+    }
+
     void initTestCase() { qputenv("XDG_CONFIG_HOME", m_dir.path().toUtf8()); }
 
     void rowsStayWithTheirProcess()

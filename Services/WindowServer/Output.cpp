@@ -20,7 +20,8 @@ Output::Output(Server& server, wlr_output* output)
 
     m_frame.Connect(output->events.frame, [this](void*) {
         auto const* before = m_image;
-        wlr_scene_output_commit(m_sceneOutput, nullptr);
+        if (!m_server.IsFrozen())
+            wlr_scene_output_commit(m_sceneOutput, nullptr);
         if (m_image != before)
             m_server.GetInput().ScreenChanged();
         timespec now {};
@@ -89,6 +90,8 @@ void Output::Arrange()
     auto usable = area;
     // Panels reserve their space first, and the others get what is left.
     for (bool exclusive : { true, false }) {
+        if (exclusive && m_server.IsEnding())
+            continue; // the panels are gone
         for (int layer = ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY; layer >= ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND; --layer) {
             for (auto const& surface : m_server.LayerSurfaces()) {
                 auto const* handle = surface->Handle();

@@ -15,7 +15,7 @@ class DesktopView final : public IconView {
     Q_OBJECT
 public:
     DesktopView();
-    void HideIcons(); // but not the wallpaper
+    void ShowIcons(bool); // the wallpaper always stays
 
 protected:
     void paintEvent(QPaintEvent*) override;

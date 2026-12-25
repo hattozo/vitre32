@@ -11,12 +11,14 @@
 #include <LibVitreCore/Sound.h>
 
 #include <xcb/randr.h>
+#include <xcb/shape.h>
 
 #include <algorithm>
 #include <chrono>
 #include <climits>
 #include <cstdlib>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -57,6 +59,165 @@ private:
     WlListener m_destroy;
 };
 
+// The parts of a window that X11 cuts out ("shape"), which Xwayland leaves to
+// us. Wine makes them for windows with a transparent background, such as the
+// splash screens of many programs. What was cut out is black in the picture of
+// the window, so it is drawn again without that.
+class WindowShape {
+public:
+    WindowShape(Server& server, wlr_xwayland_surface* window)
+        : m_server(server)
+        , m_window(window)
+    {
+        pixman_region32_init(&m_region);
+        s_all[window->window_id] = this;
+        auto* connection = wlr_xwayland_get_xwm_connection(s_xwayland);
+        if (s_firstEvent) {
+            xcb_shape_select_input(connection, window->window_id, 1);
+            xcb_flush(connection);
+        }
+    }
+    ~WindowShape()
+    {
+        s_all.erase(m_window->window_id);
+        pixman_region32_fini(&m_region);
+        if (m_swapchain)
+            wlr_swapchain_destroy(m_swapchain);
+    }
+    WindowShape(WindowShape const&) = delete;
+    WindowShape& operator=(WindowShape const&) = delete;
+
+    static void Start(wlr_xwayland* xwayland)
+    {
+        auto* connection = wlr_xwayland_get_xwm_connection(xwayland);
+        auto const* extension = xcb_get_extension_data(connection, &xcb_shape_id);
+        if (!extension || !extension->present)
+            return;
+        s_firstEvent = extension->first_event;
+        xwayland->user_event_handler = [](wlr_xwayland*, xcb_generic_event_t* event) {
+            if ((event->response_type & 0x7f) != s_firstEvent + XCB_SHAPE_NOTIFY)
+                return false;
+            auto const* notify = reinterpret_cast<xcb_shape_notify_event_t*>(event);
+            if (auto const it = s_all.find(notify->affected_window); it != s_all.end() && notify->shape_kind == XCB_SHAPE_SK_BOUNDING)
+                it->second->Changed();
+            return true;
+        };
+    }
+
+    // Once the window has a tree in the scene, and again after each picture. The
+    // scene has to hear of a picture first.
+    void Show(wlr_scene_tree* tree)
+    {
+        m_tree = tree;
+        if (tree && std::exchange(m_isUnknown, false))
+            Read();
+        Draw();
+    }
+    void Hide() { m_tree = nullptr; }
+
+private:
+    void Changed()
+    {
+        m_isUnknown = true;
+        if (m_tree)
+            Show(m_tree);
+    }
+
+    void Read()
+    {
+        if (!s_firstEvent)
+            return;
+        auto* connection = wlr_xwayland_get_xwm_connection(s_xwayland);
+        auto const id = m_window->window_id;
+        // Both at once, as each answer takes a moment
+        auto const extents = xcb_shape_query_extents(connection, id);
+        auto const list = xcb_shape_get_rectangles(connection, id, XCB_SHAPE_SK_BOUNDING);
+        auto* extentsReply = xcb_shape_query_extents_reply(connection, extents, nullptr);
+        auto* listReply = xcb_shape_get_rectangles_reply(connection, list, nullptr);
+        m_isShaped = extentsReply && listReply && extentsReply->bounding_shaped;
+        if (m_isShaped) {
+            auto const* first = xcb_shape_get_rectangles_rectangles(listReply);
+            std::vector<pixman_box32_t> boxes;
+            for (int i = 0; i < xcb_shape_get_rectangles_rectangles_length(listReply); ++i)
+                boxes.push_back({ first[i].x, first[i].y, first[i].x + first[i].width, first[i].y + first[i].height });
+            pixman_region32_fini(&m_region);
+            pixman_region32_init_rects(&m_region, boxes.data(), int(boxes.size()));
+        }
+        std::free(extentsReply);
+        std::free(listReply);
+    }
+
+    wlr_scene_buffer* Buffer() const
+    {
+        struct Search {
+            wlr_surface* surface;
+            wlr_scene_buffer* found;
+        } search { m_window->surface, nullptr };
+        wlr_scene_node_for_each_buffer(&m_tree->node, [](wlr_scene_buffer* buffer, int, int, void* data) {
+            auto* s = static_cast<Search*>(data);
+            auto const* shown = wlr_scene_surface_try_from_buffer(buffer);
+            if (shown && shown->surface == s->surface)
+                s->found = buffer; }, &search);
+        return search.found;
+    }
+
+    void Draw()
+    {
+        auto* surface = m_window->surface;
+        if (!m_isShaped || !m_tree || !surface)
+            return;
+        auto* shown = Buffer();
+        auto* texture = wlr_surface_get_texture(surface);
+        if (!shown || !texture)
+            return;
+        int const width = int(texture->width);
+        int const height = int(texture->height);
+        if (!m_swapchain || m_swapchain->width != width || m_swapchain->height != height) {
+            if (m_swapchain)
+                wlr_swapchain_destroy(m_swapchain);
+            m_swapchain = nullptr;
+            auto* renderer = m_server.Renderer();
+            auto const* formats = wlr_renderer_get_texture_formats(renderer, m_server.Allocator()->buffer_caps);
+            auto const* format = formats ? wlr_drm_format_set_get(formats, DRM_FORMAT_ARGB8888) : nullptr;
+            if (format)
+                m_swapchain = wlr_swapchain_create(m_server.Allocator(), width, height, format);
+        }
+        auto* buffer = m_swapchain ? wlr_swapchain_acquire(m_swapchain) : nullptr;
+        if (!buffer)
+            return;
+        if (auto* pass = wlr_renderer_begin_buffer_pass(m_server.Renderer(), buffer, nullptr)) {
+            wlr_render_rect_options clear {};
+            clear.box = { 0, 0, width, height };
+            clear.blend_mode = WLR_RENDER_BLEND_MODE_NONE;
+            wlr_render_pass_add_rect(pass, &clear);
+            wlr_render_texture_options draw {};
+            draw.texture = texture;
+            draw.clip = &m_region;
+            draw.blend_mode = WLR_RENDER_BLEND_MODE_NONE;
+            wlr_render_pass_add_texture(pass, &draw);
+            if (wlr_render_pass_submit(pass)) {
+                pixman_region32_t nothing;
+                pixman_region32_init(&nothing);
+                wlr_scene_buffer_set_opaque_region(shown, &nothing);
+                pixman_region32_fini(&nothing);
+                wlr_scene_buffer_set_buffer(shown, buffer);
+            }
+        }
+        wlr_buffer_unlock(buffer);
+    }
+
+    static inline std::unordered_map<xcb_window_t, WindowShape*> s_all;
+    static inline int s_firstEvent { 0 }; // 0 without the extension
+
+    Server& m_server;
+    wlr_xwayland_surface* m_window;
+    wlr_scene_tree* m_tree { nullptr };
+    pixman_region32_t m_region;
+    wlr_swapchain* m_swapchain { nullptr };
+    bool m_isUnknown { true };
+    bool m_isShaped { false };
+};
+
 // Xwayland may send a window's first picture before the message that says which
 // window it is for. wlroots 0.20.2 then waits for a second picture, which may
 // never come. Later versions do the same as this.
@@ -72,6 +233,7 @@ public:
     XwaylandToplevel(Server& server, wlr_xwayland_surface* window)
         : Toplevel(server)
         , m_window(window)
+        , m_shape(server, window)
     {
         window->data = this;
         auto& events = window->events;
@@ -180,6 +342,7 @@ private:
         surface->data = Tree();
         m_scene.Show(Tree(), surface);
         m_commit.Connect(surface->events.commit, [this](void*) {
+            m_shape.Show(m_scene.Tree());
             Committed();
             LookForMessage();
         });
@@ -217,6 +380,7 @@ private:
     {
         for (auto* listener : { &m_commit, &m_map, &m_unmap })
             listener->Disconnect();
+        m_shape.Hide();
         m_scene.Hide();
     }
 
@@ -304,6 +468,7 @@ private:
     }
 
     wlr_xwayland_surface* m_window;
+    WindowShape m_shape;
     SurfaceNode m_scene;
     int m_looks { 0 }; // for a message box
     std::chrono::steady_clock::time_point m_mappedAt;
@@ -336,6 +501,7 @@ public:
     XwaylandPopup(Server& server, wlr_xwayland_surface* window)
         : m_server(server)
         , m_window(window)
+        , m_shape(server, window)
     {
         window->data = nullptr; // not a Toplevel
         auto& events = window->events;
@@ -384,9 +550,11 @@ private:
         auto* tree = m_scene.Show(m_server.LayerTree(Layer::Overlay), m_window->surface);
         tree->node.data = this;
         wlr_scene_node_set_position(&tree->node, m_window->x, m_window->y);
+        m_shape.Show(tree);
         m_server.Effects().Appear(&tree->node, &tree->node, { 0, 0, m_window->surface->current.width, m_window->surface->current.height }, {});
         UpdateShadow();
         m_commit.Connect(m_window->surface->events.commit, [this](void*) {
+            m_shape.Show(m_scene.Tree());
             UpdateShadow();
             if (auto* shown = m_scene.Tree())
                 m_server.Effects().Refresh(&shown->node);
@@ -437,6 +605,7 @@ private:
         m_shadow.reset();
         if (auto* tree = m_scene.Tree())
             m_server.Effects().Vanish(&tree->node);
+        m_shape.Hide();
         m_scene.Hide();
         if (m_tookFocus)
             m_server.Focus(m_server.FocusedToplevel());
@@ -445,6 +614,7 @@ private:
 
     Server& m_server;
     wlr_xwayland_surface* m_window;
+    WindowShape m_shape;
     SurfaceNode m_scene;
     std::unique_ptr<Shadow> m_shadow;
     bool m_tookFocus { false };
@@ -495,6 +665,7 @@ Xwayland::Xwayland(Server& server, wlr_xwayland* xwayland, std::function<void()>
     });
     m_readyListener.Connect(xwayland->events.ready, [this, ready = std::move(ready)](void*) {
         m_ready = true;
+        WindowShape::Start(m_xwayland);
         UpdateWorkArea();
         // The pointer over X11 windows that don't choose one.
         if (auto* cursor = wlr_xcursor_manager_get_xcursor(m_server.GetInput().CursorTheme(), "default", 1)) {

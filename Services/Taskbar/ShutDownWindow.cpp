@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "ShutDownWindow.h"
+#include "SessionEnd.h"
 #include "TurnOffWindow.h"
 
-#include <LibVitreCore/Sound.h>
 #include <LibVitreShell/Banner.h>
 #include <LibVitreShell/Power.h>
-#include <LibVitreShell/SwitchUser.h>
 #include <LibVitreWayland/ShellClient.h>
 
 #include <QApplication>
 #include <QComboBox>
 #include <QLabel>
-#include <QMessageBox>
 #include <QPushButton>
 #include <QTimer>
 #include <QWhatsThis>
@@ -88,25 +86,21 @@ void ShutDownWindow::Accept()
 {
     int const chosen = m_choice->currentData().toInt();
     if (chosen == LogOff) {
-        m_shell.LogOut();
+        SessionEnd::Start(m_shell, {});
+        Screen().close();
         return;
     }
     auto const action = chosen == Restart ? Power::Action::Restart : chosen == StandBy ? Power::Action::StandBy : Power::Action::ShutDown;
-    Do(action);
+    Do(m_shell, action);
     Screen().close();
 }
 
-void ShutDownWindow::Do(Power::Action action)
+void ShutDownWindow::Do(ShellClient& shell, Power::Action action)
 {
-    // Once this screen is gone
-    QTimer::singleShot(0, qApp, [action] {
-        if (action != Power::Action::StandBy && SwitchUser::AreOthersLoggedOn()
-            && QMessageBox::warning(nullptr, tr("Shut Down Windows"), tr("Other people are logged on to this computer. Shutting down Windows might cause them to lose data.\n\nDo you want to continue shutting down?"), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
-            return;
-        // The whole sound, as nothing plays any more once the system goes down.
-        auto const wait = action == Power::Action::StandBy ? std::chrono::milliseconds(0) : Sound::PlayAtEnd("SystemExit");
-        QTimer::singleShot(wait, qApp, [action] { Power::Do(action); });
-    });
+    if (action == Power::Action::StandBy)
+        Power::Do(action);
+    else
+        SessionEnd::Start(shell, action);
 }
 
 }

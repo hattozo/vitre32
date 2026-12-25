@@ -7,6 +7,7 @@
 
 #include <functional>
 #include <linux/input-event-codes.h>
+#include <xcb/shape.h>
 #include <xcb/xcb.h>
 
 using namespace Vitre::Test;
@@ -353,6 +354,31 @@ TEST(MenusOfWineStayWhereTheyWant)
     CHECK(WaitForPixel(client, x11, X + 150, Y + 100, 0x123456));
     xcb_destroy_window(x11.connection, lost);
     xcb_flush(x11.connection);
+}
+
+TEST(ShapesAreCutOut)
+{
+    Client client;
+    WaitForEmptyDesktop(client);
+    X11 x11;
+    auto const cut = [&](xcb_window_t window) {
+        xcb_rectangle_t const parts[] = { { 0, 0, 30, 80 }, { 30, 0, 50, 20 } };
+        xcb_shape_rectangles(x11.connection, XCB_SHAPE_SO_SET, XCB_SHAPE_SK_BOUNDING, XCB_CLIP_ORDERING_UNSORTED, window, 0, 0, 2, parts);
+    };
+    auto const splash = x11.Create("", Red, 40, 50, 80, 80, true, cut);
+    CHECK(WaitForPixel(client, x11, 45, 120, Red));
+    auto image = client.Screenshot();
+    CHECK(image->At(115, 55) == Red);
+    CHECK(image->At(71, 71) == Desktop && image->At(115, 125) == Desktop);
+    // It becomes whole again while it is there, and an ordinary window works too.
+    xcb_shape_mask(x11.connection, XCB_SHAPE_SO_SET, XCB_SHAPE_SK_BOUNDING, splash, 0, 0, XCB_NONE);
+    xcb_clear_area(x11.connection, 0, splash, 0, 0, 80, 80);
+    xcb_flush(x11.connection);
+    CHECK(WaitForPixel(client, x11, 115, 125, Red));
+    xcb_unmap_window(x11.connection, splash);
+    x11.Create("Round", Green, 0, 0, 300, 200, false, cut);
+    CHECK(WaitForPixel(client, x11, X + 5, Y + 60, Green));
+    CHECK(client.Screenshot()->At(X + 200, Y + 150) != Green);
 }
 
 int main()

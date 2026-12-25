@@ -29,7 +29,7 @@ namespace {
 
 static vitre_shell_v1* Shell()
 {
-    static auto* const shell = static_cast<vitre_shell_v1*>(BindGlobal(&vitre_shell_v1_interface, 8));
+    static auto* const shell = static_cast<vitre_shell_v1*>(BindGlobal(&vitre_shell_v1_interface, 11));
     return shell;
 }
 
@@ -232,6 +232,13 @@ void ShellClient::UngrabKey(int id)
     Flush();
 }
 
+void SetEnding(Ending ending)
+{
+    if (auto* shell = Shell(); shell && vitre_shell_v1_get_version(shell) >= VITRE_SHELL_V1_SET_ENDING_SINCE_VERSION)
+        vitre_shell_v1_set_ending(shell, std::uint32_t(ending));
+    Flush();
+}
+
 ShellClient::ShellClient(QObject* parent)
     : QObject(parent)
 {
@@ -245,7 +252,7 @@ ShellClient::ShellClient(QObject* parent)
             auto* self = static_cast<ShellClient*>(data);
             std::string_view const interface(type);
             if (interface == vitre_shell_v1_interface.name) {
-                self->m_shell = static_cast<vitre_shell_v1*>(wl_registry_bind(registry, name, &vitre_shell_v1_interface, std::min(version, 10u)));
+                self->m_shell = static_cast<vitre_shell_v1*>(wl_registry_bind(registry, name, &vitre_shell_v1_interface, std::min(version, 11u)));
                 static auto const shellListener = [] {
                     auto l = EmptyShellListener();
                     l.workspace_count = [](void* d, vitre_shell_v1*, std::uint32_t count) {
@@ -263,6 +270,7 @@ ShellClient::ShellClient(QObject* parent)
                     };
                     l.shortcut_pressed = [](void* d, vitre_shell_v1*, std::uint32_t shortcut) { Q_EMIT static_cast<ShellClient*>(d)->ShortcutPressed(Shortcut(shortcut)); };
                     l.logging_out = [](void* d, vitre_shell_v1*) { Q_EMIT static_cast<ShellClient*>(d)->LoggingOut(); };
+                    l.staying = [](void* d, vitre_shell_v1*) { Q_EMIT static_cast<ShellClient*>(d)->Staying(); };
                     l.lock_requested = [](void* d, vitre_shell_v1*) { Q_EMIT static_cast<ShellClient*>(d)->LockRequested(); };
                     l.screenshot_requested = [](void* d, vitre_shell_v1*, std::uint32_t kind) { Q_EMIT static_cast<ShellClient*>(d)->ScreenshotRequested(int(kind)); };
                     l.toplevel_state = [](void* d, vitre_shell_v1*, zwlr_foreign_toplevel_handle_v1* handle, std::uint32_t onTop) {

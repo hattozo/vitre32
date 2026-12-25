@@ -5,7 +5,7 @@
     SPDX-License-Identifier: BSD-2-Clause
   </copyright>
 
-  <interface name="vitre_shell_v1" version="10">
+  <interface name="vitre_shell_v1" version="11">
     <description summary="workspaces and theme of the Vitre32 desktop">
       For Vitre32's own shell components, such as the taskbar's workspace
       picker. On binding, the compositor sends workspace_count and
@@ -326,6 +326,25 @@
       </description>
       <arg name="on_battery" type="uint"/>
     </request>
+
+    <enum name="ending">
+      <entry name="none" value="0"/>
+      <entry name="hidden" value="1" summary="nothing but the background is there"/>
+      <entry name="frozen" value="2" summary="the picture stays as it is"/>
+    </enum>
+
+    <request name="set_ending" since="11">
+      <description summary="tell how far the end of the session is">
+        With "hidden", logging_out follows, as for log_out, but whoever asked
+        looks after the rest. The last picture of "frozen" is still there when
+        the next session starts. With "none" everything comes back.
+      </description>
+      <arg name="ending" type="uint" enum="ending"/>
+    </request>
+
+    <event name="staying" since="11">
+      <description summary="the session doesn't end after all"/>
+    </event>
 
     <enum name="modifiers" bitfield="true">
       <entry name="shift" value="1"/>

@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: BSD-2-Clause
+[Unit]
+Description=Keeping the picture on the screens between sessions
+# It outlasts everything else, so that the last picture stays until the end.
+DefaultDependencies=no
+
+[Service]
+ExecCondition=grep -q "^command *=.*vitre32-login" /etc/greetd/config.toml
+ExecStart=@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/KeepScreen 1
+Restart=on-failure

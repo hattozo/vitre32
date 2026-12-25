@@ -46,23 +46,6 @@ static bool ShowExisting(QPointer<QDialog> const& dialog)
     return true;
 }
 
-static void Show(QPointer<QDialog>& slot, QDialog* dialog)
-{
-    slot = dialog;
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->setFixedSize(dialog->sizeHint());
-    MarkAsDialog(*dialog);
-    dialog->show();
-}
-
-static QPushButton* AddButton(QBoxLayout& row, QString const& text)
-{
-    auto* button = new QPushButton(text);
-    button->setFixedSize(75, 23);
-    row.addWidget(button);
-    return button;
-}
-
 static QLabel* Picture(char const* icon)
 {
     auto* label = new QLabel;

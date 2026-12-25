@@ -7,6 +7,7 @@
 #include <LibVitreShell/SwitchUser.h>
 #include <LibVitreShell/Welcome.h>
 #include <LibVitreShell/WelcomeLink.h>
+#include <LibVitreWayland/ShellClient.h>
 
 #include <QCloseEvent>
 #include <QComboBox>
@@ -105,7 +106,10 @@ WelcomeWindow::WelcomeWindow(GreetdClient& client, QList<Session> sessions, QStr
         for (auto* child : findChildren<QWidget*>(Qt::FindDirectChildrenOnly))
             child->hide();
         update();
-        QTimer::singleShot(700, this, &WelcomeWindow::LoggedOn);
+        QTimer::singleShot(700, this, [this] {
+            SetEnding(Ending::Frozen); // until the desktop is there
+            Q_EMIT LoggedOn();
+        });
     });
 }
 

@@ -5,7 +5,6 @@
 
 #include <algorithm>
 #include <cstdio>
-#include <cstdlib>
 #include <tuple>
 
 namespace Vitre {
@@ -102,11 +101,6 @@ void Monitors::Enable(wlr_output* output)
     auto const* setup = Find(output->name);
     wlr_output_state state;
     Fill(state, output, setup ? *setup : Setup {});
-    // Some screens stay black for seconds when their refresh rate changes. The
-    // login screen is content with that of the console, which comes back before
-    // the session starts.
-    if (auto* now = output->current_mode; now && state.mode && std::getenv("VITRE_LOGIN") && now->width == state.mode->width && now->height == state.mode->height)
-        wlr_output_state_set_mode(&state, now);
     bool ok = wlr_output_commit_state(output, &state);
     wlr_output_state_finish(&state);
     if (ok)
@@ -125,18 +119,10 @@ void Monitors::Enable(wlr_output* output)
 Output* Monitors::Main() const
 {
     Output* best = nullptr;
-    auto const rank = [this](Output const& output) {
+    auto const rank = [](Output const& output) {
         std::string_view const name(output.Handle()->name);
         bool const isInternal = name.starts_with("eDP") || name.starts_with("LVDS") || name.starts_with("DSI");
-        int refresh = output.Handle()->refresh;
-        // The login screen leaves them at the rate of the console, but should be
-        // on the same one as the desktop.
-        if (std::getenv("VITRE_LOGIN")) {
-            auto const* setup = Find(output.Handle()->name);
-            if (auto const* mode = ModeFor(output.Handle(), setup ? *setup : Setup {}))
-                refresh = mode->refresh;
-        }
-        return std::tuple(isInternal, refresh / 1000, output.Handle()->width * output.Handle()->height);
+        return std::tuple(isInternal, output.Handle()->refresh / 1000, output.Handle()->width * output.Handle()->height);
     };
     for (auto const& output : m_server.Outputs()) {
         if (output->Handle()->name == m_main)

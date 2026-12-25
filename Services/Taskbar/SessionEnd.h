@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#pragma once
+
+#include <QObject>
+#include <QPointer>
+#include <QTimer>
+
+#include <LibVitreShell/Power.h>
+
+#include <optional>
+
+class QDialog;
+
+namespace Vitre {
+
+class ShellClient;
+
+// Logs off, shuts down or restarts as Windows does it: first all programs are
+// closed, then comes the Welcome screen of Windows XP, or nothing but the
+// wallpaper, then the sound, and only then does it happen.
+class SessionEnd final : public QObject {
+    Q_OBJECT
+public:
+    // Nothing for logging off
+    static void Start(ShellClient&, std::optional<Power::Action>);
+
+private:
+    SessionEnd(ShellClient&, std::optional<Power::Action>);
+    void CloseWindows();
+    void Look();
+    void Ask(QStringList const& names);
+    void Finish();
+    void GoBack(); // the system refused
+
+    ShellClient& m_shell;
+    std::optional<Power::Action> const m_action;
+    QTimer m_timer;
+    int m_looks { 0 };
+    QPointer<QDialog> m_question;
+};
+
+}

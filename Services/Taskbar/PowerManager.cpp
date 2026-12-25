@@ -106,7 +106,11 @@ void PowerManager::Do(PowerOptions::Do what)
         Power::Do(Power::Action::Hibernate);
         break;
     case What::ShutDown:
-        Power::Do(Power::Action::ShutDown);
+        // A battery that is empty can't wait for anybody.
+        if (m_battery.Current().isPresent && m_battery.Current().isInUse)
+            Power::Do(Power::Action::ShutDown);
+        else
+            ShutDownWindow::Do(m_shell, Power::Action::ShutDown);
         break;
     }
 }

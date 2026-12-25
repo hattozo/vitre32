@@ -19,7 +19,7 @@ public:
     // From the start menu. Does nothing if it is open already.
     static void Open(ShellClient&, bool onlyLogOff = false);
     // With the sound of Windows' end
-    static void Do(Power::Action);
+    static void Do(ShellClient&, Power::Action);
 
 private:
     void Accept();

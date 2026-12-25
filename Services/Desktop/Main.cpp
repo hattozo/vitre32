@@ -39,11 +39,13 @@ int main(int argc, char** argv)
         [&](QScreen& screen, std::function<void()> closed) { return show(std::make_unique<WallpaperView>(), screen, std::move(closed)); });
     // Only the wallpaper stays while the user logs out.
     ShellClient shell;
-    QObject::connect(&shell, &ShellClient::LoggingOut, &app, [] {
+    auto const showIcons = [](bool show) {
         for (auto* widget : QApplication::topLevelWidgets()) {
             if (auto* view = qobject_cast<DesktopView*>(widget))
-                view->HideIcons();
+                view->ShowIcons(show);
         }
-    });
+    };
+    QObject::connect(&shell, &ShellClient::LoggingOut, &app, [=] { showIcons(false); });
+    QObject::connect(&shell, &ShellClient::Staying, &app, [=] { showIcons(true); });
     return app.exec();
 }

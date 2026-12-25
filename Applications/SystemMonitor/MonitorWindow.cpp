@@ -7,9 +7,11 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 #include "MonitorWindow.h"
+#include "ProgramPath.h"
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreShell/Launcher.h>
 #include <LibVitreShell/HelpMenu.h>
 #include <LibVitreWayland/ShellClient.h>
 
@@ -319,6 +321,10 @@ void MonitorWindow::CreateMenus()
         menu->setDefaultAction(kill);
         menu->addSeparator();
         menu->addAction(m_showTree);
+        menu->addSeparator();
+        auto const program = ProgramPath(*Selected());
+        auto* properties = menu->addAction(tr("P&roperties"), this, [program] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager"), QStringLiteral("--properties"), program }); });
+        properties->setEnabled(!program.isEmpty());
         menu->popup(m_processes->viewport()->mapToGlobal(position));
     });
 }

@@ -3,6 +3,8 @@
 
 #include <QStringList>
 
+#include <functional>
+
 class QWidget;
 
 namespace Vitre::Power {
@@ -22,6 +24,6 @@ bool CanHibernate();
 
 // Does it, and shows what the system said if it refuses, for example because
 // someone else is logged on.
-void Do(Action, QWidget* parent = nullptr);
+void Do(Action, QWidget* parent = nullptr, std::function<void()> const& refused = {});
 
 }

@@ -7,6 +7,7 @@
 #include <LibVitreQtTheme/QtTheme.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreQtTheme/WindowPainter.h>
+#include <LibVitreShell/Welcome.h>
 #include <LibVitreWayland/LayerShell.h>
 #include <LibVitreWayland/MainScreen.h>
 
@@ -27,6 +28,7 @@
 namespace Vitre {
 
 static QPointer<CoverScreen> s_open;
+static QString s_status;
 
 static WindowLayout LayoutOf(QSize content, bool canClose)
 {
@@ -138,6 +140,10 @@ void CoverWindow::mouseReleaseEvent(QMouseEvent* event)
 // Every other pixel is black, and the others stay as they are.
 static void PaintBackground(QPainter& painter, QRect const& area, CoverScreen::Background background, FadingPicture const& picture, double progress)
 {
+    if (background == CoverScreen::Background::Status) {
+        Welcome::PaintStatus(painter, area.size(), s_status);
+        return;
+    }
     if (background == CoverScreen::Background::Plain) {
         painter.fillRect(area, ToQColor(ThemeWatcher::Instance().Current()[ColorRole::Background]));
         return;
@@ -249,6 +255,13 @@ static bool Cover(QWidget& widget, QScreen& screen, bool withKeyboard, QString c
 }
 
 CoverScreen* CoverScreen::Current() { return s_open; }
+
+CoverScreen* CoverScreen::OpenStatus(QString const& text)
+{
+    delete s_open;
+    s_status = text;
+    return Open(Background::Status, QStringLiteral("status"));
+}
 
 // What the screens show now
 static QHash<QString, FadingPicture> TakePictures()

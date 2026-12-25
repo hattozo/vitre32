@@ -74,6 +74,15 @@ void PaintGreeting(QPainter& painter, QSize screen)
     painter.drawText(area, Qt::AlignVCenter | Qt::AlignRight, text);
 }
 
+static void PaintLogo(QPainter& painter, QPoint middle, QString const& text)
+{
+    auto const logo = ImportedBitmap("WelcomeLogo");
+    painter.drawPixmap(middle.x() - 20 - logo.width(), middle.y() - 63, logo);
+    painter.setPen(s_letters);
+    painter.setFont(LargeFont("Arial"));
+    painter.drawText(QRect(10, middle.y() + 44, middle.x() - 53, 60), Qt::AlignRight | Qt::AlignTop | Qt::TextWordWrap, text);
+}
+
 void PaintBackground(QPainter& painter, QSize screen, QString const& instruction)
 {
     PaintAreas(painter, screen);
@@ -82,11 +91,13 @@ void PaintBackground(QPainter& painter, QSize screen, QString const& instruction
     int const height = std::min(divider.height() + 60, screen.height() - Foot - s_band - 20);
     painter.drawPixmap(QRect(middle.x(), middle.y() - height / 2, 1, height), divider);
 
-    auto const logo = ImportedBitmap("WelcomeLogo");
-    painter.drawPixmap(middle.x() - 20 - logo.width(), middle.y() - 63, logo);
-    painter.setPen(s_letters);
-    painter.setFont(LargeFont("Arial"));
-    painter.drawText(QRect(10, middle.y() + 44, middle.x() - 53, 60), Qt::AlignRight | Qt::AlignTop | Qt::TextWordWrap, instruction);
+    PaintLogo(painter, middle, instruction);
+}
+
+void PaintStatus(QPainter& painter, QSize screen, QString const& text)
+{
+    PaintAreas(painter, screen);
+    PaintLogo(painter, Middle(screen), text);
 }
 
 void PaintTile(QPainter& painter, QPoint corner, Tile const& tile)

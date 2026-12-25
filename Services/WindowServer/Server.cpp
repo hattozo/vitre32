@@ -647,18 +647,45 @@ void Server::WindowGone(Toplevel* toplevel)
         m_switcher.reset();
 }
 
+void Server::ShowLayers(bool show)
+{
+    for (auto const layer : { Layer::Windows, Layer::WindowsOnTop, Layer::Top, Layer::Fullscreen, Layer::OnTopOfFullscreen, Layer::Overlay, Layer::Menu })
+        wlr_scene_node_set_enabled(&m_layers[std::size_t(layer)]->node, show);
+    for (auto const& output : m_outputs)
+        output->Arrange();
+    if (show)
+        m_shell->Staying();
+    else
+        m_shell->LoggingOut();
+}
+
+void Server::SetEnding(Ending ending)
+{
+    auto const before = std::exchange(m_ending, ending);
+    if (ending == Ending::Hidden && before != ending)
+        ShowLayers(false);
+    else if (ending == Ending::None && before != ending)
+        ShowLayers(true);
+    if (ending == Ending::None) {
+        for (auto const& output : m_outputs)
+            wlr_output_schedule_frame(output->Handle());
+    }
+}
+
 void Server::LogOut()
 {
     if (std::exchange(m_loggingOut, true))
         return;
+    if (m_ending != Ending::None) { // the shell has seen to the rest
+        Quit();
+        return;
+    }
     auto const wait = Sound::PlayAtEnd(Sound::FileFor("WindowsLogoff", Sound::CurrentScheme()) ? "WindowsLogoff" : "SystemExit"); // Windows 2000 has only one
     if (wait.count() == 0) {
         Quit();
         return;
     }
-    for (auto const layer : { Layer::Windows, Layer::WindowsOnTop, Layer::Top, Layer::Fullscreen, Layer::OnTopOfFullscreen, Layer::Overlay, Layer::Menu })
-        wlr_scene_node_set_enabled(&m_layers[std::size_t(layer)]->node, false);
-    m_shell->LoggingOut();
+    ShowLayers(false);
     auto* timer = wl_event_loop_add_timer(wl_display_get_event_loop(m_display), [](void* data) {
         static_cast<Server*>(data)->Quit();
         return 0; }, this);

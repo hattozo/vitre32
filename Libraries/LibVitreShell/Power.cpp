@@ -50,9 +50,11 @@ bool CanHibernate()
     return answer == QLatin1String("yes");
 }
 
-void Do(Action action, QWidget* parent)
+void Do(Action action, QWidget* parent, std::function<void()> const& refused)
 {
-    auto const complain = [action, parent = QPointer<QWidget>(parent)](QString const& why) {
+    auto const complain = [action, refused, parent = QPointer<QWidget>(parent)](QString const& why) {
+        if (refused)
+            refused();
         auto const what = action == Action::Restart ? Tr("The computer could not be restarted.") : action == Action::StandBy ? Tr("The computer could not be put on standby.") : action == Action::Hibernate ? Tr("The computer could not hibernate.") : Tr("The computer could not be shut down.");
         QMessageBox::warning(parent, Tr("Shut Down Windows"), why.isEmpty() ? what : what + QStringLiteral("\n\n") + why);
     };
@@ -64,13 +66,15 @@ void Do(Action action, QWidget* parent)
     auto* process = new QProcess(qApp);
     process->setStandardInputFile(QProcess::nullDevice());
     process->setProcessChannelMode(QProcess::MergedChannels);
-    QObject::connect(process, &QProcess::finished, process, [process, complain, action, command, parent = QPointer<QWidget>(parent)](int code, QProcess::ExitStatus status) {
+    QObject::connect(process, &QProcess::finished, process, [process, complain, refused, action, command, parent = QPointer<QWidget>(parent)](int code, QProcess::ExitStatus status) {
         process->deleteLater();
         // Being ended itself means that the system is going down.
         if (status == QProcess::NormalExit && code == 0)
             return;
         // Only an administrator may do that to others. The login screen has none.
         if (status == QProcess::NormalExit && !qEnvironmentVariableIsSet("VITRE_LOGIN") && SwitchUser::AreOthersLoggedOn()) {
+            if (refused)
+                refused(); // the question has to be seen
             bool const isEnd = action == Action::ShutDown || action == Action::Restart;
             auto asRoot = command;
             if (HasSystemd())

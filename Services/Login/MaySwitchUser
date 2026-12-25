@@ -3,7 +3,20 @@
 # MaySwitchUser INSTANCE: whether this request for another login screen comes
 # from whoever sits at the computer, and there is none yet. systemd calls the
 # instance NUMBER-PROCESS-USER.
+#   MaySwitchUser --start CONFIG
+# becomes greetd on a console that is free. Those up to 7 are for people: only
+# there does KeepScreen show the text.
 set -eu
+if [ "$1" = --start ]; then
+    used=
+    for session in $(loginctl show-seat seat0 --property=Sessions --value); do
+        used="$used $(loginctl show-session "$session" --property=VTNr --value) "
+    done
+    for console in 8 9 10 11 12 13 14 15; do
+        case $used in *" $console "*) ;; *) exec greetd --config "$2" --vt "$console" ;; esac
+    done
+    exec greetd --config "$2"
+fi
 user=${1##*-}
 grep -q '^command *=.*vitre32-login' /etc/greetd/config.toml || exit 1
 active=$(loginctl show-seat seat0 --property=ActiveSession --value)

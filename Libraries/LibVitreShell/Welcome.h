@@ -27,6 +27,9 @@ void PaintBackground(QPainter&, QSize screen, QString const& instruction);
 // "welcome", while the session starts
 void PaintGreeting(QPainter&, QSize screen);
 
+// Nothing but the logo and what the computer is doing
+void PaintStatus(QPainter&, QSize screen, QString const& text);
+
 struct Tile {
     QString name;
     QPixmap picture;

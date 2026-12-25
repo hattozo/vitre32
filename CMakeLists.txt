@@ -58,6 +58,7 @@ foreach(component
         Services/Desktop
         Services/LockScreen
         Services/Login
+        Services/KeepScreen
         Services/Notifications
         Services/Portal
         Services/WineStyle

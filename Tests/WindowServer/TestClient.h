@@ -203,7 +203,7 @@ struct Client {
         bind(relativeManager, zwp_relative_pointer_manager_v1_interface, 1);
         bind(pointerManager, zwlr_virtual_pointer_manager_v1_interface, 1);
         bind(keyboardManager, zwp_virtual_keyboard_manager_v1_interface, 1);
-        bind(shell, vitre_shell_v1_interface, 10);
+        bind(shell, vitre_shell_v1_interface, 11);
 
         if (interface == xdg_wm_base_interface.name) {
             static xdg_wm_base_listener const listener = {
@@ -237,6 +237,7 @@ struct Client {
                     static_cast<Client*>(data)->lastProcess = int(process);
                     static_cast<Client*>(data)->lastResponding = responding;
                 },
+                .staying = [](void*, vitre_shell_v1*) {},
             };
             vitre_shell_v1_add_listener(shell, &listener, this);
         }

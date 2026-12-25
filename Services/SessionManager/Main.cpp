@@ -352,6 +352,16 @@ int RunComponents(char const* self)
     // The setup may have brought other fonts.
     UseOwnFontConfiguration();
 
+    // PAM knows the password of the wallet from the logon, and waits for this
+    // environment. Nothing that wants something from the wallet may come first.
+    constexpr auto walletId = "pam_kwallet_init.desktop";
+    if (IsSet("PAM_KWALLET5_LOGIN") && !std::getenv("VITRE_NESTED")) {
+        for (auto const& entry : LoadAutostart()) {
+            if (entry.id == walletId)
+                ::waitpid(Start(entry.Command()), nullptr, 0);
+        }
+    }
+
     std::vector<Component> components { { .program = "Desktop" }, { .program = "Taskbar" } };
     // Always comes back, or a locked screen would stay locked.
     components.push_back({ .program = "LockScreen", .isSession = false, .isVital = true });
@@ -386,7 +396,7 @@ int RunComponents(char const* self)
     if (!std::getenv("VITRE_NESTED") && !IsSet("VITRE_NO_AUTOSTART")) {
         for (auto const& entry : LoadAutostart()) {
             auto const command = entry.Command();
-            if (command.empty())
+            if (command.empty() || entry.id == walletId)
                 continue;
             std::vector<std::string> all { "/bin/sh", "-c", "sleep 2; cd \"$1\" 2>/dev/null; shift; exec \"$@\"", "sh", entry.workingDirectory.empty() ? XdgPaths::Home().string() : entry.workingDirectory,
                 programs / "StartProgram", entry.id };

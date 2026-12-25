@@ -126,11 +126,15 @@ static struct vitre_shell_v1_interface const s_implementation = {
         if (auto* shell = From(resource))
             shell->GetServer().Power().SetOnBattery(onBattery);
     },
+    .set_ending = [](wl_client*, wl_resource* resource, std::uint32_t ending) {
+        if (auto* shell = From(resource); shell && ending <= VITRE_SHELL_V1_ENDING_FROZEN)
+            shell->GetServer().SetEnding(Server::Ending(ending));
+    },
 };
 
 ShellProtocol::ShellProtocol(Server& server)
     : m_server(server)
-    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 10, this, Bind))
+    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 11, this, Bind))
 {
 }
 
@@ -266,6 +270,14 @@ void ShellProtocol::SendShortcut(Shortcut shortcut)
     for (auto* resource : m_resources) {
         if (wl_resource_get_version(resource) >= since)
             vitre_shell_v1_send_shortcut_pressed(resource, std::uint32_t(shortcut));
+    }
+}
+
+void ShellProtocol::Staying()
+{
+    for (auto* resource : m_resources) {
+        if (wl_resource_get_version(resource) >= VITRE_SHELL_V1_STAYING_SINCE_VERSION)
+            vitre_shell_v1_send_staying(resource);
     }
 }
 
