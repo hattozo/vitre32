@@ -11,12 +11,13 @@ namespace Vitre {
 class Backdrop {
 public:
     // How far away something still shines into the blurred picture
-    static constexpr int Reach = 20;
+    static constexpr int Reach = 10;
 
     // Null if wlroots doesn't use OpenGL, or if the driver refuses.
     static std::unique_ptr<Backdrop> Create(wlr_renderer*);
     ~Backdrop();
 
+    void SetStripes(int width, int height, std::vector<std::uint32_t> const&);
     // In pixels of the buffer. Whatever is behind must be there already, also
     // around the glass, as far as Reach.
     bool Draw(wlr_buffer&, Glass const&);
@@ -37,6 +38,7 @@ private:
     std::unique_ptr<Programs> m_programs;
     Surface m_copy; // as large as the glass and what shines in
     std::array<Surface, 2> m_half;
+    unsigned m_stripes { 0 };
 };
 
 }

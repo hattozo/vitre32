@@ -116,7 +116,13 @@ void DrawMenuSelection(Canvas&, Rect const&, Theme const&);
 
 // Windows
 int FrameWidth(Theme const&, bool resizable);
-WindowLayout LayoutWindow(int contentWidth, int contentHeight, int buttonCount, Theme const&, bool resizable = true, bool hasIcon = true);
+// The look of Windows Vista has other places for frames of glass and for
+// maximized windows.
+struct WindowLook {
+    bool glass { false };
+    bool maximized { false };
+};
+WindowLayout LayoutWindow(int contentWidth, int contentHeight, int buttonCount, Theme const&, bool resizable = true, bool hasIcon = true, WindowLook = {});
 TitleColors ColorsFor(WindowState, Theme const&);
 void DrawWindowFrame(Canvas&, Rect const&, Theme const&, WindowState = WindowState::Active, bool resizable = true);
 // Everything but the icon, the text and the buttons.

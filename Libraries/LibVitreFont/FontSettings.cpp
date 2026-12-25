@@ -22,6 +22,9 @@ FontSettings FontSettings::Load(Theme const& theme)
     fonts.fixed = { "Lucida Console", 12, false, false };
     // Other fonts look bad without it.
     fonts.antialias = !XdgPaths::FindResource("Fonts/tahoma.ttf");
+    // Vista is the first version that smooths letters by default (ClearType).
+    fonts.subpixels = XdgPaths::IsSince("Vista");
+    fonts.antialias = fonts.antialias || fonts.subpixels;
     auto const file = ConfigFile::Load(XdgPaths::SettingsFile());
     if (!file)
         return fonts;
@@ -36,6 +39,7 @@ FontSettings FontSettings::Load(Theme const& theme)
     apply(fonts.title, "TitleFamily", "TitleSize");
     apply(fonts.fixed, "FixedFamily", "FixedSize");
     fonts.antialias = file->GetBool("Fonts", "Antialias").value_or(fonts.antialias);
+    fonts.subpixels = fonts.subpixels && fonts.antialias;
     return fonts;
 }
 
@@ -83,7 +87,18 @@ void UseOwnFontConfiguration()
         text += "<dir>" + Escaped(directory->string()) + "</dir>\n";
     text += "<alias binding=\"same\"><family>MS Sans Serif</family><prefer><family>Microsoft Sans Serif</family></prefer></alias>\n";
     // Last, and so stronger than what other desktops have set for all fonts.
-    if (!FontSettings::Load(Theme {}).antialias) {
+    auto const settings = FontSettings::Load(Theme {});
+    if (settings.subpixels) {
+        // As ClearType does: hinted from top to bottom only, with three times the
+        // width in colors.
+        text += "<match target=\"font\"><test name=\"scalable\"><bool>true</bool></test>"
+                "<edit name=\"antialias\" mode=\"assign\"><bool>true</bool></edit>"
+                "<edit name=\"hinting\" mode=\"assign\"><bool>true</bool></edit>"
+                "<edit name=\"autohint\" mode=\"assign\"><bool>false</bool></edit>"
+                "<edit name=\"hintstyle\" mode=\"assign\"><const>hintfull</const></edit>"
+                "<edit name=\"rgba\" mode=\"assign\"><const>rgb</const></edit>"
+                "<edit name=\"lcdfilter\" mode=\"assign\"><const>lcddefault</const></edit></match>\n";
+    } else if (!settings.antialias) {
         for (auto const* family : { "Tahoma", "Microsoft Sans Serif", "MS Sans Serif", "Arial", "Verdana", "Times New Roman", "Courier New", "Lucida Console", "Marlett" })
             text += std::string("<match target=\"font\"><test name=\"family\"><string>") + family
                 + "</string></test>"

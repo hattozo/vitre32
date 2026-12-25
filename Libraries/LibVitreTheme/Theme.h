@@ -88,6 +88,12 @@ public:
     // The pictures that draw it. Null for the classic style
     Skin const* GetSkin() const { return m_skin.get(); }
     std::string const& SkinName() const { return m_skinName; }
+    // Whether windows have frames of glass, as in Windows Vista, if the compositor
+    // can do that. Its color has the opacity in `a`.
+    bool HasGlass() const { return m_hasGlass; }
+    Color GlassColor() const { return m_glassColor; }
+    // The measures of frames in Vista and 7 have this on top of the others.
+    int PaddedBorder() const { return m_paddedBorder; }
 
     void Set(ColorRole role, Color value) { m_colors[std::size_t(role)] = value; }
     void Set(MetricRole, int value);
@@ -104,6 +110,9 @@ private:
     std::string m_name;
     std::string m_skinName;
     std::shared_ptr<Skin const> m_skin;
+    bool m_hasGlass { false };
+    Color m_glassColor { 0x40, 0x9e, 0xfe, 0x45 }; // the one of Vista
+    int m_paddedBorder { 0 };
     std::array<Color, std::size_t(ColorRole::Count)> m_colors {};
     std::array<int, std::size_t(MetricRole::Count)> m_metrics {};
     std::array<ThemeFont, std::size_t(FontRole::Count)> m_fonts {};

@@ -20,8 +20,8 @@ public:
     int Height() const; // of a line
 
     // Draws one line, vertically centered and cut off with an ellipsis, on
-    // premultiplied ARGB32 pixels.
-    void Draw(std::uint32_t* pixels, int width, int height, Rect const&, std::string const&, Color) const;
+    // premultiplied ARGB32 pixels. ClearType only works where they are opaque.
+    void Draw(std::uint32_t* pixels, int width, int height, Rect const&, std::string const&, Color, bool isOpaque = false) const;
 
 private:
     struct Deleter {
@@ -29,6 +29,7 @@ private:
     };
     std::unique_ptr<PangoFontDescription, Deleter> m_font;
     bool m_antialias { false };
+    bool m_subpixels { false };
 };
 
 }

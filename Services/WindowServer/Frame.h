@@ -5,11 +5,15 @@
 #include "WindowIcons.h"
 #include "Wlr.h"
 
+#include <LibVitreTheme/GlassFrame.h>
 #include <LibVitreTheme/StylePainter.h>
 
 #include <array>
 
 namespace Vitre {
+
+class GlassNode;
+class Server;
 
 // The titlebar and borders around a window's content. Its origin is the
 // content's top-left corner, so most of it lies at negative coordinates.
@@ -29,6 +33,7 @@ public:
         bool maximized { false }; // no borders, and a Restore button
         int hovered { -1 };       // a Button, or -1
         int pressed { -1 };
+        bool glass { false }; // of Windows Vista
         bool operator==(Look const&) const = default;
     };
 
@@ -45,7 +50,7 @@ public:
         std::uint32_t edges { WLR_EDGE_NONE };
     };
 
-    Frame(wlr_scene_tree* parent, SceneOwner* owner);
+    Frame(Server&, wlr_scene_tree* parent, SceneOwner* owner);
     ~Frame();
     Frame(Frame const&) = delete;
     Frame& operator=(Frame const&) = delete;
@@ -61,10 +66,29 @@ private:
     // Dialogs have none.
     bool HasIcon() const { return m_look.canMinimize || m_look.canMaximize; }
     void DrawAll(Canvas&, Theme const&) const;
+    void DrawTop(Theme const&, TextRenderer const&);
+    void DrawGlassButtons(Canvas&, Theme const&) const;
+    // The light goes beyond the frame, and lies between that and the buttons.
+    void DrawLights(Canvas&, Theme const&) const;
+    void DrawLightsOutside(Theme const&);
+    void DrawGlassShadow(Theme const&);
+    void UpdateGlass(Theme const&, bool force);
+    // Buttons change their look slowly in Windows Vista.
+    bool Fades() const;
+    void Advance();
+    ButtonState StateOf(std::size_t button) const;
+    std::array<Rect, 4> Strips() const;
 
+    Server& m_server;
     wlr_scene_tree* m_tree;
+    std::unique_ptr<GlassNode> m_glass;
+    std::array<wlr_scene_buffer*, 4> m_shadow {}; // of glass: top, bottom, left, right
+    wlr_scene_buffer* m_lights { nullptr };       // of the buttons, beyond the frame
     std::array<wlr_scene_buffer*, 4> m_strips {}; // top, left, right, bottom
     Look m_look;
+    std::array<double, 3> m_hover {}; // how far each button has come, from 0 to 1
+    wl_event_source* m_timer { nullptr };
+    std::int64_t m_lastTick { 0 };
     WindowLayout m_layout;
 };
 

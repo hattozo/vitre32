@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace Vitre::XdgPaths {
@@ -20,6 +21,8 @@ std::filesystem::path SettingsFile();
 // The version of Windows to look like: 2000, XP, Vista or 7, from [Shell] Edition.
 std::string Edition();
 // "Windows 2000", for texts that say what the desktop looks like.
+// Whether that is this version or a later one: IsSince("Vista")
+bool IsSince(std::string_view edition);
 std::string EditionName();
 // The icon theme with the artwork of that version, which falls back to "Vitre32"
 // for anything it lacks. That one also stands in if nothing was imported.

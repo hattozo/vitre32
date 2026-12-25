@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#pragma once
+
+#include <LibVitreTheme/Theme.h>
+
+#include <QHash>
+#include <QObject>
+#include <QPainter>
+#include <QTimer>
+
+class QStyleOptionMenuItem;
+class QStyleOptionSlider;
+
+namespace Vitre {
+
+// Whether the visual style has the parts that came with Windows Vista.
+bool HasVistaControls(Theme const&);
+
+// In Windows Vista, controls change their look slowly. This remembers what each
+// one looked like, and paints it again until it has arrived. The visual style has
+// the times.
+class Fader final : public QObject {
+    Q_OBJECT
+public:
+    Fader();
+
+    // `key` tells the parts of a widget from each other, for example the arrows of
+    // a scrollbar. The default button of a window never comes to rest.
+    void Draw(QPainter&, QRect const&, QWidget const*, int key, char const* part, int state);
+    void Clear();
+
+private:
+    struct Fade {
+        int from { 0 };
+        int to { 0 };
+        qint64 start { 0 };
+        int duration { 0 };
+    };
+    int DurationOf(char const* part, int from, int to);
+    void Step();
+
+    QHash<QPair<QWidget const*, int>, Fade> m_fades;
+    QHash<QByteArray, QList<int>> m_durations; // the lists of the style, by part
+    QTimer m_timer;
+};
+
+// Menus. The frame around them is three pixels wide.
+static constexpr int VistaMenuItemHeight = 22;
+static constexpr int VistaMenuSeparatorHeight = 7;
+static constexpr int VistaMenuTextLeft = 30;
+static constexpr int VistaMenuEndWidth = 20;
+void DrawVistaMenuPanel(QPainter&, QRect const&, Theme const&, bool hasGutter);
+void DrawVistaMenuSeparator(QPainter&, QRect const&, Theme const&);
+// All but the text. Returns the color of that.
+QColor DrawVistaMenuItem(QPainter&, QStyleOptionMenuItem const&, Theme const&);
+
+// A slider, whose thumb points to the marks if there are any
+void DrawVistaSlider(QPainter&, QStyleOptionSlider const&, QRect const& thumb, Theme const&, bool isHeld);
+
+}

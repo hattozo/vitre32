@@ -1,4 +1,4 @@
-add_library(VitreStyle MODULE VitreStyle.cpp VitreStylePlugin.cpp)
+add_library(VitreStyle MODULE VistaControls.cpp VitreStyle.cpp VitreStylePlugin.cpp)
 set_target_properties(VitreStyle PROPERTIES
     AUTOMOC ON
     OUTPUT_NAME vitre32

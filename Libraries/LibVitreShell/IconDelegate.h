@@ -9,17 +9,14 @@ namespace Vitre {
 class IconDelegate final : public QStyledItemDelegate {
     Q_OBJECT
 public:
-    static constexpr int CellSize = 75; // of Windows 2000
-    static constexpr int IconSize = 32;
     // Of an item whose icon is pale, and stays so when it is selected.
     static constexpr int PaleRole = 0x1a00;
 
     // On the desktop, labels have the color of what is behind them.
-    IconDelegate(bool onDesktop, QObject* parent)
-        : QStyledItemDelegate(parent)
-        , m_onDesktop(onDesktop)
-    {
-    }
+    IconDelegate(bool onDesktop, QObject* parent);
+
+    QSize Cell() const { return m_cell; }
+    int IconSize() const { return m_iconSize; }
 
     // With a shadow, they show the wallpaper instead.
     void SetLabels(QColor const& background, bool shadow)
@@ -29,15 +26,24 @@ public:
     }
 
     // Where these are within a cell of a view.
-    static QRect IconArea(QRect const& cell);
-    static QRect LabelArea(QRect const& cell, QFontMetrics const&, QString const& text);
+    QRect IconArea(QRect const& cell) const;
+    QRect LabelArea(QRect const& cell, QFontMetrics const&, QString const& text, bool selected = false) const;
 
-    QSize sizeHint(QStyleOptionViewItem const&, QModelIndex const&) const override { return { CellSize, CellSize }; }
+    QSize sizeHint(QStyleOptionViewItem const&, QModelIndex const&) const override { return m_cell; }
     void paint(QPainter*, QStyleOptionViewItem const&, QModelIndex const&) const override;
     void updateEditorGeometry(QWidget*, QStyleOptionViewItem const&, QModelIndex const&) const override;
 
 private:
+    QStringList Lines(QFontMetrics const&, QString const& text, bool all) const;
+    QRect AreaOf(QRect const& cell, QFontMetrics const&, QStringList const& lines) const;
+    void PaintLikeVista(QPainter&, QStyleOptionViewItem const&, QModelIndex const&) const;
+
     bool m_onDesktop;
+    // The usual ones of Windows 2000. The desktop of Vista has larger icons.
+    QSize m_cell { 75, 75 };
+    int m_iconSize { 32 };
+    int m_labelTop { 38 };
+    bool m_isVista { false };
     QColor m_background { 0x3a6ea5 };
     bool m_shadow { false };
 };

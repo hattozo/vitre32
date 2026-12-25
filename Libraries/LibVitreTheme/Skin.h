@@ -41,10 +41,20 @@ public:
     bool Has(std::string const& part) const;
     // False if there is no such part.
     bool Draw(Canvas&, Rect const&, std::string const& part, int state = 0) const;
+    // What the DWM of Windows Vista draws is in one large picture ("dwmwindow").
+    // `from` is a piece of such a part, and `margins` are those of the piece, which
+    // keep their size.
+    bool DrawPiece(Canvas&, Rect const& to, std::string const& part, int state, Rect const& from, Margins const& margins, double opacity = 1) const;
+    // All of it, or nothing if there is no such part
+    bool DrawFaded(Canvas&, Rect const&, std::string const& part, int state, double opacity) const;
+    Image PictureOf(std::string const& part, int state = 0) const;
     // Only what lies on it, in the middle or at the given size
     void DrawGlyph(Canvas&, Rect const&, std::string const& part, int state = 0) const;
     // The size of one of its pictures. Zero without any
     Rect SizeOf(std::string const& part) const;
+    Margins SizingMargins(std::string const& part) const { return MarginsOf(part, "sizingmargins"); }
+    // `area` of a picture in nine pieces, whose corners keep their size
+    static std::vector<std::uint32_t> Stretched(Image const&, Rect const& area, int width, int height, Margins const&, bool isTiled);
     Margins ContentMargins(std::string const& part) const { return MarginsOf(part, "contentmargins"); }
     // Classes of Vista can be based on others, whose parts count before the class.
     std::string Get(std::string const& part, char const* key) const;
@@ -56,6 +66,8 @@ private:
     struct Part {
         Image const* image { nullptr };
         Image const* glyph { nullptr };
+        Rect area; // within the picture
+        bool isInAtlas { false };
         int count { 1 };
         bool isVertical { true };
         bool isTiled { false };
@@ -69,7 +81,8 @@ private:
     Part const& Find(std::string const& name) const;
     Image const* Read(std::string const& file) const;
     Margins MarginsOf(std::string const& part, char const* key) const;
-    static Rect StateArea(Image const&, int count, bool isVertical, int state);
+    static Rect StateArea(Rect const& all, int count, bool isVertical, int state);
+    static Rect AreaOf(Part const&, int state);
 
     ConfigFile m_file;
     std::filesystem::path m_directory;

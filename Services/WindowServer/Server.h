@@ -78,6 +78,8 @@ public:
     wlr_renderer* Renderer() const { return m_renderer; }
     wlr_allocator* Allocator() const { return m_allocator; }
     SceneRenderer& GetSceneRenderer() const { return *m_sceneRenderer; }
+    // Whether frames are made of glass now
+    bool HasGlass() const;
     wlr_scene* Scene() const { return m_scene; }
     wlr_scene_tree* LayerTree(Layer layer) const { return m_layers[std::size_t(layer)]; }
     wlr_output_layout* OutputLayout() const { return m_outputLayout; }
@@ -157,6 +159,7 @@ private:
     void ReplugOutputs();
     std::string ThemeSignature() const;
     void LoadAppearance();
+    void LoadGlass();
     void LoadWorkspaces();
     void UpdateWireframes();
 

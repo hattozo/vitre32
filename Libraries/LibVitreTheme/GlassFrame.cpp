@@ -1,0 +1,191 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#include "GlassFrame.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace Vitre::GlassFrame {
+
+static int NumberOf(WindowState state) { return state == WindowState::Active ? 0 : 1; }
+
+static double PercentOf(Skin const& skin, std::string const& part, char const* key, double fallback)
+{
+    auto const text = skin.Get(part, key);
+    return text.empty() ? fallback : std::clamp(std::atoi(text.c_str()), 0, 100) / 100.0;
+}
+
+static char const* NameOf(WindowState state, bool maximized)
+{
+    if (maximized)
+        return state == WindowState::Active ? "(maximized)" : "(maximizedinactive)";
+    return state == WindowState::Active ? "(active)" : "(inactive)";
+}
+
+Tint TintOf(Theme const& theme, WindowState state, bool maximized)
+{
+    auto const color = theme.GlassColor();
+    auto const* skin = theme.GetSkin();
+    if (!skin)
+        return { color, color.a / 255.0, 0 };
+    auto const* name = NameOf(state, maximized);
+    double const opacity = color.a / 255.0 * PercentOf(*skin, std::string("dwmwindow.topframe") + name, "colorizationopacity", 1);
+    double const stripes = PercentOf(*skin, std::string("dwmwindow.reflections") + name, "opacity", 0);
+    if (!maximized)
+        return { color, opacity, stripes };
+    // The same on black
+    auto const dark = [&](std::uint8_t c) { return std::uint8_t(std::lround(c * opacity)); };
+    return { { dark(color.r), dark(color.g), dark(color.b) }, 1, stripes };
+}
+
+// Windows stretches the shadows from the middle of their first pixel to that of
+// the last, so they are half a pixel nearer.
+static void DrawSoft(Canvas& canvas, Rect const& rect, Skin const& skin, char const* part, int state, bool isFlat)
+{
+    auto const picture = skin.PictureOf(part, state);
+    if (picture.pixels.empty() || rect.IsEmpty())
+        return;
+    auto soft = picture;
+    auto const at = [&](int x, int y) { return picture.pixels[std::size_t(y * picture.width + x)]; };
+    int const length = isFlat ? picture.height : picture.width;
+    for (int y = 0; y < picture.height; ++y) {
+        for (int x = 0; x < picture.width; ++x) {
+            double const from = 0.5 + ((isFlat ? y : x) + 0.5) * (length - 1) / length - 0.5;
+            int const first = std::min(int(from), length - 1);
+            int const second = std::min(first + 1, length - 1);
+            double const weight = from - first;
+            auto const a = isFlat ? at(x, first) : at(first, y);
+            auto const b = isFlat ? at(x, second) : at(second, y);
+            std::uint32_t mixed = 0;
+            for (int shift = 0; shift < 32; shift += 8)
+                mixed |= std::uint32_t(std::lround((a >> shift & 255) * (1 - weight) + (b >> shift & 255) * weight)) << shift;
+            soft.pixels[std::size_t(y * picture.width + x)] = mixed;
+        }
+    }
+    canvas.DrawPixels(rect, Skin::Stretched(soft, { 0, 0, soft.width, soft.height }, rect.width, rect.height, skin.SizingMargins(part), false).data());
+}
+
+void DrawShadow(Canvas& canvas, Rect const& f, Theme const& theme, WindowState state)
+{
+    auto const* skin = theme.GetSkin();
+    if (!skin)
+        return;
+    int const number = NumberOf(state);
+    DrawSoft(canvas, { f.x - ShadowLeft, f.y - ShadowTop, f.width + ShadowLeft + ShadowRight, ShadowTop }, *skin, "dwmwindow.topshadow", number, true);
+    DrawSoft(canvas, { f.x - ShadowLeft, f.Bottom(), f.width + ShadowLeft + ShadowRight, ShadowBottom }, *skin, "dwmwindow.bottomshadow", number, true);
+    DrawSoft(canvas, { f.x - ShadowLeft, f.y, ShadowLeft, f.height }, *skin, "dwmwindow.leftshadow", number, false);
+    DrawSoft(canvas, { f.Right(), f.y, ShadowRight, f.height }, *skin, "dwmwindow.rightshadow", number, false);
+}
+
+void DrawBorder(Canvas& canvas, Rect const& f, Theme const& theme, WindowState state, bool maximized)
+{
+    auto const* skin = theme.GetSkin();
+    if (!skin)
+        return;
+    int const number = NumberOf(state);
+    int const border = StylePainter::FrameWidth(theme, true);
+    int const top = border + theme[MetricRole::CaptionHeight] + 1;
+    auto const* name = NameOf(state, maximized);
+
+    // Light in the upper corners, and at the sides below the title
+    auto const light = [&](char const* part, bool isRight) {
+        double const opacity = PercentOf(*skin, std::string(part) + name, "opacity", 0);
+        auto const size = skin->SizeOf(part);
+        int const width = std::min(size.width, f.width - 2);
+        int const height = std::min(size.height, f.height - 2);
+        // Nothing over the content: along the title, and then along the side. The
+        // first rows are shorter, because of the round corner.
+        std::vector<Rect> pieces;
+        for (int row = 0; row < CornerRadius; ++row) {
+            double const down = CornerRadius - 0.5 - row;
+            int const cut = std::max(0, int(std::ceil(CornerRadius - 1.25 - std::sqrt(CornerRadius * CornerRadius - down * down))));
+            pieces.push_back({ isRight ? 0 : cut, row, width - cut, 1 });
+        }
+        pieces.push_back({ 0, CornerRadius, width, std::min(top, height) - CornerRadius });
+        pieces.push_back({ isRight ? width - border : 0, top, border, height - top });
+        for (Rect const& piece : pieces) {
+            if (piece.height <= 0 || opacity == 0)
+                continue;
+            int const x = isRight ? f.Right() - 1 - width + piece.x : f.x + 1 + piece.x;
+            skin->DrawPiece(canvas, { x, f.y + 1 + piece.y, piece.width, piece.height }, part, number, { (isRight ? size.width - width : 0) + piece.x, piece.y, piece.width, piece.height }, {}, opacity);
+        }
+    };
+    if (!maximized) {
+        light("dwmwindow.leftreflection", false);
+        light("dwmwindow.rightreflection", true);
+        double const opacity = PercentOf(*skin, std::string("dwmwindow.sidehighlight") + name, "opacity", 0);
+        // It ends at a quarter of the content.
+        int const height = (f.height - top - border) / 4 + 6;
+        for (int const x : { f.x + 2, f.Right() - border + 2 })
+            skin->DrawFaded(canvas, { x, f.y + top - 6, border - 4, height }, "dwmwindow.sidehighlight", number, opacity);
+    }
+
+    // The picture of the top is the left border, a column to repeat, and the right
+    // border. Each has nine columns, of which the seventh stands for the glass.
+    auto const outline = [&](char const* part, int y, int height, Skin::Margins margins) {
+        auto const size = skin->SizeOf(part);
+        int const half = size.width / 2;
+        margins.left = border - 2;
+        margins.right = 2;
+        skin->DrawPiece(canvas, { f.x, y, border, height }, part, number, { 0, 0, half, size.height }, margins);
+        skin->DrawPiece(canvas, { f.x + border, y, f.width - 2 * border, height }, part, number, { half, 0, 1, size.height }, { 0, 0, margins.top, margins.bottom });
+        std::swap(margins.left, margins.right);
+        skin->DrawPiece(canvas, { f.Right() - border, y, border, height }, part, number, { size.width - half, 0, half, size.height }, margins);
+    };
+    outline("dwmwindow.topframe", f.y, top, { 0, 0, 6, 2 });
+    outline("dwmwindow.bottomframe", f.Bottom() - border, border, { 0, 0, 2, 6 });
+    skin->Draw(canvas, { f.x, f.y + top, border, f.height - top - border }, "dwmwindow.leftframe", number);
+    skin->Draw(canvas, { f.Right() - border, f.y + top, border, f.height - top - border }, "dwmwindow.rightframe", number);
+}
+
+void DrawTitleLight(Canvas& canvas, Rect const& text, Theme const& theme, WindowState state)
+{
+    auto const* skin = theme.GetSkin();
+    if (!skin || text.IsEmpty())
+        return;
+    auto const reach = skin->ContentMargins("dwmwindow.textglow");
+    skin->DrawFaded(canvas, { text.x - reach.left, text.y - reach.top, text.width + reach.left + reach.right, text.height + reach.top + reach.bottom }, "dwmwindow.textglow", 0, state == WindowState::Active ? 1 : 0.85);
+}
+
+static std::string ButtonPart(PixelGlyph glyph, ButtonPlace place, WindowState window)
+{
+    bool const isActive = window == WindowState::Active;
+    if (glyph == PixelGlyph::Close)
+        return std::string("dwmwindow.closebutton") + (isActive ? "filled" : "") + (place == ButtonPlace::Alone ? "alone" : "");
+    return std::string("dwmwindow.button") + (isActive ? "filled" : "") + (place == ButtonPlace::Left ? "end" : "");
+}
+
+void DrawButton(Canvas& canvas, Rect const& rect, Theme const& theme, PixelGlyph glyph, ButtonPlace place, ButtonState state, WindowState window)
+{
+    auto const* skin = theme.GetSkin();
+    if (!skin)
+        return;
+    skin->Draw(canvas, rect, ButtonPart(glyph, place, window), int(state));
+    auto const* name = glyph == PixelGlyph::Close ? "dwmwindow.closeglyph96"
+        : glyph == PixelGlyph::Minimize           ? "dwmwindow.minimizeglyph96"
+        : glyph == PixelGlyph::Restore            ? "dwmwindow.restoreglyph96"
+                                                  : "dwmwindow.maximizeglyph96";
+    auto const size = skin->SizeOf(name);
+    // In the middle of what the lines around it leave
+    auto const reach = skin->ContentMargins(ButtonPart(glyph, place, window));
+    int const width = rect.width - reach.left - reach.right;
+    int const height = rect.height - reach.top - reach.bottom;
+    skin->Draw(canvas, { rect.x + reach.left + (width - size.width) / 2, rect.y + reach.top + (height - size.height) / 2, size.width, size.height }, name, int(state));
+}
+
+void DrawButtonLight(Canvas& canvas, Rect const& button, Theme const& theme, PixelGlyph glyph, ButtonPlace place, double strength)
+{
+    auto const* skin = theme.GetSkin();
+    if (!skin || strength <= 0)
+        return;
+    // The bright line around the row of buttons is not a part of them.
+    auto inner = button;
+    if (place == ButtonPlace::Left || place == ButtonPlace::Alone) {
+        ++inner.x;
+        --inner.width;
+    }
+    if (place == ButtonPlace::Right || place == ButtonPlace::Alone)
+        --inner.width;
+    skin->DrawFaded(canvas, { inner.x - LightSide, button.y - LightTop, inner.width + 2 * LightSide, LightHeight }, glyph == PixelGlyph::Close ? "dwmwindow.closeglow" : "dwmwindow.buttonglow", 0, strength);
+}
+
+}

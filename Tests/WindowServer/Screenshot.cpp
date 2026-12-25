@@ -4,6 +4,7 @@
 //   Screenshot file.ppm --alt-tab COUNT      while Alt is held
 //   Screenshot file.ppm --right X Y          a right click
 //   Screenshot file.ppm --hover X Y          long enough for a tooltip
+//   Screenshot file.ppm --drag X Y DX DY     by so many pixels
 //   Screenshot file.ppm --press CODE...      keys of input-event-codes.h, together
 //   Screenshot file.ppm --frames [X Y]... X Y       eight pictures below each other, with
 //                                            the cursor, during the 200 ms after a click
@@ -16,7 +17,7 @@
 
 int main(int argc, char** argv)
 {
-    if (argc < 2 || (argc % 2 && std::string_view(argv[2]) != "--press" && std::string_view(argv[2]) != "--right" && std::string_view(argv[2]) != "--hover" && std::string_view(argv[2]) != "--frames"))
+    if (argc < 2 || (argc % 2 && std::string_view(argv[2]) != "--press" && std::string_view(argv[2]) != "--right" && std::string_view(argv[2]) != "--hover" && std::string_view(argv[2]) != "--frames" && std::string_view(argv[2]) != "--drag"))
         return 2;
     Vitre::Test::Client client;
     if (argc > 2)
@@ -36,6 +37,14 @@ int main(int argc, char** argv)
             ::usleep(25000);
         }
         return out ? 0 : 1;
+    }
+    bool const drag = argc == 7 && std::string_view(argv[2]) == "--drag";
+    if (drag) {
+        client.MovePointer(std::atoi(argv[3]), std::atoi(argv[4]));
+        client.Button(BTN_LEFT, true);
+        client.MovePointerBy(std::atoi(argv[5]), std::atoi(argv[6]));
+        client.Button(BTN_LEFT, false);
+        ::usleep(300000);
     }
     bool const altTab = argc == 4 && std::string_view(argv[2]) == "--alt-tab";
     if (altTab) {
@@ -64,7 +73,7 @@ int main(int argc, char** argv)
         client.Click(std::atoi(argv[3]), std::atoi(argv[4]), BTN_RIGHT);
         ::usleep(500000);
     }
-    for (int i = 2; i < argc && !altTab && !press && !right && !hover; i += 2) {
+    for (int i = 2; i < argc && !altTab && !press && !right && !hover && !drag; i += 2) {
         client.Click(std::atoi(argv[i]), std::atoi(argv[i + 1]), BTN_LEFT);
         ::usleep(700000); // for other programs to react
         client.Sync();

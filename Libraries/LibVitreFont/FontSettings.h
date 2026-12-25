@@ -14,13 +14,14 @@ namespace Vitre {
 //   TitleSize=8
 //   FixedFamily=Lucida Console
 //   FixedSize=9
-//   Antialias=false       the default if the fonts came from Windows
+//   Antialias=false       the default if the fonts came from Windows, up to XP
 struct FontSettings {
     ThemeFont system;
     ThemeFont title;
     ThemeFont menu;
     ThemeFont fixed;
     bool antialias { false };
+    bool subpixels { false }; // ClearType, which Vista has turned on
 
     static FontSettings Load(Theme const&);
 };

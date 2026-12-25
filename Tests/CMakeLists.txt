@@ -5,7 +5,7 @@ function(vitre_add_test name)
     target_link_libraries(${name} PRIVATE ${arg_LIBRARIES})
     add_test(NAME ${name} COMMAND ${name})
     set_tests_properties(${name} PROPERTIES TIMEOUT 60
-        ENVIRONMENT "VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res")
+        ENVIRONMENT "VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;VITRE_TEST_DATA=${CMAKE_CURRENT_SOURCE_DIR}/Data/Vitre32")
 endfunction()
 
 vitre_add_test(TestCore SOURCES Core/TestCore.cpp LIBRARIES LibVitreCore)
@@ -180,6 +180,13 @@ add_test(NAME TestGlassGpu
 set_tests_properties(TestGlassGpu PROPERTIES TIMEOUT 90 SKIP_RETURN_CODE 77
     ENVIRONMENT "VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;VITRE_TEST_GLASS=1;VITRE_TEST_RENDERER=gles2;VITRE_TEST_SCENE_RENDERER=check")
 
+vitre_add_test_client(TestGlassFrame WindowServer/TestGlassFrame.cpp)
+add_test(NAME TestGlassFrameGpu
+    COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/WindowServer/RunHeadless.sh"
+        $<TARGET_FILE:WindowServer> $<TARGET_FILE:TestGlassFrame>)
+set_tests_properties(TestGlassFrameGpu PROPERTIES TIMEOUT 90 SKIP_RETURN_CODE 77
+    ENVIRONMENT "VITRE_RES_DIR=${CMAKE_CURRENT_SOURCE_DIR}/Data/Vitre32;VITRE_SCHEME=Plain Glass;VITRE_TEST_RENDERER=gles2;VITRE_TEST_SCENE_RENDERER=check")
+
 vitre_add_test_client(TestTaskbar Taskbar/TestTaskbar.cpp)
 add_executable(TrayProgram Taskbar/TrayProgram.cpp)
 target_link_libraries(TrayProgram PRIVATE Qt6::Widgets)
@@ -322,6 +329,11 @@ foreach(name IN LISTS tests)
     set_property(TEST ${name} APPEND PROPERTY ENVIRONMENT "XDG_DATA_HOME=${CMAKE_CURRENT_BINARY_DIR}/NoData")
     set_property(TEST ${name} APPEND PROPERTY ENVIRONMENT "XDG_DATA_DIRS=/usr/share") # not an import for all users
     set_property(TEST ${name} APPEND PROPERTY ENVIRONMENT_MODIFICATION "FONTCONFIG_FILE=unset:")
+    # Nor may the plugins of an installed Vitre32 come in, which need its libraries.
+    get_property(environment TEST ${name} PROPERTY ENVIRONMENT)
+    if(NOT environment MATCHES "QT_QPA_PLATFORMTHEME")
+        set_property(TEST ${name} APPEND PROPERTY ENVIRONMENT_MODIFICATION "QT_QPA_PLATFORMTHEME=unset:")
+    endif()
 endforeach()
 
 set(games "${PROJECT_SOURCE_DIR}/Applications/Games")

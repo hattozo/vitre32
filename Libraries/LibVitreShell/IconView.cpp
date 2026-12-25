@@ -11,19 +11,21 @@ IconView::IconView(bool onDesktop, QWidget* parent)
     setItemDelegate(new IconDelegate(onDesktop, this));
     setViewMode(QListView::IconMode);
     setResizeMode(QListView::Adjust);
-    setGridSize({ IconDelegate::CellSize, IconDelegate::CellSize });
-    setIconSize({ IconDelegate::IconSize, IconDelegate::IconSize });
+    setGridSize(Delegate().Cell());
+    setIconSize({ Delegate().IconSize(), Delegate().IconSize() });
     setSelectionMode(QAbstractItemView::ExtendedSelection);
     setSelectionRectVisible(true);
 }
+
+IconDelegate& IconView::Delegate() const { return *static_cast<IconDelegate*>(itemDelegate()); }
 
 bool IconView::Touches(QModelIndex const& index, QRect const& area) const
 {
     auto const cell = visualRect(index);
     if (!cell.intersects(area))
         return false;
-    return IconDelegate::IconArea(cell).intersects(area)
-        || IconDelegate::LabelArea(cell, fontMetrics(), index.data(Qt::DisplayRole).toString()).intersects(area);
+    return Delegate().IconArea(cell).intersects(area)
+        || Delegate().LabelArea(cell, fontMetrics(), index.data(Qt::DisplayRole).toString(), selectionModel() && selectionModel()->isSelected(index)).intersects(area);
 }
 
 QModelIndex IconView::indexAt(QPoint const& point) const

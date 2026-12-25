@@ -108,6 +108,12 @@ SceneRenderer::~SceneRenderer()
         wlr_swapchain_destroy(m_checkChain);
 }
 
+void SceneRenderer::SetStripes(int width, int height, std::vector<std::uint32_t> const& pixels)
+{
+    if (m_backdrop)
+        m_backdrop->SetStripes(width, height, pixels);
+}
+
 bool SceneRenderer::HasGlass(wlr_scene_output& scene) const
 {
     int width = 0;
@@ -415,23 +421,24 @@ void SceneRenderer::Check(wlr_scene_output& scene, wlr_buffer& shown)
             wlr_log(WLR_ERROR, "scene check: not possible here");
         return;
     }
+    // With 125 % and the like, some pixels lie right between two of the picture,
+    // and it depends on the part that is drawn which one is taken.
+    bool const isFractional = scene.output->scale != std::floor(scene.output->scale);
+    // Graphics cards round as they like, which adds up where glass is above glass.
+    int const allowed = isFractional ? 24 : 4;
     int wrong = 0;
     int first = -1;
     for (std::size_t i = 0; i < pixels[0].size(); ++i) {
         auto const a = pixels[0][i];
         auto const b = pixels[1][i];
-        // The last digit may differ, as graphics cards round as they like.
         for (int shift : { 0, 8, 16 }) {
-            if (std::abs(int(a >> shift & 0xff) - int(b >> shift & 0xff)) > 2) {
+            if (std::abs(int(a >> shift & 0xff) - int(b >> shift & 0xff)) > allowed) {
                 ++wrong;
                 first = first < 0 ? int(i) : first;
                 break;
             }
         }
     }
-    // With 125 % and the like, some pixels lie right between two of the picture,
-    // and it depends on the part that is drawn which one is taken.
-    bool const isFractional = scene.output->scale != std::floor(scene.output->scale);
     if (wrong <= (isFractional ? 20 : 0)) {
         wlr_log(WLR_INFO, "scene check: good");
         return;

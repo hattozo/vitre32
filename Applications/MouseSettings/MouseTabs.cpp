@@ -3,6 +3,7 @@
 
 #include "XCursorFile.h"
 
+#include <algorithm>
 #include <LibVitreCore/XdgPaths.h>
 
 #include <QButtonGroup>
@@ -56,9 +57,9 @@ ButtonsTab::ButtonsTab()
     hands->addButton(m_right);
     hands->addButton(m_left);
     Text(this, tr("Left Button:"), 22, 60, 110);
-    m_leftUse = Text(this, {}, 32, 76, 110, 28);
+    m_leftUse = Text(this, {}, 32, 76, 110, std::max(28, 2 * fontMetrics().height()));
     Text(this, tr("Right Button:"), 257, 60, 105);
-    m_rightUse = Text(this, {}, 267, 76, 95, 28);
+    m_rightUse = Text(this, {}, 267, 76, 95, std::max(28, 2 * fontMetrics().height()));
     m_picture = Text(this, {}, 147, 54, 96, 90);
 
     (new QGroupBox(tr("Files and Folders"), this))->setGeometry(13, 166, 355, 58);

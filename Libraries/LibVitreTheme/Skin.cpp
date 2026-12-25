@@ -7,6 +7,7 @@
 #include <LibVitreImport/SevenZip.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 namespace Vitre {
@@ -82,7 +83,7 @@ Skin::Margins Skin::MarginsOf(std::string const& part, char const* key) const
     Margins margins;
     std::sscanf(text.c_str(), "%d %d %d %d", &margins.left, &margins.right, &margins.top, &margins.bottom);
     for (auto* margin : { &margins.left, &margins.right, &margins.top, &margins.bottom })
-        *margin = std::clamp(*margin, 0, 1000);
+        *margin = std::clamp(*margin, 0, 10000);
     return margins;
 }
 
@@ -147,29 +148,47 @@ Skin::Part const& Skin::Find(std::string const& name) const
             if (!part.image)
                 part.image = Read(Get(name, key));
         }
+        if (!part.image && !Get(name, "atlasrect").empty()) {
+            auto const area = MarginsOf(name, "atlasrect"); // left, top, right, bottom
+            part.image = Read(Get(name.substr(0, name.find('.')), "diskstream"));
+            part.area = { area.left, area.right, area.top - area.left, area.bottom - area.right };
+            part.isInAtlas = true;
+            if (!part.image || part.area.width <= 0 || part.area.height <= 0 || part.area.Right() > part.image->width || part.area.Bottom() > part.image->height)
+                part.image = nullptr;
+        }
     } else if (type == "borderfill") {
         part.fill = ColorOf(name, "fillcolor", { 0, 0, 0, 0 });
         part.border = ColorOf(name, "bordercolor", { 0, 0, 0, 0 });
         auto const width = Get(name, "bordersize");
         part.borderSize = width.empty() ? 1 : std::clamp(std::atoi(width.c_str()), 0, 20);
     }
+    if (part.image && !part.isInAtlas)
+        part.area = { 0, 0, part.image->width, part.image->height };
     part.glyph = Read(Get(name, "glyphimagefile"));
     return part;
 }
 
 bool Skin::Has(std::string const& name) const { return Find(name).image || Find(name).fill; }
 
-Rect Skin::StateArea(Image const& image, int count, bool isVertical, int state)
+Rect Skin::StateArea(Rect const& all, int count, bool isVertical, int state)
 {
     if (state < 0 || state >= count)
         state = 0;
-    return isVertical ? Rect { 0, image.height / count * state, image.width, image.height / count } : Rect { image.width / count * state, 0, image.width / count, image.height };
+    return isVertical ? Rect { all.x, all.y + all.height / count * state, all.width, all.height / count } : Rect { all.x + all.width / count * state, all.y, all.width / count, all.height };
+}
+
+Rect Skin::AreaOf(Part const& part, int state)
+{
+    auto const area = StateArea(part.area, part.count, part.isVertical, state);
+    // In the large picture, each has its own edge around it a second time.
+    return part.isInAtlas ? area.Shrunken(1) : area;
 }
 
 Rect Skin::SizeOf(std::string const& name) const
 {
     auto const& part = Find(name);
-    return part.image ? StateArea(*part.image, part.count, part.isVertical, 0) : Rect {};
+    auto const area = AreaOf(part, 0);
+    return part.image ? Rect { 0, 0, area.width, area.height } : Rect {};
 }
 
 // Copies a part of the picture to another size: the pixels again and again, or
@@ -217,6 +236,72 @@ static void Fill(Skin::Image const& image, Rect const& from, std::vector<std::ui
     }
 }
 
+// The corners keep their size, unless there is no room for them.
+std::vector<std::uint32_t> Skin::Stretched(Image const& image, Rect const& area, int width, int height, Margins const& m, bool isTiled)
+{
+    std::vector<std::uint32_t> pixels(std::size_t(width) * std::size_t(height));
+    auto const fit = [](int& first, int& last, int source, int length) {
+        first = std::min(first, source);
+        last = std::min(last, source - first);
+        if (first + last > length) {
+            first = length * first / (first + last);
+            last = length - first;
+        }
+    };
+    int left = m.left, right = m.right, top = m.top, bottom = m.bottom;
+    fit(left, right, area.width, width);
+    fit(top, bottom, area.height, height);
+    int const sourceX[] = { 0, left, area.width - right, area.width };
+    int const sourceY[] = { 0, top, area.height - bottom, area.height };
+    int const targetX[] = { 0, left, width - right, width };
+    int const targetY[] = { 0, top, height - bottom, height };
+    for (int row = 0; row < 3; ++row) {
+        for (int column = 0; column < 3; ++column) {
+            Fill(image, { area.x + sourceX[column], area.y + sourceY[row], sourceX[column + 1] - sourceX[column], sourceY[row + 1] - sourceY[row] }, pixels, width,
+                { targetX[column], targetY[row], targetX[column + 1] - targetX[column], targetY[row + 1] - targetY[row] }, isTiled);
+        }
+    }
+    return pixels;
+}
+
+static void Fade(std::vector<std::uint32_t>& pixels, double opacity)
+{
+    auto const part = std::uint32_t(std::lround(std::clamp(opacity, 0.0, 1.0) * 256));
+    if (part == 256)
+        return;
+    for (auto& pixel : pixels)
+        pixel = ((pixel & 0xff00ff) * part >> 8 & 0xff00ff) | ((pixel >> 8 & 0xff00ff) * part & 0xff00ff00);
+}
+
+bool Skin::DrawPiece(Canvas& canvas, Rect const& to, std::string const& name, int state, Rect const& from, Margins const& margins, double opacity) const
+{
+    auto const& part = Find(name);
+    if (!part.image)
+        return false;
+    auto const area = AreaOf(part, state);
+    if (to.IsEmpty() || from.IsEmpty() || from.x < 0 || from.y < 0 || from.Right() > area.width || from.Bottom() > area.height)
+        return true;
+    auto pixels = Stretched(*part.image, from.Translated(area.x, area.y), to.width, to.height, margins, false);
+    Fade(pixels, opacity);
+    canvas.DrawPixels(to, pixels.data());
+    return true;
+}
+
+bool Skin::DrawFaded(Canvas& canvas, Rect const& rect, std::string const& name, int state, double opacity) const
+{
+    auto const size = SizeOf(name);
+    return DrawPiece(canvas, rect, name, state, size, Find(name).sizing, opacity);
+}
+
+Skin::Image Skin::PictureOf(std::string const& name, int state) const
+{
+    auto const& part = Find(name);
+    if (!part.image)
+        return {};
+    auto const area = AreaOf(part, state);
+    return { area.width, area.height, Stretched(*part.image, area, area.width, area.height, {}, true) };
+}
+
 bool Skin::Draw(Canvas& canvas, Rect const& rect, std::string const& name, int state) const
 {
     auto const& part = Find(name);
@@ -235,40 +320,14 @@ bool Skin::Draw(Canvas& canvas, Rect const& rect, std::string const& name, int s
         }
         return true;
     }
-    auto const area = StateArea(*part.image, part.count, part.isVertical, state);
-    auto target = rect;
-    std::vector<std::uint32_t> pixels;
+    auto const area = AreaOf(part, state);
     if (part.isTrueSize) {
-        target = { rect.x + (rect.width - area.width) / 2, rect.y + (rect.height - area.height) / 2, area.width, area.height };
-        pixels.resize(std::size_t(area.width) * std::size_t(area.height));
+        Rect const target { rect.x + (rect.width - area.width) / 2, rect.y + (rect.height - area.height) / 2, area.width, area.height };
+        std::vector<std::uint32_t> pixels(std::size_t(area.width) * std::size_t(area.height));
         Fill(*part.image, area, pixels, area.width, { 0, 0, area.width, area.height }, true);
         canvas.DrawPixels(target, pixels.data());
     } else {
-        pixels.resize(std::size_t(rect.width) * std::size_t(rect.height));
-        // The corners keep their size, unless there is no room for them.
-        auto const fit = [](int& first, int& last, int source, int length) {
-            first = std::min(first, source);
-            last = std::min(last, source - first);
-            if (first + last > length) {
-                first = length * first / (first + last);
-                last = length - first;
-            }
-        };
-        auto const& m = part.sizing;
-        int left = m.left, right = m.right, top = m.top, bottom = m.bottom;
-        fit(left, right, area.width, rect.width);
-        fit(top, bottom, area.height, rect.height);
-        int const sourceX[] = { 0, left, area.width - right, area.width };
-        int const sourceY[] = { 0, top, area.height - bottom, area.height };
-        int const targetX[] = { 0, left, rect.width - right, rect.width };
-        int const targetY[] = { 0, top, rect.height - bottom, rect.height };
-        for (int row = 0; row < 3; ++row) {
-            for (int column = 0; column < 3; ++column) {
-                Fill(*part.image, { area.x + sourceX[column], area.y + sourceY[row], sourceX[column + 1] - sourceX[column], sourceY[row + 1] - sourceY[row] }, pixels, rect.width,
-                    { targetX[column], targetY[row], targetX[column + 1] - targetX[column], targetY[row + 1] - targetY[row] }, part.isTiled);
-            }
-        }
-        canvas.DrawPixels(rect, pixels.data());
+        canvas.DrawPixels(rect, Stretched(*part.image, area, rect.width, rect.height, part.sizing, part.isTiled).data());
     }
     DrawGlyph(canvas, rect, name, state);
     return true;
@@ -289,7 +348,7 @@ void Skin::DrawGlyph(Canvas& canvas, Rect const& rect, std::string const& name, 
     }
     if (!glyph)
         return;
-    auto const area = StateArea(*glyph, part.count, part.isVertical, state);
+    auto const area = StateArea({ 0, 0, glyph->width, glyph->height }, part.count, part.isVertical, state);
     std::vector<std::uint32_t> pixels(std::size_t(area.width) * std::size_t(area.height));
     Fill(*glyph, area, pixels, area.width, { 0, 0, area.width, area.height }, true);
     canvas.DrawPixels({ rect.x + (rect.width - area.width) / 2, rect.y + (rect.height - area.height) / 2, area.width, area.height }, pixels.data());

@@ -81,6 +81,13 @@ void Theme::Apply(ConfigFile const& file)
     m_name = file.Get("Theme", "Name").value_or(m_name);
     m_skinName = file.Get("Style", "Skin").value_or("");
     m_skin = m_skinName.empty() ? nullptr : Skin::Load(m_skinName);
+    m_hasGlass = m_skin && m_skin->Has("dwmwindow.topframe") && file.GetBool("Style", "Glass").value_or(false);
+    if (auto const text = file.Get("Style", "GlassColor"); text && text->size() == 9) {
+        // As Windows writes it, with the opacity first: #45409efe
+        if (auto const color = Color::Parse("#" + text->substr(3)))
+            m_glassColor = { color->r, color->g, color->b, std::uint8_t(std::strtoul(text->substr(1, 2).c_str(), nullptr, 16)) };
+    }
+    m_paddedBorder = std::clamp(file.GetInt("Metrics", "PaddedBorderWidth").value_or(0), 0, 20);
     for (std::size_t i = 0; i < m_colors.size(); ++i) {
         auto const text = file.Get("Colors", s_colorNames[i]);
         if (!text)
@@ -126,6 +133,13 @@ void Theme::WriteTo(ConfigFile& file) const
     file.Set("Theme", "Name", m_name);
     if (!m_skinName.empty())
         file.Set("Style", "Skin", m_skinName);
+    if (m_hasGlass) {
+        static constexpr char const* digits = "0123456789abcdef";
+        file.Set("Style", "Glass", "true");
+        file.Set("Style", "GlassColor", std::string("#") + digits[m_glassColor.a >> 4] + digits[m_glassColor.a & 15] + Color { m_glassColor.r, m_glassColor.g, m_glassColor.b }.ToString().substr(1));
+    }
+    if (m_paddedBorder)
+        file.Set("Metrics", "PaddedBorderWidth", std::to_string(m_paddedBorder));
     for (std::size_t i = 0; i < m_colors.size(); ++i)
         file.Set("Colors", s_colorNames[i], m_colors[i].ToString());
     for (std::size_t i = 0; i < m_metrics.size(); ++i)

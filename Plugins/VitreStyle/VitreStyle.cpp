@@ -25,6 +25,7 @@
 #include <QEvent>
 #include <QHeaderView>
 #include <QKeyEvent>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -139,6 +140,7 @@ bool VitreStyle::eventFilter(QObject* object, QEvent* event)
 void VitreStyle::ThemeChanged()
 {
     LoadEffects();
+    m_fader.Clear();
     if (!qApp || QApplication::style() != this)
         return;
     QPixmapCache::clear();
@@ -157,6 +159,9 @@ void VitreStyle::ThemeChanged()
 
 static bool WantsHover(QWidget const* widget)
 {
+    // The edges of text boxes only light up in Windows Vista.
+    if (qobject_cast<QLineEdit const*>(widget))
+        return HasVistaControls(CurrentTheme());
     return qobject_cast<QAbstractButton const*>(widget) || qobject_cast<QComboBox const*>(widget)
         || qobject_cast<QAbstractSpinBox const*>(widget) || qobject_cast<QScrollBar const*>(widget)
         || qobject_cast<QTabBar const*>(widget) || qobject_cast<QHeaderView const*>(widget);
@@ -205,6 +210,10 @@ void VitreStyle::drawPrimitive(PrimitiveElement element, QStyleOption const* opt
         state.isDefault = (option->state & State_HasFocus) || (button && button->features & QStyleOptionButton::DefaultButton);
         state.hovered = state.hovered && theme.GetSkin(); // nothing glows in the classic style
         auto const flat = button && button->features & QStyleOptionButton::Flat;
+        if (HasVistaControls(theme) && !flat) {
+            m_fader.Draw(*painter, option->rect, widget, 0, "button.pushbutton", !state.enabled ? 3 : state.pressed || state.checked ? 2 : state.hovered ? 1 : state.isDefault ? 4 : 0);
+            return;
+        }
         StylePainter::DrawButton(canvas, rect, ThemeFor(*option), flat ? ButtonStyle::Tool : ButtonStyle::Push, state);
         return;
     }
@@ -220,11 +229,20 @@ void VitreStyle::drawPrimitive(PrimitiveElement element, QStyleOption const* opt
     case PE_IndicatorItemViewItemCheck: {
         auto const state = StateOf(*option);
         bool const partial = option->state & State_NoChange;
+        if (HasVistaControls(theme) && element == PE_IndicatorCheckBox) {
+            m_fader.Draw(*painter, option->rect, widget, 0, "button.checkbox", (partial ? 8 : state.checked ? 4 : 0) + (!state.enabled ? 3 : state.pressed ? 2 : state.hovered ? 1 : 0));
+            return;
+        }
         StylePainter::DrawCheckBox(canvas, rect, theme, partial ? StylePainter::Check::Partly : state.checked ? StylePainter::Check::Yes : StylePainter::Check::No, state);
         return;
     }
 
     case PE_IndicatorRadioButton:
+        if (HasVistaControls(theme)) {
+            auto const state = StateOf(*option);
+            m_fader.Draw(*painter, option->rect, widget, 0, "button.radiobutton", (state.checked ? 4 : 0) + (!state.enabled ? 3 : state.pressed ? 2 : state.hovered ? 1 : 0));
+            return;
+        }
         StylePainter::DrawRadioButton(canvas, rect.x, rect.y, theme, StateOf(*option));
         return;
 
@@ -239,6 +257,11 @@ void VitreStyle::drawPrimitive(PrimitiveElement element, QStyleOption const* opt
     }
 
     case PE_FrameLineEdit:
+        if (HasVistaControls(theme)) {
+            StylePainter::DrawFrame(canvas, rect, theme, FrameStyle::SunkenContainer);
+            m_fader.Draw(*painter, option->rect, widget, 0, "edit.editbordernoscroll", !(option->state & State_Enabled) ? 3 : option->state & State_HasFocus ? 2 : option->state & State_MouseOver ? 1 : 0);
+            return;
+        }
         StylePainter::DrawFrame(canvas, rect, theme, FrameStyle::SunkenContainer);
         return;
 
@@ -289,6 +312,10 @@ void VitreStyle::drawPrimitive(PrimitiveElement element, QStyleOption const* opt
         // Those of the start menu of Windows XP have a blue edge at the left.
         if (auto const* skin = theme.GetSkin(); skin && widget && widget->property("vitreShellMenu").toInt() == 16 && skin->Draw(canvas, rect, "startmenu::toolbar"))
             return;
+        if (HasVistaControls(theme)) {
+            DrawVistaMenuPanel(*painter, option->rect, theme, !widget || !widget->property("vitreShellMenu").isValid());
+            return;
+        }
         StylePainter::DrawMenuPanel(canvas, rect, theme);
         return;
 
@@ -389,6 +416,10 @@ static void PaintBar(QPainter* painter, QRect const& area, Theme const& theme, Q
     QtCanvas canvas(*painter);
     auto const* skin = theme.GetSkin();
     int const height = skin && widget ? widget->window()->property("vitreRebar").toInt() : 0;
+    if (height == 0 && qobject_cast<QMenuBar const*>(widget) && HasVistaControls(theme)) {
+        skin->Draw(canvas, { 0, 0, widget->width(), widget->height() }, "menu.barbackground", widget->window()->isActiveWindow() ? 0 : 1);
+        return;
+    }
     if (height == 0) {
         canvas.FillRect(FromQRect(area), theme[skin ? ColorRole::ButtonFace : ColorRole::Menu]);
         return;
@@ -440,9 +471,13 @@ void VitreStyle::drawControl(ControlElement element, QStyleOption const* option,
             // Menus are white with a skin, but not their bar.
             PaintBar(painter, option->rect, theme, widget);
             if (theme.GetSkin()) {
-                bool const isOn = option->state & State_Selected;
-                if (isOn)
+                bool isOn = option->state & State_Selected;
+                if (isOn && HasVistaControls(theme)) {
+                    theme.GetSkin()->Draw(canvas, rect, "menu.baritem", option->state & State_Sunken ? 2 : 1);
+                    isOn = false; // the text stays black
+                } else if (isOn) {
                     canvas.FillRect(rect, theme[R::Hilight]);
+                }
                 int const flags = Qt::AlignCenter | (proxy()->styleHint(SH_UnderlineShortcut, option, widget) ? Qt::TextShowMnemonic : Qt::TextHideMnemonic) | Qt::TextDontClip | Qt::TextSingleLine;
                 drawItemText(painter, option->rect, flags, option->palette, option->state & State_Enabled, item->text, isOn ? QPalette::HighlightedText : QPalette::WindowText);
                 return;
@@ -526,6 +561,15 @@ void VitreStyle::drawControl(ControlElement element, QStyleOption const* option,
         }
         break;
 
+    case CE_SizeGrip:
+        if (HasVistaControls(theme)) {
+            auto const* skin = theme.GetSkin();
+            auto const size = skin->SizeOf("status.gripper");
+            skin->Draw(canvas, { rect.Right() - size.width, rect.Bottom() - size.height, size.width, size.height }, "status.gripper");
+            return;
+        }
+        break;
+
     case CE_RubberBand:
         // Windows inverts the pixels below a dotted line.
         for (auto const& side : { Rect { rect.x, rect.y, rect.width, 1 }, { rect.x, rect.Bottom() - 1, rect.width, 1 }, { rect.x, rect.y, 1, rect.height }, { rect.Right() - 1, rect.y, 1, rect.height } })
@@ -552,6 +596,8 @@ static MenuMetrics MetricsFor(QWidget const* menu, int textHeight)
 {
     int const icon = menu ? menu->property("vitreShellMenu").toInt() : 0;
     int const height = StylePainter::MenuItemHeight(textHeight);
+    if (icon == 0 && HasVistaControls(CurrentTheme()))
+        return { 16, 3, VistaMenuTextLeft, qMax(textHeight + 7, VistaMenuItemHeight), VistaMenuSeparatorHeight };
     if (icon >= 32)
         return { icon, 2, icon + 10, qMax(height, icon), 8 };
     if (auto const* skin = ThemeWatcher::Instance().Current().GetSkin(); icon > 0 && skin && skin->Has("startmenu::toolbar"))
@@ -571,6 +617,11 @@ void VitreStyle::DrawMenuItem(QStyleOptionMenuItem const& item, QPainter& painte
         return visualRect(item.direction, item.rect, QRect(x, y, width, height));
     };
 
+    bool const isVista = HasVistaControls(theme) && (!widget || !widget->property("vitreShellMenu").isValid());
+    if (item.menuItemType == QStyleOptionMenuItem::Separator && isVista) {
+        DrawVistaMenuSeparator(painter, item.rect, theme);
+        return;
+    }
     if (item.menuItemType == QStyleOptionMenuItem::Separator) {
         DrawMenuSeparator(canvas, rect, theme);
         return;
@@ -578,13 +629,18 @@ void VitreStyle::DrawMenuItem(QStyleOptionMenuItem const& item, QPainter& painte
 
     bool const enabled = item.state & State_Enabled;
     bool const selected = item.state & State_Selected;
-    if (selected)
+    auto color = theme[!enabled ? (selected ? R::ButtonShadow : R::GrayText) : selected ? R::HilightText : R::MenuText];
+    if (isVista) {
+        auto const text = DrawVistaMenuItem(painter, item, theme);
+        color = { std::uint8_t(text.red()), std::uint8_t(text.green()), std::uint8_t(text.blue()), 255 };
+    } else if (selected) {
         DrawMenuSelection(canvas, rect, theme);
-    auto const color = theme[!enabled ? (selected ? R::ButtonShadow : R::GrayText) : selected ? R::HilightText : R::MenuText];
+    }
 
     auto const metrics = MetricsFor(widget, item.fontMetrics.height());
     auto const mark = visual(rect.x + metrics.iconLeft, rect.y, metrics.icon, rect.height);
-    if (item.checkType != QStyleOptionMenuItem::NotCheckable && item.checked) {
+    bool const isMarked = item.checkType != QStyleOptionMenuItem::NotCheckable && item.checked;
+    if (isMarked && !isVista) {
         auto const glyph = item.checkType == QStyleOptionMenuItem::Exclusive ? PixelGlyph::Bullet : PixelGlyph::CheckMark;
         DrawPixelGlyph(canvas, FromQRect(mark), glyph, color);
     } else if (!item.icon.isNull()) {
@@ -608,12 +664,12 @@ void VitreStyle::DrawMenuItem(QStyleOptionMenuItem const& item, QPainter& painte
         if (tab >= 0)
             painter.drawText(where, flags | int(visualAlignment(item.direction, Qt::AlignRight)), item.text.mid(tab + 1));
     };
-    if (!enabled && !selected)
+    if (!enabled && !selected && !isVista)
         draw(textRect.translated(1, 1), theme[R::ButtonHilight]);
     draw(textRect, color);
     painter.restore();
 
-    if (item.menuItemType == QStyleOptionMenuItem::SubMenu) {
+    if (item.menuItemType == QStyleOptionMenuItem::SubMenu && !isVista) {
         auto const arrow = visual(rect.Right() - 11, rect.y, 9, rect.height);
         DrawArrow(canvas, FromQRect(arrow), item.direction == Qt::RightToLeft ? Arrow::Left : Arrow::Right, 4, color);
     }
@@ -704,7 +760,7 @@ void VitreStyle::drawComplexControl(ComplexControl control, QStyleOptionComplex 
         break;
     case CC_Slider:
         if (auto const* slider = qstyleoption_cast<QStyleOptionSlider const*>(option)) {
-            if (slider->tickPosition == QSlider::NoTicks) {
+            if (slider->tickPosition == QSlider::NoTicks || HasVistaControls(CurrentTheme())) {
                 DrawSlider(*slider, *painter, widget);
                 return;
             }
@@ -736,6 +792,30 @@ void VitreStyle::DrawComboBox(QStyleOptionComboBox const& combo, QPainter& paint
 {
     auto const& theme = CurrentTheme();
     QtCanvas canvas(painter);
+    if (HasVistaControls(theme) && combo.frame) {
+        bool const isOpen = combo.state & State_On;
+        auto const usual = StateOf(combo);
+        int const state = !usual.enabled ? 3 : isOpen || (usual.pressed && !combo.editable) ? 2 : usual.hovered ? 1 : 0;
+        if (combo.editable) {
+            // Its edge is the one of a text box.
+            painter.fillRect(combo.rect, combo.palette.brush(QPalette::Base));
+            m_fader.Draw(painter, combo.rect, widget, 0, "combobox.border", !usual.enabled ? 3 : combo.state & State_HasFocus ? 2 : usual.hovered ? 1 : 0);
+        } else {
+            m_fader.Draw(painter, combo.rect, widget, 0, "combobox.readonly", state);
+        }
+        auto const arrow = visualRect(combo.direction, combo.rect, QRect(combo.rect.right() - 16, combo.rect.top(), 17, combo.rect.height()));
+        if (combo.editable && state != 0 && state != 3)
+            theme.GetSkin()->Draw(canvas, FromQRect(arrow), "combobox.dropdownbuttonright", state);
+        else
+            theme.GetSkin()->DrawGlyph(canvas, FromQRect(arrow), "combobox.dropdownbuttonright", state);
+        if (!combo.editable && (combo.state & State_HasFocus) && (combo.state & State_KeyboardFocusChange)) {
+            QStyleOptionFocusRect focus;
+            focus.QStyleOption::operator=(combo);
+            focus.rect = combo.rect.adjusted(3, 3, -3, -3);
+            proxy()->drawPrimitive(PE_FrameFocusRect, &focus, &painter, widget);
+        }
+        return;
+    }
     if (combo.subControls & SC_ComboBoxFrame) {
         painter.fillRect(combo.rect, combo.palette.brush(QPalette::Base));
         if (combo.frame)
@@ -806,6 +886,10 @@ void VitreStyle::DrawSlider(QStyleOptionSlider const& slider, QPainter& painter,
     auto const thumb = FromQRect(proxy()->subControlRect(CC_Slider, &slider, SC_SliderHandle, widget));
     auto const area = FromQRect(slider.rect);
     bool const horizontal = slider.orientation == Qt::Horizontal;
+    if (HasVistaControls(theme)) {
+        DrawVistaSlider(painter, slider, ToQRect(thumb), theme, IsHeld(slider));
+        return;
+    }
     if (auto const* skin = theme.GetSkin(); skin && skin->Has("trackbar.track")) {
         skin->Draw(canvas, horizontal ? Rect { area.x, thumb.y + thumb.height / 2 - 2, area.width, 4 } : Rect { thumb.x + thumb.width / 2 - 2, area.y, 4, area.height }, horizontal ? "trackbar.track" : "trackbar.trackvert");
         skin->Draw(canvas, thumb, horizontal ? "trackbar.thumb" : "trackbar.thumbvert", !(slider.state & State_Enabled) ? 4 : IsHeld(slider) ? 2 : slider.state & State_MouseOver ? 1 : 0);
@@ -902,7 +986,7 @@ int VitreStyle::pixelMetric(PixelMetric metric, QStyleOption const* option, QWid
     case PM_TabBarTabHSpace:
         return 13;
     case PM_TabBarTabVSpace:
-        return 9;
+        return HasVistaControls(CurrentTheme()) ? 6 : 9;
     case PM_TabBarTabOverlap:
         return 0;
     case PM_TabBarTabShiftHorizontal:

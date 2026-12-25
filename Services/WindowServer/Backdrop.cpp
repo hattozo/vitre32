@@ -81,8 +81,9 @@ varying vec2 uv;
 uniform sampler2D picture;
 void main() { gl_FragColor = vec4(texture2D(picture, uv).rgb, 1.0); })";
 
-// Nine points with five looks, as the graphics card already mixes neighbors.
-// `limits` keeps away from what an earlier, larger picture left in the texture.
+// Five points with three looks, as the graphics card already mixes neighbors:
+// as soft as an edge behind the glass of Windows Vista is. `limits` keeps away
+// from what an earlier, larger picture left in the texture.
 constexpr char s_blur[] = R"(
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
@@ -95,9 +96,7 @@ uniform vec2 direction;
 uniform vec4 limits;
 vec3 look(float distance) { return texture2D(picture, clamp(uv + direction * distance, limits.xy, limits.zw)).rgb; }
 void main() {
-    vec3 sum = look(0.0) * 0.2270270270;
-    sum += (look(1.3846153846) + look(-1.3846153846)) * 0.3162162162;
-    sum += (look(3.2307692308) + look(-3.2307692308)) * 0.0702702703;
+    vec3 sum = look(0.0) * 0.3 + (look(1.2857142857) + look(-1.2857142857)) * 0.35;
     gl_FragColor = vec4(sum, 1.0);
 })";
 
@@ -113,6 +112,8 @@ uniform vec4 area;
 uniform vec4 hole;
 uniform float corner;
 uniform vec4 tint;
+uniform sampler2D stripes;
+uniform vec4 light; // where it is in the picture, one pixel of that, and how much
 float inside(vec4 box, float radius) {
     vec2 d = abs(gl_FragCoord.xy - box.xy - box.zw * 0.5) - box.zw * 0.5 + radius;
     return clamp(0.5 - (length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - radius), 0.0, 1.0);
@@ -121,7 +122,9 @@ void main() {
     float shape = inside(area, corner);
     if (hole.z > 0.0 && hole.w > 0.0)
         shape *= 1.0 - inside(hole, 0.0);
-    gl_FragColor = vec4(mix(texture2D(picture, uv).rgb, tint.rgb, tint.a), 1.0) * shape;
+    vec3 color = mix(texture2D(picture, uv).rgb, tint.rgb, tint.a);
+    vec4 stripe = texture2D(stripes, vec2(gl_FragCoord.x * light.y + light.x, gl_FragCoord.y * light.z)) * light.w;
+    gl_FragColor = vec4(color * (1.0 - stripe.a) + stripe.rgb, 1.0) * shape;
 })";
 
 GLuint Compile(GLenum kind, char const* source)
@@ -198,6 +201,8 @@ struct Backdrop::Programs {
     GLint hole { glass.Place("hole") };
     GLint corner { glass.Place("corner") };
     GLint tint { glass.Place("tint") };
+    GLint stripes { glass.Place("stripes") };
+    GLint light { glass.Place("light") };
 
     bool AreGood() const { return copy.id && blur.id && glass.id; }
     ~Programs()
@@ -230,6 +235,29 @@ Backdrop::~Backdrop()
         glDeleteTextures(1, &surface->texture);
         glDeleteFramebuffers(1, &surface->framebuffer);
     }
+    glDeleteTextures(1, &m_stripes);
+}
+
+void Backdrop::SetStripes(int width, int height, std::vector<std::uint32_t> const& pixels)
+{
+    Current const current(m_renderer);
+    if (!current || width <= 0 || height <= 0 || pixels.size() != std::size_t(width) * std::size_t(height))
+        return;
+    // OpenGL ES wants red first.
+    std::vector<std::uint8_t> bytes;
+    bytes.reserve(4 * pixels.size());
+    for (auto const pixel : pixels)
+        bytes.insert(bytes.end(), { std::uint8_t(pixel >> 16), std::uint8_t(pixel >> 8), std::uint8_t(pixel), std::uint8_t(pixel >> 24) });
+    if (!m_stripes)
+        glGenTextures(1, &m_stripes);
+    glBindTexture(GL_TEXTURE_2D, m_stripes);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, bytes.data());
+    for (auto const key : { GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T })
+        glTexParameteri(GL_TEXTURE_2D, GLenum(key), GL_CLAMP_TO_EDGE);
+    for (auto const key : { GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER })
+        glTexParameteri(GL_TEXTURE_2D, GLenum(key), GL_LINEAR);
+    glBindTexture(GL_TEXTURE_2D, 0);
 }
 
 // Only ever larger, as windows change their size many times a second.
@@ -300,7 +328,7 @@ bool Backdrop::Draw(wlr_buffer& buffer, Glass const& glass)
     glUseProgram(m_programs->copy.id);
     into(m_programs->copy, m_half[0], m_copy, float(halfWidth * 2), float(halfHeight * 2));
     glUseProgram(m_programs->blur.id);
-    for (int i = 0; i < 2; ++i) {
+    {
         for (int k = 0; k < 2; ++k) {
             auto const& from = m_half[std::size_t(k)];
             glUniform4f(m_programs->limits, 0.5f / float(from.width), 0.5f / float(from.height), (float(width / 2) - 0.5f) / float(from.width), (float(height / 2) - 0.5f) / float(from.height));
@@ -320,11 +348,21 @@ bool Backdrop::Draw(wlr_buffer& buffer, Glass const& glass)
     glUniform4f(m_programs->hole, float(glass.hole.x), float(glass.hole.y), float(glass.hole.width), float(glass.hole.height));
     glUniform1f(m_programs->corner, float(glass.corner));
     glUniform4fv(m_programs->tint, 1, glass.tint.data());
+    // The picture is as large as the screen. In the middle, it is where it belongs.
+    float const aside = (area.x + area.width / 2) / float(buffer.width) - 0.5f;
+    glUniform1i(m_programs->stripes, 1);
+    glUniform4f(m_programs->light, -glass.parallax * aside, 1 / float(buffer.width), 1 / float(buffer.height), m_stripes ? glass.stripes : 0);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, m_stripes);
+    glActiveTexture(GL_TEXTURE0);
     float const unitX = 0.5f / float(m_half[0].width);
     float const unitY = 0.5f / float(m_half[0].height);
     m_programs->glass.Draw(area, { (area.x - float(left)) * unitX, (area.y - float(top)) * unitY, area.width * unitX, area.height * unitY }, buffer.width, buffer.height);
 
     // As wlroots expects it
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, 0);
     glUseProgram(0);
     glDisableVertexAttribArray(0);

@@ -558,7 +558,7 @@ void Toplevel::RefreshFrame(bool force)
         return;
     }
     if (!m_frame) {
-        m_frame = std::make_unique<Frame>(m_tree, this);
+        m_frame = std::make_unique<Frame>(m_server, m_tree, this);
         force = true;
     }
     auto const box = Geometry();
@@ -574,6 +574,7 @@ void Toplevel::RefreshFrame(bool force)
     look.resizable = IsResizable();
     look.hovered = m_hoveredButton;
     look.pressed = m_pressedButton;
+    look.glass = m_server.HasGlass();
     m_frame->Update(look, m_server.CurrentTheme(), m_server.TitleText(), force);
 
     static bool const s_testGlass = std::getenv("VITRE_TEST_GLASS");
@@ -608,8 +609,9 @@ bool Toplevel::CanMaximize() const
 
 void Toplevel::UpdateShadow()
 {
-    // Clients that draw their own frame also draw their own shadow.
-    if (!m_server.Shadows(Server::ShadowOf::Window) || !HasFrame() || m_placement == Placement::Maximized) {
+    // Clients that draw their own frame also draw their own shadow, and frames of
+    // glass have one.
+    if (!m_server.Shadows(Server::ShadowOf::Window) || !HasFrame() || m_server.HasGlass() || m_placement == Placement::Maximized) {
         m_shadow.reset();
         return;
     }

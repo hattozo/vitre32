@@ -80,10 +80,11 @@ QFont LoadFont(FontKind kind)
     font.setPixelSize(wanted.pixels);
     font.setBold(wanted.bold);
     font.setItalic(wanted.italic);
-    font.setKerning(smooth); // which Windows does not do
+    bool const isWindows = !smooth || (settings.subpixels && XdgPaths::FindResource("Fonts/segoeui.ttf"));
+    font.setKerning(!isWindows); // which Windows does not do
     font.setStyleHint(kind == FontKind::Fixed ? QFont::Monospace : QFont::SansSerif);
     // Windows' fonts are made to be adjusted to the pixels.
-    font.setHintingPreference(smooth ? QFont::PreferDefaultHinting : QFont::PreferFullHinting);
+    font.setHintingPreference(isWindows ? QFont::PreferFullHinting : QFont::PreferDefaultHinting);
     font.setStyleStrategy(smooth ? QFont::PreferAntialias : QFont::NoAntialias);
     return font;
 }

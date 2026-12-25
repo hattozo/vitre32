@@ -3,6 +3,8 @@
 
 #include <LibVitreTheme/StylePainter.h>
 
+#include "VistaControls.h"
+
 #include <QProxyStyle>
 #include <QStyleOption>
 
@@ -44,6 +46,8 @@ private:
     void DrawComboBox(QStyleOptionComboBox const&, QPainter&, QWidget const*) const;
     void DrawSpinBox(QStyleOptionSpinBox const&, QPainter&, QWidget const*) const;
     void DrawTreeBranch(QStyleOption const&, QPainter&) const;
+
+    mutable Fader m_fader;
 
     // From [Appearance] in the settings file.
     struct Effects {

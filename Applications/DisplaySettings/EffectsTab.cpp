@@ -68,7 +68,7 @@ EffectsTab::EffectsTab()
 
 void EffectsTab::Load(ConfigFile const& settings)
 {
-    bool const isXp = XdgPaths::Edition() == "XP"; // which has these
+    bool const isXp = XdgPaths::IsSince("XP"); // which have these
     bool const shadows = settings.GetBool("Appearance", "Shadows").value_or(false);
     for (auto const& [key, box] : m_switches)
         box->setChecked(settings.GetBool("Appearance", key).value_or(std::string_view(key).ends_with("Shadows") ? shadows || (isXp && (std::string_view(key) == "IconLabelShadows" || std::string_view(key) == "MenuShadows" || std::string_view(key) == "TooltipShadows")) : true));

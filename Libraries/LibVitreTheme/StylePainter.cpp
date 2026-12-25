@@ -516,11 +516,14 @@ void DrawMenuSelection(Canvas& canvas, Rect const& rect, Theme const& theme) { c
 
 int FrameWidth(Theme const& theme, bool resizable)
 {
+    // In Vista, that of dialogs is as wide as the others.
+    if (int const padded = theme.PaddedBorder())
+        return theme[MetricRole::BorderWidth] + 3 + padded;
     // The edge has two pixels, and a line in the color of windows follows.
     return resizable ? theme[MetricRole::BorderWidth] + 3 : 3;
 }
 
-WindowLayout LayoutWindow(int contentWidth, int contentHeight, int buttonCount, Theme const& theme, bool resizable, bool hasIcon)
+WindowLayout LayoutWindow(int contentWidth, int contentHeight, int buttonCount, Theme const& theme, bool resizable, bool hasIcon, WindowLook look)
 {
     int const border = FrameWidth(theme, resizable);
     int const titleHeight = theme[MetricRole::CaptionHeight];
@@ -533,6 +536,38 @@ WindowLayout LayoutWindow(int contentWidth, int contentHeight, int buttonCount, 
     layout.frame = { 0, 0, contentWidth + 2 * border, contentHeight + 2 * border + titleHeight + 1 };
     layout.titleBar = { border, border, contentWidth, titleHeight };
     layout.content = { border, border + titleHeight + 1, contentWidth, contentHeight };
+    if (theme.PaddedBorder() && hasSkin) {
+        // Measured in Windows Vista
+        int const beyond = look.maximized ? border : 0; // the screen
+        int const right = layout.frame.width;
+        if (look.glass) {
+            int const top = look.maximized ? beyond - 1 : 1;
+            int x = right - (look.maximized ? 10 : 6);
+            for (int i = 0; i < buttonCount; ++i) {
+                // The bright line around all of them counts as a part of the outer ones.
+                int const width = i == 0 ? 44 : i == buttonCount - 1 ? 26 : 25;
+                x -= width;
+                layout.buttons.push_back({ x, top, width, titleHeight - 1 });
+            }
+        } else {
+            int const width = buttonHeight * 28 / 15;
+            int x = right - border - 2;
+            for (int i = 0; i < buttonCount; ++i) {
+                x -= width;
+                layout.buttons.push_back({ x, border + 2, width, buttonHeight });
+                x -= 2;
+            }
+        }
+        int const left = border + (!look.glass ? 2 : look.maximized ? 1 : 0);
+        int const middle = (titleHeight - 19) / 2;
+        int const y = middle + border + (!look.glass ? 1 : look.maximized ? 2 : -2);
+        if (hasIcon)
+            layout.icon = { left, y, 16, 16 };
+        int const textLeft = hasIcon ? left + (look.glass ? 21 : 20) : border + 1;
+        int const textRight = layout.buttons.empty() ? right - border : layout.buttons.back().x - 4;
+        layout.text = { textLeft, y + (look.glass ? 0 : 1), std::max(0, textRight - textLeft), 15 };
+        return layout;
+    }
     if (hasIcon)
         layout.icon = { border + (hasSkin ? 3 : 2), border + (titleHeight - 16) / 2 + (hasSkin ? 1 : 0), 16, 16 };
 
@@ -551,7 +586,7 @@ WindowLayout LayoutWindow(int contentWidth, int contentHeight, int buttonCount, 
 
 TitleColors ColorsFor(WindowState state, Theme const& theme)
 {
-    if (auto const* skin = theme.GetSkin(); skin && state == WindowState::Active)
+    if (auto const* skin = theme.GetSkin(); skin && state == WindowState::Active && !theme.PaddedBorder()) // Vista has no shadow there
         return { theme[TitleText], theme[ActiveTitle], theme[GradientActiveTitle], skin->ColorOf("window", "textshadowcolor", { 0, 0, 0, 0 }) };
     if (state == WindowState::Active)
         return { theme[TitleText], theme[ActiveTitle], theme[GradientActiveTitle] };

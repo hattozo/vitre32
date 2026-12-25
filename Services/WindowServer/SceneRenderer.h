@@ -17,10 +17,14 @@ struct Glass {
     wlr_box hole {}; // where the window itself is
     int corner { 0 }; // radius of the outer corners
     std::array<float, 4> tint {}; // red, green, blue, and how much of it
+    // Reflections, from a picture for the whole screen: how strong they are, and
+    // how much they move with the glass
+    float stripes { 0 };
+    float parallax { 0 };
 
     bool operator==(Glass const& other) const
     {
-        return wlr_box_equal(&area, &other.area) && wlr_box_equal(&hole, &other.hole) && corner == other.corner && tint == other.tint;
+        return wlr_box_equal(&area, &other.area) && wlr_box_equal(&hole, &other.hole) && corner == other.corner && tint == other.tint && stripes == other.stripes && parallax == other.parallax;
     }
 };
 
@@ -40,6 +44,8 @@ public:
 
     // Not without a graphics card
     bool CanDrawGlass() const { return m_backdrop != nullptr; }
+    // The picture for Glass::stripes, premultiplied
+    void SetStripes(int width, int height, std::vector<std::uint32_t> const&);
     // The output has to be damaged for that, like wlr_scene_output_commit().
     bool Commit(wlr_scene_output*);
 

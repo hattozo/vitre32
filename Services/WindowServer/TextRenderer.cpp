@@ -21,23 +21,29 @@ TextRenderer::TextRenderer(Theme const& theme, bool title)
     pango_font_description_set_weight(m_font.get(), wanted.bold ? PANGO_WEIGHT_BOLD : PANGO_WEIGHT_NORMAL);
     pango_font_description_set_style(m_font.get(), wanted.italic ? PANGO_STYLE_ITALIC : PANGO_STYLE_NORMAL);
     m_antialias = settings.antialias;
+    m_subpixels = settings.subpixels;
 }
 
 namespace {
+
+enum class Smoothing { None, Usual, Windows, Subpixels };
 
 struct Layout {
     cairo_surface_t* surface;
     cairo_t* cairo;
     PangoLayout* layout;
 
-    Layout(cairo_surface_t* target, PangoFontDescription const* font, std::string const& text, bool antialias)
+    Layout(cairo_surface_t* target, PangoFontDescription const* font, std::string const& text, Smoothing smoothing)
         : surface(target)
         , cairo(cairo_create(target))
         , layout(pango_cairo_create_layout(cairo))
     {
+        bool const isUsual = smoothing == Smoothing::Usual;
         auto* options = cairo_font_options_create();
-        cairo_font_options_set_antialias(options, antialias ? CAIRO_ANTIALIAS_GRAY : CAIRO_ANTIALIAS_NONE);
-        cairo_font_options_set_hint_style(options, antialias ? CAIRO_HINT_STYLE_DEFAULT : CAIRO_HINT_STYLE_FULL);
+        cairo_font_options_set_antialias(options, smoothing == Smoothing::None ? CAIRO_ANTIALIAS_NONE : smoothing == Smoothing::Subpixels ? CAIRO_ANTIALIAS_SUBPIXEL : CAIRO_ANTIALIAS_GRAY);
+        if (smoothing == Smoothing::Subpixels)
+            cairo_font_options_set_subpixel_order(options, CAIRO_SUBPIXEL_ORDER_RGB);
+        cairo_font_options_set_hint_style(options, isUsual ? CAIRO_HINT_STYLE_DEFAULT : CAIRO_HINT_STYLE_FULL);
         cairo_font_options_set_hint_metrics(options, CAIRO_HINT_METRICS_ON);
         pango_cairo_context_set_font_options(pango_layout_get_context(layout), options);
         cairo_font_options_destroy(options);
@@ -45,7 +51,7 @@ struct Layout {
         pango_cairo_context_set_resolution(pango_layout_get_context(layout), 96);
         pango_layout_set_font_description(layout, font);
         pango_layout_set_single_paragraph_mode(layout, true);
-        if (!antialias) {
+        if (!isUsual) {
             // Windows does not move letters closer to each other.
             auto* attributes = pango_attr_list_new();
             pango_attr_list_insert(attributes, pango_attr_font_features_new("kern=0"));
@@ -69,9 +75,14 @@ struct Layout {
 
 }
 
+static Smoothing SmoothingFor(bool antialias, bool subpixels, bool isOpaque)
+{
+    return !antialias ? Smoothing::None : !subpixels ? Smoothing::Usual : isOpaque ? Smoothing::Subpixels : Smoothing::Windows;
+}
+
 int TextRenderer::Measure(std::string const& text) const
 {
-    Layout const l(cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 1, 1), m_font.get(), text, m_antialias);
+    Layout const l(cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 1, 1), m_font.get(), text, SmoothingFor(m_antialias, m_subpixels, false));
     int width = 0;
     pango_layout_get_pixel_size(l.layout, &width, nullptr);
     return width;
@@ -79,19 +90,19 @@ int TextRenderer::Measure(std::string const& text) const
 
 int TextRenderer::Height() const
 {
-    Layout const l(cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 1, 1), m_font.get(), "0", m_antialias);
+    Layout const l(cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 1, 1), m_font.get(), "0", SmoothingFor(m_antialias, m_subpixels, false));
     int height = 0;
     pango_layout_get_pixel_size(l.layout, nullptr, &height);
     return height;
 }
 
-void TextRenderer::Draw(std::uint32_t* pixels, int width, int height, Rect const& rect, std::string const& text, Color color) const
+void TextRenderer::Draw(std::uint32_t* pixels, int width, int height, Rect const& rect, std::string const& text, Color color, bool isOpaque) const
 {
     if (rect.IsEmpty() || color.a == 0)
         return;
     auto* surface = cairo_image_surface_create_for_data(
         reinterpret_cast<unsigned char*>(pixels), CAIRO_FORMAT_ARGB32, width, height, width * 4);
-    Layout const l(surface, m_font.get(), text, m_antialias);
+    Layout const l(surface, m_font.get(), text, SmoothingFor(m_antialias, m_subpixels, isOpaque));
     pango_layout_set_width(l.layout, rect.width * PANGO_SCALE);
     pango_layout_set_ellipsize(l.layout, PANGO_ELLIPSIZE_END);
     int textHeight = 0;

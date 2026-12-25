@@ -114,7 +114,7 @@ TEST(BlursAndFollowsWhatIsBehind)
         between += !IsTinted(seen, 0xffffff) && !IsTinted(seen, Desktop);
         steps += seen != image->At(x + 1, row);
     }
-    CHECK(between >= 12 && steps >= 12);
+    CHECK(between >= 6 && between <= 32 && steps >= 6); // the other has a ring, too
     CHECK(IsTinted(image->At(left + 60, row), 0xffffff));
     // Where it was, nothing of it is left.
     CHECK(image->At(FrameX - 8, Y + 100) == Red || image->At(FrameX - 8, Y + 100) == 0xffffff);

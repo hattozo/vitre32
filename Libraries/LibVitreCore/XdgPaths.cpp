@@ -3,6 +3,7 @@
 
 #include "ConfigFile.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <pwd.h>
 #include <string_view>
@@ -50,13 +51,21 @@ std::vector<fs::path> DataDirs()
 
 fs::path SettingsFile() { return ConfigHome() / "Vitre32/Settings.ini"; }
 
+static constexpr std::string_view s_editions[] = { "2000", "XP", "Vista", "7" };
+
+bool IsSince(std::string_view edition)
+{
+    auto const current = Edition();
+    return std::find(std::begin(s_editions), std::end(s_editions), current) >= std::find(std::begin(s_editions), std::end(s_editions), edition);
+}
+
 std::string Edition()
 {
     auto const settings = ConfigFile::Load(SettingsFile());
     auto const chosen = settings ? settings->Get("Shell", "Edition").value_or("") : "";
-    for (auto const* edition : { "2000", "XP", "Vista", "7" }) {
+    for (auto const edition : s_editions) {
         if (chosen == edition)
-            return edition;
+            return std::string(edition);
     }
     return "2000";
 }
@@ -66,9 +75,10 @@ std::string Wallpaper()
     auto const settings = ConfigFile::Load(SettingsFile());
     if (auto const chosen = settings ? settings->Get("Desktop", "Wallpaper") : std::nullopt)
         return *chosen;
-    if (Edition() != "XP")
+    auto const edition = Edition();
+    if (edition != "XP" && edition != "Vista")
         return "";
-    auto const path = FindResource("Wallpapers/Bliss.jpg");
+    auto const path = FindResource(edition == "XP" ? "Wallpapers/Bliss.jpg" : "Wallpapers/img24.jpg");
     return path ? path->string() : "";
 }
 

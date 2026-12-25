@@ -2,6 +2,7 @@
 #include "TestHarness.h"
 
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreTheme/GlassFrame.h>
 #include <LibVitreTheme/StylePainter.h>
 
 #include <algorithm>
@@ -202,6 +203,53 @@ TEST(WindowHasTheGeometryOfWindows)
 
 // Where the colors change in a real titlebar of Windows 2000: Display
 // Properties, which is 398 pixels wide inside and has two buttons.
+// Measured in Windows Vista: a window of 600x409 with a content of 584x373
+TEST(GlassHasTheGeometryOfVista)
+{
+    auto const* data = std::getenv("VITRE_TEST_DATA");
+    CHECK(data);
+    auto const before = std::string(std::getenv("VITRE_RES_DIR") ? std::getenv("VITRE_RES_DIR") : "");
+    ::setenv("VITRE_RES_DIR", data, 1);
+    auto const theme = Theme::Load(std::filesystem::path(data) / "Schemes/Plain Glass.ini");
+    CHECK(theme && theme->HasGlass() && theme->PaddedBorder() == 4 && !Theme().HasGlass());
+    CHECK((theme->GlassColor() == Color { 0, 0, 255, 128 }));
+    auto const layout = StylePainter::LayoutWindow(584, 373, 3, *theme, true, true, { .glass = true });
+    CHECK((layout.frame == Rect { 0, 0, 600, 409 }) && (layout.content == Rect { 8, 28, 584, 373 }));
+    CHECK((layout.buttons == std::vector<Rect> { { 550, 1, 44, 18 }, { 525, 1, 25, 18 }, { 499, 1, 26, 18 } }));
+    CHECK((layout.icon == Rect { 8, 6, 16, 16 }) && layout.text.x == 29);
+    auto const large = StylePainter::LayoutWindow(800, 550, 3, *theme, true, true, { .glass = true, .maximized = true });
+    CHECK((large.buttons[0] == Rect { 762, 7, 44, 18 })); // eight more than on the screen
+    auto const basic = StylePainter::LayoutWindow(584, 373, 3, *theme);
+    CHECK((basic.buttons == std::vector<Rect> { { 562, 10, 28, 15 }, { 532, 10, 28, 15 }, { 502, 10, 28, 15 } }));
+
+    auto const tint = GlassFrame::TintOf(*theme, WindowState::Inactive, false);
+    CHECK(std::abs(tint.opacity - 0.25) < 0.01 && (tint.color == Color { 0, 0, 255, 128 }));
+    auto const dark = GlassFrame::TintOf(*theme, WindowState::Active, true);
+    CHECK(dark.opacity == 1 && dark.color.b == 64);
+
+    // What a customized scheme keeps
+    ConfigFile file;
+    theme->WriteTo(file);
+    auto const again = Theme::FromConfig(file);
+    CHECK(again.HasGlass() && again.GlassColor() == theme->GlassColor() && again.PaddedBorder() == 4);
+
+    // Small windows and those without a skin are no reason to crash.
+    std::vector<std::uint32_t> pixels(100 * 100);
+    PixelCanvas canvas(pixels.data(), 100, 100, 100);
+    for (int const size : { 0, 1, 7, 16, 40 }) {
+        for (auto const* any : { &*theme, static_cast<Theme const*>(nullptr) }) {
+            Theme const plain;
+            auto const& used = any ? *any : plain;
+            GlassFrame::DrawBorder(canvas, { 20, 20, size, size }, used, WindowState::Active, false);
+            GlassFrame::DrawShadow(canvas, { 20, 20, size, size }, used, WindowState::Active);
+            GlassFrame::DrawTitleLight(canvas, { 20, 20, size, size }, used, WindowState::Active);
+            GlassFrame::DrawButton(canvas, { 20, 20, size, size }, used, PixelGlyph::Close, GlassFrame::ButtonPlace::Alone, GlassFrame::ButtonState::Hovered, WindowState::Active);
+            GlassFrame::DrawButtonLight(canvas, { 20, 20, size, size }, used, PixelGlyph::Close, GlassFrame::ButtonPlace::Alone, 0.5);
+        }
+    }
+    before.empty() ? ::unsetenv("VITRE_RES_DIR") : ::setenv("VITRE_RES_DIR", before.c_str(), 1);
+}
+
 TEST(TitleGradientMatchesWindows)
 {
     Theme const theme;
