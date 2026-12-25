@@ -18,6 +18,11 @@ public:
     void Load(ConfigFile const&) override;
     void Save(ConfigFile&) override;
     void Defaults() override;
+    // Also for formats of one's own. The first page has a box for it, too.
+    void ShowSeconds(bool);
+
+Q_SIGNALS:
+    void SecondsShown(bool);
 
 private:
     void Show(QString const& format);

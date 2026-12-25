@@ -14,6 +14,11 @@ public:
     GeneralTab();
     void Load(ConfigFile const&) override;
     void Save(ConfigFile&) override;
+    // ClockTab stores it, as a part of the format.
+    void SetSeconds(bool);
+
+Q_SIGNALS:
+    void SecondsChosen(bool);
 
 private:
     void ShowPreview();
@@ -23,6 +28,7 @@ private:
     QCheckBox* m_autoHide;
     QCheckBox* m_smallIcons;
     QCheckBox* m_clock;
+    QCheckBox* m_seconds;
     QCheckBox* m_quickLaunch;
 };
 

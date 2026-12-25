@@ -152,6 +152,7 @@ add_executable(TestDisplaySettings DisplaySettings/TestDisplaySettings.cpp ${dis
     ${display_settings}/BackgroundTab.cpp ${display_settings}/EffectsTab.cpp ${display_settings}/AppearanceTab.cpp ${display_settings}/MonitorPicture.cpp
     ${display_settings}/MonitorTab.cpp ${display_settings}/ScreenSaverTab.cpp
     "${PROJECT_SOURCE_DIR}/Applications/TaskbarSettings/ClockTab.cpp"
+    "${PROJECT_SOURCE_DIR}/Applications/TaskbarSettings/GeneralTab.cpp"
     "${PROJECT_SOURCE_DIR}/Applications/MouseSettings/MouseTabs.cpp"
     "${PROJECT_SOURCE_DIR}/Applications/MouseSettings/XCursorFile.cpp"
     "${PROJECT_SOURCE_DIR}/Applications/SoundSettings/SoundsTab.cpp"

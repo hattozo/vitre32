@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Runs as the session of a compositor with two screens.
 #include <ClockTab.h>
+#include <GeneralTab.h>
 #include <SoundsTab.h>
 #include <Streams.h>
 #include "MouseTabs.h"
@@ -225,6 +226,34 @@ private Q_SLOTS:
         choose(QStringLiteral("Defaults"));
         choose(QStringLiteral("Apply"));
         QCOMPARE(Settings().Get("Taskbar", "ClockFormat"), "h:mm AP");
+    }
+
+    void changesSecondsOnTheFirstPage()
+    {
+        GeneralTab general;
+        ClockTab clock;
+        connect(&general, &GeneralTab::SecondsChosen, &clock, &ClockTab::ShowSeconds);
+        connect(&clock, &ClockTab::SecondsShown, &general, &GeneralTab::SetSeconds);
+        QCheckBox* box = nullptr;
+        for (auto* other : general.findChildren<QCheckBox*>()) {
+            if (other->text().remove(QLatin1Char('&')) == QLatin1String("Show seconds"))
+                box = other;
+        }
+        QVERIFY(box);
+        for (auto const& [without, with] : { std::pair { "h:mm AP", "h:mm:ss AP" }, { "ddd HH:mm", "ddd HH:mm:ss" } }) {
+            ConfigFile settings;
+            settings.Set("Taskbar", "ClockFormat", without);
+            general.Load(settings);
+            clock.Load(settings);
+            QVERIFY(!box->isChecked());
+            box->click();
+            clock.Save(settings);
+            QCOMPARE(settings.Get("Taskbar", "ClockFormat"), with);
+            QVERIFY(box->isChecked());
+            box->click();
+            clock.Save(settings);
+            QCOMPARE(settings.Get("Taskbar", "ClockFormat"), without);
+        }
     }
 
     void changesStartButton()

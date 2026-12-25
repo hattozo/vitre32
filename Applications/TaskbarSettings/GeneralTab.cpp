@@ -32,6 +32,12 @@ GeneralTab::GeneralTab()
     m_smallIcons = add(tr("Show &small icons in Start menu"));
     m_clock = add(tr("Show &clock"));
     m_quickLaunch = add(tr("Show &Quick Launch"));
+    // Windows 2000 has no such box. It is beside the one that it depends on.
+    m_clock->resize(110, 17);
+    m_seconds = new QCheckBox(tr("Show s&econds"), this);
+    m_seconds->setGeometry(150, m_clock->y(), 130, 17);
+    connect(m_seconds, &QCheckBox::clicked, this, &GeneralTab::SecondsChosen);
+    connect(m_clock, &QCheckBox::toggled, m_seconds, &QWidget::setEnabled);
 }
 
 void GeneralTab::Load(ConfigFile const& settings)
@@ -39,10 +45,13 @@ void GeneralTab::Load(ConfigFile const& settings)
     m_onTop->setChecked(settings.GetBool("Taskbar", "AlwaysOnTop").value_or(true));
     m_autoHide->setChecked(settings.GetBool("Taskbar", "AutoHide").value_or(false));
     m_clock->setChecked(settings.GetBool("Taskbar", "ShowClock").value_or(true));
+    m_seconds->setEnabled(m_clock->isChecked());
     m_quickLaunch->setChecked(settings.GetBool("Taskbar", "ShowQuickLaunch").value_or(true));
     m_smallIcons->setChecked(settings.GetBool("StartMenu", "SmallIcons").value_or(false));
     ShowPreview();
 }
+
+void GeneralTab::SetSeconds(bool shown) { m_seconds->setChecked(shown); }
 
 void GeneralTab::Save(ConfigFile& settings)
 {

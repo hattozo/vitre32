@@ -92,7 +92,24 @@ void ClockTab::Chosen()
     Q_EMIT Modified();
 }
 
-void ClockTab::UpdatePreview() { m_preview->setText(QDateTime::currentDateTime().toString(m_format->text())); }
+void ClockTab::ShowSeconds(bool show)
+{
+    auto format = m_format->text();
+    if (show == format.contains(QLatin1String("ss")))
+        return;
+    if (show)
+        format.replace(QLatin1String("mm"), QLatin1String("mm:ss"));
+    else
+        format.remove(QLatin1String(":ss")).remove(QLatin1String("ss"));
+    Show(format);
+    Q_EMIT Modified();
+}
+
+void ClockTab::UpdatePreview()
+{
+    m_preview->setText(QDateTime::currentDateTime().toString(m_format->text()));
+    Q_EMIT SecondsShown(m_format->text().contains(QLatin1String("ss")));
+}
 
 void ClockTab::Load(ConfigFile const& settings) { Show(QString::fromStdString(settings.Get("Taskbar", "ClockFormat").value_or(s_12hour.toStdString()))); }
 
