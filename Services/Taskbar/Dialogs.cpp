@@ -133,6 +133,24 @@ static bool OpenText(Launcher& launcher, QString const& text)
     return url.isValid() && (url.scheme() == QLatin1String("http") || url.scheme() == QLatin1String("https")) && Launcher::Run({ QStringLiteral("xdg-open"), text });
 }
 
+static void TellNotFound(QString const& command)
+{
+    QMessageBox box(QMessageBox::Critical, command,
+        Tr("Cannot find the file '%1' (or one of its components). Make sure the path and filename are correct and that all required libraries are available.").arg(command.toHtmlEscaped()), QMessageBox::Ok);
+    box.setTextFormat(Qt::RichText);
+    MarkAsDialog(box);
+    box.exec();
+}
+
+void RunText(Launcher& launcher, QString const& text)
+{
+    if (OpenText(launcher, text)) {
+        RememberCommand(text);
+        return;
+    }
+    RunCommand(text, qApp, [text](bool found) { found ? RememberCommand(text) : TellNotFound(text); });
+}
+
 void ShowRunDialog(Launcher& launcher)
 {
     static QPointer<QDialog> open;
@@ -190,11 +208,7 @@ void ShowRunDialog(Launcher& launcher)
                 dialog->deleteLater();
                 return;
             }
-            QMessageBox box(QMessageBox::Critical, command,
-                Tr("Cannot find the file '%1' (or one of its components). Make sure the path and filename are correct and that all required libraries are available.").arg(command.toHtmlEscaped()), QMessageBox::Ok);
-            box.setTextFormat(Qt::RichText);
-            MarkAsDialog(box);
-            box.exec();
+            TellNotFound(command);
             dialog->setAttribute(Qt::WA_DeleteOnClose);
             dialog->show();
             input->setFocus();

@@ -137,6 +137,8 @@ struct Client {
     int themeChanges { 0 };
     int menuRequests { 0 };
     int lastShortcut { -1 }; // of Super with another key
+    std::uint32_t effects { 0 };
+    std::pair<int, int> lastSize { 0, 0 }; // of vitre_shell_v1_get_toplevel_size()
     int lastProcess { -1 }; // of vitre_shell_v1_check_toplevel()
     bool lastResponding { true };
 
@@ -203,7 +205,7 @@ struct Client {
         bind(relativeManager, zwp_relative_pointer_manager_v1_interface, 1);
         bind(pointerManager, zwlr_virtual_pointer_manager_v1_interface, 1);
         bind(keyboardManager, zwp_virtual_keyboard_manager_v1_interface, 1);
-        bind(shell, vitre_shell_v1_interface, 11);
+        bind(shell, vitre_shell_v1_interface, 12);
 
         if (interface == xdg_wm_base_interface.name) {
             static xdg_wm_base_listener const listener = {
@@ -238,6 +240,8 @@ struct Client {
                     static_cast<Client*>(data)->lastResponding = responding;
                 },
                 .staying = [](void*, vitre_shell_v1*) {},
+                .effects = [](void* data, vitre_shell_v1*, std::uint32_t effects) { static_cast<Client*>(data)->effects = effects; },
+                .toplevel_size = [](void* data, vitre_shell_v1*, zwlr_foreign_toplevel_handle_v1*, std::uint32_t width, std::uint32_t height) { static_cast<Client*>(data)->lastSize = { int(width), int(height) }; },
             };
             vitre_shell_v1_add_listener(shell, &listener, this);
         }
@@ -556,7 +560,7 @@ struct TestPanel {
     int width { 0 };
     int height { 0 };
 
-    TestPanel(Client& c, int panelHeight, std::uint32_t keyboard, std::uint32_t color)
+    TestPanel(Client& c, int panelHeight, std::uint32_t keyboard, std::uint32_t color, bool isTranslucent = false)
         : client(c)
         , surface(wl_compositor_create_surface(c.compositor))
         , layer(zwlr_layer_shell_v1_get_layer_surface(c.layerShell, surface, nullptr, ZWLR_LAYER_SHELL_V1_LAYER_TOP, "test"))
@@ -577,7 +581,7 @@ struct TestPanel {
         zwlr_layer_surface_v1_set_keyboard_interactivity(layer, keyboard);
         wl_surface_commit(surface);
         client.WaitFor([this] { return width > 0; });
-        buffer = std::make_unique<Buffer>(client.shm, width, height, WL_SHM_FORMAT_XRGB8888);
+        buffer = std::make_unique<Buffer>(client.shm, width, height, isTranslucent ? WL_SHM_FORMAT_ARGB8888 : WL_SHM_FORMAT_XRGB8888);
         std::fill_n(buffer->pixels, width * height, color);
         wl_surface_attach(surface, buffer->buffer, 0, 0);
         wl_surface_damage_buffer(surface, 0, 0, width, height);

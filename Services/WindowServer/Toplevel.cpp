@@ -625,7 +625,12 @@ void Toplevel::RefreshFrame(bool force)
         wlr_scene_node_lower_to_bottom(m_testGlass->Node()); // below the frame, which would shine into it
     }
     auto const& frame = m_lastFrame;
-    m_testGlass->Update({ { frame.x - 16, frame.y - 16, frame.width + 32, frame.height + 32 }, frame, 8, { 0, 0, 1, 0.25f } });
+    Glass glass;
+    glass.area = { frame.x - 16, frame.y - 16, frame.width + 32, frame.height + 32 };
+    glass.hole = frame;
+    glass.corner = 8;
+    glass.tint = { 0, 0, 1, 0.25f };
+    m_testGlass->Update(glass);
 }
 
 void Toplevel::MarkAsDialog()

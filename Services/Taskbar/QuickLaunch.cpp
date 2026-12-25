@@ -2,6 +2,7 @@
 #include "QuickLaunch.h"
 
 #include "ButtonSorter.h"
+#include "Look.h"
 #include "TaskButton.h"
 
 #include <LibVitreCore/ConfigFile.h>
@@ -92,7 +93,7 @@ void QuickLaunch::ShowMenu(QWidget& button, QString const& id)
     auto* remove = menu->addAction(QIcon::fromTheme(QStringLiteral("edit-delete")), tr("&Delete"), this, [this, id] { Remove(id); });
     menu->setDefaultAction(remove);
     auto const corner = button.mapTo(window(), QPoint(0, 0));
-    menu->popup(window()->mapToGlobal(QPoint(corner.x() + button.width() / 2, 0)) - QPoint(0, menu->sizeHint().height()));
+    menu->popup(QPoint(window()->mapToGlobal(QPoint(corner.x() + button.width() / 2, 0)).x(), TopOfTaskbar(*this) - menu->sizeHint().height()));
 }
 
 bool QuickLaunch::Contains(DesktopEntry const& entry) const { return m_ids.contains(QString::fromStdString(entry.id)); }

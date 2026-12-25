@@ -2,6 +2,7 @@
 #pragma once
 
 #include "Monitors.h"
+#include "SurfaceEffects.h"
 
 #include <map>
 
@@ -49,6 +50,7 @@ public:
     void WorkspacesChanged(); // their number
     void OutputsChanged();
 
+    SurfaceEffects& Effects() { return m_effects; }
     Server& GetServer() const { return m_server; }
 
 private:
@@ -58,6 +60,7 @@ private:
     static void Bind(wl_client*, void* data, std::uint32_t version, std::uint32_t id);
 
     Server& m_server;
+    SurfaceEffects m_effects;
     wl_global* m_global;
     std::vector<wl_resource*> m_resources;
     std::vector<wl_resource*> m_monitorWatchers;

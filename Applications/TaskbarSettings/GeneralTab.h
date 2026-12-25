@@ -30,6 +30,8 @@ private:
     QCheckBox* m_clock;
     QCheckBox* m_seconds;
     QCheckBox* m_quickLaunch;
+    QCheckBox* m_group { nullptr };      // of Windows Vista
+    QCheckBox* m_thumbnails { nullptr }; // as well
 };
 
 }

@@ -4,14 +4,19 @@ add_executable(Taskbar
     Applets.cpp
     BatteryApplet.cpp
     ButtonSorter.cpp
+    ClockFlyout.cpp
     ClockWidget.cpp
     CoverScreen.cpp
     Dialogs.cpp
     EndTask.cpp
+    FileSearch.cpp
+    GlassPopup.cpp
+    GroupMenu.cpp
     HardwareApplet.cpp
     NetworkApplet.cpp
     Logo.cpp
     Main.cpp
+    OrbMenu.cpp
     PasswordChanger.cpp
     PowerManager.cpp
     QuickLaunch.cpp
@@ -25,7 +30,9 @@ add_executable(Taskbar
     StartPanel.cpp
     TaskButton.cpp
     TaskbarWindow.cpp
+    Thumbnail.cpp
     TrayWidget.cpp
+    TrayFlyouts.cpp
     VolumeApplet.cpp
     WirelessWindow.cpp
     WorkspacePicker.cpp

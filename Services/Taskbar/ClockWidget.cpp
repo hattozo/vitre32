@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "ClockWidget.h"
 
+#include "ClockFlyout.h"
+#include "Look.h"
+
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
@@ -64,9 +67,20 @@ void ClockWidget::paintEvent(QPaintEvent*)
     painter.drawText(rect().adjusted(0, theme.GetSkin() ? -1 : 1, 0, theme.GetSkin() ? -1 : 1), Qt::AlignCenter, m_time);
 }
 
+void ClockWidget::mousePressEvent(QMouseEvent* event)
+{
+    if (event->button() != Qt::LeftButton || !HasVistaLook()) {
+        QWidget::mousePressEvent(event);
+        return;
+    }
+    if (!m_flyout)
+        m_flyout = new ClockFlyout(this);
+    m_flyout->ShowInCorner(*this);
+}
+
 void ClockWidget::mouseDoubleClickEvent(QMouseEvent* event)
 {
-    if (event->button() == Qt::LeftButton)
+    if (!HasVistaLook() && event->button() == Qt::LeftButton)
         Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/ClockSettings") });
 }
 

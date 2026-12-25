@@ -279,6 +279,16 @@ bool MakeLockSurface(QWidget& widget, ext_session_lock_v1* lock, QScreen& screen
     return true;
 }
 
+void SetShadowMargins(QWidget& widget, QMargins const& margins)
+{
+    // Otherwise, everything in the parent would get a window of its own, too, which
+    // is never translucent.
+    QCoreApplication::setAttribute(Qt::AA_DontCreateNativeWidgetSiblings);
+    widget.winId();
+    if (auto* window = widget.windowHandle() ? dynamic_cast<QWaylandWindow*>(widget.windowHandle()->handle()) : nullptr)
+        window->setCustomMargins(margins);
+}
+
 wl_surface* WaylandSurface(QWidget const& widget)
 {
     auto* window = widget.windowHandle();

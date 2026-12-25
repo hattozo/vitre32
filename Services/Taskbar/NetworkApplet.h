@@ -6,6 +6,8 @@
 
 namespace Vitre {
 
+class NetworkFlyout;
+
 // A wireless network that can be heard
 struct WirelessNetwork {
     QString name;
@@ -33,6 +35,7 @@ Q_SIGNALS:
 protected:
     void paintEvent(QPaintEvent*) override;
     bool event(QEvent*) override;
+    void mousePressEvent(QMouseEvent*) override;
     void mouseDoubleClickEvent(QMouseEvent*) override;
     void contextMenuEvent(QContextMenuEvent*) override;
 
@@ -45,13 +48,16 @@ private:
         int signal { -1 };
         qint64 sent { 0 };
         qint64 received { 0 };
+        bool leadsOut { false }; // to other networks
     };
     static State Read();
     QString NameOf(State const&) const;
     QString Speed() const;
     void Update();
     void OpenStatus();
+    void OpenFlyout();
 
+    NetworkFlyout* m_flyout { nullptr }; // of Windows Vista
     QTimer m_timer;
     State m_state;
     QString m_network; // the name of the wireless one

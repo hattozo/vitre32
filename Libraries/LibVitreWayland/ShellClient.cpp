@@ -27,9 +27,21 @@ static void Flush()
 
 namespace {
 
+static std::uint32_t s_effects = 0;
+
 static vitre_shell_v1* Shell()
 {
-    static auto* const shell = static_cast<vitre_shell_v1*>(BindGlobal(&vitre_shell_v1_interface, 11));
+    static auto* const shell = [] {
+        auto* bound = static_cast<vitre_shell_v1*>(BindGlobal(&vitre_shell_v1_interface, 12, [](void* object) {
+            static auto const listener = [] {
+                auto l = EmptyShellListener();
+                l.effects = [](void*, vitre_shell_v1*, std::uint32_t effects) { s_effects = effects; };
+                return l;
+            }();
+            vitre_shell_v1_add_listener(static_cast<vitre_shell_v1*>(object), &listener, nullptr);
+        }));
+        return bound;
+    }();
     return shell;
 }
 
@@ -37,11 +49,11 @@ static vitre_shell_v1* Shell()
 // is too late once it is visible. That is when Qt wants to paint it first.
 class SurfaceMarker final : public QObject {
 public:
-    using Request = void (*)(vitre_shell_v1*, wl_surface*);
+    using Request = std::function<void(vitre_shell_v1*, wl_surface*)>;
     SurfaceMarker(QWidget& window, Request request)
         : QObject(&window)
         , m_window(window)
-        , m_request(request)
+        , m_request(std::move(request))
     {
         window.installEventFilter(this);
     }
@@ -100,6 +112,41 @@ void SetPopupEffect(QWidget& popup, PopupEffect effect)
         new SurfaceMarker(popup, [](vitre_shell_v1* shell, wl_surface* surface) { vitre_shell_v1_set_popup_effect(shell, surface, VITRE_SHELL_V1_POPUP_EFFECT_DROPDOWN); });
     else
         new SurfaceMarker(popup, [](vitre_shell_v1* shell, wl_surface* surface) { vitre_shell_v1_set_popup_effect(shell, surface, VITRE_SHELL_V1_POPUP_EFFECT_NONE); });
+}
+
+bool CanHaveGlass() { return Shell() && s_effects & VITRE_SHELL_V1_EFFECTS_GLASS; }
+bool CanHaveThumbnails() { return Shell() && s_effects & VITRE_SHELL_V1_EFFECTS_THUMBNAILS; }
+
+void SetGlass(QWidget const& window, GlassKind kind, QRect const& area, int corner, bool hasLowerCorners)
+{
+    // The compositor ignores it if there is none, but then the popup still has no
+    // shadow of a menu.
+    auto* surface = Shell() && vitre_shell_v1_get_version(Shell()) >= VITRE_SHELL_V1_SET_GLASS_SINCE_VERSION ? WaylandSurface(window) : nullptr;
+    if (!surface)
+        return;
+    vitre_shell_v1_set_glass(Shell(), surface, std::uint32_t(kind), area.x(), area.y(), area.width(), area.height(), std::uint32_t(corner), hasLowerCorners);
+    Flush();
+}
+
+void WhenItHasASurface(QWidget& window, std::function<void()> set)
+{
+    new SurfaceMarker(window, [set = std::move(set)](vitre_shell_v1*, wl_surface*) { set(); });
+}
+
+void ShowThumbnail(QWidget const& window, ShellWindow const* shown, QRect const& area)
+{
+    auto* surface = CanHaveThumbnails() ? WaylandSurface(window) : nullptr;
+    if (!surface)
+        return;
+    vitre_shell_v1_show_thumbnail(Shell(), surface, shown ? shown->m_handle : nullptr, area.x(), area.y(), area.width(), area.height());
+    Flush();
+}
+
+void ShellWindow::AskForSize()
+{
+    if (auto* shell = m_client.m_shell; shell && vitre_shell_v1_get_version(shell) >= VITRE_SHELL_V1_GET_TOPLEVEL_SIZE_SINCE_VERSION)
+        vitre_shell_v1_get_toplevel_size(shell, m_handle);
+    Flush();
 }
 
 ShellWindow::ShellWindow(ShellClient& client, zwlr_foreign_toplevel_handle_v1* handle)
@@ -252,7 +299,7 @@ ShellClient::ShellClient(QObject* parent)
             auto* self = static_cast<ShellClient*>(data);
             std::string_view const interface(type);
             if (interface == vitre_shell_v1_interface.name) {
-                self->m_shell = static_cast<vitre_shell_v1*>(wl_registry_bind(registry, name, &vitre_shell_v1_interface, std::min(version, 11u)));
+                self->m_shell = static_cast<vitre_shell_v1*>(wl_registry_bind(registry, name, &vitre_shell_v1_interface, std::min(version, 12u)));
                 static auto const shellListener = [] {
                     auto l = EmptyShellListener();
                     l.workspace_count = [](void* d, vitre_shell_v1*, std::uint32_t count) {
@@ -286,6 +333,12 @@ ShellClient::ShellClient(QObject* parent)
                             window->m_process = int(process);
                             window->m_responding = responding;
                             Q_EMIT window->StatusChanged();
+                        }
+                    };
+                    l.toplevel_size = [](void* d, vitre_shell_v1*, zwlr_foreign_toplevel_handle_v1* handle, std::uint32_t width, std::uint32_t height) {
+                        for (auto* window : QList(static_cast<ShellClient*>(d)->m_windows)) {
+                            if (window->m_handle == handle)
+                                Q_EMIT window->SizeKnown(QSize(int(width), int(height)));
                         }
                     };
                     l.grabbed_key = [](void* d, vitre_shell_v1*, std::uint32_t id, std::uint32_t pressed, std::uint32_t time) { Q_EMIT static_cast<ShellClient*>(d)->KeyChanged(int(id), pressed, time); };

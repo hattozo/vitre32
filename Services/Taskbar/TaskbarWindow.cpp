@@ -2,7 +2,10 @@
 #include "TaskbarWindow.h"
 
 #include "ClockWidget.h"
+#include "GroupMenu.h"
 #include "Logo.h"
+#include "Look.h"
+#include "Thumbnail.h"
 #include "ButtonSorter.h"
 #include "Dialogs.h"
 #include "EndTask.h"
@@ -35,6 +38,7 @@
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QWindow>
 #include <QPointer>
 
 #include <algorithm>
@@ -42,6 +46,8 @@
 namespace Vitre {
 
 static constexpr int s_slideStep = 15; // milliseconds
+// Of a button for a window, before those of a program share one
+static constexpr int s_leastWidth = 120;
 
 namespace {
 
@@ -53,6 +59,8 @@ protected:
         QPainter painter(this);
         QtCanvas canvas(painter);
         auto const& theme = ThemeWatcher::Instance().Current();
+        if (HasVistaLook() && HasGlassLook())
+            return; // nothing there
         if (auto const* skin = theme.GetSkin(); !skin || !skin->Draw(canvas, FromQRect(rect()), "traynotifyhoriz::traynotify.background"))
             StylePainter::DrawFrame(canvas, FromQRect(rect()), theme, FrameStyle::SunkenPanel);
     }
@@ -67,9 +75,12 @@ bool TaskbarWindow::HasSkin()
 }
 
 int TaskbarWindow::Height() { return HasSkin() ? 30 : 28; }
+int TaskbarWindow::WindowHeight() { return Height() + (HasVistaLook() ? OrbOverhang : 0); }
 
 QMenu* TaskbarWindow::CurrentMenu() const
 {
+    if (HasVistaLook() && m_orbMenu)
+        return m_orbMenu;
     auto const* skin = ThemeWatcher::Instance().Current().GetSkin();
     return skin && skin->Has("startpanel.userpane") ? static_cast<QMenu*>(m_panel) : m_menu;
 }
@@ -78,9 +89,15 @@ TaskbarWindow::TaskbarWindow()
     : m_startButton(new TaskButton(this))
     , m_menu(new StartMenu(m_launcher, m_shell, this))
     , m_panel(new StartPanel(m_launcher, m_shell, *m_menu, this))
+    , m_orbMenu(XdgPaths::IsSince("Vista") ? new OrbMenu(m_launcher, m_shell, *m_menu, this) : nullptr)
 {
     setWindowTitle(QStringLiteral("Taskbar"));
-    setFixedHeight(Height());
+    if (XdgPaths::IsSince("Vista"))
+        setAttribute(Qt::WA_TranslucentBackground);
+    m_thumbnail = new Thumbnail(*this);
+    m_regroup.setSingleShot(true);
+    connect(&m_regroup, &QTimer::timeout, this, &TaskbarWindow::Regroup);
+    setFixedHeight(WindowHeight());
     setAcceptDrops(true); // for Quick Launch, which has no width while it is empty
     setAttribute(Qt::WA_AlwaysShowToolTips); // a panel is never the active window
 
@@ -100,11 +117,14 @@ TaskbarWindow::TaskbarWindow()
         menu->addAction(tr("&Explore"), this, [] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager") }); });
         menu->addSeparator();
         menu->addAction(tr("P&roperties"), this, [] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/TaskbarSettings") }); });
-        menu->popup(mapToGlobal(QPoint(m_startButton->x(), 0)) - QPoint(0, menu->sizeHint().height()));
+        menu->popup({ mapToGlobal(QPoint(m_startButton->x(), 0)).x(), TopOfTaskbar(*this) - menu->sizeHint().height() });
     });
     connect(m_startButton, &QAbstractButton::pressed, this, &TaskbarWindow::OpenSystemMenu);
-    for (QMenu* menu : { static_cast<QMenu*>(m_menu), static_cast<QMenu*>(m_panel) })
+    for (QMenu* menu : { static_cast<QMenu*>(m_menu), static_cast<QMenu*>(m_panel), static_cast<QMenu*>(m_orbMenu) }) {
+        if (!menu)
+            continue;
         connect(menu, &QMenu::aboutToHide, this, [this] { m_startButton->setDown(false); });
+    }
     connect(&m_shell, &ShellClient::SystemMenuRequested, this, &TaskbarWindow::OpenSystemMenu);
     connect(&m_shell, &ShellClient::ShortcutPressed, this, [this](ShellClient::Shortcut shortcut) {
         if (shortcut == ShellClient::Shortcut::Run)
@@ -151,22 +171,61 @@ TaskbarWindow::TaskbarWindow()
     connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, &TaskbarWindow::ApplySkin);
     connect(&m_slide, &QTimer::timeout, this, &TaskbarWindow::Slide);
     connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, &TaskbarWindow::PlaceItself);
+    connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, &m_regroup, [this] { m_regroup.start(0); });
 }
 
 // The measures of both
 void TaskbarWindow::ApplySkin()
 {
     bool const hasSkin = HasSkin();
-    setFixedHeight(Height());
-    layout()->setContentsMargins(hasSkin ? QMargins(0, 0, 0, 0) : QMargins(2, 4, 2, 2));
+    bool const isVista = HasVistaLook();
+    setFixedHeight(WindowHeight());
+    layout()->setContentsMargins(isVista ? QMargins(58, OrbOverhang, 0, 0) : hasSkin ? QMargins(0, 0, 0, 0) : QMargins(2, 4, 2, 2));
+    // There, the Start button lies on the taskbar and is higher.
+    auto* row = static_cast<QHBoxLayout*>(layout());
+    if (isVista && row->indexOf(m_startButton) >= 0) {
+        row->removeWidget(m_startButton);
+        m_startButton->move(0, 0);
+        m_startButton->raise();
+    } else if (!isVista && row->indexOf(m_startButton) < 0) {
+        row->insertWidget(0, m_startButton);
+    }
     m_tray->setFixedHeight(hasSkin ? Height() : 22);
-    m_tray->layout()->setContentsMargins(hasSkin ? QMargins(19, 2, 4, 0) : QMargins(4, 1, 1, 1));
+    m_tray->layout()->setContentsMargins(isVista ? QMargins(19, 0, 2, 0) : hasSkin ? QMargins(19, 2, 4, 0) : QMargins(4, 1, 1, 1));
     m_windowLayout->setSpacing(hasSkin ? 0 : 3);
     m_secondGripper->setVisible(!hasSkin);
     m_quickLaunchGripper->setVisible(!hasSkin && !m_quickLaunch->isHidden());
     for (auto* button : std::as_const(m_buttons))
-        button->setFixedHeight(hasSkin ? 28 : 22);
+        button->setFixedHeight(isVista ? 30 : hasSkin ? 28 : 22);
     LoadStartButton();
+    m_thumbnail->Leave();
+    m_regroup.start(0);
+    ApplyGlass();
+}
+
+// Where it is translucent, and where the pointer is over it
+void TaskbarWindow::ApplyGlass()
+{
+    if (!XdgPaths::IsSince("Vista") || !isVisible())
+        return;
+    int const above = HasVistaLook() ? OrbOverhang : 0;
+    SetGlass(*this, GlassKind::Shell, HasVistaLook() && HasGlassLook() ? rect().adjusted(0, above, 0, 0) : QRect());
+    if (auto* handle = windowHandle())
+        handle->setMask(above > 0 && m_hidden == 0 ? QRegion(rect().adjusted(0, above, 0, 0)) + QRegion(9, 2, 42, 42, QRegion::Ellipse).intersected(rect()) : QRegion(rect().adjusted(0, above, 0, 0)));
+    update();
+}
+
+void TaskbarWindow::showEvent(QShowEvent* event)
+{
+    QWidget::showEvent(event);
+    QTimer::singleShot(0, this, &TaskbarWindow::ApplyGlass);
+}
+
+void TaskbarWindow::resizeEvent(QResizeEvent* event)
+{
+    QWidget::resizeEvent(event);
+    ApplyGlass();
+    m_regroup.start(0);
 }
 
 void TaskbarWindow::AddTray(QHBoxLayout& layout)
@@ -204,7 +263,7 @@ void TaskbarWindow::AddWindow(ShellWindow* window)
     button->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     button->setMinimumWidth(24);
     button->setMaximumWidth(160);
-    button->setFixedHeight(HasSkin() ? 28 : 22);
+    button->setFixedHeight(HasVistaLook() ? 30 : HasSkin() ? 28 : 22);
     m_buttons.insert(window, button);
     button->installEventFilter(this);
     m_sorter->Watch(*button);
@@ -216,6 +275,10 @@ void TaskbarWindow::AddWindow(ShellWindow* window)
         button->setToolTip(button->text());
         button->setIcon(Launcher::IconFor(m_launcher.FindForWindow(window->AppId())));
         button->setChecked(window->IsActive() && !window->IsMinimized());
+        if (auto* group = m_groups.value(ProgramOf(*window)); group || !button->property("program").isValid() || button->property("program").toString() != ProgramOf(*window)) {
+            button->setProperty("program", ProgramOf(*window));
+            m_regroup.start(0);
+        }
     };
     update();
     connect(window, &ShellWindow::Changed, button, update);
@@ -234,14 +297,158 @@ void TaskbarWindow::AddWindow(ShellWindow* window)
 
 bool TaskbarWindow::eventFilter(QObject* object, QEvent* event)
 {
+    if (HoverButton(object, event))
+        return true;
     auto const type = event->type();
     if (type == QEvent::Move || type == QEvent::Resize || type == QEvent::Paint) {
         // Minimized windows fly to their button.
         auto* button = static_cast<TaskButton*>(object);
-        if (auto* window = m_buttons.key(button))
-            window->SetButton(*button);
+        if (auto* window = m_buttons.key(button)) {
+            if (!button->isHidden())
+                window->SetButton(*button);
+        } else if (auto const program = m_groups.key(button); !program.isEmpty()) {
+            for (auto* each : WindowsOf(program))
+                each->SetButton(*button);
+        }
     }
     return QWidget::eventFilter(object, event);
+}
+
+QString TaskbarWindow::ProgramOf(ShellWindow const& window) const { return window.AppId().toLower(); }
+
+QList<ShellWindow*> TaskbarWindow::WindowsOf(QString const& program) const
+{
+    QList<ShellWindow*> windows;
+    for (auto* window : m_shell.Windows()) {
+        if (ProgramOf(*window) == program)
+            windows << window;
+    }
+    return windows;
+}
+
+void TaskbarWindow::Regroup()
+{
+    QHash<QString, int> counts;
+    for (auto* window : m_shell.Windows())
+        ++counts[ProgramOf(*window)];
+    QStringList grouped;
+    auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    if (HasVistaLook() && settings.GetBool("Taskbar", "Group").value_or(true)) {
+        // Those of the program with the most windows first, until all have space
+        int buttons = int(m_shell.Windows().size());
+        while (buttons * s_leastWidth > m_windowLayout->geometry().width()) {
+            QString most;
+            for (auto it = counts.cbegin(); it != counts.cend(); ++it) {
+                if (it.value() > 1 && !it.key().isEmpty() && !grouped.contains(it.key()) && (most.isEmpty() || it.value() > counts[most] || (it.value() == counts[most] && it.key() < most)))
+                    most = it.key();
+            }
+            if (most.isEmpty())
+                break;
+            grouped << most;
+            buttons -= counts[most] - 1;
+        }
+    }
+    for (auto it = m_groups.begin(); it != m_groups.end();) {
+        if (grouped.contains(it.key())) {
+            ++it;
+            continue;
+        }
+        it.value()->hide();
+        it.value()->deleteLater();
+        it = m_groups.erase(it);
+    }
+    for (auto const& program : std::as_const(grouped)) {
+        auto*& button = m_groups[program];
+        auto const windows = WindowsOf(program);
+        if (!button) {
+            button = MakeGroupButton(program);
+            m_windowLayout->insertWidget(m_windowLayout->indexOf(m_buttons.value(windows.first())), button, 1000);
+        }
+        auto const* entry = m_launcher.FindForWindow(windows.first()->AppId());
+        button->setText(entry ? QString::fromStdString(entry->name) : windows.first()->AppId());
+        button->setIcon(Launcher::IconFor(entry));
+        button->SetCount(int(windows.size()));
+        button->setChecked(std::ranges::any_of(windows, [](auto const* window) { return window->IsActive() && !window->IsMinimized(); }));
+    }
+    for (auto it = m_buttons.cbegin(); it != m_buttons.cend(); ++it)
+        it.value()->setVisible(!grouped.contains(ProgramOf(*it.key())));
+}
+
+TaskButton* TaskbarWindow::MakeGroupButton(QString const& program)
+{
+    auto* button = new TaskButton;
+    button->setCheckable(true);
+    button->setContextMenuPolicy(Qt::CustomContextMenu);
+    button->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    button->setMinimumWidth(24);
+    button->setMaximumWidth(160);
+    button->setFixedHeight(30);
+    button->installEventFilter(this);
+    m_sorter->Watch(*button);
+    connect(button, &QAbstractButton::clicked, this, [this, program] { OpenGroup(program); });
+    connect(button, &QWidget::customContextMenuRequested, this, [this, program, button](QPoint position) { ShowGroupMenu(program, button->mapToGlobal(position)); });
+    return button;
+}
+
+void TaskbarWindow::OpenGroup(QString const& program)
+{
+    auto* button = m_groups.value(program);
+    if (!button)
+        return;
+    m_thumbnail->Leave();
+    button->setChecked(true);
+    auto* menu = new GroupMenu(WindowsOf(program), button->text(), button->icon(), button->width(), *m_thumbnail, this);
+    connect(menu, &GroupMenu::MenuRequested, this, [this](ShellWindow* window, QPoint at) {
+        QTimer::singleShot(0, window, [this, window, at] { ShowWindowMenu(window, at); });
+    });
+    connect(menu, &QObject::destroyed, &m_regroup, [this] { m_regroup.start(0); }); // whether it is active
+    menu->ShowAbove(*button);
+}
+
+void TaskbarWindow::ShowGroupMenu(QString const& program, QPoint position)
+{
+    m_thumbnail->Leave();
+    auto* menu = new QMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    auto const forAll = [this, program](void (*act)(ShellWindow&)) {
+        return [this, program, act] {
+            for (auto* window : WindowsOf(program))
+                act(*window);
+        };
+    };
+    menu->addAction(tr("&Restore Group"), this, forAll([](ShellWindow& window) { window.Activate(); }));
+    menu->addAction(tr("&Minimize Group"), this, forAll([](ShellWindow& window) { window.SetMinimized(true); }));
+    menu->addSeparator();
+    menu->addAction(tr("&Close Group"), this, forAll([](ShellWindow& window) { window.Close(); }));
+    menu->popup(QPoint(position.x(), TopOfTaskbar(*this) - menu->sizeHint().height()));
+}
+
+// Pictures of the windows, once the pointer rests on their button. Returns whether
+// that was all.
+bool TaskbarWindow::HoverButton(QObject* object, QEvent* event)
+{
+    auto const type = event->type();
+    if ((type != QEvent::Enter && type != QEvent::Leave && type != QEvent::ToolTip && type != QEvent::MouseButtonPress) || !HasVistaLook())
+        return false;
+    if (type == QEvent::Leave || type == QEvent::MouseButtonPress) {
+        m_thumbnail->Leave();
+        return false;
+    }
+    if (!Thumbnail::ArePossible())
+        return false;
+    if (type == QEvent::ToolTip)
+        return true; // it comes with the picture
+    auto* button = static_cast<TaskButton*>(object);
+    QList<ShellWindow*> windows;
+    if (auto* window = m_buttons.key(button)) {
+        windows << window;
+    } else {
+        windows = WindowsOf(m_groups.key(button));
+        // The one that was used last, as far as is known
+        std::ranges::stable_sort(windows, [](auto const* a, auto const* b) { return a->IsActive() > b->IsActive(); });
+    }
+    m_thumbnail->ShowFor(windows, { QPoint(button->mapToGlobal(QPoint(0, 0)).x(), TopOfTaskbar(*this)), button->size() });
+    return false;
 }
 
 // From the settings file:
@@ -285,8 +492,10 @@ void TaskbarWindow::ReturnFocus()
 
 void TaskbarWindow::RemoveWindow(ShellWindow* window)
 {
+    m_thumbnail->Leave();
     if (auto* button = m_buttons.take(window))
         delete button;
+    m_regroup.start(0);
 }
 
 void TaskbarWindow::ShowWindowMenu(ShellWindow* window, QPoint position)
@@ -325,7 +534,7 @@ void TaskbarWindow::ShowWindowMenu(ShellWindow* window, QPoint position)
     menu->addSeparator();
     menu->addAction(tr("&Close"), window, [window] { window->Close(); });
     menu->addAction(tr("&End Task"), window, [window] { EndTask(*window); });
-    menu->popup(QPoint(position.x(), mapToGlobal(QPoint(0, 0)).y() - menu->sizeHint().height()));
+    menu->popup(QPoint(position.x(), TopOfTaskbar(*this) - menu->sizeHint().height()));
 }
 
 void TaskbarWindow::contextMenuEvent(QContextMenuEvent* event)
@@ -357,13 +566,13 @@ void TaskbarWindow::contextMenuEvent(QContextMenuEvent* event)
     menu->addAction(tr("&Task Manager..."), this, [run] { run("SystemMonitor"); });
     menu->addSeparator();
     menu->addAction(tr("P&roperties"), this, [run] { run("TaskbarSettings"); });
-    menu->popup(QPoint(event->globalPos().x(), mapToGlobal(QPoint(0, 0)).y() - menu->sizeHint().height()));
+    menu->popup(QPoint(event->globalPos().x(), TopOfTaskbar(*this) - menu->sizeHint().height()));
 }
 
 void TaskbarWindow::PlaceItself()
 {
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
-    bool const showQuickLaunch = settings.GetBool("Taskbar", "ShowQuickLaunch").value_or(!HasSkin());
+    bool const showQuickLaunch = settings.GetBool("Taskbar", "ShowQuickLaunch").value_or(!HasSkin() || HasVistaLook());
     m_quickLaunch->setVisible(showQuickLaunch);
     m_quickLaunchGripper->setVisible(showQuickLaunch && !HasSkin()); // Windows XP locks the taskbar
     bool const onTop = settings.GetBool("Taskbar", "AlwaysOnTop").value_or(true);
@@ -385,6 +594,9 @@ void TaskbarWindow::ApplyPlace()
 {
     // Out of the way, it takes no space from the windows.
     bool const takesSpace = m_onTop && !m_autoHide;
+    ApplyGlass(); // what the pointer can hit
+    // Out of sight, nothing of it shall stick out above the edge.
+    m_startButton->setVisible(!HasVistaLook() || m_hidden < Height() - 2);
     UpdateLayerSurface(*this, m_onTop ? LayerOptions::Layer::Top : LayerOptions::Layer::Bottom, takesSpace ? Height() : 0, -m_hidden);
     update(); // sends the change
 }
@@ -426,17 +638,28 @@ void TaskbarWindow::OpenSystemMenu()
         return;
     }
     m_panel->Refresh();
+    if (m_orbMenu)
+        m_orbMenu->Refresh();
+    m_thumbnail->Leave();
     m_startButton->setDown(true);
     // The menu fills itself when shown; its size is needed before that.
     menu->ensurePolished();
     auto const corner = m_startButton->mapToGlobal(QPoint(0, 0));
-    menu->popup(QPoint(corner.x(), mapToGlobal(QPoint(0, 0)).y() - menu->sizeHint().height() + (menu == m_menu ? 2 : 0)));
+    menu->popup(QPoint(corner.x(), TopOfTaskbar(*this) - menu->sizeHint().height() + (menu == m_menu ? 2 : 0)));
 }
 
 void TaskbarWindow::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
     auto const& theme = ThemeWatcher::Instance().Current();
+    if (HasVistaLook()) {
+        painter.setCompositionMode(QPainter::CompositionMode_Source);
+        painter.fillRect(rect(), Qt::transparent);
+        painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
+        QtCanvas canvas(painter);
+        theme.GetSkin()->Draw(canvas, FromQRect(rect().adjusted(0, OrbOverhang, 0, 0)), HasGlassLook() ? "taskbarcomposited::taskbar.backgroundbottom" : "taskbar.backgroundbottom");
+        return;
+    }
     if (HasSkin()) {
         QtCanvas canvas(painter);
         theme.GetSkin()->Draw(canvas, FromQRect(rect()), "taskbar.backgroundbottom");

@@ -51,7 +51,7 @@ static bool Contains(QString const& path, QByteArray const& text)
     return file.readAll().toLower().contains(text);
 }
 
-SearchWindow::SearchWindow(QString const& directory)
+SearchWindow::SearchWindow(QString const& directory, QString const& name)
     : m_name(new QLineEdit)
     , m_text(new QLineEdit)
     , m_directory(new QComboBox)
@@ -150,6 +150,10 @@ SearchWindow::SearchWindow(QString const& directory)
         connect(edit, &QLineEdit::returnPressed, this, &SearchWindow::Start);
     m_stop->setEnabled(false);
     m_name->setFocus();
+    if (!name.isEmpty()) {
+        m_name->setText(name);
+        Start();
+    }
 }
 
 SearchWindow::~SearchWindow() { Stop(); }

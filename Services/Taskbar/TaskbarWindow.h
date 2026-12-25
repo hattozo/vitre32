@@ -4,6 +4,7 @@
 #include "Applets.h"
 #include <LibVitreShell/Launcher.h>
 #include "StartMenu.h"
+#include "OrbMenu.h"
 #include "StartPanel.h"
 #include "TaskButton.h"
 
@@ -21,6 +22,8 @@ namespace Vitre {
 
 class ButtonSorter;
 class QuickLaunch;
+class Thumbnail;
+class GroupMenu;
 
 class TaskbarWindow final : public QWidget {
     Q_OBJECT
@@ -28,6 +31,8 @@ public:
     // With pictures, or as in Windows 2000
     static bool HasSkin();
     static int Height();
+    // With what is above it: the Start button of Windows Vista
+    static int WindowHeight();
 
     TaskbarWindow();
 
@@ -37,6 +42,8 @@ public:
 protected:
     void paintEvent(QPaintEvent*) override;
     void enterEvent(QEnterEvent*) override;
+    void showEvent(QShowEvent*) override;
+    void resizeEvent(QResizeEvent*) override;
     bool eventFilter(QObject*, QEvent*) override;
     void dragEnterEvent(QDragEnterEvent*) override;
     void dropEvent(QDropEvent*) override;
@@ -54,6 +61,16 @@ private:
     void RemoveWindow(ShellWindow*);
     void ShowWindowMenu(ShellWindow*, QPoint);
     void OpenSystemMenu();
+    void ApplyGlass();
+    // In Windows Vista, the windows of a program share a button if there are too
+    // many of them.
+    void Regroup();
+    QString ProgramOf(ShellWindow const&) const;
+    QList<ShellWindow*> WindowsOf(QString const& program) const;
+    TaskButton* MakeGroupButton(QString const& program);
+    void OpenGroup(QString const& program);
+    void ShowGroupMenu(QString const& program, QPoint);
+    bool HoverButton(QObject*, QEvent*);
 
     ShellClient m_shell;
     Launcher m_launcher;
@@ -61,6 +78,7 @@ private:
     TaskButton* m_startButton;
     StartMenu* m_menu;
     StartPanel* m_panel; // instead of it in Windows XP
+    OrbMenu* m_orbMenu;  // and in Windows Vista
     QWidget* m_tray;
     QWidget* m_secondGripper;
     QuickLaunch* m_quickLaunch;
@@ -68,6 +86,9 @@ private:
     QHBoxLayout* m_windowLayout;
     ButtonSorter* m_sorter;
     QHash<ShellWindow*, TaskButton*> m_buttons;
+    QHash<QString, TaskButton*> m_groups; // by program
+    Thumbnail* m_thumbnail;
+    QTimer m_regroup;
     QTimer m_slide;
     int m_placedHeight { 0 };
     bool m_onTop { true };

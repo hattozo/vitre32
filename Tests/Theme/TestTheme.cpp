@@ -242,6 +242,7 @@ TEST(GlassHasTheGeometryOfVista)
             auto const& used = any ? *any : plain;
             GlassFrame::DrawBorder(canvas, { 20, 20, size, size }, used, WindowState::Active, false);
             GlassFrame::DrawShadow(canvas, { 20, 20, size, size }, used, WindowState::Active);
+            GlassFrame::DrawPane(canvas, { 20, 20, size, size }, used, WindowState::Inactive, 7);
             GlassFrame::DrawTitleLight(canvas, { 20, 20, size, size }, used, WindowState::Active);
             GlassFrame::DrawButton(canvas, { 20, 20, size, size }, used, PixelGlyph::Close, GlassFrame::ButtonPlace::Alone, GlassFrame::ButtonState::Hovered, WindowState::Active);
             GlassFrame::DrawButtonLight(canvas, { 20, 20, size, size }, used, PixelGlyph::Close, GlassFrame::ButtonPlace::Alone, 0.5);

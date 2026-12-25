@@ -4,7 +4,10 @@
 #include <QList>
 #include <QObject>
 #include <QRect>
+#include <QSize>
 #include <QString>
+
+#include <functional>
 
 class QWidget;
 struct vitre_shell_v1;
@@ -43,13 +46,17 @@ public:
     void Move(); // with the pointer, until the user clicks
     // Where the window goes when it is minimized. Only once it is shown.
     void SetButton(QWidget const&);
+    // The size of its content. SizeKnown() has the answer.
+    void AskForSize();
 
 Q_SIGNALS:
     void Changed();
     void StatusChanged();
+    void SizeKnown(QSize);
 
 private:
     friend class ShellClient;
+    friend void ShowThumbnail(QWidget const&, ShellWindow const*, QRect const&);
     ShellWindow(ShellClient&, zwlr_foreign_toplevel_handle_v1*);
 
     ShellClient& m_client;
@@ -77,6 +84,18 @@ void SetPopupEffect(QWidget&, PopupEffect);
 void SetPopupChoice(QWidget&, QRect const& item);
 // Above the start button, where Windows has Run. Call it before it is shown.
 void PlaceInCorner(QWidget&);
+
+// Glass behind a part of a panel or popup, which has to be translucent there. Not
+// before it is shown. Nothing without CanHaveGlass(), and an empty place takes it
+// away.
+enum class GlassKind { Shell, Window, InactiveWindow };
+bool CanHaveGlass();
+void SetGlass(QWidget const&, GlassKind, QRect const&, int corner = 0, bool hasLowerCorners = false);
+// The same from the first picture on: `set` is called as soon as there is a surface.
+void WhenItHasASurface(QWidget&, std::function<void()> set);
+// A live picture of a window on a popup; null takes it away.
+bool CanHaveThumbnails();
+void ShowThumbnail(QWidget const&, ShellWindow const*, QRect const&);
 
 // How far the end of the session is: only the wallpaper is left, or the picture
 // doesn't change any more, until something else has the screen.

@@ -174,8 +174,12 @@ void VitreStyle::polish(QWidget* widget)
     QProxyStyle::polish(widget);
     if (WantsHover(widget))
         widget->setAttribute(Qt::WA_Hover);
-    if (widget->inherits("QTipLabel"))
-        widget->setContentsMargins(2, 1, 2, 1);
+    if (widget->inherits("QTipLabel")) {
+        bool const isVista = HasVistaControls(CurrentTheme());
+        widget->setContentsMargins(isVista ? QMargins(5, 1, 5, 2) : QMargins(2, 1, 2, 1));
+        if (isVista)
+            widget->setAttribute(Qt::WA_TranslucentBackground); // round corners
+    }
     if (widget->inherits("QComboBoxPrivateContainer") && !widget->property(s_marked).toBool()) {
         widget->setProperty(s_marked, true);
         SetPopupEffect(*widget, PopupEffect::Dropdown);

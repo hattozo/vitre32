@@ -348,11 +348,18 @@ vitre_add_test(TestGames SOURCES Games/TestGames.cpp ${games}/Cards.cpp ${games}
     LIBRARIES LibVitreShell Qt6::Widgets)
 target_include_directories(TestGames PRIVATE "${games}")
 
+set(sidebar "${PROJECT_SOURCE_DIR}/Services/Sidebar")
+vitre_add_test(TestSidebar SOURCES Sidebar/TestSidebar.cpp ${sidebar}/CalendarGadget.cpp ${sidebar}/ClockGadget.cpp ${sidebar}/CpuGadget.cpp ${sidebar}/Feed.cpp ${sidebar}/FeedGadget.cpp ${sidebar}/Gadget.cpp
+        ${sidebar}/NotesGadget.cpp ${sidebar}/SlideShowGadget.cpp "${PROJECT_SOURCE_DIR}/Services/Taskbar/FileSearch.cpp" LIBRARIES LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::Network Qt6::Widgets)
+target_include_directories(TestSidebar PRIVATE "${sidebar}" "${PROJECT_SOURCE_DIR}/Services/Taskbar")
+set_target_properties(TestSidebar PROPERTIES AUTOMOC ON)
+set_property(TEST TestSidebar APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 set(device_manager "${PROJECT_SOURCE_DIR}/Applications/DeviceManager")
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(Qt6 REQUIRED COMPONENTS DBus Network)
     vitre_add_test(TestDevices SOURCES DeviceManager/TestDevices.cpp ${device_manager}/Devices.cpp ${device_manager}/DevicesLinux.cpp
-        "${PROJECT_SOURCE_DIR}/Services/Taskbar/NetworkApplet.cpp" LIBRARIES LibVitreShell LibVitreQtTheme Qt6::DBus Qt6::Network Qt6::Test Qt6::Widgets)
+        "${PROJECT_SOURCE_DIR}/Services/Taskbar/NetworkApplet.cpp" "${PROJECT_SOURCE_DIR}/Services/Taskbar/GlassPopup.cpp" "${PROJECT_SOURCE_DIR}/Services/Taskbar/TrayFlyouts.cpp" LIBRARIES LibVitreWayland LibVitreShell LibVitreQtTheme Qt6::DBus Qt6::Network Qt6::Test Qt6::Widgets)
     target_include_directories(TestDevices PRIVATE "${device_manager}" "${PROJECT_SOURCE_DIR}/Services/Taskbar")
     set_target_properties(TestDevices PROPERTIES AUTOMOC ON)
     set_property(TEST TestDevices APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

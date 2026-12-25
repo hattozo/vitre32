@@ -490,6 +490,9 @@ void DrawEtchedLine(Canvas& canvas, Rect const& rect, Theme const& theme, bool h
 
 void DrawToolTip(Canvas& canvas, Rect const& rect, Theme const& theme)
 {
+    // That of Windows XP is plain, and has no such picture in use.
+    if (auto const* skin = theme.GetSkin(); skin && skin->Has("startmiddle::button") && skin->Draw(canvas, rect, "tooltip.standard"))
+        return;
     canvas.FillRect(rect, theme[WindowFrame]);
     canvas.FillRect(rect.Shrunken(1), theme[InfoWindow]);
 }

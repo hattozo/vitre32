@@ -5,6 +5,8 @@
 
 namespace Vitre {
 
+class ClockFlyout;
+
 // The time. Clicking it shows a calendar.
 class ClockWidget final : public QWidget {
     Q_OBJECT
@@ -14,6 +16,7 @@ public:
 
 protected:
     void paintEvent(QPaintEvent*) override;
+    void mousePressEvent(QMouseEvent*) override;
     void mouseDoubleClickEvent(QMouseEvent*) override;
 
 private:
@@ -21,6 +24,7 @@ private:
     void Tick();
     QString m_format;
     QString m_time;
+    ClockFlyout* m_flyout { nullptr }; // of Windows Vista
 };
 
 }

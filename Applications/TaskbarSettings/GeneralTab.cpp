@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "GeneralTab.h"
 
+#include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreShell/Banner.h>
@@ -16,7 +17,10 @@ GeneralTab::GeneralTab()
     : m_preview(new QLabel(this))
 {
     m_preview->setGeometry(23, 26, 274, 130);
-    int y = 177;
+    // Windows Vista has other pictures, which are not imported, and more choices.
+    bool const isVista = XdgPaths::IsSince("Vista");
+    m_preview->setVisible(!isVista);
+    int y = isVista ? 27 : 177;
     auto const add = [&](QString const& text) {
         auto* box = new QCheckBox(text, this);
         box->setGeometry(24, y, 260, 17);
@@ -32,6 +36,14 @@ GeneralTab::GeneralTab()
     m_smallIcons = add(tr("Show &small icons in Start menu"));
     m_clock = add(tr("Show &clock"));
     m_quickLaunch = add(tr("Show &Quick Launch"));
+    if (isVista) {
+        m_smallIcons->hide(); // its start menu has none
+        for (auto* box : { m_clock, m_quickLaunch })
+            box->move(box->x(), box->y() - 25);
+        y -= 25;
+        m_group = add(tr("&Group similar taskbar buttons"));
+        m_thumbnails = add(tr("Show &window previews (thumbnails)"));
+    }
     // Windows 2000 has no such box. It is beside the one that it depends on.
     m_clock->resize(110, 17);
     m_seconds = new QCheckBox(tr("Show s&econds"), this);
@@ -48,6 +60,10 @@ void GeneralTab::Load(ConfigFile const& settings)
     m_seconds->setEnabled(m_clock->isChecked());
     m_quickLaunch->setChecked(settings.GetBool("Taskbar", "ShowQuickLaunch").value_or(true));
     m_smallIcons->setChecked(settings.GetBool("StartMenu", "SmallIcons").value_or(false));
+    if (m_group) {
+        m_group->setChecked(settings.GetBool("Taskbar", "Group").value_or(true));
+        m_thumbnails->setChecked(settings.GetBool("Taskbar", "Thumbnails").value_or(true));
+    }
     ShowPreview();
 }
 
@@ -61,6 +77,10 @@ void GeneralTab::Save(ConfigFile& settings)
     set("Taskbar", "ShowClock", m_clock);
     set("Taskbar", "ShowQuickLaunch", m_quickLaunch);
     set("StartMenu", "SmallIcons", m_smallIcons);
+    if (m_group) {
+        set("Taskbar", "Group", m_group);
+        set("Taskbar", "Thumbnails", m_thumbnails);
+    }
 }
 
 // Put together from the pieces that explorer.exe has for this.

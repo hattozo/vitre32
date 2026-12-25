@@ -204,3 +204,49 @@ TEST(WindowsStandInLine)
     client.Key(KEY_LEFTMETA, false);
     CHECK(client.WaitFor([&] { return isActive("Second") && client.Screenshot()->At(1200, 100) == Desktop; }));
 }
+
+TEST(PanelsHaveGlassAndThumbnails)
+{
+    Client client;
+    CHECK(client.effects == (VITRE_SHELL_V1_EFFECTS_GLASS | VITRE_SHELL_V1_EFFECTS_THUMBNAILS));
+    TestPanel panel(client, 60, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE, 0, true);
+    auto const at = [&](int x, int y) { return client.Screenshot()->At(x, y); };
+    CHECK(client.WaitFor([&] { return at(300, 690) == Desktop; }));
+    // Only the right part, and only with the next commit
+    vitre_shell_v1_set_glass(client.shell, panel.surface, VITRE_SHELL_V1_GLASS_SHELL, 200, 10, 1000, 50, 8, 0);
+    client.Sync();
+    CHECK(at(300, 690) == Desktop);
+    wl_surface_commit(panel.surface);
+    // The scheme has blue glass.
+    auto const isGlass = [&](std::uint32_t color) { return RedOf(color) < RedOf(Desktop) - 5 && int(color & 255) > int(Desktop & 255) + 5; };
+    CHECK(client.WaitFor([&] { return isGlass(at(300, 690)); }));
+    CHECK(at(100, 690) == Desktop && at(300, 665) == Desktop);
+    CHECK(at(200, 670) == Desktop && at(200, 719) == at(300, 690)); // the upper corners are round
+
+    {
+        TestWindow window(client, "Window", Green, 400, 200);
+        CHECK(client.WaitFor([&] { return client.Window("Window") && at(640, 340) == Green; }));
+        auto* handle = client.Window("Window")->handle;
+        vitre_shell_v1_get_toplevel_size(client.shell, handle);
+        CHECK(client.WaitFor([&] { return client.lastSize == std::pair(400, 200); }));
+        // Also of a window that is minimized by then
+        zwlr_foreign_toplevel_handle_v1_set_minimized(handle);
+        vitre_shell_v1_show_thumbnail(client.shell, panel.surface, handle, 600, 15, 80, 40);
+        wl_surface_commit(panel.surface);
+        CHECK(client.WaitFor([&] { auto const image = client.Screenshot(); return image->At(640, 695) == Green && image->At(640, 340) == Desktop; }));
+        CHECK(isGlass(at(560, 695)) && isGlass(at(720, 695)));
+        vitre_shell_v1_show_thumbnail(client.shell, panel.surface, nullptr, 0, 0, 0, 0);
+        wl_surface_commit(panel.surface);
+        CHECK(client.WaitFor([&] { return isGlass(at(640, 695)); }));
+        vitre_shell_v1_show_thumbnail(client.shell, panel.surface, handle, 600, 15, 80, 40);
+        wl_surface_commit(panel.surface);
+        CHECK(client.WaitFor([&] { return at(640, 695) == Green; }));
+    }
+    // The window is gone, and the last picture of it stays.
+    client.Sync();
+    CHECK(at(640, 695) == Green);
+    vitre_shell_v1_set_glass(client.shell, panel.surface, VITRE_SHELL_V1_GLASS_SHELL, 0, 0, 0, 0, 0, 0);
+    vitre_shell_v1_show_thumbnail(client.shell, panel.surface, nullptr, 0, 0, 0, 0);
+    wl_surface_commit(panel.surface);
+    CHECK(client.WaitFor([&] { return at(640, 695) == Desktop && at(300, 690) == Desktop; }));
+}

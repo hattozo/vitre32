@@ -27,6 +27,7 @@ add_executable(WindowServer
     SessionLock.cpp
     Shadow.cpp
     ShellProtocol.cpp
+    SurfaceEffects.cpp
     TextCursor.cpp
     TextRenderer.cpp
     Toplevel.cpp

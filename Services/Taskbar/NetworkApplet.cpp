@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "NetworkApplet.h"
 #include "Balloon.h"
+#include "Look.h"
+#include "TrayFlyouts.h"
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
@@ -71,6 +73,7 @@ NetworkApplet::State NetworkApplet::Read()
         bestRank = rank;
         best = { adapter.name(), isWireless, isConnected, std::max(0, ReadFile(directory + QStringLiteral("/speed")).toInt()), -1, ReadFile(directory + QStringLiteral("/statistics/tx_bytes")).toLongLong(), ReadFile(directory + QStringLiteral("/statistics/rx_bytes")).toLongLong() };
     }
+    best.leadsOut = !main.isEmpty() && best.adapter == main;
     if (best.isWireless) {
         // "wlan0: 0000   60.  -50.  -256"
         for (auto const& line : ReadFile(QStringLiteral("/proc/net/wireless")).split('\n')) {
@@ -168,9 +171,43 @@ bool NetworkApplet::event(QEvent* event)
 
 void NetworkApplet::OpenStatus() { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/Applets"), QStringLiteral("network"), m_state.adapter }); }
 
+static bool HasWireless()
+{
+    return HasManager() && std::ranges::any_of(QNetworkInterface::allInterfaces(), [](auto const& adapter) { return adapter.type() == QNetworkInterface::Wifi; });
+}
+
+void NetworkApplet::OpenFlyout()
+{
+    if (!m_flyout) {
+        m_flyout = new NetworkFlyout(this);
+        connect(m_flyout, &NetworkFlyout::ViewNetworks, this, &NetworkApplet::ViewNetworks);
+    }
+    NetworkFlyout::Contents contents;
+    contents.hasWireless = HasWireless();
+    if (m_state.isConnected) {
+        contents.title = tr("Currently connected to:");
+        contents.name = m_network.isEmpty() ? NameOf(m_state) : m_network;
+        contents.access = tr("Access: %1").arg(m_state.leadsOut ? tr("Local and Internet") : tr("Local only"));
+        contents.icon = QIcon::fromTheme(QStringLiteral("network-idle"), QIcon::fromTheme(QStringLiteral("network-workgroup")));
+    } else {
+        contents.title = tr("Not Connected");
+        contents.name = tr("You are currently not connected to any networks.");
+        contents.icon = QIcon::fromTheme(QStringLiteral("network-offline"), QIcon::fromTheme(QStringLiteral("network-workgroup")));
+    }
+    m_flyout->Show(contents, *this);
+}
+
+void NetworkApplet::mousePressEvent(QMouseEvent* event)
+{
+    if (event->button() == Qt::LeftButton && HasVistaLook())
+        OpenFlyout();
+    else
+        QWidget::mousePressEvent(event);
+}
+
 void NetworkApplet::mouseDoubleClickEvent(QMouseEvent* event)
 {
-    if (event->button() == Qt::LeftButton)
+    if (!HasVistaLook() && event->button() == Qt::LeftButton)
         OpenStatus();
 }
 
@@ -178,8 +215,7 @@ void NetworkApplet::contextMenuEvent(QContextMenuEvent* event)
 {
     auto* menu = new QMenu(this);
     menu->setAttribute(Qt::WA_DeleteOnClose);
-    bool const hasWireless = std::ranges::any_of(QNetworkInterface::allInterfaces(), [](auto const& adapter) { return adapter.type() == QNetworkInterface::Wifi; });
-    if (hasWireless && HasManager()) {
+    if (HasWireless()) {
         menu->addAction(tr("&View Available Wireless Networks"), this, &NetworkApplet::ViewNetworks);
         menu->addSeparator();
     }

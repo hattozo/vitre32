@@ -181,7 +181,8 @@ void DrawVistaSlider(QPainter& painter, QStyleOptionSlider const& slider, QRect 
 
     auto const* part = isFlat ? (after ? "trackbar.thumbbottom" : before ? "trackbar.thumbtop" : "trackbar.thumb")
                               : (after ? "trackbar.thumbright" : before ? "trackbar.thumbleft" : "trackbar.thumbvert");
-    auto const size = skin->SizeOf(part);
+    // Without a point, it is as large as there is space.
+    auto const size = before || after ? skin->SizeOf(part) : Rect { 0, 0, handle.width, handle.height };
     int const state = !(slider.state & QStyle::State_Enabled) ? 4 : isHeld ? 2 : slider.state & QStyle::State_MouseOver ? 1 : slider.state & QStyle::State_HasFocus ? 3 : 0;
     skin->Draw(canvas, { handle.x + (handle.width - size.width) / 2, handle.y + (handle.height - size.height) / 2, size.width, size.height }, part, state);
 }

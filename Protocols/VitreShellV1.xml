@@ -5,7 +5,7 @@
     SPDX-License-Identifier: BSD-2-Clause
   </copyright>
 
-  <interface name="vitre_shell_v1" version="11">
+  <interface name="vitre_shell_v1" version="12">
     <description summary="workspaces and theme of the Vitre32 desktop">
       For Vitre32's own shell components, such as the taskbar's workspace
       picker. On binding, the compositor sends workspace_count and
@@ -344,6 +344,64 @@
 
     <event name="staying" since="11">
       <description summary="the session doesn't end after all"/>
+    </event>
+
+    <enum name="effects" bitfield="true">
+      <entry name="glass" value="1" summary="set_glass has an effect"/>
+      <entry name="thumbnails" value="2" summary="show_thumbnail has an effect"/>
+    </enum>
+
+    <event name="effects" since="12">
+      <description summary="what the graphics card can do; follows the binding"/>
+      <arg name="effects" type="uint" enum="effects"/>
+    </event>
+
+    <enum name="glass">
+      <entry name="shell" value="0" summary="as that of the taskbar"/>
+      <entry name="window" value="1" summary="as that of the active window"/>
+      <entry name="inactive_window" value="2"/>
+    </enum>
+
+    <request name="set_glass" since="12">
+      <description summary="put glass behind a part of a panel or a popup">
+        What is below shines through, blurred, where the surface itself is
+        translucent. The place counts from the corner of the surface. Without a
+        size there is no glass. A popup with it has no other shadow. It changes with the next commit of the surface.
+      </description>
+      <arg name="surface" type="object" interface="wl_surface"/>
+      <arg name="glass" type="uint" enum="glass"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+      <arg name="corner" type="uint" summary="the radius of the upper corners"/>
+      <arg name="lower_corner" type="uint" summary="nonzero: the lower ones, too"/>
+    </request>
+
+    <request name="show_thumbnail" since="12">
+      <description summary="show a small live picture of a window on a panel or a popup">
+        It lies above the surface, which has only one, and fills the place, so
+        ask for the size of the window before. Null takes it away. It
+        changes with the next commit of the surface.
+      </description>
+      <arg name="surface" type="object" interface="wl_surface"/>
+      <arg name="toplevel" type="object" interface="zwlr_foreign_toplevel_handle_v1" allow-null="true"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+    </request>
+
+    <request name="get_toplevel_size" since="12">
+      <description summary="ask for toplevel_size"/>
+      <arg name="toplevel" type="object" interface="zwlr_foreign_toplevel_handle_v1"/>
+    </request>
+
+    <event name="toplevel_size" since="12">
+      <description summary="the size of the content of a window, without its frame"/>
+      <arg name="toplevel" type="object" interface="zwlr_foreign_toplevel_handle_v1"/>
+      <arg name="width" type="uint"/>
+      <arg name="height" type="uint"/>
     </event>
 
     <enum name="modifiers" bitfield="true">

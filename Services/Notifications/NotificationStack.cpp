@@ -66,13 +66,12 @@ protected:
         if (views.isEmpty())
             return;
         // Straight down at the right, and slanted at the left
-        auto const& theme = ThemeWatcher::Instance().Current();
         auto const area = views.first()->geometry();
         int const x = Tip();
         for (int i = 0; i < s_tail; ++i) {
-            painter.fillRect(x - s_tail + 1 + i, area.bottom() + 1 + i, s_tail - i, 1, ToQColor(theme[ColorRole::InfoWindow]));
-            painter.fillRect(x - s_tail + 1 + i, area.bottom() + 1 + i, 1, 1, ToQColor(theme[ColorRole::WindowFrame]));
-            painter.fillRect(x, area.bottom() + 1 + i, 1, 1, ToQColor(theme[ColorRole::WindowFrame]));
+            painter.fillRect(x - s_tail + 1 + i, area.bottom() + 1 + i, s_tail - i, 1, NotificationView::FillColor());
+            painter.fillRect(x - s_tail + 1 + i, area.bottom() + 1 + i, 1, 1, NotificationView::BorderColor());
+            painter.fillRect(x, area.bottom() + 1 + i, 1, 1, NotificationView::BorderColor());
         }
     }
 

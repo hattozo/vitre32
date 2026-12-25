@@ -61,7 +61,16 @@ static QPalette WithSurface(Theme const& theme, ColorRole background, ColorRole 
     return palette;
 }
 
-QPalette MakeToolTipPalette(Theme const& theme) { return WithSurface(theme, R::InfoWindow, R::InfoText); }
+QPalette MakeToolTipPalette(Theme const& theme)
+{
+    auto palette = WithSurface(theme, R::InfoWindow, R::InfoText);
+    // Gray in Windows Vista
+    if (auto const* skin = theme.GetSkin(); skin && skin->Has("startmiddle::button")) {
+        for (auto role : { QPalette::WindowText, QPalette::Text, QPalette::ButtonText })
+            palette.setColor(role, ToQColor(skin->ColorOf("tooltip.standard", "textcolor", theme[R::InfoText])));
+    }
+    return palette;
+}
 QPalette MakeMenuPalette(Theme const& theme) { return WithSurface(theme, R::Menu, R::MenuText); }
 
 int PointSizeOf(QFont const& font) { return font.pointSize() > 0 ? font.pointSize() : qRound(font.pixelSize() * 72 / 96.0); }

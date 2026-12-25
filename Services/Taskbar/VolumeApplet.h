@@ -11,6 +11,8 @@ class QSlider;
 
 namespace Vitre {
 
+class VolumeFlyout;
+
 // The loudspeaker in the tray. A click opens a slider, a double click the
 // mixer, and the wheel changes the volume.
 class VolumeApplet final : public QWidget {
@@ -35,6 +37,7 @@ private:
 
     Volume m_volume;
     QFrame* m_popup;
+    VolumeFlyout* m_flyout { nullptr }; // instead of it in Windows Vista
     QSlider* m_slider;
     QCheckBox* m_muteBox;
     bool m_showPercent { false };

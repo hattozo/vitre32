@@ -32,6 +32,8 @@ inline vitre_shell_v1_listener EmptyShellListener()
         .logging_out = [](void*, Shell*) {},
         .toplevel_status = [](void*, Shell*, zwlr_foreign_toplevel_handle_v1*, std::uint32_t, std::uint32_t) {},
         .staying = [](void*, Shell*) {},
+        .effects = [](void*, Shell*, std::uint32_t) {},
+        .toplevel_size = [](void*, Shell*, zwlr_foreign_toplevel_handle_v1*, std::uint32_t, std::uint32_t) {},
     };
 }
 

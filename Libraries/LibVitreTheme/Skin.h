@@ -79,7 +79,8 @@ private:
         int borderSize { 0 };
     };
     Part const& Find(std::string const& name) const;
-    // The pictures of Alt+Tab are premultiplied in the file.
+    // In the files of Vista and 7, all are premultiplied but the large one of the
+    // DWM, within which those of Alt+Tab are.
     Image const* Read(std::string const& file, bool isPremultiplied = false) const;
     Margins MarginsOf(std::string const& part, char const* key) const;
     static Rect StateArea(Rect const& all, int count, bool isVertical, int state);

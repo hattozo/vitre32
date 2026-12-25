@@ -2,6 +2,7 @@
 #include "DesktopView.h"
 
 #include <LibVitreCore/Log.h>
+#include <LibVitreCore/XdgPaths.h>
 #include <LibVitreWayland/LayerShell.h>
 #include <LibVitreWayland/ShellClient.h>
 
@@ -21,7 +22,7 @@ int main(int argc, char** argv)
         options.screen = &screen;
         options.layer = LayerOptions::Layer::Background;
         // Zero, not -1: the icons must not lie behind the taskbar.
-        options.exclusiveZone = 0;
+        options.exclusiveZone = qobject_cast<WallpaperView*>(view.get()) ? -1 : 0;
         options.anchors = Qt::TopEdge | Qt::BottomEdge | Qt::LeftEdge | Qt::RightEdge;
         options.keyboard = LayerOptions::Keyboard::OnDemand;
         options.name = QStringLiteral("desktop");
@@ -33,6 +34,10 @@ int main(int argc, char** argv)
         view->show();
         return view.release();
     };
+    // What shines through the taskbar of Windows Vista. The icons come above it.
+    std::unique_ptr<LayerKeeper> behind;
+    if (XdgPaths::IsSince("Vista"))
+        behind = std::make_unique<LayerKeeper>(LayerKeeper::On::MainScreen, [&](QScreen& screen, std::function<void()> closed) { return show(std::make_unique<WallpaperView>(), screen, std::move(closed)); });
     LayerKeeper const icons(LayerKeeper::On::MainScreen,
         [&](QScreen& screen, std::function<void()> closed) { return show(std::make_unique<DesktopView>(), screen, std::move(closed)); });
     LayerKeeper const others(LayerKeeper::On::OtherScreens,

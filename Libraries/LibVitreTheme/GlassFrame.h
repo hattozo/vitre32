@@ -32,6 +32,9 @@ void DrawShadow(Canvas&, Rect const& frame, Theme const&, WindowState);
 void DrawBorder(Canvas&, Rect const& frame, Theme const&, WindowState, bool maximized);
 // Only the outline, for a sheet of glass with nothing in it
 void DrawOutline(Canvas&, Rect const& sheet, Theme const&);
+// The border of a small window without a title, such as those of the tray. It is
+// `border` wide, up to that of other windows.
+void DrawPane(Canvas&, Rect const& frame, Theme const&, WindowState, int border);
 // Behind the title, or nobody could read it on what shines through.
 void DrawTitleLight(Canvas&, Rect const& text, Theme const&, WindowState);
 

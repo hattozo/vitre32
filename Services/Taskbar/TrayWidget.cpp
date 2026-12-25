@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "TrayWidget.h"
 #include "Balloon.h"
+#include "Look.h"
 #include "NetworkApplet.h"
 
 #include "RemoteMenu.h"
@@ -36,7 +37,7 @@ protected:
     void mousePressEvent(QMouseEvent* event) override
     {
         // The panel's upper edge, so that menus don't cover it.
-        QPoint const corner(mapToGlobal(QPoint(width(), 0)).x(), window()->mapToGlobal(QPoint(0, 0)).y());
+        QPoint const corner(mapToGlobal(QPoint(width(), 0)).x(), TopOfTaskbar(*this));
         if (event->button() == Qt::LeftButton)
             m_item.Activate(corner);
         else if (event->button() == Qt::RightButton)

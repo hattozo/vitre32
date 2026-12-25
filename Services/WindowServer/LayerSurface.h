@@ -12,6 +12,7 @@ public:
     ~LayerSurface() override;
 
     wlr_layer_surface_v1* Handle() const { return m_surface; }
+    wlr_scene_tree* Tree() const { return m_scene->tree; }
     void Configure(wlr_box const& full, wlr_box& usable);
     bool WantsKeyboard() const;
     bool TakesKeyboardExclusively() const;

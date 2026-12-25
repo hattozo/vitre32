@@ -38,6 +38,10 @@ public:
     void SetTail(bool);
     // Of Windows XP, which has a picture for the button that closes it
     static bool IsXp();
+    // Its balloons are those of Windows XP with other colors.
+    static bool IsVista();
+    static QColor FillColor(); // at the lower end
+    static QColor BorderColor();
 
 Q_SIGNALS:
     void Resized();

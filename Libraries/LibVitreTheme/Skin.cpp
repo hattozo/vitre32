@@ -146,7 +146,7 @@ Skin::Part const& Skin::Find(std::string const& name) const
         // The first of several is for the usual resolution.
         for (auto const* key : { "imagefile", "imagefile1" }) {
             if (!part.image)
-                part.image = Read(Get(name, key), name.starts_with("alttab."));
+                part.image = Read(Get(name, key), m_isLayered);
         }
         if (!part.image && !Get(name, "atlasrect").empty()) {
             auto const area = MarginsOf(name, "atlasrect"); // left, top, right, bottom
@@ -164,7 +164,7 @@ Skin::Part const& Skin::Find(std::string const& name) const
     }
     if (part.image && !part.isInAtlas)
         part.area = { 0, 0, part.image->width, part.image->height };
-    part.glyph = Read(Get(name, "glyphimagefile"));
+    part.glyph = Read(Get(name, "glyphimagefile"), m_isLayered);
     return part;
 }
 

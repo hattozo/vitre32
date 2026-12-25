@@ -112,20 +112,22 @@ uniform sampler2D picture;
 uniform vec4 area;
 uniform vec4 hole;
 uniform float corner;
+uniform float lower; // how far the area goes on below for its corners
 uniform vec4 tint;
 uniform sampler2D stripes;
 uniform vec4 light; // where it is in the picture, one pixel of that, and how much
 uniform vec2 screen; // where that begins
+uniform vec2 furthest; // at the edge of the screen, the texture may go on with something old
 uniform float behind; // 0 if there is nothing to see through it yet
 float inside(vec4 box, float radius) {
     vec2 d = abs(gl_FragCoord.xy - box.xy - box.zw * 0.5) - box.zw * 0.5 + radius;
     return clamp(0.5 - (length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - radius), 0.0, 1.0);
 }
 void main() {
-    float shape = inside(area, corner);
+    float shape = inside(area + vec4(0.0, 0.0, 0.0, lower), corner);
     if (hole.z > 0.0 && hole.w > 0.0)
         shape *= 1.0 - inside(hole, 0.0);
-    vec3 color = mix(texture2D(picture, uv).rgb * behind, tint.rgb, tint.a);
+    vec3 color = mix(texture2D(picture, min(uv, furthest)).rgb * behind, tint.rgb, tint.a);
     float alpha = mix(tint.a, 1.0, behind);
     vec2 place = gl_FragCoord.xy - screen;
     vec4 stripe = texture2D(stripes, vec2(place.x * light.y + light.x, place.y * light.z)) * light.w;
@@ -230,6 +232,8 @@ struct Backdrop::Programs {
     GLint area { glass.Place("area") };
     GLint hole { glass.Place("hole") };
     GLint corner { glass.Place("corner") };
+    GLint lower { glass.Place("lower") };
+    GLint furthest { glass.Place("furthest") };
     GLint tint { glass.Place("tint") };
     GLint stripes { glass.Place("stripes") };
     GLint light { glass.Place("light") };
@@ -419,6 +423,7 @@ bool Backdrop::Draw(wlr_buffer& buffer, Glass const& glass)
     Shine(glass, { 0, 0, buffer.width, buffer.height }, false);
     float const unitX = 0.5f / float(m_half[0].width);
     float const unitY = 0.5f / float(m_half[0].height);
+    glUniform2f(m_programs->furthest, (float(width) - 1) * unitX, (float(height) - 1) * unitY);
     Program::Part const area { float(glass.area.x), float(glass.area.y), float(glass.area.width), float(glass.area.height) };
     for (auto const& band : bands) {
         if (band.width <= 0 || band.height <= 0)
@@ -438,6 +443,7 @@ void Backdrop::Shine(Glass const& glass, wlr_box const& screen, bool isPlain)
     glUniform4f(m_programs->area, float(glass.area.x), float(glass.area.y), float(glass.area.width), float(glass.area.height));
     glUniform4f(m_programs->hole, float(glass.hole.x), float(glass.hole.y), float(glass.hole.width), float(glass.hole.height));
     glUniform1f(m_programs->corner, float(glass.corner));
+    glUniform1f(m_programs->lower, glass.isFlatBelow ? float(glass.corner) : 0);
     glUniform4fv(m_programs->tint, 1, glass.tint.data());
     glUniform1f(m_programs->behind, isPlain ? 0 : 1);
     // The picture is as large as the screen. In the middle, it is where it belongs.

@@ -54,6 +54,7 @@ foreach(component
         Services/WindowServer
         Services/SessionManager
         Services/StartProgram
+        Services/Sidebar
         Services/Taskbar
         Services/Desktop
         Services/LockScreen

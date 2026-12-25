@@ -415,6 +415,7 @@ void Server::ReloadTheme()
         toplevel->RefreshFrame(true);
     for (auto const& output : m_outputs)
         output->Arrange();
+    m_shell->Effects().ThemeChanged();
     m_shell->ThemeChanged();
 }
 
@@ -885,6 +886,7 @@ void Server::RemoveToplevel(Toplevel* toplevel)
 {
     WindowGone(toplevel);
     m_input->Forget(toplevel);
+    m_shell->Effects().Forget(*toplevel);
     CloseMenu(); // its actions may refer to the window
     std::erase(m_recent, toplevel);
     std::erase(m_hiddenForDesktop, toplevel);

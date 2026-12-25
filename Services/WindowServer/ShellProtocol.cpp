@@ -130,11 +130,25 @@ static struct vitre_shell_v1_interface const s_implementation = {
         if (auto* shell = From(resource); shell && ending <= VITRE_SHELL_V1_ENDING_FROZEN)
             shell->GetServer().SetEnding(Server::Ending(ending));
     },
+    .set_glass = [](wl_client*, wl_resource* resource, wl_resource* surface, std::uint32_t kind, std::int32_t x, std::int32_t y, std::int32_t width, std::int32_t height, std::uint32_t corner, std::uint32_t lowerCorner) {
+        if (auto* shell = From(resource); shell && kind <= VITRE_SHELL_V1_GLASS_INACTIVE_WINDOW)
+            shell->Effects().SetGlass(wlr_surface_from_resource(surface), SurfaceEffects::Kind(kind), { x, y, std::max(0, width), std::max(0, height) }, int(std::min(corner, 100u)), lowerCorner != 0);
+    },
+    .show_thumbnail = [](wl_client*, wl_resource* resource, wl_resource* surface, wl_resource* handle, std::int32_t x, std::int32_t y, std::int32_t width, std::int32_t height) {
+        if (auto* shell = From(resource))
+            shell->Effects().ShowThumbnail(wlr_surface_from_resource(surface), handle ? shell->ToplevelOf(handle) : nullptr, { x, y, std::max(0, width), std::max(0, height) });
+    },
+    .get_toplevel_size = [](wl_client*, wl_resource* resource, wl_resource* handle) {
+        auto* shell = From(resource);
+        if (auto const* toplevel = shell ? shell->ToplevelOf(handle) : nullptr)
+            vitre_shell_v1_send_toplevel_size(resource, handle, std::uint32_t(std::max(0, toplevel->Geometry().width)), std::uint32_t(std::max(0, toplevel->Geometry().height)));
+    },
 };
 
 ShellProtocol::ShellProtocol(Server& server)
     : m_server(server)
-    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 11, this, Bind))
+    , m_effects(server)
+    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 12, this, Bind))
 {
 }
 
@@ -161,6 +175,10 @@ void ShellProtocol::Bind(wl_client* client, void* data, std::uint32_t version, s
     self->SendWorkspaces(resource);
     if (version >= VITRE_SHELL_V1_MAIN_OUTPUT_SINCE_VERSION && !self->m_mainOutput.empty())
         vitre_shell_v1_send_main_output(resource, self->m_mainOutput.c_str());
+    if (version >= VITRE_SHELL_V1_EFFECTS_SINCE_VERSION) {
+        auto const& renderer = self->m_server.GetSceneRenderer();
+        vitre_shell_v1_send_effects(resource, (renderer.CanDrawGlass() ? std::uint32_t(VITRE_SHELL_V1_EFFECTS_GLASS) : 0u) | (renderer.CanDrawPictures() ? std::uint32_t(VITRE_SHELL_V1_EFFECTS_THUMBNAILS) : 0u));
+    }
     // The lock program crashed, and this may be the next one.
     if (version >= VITRE_SHELL_V1_LOCK_REQUESTED_SINCE_VERSION && self->m_server.Lock().IsAbandoned())
         vitre_shell_v1_send_lock_requested(resource);

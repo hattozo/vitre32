@@ -27,6 +27,7 @@ LayerSurface::LayerSurface(Server& server, wlr_layer_surface_v1* surface)
     , m_scene(wlr_scene_layer_surface_v1_create(server.LayerTree(LayerFor(surface->pending.layer)), surface))
     , m_popups(wlr_scene_tree_create(m_scene->tree))
 {
+    surface->data = this;
     m_scene->tree->node.data = this;
     m_popups->node.data = this;
     surface->surface->data = m_popups; // the parent for popups
@@ -62,6 +63,7 @@ LayerSurface::~LayerSurface()
     if (m_popups)
         wlr_scene_node_destroy(&m_popups->node);
     m_surface->surface->data = nullptr;
+    m_surface->data = nullptr;
 }
 
 void LayerSurface::PlacePopups()

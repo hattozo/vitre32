@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#include "GlassPopup.h"
+
+#include "Look.h"
+
+#include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreTheme/GlassFrame.h>
+#include <LibVitreWayland/LayerShell.h>
+
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QScreen>
+
+namespace Vitre {
+
+GlassPopup::GlassPopup(QWidget* parent, Qt::WindowType type, GlassKind kind, int border)
+    : QWidget(parent, type)
+    , m_kind(kind)
+    , m_border(border)
+{
+    setAttribute(Qt::WA_TranslucentBackground);
+    SetPopupEffect(*this, PopupEffect::None);
+    WhenItHasASurface(*this, [this] {
+        SetGlass(*this, m_kind, Frame(), GlassFrame::CornerRadius, true);
+    });
+}
+
+QMargins GlassPopup::Shadow() const
+{
+    return m_hasGlass ? QMargins(GlassFrame::ShadowLeft, GlassFrame::ShadowTop, GlassFrame::ShadowRight, GlassFrame::ShadowBottom) : QMargins();
+}
+
+QSize GlassPopup::FrameSize() const { return m_content + QSize(2 * m_border, 2 * m_border); }
+QRect GlassPopup::Frame() const { return rect().marginsRemoved(Shadow()); }
+QRect GlassPopup::ContentArea() const { return Frame().adjusted(m_border, m_border, -m_border, -m_border); }
+
+void GlassPopup::SetContentSize(QSize size)
+{
+    m_content = size;
+    m_hasGlass = HasGlassLook();
+    resize(FrameSize().grownBy(Shadow()));
+}
+
+void GlassPopup::ShowAt(QPoint corner)
+{
+    SetContentSize(m_content); // the visual style may be another
+    auto const shadow = Shadow();
+    SetShadowMargins(*this, shadow);
+    move(corner - QPoint(shadow.left(), shadow.top()));
+    show();
+}
+
+void GlassPopup::ShowInCorner(QWidget& icon)
+{
+    if (isVisible()) {
+        hide();
+        return;
+    }
+    m_icon = &icon;
+    auto const area = icon.window()->screen()->geometry();
+    auto const size = FrameSize();
+    ShowAt({ area.right() + 1 - size.width(), TopOfTaskbar(icon) - size.height() });
+}
+
+void GlassPopup::mousePressEvent(QMouseEvent* event)
+{
+    // The icon would open it again.
+    setAttribute(Qt::WA_NoMouseReplay, m_icon && m_icon->rect().contains(m_icon->mapFromGlobal(event->globalPosition().toPoint())));
+    QWidget::mousePressEvent(event);
+}
+
+void GlassPopup::keyPressEvent(QKeyEvent* event)
+{
+    if (event->key() == Qt::Key_Escape)
+        close();
+    else
+        QWidget::keyPressEvent(event);
+}
+
+void GlassPopup::paintEvent(QPaintEvent*)
+{
+    QPainter painter(this);
+    painter.setCompositionMode(QPainter::CompositionMode_Source);
+    painter.fillRect(rect(), Qt::transparent);
+    painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
+    QtCanvas canvas(painter);
+    auto const& theme = ThemeWatcher::Instance().Current();
+    auto const frame = Frame();
+    if (m_hasGlass) {
+        auto const state = m_kind == GlassKind::Window ? WindowState::Active : WindowState::Inactive;
+        GlassFrame::DrawShadow(canvas, FromQRect(frame), theme, state);
+        GlassFrame::DrawPane(canvas, FromQRect(frame), theme, state, m_border);
+    } else {
+        painter.fillRect(frame, ToQColor(theme[ColorRole::GradientActiveTitle]));
+        painter.setPen(ToQColor(theme[ColorRole::WindowFrame]));
+        painter.drawRect(frame.adjusted(0, 0, -1, -1));
+    }
+    auto const content = ContentArea();
+    painter.setClipRect(content);
+    PaintContent(painter, content);
+}
+
+GlassLink::GlassLink(QString const& text, QWidget* parent)
+    : QWidget(parent)
+    , m_text(text)
+{
+    setCursor(Qt::PointingHandCursor);
+    setAccessibleName(text);
+    resize(sizeHint());
+}
+
+QSize GlassLink::sizeHint() const { return { fontMetrics().horizontalAdvance(m_text), fontMetrics().height() }; }
+
+void GlassLink::paintEvent(QPaintEvent*)
+{
+    QPainter painter(this);
+    auto shown = font();
+    shown.setUnderline(underMouse());
+    painter.setFont(shown);
+    painter.setPen(QColor(0, 102, 204)); // "flyoutstyle.link"
+    painter.drawText(rect(), Qt::AlignCenter, m_text);
+}
+
+void GlassLink::mouseReleaseEvent(QMouseEvent* event)
+{
+    if (event->button() == Qt::LeftButton && rect().contains(event->position().toPoint()))
+        Q_EMIT Clicked();
+}
+
+void DrawLinkArea(QPainter& painter, QRect const& content, int height)
+{
+    QRect const area(content.left(), content.bottom() + 1 - height, content.width(), height);
+    painter.fillRect(area, QColor(240, 240, 240));
+    painter.fillRect(area.left(), area.top() - 2, area.width(), 1, QColor(221, 224, 226));
+    painter.fillRect(area.left(), area.top() - 1, area.width(), 1, Qt::white);
+}
+
+}

@@ -23,7 +23,7 @@ namespace Vitre::Import {
 namespace fs = std::filesystem;
 
 // Raise it when an earlier import lacks something that programs rely on.
-static constexpr char const* FormatVersion = "15"; // raise it when an import gives more than before
+static constexpr char const* FormatVersion = "16"; // raise it when an import gives more than before
 
 static std::optional<fs::path> FindIn(fs::path const& directory, std::string_view name)
 {
@@ -112,6 +112,7 @@ public:
         Pictures("UserPictures");
         Bitmaps();
         Resources();
+        Gadgets();
         Report("Reading color schemes", 90);
         Schemes();
         VisualStyles();
@@ -504,6 +505,26 @@ private:
     }
 
     // Those that are whole files: pictures, which stay JPEG if they are, and sounds
+    // The pictures of the Sidebar's gadgets, which are files of their own. There is a
+    // section for each gadget, called [GadgetClock] and so on.
+    void Gadgets()
+    {
+        static constexpr std::string_view start = "Gadget";
+        for (auto const& [section, items] : m_items) {
+            if (!section.starts_with(start))
+                continue;
+            auto const to = m_out / "Gadgets" / section.substr(start.size());
+            fs::create_directories(to);
+            for (auto const& item : items) {
+                try {
+                    WritePng(ReadPng(Bytes(Read(item.file))), to / (item.names[0] + ".png"));
+                } catch (Error const& error) {
+                    Problem(item.file + ": " + error.what());
+                }
+            }
+        }
+    }
+
     void Resources()
     {
         ForEach("Resources", [&](Item const& item) {

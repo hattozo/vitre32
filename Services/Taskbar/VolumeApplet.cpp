@@ -2,6 +2,9 @@
 // Looks like SndVol32's small window in Windows 2000.
 #include "VolumeApplet.h"
 
+#include "Look.h"
+#include "TrayFlyouts.h"
+
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
@@ -119,11 +122,7 @@ void VolumeApplet::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
     int const percent = m_volume.Percent();
-    auto const* name = m_volume.IsMuted() ? "audio-volume-muted"
-        : percent >= 66                   ? "audio-volume-high"
-        : percent >= 33                   ? "audio-volume-medium"
-                                          : "audio-volume-low";
-    QIcon::fromTheme(QLatin1String(name)).paint(&painter, 0, (height() - 16) / 2, 16, 16);
+    QIcon::fromTheme(QLatin1String(VolumeFlyout::IconFor(m_volume))).paint(&painter, 0, (height() - 16) / 2, 16, 16);
     if (!m_showPercent)
         return;
     auto const& theme = ThemeWatcher::Instance().Current();
@@ -133,7 +132,11 @@ void VolumeApplet::paintEvent(QPaintEvent*)
 
 void VolumeApplet::mousePressEvent(QMouseEvent* event)
 {
-    if (event->button() == Qt::LeftButton) {
+    if (event->button() == Qt::LeftButton && HasVistaLook()) {
+        if (!m_flyout)
+            m_flyout = new VolumeFlyout(m_volume, this);
+        m_flyout->ShowInCorner(*this);
+    } else if (event->button() == Qt::LeftButton) {
         auto const panel = window()->mapToGlobal(QPoint(0, 0));
         auto const icon = mapToGlobal(QPoint(0, 0));
         m_popup->move(icon.x() - 4, panel.y() - m_popup->height());
@@ -145,7 +148,7 @@ static void RunOwn(QString const& program) { Launcher::Run({ QCoreApplication::a
 
 void VolumeApplet::mouseDoubleClickEvent(QMouseEvent* event)
 {
-    if (event->button() != Qt::LeftButton)
+    if (event->button() != Qt::LeftButton || HasVistaLook())
         return;
     m_popup->hide();
     RunOwn(QStringLiteral("VolumeMixer"));

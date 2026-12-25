@@ -19,13 +19,15 @@ public:
     void SetEffect(Effect effect) { m_effect = effect; }
     // Where the chosen item is, right before the menu closes.
     void SetChoice(wlr_box const& item);
+    // Null without a parent. It begins at the corner of the geometry.
+    wlr_scene_tree* Tree() const { return static_cast<wlr_scene_tree*>(m_popup->base->surface->data); }
+    wlr_box Geometry() const { return m_popup->base->geometry; } // within the surface
 
 private:
     ~Popup() = default;
     void KeepOnOutput();
     void UpdateShadow();
     void Mapped();
-    wlr_scene_tree* Tree() const { return static_cast<wlr_scene_tree*>(m_popup->base->surface->data); }
 
     Server& m_server;
     wlr_xdg_popup* m_popup;

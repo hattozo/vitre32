@@ -20,7 +20,8 @@ namespace Vitre {
 class SearchWindow final : public QMainWindow {
     Q_OBJECT
 public:
-    explicit SearchWindow(QString const& directory);
+    // Searches at once if there is a name.
+    explicit SearchWindow(QString const& directory, QString const& name = {});
     ~SearchWindow() override;
 
 private:

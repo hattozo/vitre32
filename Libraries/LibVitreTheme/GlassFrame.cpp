@@ -157,6 +157,32 @@ void DrawOutline(Canvas& canvas, Rect const& sheet, Theme const& theme)
     canvas.DrawPixels(sheet, pixels.data());
 }
 
+void DrawPane(Canvas& canvas, Rect const& frame, Theme const& theme, WindowState state, int border)
+{
+    // The one of a window without the rows of its title
+    int const full = StylePainter::FrameWidth(theme, true);
+    int const cut = std::max(0, full - border);
+    int const title = theme[MetricRole::CaptionHeight] + 1 + cut;
+    int const width = frame.width + 2 * cut;
+    int const height = frame.height + title + cut;
+    if (frame.IsEmpty() || border < 3)
+        return;
+    std::vector<std::uint32_t> all(std::size_t(width) * std::size_t(height));
+    PixelCanvas window(all.data(), width, height, width);
+    DrawBorder(window, { 0, 0, width, height }, theme, state, false);
+    // What is outside of the line around the content stays there.
+    int const outer = border - 2;
+    std::vector<std::uint32_t> pixels(std::size_t(frame.width) * std::size_t(frame.height));
+    for (int y = 0; y < frame.height; ++y) {
+        int const fromY = y < outer ? y : y < frame.height - outer ? y + title : y + title + cut;
+        for (int x = 0; x < frame.width; ++x) {
+            int const fromX = x < outer ? x : x < frame.width - outer ? x + cut : x + 2 * cut;
+            pixels[std::size_t(y * frame.width + x)] = all[std::size_t(fromY * width + fromX)];
+        }
+    }
+    canvas.DrawPixels(frame, pixels.data());
+}
+
 void DrawTitleLight(Canvas& canvas, Rect const& text, Theme const& theme, WindowState state)
 {
     auto const* skin = theme.GetSkin();

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "TaskButton.h"
 
+#include "Look.h"
+
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/SoftText.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
@@ -38,8 +40,16 @@ static Skin const* CurrentSkin()
 // The one of the start button
 static QFont StartFont() { return SoftFont(QStringLiteral("Franklin Gothic Medium"), 19, true); }
 
+void TaskButton::SetCount(int count)
+{
+    m_count = count;
+    update();
+}
+
 QSize TaskButton::sizeHint() const
 {
+    if (m_bold && HasVistaLook())
+        return { 60, 30 + OrbOverhang };
     if (m_bold && CurrentSkin()) // as wide as its picture for "start"
         return { std::max(99, 41 + QFontMetrics(StartFont()).horizontalAdvance(text().toLower()) + 16), 30 };
     if (text().isEmpty())
@@ -60,9 +70,63 @@ bool TaskButton::event(QEvent* event)
     return QAbstractButton::event(event);
 }
 
+bool TaskButton::hitButton(QPoint const& point) const
+{
+    if (!m_bold || !HasVistaLook())
+        return QAbstractButton::hitButton(point);
+    // The circle, and the corner of the screen
+    QPoint const away = point - QPoint(30, 23);
+    return QPoint::dotProduct(away, away) <= 22 * 22 || (point.y() >= OrbOverhang + 14 && point.x() >= 0 && point.x() < 50);
+}
+
+// Where the pieces are, as measured
+void TaskButton::PaintAsVista(QPainter& painter, Skin const& skin)
+{
+    int const look = isChecked() ? (underMouse() ? 5 : 4) : isDown() ? 2 : underMouse() ? 1 : 0;
+    if (m_bold) {
+        m_fade.Paint(painter, rect(), isDown() ? 2 : underMouse() && hitButton(mapFromGlobal(QCursor::pos())) ? 1 : 0, [&](QPainter& inside, int which) {
+            QtCanvas canvas(inside);
+            auto const size = skin.SizeOf("startmiddle::button");
+            skin.Draw(canvas, { 0, 0, size.width, size.height }, "startmiddle::button", which);
+        });
+        return;
+    }
+    m_fade.Paint(painter, rect(), look, [&](QPainter& inside, int which) {
+        QtCanvas canvas(inside);
+        // Quick Launch only shows a button when the pointer is over it.
+        if (!m_flat)
+            skin.Draw(canvas, FromQRect(rect()), "taskband::toolbar.button", which);
+        else if (which != 0)
+            skin.Draw(canvas, FromQRect(rect()), "taskbar::toolbar.button", which);
+    });
+    int const shift = isDown() ? 1 : 0;
+    int const left = m_flat ? (width() - 16) / 2 : 11;
+    icon().paint(&painter, QRect(left + shift, (height() - 16) / 2 + shift, 16, 16));
+    if (m_flat)
+        return;
+    painter.setPen(ToQColor(skin.ColorOf("taskband::toolbar", "textcolor", Color::FromRgb(0xffffff))));
+    QRect area(30 + shift, shift, width() - 30 - (m_count > 0 ? 20 : 10), height());
+    if (m_count > 0) {
+        auto bold = font();
+        bold.setBold(true);
+        painter.setFont(bold);
+        auto const number = QString::number(m_count);
+        painter.drawText(area, Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine, number);
+        area.setLeft(area.left() + QFontMetrics(bold).horizontalAdvance(number) + 3);
+        for (int row = 0; row < 4; ++row)
+            painter.fillRect(width() - 13 + row + shift, height() / 2 - 1 + row + shift, 7 - 2 * row, 1, Qt::white);
+    }
+    painter.setFont(font());
+    painter.drawText(area, Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine, painter.fontMetrics().elidedText(text(), Qt::ElideRight, area.width()));
+}
+
 void TaskButton::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
+    if (HasVistaLook()) {
+        PaintAsVista(painter, *ThemeWatcher::Instance().Current().GetSkin());
+        return;
+    }
     QtCanvas canvas(painter);
     auto const& theme = ThemeWatcher::Instance().Current();
     ButtonState state;

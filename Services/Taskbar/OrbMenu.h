@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#pragma once
+
+#include "StartMenu.h"
+
+#include <QMenu>
+#include <QSet>
+#include <QTimer>
+#include <QVariantAnimation>
+
+class QLineEdit;
+class QScrollBar;
+
+namespace Vitre {
+
+class FileSearch;
+
+// The start menu of Windows Vista: programs at the left, which "All Programs" and
+// the search replace in their place, and folders at the right on dark glass, with a
+// picture above them that changes. What there is comes from StartMenu.
+class OrbMenu final : public QMenu {
+    Q_OBJECT
+public:
+    OrbMenu(Launcher&, ShellClient&, StartMenu&, QWidget* parent);
+
+    QSize sizeHint() const override;
+    void Refresh(); // before it opens
+    // How much of it is above the panel, for the picture
+    static constexpr int Overhang = 28;
+
+protected:
+    void showEvent(QShowEvent*) override;
+    void hideEvent(QHideEvent*) override;
+    void paintEvent(QPaintEvent*) override;
+    void mouseMoveEvent(QMouseEvent*) override;
+    void mousePressEvent(QMouseEvent*) override;
+    void mouseReleaseEvent(QMouseEvent*) override;
+    void leaveEvent(QEvent*) override;
+    void wheelEvent(QWheelEvent*) override;
+    void contextMenuEvent(QContextMenuEvent*) override;
+    bool event(QEvent*) override;
+    bool eventFilter(QObject*, QEvent*) override;
+
+private:
+    enum class View { Main, Programs, Results };
+    enum class Kind { Program, Row, Heading, Message, Place, Line, Switch, Sleep, Lock, More, User };
+    struct Item {
+        Kind kind;
+        QRect area;
+        QIcon icon {};
+        QString text {};
+        QString subtitle {};
+        QString hint {}; // the tooltip
+        std::function<void()> start {};
+        QMenu* menu { nullptr };
+        QString id {};     // of a program
+        QString folder {}; // in All Programs: that it opens
+        int depth { 0 };
+        bool scrolls { false }; // with the list
+    };
+    void Fill();
+    void AddPlaces();
+    void AddMain();
+    void AddPrograms();
+    void AddFolder(QMenu const&, QString const& path, int depth, int& y);
+    void AddResults();
+    void SetView(View);
+    void SetSelected(int item);
+    void UpdateScrollBar(int bottom); // of what there is
+    void EnsureVisible(int item);
+    QRect Shown(Item const&) const; // where it is after scrolling
+    int ItemAt(QPoint) const;
+    bool IsForKeys(Item const&) const;
+    bool HandleKey(QKeyEvent&);
+    void Step(int by);
+    void Choose(int item);
+    void OpenRecent(Item const&);
+    void OpenPowerMenu(Item const&);
+    void SwitchPicture(QIcon const&);
+    void PaintItem(QPainter&, Item const&, bool isSelected);
+    void PaintPicture(QPainter&);
+    QStringList Pinned() const;
+    void SetPinned(QStringList const&);
+
+    Launcher& m_launcher;
+    ShellClient& m_shell;
+    StartMenu& m_other;
+    FileSearch* m_files;
+    QLineEdit* m_search;
+    QScrollBar* m_scrollBar;
+    View m_view { View::Main };
+    QList<Item> m_items;
+    int m_selected { -1 };
+    bool m_isPressed { false };
+    QSet<QString> m_openFolders;
+    QTimer m_opens;   // a menu, once the pointer rests
+    QTimer m_changes; // the picture, in the same way
+    QVariantAnimation m_fade;
+    QPixmap m_picture; // null for that of the user
+    QPixmap m_pictureBefore;
+    QIcon m_nextPicture;
+};
+
+}

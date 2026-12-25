@@ -26,8 +26,6 @@ namespace Vitre {
 static constexpr int s_margin = 12; // at the sides
 static constexpr int s_top = 9;     // of the icon
 static constexpr int s_titleLine = 23; // where the letters stand
-static constexpr int s_textLine = 42;
-static constexpr int s_lineHeight = 13;
 static constexpr int s_below = 12; // the last line
 static constexpr int s_iconSpace = 23; // of a small one and what is beside it
 static constexpr int s_radius = 6;
@@ -38,6 +36,12 @@ static constexpr int s_mostLines = 4; // until the pointer is over it
 static constexpr int s_closeSize = 13;
 static constexpr int s_spacing = 8;
 static constexpr int s_actionHeight = 22;
+
+static Theme const& CurrentTheme() { return ThemeWatcher::Instance().Current(); }
+bool NotificationView::IsVista() { return CurrentTheme().GetSkin() && CurrentTheme().GetSkin()->Has("startmiddle::button"); }
+// The letters of Windows Vista are larger.
+static int LineHeight() { return NotificationView::IsVista() ? 15 : 13; }
+static int TextLine() { return NotificationView::IsVista() ? 46 : 42; }
 
 // Lays out the text, and draws it if there is a painter, with the first line
 // standing at the top of the area. Returns the height.
@@ -56,7 +60,7 @@ static int LayOutText(QString text, QFont const& font, QRect const& area, QPaint
     layout.endLayout();
     int const shown = std::min(lines, mostLines);
     if (!painter)
-        return shown * s_lineHeight;
+        return shown * LineHeight();
     painter->setFont(font);
     QFontMetrics const metrics(font);
     for (int i = 0; i < shown; ++i) {
@@ -64,23 +68,29 @@ static int LayOutText(QString text, QFont const& font, QRect const& area, QPaint
         // The last one tells that there is more.
         auto part = i + 1 == shown && shown < lines ? metrics.elidedText(text.mid(line.textStart()).simplified(), Qt::ElideRight, area.width()) : text.mid(line.textStart(), line.textLength());
         part.remove(QChar::LineSeparator);
-        painter->drawText(area.left(), area.top() + i * s_lineHeight, part);
+        painter->drawText(area.left(), area.top() + i * LineHeight(), part);
     }
-    return shown * s_lineHeight;
+    return shown * LineHeight();
 }
 
 // Windows XP has a picture for the button that closes it, which is always there.
-static Theme const& CurrentTheme() { return ThemeWatcher::Instance().Current(); }
 static bool HasClosePicture() { return CurrentTheme().GetSkin() && CurrentTheme().GetSkin()->Has("tooltip.close"); }
 bool NotificationView::IsXp() { return HasClosePicture(); }
 // Not that of titlebars there
 static QFont TitleFont()
 {
     auto font = LoadFont(HasClosePicture() ? FontKind::System : FontKind::Title);
+    if (NotificationView::IsVista()) {
+        font.setPixelSize(16);
+        return font;
+    }
     font.setBold(true);
     return font;
 }
 static int Raise() { return HasClosePicture() ? s_higher : 0; }
+
+QColor NotificationView::FillColor() { return IsVista() ? QColor(233, 233, 244) : ToQColor(CurrentTheme()[ColorRole::InfoWindow]); }
+QColor NotificationView::BorderColor() { return IsVista() ? QColor(118, 118, 118) : ToQColor(CurrentTheme()[ColorRole::WindowFrame]); }
 
 NotificationView::NotificationView(Notification content, QWidget* parent)
     : QWidget(parent)
@@ -147,7 +157,7 @@ int NotificationView::TitleLeft() const { return TextLeft() + (m_content.icon.is
 
 int NotificationView::HeightFor(int mostLines) const
 {
-    int const text = m_content.text.isEmpty() ? s_titleLine : s_textLine - s_lineHeight + LayOutText(m_content.text, LoadFont(FontKind::System), { 0, 0, width() - TextLeft() - s_margin, 0 }, nullptr, mostLines);
+    int const text = m_content.text.isEmpty() ? s_titleLine : TextLine() - LineHeight() + LayOutText(m_content.text, LoadFont(FontKind::System), { 0, 0, width() - TextLeft() - s_margin, 0 }, nullptr, mostLines);
     int const picture = HasPicture() ? s_top + m_content.icon.height() : 0;
     return std::max(text, picture) - Raise() + s_below + (m_content.actions.isEmpty() ? 0 : s_actionHeight + s_spacing);
 }
@@ -240,11 +250,18 @@ void NotificationView::paintEvent(QPaintEvent*)
     QPainter painter(this);
     QtCanvas canvas(painter);
     auto const& theme = CurrentTheme();
-    painter.setPen(ToQColor(theme[R::WindowFrame]));
+    bool const isVista = IsVista();
+    painter.setPen(isVista ? BorderColor() : ToQColor(theme[R::WindowFrame]));
     painter.setBrush(ToQColor(theme[R::InfoWindow]));
+    if (isVista) {
+        QLinearGradient light(0, 0, 0, height());
+        light.setColorAt(0, Qt::white);
+        light.setColorAt(1, FillColor());
+        painter.setBrush(light);
+    }
     painter.drawRoundedRect(rect().adjusted(0, 0, -1, -1), HasClosePicture() ? 8 : s_radius, HasClosePicture() ? 8 : s_radius);
     if (m_hasTail) {
-        painter.setPen(ToQColor(theme[R::InfoWindow]));
+        painter.setPen(FillColor());
         painter.drawLine(width() - TailRight - TailWidth + 1, height() - 1, width() - TailRight - 2, height() - 1);
     }
     painter.setPen(ToQColor(theme[R::InfoText]));
@@ -253,11 +270,14 @@ void NotificationView::paintEvent(QPaintEvent*)
     auto const titleFont = TitleFont();
     auto const textFont = LoadFont(FontKind::System);
     painter.setFont(titleFont);
+    if (isVista)
+        painter.setPen(ToQColor(theme.GetSkin()->ColorOf("tooltip.balloontitle", "textcolor", Color::FromRgb(0x003399))));
     painter.drawText(TitleLeft(), s_titleLine - Raise(), QFontMetrics(titleFont).elidedText(m_content.title, Qt::ElideRight, width() - s_margin - TitleLeft() - (HasClosePicture() ? CloseButton().width() : 0)));
+    painter.setPen(ToQColor(theme[R::InfoText]));
     // During the animation, the text is uncovered.
     int const end = height() - 4 - (m_content.actions.isEmpty() ? 0 : s_actionHeight + s_spacing);
     painter.setClipRect(0, 0, width(), end);
-    LayOutText(m_content.text, textFont, { TextLeft(), s_textLine - Raise(), width() - TextLeft() - s_margin, 0 }, &painter, height() <= HeightFor(s_mostLines) ? (m_content.isCritical ? 10000 : s_mostLines) : 10000);
+    LayOutText(m_content.text, textFont, { TextLeft(), TextLine() - Raise(), width() - TextLeft() - s_margin, 0 }, &painter, height() <= HeightFor(s_mostLines) ? (m_content.isCritical ? 10000 : s_mostLines) : 10000);
     painter.setClipping(false);
 
     // Windows 2000 has none, so it only appears with the pointer.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
+#include <QMargins>
 #include <QPointer>
 #include <QScreen>
 #include <QString>
@@ -36,6 +37,10 @@ void UpdateLayerSurface(QWidget&, LayerOptions::Layer, int exclusiveZone, int ma
 
 // For SessionLocker: makes a widget cover its screen while that is locked.
 bool MakeLockSurface(QWidget&, ext_session_lock_v1*, QScreen&);
+
+// How much of a popup is only its shadow, which may be beyond the screen. Before it
+// is shown.
+void SetShadowMargins(QWidget&, QMargins const&);
 
 // Null until the widget is shown.
 wl_surface* WaylandSurface(QWidget const&);

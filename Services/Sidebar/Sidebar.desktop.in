@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Windows Sidebar
+Comment=Shows gadgets, such as a clock, at the side of the desktop
+Exec=@VITRE_EXEC@ --show
+Icon=sidebar
+Categories=Utility;
+OnlyShowIn=Vitre32;
+NoDisplay=true

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-//   FileManager [PATH | computer:/ | control:/ | trash:/ | --empty-trash | --search |
+//   FileManager [PATH | computer:/ | control:/ | trash:/ | --empty-trash | --search [NAME] |
 //                --paste DIRECTORY | --properties PATH]
 #include "FolderTree.h"
 #include "MainWindow.h"
@@ -67,7 +67,7 @@ int main(int argc, char** argv)
         return 0;
     }
     if (argument == QLatin1String("--search")) {
-        (new SearchWindow(QDir::homePath()))->show();
+        (new SearchWindow(QDir::homePath(), app.arguments().value(2)))->show();
         return app.exec();
     }
     if (argument == QLatin1String("--properties")) {

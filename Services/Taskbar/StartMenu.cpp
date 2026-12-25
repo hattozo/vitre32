@@ -288,6 +288,9 @@ void StartMenu::FillPrograms()
         menu->setToolTipsVisible(true);
         for (auto const& entry : groups[group])
             add(*menu, entry);
+        // Only Windows Vista has it, so no file tells about it.
+        if (group == s_accessories && XdgPaths::Edition() == "Vista")
+            menu->addAction(QIcon::fromTheme(QStringLiteral("sidebar")), tr("Windows Sidebar"), this, [] { RunOwn("Sidebar", { QStringLiteral("--show") }); });
     }
     // The browser and the mail program are not in a folder.
     for (auto const* category : { "WebBrowser", "Email" }) {

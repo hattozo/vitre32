@@ -363,6 +363,8 @@ int RunComponents(char const* self)
     }
 
     std::vector<Component> components { { .program = "Desktop" }, { .program = "Taskbar" } };
+    if (XdgPaths::Edition() == "Vista")
+        components.push_back({ .program = "Sidebar", .isSession = false });
     // Always comes back, or a locked screen would stay locked.
     components.push_back({ .program = "LockScreen", .isSession = false, .isVital = true });
     // In a nested session, the desktop around it shows them.
