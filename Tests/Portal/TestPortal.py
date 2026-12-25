@@ -198,10 +198,10 @@ def inner(programs):
         def press(*codes):
             subprocess.run([programs + "/Screenshot", os.environ["HOME"] + "/keys.ppm", "--press", *map(str, codes)], check=True)
 
-        def bind(description, meanwhile):
+        def bind(description, meanwhile, key="CTRL+F9", name="mute"):
             response, results = request("CreateSession", (), {"session_handle_token": GLib.Variant("s", f"s{next(counter)}")}, None, shortcuts)
             assert response == 0, "no session for shortcuts"
-            wanted = [("mute", {"description": GLib.Variant("s", description), "preferred_trigger": GLib.Variant("s", "CTRL+F9")})]
+            wanted = [(name, {"description": GLib.Variant("s", description), "preferred_trigger": GLib.Variant("s", key)})]
             return request("BindShortcuts", (results["session_handle"], wanted, ""), {}, meanwhile, shortcuts)
 
         # The button that allows it has the focus.
@@ -215,6 +215,13 @@ def inner(programs):
         check(not events, "but only with the modifier")
         response, _ = bind("Toggle mute", None)
         check(response == 0, "it is not asked for again")
+
+        # One key alone, as people have it for talking
+        events.clear()
+        response, results = bind("Push to talk", lambda: press(28), "Insert", "talk")
+        check(response == 0 and results["shortcuts"][0][1]["trigger_description"] == "Insert", "a shortcut can be a single key")
+        press(110)
+        check(wait_for(lambda: len(events) == 2) and events == [("Activated", "talk"), ("Deactivated", "talk")], "and works as well")
 
         # Which program opens a file: the first choice has the focus.
         def choose(*codes):

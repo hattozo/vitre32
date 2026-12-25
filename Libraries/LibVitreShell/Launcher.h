@@ -52,7 +52,11 @@ public:
     // Lets the user choose the program for all files of this type. Returns its
     // id, or nothing.
     QString ChooseDefault(QFileInfo const&, QWidget* parent = nullptr);
-    static bool Run(QStringList command, QString const& workingDirectory = {});
+    // `id` is that of its .desktop file, if there is one, by which other services
+    // know the program.
+    static bool Run(QStringList command, QString const& workingDirectory = {}, QString const& id = {});
+    // The unit of systemd for a program, as other desktops call theirs.
+    static QString ScopeFor(QString const& id, qint64 process);
 
 Q_SIGNALS:
     void Changed(); // programs were installed or removed

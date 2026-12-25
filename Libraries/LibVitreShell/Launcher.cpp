@@ -17,6 +17,7 @@
 #include <QPainter>
 #include <QPalette>
 #include <QProcess>
+#include <QStandardPaths>
 #include <QStyle>
 #include <QTimer>
 #include <QUrl>
@@ -144,10 +145,33 @@ QIcon Launcher::ToolbarIcon(char const* name, char const* fallback)
     return icon;
 }
 
-bool Launcher::Run(QStringList command, QString const& workingDirectory)
+QString Launcher::ScopeFor(QString const& id, qint64 process)
+{
+    auto name = id;
+    if (name.endsWith(QLatin1String(".desktop")))
+        name.chop(8);
+    // The rules of systemd. A dash separates the parts of the name.
+    QString escaped;
+    for (char const c : name.toUtf8()) {
+        bool const isPlain = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == ':' || (c == '.' && !escaped.isEmpty());
+        escaped += isPlain ? QString(QLatin1Char(c)) : QStringLiteral("\\x%1").arg(uchar(c), 2, 16, QLatin1Char('0'));
+    }
+    return QStringLiteral("app-vitre32-%1-%2.scope").arg(escaped).arg(process);
+}
+
+bool Launcher::Run(QStringList command, QString const& workingDirectory, QString const& id)
 {
     if (command.isEmpty())
         return false;
+    // The portal only lets programs with a name use global shortcuts and some
+    // other things. It has to be there before the program starts any others.
+    auto const helper = QCoreApplication::applicationDirPath() + QStringLiteral("/StartProgram");
+    bool const hasSystemd = QFileInfo::exists(qEnvironmentVariable("XDG_RUNTIME_DIR") + QStringLiteral("/systemd/private"));
+    if (!id.isEmpty() && hasSystemd && QFileInfo(helper).isExecutable()) {
+        if (QStandardPaths::findExecutable(command.first()).isEmpty())
+            return false;
+        command = QStringList { helper, id } + command;
+    }
     QProcess process;
     process.setProgram(command.takeFirst());
     process.setArguments(command);
@@ -168,7 +192,7 @@ void Launcher::Launch(DesktopEntry const& entry, QStringList const& files)
         return;
     if (entry.terminal)
         RunInTerminal(name, command, QString::fromStdString(entry.workingDirectory));
-    else if (!Run(command, QString::fromStdString(entry.workingDirectory)))
+    else if (!Run(command, QString::fromStdString(entry.workingDirectory), QString::fromStdString(entry.id)))
         QMessageBox::warning(nullptr, name, tr("%1 could not be started.").arg(name));
 }
 

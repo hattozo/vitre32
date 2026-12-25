@@ -631,6 +631,14 @@ private Q_SLOTS:
         dialog->close();
     }
 
+    void namesPrograms()
+    {
+        // As systemd-escape does it, and as xdg-desktop-portal reads it
+        QCOMPARE(Launcher::ScopeFor("org.example.Editor.desktop", 42), "app-vitre32-org.example.Editor-42.scope");
+        QCOMPARE(Launcher::ScopeFor("discord-phoenix.desktop", 7), "app-vitre32-discord\\x2dphoenix-7.scope");
+        QCOMPARE(Launcher::ScopeFor(".hidden \u00e9", 1), "app-vitre32-\\x2ehidden\\x20\\xc3\\xa9-1.scope");
+    }
+
     void knowsPrograms()
     {
         Write("setup.EXE", "MZ");

@@ -50,6 +50,7 @@ foreach(component
         Libraries/LibVitreMedia
         Services/WindowServer
         Services/SessionManager
+        Services/StartProgram
         Services/Taskbar
         Services/Desktop
         Services/LockScreen
