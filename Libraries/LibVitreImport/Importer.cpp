@@ -305,6 +305,9 @@ private:
             WritePng(FromStrip(item.file, item.resource, item.position, 16), theme / "16x16" / (item.names[0] + ".png"));
             Link(theme / "16x16", item.names, ".png");
         });
+        ForEach("LargeStrips", [&](Item const& item) {
+            WritePng(FromStrip(item.file, item.resource, item.position, 32), theme / "32x32" / (item.names[0] + ".png"));
+        });
         ForEach("Toolbar", [&](Item const& item) {
             WritePng(FromStrip(item.file, item.resource, item.last, 16), theme / "16x16" / (item.names[0] + ".png"));
             WritePng(FromStrip(item.file, std::to_string(item.position), item.last, 16), theme / "16x16" / (item.names[0] + "-hot.png"));

@@ -1,6 +1,8 @@
+find_package(Qt6 REQUIRED COMPONENTS DBus)
 add_library(LibVitreShell STATIC
     About.cpp
     Banner.cpp
+    Battery.cpp
     FileDialog.cpp
     FileModel.cpp
     HelpMenu.cpp
@@ -19,4 +21,4 @@ add_library(LibVitreShell STATIC
     TrashCan.cpp
     Volume.cpp)
 set_target_properties(LibVitreShell PROPERTIES OUTPUT_NAME Vitre32Shell AUTOMOC ON)
-target_link_libraries(LibVitreShell PUBLIC LibVitreCore LibVitreImport Qt6::Widgets PRIVATE LibVitreQtTheme)
+target_link_libraries(LibVitreShell PUBLIC LibVitreCore LibVitreImport Qt6::Widgets PRIVATE Qt6::DBus LibVitreQtTheme)

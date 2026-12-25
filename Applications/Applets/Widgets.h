@@ -19,7 +19,7 @@ QPushButton* Button(QWidget* parent, QString const& text, int x, int y, int widt
 // Each opens its window. Empty arguments except for files.
 void ShowKeyboard();
 void ShowAccessibility();
-void ShowPower();
+void ShowPower(QString const& page);
 void ShowRegional();
 void ShowFonts(QString const& file);
 void ShowUsers();

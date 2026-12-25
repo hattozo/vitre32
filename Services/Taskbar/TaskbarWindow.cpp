@@ -7,6 +7,7 @@
 #include "Dialogs.h"
 #include "EndTask.h"
 #include "SecurityWindow.h"
+#include "BatteryApplet.h"
 #include "Gripper.h"
 #include "QuickLaunch.h"
 #include "TrayWidget.h"
@@ -131,6 +132,7 @@ void TaskbarWindow::AddTray(QHBoxLayout& layout)
     row->addWidget(new TrayWidget);
     auto* volume = new VolumeApplet;
     connect(&m_shell, &ShellClient::VolumeKeyPressed, volume, &VolumeApplet::Step);
+    row->addWidget(new BatteryApplet);
     row->addWidget(volume);
     row->addWidget(new ClockWidget);
     layout.addSpacing(2);

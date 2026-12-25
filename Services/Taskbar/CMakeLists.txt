@@ -2,6 +2,7 @@ find_package(Qt6 REQUIRED COMPONENTS DBus)
 
 add_executable(Taskbar
     Applets.cpp
+    BatteryApplet.cpp
     ButtonSorter.cpp
     ClockWidget.cpp
     CoverScreen.cpp

@@ -493,6 +493,24 @@ TEST(ScreenshotOfARegion)
     CHECK(client.WaitFor([&] { return CountColor(*client.Screenshot(), Green) == 600 * 300; }));
 }
 
+TEST(BatteryInTheTray)
+{
+    Client client;
+    client.StartInput();
+    // There is one from the start, before the loudspeaker and the clock.
+    CHECK(client.Window("Power Meter") == nullptr);
+    int x = 1278;
+    auto const image = client.Screenshot();
+    while (x > 900 && image->At(x, 706) != 0x808080)
+        --x; // the left end of the tray's frame
+    client.MovePointer(x + 14, 706);
+    for (bool const down : { true, false, true, false })
+        client.Button(BTN_LEFT, down);
+    CHECK(client.WaitFor([&] { return client.Window("Power Meter") != nullptr; }));
+    zwlr_foreign_toplevel_handle_v1_close(client.Window("Power Meter")->handle);
+    CHECK(client.WaitFor([&] { return client.Window("Power Meter") == nullptr; }));
+}
+
 TEST(DesktopMenuIsAboveWindows)
 {
     Client client;
@@ -574,6 +592,11 @@ echo "$volume $muted" > "$state.new" && mv "$state.new" "$state"
     for (auto const* name : { "bin/wpctl", "bin/pactl" })
         fs::permissions(s_directory / name, fs::perms::owner_all);
     ::setenv("PATH", ((s_directory / "bin").string() + ":" + std::getenv("PATH")).c_str(), 1);
+
+    fs::create_directories(s_directory / "supply/BAT0");
+    for (auto const& [file, text] : { std::pair { "type", "Battery" }, { "status", "Discharging" }, { "capacity", "63" } })
+        std::ofstream(s_directory / "supply/BAT0" / file) << text << '\n';
+    ::setenv("VITRE_TEST_POWER_SUPPLY", (s_directory / "supply").c_str(), 1);
 
     // A message bus of our own: tray icons must not reach the user's desktop.
     auto const address = "unix:path=" + (s_directory / "bus").string();

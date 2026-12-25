@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Only ever finds programs that this test has made, never the real ones.
+#include <LibVitreShell/Battery.h>
 #include <LibVitreShell/Power.h>
 
 #include <QApplication>
+#include <QDir>
 #include <QFile>
 #include <QMessageBox>
 #include <QTemporaryDir>
@@ -31,6 +33,49 @@ private Q_SLOTS:
         for (auto const* name : { "systemctl", "loginctl", "shutdown", "zzz" })
             QFile::remove(m_directory.filePath(QLatin1String(name)));
         qputenv("PATH", m_directory.path().toUtf8());
+    }
+
+    void readsBatteries()
+    {
+        auto const write = [&](QString const& name, QByteArray const& text) {
+            QVERIFY(QDir().mkpath(QFileInfo(m_directory.filePath("supply/" + name)).path()));
+            QFile file(m_directory.filePath("supply/" + name));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(text + '\n');
+        };
+        auto const read = [&] { return Battery::ReadFiles(m_directory.filePath("supply")); };
+        write("mouse/type", "Battery");
+        write("mouse/scope", "Device");
+        write("mouse/capacity", "50");
+        write("AC/type", "Mains");
+        write("AC/online", "0");
+        QVERIFY(!read().isPresent); // only a mouse
+        for (auto const& [name, text] : { std::pair { "type", "Battery" }, { "status", "Discharging" }, { "capacity", "82" }, { "energy_now", "30000000" }, { "energy_full", "36000000" }, { "power_now", "20000000" } })
+            write(QLatin1String("BAT0/") + name, text);
+        QCOMPARE(Battery::Describe(read()), "1:30 hours (82%) remaining");
+        QCOMPARE(Battery::IconFor(read()), "battery-full");
+        write("BAT0/capacity", "4");
+        write("BAT0/power_now", "0"); // not known yet
+        QCOMPARE(Battery::Describe(read()), "4% remaining");
+        QCOMPARE(Battery::IconFor(read()), "battery-caution");
+        write("BAT0/status", "Charging");
+        write("AC/online", "1");
+        QCOMPARE(Battery::Describe(read()), "On AC power (4%, charging)");
+        // Two: one is full, and the other is used.
+        write("BAT0/status", "Not charging");
+        write("BAT1/type", "Battery");
+        write("BAT1/status", "Discharging");
+        write("BAT1/capacity", "10");
+        write("BAT1/energy_now", "4000000");
+        write("BAT1/energy_full", "40000000");
+        write("BAT1/power_now", "17000000");
+        write("AC/online", "0");
+        QCOMPARE(Battery::Describe(read()), "2:00 hours (45%) remaining");
+
+        auto const ups = Battery::FromUPower({ { "Type", 3u }, { "IsPresent", true }, { "Percentage", 55.4 }, { "State", 2u }, { "TimeToEmpty", qlonglong(1500) } }, true);
+        QVERIFY(ups.isUps && ups.isInUse);
+        QCOMPARE(Battery::Describe(ups), "25 min (55%) remaining");
+        QVERIFY(!Battery::FromUPower({ { "Type", 0u }, { "IsPresent", false } }, false).isPresent); // a desktop computer
     }
 
     void choosesTheProgram()

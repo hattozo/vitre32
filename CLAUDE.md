@@ -87,7 +87,7 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 | `[Display]` | `Main` (the main screen, such as `DP-2`) |
 | `[Monitor DP-2]` | `Mode` (`1920x1080@200000`, in mHz), `Scale`, `Position` (`0,0`) |
 | `[Terminal]` | see `Applications/Terminal/TerminalSettings.h` |
-| `[Taskbar]` | `QuickLaunch` (.desktop ids), `ClockFormat`, `ShowVolumePercent`, `StartText`, `StartIcon`, `AlwaysOnTop`, `AutoHide`, `ShowClock`, `ShowQuickLaunch`, `ShowVolume`, `Graphs` (of CPU and memory) |
+| `[Taskbar]` | `QuickLaunch` (.desktop ids), `ClockFormat`, `ShowVolumePercent`, `StartText`, `StartIcon`, `AlwaysOnTop`, `AutoHide`, `ShowClock`, `ShowQuickLaunch`, `ShowVolume`, `ShowPower` (the plug, also while the battery is not in use), `Graphs` (of CPU and memory) |
 | `[StartMenu]` | `SmallIcons`, `ShowFavorites`, `ShowLogOff`, `ExpandControlPanel`, `ExpandDocuments`, `Hidden` (.desktop ids) |
 | `[Run]`, `[Favorites]` | `Command1`, `Place1` and so on |
 | `[Calculator]` | `Scientific` |
@@ -95,7 +95,7 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 | `[ScreenLock]` | `Minutes` (0 for never), `BeforeSleep` |
 | `[Keyboard]` | `Layout`, `Variant`, `Options` (of XKB, separated by commas), `RepeatDelay`, `CursorBlink` (milliseconds), `RepeatRate` (letters per second) |
 | `[Accessibility]` | `StickyKeys`, `ToggleKeys`, `BounceTime` (milliseconds, 0 for off), `MouseKeys`, `MouseKeysSpeed` (1 to 10); `HighContrast`, `SchemeBefore` |
-| `[Power]` | `ScreenOff`, `Suspend` (minutes, 0 for never) |
+| `[Power]` | `ScreenOff`, `Suspend` (minutes, 0 for never); `Scheme`, `ShowDetails` |
 | `[Notepad]`, `[Paint]` | `Width`, `Height`; `Font`, `WordWrap` |
 | `[Workspaces]` | `Rows`, `Columns` |
 | `[FileManager]` | `View` (0 to 2), `ShowDotfiles`, `ShowToolbar`, `ShowLocationBar`, `ShowStatusBar`, `ShowFolderPane`, `FullAddress`; `WebView`, `OwnWindow`, `SingleClick` (of Folder Options, the last also for the desktop) |
@@ -126,6 +126,8 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 **Ctrl+Alt+Del and shutting down.** `CoverScreen` in the taskbar covers all screens and has windows of its own on a stack (`CoverWindow`): `ShutDownWindow`, and those of `SecurityWindow.cpp`. `PasswordChanger` answers the questions of `passwd`.  `Power` (in `LibVitreShell`) finds the command. The `loginctl` of systemd can't turn the computer off, unlike that of elogind, so `systemctl` does it there. Never try this without a sandbox that hides `/run`: it works.
 
 **Programs that hang.** The compositor pings them (`Toplevel::IsResponding`) when Task Manager asks, with `check_toplevel`. "End Task" (`EndTask.cpp`) closes a window and, if that has no effect, offers `kill_toplevel`.
+
+**Batteries.** `Battery` (in `LibVitreShell`) asks UPower, which also knows UPSs, and otherwise the system. `VITRE_TEST_POWER_SUPPLY=directory` pretends one. The virtual machine shows the original behaviour with a made-up ACPI table (`-acpitable`).
 
 **Console.** It is seen for a moment between two sessions, so `SessionManager` and `vitre32-login` clear it and print nothing there. The login screen's messages are in `journalctl -t vitre32-login`.
 

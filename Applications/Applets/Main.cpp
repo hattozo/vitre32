@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-//   Applets keyboard | accessibility | power | regional | fonts [FILE] | users | network
+//   Applets keyboard | accessibility | power [schemes | meter] | regional | fonts [FILE] | users | network
 #include "Widgets.h"
 
 #include <QApplication>
@@ -19,7 +19,7 @@ int main(int argc, char** argv)
     } static constexpr applets[] = {
         { "keyboard", "KeyboardSettings", ShowKeyboard },
         { "accessibility", "AccessibilityOptions", ShowAccessibility },
-        { "power", "PowerOptions", ShowPower },
+        { "power", "PowerOptions", [] { ShowPower(QCoreApplication::arguments().value(2)); } },
         { "regional", "RegionalOptions", ShowRegional },
         { "users", "UserAccounts", ShowUsers },
         { "network", "NetworkConnections", ShowNetwork },
