@@ -58,6 +58,34 @@ private Q_SLOTS:
         QVERIFY(!wizard.button(QWizard::NextButton)->isEnabled());
     }
 
+    // Only Windows 2000 can do without its ISO.
+    void onlyTheOldestNeedsNoIso()
+    {
+        for (QString const edition : { "2000", "XP" }) {
+            QDir(m_directory.filePath("data/Vitre32/Windows/" + edition)).removeRecursively();
+            SetupWizard wizard;
+            wizard.show();
+            wizard.next();
+            QCOMPARE(wizard.currentId(), int(SetupWizard::Version));
+            for (auto* choice : wizard.currentPage()->findChildren<QRadioButton*>()) {
+                if (choice->property("edition").toString() == edition)
+                    choice->setChecked(true);
+            }
+            wizard.next();
+            QCOMPARE(wizard.currentId(), int(SetupWizard::Artwork));
+            QRadioButton* without = nullptr;
+            for (auto* choice : wizard.currentPage()->findChildren<QRadioButton*>()) {
+                if (choice->text().contains(QLatin1String("without")))
+                    without = choice;
+            }
+            QVERIFY(without);
+            QCOMPARE(without->isVisible(), edition == QLatin1String("2000"));
+            if (without->isVisible())
+                without->click();
+            QCOMPARE(wizard.button(QWizard::NextButton)->isEnabled(), edition == QLatin1String("2000"));
+        }
+    }
+
     void sharesWhatIsThere()
     {
         Write(m_directory.filePath("data/Vitre32/Windows/2000/Manifest.ini"), "[Import]\nEdition=2000\n");

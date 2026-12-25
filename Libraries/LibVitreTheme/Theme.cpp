@@ -156,15 +156,19 @@ bool Theme::IsFor(std::string const& edition, std::filesystem::path const& schem
 std::filesystem::path Theme::ActivePath()
 {
     std::string name;
-    if (auto const* env = std::getenv("VITRE_SCHEME"); env && *env)
+    bool isForced = false; // by a test
+    if (auto const* env = std::getenv("VITRE_SCHEME"); env && *env) {
         name = env;
-    else if (auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()))
+        isForced = true;
+    }
+    if (auto const settings = isForced ? std::nullopt : ConfigFile::Load(XdgPaths::SettingsFile()))
         name = settings->Get("Theme", "Scheme").value_or("");
 
     if (name.starts_with('/'))
         return name;
     if (!name.empty() && name.find('/') == std::string::npos) {
-        if (auto path = XdgPaths::FindResource("Schemes/" + name + ".ini"))
+        // Without the ISO of its version, a visual style falls back to 2000, too.
+        if (auto path = XdgPaths::FindResource("Schemes/" + name + ".ini"); path && (isForced || IsFor(XdgPaths::Edition(), *path)))
             return *path;
         Log(LogLevel::Warning, "Theme", "no color scheme named '" + name + "', using " + DefaultScheme);
     }

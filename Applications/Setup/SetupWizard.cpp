@@ -38,10 +38,10 @@ static constexpr struct {
     char const* name;
     char const* description;
 } s_editions[] = {
-    { "2000", QT_TRANSLATE_NOOP("Setup", "Windows &2000"), QT_TRANSLATE_NOOP("Setup", "The classic look, with all of its color schemes.") },
-    { "XP", QT_TRANSLATE_NOOP("Setup", "Windows &XP"), QT_TRANSLATE_NOOP("Setup", "The colorful Luna style.") },
-    { "Vista", QT_TRANSLATE_NOOP("Setup", "Windows &Vista"), QT_TRANSLATE_NOOP("Setup", "The first Aero style, with a black taskbar.") },
-    { "7", QT_TRANSLATE_NOOP("Setup", "Windows &7"), QT_TRANSLATE_NOOP("Setup", "Aero with large taskbar icons.") },
+    { "2000", QT_TRANSLATE_NOOP("Setup", "Windows &2000"), QT_TRANSLATE_NOOP("Setup", "The classic look, with all of its color schemes. Also works without an ISO.") },
+    { "XP", QT_TRANSLATE_NOOP("Setup", "Windows &XP"), QT_TRANSLATE_NOOP("Setup", "The colorful Luna style. Needs the ISO of Windows XP.") },
+    { "Vista", QT_TRANSLATE_NOOP("Setup", "Windows &Vista"), QT_TRANSLATE_NOOP("Setup", "The first Aero style, with a black taskbar. Needs its ISO.") },
+    { "7", QT_TRANSLATE_NOOP("Setup", "Windows &7"), QT_TRANSLATE_NOOP("Setup", "Aero with large taskbar icons. Needs its ISO.") },
 };
 
 static QString Tr(char const* text) { return QCoreApplication::translate("Setup", text); }
@@ -54,6 +54,9 @@ static QString ImportOf(QString const& edition)
 }
 
 static bool IsImported(QString const& edition) { return QFileInfo::exists(ImportOf(edition) + QStringLiteral("/Manifest.ini")); }
+
+// All later versions consist of pictures.
+static bool NeedsIso(QString const& edition) { return edition != QLatin1String("2000"); }
 
 // The picture of the first and the last page. Nothing from Windows is here yet.
 static QPixmap Watermark()
@@ -110,7 +113,7 @@ SetupWizard::SetupWizard(Purpose purpose)
         return page;
     };
     setPage(Welcome, IsForLoginScreen() ? text(tr("Windows for the Login Screen"), tr("This wizard gives the login screen the pictures and fonts of your copy of Windows.\n\nHave its ISO at hand. You also need the password of an administrator, as the login screen belongs to all users of this computer.\n\nTo continue, click Next.")) : text(tr("Welcome to Vitre32"), tr("This wizard sets up your desktop. You choose which version of Windows it should look like, and where to take the icons, sounds, fonts and pictures of that version from.\n\n"
-                                                       "Have the ISO of your copy of Windows at hand. You can also go on without one, and run this wizard again later from the Control Panel.\n\nTo continue, click Next.")));
+                                                       "Have the ISO of your copy of Windows at hand. Without one, only the look of Windows 2000 is available, with free icons. You can run this wizard again later from the Control Panel.\n\nTo continue, click Next.")));
     setPage(Version, new VersionPage(*this));
     setPage(Artwork, new ArtworkPage(*this));
     setPage(Copying, new CopyingPage(*this));
@@ -305,9 +308,10 @@ ArtworkPage::ArtworkPage(SetupWizard& wizard)
 void ArtworkPage::initializePage()
 {
     m_use->setText(tr("&Take them from this ISO of %1:").arg(NameOf(m_wizard.Edition)));
-    bool const imported = IsImported(m_wizard.Edition);
-    m_without->setText(imported ? tr("&Keep those that were copied before") : tr("&Go on without an ISO, with icons from ReactOS"));
-    m_without->setVisible(imported || !m_wizard.IsForLoginScreen());
+    // The login screen needs the user's own, to copy it.
+    bool const imported = IsImported(m_wizard.Edition) || (!m_wizard.IsForLoginScreen() && XdgPaths::FindImport(m_wizard.Edition.toStdString()));
+    m_without->setText(imported ? tr("&Keep those that were copied before") : tr("&Go on without an ISO, with free icons"));
+    m_without->setVisible(imported || (!m_wizard.IsForLoginScreen() && !NeedsIso(m_wizard.Edition)));
     (imported ? m_without : m_use)->setChecked(true);
     Search();
 }
@@ -439,13 +443,15 @@ void CopyingPage::Ended(QString const& error, QStringList const& problems)
     m_progress->setValue(error.isEmpty() ? 100 : 0);
     if (!error.isEmpty() && m_wizard.IsForLoginScreen())
         m_what->setText(tr("The files could not be copied: %1.\n\nClick Back to choose another ISO.").arg(error));
+    else if (!error.isEmpty() && NeedsIso(m_wizard.Edition))
+        m_what->setText(tr("The files could not be copied: %1.\n\n%2 needs them. Click Back to choose another ISO, or Windows 2000.").arg(error, NameOf(m_wizard.Edition)));
     else if (!error.isEmpty())
         m_what->setText(tr("The files could not be copied: %1.\n\nThe desktop will use other icons for now. You can run Setup again later.").arg(error));
     else if (problems.isEmpty())
         m_what->setText(tr("All files were copied. To continue, click Next."));
     else
         m_what->setText(tr("The files were copied, but this ISO lacks some of them:\n\n%1").arg(problems.mid(0, 8).join(QLatin1Char('\n'))));
-    m_done = error.isEmpty() || !m_wizard.IsForLoginScreen();
+    m_done = error.isEmpty() || !(m_wizard.IsForLoginScreen() || NeedsIso(m_wizard.Edition));
     m_wizard.button(QWizard::BackButton)->setEnabled(true);
     Q_EMIT completeChanged();
 }
@@ -680,7 +686,9 @@ void PreferencesPage::initializePage()
     QStringList names;
     // Those of the version that was chosen, which the settings don't know yet
     auto const edition = static_cast<SetupWizard*>(wizard())->Edition;
-    QStringList directories { ImportOf(edition) };
+    QStringList directories;
+    if (auto const import = XdgPaths::FindImport(edition.toStdString()))
+        directories << QString::fromStdString(import->string());
     for (auto const& resources : XdgPaths::ResourceDirs()) {
         if (auto const path = QString::fromStdString(resources.string()); !path.contains(QLatin1String("/Vitre32/Windows/")))
             directories << path;

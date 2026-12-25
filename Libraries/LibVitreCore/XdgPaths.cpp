@@ -63,11 +63,23 @@ std::string Edition()
 {
     auto const settings = ConfigFile::Load(SettingsFile());
     auto const chosen = settings ? settings->Get("Shell", "Edition").value_or("") : "";
-    for (auto const edition : s_editions) {
-        if (chosen == edition)
-            return std::string(edition);
+    bool const isKnown = std::find(std::begin(s_editions), std::end(s_editions), chosen) != std::end(s_editions);
+    // Only Windows 2000 works without its ISO, with free icons.
+    return isKnown && (chosen == s_editions[0] || FindImport(chosen)) ? chosen : std::string(s_editions[0]);
+}
+
+std::optional<fs::path> FindImport(std::string const& edition)
+{
+    if (edition.empty() || edition.find('/') != std::string::npos || edition[0] == '.')
+        return {};
+    auto directories = DataDirs();
+    directories.insert(directories.begin(), DataHome());
+    std::error_code ec;
+    for (auto const& directory : directories) {
+        if (auto import = directory / "Vitre32/Windows" / edition; fs::is_regular_file(import / "Manifest.ini", ec))
+            return import;
     }
-    return "2000";
+    return {};
 }
 
 std::string Wallpaper()
@@ -93,17 +105,10 @@ std::string IconTheme()
 std::vector<fs::path> ResourceDirs()
 {
     std::vector<fs::path> dirs;
-    std::error_code ec;
-    if (auto imported = DataHome() / "Vitre32/Windows" / Edition(); fs::is_directory(imported, ec))
-        dirs.push_back(std::move(imported));
-    // One for all users, which the login screen can see, too. Never both: that one
-    // is often older, and of two icon themes with the same name Qt takes the last.
-    for (auto const& dir : DataDirs()) {
-        if (!dirs.empty())
-            break;
-        if (auto imported = dir / "Vitre32/Windows" / Edition(); fs::is_directory(imported, ec))
-            dirs.push_back(std::move(imported));
-    }
+    // Only one import, and never also the one for all users: that is often older,
+    // and of two icon themes with the same name Qt takes the last.
+    if (auto import = FindImport(Edition()))
+        dirs.push_back(std::move(*import));
     if (auto dir = AbsoluteFromEnv("VITRE_RES_DIR"))
         dirs.push_back(*dir);
     dirs.push_back(DataHome() / "Vitre32");

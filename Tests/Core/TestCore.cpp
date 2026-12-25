@@ -160,13 +160,36 @@ TEST(UsesOnlyOneImport)
         }
         return found;
     };
+    auto const import = [&](fs::path const& path) {
+        fs::create_directories(path);
+        std::ofstream(path / "Manifest.ini") << "[Import]\n";
+    };
     CHECK(imports().empty());
     auto const all = directory.path / "all/Vitre32/Windows/2000";
     auto const own = directory.path / "home/Vitre32/Windows/2000";
-    fs::create_directories(all);
+    import(all);
     CHECK(imports() == std::vector<fs::path> { all });
-    fs::create_directories(own);
+    import(own);
     CHECK(imports() == std::vector<fs::path> { own });
+
+    // Later versions than 2000 only exist with the artwork of their ISO.
+    fs::create_directories(directory.path / "config/Vitre32");
+    auto const choose = [&](std::string const& edition) {
+        std::ofstream(XdgPaths::SettingsFile()) << "[Shell]\nEdition=" + edition + "\n[NextSession]\nEdition=Vista\nScheme=Windows Aero\n";
+    };
+    for (auto const* edition : { "XP", "Vista", "7", "../2000", "95", "" }) {
+        choose(edition);
+        CHECK(XdgPaths::Edition() == "2000" && !XdgPaths::IsSince("XP"));
+    }
+    fs::create_directories(directory.path / "home/Vitre32/Windows/XP"); // nothing in it
+    choose("XP");
+    CHECK(XdgPaths::Edition() == "2000" && !XdgPaths::FindImport("XP"));
+    import(directory.path / "all/Vitre32/Windows/XP");
+    CHECK(XdgPaths::Edition() == "XP" && XdgPaths::IsSince("XP") && !XdgPaths::IsSince("Vista"));
+    Vitre::NextSession::Apply(); // to one without artwork
+    CHECK(XdgPaths::Edition() == "XP");
+    CHECK(!Vitre::ConfigFile::Load(XdgPaths::SettingsFile())->Get("NextSession", "Edition"));
+    CHECK(!XdgPaths::FindImport("../Windows/XP") && !XdgPaths::FindImport("..") && !XdgPaths::FindImport(""));
     for (int i = 0; i < 3; ++i)
         before[i].empty() ? ::unsetenv(names[i]) : ::setenv(names[i], before[i].c_str(), 1);
 }

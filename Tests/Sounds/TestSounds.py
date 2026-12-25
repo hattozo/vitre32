@@ -18,6 +18,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as name:  # a progr
     artwork = directory / "data/Vitre32/Windows/2000"
     (artwork / "Sounds").mkdir(parents=True)
     (artwork / "SoundSchemes").mkdir()
+    (artwork / "Manifest.ini").write_text("[Import]\nEdition=2000\n")
     (artwork / "SoundSchemes/Windows Default.ini").write_text("[Sounds]\nSystemStart=on.wav\nSystemExit=off.wav\n")
     for sound in "on.wav", "off.wav":  # two seconds
         header = b"RIFF\0\0\0\0WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, 8000, 8000, 1, 8)

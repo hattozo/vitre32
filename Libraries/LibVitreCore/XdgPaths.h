@@ -19,10 +19,14 @@ std::vector<std::filesystem::path> DataDirs();
 std::filesystem::path SettingsFile();
 
 // The version of Windows to look like: 2000, XP, Vista or 7, from [Shell] Edition.
+// Always 2000 if the ISO of the chosen one was never imported.
 std::string Edition();
-// "Windows 2000", for texts that say what the desktop looks like.
+// Where the artwork of a version is that ImportWindows took from its ISO: the
+// user's own, or else the one for all users. None without an import.
+std::optional<std::filesystem::path> FindImport(std::string const& edition);
 // Whether that is this version or a later one: IsSince("Vista")
 bool IsSince(std::string_view edition);
+// "Windows 2000", for texts that say what the desktop looks like.
 std::string EditionName();
 // The icon theme with the artwork of that version, which falls back to "Vitre32"
 // for anything it lacks. That one also stands in if nothing was imported.

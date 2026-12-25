@@ -44,7 +44,9 @@ void Apply()
     auto const edition = settings.Get(s_section, "Edition").value_or("");
     if (edition.empty())
         return;
-    SwitchEdition(settings, edition, settings.Get(s_section, "Scheme").value_or(""));
+    // Its artwork may be gone since.
+    if (edition == "2000" || XdgPaths::FindImport(edition))
+        SwitchEdition(settings, edition, settings.Get(s_section, "Scheme").value_or(""));
     settings.Remove(s_section, "Edition");
     settings.Remove(s_section, "Scheme");
     settings.Save(path);
