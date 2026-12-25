@@ -6,7 +6,7 @@
 #include <QStringList>
 #include <QTimer>
 
-class QSlider;
+class QAbstractSlider;
 
 namespace Vitre {
 
@@ -58,6 +58,6 @@ private:
 
 // Lets the user hear how loud it is now, as Windows does: once the slider is let
 // go, or was moved by a click or a key.
-void DingAfterChanges(QSlider&);
+void DingAfterChanges(QAbstractSlider&);
 
 }

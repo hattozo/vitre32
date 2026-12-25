@@ -177,15 +177,15 @@ void Volume::Send()
     m_writer.start(QStringLiteral("/bin/sh"), { QStringLiteral("-c"), m_waiting.takeFirst().last() });
 }
 
-void DingAfterChanges(QSlider& slider)
+void DingAfterChanges(QAbstractSlider& slider)
 {
     // Setting the volume takes the sound system a moment.
     auto* timer = new QTimer(&slider);
     timer->setSingleShot(true);
     timer->setInterval(120);
     QObject::connect(timer, &QTimer::timeout, &slider, [] { Sound::Play("SystemDefault"); });
-    QObject::connect(&slider, &QSlider::sliderReleased, timer, qOverload<>(&QTimer::start));
-    QObject::connect(&slider, &QSlider::actionTriggered, timer, [timer](int action) {
+    QObject::connect(&slider, &QAbstractSlider::sliderReleased, timer, qOverload<>(&QTimer::start));
+    QObject::connect(&slider, &QAbstractSlider::actionTriggered, timer, [timer](int action) {
         if (action != QAbstractSlider::SliderMove && action != QAbstractSlider::SliderNoAction)
             timer->start();
     });

@@ -615,6 +615,9 @@ void Toplevel::RefreshFrame(bool force)
     look.hovered = m_hoveredButton;
     look.pressed = m_pressedButton;
     look.glass = m_server.HasGlass();
+    look.glassTop = std::clamp(m_glassTop, 0, box.height);
+    if (look.glassTop > 0)
+        look.title.clear();
     m_frame->Update(look, m_server.CurrentTheme(), m_server.TitleText(), force);
 
     static bool const s_testGlass = std::getenv("VITRE_TEST_GLASS");
@@ -631,6 +634,12 @@ void Toplevel::RefreshFrame(bool force)
     glass.corner = 8;
     glass.tint = { 0, 0, 1, 0.25f };
     m_testGlass->Update(glass);
+}
+
+void Toplevel::ExtendGlass(int height)
+{
+    if (std::exchange(m_glassTop, height) != height)
+        RefreshFrame();
 }
 
 void Toplevel::MarkAsDialog()

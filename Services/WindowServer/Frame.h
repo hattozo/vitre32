@@ -34,6 +34,9 @@ public:
         int hovered { -1 };       // a Button, or -1
         int pressed { -1 };
         bool glass { false }; // of Windows Vista
+        // How far the glass goes on into the content. Without a title and an icon
+        // then, as that is also seen there.
+        int glassTop { 0 };
         bool operator==(Look const&) const = default;
     };
 
@@ -64,7 +67,7 @@ private:
     std::vector<Button> Buttons() const;
     bool IsEnabled(Button) const;
     // Dialogs have none.
-    bool HasIcon() const { return m_look.canMinimize || m_look.canMaximize; }
+    bool HasIcon() const { return (m_look.canMinimize || m_look.canMaximize) && m_look.glassTop == 0; }
     void DrawAll(Canvas&, Theme const&) const;
     void DrawTop(Theme const&, TextRenderer const&);
     void DrawGlassButtons(Canvas&, Theme const&) const;

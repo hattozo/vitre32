@@ -16,7 +16,7 @@ class Thumbnails final : public QObject {
 public:
     static constexpr int Size = 96;
 
-    explicit Thumbnails(QObject* parent = nullptr);
+    explicit Thumbnails(QObject* parent = nullptr, int size = Size);
     ~Thumbnails() override;
 
     static bool IsPicture(QFileInfo const&); // by its name
@@ -29,6 +29,7 @@ Q_SIGNALS:
 private:
     static QString KeyOf(QFileInfo const&);
 
+    int const m_size;
     QCache<QString, QPixmap> m_pixmaps;
     QSet<QString> m_waiting;
     QThreadPool m_threads;

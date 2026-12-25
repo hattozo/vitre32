@@ -21,6 +21,9 @@ protected:
     void drawRow(QPainter*, QStyleOptionViewItem const&, QModelIndex const&) const override;
     void mousePressEvent(QMouseEvent*) override;
     void mouseReleaseEvent(QMouseEvent*) override;
+
+private:
+    bool const m_isVista;
 };
 
 }

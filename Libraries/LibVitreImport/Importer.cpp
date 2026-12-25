@@ -23,7 +23,7 @@ namespace Vitre::Import {
 namespace fs = std::filesystem;
 
 // Raise it when an earlier import lacks something that programs rely on.
-static constexpr char const* FormatVersion = "16"; // raise it when an import gives more than before
+static constexpr char const* FormatVersion = "17"; // raise it when an import gives more than before
 
 static std::optional<fs::path> FindIn(fs::path const& directory, std::string_view name)
 {
@@ -494,8 +494,11 @@ private:
         fs::create_directories(m_out / "Bitmaps");
         ForEach("Bitmaps", [&](Item const& item) {
             // Those for web pages are whole files.
-            bool const isFile = item.resource.ends_with(".BMP");
-            auto const data = Open(item.file).Find({ isFile ? PortableExecutable::Html : PortableExecutable::Bitmap, {} }, ResourceName(item.resource));
+            auto const& file = Open(item.file);
+            auto data = file.Find({ PortableExecutable::Bitmap, {} }, ResourceName(item.resource));
+            bool const isFile = !data && item.resource.ends_with(".BMP");
+            if (isFile)
+                data = file.Find({ PortableExecutable::Html, {} }, ResourceName(item.resource));
             if (!data)
                 throw Error(item.file + " has no bitmap " + item.resource);
             auto const to = m_out / "Bitmaps" / (item.names[0] + ".png");

@@ -121,6 +121,11 @@ Glass SurfaceEffects::Look(Entry const& entry) const
 
 void SurfaceEffects::Apply(Entry& entry)
 {
+    if (auto* window = m_server.ToplevelFor(entry.surface)) {
+        if (std::exchange(entry.isGlassNew, false))
+            window->ExtendGlass(entry.glassArea.height);
+        return;
+    }
     auto* tree = TreeOf(entry.surface);
     if (!tree)
         return;

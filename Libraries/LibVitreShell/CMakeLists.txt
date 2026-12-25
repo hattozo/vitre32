@@ -12,6 +12,7 @@ add_library(LibVitreShell STATIC
     IconDelegate.cpp
     IconView.cpp
     Launcher.cpp
+    LevelMeter.cpp
     MissingParts.cpp
     OpenWithDialog.cpp
     PathBar.cpp
@@ -26,6 +27,7 @@ add_library(LibVitreShell STATIC
     TrashCan.cpp
     Usage.cpp
     Volume.cpp
+    VolumeSlider.cpp
     WinePrograms.cpp)
 set_target_properties(LibVitreShell PROPERTIES OUTPUT_NAME Vitre32Shell AUTOMOC ON)
 target_link_libraries(LibVitreShell PUBLIC LibVitreCore LibVitreImport Qt6::Widgets PRIVATE Qt6::DBus Qt6::Network LibVitreQtTheme)

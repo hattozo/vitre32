@@ -78,14 +78,23 @@ bool FileTransfer::Stopped()
 
 void FileTransfer::Fail(QString const& path, QString const& reason) { m_errors << QStringLiteral("%1: %2").arg(path, reason); }
 
+void FileTransfer::Report(QString const& file)
+{
+    if (m_callbacks.items)
+        m_callbacks.items(m_items, m_allItems);
+    m_callbacks.progress(file, m_done, m_total);
+}
+
 void FileTransfer::Run()
 {
     if (m_kind == Kind::Delete) {
-        m_total = m_sources.size();
+        m_total = m_allItems = m_sources.size();
         for (auto const& source : m_sources) {
             if (Stopped())
                 return;
-            m_callbacks.progress(source, m_done++, m_total);
+            Report(source);
+            ++m_done;
+            ++m_items;
             std::error_code ec;
             fs::remove_all(Native(source), ec); // removes links, not what they point to
             if (ec)
@@ -96,13 +105,17 @@ void FileTransfer::Run()
 
     for (auto const& source : m_sources) {
         QFileInfo const info(source);
+        ++m_allItems;
         if (!IsRealDir(info)) {
             m_total += info.isSymLink() ? 0 : info.size();
             continue;
         }
-        QDirIterator it(source, QDir::Files | QDir::Hidden | QDir::System | QDir::NoSymLinks, QDirIterator::Subdirectories);
-        while (it.hasNext() && !Stopped())
-            m_total += it.nextFileInfo().size();
+        QDirIterator it(source, QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System | QDir::NoSymLinks, QDirIterator::Subdirectories);
+        while (it.hasNext() && !Stopped()) {
+            auto const file = it.nextFileInfo();
+            ++m_allItems;
+            m_total += file.isDir() ? 0 : file.size();
+        }
     }
 
     auto const directory = QFileInfo(m_directory).canonicalFilePath();
@@ -110,6 +123,7 @@ void FileTransfer::Run()
         Fail(m_directory, Tr("The directory does not exist"));
         return;
     }
+    m_place = directory;
     for (auto const& source : m_sources) {
         if (Stopped())
             return;
@@ -128,18 +142,25 @@ void FileTransfer::Run()
                 continue; // it is already there
             name = UniqueName(directory, name);
         }
-        auto const target = directory + QLatin1Char('/') + name;
-        bool const isNew = !Exists(QFileInfo(target));
+        auto target = directory + QLatin1Char('/') + name;
+        bool isNew = !Exists(QFileInfo(target));
+        m_renamed.clear();
         Transfer(source, target);
+        if (!m_renamed.isEmpty()) {
+            target = m_renamed;
+            isNew = true;
+        }
         if (isNew && Exists(QFileInfo(target)) && (m_kind == Kind::Copy || !Exists(QFileInfo(source))))
             m_results.append({ source, target });
     }
 }
 
-void FileTransfer::Transfer(QString const& source, QString const& target)
+void FileTransfer::Transfer(QString const& source, QString const& wanted)
 {
     if (Stopped())
         return;
+    ++m_items;
+    auto target = wanted;
     QFileInfo const from(source);
     QFileInfo const to(target);
     bool const directory = IsRealDir(from);
@@ -167,6 +188,13 @@ void FileTransfer::Transfer(QString const& source, QString const& target)
         case Answer::Cancel:
             m_stopped = true;
             return;
+        case Answer::KeepBoth:
+            if (directory)
+                return;
+            target = to.absolutePath() + QLatin1Char('/') + UniqueName(to.absolutePath(), to.fileName());
+            if (to.absolutePath() == m_place)
+                m_renamed = target;
+            break;
         }
     }
 
@@ -175,7 +203,7 @@ void FileTransfer::Transfer(QString const& source, QString const& target)
         fs::rename(Native(source), Native(target), ec);
         if (!ec) {
             m_done += directory || from.isSymLink() ? 0 : from.size();
-            m_callbacks.progress(source, m_done, m_total);
+            Report(source);
             return;
         }
         if (ec != std::errc::cross_device_link) {
@@ -244,6 +272,8 @@ bool FileTransfer::CopyFile(QString const& source, QString const& target, bool r
         return false;
     }
     QByteArray buffer(1024 * 1024, Qt::Uninitialized);
+    // To look at the window: milliseconds for each megabyte
+    static int const slowDown = qEnvironmentVariableIntValue("VITRE_TEST_SLOW_COPY");
     while (true) {
         if (Stopped())
             return false;
@@ -255,7 +285,9 @@ bool FileTransfer::CopyFile(QString const& source, QString const& target, bool r
             return false;
         }
         m_done += count;
-        m_callbacks.progress(source, m_done, m_total);
+        Report(source);
+        if (slowDown > 0)
+            ::usleep(useconds_t(slowDown) * 1000);
     }
     if (!out.flush()) {
         Fail(target, out.errorString());

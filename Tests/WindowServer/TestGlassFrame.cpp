@@ -70,6 +70,22 @@ TEST(FramesAreMadeOfGlass)
     CHECK(client.WaitFor([&] { return IsNear(client.Screenshot()->At(Left + 4, Y + 100), Tinted(Desktop, 64 / 255.0)); }));
 }
 
+// As in Explorer
+TEST(GlassGoesOnIntoTheWindow)
+{
+    Client client;
+    TestWindow window(client, "Window", Green);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(X, Y) == Green && client.Screenshot()->At(Left + 7, Y + 20) == 0; }));
+    vitre_shell_v1_set_glass(client.shell, window.surface, VITRE_SHELL_V1_GLASS_WINDOW, 0, 0, 1, 40, 0, 0);
+    wl_surface_commit(window.surface);
+    // The line around the content begins lower, and the content stays.
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(Left + 7, Y + 20) != 0; }));
+    CHECK(client.Screenshot()->At(Left + 7, Y + 100) == 0 && client.Screenshot()->At(X, Y) == Green);
+    vitre_shell_v1_set_glass(client.shell, window.surface, VITRE_SHELL_V1_GLASS_WINDOW, 0, 0, 0, 0, 0, 0);
+    wl_surface_commit(window.surface);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(Left + 7, Y + 20) == 0; }));
+}
+
 TEST(ButtonsLightUpSlowly)
 {
     Client client;

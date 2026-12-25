@@ -14,6 +14,7 @@ class QAbstractItemView;
 class QActionGroup;
 class QLabel;
 class QMenu;
+class QMenuBar;
 class QItemSelectionModel;
 class QListView;
 class QStackedWidget;
@@ -31,6 +32,15 @@ class FolderTree;
 class InfoPanel;
 class TaskPane;
 class TileView;
+class VistaIcons;
+class CommandBar;
+class ControlPages;
+class DetailsPane;
+class FoldersTitle;
+class LinksPane;
+class NavigationBar;
+class PreviewPane;
+class SearchResults;
 class TrashView;
 
 class MainWindow final : public QMainWindow {
@@ -48,6 +58,9 @@ public:
 protected:
     bool eventFilter(QObject*, QEvent*) override;
     void resizeEvent(QResizeEvent*) override;
+    void changeEvent(QEvent*) override;
+    void keyPressEvent(QKeyEvent*) override;
+    void keyReleaseEvent(QKeyEvent*) override;
 
 private:
     // All tabs share the views. This is what differs.
@@ -68,6 +81,21 @@ private:
     void CreateViews();
     void CreateActions();
     void CreateToolBars();
+    // What only Windows Vista has: MainWindowVista.cpp
+    void CreateVistaBars();
+    void CreateVistaPane();
+    void LayOutLikeVista();
+    void FitVista(); // what is shown around the files at this place
+    void UpdateCommands();
+    void UpdateDetails();
+    void UpdateLinks();
+    void Search(QString const& text);
+    static bool HasClassicControl();
+    static void SetClassicControl(bool);
+    void EndSearch();
+    bool HideMenu();
+    bool OpenHiddenMenu(QKeyEvent const&);
+    bool IsSearching() const { return m_isSearching; }
     void ShowComputer();
     void ShowControlPanel();
     void ShowCategories();
@@ -81,6 +109,9 @@ private:
     void SetView(int number, bool settingsChanged = true);
     QAbstractItemView* CurrentView() const;
 
+    int PageOfView() const;
+    QString Here() const; // with the page of the Control Panel
+
     // With a file, its directory is shown and the file selected.
     void Navigate(QString const& path, bool remember = true);
     void GoInHistory(int step);
@@ -89,6 +120,7 @@ private:
     QString ParentOf(QString const& path) const;
 
     void Open(QModelIndex const&);
+    void Open(QFileInfo const&);
     void Create(QString const& name, bool directory);
     void Rename();
     void RenameTo(QString const& path, QString const& name);
@@ -116,6 +148,7 @@ private:
     void OpenFolder(QString const& path);
 
     Launcher m_launcher;
+    bool const m_isVista;
     bool m_startWithFolders;
     FolderOptions m_options;
     FileModel* m_model;
@@ -127,20 +160,40 @@ private:
     QListView* m_icons;
     FileTable* m_table;
     bool m_fitColumns { false }; // once the files are listed
-    QToolBar* m_tools;
-    QToolBar* m_location;
+    QToolBar* m_tools { nullptr };
+    QToolBar* m_location { nullptr };
     QListView* m_list;
     QListView* m_computer; // the disks, and the Control Panel
     QStandardItemModel* m_computerModel;
-    InfoPanel* m_info;
-    TaskPane* m_tasks; // instead of it in Windows XP
+    InfoPanel* m_info { nullptr };
+    TaskPane* m_tasks { nullptr }; // instead of it in Windows XP
     QListView* m_control;    // the programs that change settings
     QStandardItemModel* m_controlModel;
     TileView* m_categories; // of it, in Windows XP
     QStandardItemModel* m_categoryModel;
     QString m_category; // the one that is open
     TrashView* m_trashView;
-    AddressBar* m_address;
+    AddressBar* m_address { nullptr };
+    NavigationBar* m_navigation { nullptr };
+    CommandBar* m_commands { nullptr };
+    QMenuBar* m_menuBar { nullptr };
+    LinksPane* m_links { nullptr };
+    FoldersTitle* m_foldersTitle { nullptr };
+    DetailsPane* m_details { nullptr };
+    PreviewPane* m_preview { nullptr };
+    VistaIcons* m_vistaIcons { nullptr };
+    ControlPages* m_pages { nullptr };
+    QWidget* m_classicControl { nullptr };
+    SearchResults* m_results { nullptr };
+    bool m_isSearching { false };
+    bool m_showsPane { true };
+    bool m_hasPictures { false }; // in this folder
+    bool m_altAlone { false };
+    QAction* m_showNavigation { nullptr };
+    QAction* m_showDetails { nullptr };
+    QAction* m_showPreview { nullptr };
+    QAction* m_showMenu { nullptr };
+    QAction* m_refresh { nullptr };
     QLabel* m_status;
     QLabel* m_sizes;
     QLabel* m_zone;

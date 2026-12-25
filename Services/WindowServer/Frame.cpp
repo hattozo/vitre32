@@ -127,7 +127,7 @@ void Frame::DrawGlassButtons(Canvas& canvas, Theme const& theme) const
 void Frame::DrawAll(Canvas& canvas, Theme const& theme) const
 {
     if (m_look.glass) {
-        GlassFrame::DrawBorder(canvas, m_layout.frame, theme, m_look.state, m_look.maximized);
+        GlassFrame::DrawBorder(canvas, m_layout.frame, theme, m_look.state, m_look.maximized, m_look.glassTop);
         return; // the rest comes after the light behind the title
     }
     StylePainter::DrawWindowFrame(canvas, m_layout.frame, theme, m_look.state, m_look.resizable);
@@ -290,8 +290,9 @@ void Frame::UpdateGlass(Theme const& theme, bool force)
     auto const tint = GlassFrame::TintOf(theme, m_look.state, m_look.maximized);
     Glass glass;
     auto const shown = m_look.maximized ? Strips()[0] : f;
-    glass.area = { shown.x - c.x, shown.y - c.y, shown.width, shown.height };
-    glass.hole = { 0, 0, c.width, c.height };
+    int const top = m_look.glassTop;
+    glass.area = { shown.x - c.x, shown.y - c.y, shown.width, shown.height + (m_look.maximized ? top : 0) };
+    glass.hole = { 0, top, c.width, c.height - top };
     glass.corner = m_look.maximized ? 0 : GlassFrame::CornerRadius;
     glass.tint = { float(tint.color.r) / 255, float(tint.color.g) / 255, float(tint.color.b) / 255, float(tint.opacity) };
     glass.stripes = float(tint.stripes);

@@ -11,6 +11,9 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QScreen>
+#include <QShortcut>
+
+#include <algorithm>
 
 namespace Vitre {
 
@@ -51,7 +54,10 @@ void GlassPopup::ShowAt(QPoint corner)
     show();
 }
 
-void GlassPopup::ShowInCorner(QWidget& icon)
+void GlassPopup::ShowInCorner(QWidget& icon) { ShowFrom(icon, false); }
+void GlassPopup::ShowAbove(QWidget& icon) { ShowFrom(icon, true); }
+
+void GlassPopup::ShowFrom(QWidget& icon, bool centered)
 {
     if (isVisible()) {
         hide();
@@ -60,7 +66,10 @@ void GlassPopup::ShowInCorner(QWidget& icon)
     m_icon = &icon;
     auto const area = icon.window()->screen()->geometry();
     auto const size = FrameSize();
-    ShowAt({ area.right() + 1 - size.width(), TopOfTaskbar(icon) - size.height() });
+    int x = area.right() + 1 - size.width();
+    if (centered)
+        x = std::clamp(icon.mapToGlobal(icon.rect().center()).x() + 1 - size.width() / 2, area.left(), x);
+    ShowAt({ x, TopOfTaskbar(icon) - size.height() });
 }
 
 void GlassPopup::mousePressEvent(QMouseEvent* event)
@@ -106,11 +115,13 @@ GlassLink::GlassLink(QString const& text, QWidget* parent)
     , m_text(text)
 {
     setCursor(Qt::PointingHandCursor);
-    setAccessibleName(text);
+    setAccessibleName(QString(text).remove(QLatin1Char('&')));
+    if (auto const keys = QKeySequence::mnemonic(text); !keys.isEmpty())
+        connect(new QShortcut(keys, this), &QShortcut::activated, this, &GlassLink::Clicked);
     resize(sizeHint());
 }
 
-QSize GlassLink::sizeHint() const { return { fontMetrics().horizontalAdvance(m_text), fontMetrics().height() }; }
+QSize GlassLink::sizeHint() const { return fontMetrics().size(Qt::TextShowMnemonic, m_text); }
 
 void GlassLink::paintEvent(QPaintEvent*)
 {
@@ -118,8 +129,8 @@ void GlassLink::paintEvent(QPaintEvent*)
     auto shown = font();
     shown.setUnderline(underMouse());
     painter.setFont(shown);
-    painter.setPen(QColor(0, 102, 204)); // "flyoutstyle.link"
-    painter.drawText(rect(), Qt::AlignCenter, m_text);
+    painter.setPen(m_color);
+    painter.drawText(rect(), Qt::AlignCenter | Qt::TextShowMnemonic, m_text);
 }
 
 void GlassLink::mouseReleaseEvent(QMouseEvent* event)

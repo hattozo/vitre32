@@ -15,6 +15,8 @@ public:
     ViewerWindow();
 
     void Open(QString const& path);
+    // All pictures of the directory one after another, on the whole screen
+    void StartSlideShow();
     QString const& Path() const { return m_path; }
 
 protected:

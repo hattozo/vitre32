@@ -90,6 +90,9 @@ void PlaceInCorner(QWidget&);
 // away.
 enum class GlassKind { Shell, Window, InactiveWindow };
 bool CanHaveGlass();
+// Whether it can also go on from the title into an ordinary window, down to the
+// height of the place. The window then has no title.
+bool CanExtendGlass();
 void SetGlass(QWidget const&, GlassKind, QRect const&, int corner = 0, bool hasLowerCorners = false);
 // The same from the first picture on: `set` is called as soon as there is a surface.
 void WhenItHasASurface(QWidget&, std::function<void()> set);

@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "TileView.h"
 
+#include "VistaViews.h"
+
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
+#include <LibVitreTheme/Skin.h>
 
 #include <QMouseEvent>
 #include <QPainter>
@@ -41,9 +44,10 @@ void TileView::Arrange()
     if (!model())
         return;
     bool const isCategories = m_look == Look::Categories;
-    int const pitchX = isCategories ? 272 : 218;
-    int const pitchY = isCategories ? 62 : 58;
-    int const left = isCategories ? 20 : 16;
+    bool const isDrives = m_look == Look::Drives;
+    int const pitchX = isCategories ? 272 : isDrives ? 226 : 218;
+    int const pitchY = isCategories ? 62 : isDrives ? 54 : 58;
+    int const left = isCategories ? 20 : isDrives ? 6 : 16;
     int const columns = std::max(1, (viewport()->width() - left) / pitchX);
     int y = isCategories ? 62 : 0;
     int column = 0;
@@ -54,17 +58,17 @@ void TileView::Arrange()
             if (column > 0)
                 y += pitchY;
             if (row > 0)
-                y += 11;
+                y += isDrives ? 4 : 11;
             group = next;
             m_titles << Title { group, y };
-            y += 31;
+            y += isDrives ? 24 : 31;
             column = 0;
         }
         if (column == columns) {
             column = 0;
             y += pitchY;
         }
-        m_places << QRect(left + column * pitchX, y, pitchX - 8, s_icon + 6);
+        m_places << QRect(left + column * pitchX, y, pitchX - 8, isDrives ? 49 : s_icon + 6);
         ++column;
     }
     m_height = y + pitchY + 10;
@@ -154,9 +158,10 @@ QModelIndex TileView::moveCursor(CursorAction action, Qt::KeyboardModifiers)
 void TileView::mouseMoveEvent(QMouseEvent* event)
 {
     auto const index = indexAt(event->position().toPoint());
-    if (m_look == Look::Categories && index != m_hovered) {
+    if (m_look != Look::Groups && index != m_hovered) {
         m_hovered = index;
-        viewport()->setCursor(index.isValid() ? Qt::PointingHandCursor : Qt::ArrowCursor);
+        if (m_look == Look::Categories)
+            viewport()->setCursor(index.isValid() ? Qt::PointingHandCursor : Qt::ArrowCursor);
         viewport()->update();
     }
     QListView::mouseMoveEvent(event);
@@ -177,9 +182,54 @@ void TileView::leaveEvent(QEvent* event)
     QListView::leaveEvent(event);
 }
 
+void TileView::PaintDrives(QPainter& painter)
+{
+    painter.fillRect(viewport()->rect(), palette().base());
+    int const offset = verticalOffset();
+    for (auto const& title : m_titles) {
+        int count = 0;
+        for (int row = 0; row < m_places.size(); ++row)
+            count += model()->index(row, 0, rootIndex()).data(GroupRole).toString() == title.text;
+        auto const text = QStringLiteral("%1 (%2)").arg(title.text).arg(count);
+        painter.setPen(QColor(0, 51, 153));
+        QRect const line(12, title.y - offset, viewport()->width() - 24, 20);
+        painter.drawText(line, Qt::AlignLeft | Qt::AlignVCenter, text);
+        int const from = line.left() + fontMetrics().horizontalAdvance(text) + 6;
+        painter.fillRect(from, line.center().y() + 1, line.right() - from, 1, QColor(226, 233, 240));
+    }
+    auto const* skin = ThemeWatcher::Instance().Current().GetSkin();
+    for (int row = 0; row < m_places.size(); ++row) {
+        auto const index = model()->index(row, 0, rootIndex());
+        auto const area = visualRect(index);
+        if (!area.intersects(viewport()->rect()))
+            continue;
+        DrawVistaSelection(painter, area, selectionModel()->isSelected(index), index == m_hovered, hasFocus());
+        index.data(Qt::DecorationRole).value<QIcon>().paint(&painter, QRect(area.x() + 2, area.y(), 48, 48));
+        QRect const text(area.x() + 55, area.y() + 1, area.width() - 58, 15);
+        painter.setPen(Qt::black);
+        painter.drawText(text, Qt::AlignLeft | Qt::AlignVCenter, fontMetrics().elidedText(index.data().toString(), Qt::ElideMiddle, text.width()));
+        double const used = index.data(UsedRole).toDouble();
+        if (skin && used >= 0) {
+            QRect const bar(text.x(), area.y() + 17, 157, 14);
+            QtCanvas canvas(painter);
+            skin->Draw(canvas, FromQRect(bar), "progress.bar");
+            painter.save();
+            painter.setClipRect(bar.adjusted(0, 0, -int(bar.width() * (1 - std::min(used, 1.0))), 0));
+            skin->Draw(canvas, FromQRect(bar), used > 0.9 ? "progress.fill(error)" : "progress.fill(partial)");
+            painter.restore();
+        }
+        painter.setPen(QColor(109, 109, 109));
+        painter.drawText(QRect(text.x(), area.y() + 32, text.width(), 15), Qt::AlignLeft | Qt::AlignVCenter, index.data(DetailRole).toString());
+    }
+}
+
 void TileView::paintEvent(QPaintEvent*)
 {
     QPainter painter(viewport());
+    if (m_look == Look::Drives) {
+        PaintDrives(painter);
+        return;
+    }
     auto const& theme = ThemeWatcher::Instance().Current();
     bool const isCategories = m_look == Look::Categories;
     int const offset = verticalOffset();

@@ -9,9 +9,10 @@ namespace Vitre {
 
 static constexpr qint64 s_largest = 200 * 1024 * 1024; // of a file
 
-Thumbnails::Thumbnails(QObject* parent)
+Thumbnails::Thumbnails(QObject* parent, int size)
     : QObject(parent)
-    , m_pixmaps(1000)
+    , m_size(size)
+    , m_pixmaps(size > 200 ? 200 : 1000)
 {
     m_threads.setMaxThreadCount(2); // disks are not faster with more
 }
@@ -34,7 +35,7 @@ QPixmap Thumbnails::For(QFileInfo const& file)
     if (m_waiting.contains(key) || file.size() > s_largest)
         return {};
     m_waiting.insert(key);
-    m_threads.start([self = QPointer<Thumbnails>(this), key, path = file.filePath()] {
+    m_threads.start([self = QPointer<Thumbnails>(this), key, path = file.filePath(), Size = m_size] {
         QImageReader reader(path);
         reader.setAutoTransform(true);
         // Some formats can be read smaller, which is much faster.

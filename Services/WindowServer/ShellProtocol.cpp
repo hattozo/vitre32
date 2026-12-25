@@ -177,7 +177,7 @@ void ShellProtocol::Bind(wl_client* client, void* data, std::uint32_t version, s
         vitre_shell_v1_send_main_output(resource, self->m_mainOutput.c_str());
     if (version >= VITRE_SHELL_V1_EFFECTS_SINCE_VERSION) {
         auto const& renderer = self->m_server.GetSceneRenderer();
-        vitre_shell_v1_send_effects(resource, (renderer.CanDrawGlass() ? std::uint32_t(VITRE_SHELL_V1_EFFECTS_GLASS) : 0u) | (renderer.CanDrawPictures() ? std::uint32_t(VITRE_SHELL_V1_EFFECTS_THUMBNAILS) : 0u));
+        vitre_shell_v1_send_effects(resource, (renderer.CanDrawGlass() ? std::uint32_t(VITRE_SHELL_V1_EFFECTS_GLASS | VITRE_SHELL_V1_EFFECTS_GLASS_IN_WINDOWS) : 0u) | (renderer.CanDrawPictures() ? std::uint32_t(VITRE_SHELL_V1_EFFECTS_THUMBNAILS) : 0u));
     }
     // The lock program crashed, and this may be the next one.
     if (version >= VITRE_SHELL_V1_LOCK_REQUESTED_SINCE_VERSION && self->m_server.Lock().IsAbandoned())

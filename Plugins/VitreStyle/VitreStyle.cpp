@@ -351,10 +351,34 @@ void VitreStyle::drawPrimitive(PrimitiveElement element, QStyleOption const* opt
         return;
     }
 
+    case PE_PanelItemViewItem: {
+        // The files in Explorer of Windows Vista, whose row lights up as a whole
+        auto const* item = qstyleoption_cast<QStyleOptionViewItem const*>(option);
+        if (!item || !widget || !widget->property("vitreExplorer").toBool() || !HasVistaControls(theme))
+            break;
+        bool const isSelected = item->state & State_Selected;
+        bool const isHovered = item->state & State_MouseOver;
+        if (!isSelected && !isHovered)
+            return;
+        using Position = QStyleOptionViewItem::ViewItemPosition;
+        bool const hasLeft = item->viewItemPosition != Position::Middle && item->viewItemPosition != Position::End;
+        bool const hasRight = item->viewItemPosition != Position::Middle && item->viewItemPosition != Position::Beginning;
+        painter->save();
+        painter->setClipRect(option->rect, Qt::IntersectClip);
+        theme.GetSkin()->Draw(canvas, FromQRect(option->rect.adjusted(hasLeft ? 0 : -8, 0, hasRight ? 0 : 8, 0)),
+            isSelected && isHovered ? "explorer::listview.listitem(hotselected)" : isHovered ? "explorer::listview.listitem(hot)" : item->state & State_Active ? "explorer::listview.listitem(selected)" : "explorer::listview.listitem(selectednotfocus)");
+        painter->restore();
+        return;
+    }
+
     case PE_IndicatorHeaderArrow: {
         auto const* header = qstyleoption_cast<QStyleOptionHeader const*>(option);
         if (!header || header->sortIndicator == QStyleOptionHeader::None)
             return;
+        if (HasVistaControls(theme)) {
+            theme.GetSkin()->Draw(canvas, rect, "header.headersortarrow", header->sortIndicator == QStyleOptionHeader::SortDown ? 0 : 1);
+            return;
+        }
         // Windows points up from A to Z, for which Qt says "down".
         StylePainter::DrawArrow(canvas, rect, header->sortIndicator == QStyleOptionHeader::SortDown ? Arrow::Up : Arrow::Down, 4, theme[R::ButtonShadow]);
         return;
@@ -524,10 +548,29 @@ void VitreStyle::drawControl(ControlElement element, QStyleOption const* option,
             return;
         break;
 
+    case CE_Header: {
+        // In Windows Vista, the arrow is small and above the name.
+        auto const* header = qstyleoption_cast<QStyleOptionHeader const*>(option);
+        if (!header || header->sortIndicator == QStyleOptionHeader::None || !HasVistaControls(theme))
+            break;
+        drawControl(CE_HeaderSection, header, painter, widget);
+        QStyleOptionHeaderV2 name;
+        static_cast<QStyleOptionHeader&>(name) = *header;
+        name.rect = option->rect.adjusted(4, 0, -4, 0);
+        drawControl(CE_HeaderLabel, &name, painter, widget);
+        name.rect = { option->rect.center().x() - 3, option->rect.top() + 1, 7, 4 };
+        drawPrimitive(PE_IndicatorHeaderArrow, &name, painter, widget);
+        return;
+    }
+
     case CE_HeaderSection: {
         auto state = StateOf(*option);
         state.checked = false; // means "has a selection" here
         state.hovered = state.hovered && theme.GetSkin();
+        if (auto const* header = qstyleoption_cast<QStyleOptionHeader const*>(option); header && header->sortIndicator != QStyleOptionHeader::None && HasVistaControls(theme)) {
+            theme.GetSkin()->Draw(canvas, rect, "header.headeritem", 3 + (state.pressed ? 2 : state.hovered ? 1 : 0));
+            return;
+        }
         StylePainter::DrawButton(canvas, rect, ThemeFor(*option), ButtonStyle::Caption, state);
         return;
     }

@@ -11,6 +11,11 @@
  */
 #include "FileTable.h"
 
+#include "VistaBars.h"
+#include "VistaViews.h"
+
+#include <LibVitreShell/FileModel.h>
+
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 
@@ -18,6 +23,8 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QStyledItemDelegate>
+
+#include <array>
 
 namespace Vitre {
 
@@ -32,7 +39,7 @@ public:
     QSize sizeHint(QStyleOptionViewItem const& option, QModelIndex const& index) const override
     {
         int const width = option.fontMetrics.horizontalAdvance(index.data().toString()) + 2 * FileTable::Padding + (index.column() == 0 ? FileTable::IconWidth : 0);
-        return { width, option.fontMetrics.height() + s_rowPadding };
+        return { width, option.fontMetrics.height() + (HasVistaExplorer() ? 2 : s_rowPadding) };
     }
 
     void paint(QPainter* painter, QStyleOptionViewItem const& option, QModelIndex const& index) const override
@@ -64,6 +71,7 @@ public:
 
 FileTable::FileTable(QWidget* parent)
     : QTreeView(parent)
+    , m_isVista(HasVistaExplorer())
 {
     setItemDelegate(new CellDelegate(this));
     setRootIsDecorated(false);
@@ -73,18 +81,49 @@ FileTable::FileTable(QWidget* parent)
     setIconSize({ 16, 16 });
     setAllColumnsShowFocus(true);
     header()->setStretchLastSection(false);
+    if (m_isVista) {
+        setMouseTracking(true);
+        // Windows Vista has the date before the size.
+        header()->setFirstSectionMovable(false);
+    }
 }
 
 void FileTable::FitColumns()
 {
     for (int column = 0; column < header()->count(); ++column)
         resizeColumnToContents(column);
+    if (!m_isVista)
+        return;
+    // As wide as in the original at least
+    static constexpr std::array widths { 160, 80, 120, 120 };
+    for (int column = 0; column < std::min(header()->count(), int(widths.size())); ++column)
+        header()->resizeSection(column, std::max(widths[std::size_t(column)], header()->sectionSize(column)));
+    if (header()->visualIndex(FileModel::Modified) != 1) {
+        header()->moveSection(header()->visualIndex(FileModel::Modified), 1);
+        header()->moveSection(header()->visualIndex(FileModel::Type), 2);
+    }
 }
 
 void FileTable::drawRow(QPainter* painter, QStyleOptionViewItem const& option, QModelIndex const& index) const
 {
     auto const& theme = ThemeWatcher::Instance().Current();
     bool const selected = selectionModel()->isSelected(index);
+    if (m_isVista) {
+        painter->fillRect(option.rect, palette().base());
+        // Light lines between the columns, and the light over all of them
+        for (int column = 0, x = -horizontalOffset(); column < header()->count(); ++column) {
+            x += header()->sectionSize(header()->logicalIndex(column));
+            painter->fillRect(x - 1, option.rect.y(), 1, option.rect.height(), QColor(237, 237, 237));
+        }
+        bool const isHovered = underMouse() && indexAt(viewport()->mapFromGlobal(QCursor::pos())).row() == index.row();
+        DrawVistaSelection(*painter, QRect(1 - horizontalOffset(), option.rect.y(), header()->length() - 2, option.rect.height()), selected, isHovered, hasFocus());
+        auto cells = option;
+        cells.palette.setColor(QPalette::Highlight, Qt::transparent);
+        cells.palette.setColor(QPalette::HighlightedText, Qt::black);
+        cells.state &= ~QStyle::State_MouseOver;
+        QTreeView::drawRow(painter, cells, index);
+        return;
+    }
     auto const base = ToQColor(theme[ColorRole::Window]);
     // Only the name shows that a file is selected.
     painter->fillRect(option.rect, base);

@@ -3,18 +3,20 @@
 
 #include "Streams.h"
 
+#include <LibVitreShell/LevelMeter.h>
 #include <LibVitreShell/Volume.h>
 
 #include <QWidget>
 
-class QGroupBox;
+class QAbstractButton;
+class QAbstractSlider;
 class QHBoxLayout;
 class QLabel;
-class QToolButton;
 
 namespace Vitre {
 
 class MixerSlider;
+class VolumeSlider;
 
 // The mixer of Windows Vista, in the style of the desktop: a slider for the
 // device, and one for each program that plays something.
@@ -28,8 +30,10 @@ private:
         QWidget* widget;
         QLabel* icon;
         QLabel* name;
-        MixerSlider* slider;
-        QToolButton* mute;
+        QAbstractSlider* slider;
+        QAbstractButton* mute;
+        MixerSlider* classic { nullptr }; // around the slider
+        VolumeSlider* vista { nullptr };  // the slider itself
         LevelMeter* meter { nullptr };
         int metered { -1 };
     };
@@ -38,11 +42,13 @@ private:
     static void Show(Column const&, int percent, bool muted);
     void UpdateDevice();
     void UpdateStreams();
+    void paintEvent(QPaintEvent*) override;
 
     Volume m_volume;
     Streams m_streams;
     Column m_device;
     Column m_system;
+    QWidget* m_applications { nullptr };
     QHBoxLayout* m_programs;
     QList<std::pair<QString, Column>> m_columns; // by the key of the stream
 };

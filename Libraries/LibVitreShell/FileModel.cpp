@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "FileModel.h"
 
+#include <LibVitreCore/XdgPaths.h>
+
 #include <LibVitreShell/IconDelegate.h>
 #include <LibVitreShell/HumanSize.h>
 #include <LibVitreShell/Launcher.h>
@@ -167,7 +169,7 @@ QVariant FileModel::headerData(int section, Qt::Orientation orientation, int rol
     case Type:
         return tr("Type");
     case Modified:
-        return tr("Modified");
+        return XdgPaths::IsSince("Vista") ? tr("Date modified") : tr("Modified");
     default:
         return {};
     }

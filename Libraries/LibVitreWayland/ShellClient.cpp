@@ -115,6 +115,7 @@ void SetPopupEffect(QWidget& popup, PopupEffect effect)
 }
 
 bool CanHaveGlass() { return Shell() && s_effects & VITRE_SHELL_V1_EFFECTS_GLASS; }
+bool CanExtendGlass() { return Shell() && s_effects & VITRE_SHELL_V1_EFFECTS_GLASS_IN_WINDOWS; }
 bool CanHaveThumbnails() { return Shell() && s_effects & VITRE_SHELL_V1_EFFECTS_THUMBNAILS; }
 
 void SetGlass(QWidget const& window, GlassKind kind, QRect const& area, int corner, bool hasLowerCorners)

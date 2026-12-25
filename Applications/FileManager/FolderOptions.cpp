@@ -30,6 +30,7 @@ FolderOptions FolderOptions::Load()
     options.webView = settings.GetBool(s_section, "WebView").value_or(options.webView);
     options.ownWindow = settings.GetBool(s_section, "OwnWindow").value_or(options.ownWindow);
     options.singleClick = settings.GetBool(s_section, "SingleClick").value_or(options.singleClick);
+    options.confirmsDelete = settings.GetBool(s_section, "ConfirmDelete").value_or(options.confirmsDelete);
     return options;
 }
 
@@ -102,30 +103,42 @@ public:
     ViewPage()
         : m_hidden(new QCheckBox(Tr("Show &hidden files and folders"), this))
         , m_folders(new QCheckBox(Tr("Show the &Folders pane in new windows"), this))
+        , m_isVista(XdgPaths::IsSince("Vista"))
     {
-        (new QGroupBox(Tr("Advanced settings"), this))->setGeometry(13, 15, 339, 70);
+        (new QGroupBox(Tr("Advanced settings"), this))->setGeometry(13, 15, 339, m_isVista ? 90 : 70);
         int y = 35;
         for (auto* box : { m_hidden, m_folders }) {
             box->setGeometry(24, y, 320, 17);
             y += 20;
             connect(box, &QCheckBox::clicked, this, &SettingsTab::Modified);
         }
+        if (!m_isVista)
+            return;
+        m_confirm = new QCheckBox(Tr("Ask before files go to the &Recycle Bin"), this);
+        m_confirm->setGeometry(24, y, 320, 17);
+        connect(m_confirm, &QCheckBox::clicked, this, &SettingsTab::Modified);
     }
 
     void Load(ConfigFile const& settings) override
     {
         m_hidden->setChecked(settings.GetBool(s_section, "ShowDotfiles").value_or(false));
-        m_folders->setChecked(settings.GetBool(s_section, "ShowFolderPane").value_or(false));
+        m_folders->setChecked(settings.GetBool(s_section, "ShowFolderPane").value_or(m_isVista));
+        if (m_confirm)
+            m_confirm->setChecked(settings.GetBool(s_section, "ConfirmDelete").value_or(true));
     }
     void Save(ConfigFile& settings) override
     {
         settings.Set(s_section, "ShowDotfiles", m_hidden->isChecked() ? "true" : "false");
         settings.Set(s_section, "ShowFolderPane", m_folders->isChecked() ? "true" : "false");
+        if (m_confirm)
+            settings.Set(s_section, "ConfirmDelete", m_confirm->isChecked() ? "true" : "false");
     }
 
 private:
     QCheckBox* m_hidden;
     QCheckBox* m_folders;
+    QCheckBox* m_confirm { nullptr };
+    bool const m_isVista;
 };
 
 // Which program opens what, by the ending of the name

@@ -11,6 +11,8 @@ struct FolderOptions {
     bool ownWindow { false };  // folders open in windows of their own
     bool singleClick { false }; // is enough to open something
 
+    bool confirmsDelete { true }; // before files go to the Recycle Bin, in Windows Vista
+
     static FolderOptions Load();
 };
 

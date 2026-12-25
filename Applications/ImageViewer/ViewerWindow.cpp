@@ -19,6 +19,7 @@
 #include <QMimeData>
 #include <QProcess>
 #include <QScreen>
+#include <QTimer>
 #include <QToolBar>
 
 namespace Vitre {
@@ -196,6 +197,24 @@ void ViewerWindow::SetAsWallpaper()
     settings.Set("Desktop", "Wallpaper", m_path.toStdString());
     if (!settings.Save(file))
         QMessageBox::warning(this, tr("Image Viewer"), tr("The wallpaper could not be set."));
+}
+
+void ViewerWindow::StartSlideShow()
+{
+    if (!isFullScreen())
+        ToggleFullScreen();
+    auto* timer = new QTimer(this);
+    connect(timer, &QTimer::timeout, this, [this, timer] {
+        if (!isFullScreen()) {
+            timer->deleteLater();
+            return;
+        }
+        auto const before = m_path;
+        Go(Direction::Next);
+        if (m_path == before)
+            Go(Direction::First);
+    });
+    timer->start(5000);
 }
 
 void ViewerWindow::ToggleFullScreen()

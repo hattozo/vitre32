@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Places.h"
 
+#include <LibVitreCore/XdgPaths.h>
+
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
@@ -66,8 +68,10 @@ QString WineDrive()
 
 QString NameOfPlace(QString const& path)
 {
+    // Windows Vista calls nothing "My" anymore.
+    static bool const isVista = XdgPaths::IsSince("Vista");
     if (path == ComputerPlace)
-        return Tr("My Computer");
+        return isVista ? Tr("Computer") : Tr("My Computer");
     if (path == ControlPlace)
         return Tr("Control Panel");
     if (path == TrashPlace)
@@ -75,9 +79,9 @@ QString NameOfPlace(QString const& path)
     if (path == Desktop() && path != QDir::homePath())
         return Tr("Desktop");
     if (path == Documents() && path != QDir::homePath())
-        return Tr("My Documents");
+        return isVista ? Tr("Documents") : Tr("My Documents");
     if (path == QStandardPaths::writableLocation(QStandardPaths::PicturesLocation) && path != QDir::homePath())
-        return Tr("My Pictures");
+        return isVista ? Tr("Pictures") : Tr("My Pictures");
     for (auto const& volume : Volumes()) {
         if (volume.path == path)
             return volume.name;
@@ -94,6 +98,9 @@ QIcon IconOfPlace(QString const& path)
         : path == Desktop()  ? QStringLiteral("user-desktop")
         : path == Documents() ? QStringLiteral("my-documents")
         : path == QStandardPaths::writableLocation(QStandardPaths::PicturesLocation) ? QStringLiteral("folder-pictures")
+        : path == QStandardPaths::writableLocation(QStandardPaths::MusicLocation) && XdgPaths::IsSince("Vista")    ? QStringLiteral("folder-music")
+        : path == QStandardPaths::writableLocation(QStandardPaths::DownloadLocation) && XdgPaths::IsSince("Vista") ? QStringLiteral("folder-download")
+        : path == QDir::homePath() && XdgPaths::IsSince("Vista")                                                    ? QStringLiteral("user-home")
         : path == QLatin1String("/") || (!path.isEmpty() && path == WineDrive())      ? QStringLiteral("drive-harddisk")
                                                                                      : QStringLiteral("folder");
     return QIcon::fromTheme(name);

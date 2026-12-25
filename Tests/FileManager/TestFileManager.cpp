@@ -14,6 +14,11 @@
 #include "PropertiesDialog.h"
 #include "FolderTree.h"
 #include "SearchWindow.h"
+#include "ControlPages.h"
+#include "SearchResults.h"
+#include "VistaBars.h"
+#include "VistaDialogs.h"
+#include "VistaViews.h"
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
@@ -45,6 +50,7 @@
 #include <QLineEdit>
 #include <QListView>
 #include <QMenu>
+#include <QMenuBar>
 #include <QMimeData>
 #include <QScopeGuard>
 #include <QSignalSpy>
@@ -103,6 +109,210 @@ private Q_SLOTS:
         m_dir = std::make_unique<QTemporaryDir>();
         QDir().mkpath(Path("target"));
         qputenv("XDG_CONFIG_HOME", Path("config").toUtf8()); // never the user's own settings
+    }
+
+    void KeepsBoth()
+    {
+        Write("a.txt", "new");
+        Write("target/a.txt", "old");
+        Write("folder/b.txt", "new");
+        Write("target/folder/b.txt", "old");
+        QCOMPARE(Run(Kind::Copy, { "a.txt" }, "target", Answer::KeepBoth), QStringList());
+        QCOMPARE(m_questions, 1);
+        QCOMPARE(Read("target/a.txt"), QByteArray("old"));
+        QCOMPARE(Read("target/a (2).txt"), QByteArray("new"));
+        // The next one gets another name, and what it was called can be undone.
+        FileTransfer again(Kind::Move, { Path("a.txt") }, Path("target"),
+            { .resolve = [](QString const&, QString const&, bool) { return Answer::KeepBoth; }, .progress = [](QString const&, qint64, qint64) {}, .cancelled = [] { return false; } });
+        again.Run();
+        QCOMPARE(again.Results().size(), 1);
+        QCOMPARE(again.Results().first().second, QFileInfo(Path("target")).canonicalFilePath() + QStringLiteral("/a (3).txt"));
+        QVERIFY(!QFile::exists(Path("a.txt")));
+        // Within a folder that is merged
+        FileTransfer merge(Kind::Copy, { Path("folder") }, Path("target"),
+            { .resolve = [](QString const&, QString const&, bool directories) { return directories ? Answer::Replace : Answer::KeepBoth; }, .progress = [](QString const&, qint64, qint64) {}, .cancelled = [] { return false; } });
+        merge.Run();
+        QCOMPARE(merge.Errors(), QStringList());
+        QCOMPARE(Read("target/folder/b.txt"), QByteArray("old"));
+        QCOMPARE(Read("target/folder/b (2).txt"), QByteArray("new"));
+        QVERIFY(merge.Results().isEmpty());
+    }
+
+    void CountsItems()
+    {
+        Write("many/a", "1");
+        Write("many/deep/b", "22");
+        Write("c", "333");
+        qint64 done = 0;
+        qint64 total = 0;
+        qint64 bytes = 0;
+        FileTransfer transfer(Kind::Copy, { Path("many"), Path("c") }, Path("target"),
+            { .resolve = [](QString const&, QString const&, bool) { return Answer::Cancel; }, .progress = [&](QString const&, qint64, qint64 all) { bytes = all; }, .cancelled = [] { return false; },
+                .items = [&](qint64 now, qint64 all) { done = now; total = all; } });
+        transfer.Run();
+        QCOMPARE(transfer.Errors(), QStringList());
+        QCOMPARE(total, 5); // two folders and three files
+        QCOMPARE(done, 5);
+        QCOMPARE(bytes, 6);
+    }
+
+    void TellsTheTime()
+    {
+        QCOMPARE(TransferDialog::Duration(0), QStringLiteral("1 Second"));
+        QCOMPARE(TransferDialog::Duration(5), QStringLiteral("5 Seconds"));
+        QCOMPARE(TransferDialog::Duration(43), QStringLiteral("45 Seconds"));
+        QCOMPARE(TransferDialog::Duration(59), QStringLiteral("1 Minute"));
+        QCOMPARE(TransferDialog::Duration(100), QStringLiteral("1 Minute and 40 Seconds"));
+        QCOMPARE(TransferDialog::Duration(600), QStringLiteral("10 Minutes"));
+        QCOMPARE(TransferDialog::Duration(2 * 3600 + 20 * 60), QStringLiteral("2 Hours and 20 Minutes"));
+    }
+
+    void AsksAboutConflicts()
+    {
+        Write("a.txt", "new");
+        Write("target/a.txt", "old");
+        auto const press = [&](QList<Qt::Key> const& keys) {
+            ConflictDialog dialog(Kind::Copy, Path("a.txt"), Path("target/a.txt"), false);
+            dialog.show();
+            dialog.grab(); // must be able to paint without a visual style
+            for (auto const key : keys)
+                QTest::keyClick(&dialog, key);
+            return dialog.Answer();
+        };
+        QCOMPARE(press({ Qt::Key_Escape }), Answer::Cancel);
+        QCOMPARE(press({ Qt::Key_Down, Qt::Key_Return }), Answer::Replace);
+        QCOMPARE(press({ Qt::Key_Down, Qt::Key_Down, Qt::Key_Return }), Answer::Skip);
+        QCOMPARE(press({ Qt::Key_Up, Qt::Key_Up, Qt::Key_Return }), Answer::KeepBoth);
+    }
+
+    void ShowsControlPages()
+    {
+        Launcher launcher;
+        ControlPages pages(launcher);
+        pages.resize(784, 500);
+        pages.show();
+        QSignalSpy chosen(&pages, &ControlPages::Chosen);
+        QStringList all { {}, QStringLiteral("Personalization"), QStringLiteral("SystemInformation"), QStringLiteral("NetworkCenter") };
+        for (auto const& category : ControlPages::Categories())
+            all << category.id;
+        for (auto const& page : all) {
+            QVERIFY(ControlPages::Exists(page));
+            pages.SetPage(page);
+            QVERIFY(!pages.grab().isNull());
+        }
+        QVERIFY(!ControlPages::Exists(QStringLiteral("nonsense")));
+        // The first category of the home
+        pages.SetPage({});
+        QTest::mouseClick(pages.viewport(), Qt::LeftButton, {}, { 300, 32 });
+        QCOMPARE(chosen.size(), 1);
+        QCOMPARE(chosen.first().first().toString(), QStringLiteral("system"));
+    }
+
+    void VistaWindow()
+    {
+        if (!HasVistaExplorer())
+            QSKIP("only with a style of Windows Vista");
+        Write("place/inner/file.txt", "1");
+        MainWindow window(Path("place"));
+        window.setAttribute(Qt::WA_DeleteOnClose, false);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto* address = window.findChild<BreadcrumbBar*>();
+        auto* commands = window.findChild<CommandBar*>();
+        QVERIFY(address && commands && window.findChild<DetailsPane*>()->isVisible());
+        QVERIFY(!window.grab().isNull());
+        // A folder of the address
+        Q_EMIT address->Chosen(Path("place/inner"));
+        QCOMPARE(window.windowTitle(), QStringLiteral("inner"));
+        QTest::keyClick(&window, Qt::Key_Up, Qt::AltModifier);
+        QCOMPARE(window.windowTitle(), QStringLiteral("place"));
+        // Alt alone shows the menu bar, and hides it again.
+        auto const isMenuShown = [&] {
+            auto const bars = window.findChildren<QMenuBar*>();
+            return std::any_of(bars.begin(), bars.end(), [](auto const* bar) { return bar->isVisible(); });
+        };
+        QVERIFY(!isMenuShown());
+        QTest::keyClick(&window, Qt::Key_Alt);
+        QVERIFY(isMenuShown());
+        QTest::keyClick(&window, Qt::Key_Alt);
+        QVERIFY(!isMenuShown());
+        QTest::keyClick(&window, Qt::Key_Alt);
+        QTest::keyClick(&window, Qt::Key_Escape);
+        QVERIFY(!isMenuShown());
+        // The Control Panel has neither commands nor folders, and going back leads
+        // through its pages.
+        Q_EMIT address->Chosen(ControlPlace);
+        QVERIFY(!commands->isVisible());
+        Q_EMIT window.findChild<ControlPages*>()->Chosen(QStringLiteral("SystemInformation"));
+        QCOMPARE(window.windowTitle(), QStringLiteral("System"));
+        QTest::keyClick(&window, Qt::Key_Left, Qt::AltModifier);
+        QCOMPARE(window.windowTitle(), QStringLiteral("Control Panel"));
+        QTest::keyClick(&window, Qt::Key_Left, Qt::AltModifier);
+        QCOMPARE(window.windowTitle(), QStringLiteral("place"));
+        QVERIFY(commands->isVisible());
+        // The classic view has the programs themselves.
+        Q_EMIT window.findChild<ControlPages*>()->ClassicViewWanted();
+        auto const views = window.findChildren<VistaIcons*>();
+        QVERIFY(std::any_of(views.begin(), views.end(), [](auto const* view) { return view->isVisible(); }));
+        Q_EMIT address->Chosen(Path("place"));
+        for (auto const& place : { ComputerPlace, TrashPlace }) {
+            Q_EMIT address->Chosen(place);
+            QVERIFY(!window.grab().isNull());
+        }
+    }
+
+    void VistaSearch()
+    {
+        if (!HasVistaExplorer())
+            QSKIP("only with a style of Windows Vista");
+        Write("place/needle.txt", "1");
+        Write("place/deep/er/Needle two", "2");
+        Write("place/hay", "3");
+        MainWindow window(Path("place"));
+        window.setAttribute(Qt::WA_DeleteOnClose, false);
+        window.show();
+        auto* results = window.findChild<SearchResults*>();
+        auto* field = window.findChild<SearchField*>()->findChild<QLineEdit*>();
+        QTest::keyClicks(field, QStringLiteral("needle"));
+        QTRY_COMPARE(results->topLevelItemCount(), 2);
+        QTRY_VERIFY(!results->IsRunning());
+        QVERIFY(results->isVisible());
+        // The files are those of the window.
+        results->topLevelItem(0)->setSelected(true);
+        QCOMPARE(results->Selection(), QStringList { Path("place/needle.txt") });
+        QTest::keyClick(field, Qt::Key_Escape);
+        QTRY_VERIFY(!results->isVisible());
+    }
+
+    void VistaCopies()
+    {
+        if (!HasVistaExplorer())
+            QSKIP("only with a style of Windows Vista");
+        // Undoing it needs a trash, but not the user's.
+        auto const before = qgetenv("XDG_DATA_HOME");
+        auto const restore = qScopeGuard([&] { qputenv("XDG_DATA_HOME", before); });
+        QDir().mkpath(Path("data"));
+        qputenv("XDG_DATA_HOME", Path("data").toUtf8());
+        Write("a.txt", "new");
+        Write("target/a.txt", "old");
+        FileOperation::Start(Kind::Copy, { Path("a.txt") }, Path("target"));
+        // The question has an event loop of its own.
+        QTimer answer;
+        connect(&answer, &QTimer::timeout, this, [&answer] {
+            auto* dialog = qobject_cast<ConflictDialog*>(QApplication::activeModalWidget());
+            if (!dialog)
+                return;
+            answer.stop();
+            QTest::keyClick(dialog, Qt::Key_Up);
+            QTest::keyClick(dialog, Qt::Key_Up);
+            QTest::keyClick(dialog, Qt::Key_Return);
+        });
+        answer.start(20);
+        QTRY_COMPARE(Read("target/a (2).txt"), QByteArray("new"));
+        QCOMPARE(Read("target/a.txt"), QByteArray("old"));
+        QTRY_VERIFY(UndoHistory::Instance().CanUndo());
+        QCOMPARE(UndoHistory::Instance().Undo(), QStringList());
+        QVERIFY(!QFile::exists(Path("target/a (2).txt")));
     }
 
     void CutFilesArePale()

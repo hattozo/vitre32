@@ -12,8 +12,10 @@ class TileView final : public QListView {
 public:
     static constexpr int GroupRole = Qt::UserRole + 20; // the title of its group
     static constexpr int DetailRole = Qt::UserRole + 21; // a second line
+    static constexpr int UsedRole = Qt::UserRole + 22;   // how full it is, from 0 to 1
 
-    enum class Look { Groups, Categories }; // black on white, or white on blue
+    // Black on white, white on blue, or the disks of Windows Vista with their bars
+    enum class Look { Groups, Categories, Drives };
     explicit TileView(Look, QWidget* parent = nullptr);
     void SetTitle(QString const&); // above the categories
 
@@ -35,6 +37,7 @@ protected:
 
 private:
     void Arrange();
+    void PaintDrives(QPainter&);
 
     Look const m_look;
     QString m_title;

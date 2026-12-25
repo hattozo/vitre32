@@ -11,6 +11,7 @@ int main(int argc, char** argv)
     app.setApplicationName(QStringLiteral("Picture Viewer"));
     app.setDesktopFileName(QStringLiteral("org.vitre32.ImageViewer"));
     auto files = app.arguments().mid(1);
+    bool const isSlideShow = files.removeAll(QStringLiteral("--slide-show")) > 0;
     if (files.isEmpty())
         files << QString();
     for (auto const& file : files) {
@@ -18,6 +19,8 @@ int main(int argc, char** argv)
         window->show();
         if (!file.isEmpty())
             window->Open(QUrl::fromUserInput(file, QDir::currentPath(), QUrl::AssumeLocalFile).toLocalFile());
+        if (isSlideShow)
+            window->StartSlideShow();
     }
     return app.exec();
 }

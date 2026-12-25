@@ -5,23 +5,29 @@
 
 #include <QIcon>
 
-class QSlider;
+#include <memory>
+
 
 namespace Vitre {
 
+class LevelMeter;
 class Volume;
+class VolumeSlider;
 
 // The slider that the loudspeaker in the tray of Windows Vista opens
 class VolumeFlyout final : public GlassPopup {
     Q_OBJECT
 public:
     VolumeFlyout(Volume&, QWidget* parent);
+    ~VolumeFlyout() override;
 
     static char const* IconFor(Volume const&);
 
 protected:
     void PaintContent(QPainter&, QRect const&) override;
     void showEvent(QShowEvent*) override;
+    void hideEvent(QHideEvent*) override;
+    void mousePressEvent(QMouseEvent*) override;
     void mouseReleaseEvent(QMouseEvent*) override;
     void mouseMoveEvent(QMouseEvent*) override;
     void wheelEvent(QWheelEvent*) override;
@@ -31,8 +37,10 @@ private:
     void Update();
 
     Volume& m_volume;
-    QSlider* m_slider;
+    VolumeSlider* m_slider;
     GlassLink* m_mixer;
+    std::unique_ptr<LevelMeter> m_meter; // only while someone looks
+    bool m_isPressed { false };
 };
 
 // What the network icon there opens: what the computer is connected to

@@ -82,7 +82,7 @@ int main(int argc, char** argv)
         window->show();
         return app.exec();
     }
-    if (argument == ComputerPlace || argument == ControlPlace) {
+    if (argument == ComputerPlace || argument.startsWith(ControlPlace)) {
         (new MainWindow(argument))->show();
         return app.exec();
     }

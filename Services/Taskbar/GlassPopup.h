@@ -22,6 +22,8 @@ public:
     void ShowAt(QPoint corner);
     // In the corner above the tray, or closes it if it is open there.
     void ShowInCorner(QWidget& icon);
+    // The same, but in the middle above the icon.
+    void ShowAbove(QWidget& icon);
     int Border() const { return m_border; }
 
 protected:
@@ -33,6 +35,7 @@ protected:
     void keyPressEvent(QKeyEvent*) override;
 
 private:
+    void ShowFrom(QWidget& icon, bool centered);
     QMargins Shadow() const;
     QRect Frame() const;
 
@@ -49,6 +52,7 @@ class GlassLink final : public QWidget {
 public:
     explicit GlassLink(QString const& text, QWidget* parent);
     QSize sizeHint() const override;
+    void SetColor(QColor const& color) { m_color = color; }
 
 Q_SIGNALS:
     void Clicked();
@@ -59,8 +63,10 @@ protected:
     void enterEvent(QEnterEvent*) override { update(); }
     void leaveEvent(QEvent*) override { update(); }
 
+
 private:
     QString m_text;
+    QColor m_color { 0, 102, 204 }; // "flyoutstyle.link"
 };
 
 // The gray strip at the bottom of these windows, where the links are

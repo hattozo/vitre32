@@ -349,6 +349,7 @@
     <enum name="effects" bitfield="true">
       <entry name="glass" value="1" summary="set_glass has an effect"/>
       <entry name="thumbnails" value="2" summary="show_thumbnail has an effect"/>
+      <entry name="glass_in_windows" value="4" summary="set_glass works for windows, too"/>
     </enum>
 
     <event name="effects" since="12">
@@ -366,7 +367,9 @@
       <description summary="put glass behind a part of a panel or a popup">
         What is below shines through, blurred, where the surface itself is
         translucent. The place counts from the corner of the surface. Without a
-        size there is no glass. A popup with it has no other shadow. It changes with the next commit of the surface.
+        size there is no glass. A popup with it has no other shadow.
+        In a window, the glass of the title goes on down to that height, and
+        shows neither a title nor an icon. It changes with the next commit of the surface.
       </description>
       <arg name="surface" type="object" interface="wl_surface"/>
       <arg name="glass" type="uint" enum="glass"/>

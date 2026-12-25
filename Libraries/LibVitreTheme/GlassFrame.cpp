@@ -76,14 +76,14 @@ void DrawShadow(Canvas& canvas, Rect const& f, Theme const& theme, WindowState s
     DrawSoft(canvas, { f.Right(), f.y, ShadowRight, f.height }, *skin, "dwmwindow.rightshadow", number, false);
 }
 
-void DrawBorder(Canvas& canvas, Rect const& f, Theme const& theme, WindowState state, bool maximized)
+void DrawBorder(Canvas& canvas, Rect const& f, Theme const& theme, WindowState state, bool maximized, int extended)
 {
     auto const* skin = theme.GetSkin();
     if (!skin)
         return;
     int const number = NumberOf(state);
     int const border = StylePainter::FrameWidth(theme, true);
-    int const top = border + theme[MetricRole::CaptionHeight] + 1;
+    int const top = border + theme[MetricRole::CaptionHeight] + 1 + extended;
     auto const* name = NameOf(state, maximized);
 
     // Light in the upper corners, and at the sides below the title

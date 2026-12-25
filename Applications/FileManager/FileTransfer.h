@@ -14,7 +14,7 @@ namespace Vitre {
 class FileTransfer {
 public:
     enum class Kind { Copy, Move, Delete };
-    enum class Answer { Replace, Skip, Cancel };
+    enum class Answer { Replace, Skip, Cancel, KeepBoth }; // the last one only for files
 
     // All of these may be called from another thread, if Run() is.
     struct Callbacks {
@@ -22,6 +22,8 @@ public:
         std::function<Answer(QString const& source, QString const& target, bool directories)> resolve;
         std::function<void(QString const& file, qint64 done, qint64 total)> progress;
         std::function<bool()> cancelled;
+        // How many files and directories, right before each progress
+        std::function<void(qint64 done, qint64 total)> items {};
     };
 
     FileTransfer(Kind, QStringList sources, QString directory, Callbacks);
@@ -40,6 +42,7 @@ private:
     bool CopyFile(QString const& source, QString const& target, bool replace);
     void Fail(QString const& path, QString const& reason);
     bool Stopped();
+    void Report(QString const& file);
 
     Kind m_kind;
     QStringList m_sources;
@@ -49,6 +52,10 @@ private:
     QList<std::pair<QString, QString>> m_results;
     qint64 m_total { 0 };
     qint64 m_done { 0 };
+    qint64 m_items { 0 };
+    qint64 m_allItems { 0 };
+    QString m_place; // the directory without links in its path
+    QString m_renamed; // the name in there that one got instead
     bool m_stopped { false };
 };
 

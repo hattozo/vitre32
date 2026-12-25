@@ -10,6 +10,8 @@
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreShell/IconDelegate.h>
 #include <LibVitreShell/TrashCan.h>
+#include <LibVitreTheme/Skin.h>
+#include <VistaDialogs.h>
 
 #include <QApplication>
 #include <QClipboard>
@@ -98,6 +100,8 @@ void DesktopView::MoveSelectionToTrash()
         if (m_model.IsRemovable(index))
             paths << m_model.FileAt(index).filePath();
     }
+    if (XdgPaths::IsSince("Vista") && ThemeWatcher::Instance().Current().GetSkin() && ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).GetBool("FileManager", "ConfirmDelete").value_or(true) && !paths.isEmpty() && !ConfirmDelete(this, paths, false))
+        return;
     DesktopModel::MoveToTrash(paths);
 }
 

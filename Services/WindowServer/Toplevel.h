@@ -60,6 +60,8 @@ public:
     // Dialogs only have a Close button, and need no other.
     bool CanMinimize() const { return !m_dialog && !HasParent(); }
     void MarkAsDialog();
+    // Joins the upper part of the content with the title.
+    void ExtendGlass(int height);
     // Above the start button and without one in the taskbar, before it is mapped.
     void PlaceInCorner() { m_inCorner = true; }
     bool CanMaximize() const;
@@ -166,6 +168,7 @@ private:
     wlr_scene_tree* m_captureTree { nullptr };
     wlr_ext_image_capture_source_v1* m_captureSource { nullptr };
     std::unique_ptr<Frame> m_frame;
+    int m_glassTop { 0 };
     std::unique_ptr<Shadow> m_shadow;
     std::unique_ptr<GlassNode> m_testGlass; // around the frame, with VITRE_TEST_GLASS
     std::unique_ptr<GeometryLabel> m_geometryLabel; // while grabbed

@@ -6,6 +6,8 @@
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
+#include <LibVitreShell/VolumeSlider.h>
+#include <LibVitreTheme/Skin.h>
 
 #include <QBoxLayout>
 #include <QGroupBox>
@@ -15,6 +17,7 @@
 #include <QSlider>
 #include <QStyle>
 #include <QToolButton>
+#include <QToolTip>
 
 namespace Vitre {
 
@@ -69,6 +72,31 @@ private:
     double m_level { 0 };
 };
 
+// That of Windows Vista has a picture of its own on it.
+class MuteButton final : public QAbstractButton {
+public:
+    MuteButton()
+    {
+        setCheckable(true);
+        setFixedSize(28, 27);
+        setFocusPolicy(Qt::StrongFocus);
+        setAttribute(Qt::WA_Hover);
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        DrawMuteButton(painter, rect(), isChecked(), underMouse(), isDown());
+    }
+};
+
+static bool HasVistaLook()
+{
+    auto const* skin = ThemeWatcher::Instance().Current().GetSkin();
+    return skin && skin->Has("trackbar.thumbright") && ThemeWatcher::Instance().Current().PaddedBorder() > 0;
+}
+
 MixerWindow::MixerWindow()
 {
     setWindowTitle(tr("Volume Mixer"));
@@ -78,20 +106,27 @@ MixerWindow::MixerWindow()
     layout->setSpacing(7);
     layout->setSizeConstraint(QLayout::SetFixedSize);
 
+    if (HasVistaLook()) {
+        auto colors = palette();
+        colors.setColor(QPalette::Window, colors.color(QPalette::Base));
+        setPalette(colors);
+    }
+
     auto* device = new QGroupBox(tr("&Device"));
     auto* deviceRow = new QHBoxLayout(device);
     m_device = AddColumn(*deviceRow, tr("Speakers"), QIcon::fromTheme(QStringLiteral("audio-card")));
     device->setFocusProxy(m_device.slider);
     layout->addWidget(device);
-    connect(&m_device.slider->Slider(), &QSlider::valueChanged, &m_volume, &Volume::Set);
-    DingAfterChanges(m_device.slider->Slider());
-    connect(m_device.mute, &QToolButton::clicked, this, [this] { m_volume.SetMuted(!m_volume.IsMuted()); });
+    connect(m_device.slider, &QAbstractSlider::valueChanged, &m_volume, &Volume::Set);
+    DingAfterChanges(*m_device.slider);
+    connect(m_device.mute, &QAbstractButton::clicked, this, [this] { m_volume.SetMuted(!m_volume.IsMuted()); });
     connect(&m_volume, &Volume::Changed, this, &MixerWindow::UpdateDevice);
 
     auto* programs = new QGroupBox(tr("Applications"));
     m_programs = new QHBoxLayout(programs);
     m_programs->setSpacing(4);
     layout->addWidget(programs);
+    m_applications = programs;
     m_system = AddColumn(*m_programs, tr("System Sounds"), QIcon::fromTheme(QStringLiteral("preferences-desktop-sound")));
     Show(m_system, Sound::VolumePercent(), Sound::VolumePercent() == 0);
     auto const set = [this](int percent) {
@@ -100,10 +135,10 @@ MixerWindow::MixerWindow()
         settings.Save(XdgPaths::SettingsFile());
         Show(m_system, percent, percent == 0);
     };
-    connect(&m_system.slider->Slider(), &QSlider::valueChanged, this, set);
+    connect(m_system.slider, &QAbstractSlider::valueChanged, this, set);
     // As Windows does, to hear how loud it is.
-    DingAfterChanges(m_system.slider->Slider());
-    connect(m_system.mute, &QToolButton::clicked, this, [set] { set(Sound::VolumePercent() == 0 ? 100 : 0); });
+    DingAfterChanges(*m_system.slider);
+    connect(m_system.mute, &QAbstractButton::clicked, this, [set] { set(Sound::VolumePercent() == 0 ? 100 : 0); });
 
     connect(&m_streams, &Streams::Changed, this, &MixerWindow::UpdateStreams);
     UpdateDevice();
@@ -112,7 +147,18 @@ MixerWindow::MixerWindow()
 
 MixerWindow::Column MixerWindow::AddColumn(QHBoxLayout& row, QString const& name, QIcon const& icon)
 {
-    Column column { new QWidget, new QLabel, new QLabel, new MixerSlider, new QToolButton };
+    Column column { new QWidget, new QLabel, new QLabel, nullptr, nullptr };
+    QWidget* slider = nullptr;
+    if (HasVistaLook()) {
+        slider = column.slider = column.vista = new VolumeSlider;
+        column.mute = new MuteButton;
+    } else {
+        slider = column.classic = new MixerSlider;
+        column.slider = &column.classic->Slider();
+        auto* button = new QToolButton;
+        button->setAutoRaise(true);
+        column.mute = button;
+    }
     column.widget->setFixedWidth(96);
     auto* layout = new QVBoxLayout(column.widget);
     layout->setContentsMargins(0, 4, 0, 0);
@@ -123,12 +169,12 @@ MixerWindow::Column MixerWindow::AddColumn(QHBoxLayout& row, QString const& name
     column.name->setFixedSize(92, 2 * column.name->fontMetrics().lineSpacing());
     column.name->setText(column.name->fontMetrics().elidedText(name, Qt::ElideRight, 90));
     column.name->setToolTip(name);
-    column.slider->Slider().setAccessibleName(tr("Volume of %1").arg(name));
-    column.mute->setAutoRaise(true);
+    column.slider->setAccessibleName(tr("Volume of %1").arg(name));
     column.mute->setIconSize({ 16, 16 });
-    column.mute->setFixedSize(24, 23);
+    if (column.classic)
+        column.mute->setFixedSize(24, 23);
     column.mute->setAccessibleName(tr("Mute %1").arg(name));
-    for (auto* widget : { static_cast<QWidget*>(column.icon), static_cast<QWidget*>(column.name), static_cast<QWidget*>(column.slider), static_cast<QWidget*>(column.mute) })
+    for (auto* widget : { static_cast<QWidget*>(column.icon), static_cast<QWidget*>(column.name), slider, static_cast<QWidget*>(column.mute) })
         layout->addWidget(widget, 0, Qt::AlignHCenter);
     row.addWidget(column.widget);
     return column;
@@ -141,17 +187,24 @@ void MixerWindow::Meter(Column& column, int stream)
     delete column.meter;
     column.metered = stream;
     column.meter = new LevelMeter(stream, column.widget);
-    connect(column.meter, &LevelMeter::Changed, column.slider, [slider = column.slider, meter = column.meter] { slider->SetLevel(meter->Level()); });
+    if (column.vista)
+        column.vista->SetMeter(column.meter);
+    else
+        connect(column.meter, &LevelMeter::Changed, column.classic, [slider = column.classic, meter = column.meter] { slider->SetLevel(meter->Level()); });
 }
 
 void MixerWindow::Show(Column const& column, int percent, bool muted)
 {
-    auto& slider = column.slider->Slider();
+    auto& slider = *column.slider;
     if (!slider.isSliderDown()) {
         QSignalBlocker const blocker(slider);
         slider.setValue(percent);
     }
     slider.setToolTip(QStringLiteral("%1%").arg(percent));
+    if (column.vista) {
+        column.vista->SetMuted(muted);
+        column.mute->setChecked(muted);
+    }
     column.mute->setIcon(QIcon::fromTheme(muted ? QStringLiteral("audio-volume-muted") : QStringLiteral("audio-volume-high")));
     column.mute->setToolTip(muted ? tr("Unmute") : tr("Mute"));
 }
@@ -162,6 +215,7 @@ void MixerWindow::UpdateDevice()
     Show(m_device, m_volume.Percent(), m_volume.IsMuted());
     if (m_volume.IsAvailable())
         Meter(m_device, -1);
+    update(); // the line
 }
 
 void MixerWindow::UpdateStreams()
@@ -181,8 +235,8 @@ void MixerWindow::UpdateStreams()
             if (icon.isNull())
                 icon = QIcon::fromTheme(QStringLiteral("audio-x-generic"));
             auto const column = AddColumn(*m_programs, stream.name, icon);
-            connect(&column.slider->Slider(), &QSlider::valueChanged, this, [this, key = stream.key](int percent) { m_streams.SetVolume(key, percent); });
-            connect(column.mute, &QToolButton::clicked, this, [this, key = stream.key] {
+            connect(column.slider, &QAbstractSlider::valueChanged, this, [this, key = stream.key](int percent) { m_streams.SetVolume(key, percent); });
+            connect(column.mute, &QAbstractButton::clicked, this, [this, key = stream.key] {
                 for (auto const& other : m_streams.List()) {
                     if (other.key == key) {
                         m_streams.SetMuted(key, !other.muted);
@@ -197,6 +251,19 @@ void MixerWindow::UpdateStreams()
         Show(found->second, stream.percent, stream.muted);
         Meter(found->second, stream.ids.first());
     }
+}
+
+void MixerWindow::paintEvent(QPaintEvent* event)
+{
+    QWidget::paintEvent(event);
+    if (!m_device.vista)
+        return;
+    // A line goes from the volume of the device through all others, which can't
+    // be louder than it.
+    QPainter painter(this);
+    int const y = m_device.vista->mapTo(this, QPoint(0, m_device.vista->HandleY())).y();
+    int const left = m_device.vista->mapTo(this, QPoint(0, 0)).x();
+    painter.fillRect(left, y, m_applications->geometry().right() - left - 1, 1, QColor(213, 223, 229));
 }
 
 }

@@ -208,7 +208,7 @@ TEST(WindowsStandInLine)
 TEST(PanelsHaveGlassAndThumbnails)
 {
     Client client;
-    CHECK(client.effects == (VITRE_SHELL_V1_EFFECTS_GLASS | VITRE_SHELL_V1_EFFECTS_THUMBNAILS));
+    CHECK(client.effects == (VITRE_SHELL_V1_EFFECTS_GLASS | VITRE_SHELL_V1_EFFECTS_THUMBNAILS | VITRE_SHELL_V1_EFFECTS_GLASS_IN_WINDOWS));
     TestPanel panel(client, 60, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE, 0, true);
     auto const at = [&](int x, int y) { return client.Screenshot()->At(x, y); };
     CHECK(client.WaitFor([&] { return at(300, 690) == Desktop; }));

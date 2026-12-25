@@ -186,7 +186,8 @@ TaskPane::TaskPane()
     setFixedWidth(s_width);
 }
 
-bool TaskPane::IsAvailable() { return CurrentSkin(); }
+// Windows Vista has a bar with commands instead.
+bool TaskPane::IsAvailable() { return CurrentSkin() && !CurrentSkin()->Has("commandmodule.modulebackground"); }
 
 void TaskPane::SetGroups(QList<Group> groups) { m_page->Set(std::move(groups)); }
 

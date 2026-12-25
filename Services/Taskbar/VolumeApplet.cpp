@@ -135,7 +135,7 @@ void VolumeApplet::mousePressEvent(QMouseEvent* event)
     if (event->button() == Qt::LeftButton && HasVistaLook()) {
         if (!m_flyout)
             m_flyout = new VolumeFlyout(m_volume, this);
-        m_flyout->ShowInCorner(*this);
+        m_flyout->ShowAbove(*this);
     } else if (event->button() == Qt::LeftButton) {
         auto const panel = window()->mapToGlobal(QPoint(0, 0));
         auto const icon = mapToGlobal(QPoint(0, 0));

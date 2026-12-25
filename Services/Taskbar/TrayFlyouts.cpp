@@ -4,13 +4,14 @@
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreShell/Launcher.h>
+#include <LibVitreShell/LevelMeter.h>
 #include <LibVitreShell/Volume.h>
+#include <LibVitreShell/VolumeSlider.h>
 #include <LibVitreTheme/Skin.h>
 
 #include <QCoreApplication>
 #include <QMouseEvent>
 #include <QPainter>
-#include <QSlider>
 #include <QToolTip>
 
 namespace Vitre {
@@ -21,19 +22,24 @@ static void RunOwn(char const* program, QStringList arguments = {})
     Launcher::Run(arguments);
 }
 
+// Measured in Windows Vista, within the content
+static constexpr QSize VolumeSize(74, 255);
+static constexpr QPoint VolumeIcon(21, 13);
+static constexpr QPoint VolumeSliderPlace(26, 62);
+static constexpr QRect VolumeButton(25, 195, 26, 24);
+static constexpr int VolumeLinkArea = 28;
+
 VolumeFlyout::VolumeFlyout(Volume& volume, QWidget* parent)
-    : GlassPopup(parent, Qt::Popup, GlassKind::Window, 8)
+    : GlassPopup(parent, Qt::Popup, GlassKind::Window, 7)
     , m_volume(volume)
-    , m_slider(new QSlider(Qt::Vertical, this))
-    , m_mixer(new GlassLink(tr("Mixer"), this))
+    , m_slider(new VolumeSlider(this))
+    , m_mixer(new GlassLink(tr("Mi&xer"), this))
 {
-    SetContentSize({ 64, 262 });
+    SetContentSize(VolumeSize);
     setMouseTracking(true);
-    m_slider->setRange(0, 100);
-    m_slider->setSingleStep(2);
-    m_slider->setPageStep(10);
     m_slider->setAccessibleName(tr("Volume"));
-    connect(m_slider, &QSlider::valueChanged, &m_volume, [this](int value) {
+    m_mixer->SetColor(QColor(51, 153, 255));
+    connect(m_slider, &VolumeSlider::valueChanged, &m_volume, [this](int value) {
         // Moving it makes the sound come back.
         if (m_volume.IsMuted())
             m_volume.SetMuted(false);
@@ -47,6 +53,8 @@ VolumeFlyout::VolumeFlyout(Volume& volume, QWidget* parent)
     });
 }
 
+VolumeFlyout::~VolumeFlyout() = default;
+
 char const* VolumeFlyout::IconFor(Volume const& volume)
 {
     int const percent = volume.Percent();
@@ -58,38 +66,39 @@ void VolumeFlyout::Update()
     QSignalBlocker const blocker(m_slider);
     if (!m_slider->isSliderDown())
         m_slider->setValue(m_volume.Percent());
+    m_slider->SetMuted(m_volume.IsMuted());
     update();
 }
 
 void VolumeFlyout::showEvent(QShowEvent* event)
 {
     auto const content = ContentArea();
-    int const width = m_slider->sizeHint().width();
-    m_slider->setGeometry(content.center().x() + 1 - width / 2, content.top() + 48, width, 130);
-    m_mixer->move(content.left() + (content.width() - m_mixer->width()) / 2, content.bottom() + 1 - (36 + m_mixer->height()) / 2);
+    m_slider->move(content.topLeft() + VolumeSliderPlace);
+    m_mixer->move(content.left() + (content.width() - m_mixer->width()) / 2, content.bottom() - 1 - (VolumeLinkArea + m_mixer->height()) / 2);
     Update();
+    m_meter = std::make_unique<LevelMeter>(-1);
+    m_slider->SetMeter(m_meter.get());
     GlassPopup::showEvent(event);
     m_slider->setFocus();
 }
 
-QRect VolumeFlyout::MuteButton() const
+void VolumeFlyout::hideEvent(QHideEvent* event)
 {
-    auto const content = ContentArea();
-    return { content.center().x() - 13, content.bottom() - 36 - 34, 28, 26 };
+    m_meter.reset();
+    m_isPressed = false;
+    GlassPopup::hideEvent(event);
 }
+
+QRect VolumeFlyout::MuteButton() const { return VolumeButton.translated(ContentArea().topLeft()); }
 
 void VolumeFlyout::PaintContent(QPainter& painter, QRect const& content)
 {
     painter.fillRect(content, Qt::white);
-    DrawLinkArea(painter, content, 36);
-    QIcon::fromTheme(QStringLiteral("audio-speakers"), QIcon::fromTheme(QStringLiteral("multimedia-volume-control"))).paint(&painter, content.center().x() - 15, content.top() + 10, 32, 32);
+    painter.fillRect(content.left(), content.bottom() - VolumeLinkArea - 1, content.width(), 1, QColor(160, 160, 160));
+    painter.fillRect(content.left(), content.bottom() + 1 - VolumeLinkArea, content.width(), VolumeLinkArea, QColor(240, 240, 240));
+    QIcon::fromTheme(QStringLiteral("audio-speakers"), QIcon::fromTheme(QStringLiteral("multimedia-volume-control"))).paint(&painter, QRect(content.topLeft() + VolumeIcon, QSize(32, 32)));
     auto const button = MuteButton();
-    if (button.contains(mapFromGlobal(QCursor::pos()))) {
-        QtCanvas canvas(painter);
-        if (auto const* skin = ThemeWatcher::Instance().Current().GetSkin())
-            skin->Draw(canvas, FromQRect(button), "toolbar.button", 1);
-    }
-    QIcon::fromTheme(QLatin1String(IconFor(m_volume))).paint(&painter, button.x() + 6, button.y() + 5, 16, 16);
+    DrawMuteButton(painter, button, m_volume.IsMuted(), button.contains(mapFromGlobal(QCursor::pos())), m_isPressed);
 }
 
 void VolumeFlyout::mouseMoveEvent(QMouseEvent* event)
@@ -99,10 +108,20 @@ void VolumeFlyout::mouseMoveEvent(QMouseEvent* event)
         QToolTip::showText(event->globalPosition().toPoint(), m_volume.IsMuted() ? tr("Unmute") : tr("Mute"), this, MuteButton());
 }
 
+void VolumeFlyout::mousePressEvent(QMouseEvent* event)
+{
+    m_isPressed = event->button() == Qt::LeftButton && MuteButton().contains(event->position().toPoint());
+    update(MuteButton());
+    GlassPopup::mousePressEvent(event);
+}
+
 void VolumeFlyout::mouseReleaseEvent(QMouseEvent* event)
 {
-    if (event->button() == Qt::LeftButton && MuteButton().contains(event->position().toPoint()))
+    if (event->button() != Qt::LeftButton || !std::exchange(m_isPressed, false))
+        return;
+    if (MuteButton().contains(event->position().toPoint()))
         m_volume.SetMuted(!m_volume.IsMuted());
+    update(MuteButton());
 }
 
 void VolumeFlyout::wheelEvent(QWheelEvent* event) { QCoreApplication::sendEvent(m_slider, event); }
