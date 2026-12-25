@@ -50,6 +50,8 @@ public:
     void Save(ConfigFile&) override;
 
 private:
+    QComboBox* m_savers;
+    QLabel* m_note;
     QCheckBox* m_lock;
     QSpinBox* m_minutes;
     QCheckBox* m_beforeSleep;

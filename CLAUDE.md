@@ -94,6 +94,7 @@ For the desktop and taskbar too, let the script start `SessionManager --componen
 | `[Run]`, `[Favorites]` | `Command1`, `Place1` and so on |
 | `[Calculator]` | `Scientific` |
 | `[Mouse]` | `LeftHanded`, `DoubleClickTime` (milliseconds), `Speed` (-5 to 5), `Acceleration`, `Pointers` (an Xcursor theme; none for Windows' own) |
+| `[ScreenSaver]` | `Name` (kept for later: there are no screen savers yet) |
 | `[ScreenLock]` | `Minutes` (0 for never), `BeforeSleep` |
 | `[Keyboard]` | `Layout`, `Variant`, `Options` (of XKB, separated by commas), `RepeatDelay`, `CursorBlink` (milliseconds), `RepeatRate` (letters per second) |
 | `[Accessibility]` | `StickyKeys`, `ToggleKeys`, `BounceTime` (milliseconds, 0 for off), `MouseKeys`, `MouseKeysSpeed` (1 to 10); `HighContrast`, `SchemeBefore` |
