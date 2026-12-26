@@ -31,7 +31,7 @@ GroupMenu::GroupMenu(QList<ShellWindow*> const& windows, QString const& program,
     WhenItHasASurface(*this, [this] {
         SetGlass(*this, GlassKind::Shell, rect());
     });
-    m_shown = std::min(int(windows.size()), std::max(1, (TopOfTaskbar(*taskbar) - taskbar->screen()->geometry().top()) / s_item));
+    m_shown = std::min(int(windows.size()), std::max(1, (taskbar->screen()->geometry().height() - (IsVerticalBar() ? 0 : BarOnScreen(*taskbar).height())) / s_item));
     setFixedSize(std::max(width + 9, 120), m_shown * s_item + 2);
     for (auto* window : windows) {
         // One of them is gone, so the list is wrong.
@@ -43,7 +43,7 @@ GroupMenu::GroupMenu(QList<ShellWindow*> const& windows, QString const& program,
 void GroupMenu::ShowAbove(QWidget const& button)
 {
     m_button = &button;
-    move(button.mapToGlobal(QPoint(0, 0)).x(), TopOfTaskbar(button) - height());
+    move(BesideTaskbar(button, button.mapToGlobal(QPoint(0, 0)), size()));
     show();
 }
 

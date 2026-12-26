@@ -5,6 +5,7 @@
 #include "NetworkApplet.h"
 
 #include "RemoteMenu.h"
+#include "RowLayout.h"
 #include "StatusNotifier.h"
 
 #include <QContextMenuEvent>
@@ -38,7 +39,7 @@ protected:
     void mousePressEvent(QMouseEvent* event) override
     {
         // The panel's upper edge, so that menus don't cover it.
-        QPoint const corner(mapToGlobal(QPoint(width(), 0)).x(), TopOfTaskbar(*this));
+        auto const corner = BesideTaskbar(*this, mapToGlobal(QPoint(width(), IsVerticalBar() ? height() : 0)), {});
         if (event->button() == Qt::LeftButton)
             m_item.Activate(corner);
         else if (event->button() == Qt::RightButton)
@@ -100,7 +101,7 @@ static bool IsShown(TrayItem const& item) { return item.IsVisible() && !(item.Pr
 
 TrayWidget::TrayWidget(QWidget* parent)
     : QWidget(parent)
-    , m_layout(new QHBoxLayout(this))
+    , m_layout(new RowLayout(this))
 {
     m_layout->setContentsMargins(0, 0, 0, 0);
     m_layout->setSpacing(2);

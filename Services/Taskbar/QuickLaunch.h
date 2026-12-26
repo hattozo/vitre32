@@ -6,11 +6,10 @@
 #include <QUrl>
 #include <QWidget>
 
-class QHBoxLayout;
-
 namespace Vitre {
 
 class ButtonSorter;
+class RowLayout;
 
 // The programs next to the start button. From the settings file:
 //
@@ -42,7 +41,7 @@ private:
 
     Launcher& m_launcher;
     QStringList m_ids;
-    QHBoxLayout* m_row;
+    RowLayout* m_row;
     ButtonSorter* m_sorter;
 };
 

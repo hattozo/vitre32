@@ -226,7 +226,7 @@ void NetworkApplet::contextMenuEvent(QContextMenuEvent* event)
     }
     menu->addSeparator();
     menu->addAction(tr("&Open Network Connections"), this, [] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/Applets"), QStringLiteral("network") }); });
-    menu->popup(event->globalPos() - QPoint(menu->sizeHint().width(), menu->sizeHint().height()));
+    menu->popup(BesideTaskbar(*this, event->globalPos(), menu->sizeHint(), true));
     event->accept();
 }
 

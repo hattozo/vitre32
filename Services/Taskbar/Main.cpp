@@ -23,12 +23,13 @@ int main(int argc, char** argv)
     PowerManager const power(shell);
     SessionService const session(shell);
     LayerKeeper const keeper(LayerKeeper::On::MainScreen, [](QScreen& screen, std::function<void()> closed) -> QWidget* {
+        TaskbarWindow::LoadEdge();
         auto taskbar = std::make_unique<TaskbarWindow>();
-        taskbar->resize(screen.size().width(), TaskbarWindow::WindowHeight());
+        taskbar->resize(TaskbarWindow::SizeOn(screen.size()));
         LayerOptions options;
         options.screen = &screen;
-        options.anchors = Qt::BottomEdge | Qt::LeftEdge | Qt::RightEdge;
-        options.exclusiveZone = TaskbarWindow::Height();
+        options.anchors = TaskbarWindow::Anchors();
+        options.exclusiveZone = TaskbarWindow::Thickness();
         options.keyboard = LayerOptions::Keyboard::OnDemand;
         options.name = QStringLiteral("taskbar");
         options.closed = std::move(closed);

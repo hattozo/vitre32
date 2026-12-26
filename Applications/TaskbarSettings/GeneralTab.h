@@ -24,6 +24,7 @@ private:
     void ShowPreview();
 
     QLabel* m_preview;
+    QCheckBox* m_locked { nullptr }; // since Windows XP
     QCheckBox* m_onTop;
     QCheckBox* m_autoHide;
     QCheckBox* m_smallIcons;

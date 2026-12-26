@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "BatteryApplet.h"
+#include "Look.h"
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
@@ -76,7 +77,7 @@ void BatteryApplet::ShowSchemes()
         action->setChecked(number++ == current);
         group->addAction(action);
     }
-    menu->popup(mapToGlobal(QPoint(0, 0)) - QPoint(menu->sizeHint().width() - width(), menu->sizeHint().height()));
+    menu->popup(BesideTaskbar(*this, mapToGlobal(QPoint(width(), height())), menu->sizeHint(), true));
 }
 
 void BatteryApplet::contextMenuEvent(QContextMenuEvent* event)

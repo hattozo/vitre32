@@ -32,6 +32,7 @@
 #include <LibVitreShell/Banner.h>
 #include <LibVitreShell/HumanSize.h>
 #include <LibVitreShell/IconView.h>
+#include <LibVitreShell/MakeShortcuts.h>
 #include <LibVitreShell/ProgramFile.h>
 #include <LibVitreShell/RootFiles.h>
 
@@ -500,8 +501,15 @@ void MainWindow::CreateViews()
     m_computer->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_computer, &QWidget::customContextMenuRequested, this, [this](QPoint position) {
         auto const index = m_computer->indexAt(position);
-        if (!index.isValid())
+        if (!index.isValid()) {
+            auto* menu = new QMenu(this);
+            menu->setAttribute(Qt::WA_DeleteOnClose);
+            menu->addAction(m_refresh);
+            menu->addSeparator();
+            menu->addAction(m_properties);
+            menu->popup(m_computer->viewport()->mapToGlobal(position));
             return;
+        }
         auto const path = index.data(Qt::UserRole).toString();
         auto* menu = new QMenu(this);
         menu->setAttribute(Qt::WA_DeleteOnClose);
@@ -659,6 +667,9 @@ void MainWindow::CreateActions()
     auto const make = [this](QString const& text, char const* icon, QKeySequence const& shortcut, auto&& callback) {
         auto* action = new QAction(QIcon::fromTheme(QLatin1String(icon)), text, this);
         action->setShortcut(shortcut);
+        // As in Windows: pictures are for the toolbars, and keys for the menu bar.
+        action->setIconVisibleInMenu(false);
+        action->setShortcutVisibleInContextMenu(false);
         connect(action, &QAction::triggered, this, callback);
         addAction(action);
         return action;
@@ -678,6 +689,8 @@ void MainWindow::CreateActions()
     m_terminal = make(tr("Open Command &Prompt Here"), "utilities-terminal", QKeySequence(Qt::Key_F4), [this] { m_launcher.OpenTerminal(m_path); });
     m_newFolder = make(tr("&Folder"), "folder", QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N), [this] { Create(tr("New Folder"), true); });
     m_newFile = make(tr("&Text Document"), "text-x-generic", QKeySequence(Qt::CTRL | Qt::Key_N), [this] { Create(tr("New Text Document.txt"), false); });
+    m_newFolder->setIconVisibleInMenu(true);
+    m_newFile->setIconVisibleInMenu(true);
     m_copyTo = make(tr("Copy To &Folder..."), "", {}, [this] { CopyOrMoveTo(false); });
     m_moveTo = make(tr("Mo&ve To Folder..."), "", {}, [this] { CopyOrMoveTo(true); });
     m_searchHere = make(tr("S&earch..."), "system-search-files", QKeySequence(Qt::Key_F3), [this] { if (m_isVista)
@@ -1606,6 +1619,49 @@ void MainWindow::AddArchiveMenus(QMenu& menu)
     menu.addSeparator();
 }
 
+// By which column the files are sorted, in the words of each version
+void MainWindow::AddOrders(QMenu& menu)
+{
+    bool const is2000 = XdgPaths::Edition() == "2000";
+    if (!m_isVista)
+        menu.addSeparator();
+    auto* orders = menu.addMenu(m_isVista ? tr("S&ort By") : is2000 ? tr("Arrange &Icons") : tr("Arrange &Icons By"));
+    auto* group = new QActionGroup(orders);
+    auto const* header = m_table->header();
+    auto const add = [&](QString const& text, int column) {
+        auto* action = orders->addAction(text, this, [this, column] { m_table->sortByColumn(column, m_table->header()->sortIndicatorOrder()); });
+        action->setCheckable(true);
+        action->setChecked(header->sortIndicatorSection() == column);
+        group->addAction(action);
+    };
+    if (is2000) {
+        add(tr("by &Name"), 0);
+        add(tr("by &Type"), FileModel::Type);
+        add(tr("by &Size"), FileModel::Size);
+        add(tr("by &Date"), FileModel::Modified);
+        return;
+    }
+    add(tr("&Name"), 0);
+    if (m_isVista)
+        add(tr("Date &modified"), FileModel::Modified);
+    else
+        add(tr("&Size"), FileModel::Size);
+    add(tr("&Type"), FileModel::Type);
+    if (!m_isVista) {
+        add(tr("&Modified"), FileModel::Modified);
+        return;
+    }
+    add(tr("&Size"), FileModel::Size);
+    orders->addSeparator();
+    auto* directions = new QActionGroup(orders);
+    for (auto const& [text, order] : { std::pair { tr("&Ascending"), Qt::AscendingOrder }, { tr("&Descending"), Qt::DescendingOrder } }) {
+        auto* action = orders->addAction(text, this, [this, order] { m_table->sortByColumn(m_table->header()->sortIndicatorSection(), order); });
+        action->setCheckable(true);
+        action->setChecked(header->sortIndicatorOrder() == order);
+        directions->addAction(action);
+    }
+}
+
 void MainWindow::ShowContextMenu(QAbstractItemView& view, QPoint position)
 {
     auto* menu = new QMenu(this);
@@ -1615,8 +1671,19 @@ void MainWindow::ShowContextMenu(QAbstractItemView& view, QPoint position)
         m_selection->clearSelection();
         auto* views = menu->addMenu(tr("&View"));
         views->addActions(m_viewActions->actions());
+        AddOrders(*menu);
+        menu->addAction(m_refresh);
         menu->addSeparator();
         menu->addAction(m_paste);
+        menu->addAction(tr("Paste &Shortcut"), this, [this] {
+            auto const* data = QApplication::clipboard()->mimeData();
+            QStringList files;
+            for (auto const& url : data ? data->urls() : QList<QUrl> {}) {
+                if (url.isLocalFile())
+                    files << url.toLocalFile();
+            }
+            MakeShortcuts(files, m_path, this);
+        })->setEnabled(m_paste->isEnabled() && QFileInfo(m_path).isWritable());
         menu->addAction(m_terminal);
         menu->addAction(m_copyPath);
         menu->addSeparator();
@@ -1655,6 +1722,7 @@ void MainWindow::ShowContextMenu(QAbstractItemView& view, QPoint position)
         AddArchiveMenus(*menu);
         menu->addActions({ m_cut, m_copy, m_copyPath });
         menu->addSeparator();
+        menu->addAction(tr("Create &Shortcut"), this, [this, selected] { MakeShortcuts(selected, m_path, this); })->setEnabled(QFileInfo(m_path).isWritable());
         menu->addActions({ m_trash, m_rename });
         menu->addSeparator();
         menu->addAction(m_properties);

@@ -4,6 +4,7 @@
 #include "DesktopModel.h"
 
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreShell/MakeShortcuts.h>
 
 #include <QApplication>
 #include <QClipboard>
@@ -56,16 +57,12 @@ void FillDesktopMenu(QMenu& menu, Launcher& launcher, std::function<void(QString
     paste->setEnabled(clipboard && clipboard->hasUrls());
     menu.addAction(Translate("Paste &Shortcut"), [] {
         auto const* data = QApplication::clipboard()->mimeData();
+        QStringList files;
         for (auto const& url : data ? data->urls() : QList<QUrl> {}) {
-            if (!url.isLocalFile())
-                continue;
-            QFileInfo const target(url.toLocalFile());
-            auto const name = (XdgPaths::IsSince("Vista") ? Translate("%1 - Shortcut") : Translate("Shortcut to %1")).arg(target.fileName());
-            if (!QFile::link(target.absoluteFilePath(), QDir(DesktopModel::Directory()).filePath(UniqueName(name)))) {
-                QMessageBox::warning(nullptr, Translate("Desktop"), Translate("\"%1\" could not be created.").arg(name));
-                return;
-            }
+            if (url.isLocalFile())
+                files << url.toLocalFile();
         }
+        MakeShortcuts(files, DesktopModel::Directory());
     })->setEnabled(paste->isEnabled());
     menu.addAction(Translate("Open Command Pr&ompt Here"), [&launcher] { launcher.OpenTerminal(DesktopModel::Directory()); });
     menu.addSeparator();

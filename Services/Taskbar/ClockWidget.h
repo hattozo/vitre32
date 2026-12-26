@@ -21,6 +21,7 @@ protected:
 
 private:
     void LoadFormat();
+    static bool HasDate();
     void Tick();
     QString m_format;
     QString m_time;

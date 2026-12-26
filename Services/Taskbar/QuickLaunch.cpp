@@ -3,6 +3,7 @@
 
 #include "ButtonSorter.h"
 #include "Look.h"
+#include "RowLayout.h"
 #include "TaskButton.h"
 
 #include <LibVitreCore/ConfigFile.h>
@@ -23,12 +24,11 @@ static QString const s_showDesktop = QStringLiteral("show-desktop");
 QuickLaunch::QuickLaunch(Launcher& launcher, QWidget* parent)
     : QWidget(parent)
     , m_launcher(launcher)
-    , m_row(new QHBoxLayout(this))
+    , m_row(new RowLayout(this))
     , m_sorter(new ButtonSorter(*m_row, this))
 {
     m_row->setContentsMargins(0, 0, 0, 0);
     m_row->setSpacing(0);
-    setFixedHeight(22);
     connect(m_sorter, &ButtonSorter::Dropped, this, &QuickLaunch::SaveOrder);
     connect(&launcher, &Launcher::Changed, this, &QuickLaunch::Load);
     connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, &QuickLaunch::Load);
@@ -92,8 +92,7 @@ void QuickLaunch::ShowMenu(QWidget& button, QString const& id)
     menu->setAttribute(Qt::WA_DeleteOnClose);
     auto* remove = menu->addAction(QIcon::fromTheme(QStringLiteral("edit-delete")), tr("&Delete"), this, [this, id] { Remove(id); });
     menu->setDefaultAction(remove);
-    auto const corner = button.mapTo(window(), QPoint(0, 0));
-    menu->popup(QPoint(window()->mapToGlobal(QPoint(corner.x() + button.width() / 2, 0)).x(), TopOfTaskbar(*this) - menu->sizeHint().height()));
+    menu->popup(BesideTaskbar(*this, button.mapToGlobal(QPoint(button.width() / 2, 0)), menu->sizeHint()));
 }
 
 bool QuickLaunch::Contains(DesktopEntry const& entry) const { return m_ids.contains(QString::fromStdString(entry.id)); }

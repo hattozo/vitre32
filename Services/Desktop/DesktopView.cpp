@@ -9,6 +9,7 @@
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreShell/IconDelegate.h>
+#include <LibVitreShell/MakeShortcuts.h>
 #include <LibVitreShell/TrashCan.h>
 #include <LibVitreTheme/Skin.h>
 #include <VistaDialogs.h>
@@ -432,8 +433,14 @@ void DesktopView::contextMenuEvent(QContextMenuEvent* event)
         }
         if (m_model.IsRemovable(index)) {
             menu.addSeparator();
+            menu.addAction(tr("&Copy"), this, [this] {
+                auto* data = m_model.mimeData(selectionModel()->selectedIndexes());
+                data->removeFormat(QLatin1String(DesktopModel::PlacesType));
+                QApplication::clipboard()->setMimeData(data);
+            });
             menu.addAction(tr("Copy as P&ath"), this, [path = m_model.FileAt(index).filePath()] { QApplication::clipboard()->setText(path); });
             menu.addSeparator();
+            menu.addAction(tr("Create &Shortcut"), this, [path = m_model.FileAt(index).filePath()] { MakeShortcuts({ path }, DesktopModel::Directory()); });
             menu.addAction(tr("&Delete"), this, &DesktopView::MoveSelectionToTrash);
             menu.addAction(tr("Rena&me"), this, [this, index = QPersistentModelIndex(index)] { edit(index); });
             menu.addSeparator();

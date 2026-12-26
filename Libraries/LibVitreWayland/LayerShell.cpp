@@ -83,12 +83,28 @@ public:
         if (zwlr_layer_surface_v1_get_version(m_surface) >= ZWLR_LAYER_SURFACE_V1_SET_LAYER_SINCE_VERSION)
             zwlr_layer_surface_v1_set_layer(m_surface, std::uint32_t(layer));
         zwlr_layer_surface_v1_set_exclusive_zone(m_surface, exclusiveZone);
-        zwlr_layer_surface_v1_set_margin(m_surface, margin, 0, margin, 0);
+        if (Stretches(Qt::TopEdge | Qt::BottomEdge) && !Stretches(Qt::LeftEdge | Qt::RightEdge) && m_isAtSide)
+            zwlr_layer_surface_v1_set_margin(m_surface, 0, margin, 0, margin);
+        else
+            zwlr_layer_surface_v1_set_margin(m_surface, margin, 0, margin, 0);
         // The taskbar is lower in the classic schemes.
-        auto const size = window()->window()->size();
+        auto const size = m_wanted.isEmpty() ? window()->window()->size() : m_wanted;
         zwlr_layer_surface_v1_set_size(m_surface, Stretches(Qt::LeftEdge | Qt::RightEdge) ? 0 : std::uint32_t(size.width()),
             Stretches(Qt::TopEdge | Qt::BottomEdge) ? 0 : std::uint32_t(size.height()));
         wl_surface_commit(wlSurface());
+    }
+
+    // With the next Update()
+    void MoveTo(Qt::Edges anchors, QSize size)
+    {
+        m_options.anchors = anchors;
+        m_wanted = size;
+        m_isAtSide = true;
+        std::uint32_t edges = 0;
+        for (auto const& [edge, anchor] : { std::pair { Qt::TopEdge, ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP }, { Qt::BottomEdge, ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM },
+                 { Qt::LeftEdge, ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT }, { Qt::RightEdge, ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT } })
+            edges |= anchors & edge ? std::uint32_t(anchor) : 0;
+        zwlr_layer_surface_v1_set_anchor(m_surface, edges);
     }
 
     bool isExposed() const override { return m_configured; }
@@ -139,6 +155,8 @@ private:
     }
 
     LayerOptions m_options;
+    QSize m_wanted;            // after moving
+    bool m_isAtSide { false }; // the margin is that of a panel, which can be at any edge
     QMetaObject::Connection m_screenMoved;
     zwlr_layer_surface_v1* m_surface;
     QSize m_size;
@@ -244,6 +262,13 @@ void UpdateLayerSurface(QWidget& widget, LayerOptions::Layer layer, int exclusiv
     auto* window = widget.windowHandle() ? dynamic_cast<QWaylandWindow*>(widget.windowHandle()->handle()) : nullptr;
     if (auto* surface = window ? dynamic_cast<LayerSurface*>(window->shellSurface()) : nullptr)
         surface->Update(layer, exclusiveZone, margin);
+}
+
+void MoveLayerSurface(QWidget& widget, Qt::Edges anchors, QSize size)
+{
+    auto* window = widget.windowHandle() ? dynamic_cast<QWaylandWindow*>(widget.windowHandle()->handle()) : nullptr;
+    if (auto* surface = window ? dynamic_cast<LayerSurface*>(window->shellSurface()) : nullptr)
+        surface->MoveTo(anchors, size);
 }
 
 bool MakeLayerSurface(QWidget& widget, LayerOptions const& options)

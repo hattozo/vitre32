@@ -135,6 +135,7 @@ private:
     void UndoOrRedo(bool undo);
     void DeleteForever();
     void ShowProperties();
+    void AddOrders(QMenu&);
     void ShowContextMenu(QAbstractItemView&, QPoint);
     void ShowTreeMenu(QPoint);
     void AddArchiveMenus(QMenu&);

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "HardwareApplet.h"
+#include "Look.h"
 #include "Balloon.h"
 
 #include <LibVitreCore/Sound.h>
@@ -155,7 +156,7 @@ void HardwareApplet::ShowMenu()
             text += QStringLiteral(" - ") + drive.labels.join(QStringLiteral(", "));
         menu->addAction(text.replace(QLatin1Char('&'), QLatin1String("&&")), this, [this, drive] { Remove(drive); });
     }
-    menu->popup(mapToGlobal(QPoint(0, 0)) - QPoint(menu->sizeHint().width() - width(), menu->sizeHint().height()));
+    menu->popup(BesideTaskbar(*this, mapToGlobal(QPoint(width(), height())), menu->sizeHint(), true));
 }
 
 void HardwareApplet::Remove(RemovableDrive const& drive) { Next(drive); }

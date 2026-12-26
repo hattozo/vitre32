@@ -86,7 +86,8 @@ void Thumbnail::Place(QSize window)
     SetContentSize({ std::max(16, int(window.width() * scale + 0.5)), std::max(16, int(window.height() * scale + 0.5)) });
     auto const size = FrameSize();
     auto const screen = m_taskbar.screen()->geometry();
-    QPoint corner(m_place.center().x() + 1 - size.width() / 2, m_place.top() - s_gap - size.height());
+    auto corner = BesideTaskbar(m_taskbar, m_place.center() + QPoint(1 - size.width() / 2, 1 - size.height() / 2), size);
+    corner += BarEdge == Qt::BottomEdge ? QPoint(0, -s_gap) : BarEdge == Qt::TopEdge ? QPoint(0, s_gap) : BarEdge == Qt::LeftEdge ? QPoint(s_gap, 0) : QPoint(-s_gap, 0);
     if (m_isBeside)
         corner = { m_place.right() + 5, m_place.bottom() + 1 - size.height() };
     corner.setX(std::clamp(corner.x(), screen.left(), std::max(screen.left(), screen.right() + 1 - size.width())));
@@ -97,7 +98,7 @@ void Thumbnail::Place(QSize window)
     // Qt puts it below the pointer, and this belongs above the picture.
     auto const text = m_window->Title().isEmpty() ? m_window->AppId() : m_window->Title();
     int const width = QFontMetrics(QToolTip::font()).horizontalAdvance(text) + 12;
-    QToolTip::showText({ corner.x() + (size.width() - width) / 2 - 2, corner.y() - 24 - 16 }, text, &m_taskbar);
+    QToolTip::showText({ corner.x() + (size.width() - width) / 2 - 2, BarEdge == Qt::TopEdge ? corner.y() + size.height() + 4 - 16 : corner.y() - 24 - 16 }, text, &m_taskbar);
 }
 
 void Thumbnail::paintEvent(QPaintEvent* event)

@@ -50,13 +50,18 @@ void ClockWidget::Tick()
     QTimer::singleShot(1000 - now.time().msec(), Qt::PreciseTimer, this, &ClockWidget::Tick);
 }
 
+// At the side of the screen, there is room for the day, too.
+bool ClockWidget::HasDate() { return IsVerticalBar() && ThemeWatcher::Instance().Current().GetSkin(); }
+
 QSize ClockWidget::sizeHint() const
 {
     // A day with long names, in the morning and in the evening.
     int text = 0;
     for (int const hour : { 0, 20 })
         text = std::max(text, fontMetrics().horizontalAdvance(QDateTime(QDate(2026, 9, 30), QTime(hour, 48)).toString(m_format)));
-    return { text + 25, 20 }; // as measured
+    if (HasDate())
+        return { text + 4, 3 * fontMetrics().height() + 2 };
+    return { text + (IsVerticalBar() ? 4 : 25), 20 }; // as measured
 }
 
 void ClockWidget::paintEvent(QPaintEvent*)
@@ -64,6 +69,11 @@ void ClockWidget::paintEvent(QPaintEvent*)
     QPainter painter(this);
     auto const& theme = ThemeWatcher::Instance().Current();
     painter.setPen(ToQColor(theme.GetSkin() ? theme.GetSkin()->ColorOf("traynotify::clock", "textcolor", theme[ColorRole::ButtonText]) : theme[ColorRole::ButtonText]));
+    if (HasDate()) {
+        auto const today = QDate::currentDate();
+        painter.drawText(rect(), Qt::AlignCenter, m_time + QLatin1Char('\n') + QLocale().dayName(today.dayOfWeek(), fontMetrics().horizontalAdvance(QLocale().dayName(today.dayOfWeek())) > width() ? QLocale::ShortFormat : QLocale::LongFormat) + QLatin1Char('\n') + QLocale().toString(today, QLocale::ShortFormat));
+        return;
+    }
     painter.drawText(rect().adjusted(0, theme.GetSkin() ? -1 : 1, 0, theme.GetSkin() ? -1 : 1), Qt::AlignCenter, m_time);
 }
 

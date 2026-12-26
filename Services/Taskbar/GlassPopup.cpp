@@ -68,10 +68,10 @@ void GlassPopup::ShowFrom(QWidget& icon, bool centered)
     m_icon = &icon;
     auto const area = icon.window()->screen()->geometry();
     auto const size = FrameSize();
-    int x = area.right() + 1 - size.width();
     if (centered)
-        x = std::clamp(icon.mapToGlobal(icon.rect().center()).x() + 1 - size.width() / 2, area.left(), x);
-    ShowAt({ x, TopOfTaskbar(icon) - size.height() });
+        ShowAt(BesideTaskbar(icon, icon.mapToGlobal(icon.rect().center()) + QPoint(1 - size.width() / 2, 1 - size.height() / 2), size));
+    else
+        ShowAt(BesideTaskbar(icon, area.bottomRight() + QPoint(1, 1), size, true));
 }
 
 void GlassPopup::mousePressEvent(QMouseEvent* event)

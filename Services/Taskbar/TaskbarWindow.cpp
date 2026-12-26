@@ -15,6 +15,7 @@
 #include "HardwareApplet.h"
 #include "NetworkApplet.h"
 #include "QuickLaunch.h"
+#include "RowLayout.h"
 #include "TrayWidget.h"
 #include "VolumeApplet.h"
 #include "WorkspacePicker.h"
@@ -34,7 +35,7 @@
 #include <QFrame>
 #include <QDragEnterEvent>
 #include <QApplication>
-#include <QHBoxLayout>
+#include <QBoxLayout>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
@@ -42,6 +43,7 @@
 #include <QPointer>
 
 #include <algorithm>
+#include <utility>
 
 namespace Vitre {
 
@@ -61,7 +63,7 @@ protected:
         auto const& theme = ThemeWatcher::Instance().Current();
         if (HasVistaLook() && HasGlassLook())
             return; // nothing there
-        if (auto const* skin = theme.GetSkin(); !skin || !skin->Draw(canvas, FromQRect(rect()), "traynotifyhoriz::traynotify.background"))
+        if (auto const* skin = theme.GetSkin(); !skin || !skin->Draw(canvas, FromQRect(rect()), IsVerticalBar() ? "traynotifyvert::traynotify.background" : "traynotifyhoriz::traynotify.background"))
             StylePainter::DrawFrame(canvas, FromQRect(rect()), theme, FrameStyle::SunkenPanel);
     }
 };
@@ -75,7 +77,38 @@ bool TaskbarWindow::HasSkin()
 }
 
 int TaskbarWindow::Height() { return HasSkin() ? 30 : 28; }
-int TaskbarWindow::WindowHeight() { return Height() + (HasVistaLook() ? OrbOverhang : 0); }
+int TaskbarWindow::Thickness()
+{
+    if (!IsVerticalBar())
+        return Height();
+    return HasVistaLook() ? 62 : HasSkin() ? 100 : 64;
+}
+
+QSize TaskbarWindow::SizeOn(QSize screen)
+{
+    auto const more = OrbMargins();
+    return IsVerticalBar() ? QSize(Thickness(), screen.height()) : QSize(screen.width(), Height() + more.top() + more.bottom());
+}
+
+Qt::Edges TaskbarWindow::Anchors()
+{
+    static constexpr Qt::Edges all = Qt::TopEdge | Qt::BottomEdge | Qt::LeftEdge | Qt::RightEdge;
+    return all & ~Qt::Edges(BarEdge == Qt::BottomEdge ? Qt::TopEdge : BarEdge == Qt::TopEdge ? Qt::BottomEdge : BarEdge == Qt::LeftEdge ? Qt::RightEdge : Qt::LeftEdge);
+}
+
+static constexpr std::pair<Qt::Edge, char const*> s_edges[] { { Qt::BottomEdge, "Bottom" }, { Qt::TopEdge, "Top" }, { Qt::LeftEdge, "Left" }, { Qt::RightEdge, "Right" } };
+
+void TaskbarWindow::LoadEdge()
+{
+    auto const wanted = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).Get("Taskbar", "Edge").value_or("");
+    BarEdge = Qt::BottomEdge;
+    for (auto const& [edge, name] : s_edges) {
+        if (wanted == name)
+            BarEdge = edge;
+    }
+}
+
+bool TaskbarWindow::IsLocked() { return XdgPaths::Edition() != "2000" && ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).GetBool("Taskbar", "Locked").value_or(true); }
 
 QMenu* TaskbarWindow::CurrentMenu() const
 {
@@ -97,11 +130,10 @@ TaskbarWindow::TaskbarWindow()
     m_thumbnail = new Thumbnail(*this);
     m_regroup.setSingleShot(true);
     connect(&m_regroup, &QTimer::timeout, this, &TaskbarWindow::Regroup);
-    setFixedHeight(WindowHeight());
     setAcceptDrops(true); // for Quick Launch, which has no width while it is empty
     setAttribute(Qt::WA_AlwaysShowToolTips); // a panel is never the active window
 
-    auto* layout = new QHBoxLayout(this);
+    auto* layout = new QBoxLayout(QBoxLayout::LeftToRight, this);
     // The measures are those of Windows 2000.
     layout->setContentsMargins(2, 4, 2, 2);
     layout->setSpacing(0);
@@ -118,7 +150,7 @@ TaskbarWindow::TaskbarWindow()
         menu->addAction(tr("&Explore"), this, [] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager") }); });
         menu->addSeparator();
         menu->addAction(tr("P&roperties"), this, [] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/TaskbarSettings") }); });
-        menu->popup({ mapToGlobal(QPoint(m_startButton->x(), 0)).x(), TopOfTaskbar(*this) - menu->sizeHint().height() });
+        menu->popup(BesideTaskbar(*this, m_startButton->mapToGlobal(QPoint(0, 0)), menu->sizeHint()));
     });
     connect(m_startButton, &QAbstractButton::pressed, this, &TaskbarWindow::OpenSystemMenu);
     for (QMenu* menu : { static_cast<QMenu*>(m_menu), static_cast<QMenu*>(m_panel), static_cast<QMenu*>(m_orbMenu) }) {
@@ -155,7 +187,7 @@ TaskbarWindow::TaskbarWindow()
     layout->addWidget(m_secondGripper);
     layout->addSpacing(1);
 
-    m_windowLayout = new QHBoxLayout;
+    m_windowLayout = new QBoxLayout(QBoxLayout::LeftToRight);
     m_windowLayout->setSpacing(3);
     m_sorter = new ButtonSorter(*m_windowLayout, this);
     connect(m_sorter, &ButtonSorter::Dropped, this, &TaskbarWindow::ReturnFocus);
@@ -175,33 +207,82 @@ TaskbarWindow::TaskbarWindow()
     connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, &m_regroup, [this] { m_regroup.start(0); });
 }
 
-// The measures of both
+// The measures of all versions, and of each edge of the screen
 void TaskbarWindow::ApplySkin()
 {
     bool const hasSkin = HasSkin();
     bool const isVista = HasVistaLook();
-    setFixedHeight(WindowHeight());
-    layout()->setContentsMargins(isVista ? QMargins(58, OrbOverhang, 0, 0) : hasSkin ? QMargins(0, 0, 0, 0) : QMargins(2, 4, 2, 2));
+    bool const isVertical = IsVerticalBar();
+    setMinimumSize(0, 0);
+    setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
+    if (isVertical)
+        setFixedWidth(Thickness());
+    else
+        setFixedHeight(SizeOn({}).height());
+    auto* row = static_cast<QBoxLayout*>(layout());
+    auto const direction = isVertical ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
+    row->setDirection(direction);
+    m_windowLayout->setDirection(direction);
     // There, the Start button lies on the taskbar and is higher.
-    auto* row = static_cast<QHBoxLayout*>(layout());
+    if (isVista) {
+        auto const orb = OrbMargins();
+        row->setContentsMargins(isVertical ? QMargins(0, 48, 0, 0) : QMargins(58, orb.top(), 0, orb.bottom()));
+    } else if (hasSkin) {
+        row->setContentsMargins(0, 0, 0, 0);
+    } else {
+        // Four at the side of the screen, where the edge is
+        row->setContentsMargins(BarEdge == Qt::RightEdge ? 4 : 2, BarEdge == Qt::BottomEdge ? 4 : 2, BarEdge == Qt::LeftEdge ? 4 : 2, BarEdge == Qt::TopEdge ? 4 : 2);
+    }
     if (isVista && row->indexOf(m_startButton) >= 0) {
         row->removeWidget(m_startButton);
-        m_startButton->move(0, 0);
         m_startButton->raise();
     } else if (!isVista && row->indexOf(m_startButton) < 0) {
         row->insertWidget(0, m_startButton);
     }
-    m_tray->setFixedHeight(hasSkin ? Height() : 22);
-    m_tray->layout()->setContentsMargins(isVista ? QMargins(19, 0, 2, 0) : hasSkin ? QMargins(19, 2, 4, 0) : QMargins(4, 1, 1, 1));
+    if (isVista)
+        m_startButton->move(isVertical ? 1 : 0, 0);
+    int const inside = Thickness() - row->contentsMargins().left() - row->contentsMargins().right();
+    m_tray->setMinimumSize(0, 0);
+    m_tray->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
+    if (isVertical) {
+        m_tray->setFixedWidth(inside);
+        m_trayRow->setContentsMargins(isVista ? QMargins(2, 19, 2, 5) : hasSkin ? QMargins(2, 19, 2, 4) : QMargins(1, 3, 1, 3));
+    } else {
+        m_tray->setFixedHeight(hasSkin ? Height() : 22);
+        m_trayRow->setContentsMargins(isVista ? QMargins(19, 0, 2, 0) : hasSkin ? QMargins(19, 2, 4, 0) : QMargins(4, 1, 1, 1));
+    }
+    m_trayRow->SetWrapWidth(isVertical ? inside : 0);
+    for (auto* child : { static_cast<QWidget*>(findChild<TrayWidget*>()), static_cast<QWidget*>(m_quickLaunch) }) {
+        if (auto* wrapping = dynamic_cast<RowLayout*>(child->layout()))
+            wrapping->SetWrapWidth(isVertical ? inside - 4 : 0);
+    }
+    m_quickLaunch->setMinimumSize(0, 0);
+    m_quickLaunch->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
+    if (isVertical)
+        m_quickLaunch->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    else
+        m_quickLaunch->setFixedHeight(22);
     m_windowLayout->setSpacing(hasSkin ? 0 : 3);
-    m_secondGripper->setVisible(!hasSkin);
-    m_quickLaunchGripper->setVisible(!hasSkin && !m_quickLaunch->isHidden());
+    bool const hasGrippers = !isVertical && (!hasSkin || !IsLocked());
+    m_secondGripper->setVisible(hasGrippers);
+    m_quickLaunchGripper->setVisible(hasGrippers && !m_quickLaunch->isHidden());
     for (auto* button : std::as_const(m_buttons))
-        button->setFixedHeight(isVista ? 30 : hasSkin ? 28 : 22);
+        Shape(*button);
+    for (auto* button : std::as_const(m_groups))
+        Shape(*button);
     LoadStartButton();
+    m_startButton->updateGeometry();
     m_thumbnail->Leave();
     m_regroup.start(0);
     ApplyGlass();
+}
+
+// As wide as a taskbar at the side, or as there is room for
+void TaskbarWindow::Shape(TaskButton& button)
+{
+    button.setMaximumWidth(IsVerticalBar() ? QWIDGETSIZE_MAX : 160);
+    button.setFixedHeight(HasVistaLook() ? 30 : HasSkin() ? 28 : 22);
+    m_windowLayout->setStretchFactor(&button, IsVerticalBar() ? 0 : 1000);
 }
 
 // Where it is translucent, and where the pointer is over it
@@ -209,10 +290,10 @@ void TaskbarWindow::ApplyGlass()
 {
     if (!XdgPaths::IsSince("Vista") || !isVisible())
         return;
-    int const above = HasVistaLook() ? OrbOverhang : 0;
-    SetGlass(*this, GlassKind::Shell, HasVistaLook() && HasGlassLook() ? rect().adjusted(0, above, 0, 0) : QRect());
+    auto const bar = rect().marginsRemoved(OrbMargins());
+    SetGlass(*this, GlassKind::Shell, HasVistaLook() && HasGlassLook() ? bar : QRect());
     if (auto* handle = windowHandle())
-        handle->setMask(above > 0 && m_hidden == 0 ? QRegion(rect().adjusted(0, above, 0, 0)) + QRegion(9, 2, 42, 42, QRegion::Ellipse).intersected(rect()) : QRegion(rect().adjusted(0, above, 0, 0)));
+        handle->setMask(bar != rect() && m_hidden == 0 ? QRegion(bar) + QRegion(9, BarEdge == Qt::TopEdge ? -6 : 2, 42, 42, QRegion::Ellipse).intersected(rect()) : QRegion(bar));
     update();
 }
 
@@ -229,11 +310,11 @@ void TaskbarWindow::resizeEvent(QResizeEvent* event)
     m_regroup.start(0);
 }
 
-void TaskbarWindow::AddTray(QHBoxLayout& layout)
+void TaskbarWindow::AddTray(QBoxLayout& layout)
 {
     auto* tray = new TrayFrame;
     m_tray = tray;
-    auto* row = new QHBoxLayout(tray);
+    auto* row = m_trayRow = new RowLayout(tray);
     row->setContentsMargins(3, 0, 0, 0);
     row->setSpacing(2);
     row->addWidget(new WorkspacePicker(m_shell));
@@ -263,13 +344,12 @@ void TaskbarWindow::AddWindow(ShellWindow* window)
     button->setContextMenuPolicy(Qt::CustomContextMenu);
     button->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     button->setMinimumWidth(24);
-    button->setMaximumWidth(160);
-    button->setFixedHeight(HasVistaLook() ? 30 : HasSkin() ? 28 : 22);
     m_buttons.insert(window, button);
     button->installEventFilter(this);
     m_sorter->Watch(*button);
     // Before the stretch, which keeps the buttons to the left.
-    m_windowLayout->insertWidget(m_windowLayout->count() - 1, button, 1000);
+    m_windowLayout->insertWidget(m_windowLayout->count() - 1, button);
+    Shape(*button);
 
     auto const update = [this, window, button] {
         button->setText(window->Title().isEmpty() ? window->AppId() : window->Title());
@@ -337,7 +417,8 @@ void TaskbarWindow::Regroup()
     if (HasVistaLook() && settings.GetBool("Taskbar", "Group").value_or(true)) {
         // Those of the program with the most windows first, until all have space
         int buttons = int(m_shell.Windows().size());
-        while (buttons * s_leastWidth > m_windowLayout->geometry().width()) {
+        auto const room = m_windowLayout->geometry().size();
+        while (IsVerticalBar() ? buttons * 30 > room.height() : buttons * s_leastWidth > room.width()) {
             QString most;
             for (auto it = counts.cbegin(); it != counts.cend(); ++it) {
                 if (it.value() > 1 && !it.key().isEmpty() && !grouped.contains(it.key()) && (most.isEmpty() || it.value() > counts[most] || (it.value() == counts[most] && it.key() < most)))
@@ -363,7 +444,8 @@ void TaskbarWindow::Regroup()
         auto const windows = WindowsOf(program);
         if (!button) {
             button = MakeGroupButton(program);
-            m_windowLayout->insertWidget(m_windowLayout->indexOf(m_buttons.value(windows.first())), button, 1000);
+            m_windowLayout->insertWidget(m_windowLayout->indexOf(m_buttons.value(windows.first())), button);
+            Shape(*button);
         }
         auto const* entry = m_launcher.FindForWindow(windows.first()->AppId());
         button->setText(entry ? QString::fromStdString(entry->name) : windows.first()->AppId());
@@ -382,8 +464,6 @@ TaskButton* TaskbarWindow::MakeGroupButton(QString const& program)
     button->setContextMenuPolicy(Qt::CustomContextMenu);
     button->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     button->setMinimumWidth(24);
-    button->setMaximumWidth(160);
-    button->setFixedHeight(30);
     button->installEventFilter(this);
     m_sorter->Watch(*button);
     connect(button, &QAbstractButton::clicked, this, [this, program] { OpenGroup(program); });
@@ -421,7 +501,7 @@ void TaskbarWindow::ShowGroupMenu(QString const& program, QPoint position)
     menu->addAction(tr("&Minimize Group"), this, forAll([](ShellWindow& window) { window.SetMinimized(true); }));
     menu->addSeparator();
     menu->addAction(tr("&Close Group"), this, forAll([](ShellWindow& window) { window.Close(); }));
-    menu->popup(QPoint(position.x(), TopOfTaskbar(*this) - menu->sizeHint().height()));
+    menu->popup(BesideTaskbar(*this, position, menu->sizeHint()));
 }
 
 // Pictures of the windows, once the pointer rests on their button. Returns whether
@@ -448,7 +528,7 @@ bool TaskbarWindow::HoverButton(QObject* object, QEvent* event)
         // The one that was used last, as far as is known
         std::ranges::stable_sort(windows, [](auto const* a, auto const* b) { return a->IsActive() > b->IsActive(); });
     }
-    m_thumbnail->ShowFor(windows, { QPoint(button->mapToGlobal(QPoint(0, 0)).x(), TopOfTaskbar(*this)), button->size() });
+    m_thumbnail->ShowFor(windows, { button->mapToGlobal(QPoint(0, 0)), button->size() });
     return false;
 }
 
@@ -535,7 +615,7 @@ void TaskbarWindow::ShowWindowMenu(ShellWindow* window, QPoint position)
     menu->addSeparator();
     menu->addAction(tr("&Close"), window, [window] { window->Close(); });
     menu->addAction(tr("&End Task"), window, [window] { EndTask(*window); });
-    menu->popup(QPoint(position.x(), TopOfTaskbar(*this) - menu->sizeHint().height()));
+    menu->popup(BesideTaskbar(*this, position, menu->sizeHint()));
 }
 
 void TaskbarWindow::contextMenuEvent(QContextMenuEvent* event)
@@ -574,8 +654,17 @@ void TaskbarWindow::contextMenuEvent(QContextMenuEvent* event)
     menu->addSeparator();
     menu->addAction(XdgPaths::Edition() == "2000" ? tr("Tas&k Manager...") : tr("Tas&k Manager"), this, [run] { run("SystemMonitor"); });
     menu->addSeparator();
+    if (XdgPaths::Edition() != "2000") {
+        auto* lock = menu->addAction(tr("&Lock the Taskbar"), this, [] {
+            auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+            settings.Set("Taskbar", "Locked", IsLocked() ? "false" : "true");
+            settings.Save(XdgPaths::SettingsFile());
+        });
+        lock->setCheckable(true);
+        lock->setChecked(IsLocked());
+    }
     menu->addAction(tr("P&roperties"), this, [run] { run("TaskbarSettings"); });
-    menu->popup(QPoint(event->globalPos().x(), TopOfTaskbar(*this) - menu->sizeHint().height()));
+    menu->popup(BesideTaskbar(*this, event->globalPos(), menu->sizeHint()));
 }
 
 void TaskbarWindow::PlaceItself()
@@ -583,13 +672,20 @@ void TaskbarWindow::PlaceItself()
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
     bool const showQuickLaunch = settings.GetBool("Taskbar", "ShowQuickLaunch").value_or(!HasSkin() || HasVistaLook());
     m_quickLaunch->setVisible(showQuickLaunch);
-    m_quickLaunchGripper->setVisible(showQuickLaunch && !HasSkin()); // Windows XP locks the taskbar
+    m_quickLaunchGripper->setVisible(showQuickLaunch && !IsVerticalBar() && (!HasSkin() || !IsLocked()));
+    if (!m_isMoving)
+        LoadEdge();
     bool const onTop = settings.GetBool("Taskbar", "AlwaysOnTop").value_or(true);
     bool const autoHide = settings.GetBool("Taskbar", "AutoHide").value_or(false);
     // It is lower in the classic schemes.
-    if (onTop == m_onTop && autoHide == m_autoHide && m_placedHeight == Height())
+    if (onTop == m_onTop && autoHide == m_autoHide && m_placedHeight == Thickness() && m_placedEdge == BarEdge)
         return;
-    m_placedHeight = Height();
+    if (m_placedEdge != BarEdge || m_placedHeight != Thickness()) {
+        ApplySkin();
+        MoveLayerSurface(*this, Anchors(), SizeOn(screen()->size()));
+    }
+    m_placedEdge = BarEdge;
+    m_placedHeight = Thickness();
     m_onTop = onTop;
     m_autoHide = autoHide;
     if (autoHide)
@@ -605,9 +701,56 @@ void TaskbarWindow::ApplyPlace()
     bool const takesSpace = m_onTop && !m_autoHide;
     ApplyGlass(); // what the pointer can hit
     // Out of sight, nothing of it shall stick out above the edge.
-    m_startButton->setVisible(!HasVistaLook() || m_hidden < Height() - 2);
-    UpdateLayerSurface(*this, m_onTop ? LayerOptions::Layer::Top : LayerOptions::Layer::Bottom, takesSpace ? Height() : 0, -m_hidden);
+    m_startButton->setVisible(!HasVistaLook() || m_hidden < Thickness() - 2);
+    UpdateLayerSurface(*this, m_onTop ? LayerOptions::Layer::Top : LayerOptions::Layer::Bottom, takesSpace ? Thickness() : 0, -m_hidden);
     update(); // sends the change
+}
+
+// Dragging a place where nothing is takes it to the nearest edge of the screen.
+void TaskbarWindow::mousePressEvent(QMouseEvent* event)
+{
+    QWidget::mousePressEvent(event);
+    m_isPressed = event->button() == Qt::LeftButton && !IsLocked();
+    m_pressedAt = event->position().toPoint();
+    m_origin = mapToGlobal(QPoint(0, 0));
+    if (m_isPressed)
+        event->accept();
+}
+
+void TaskbarWindow::mouseMoveEvent(QMouseEvent* event)
+{
+    // The compositor counts from where the window was when the button went down.
+    auto const at = event->position().toPoint();
+    if (!m_isPressed || !(event->buttons() & Qt::LeftButton) || (!m_isMoving && (at - m_pressedAt).manhattanLength() < 3 * QApplication::startDragDistance()))
+        return;
+    m_isMoving = true;
+    auto const area = screen()->geometry();
+    double const x = double(m_origin.x() + at.x() - area.left()) / area.width();
+    double const y = double(m_origin.y() + at.y() - area.top()) / area.height();
+    std::pair<double, Qt::Edge> const edges[] { { 1 - y, Qt::BottomEdge }, { y, Qt::TopEdge }, { x, Qt::LeftEdge }, { 1 - x, Qt::RightEdge } };
+    MoveTo(std::ranges::min_element(edges, {}, &std::pair<double, Qt::Edge>::first)->second);
+}
+
+void TaskbarWindow::mouseReleaseEvent(QMouseEvent* event)
+{
+    QWidget::mouseReleaseEvent(event);
+    m_isPressed = false;
+    if (!std::exchange(m_isMoving, false))
+        return;
+    auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    for (auto const& [edge, name] : s_edges) {
+        if (edge == BarEdge)
+            settings.Set("Taskbar", "Edge", name);
+    }
+    settings.Save(XdgPaths::SettingsFile());
+}
+
+void TaskbarWindow::MoveTo(Qt::Edge edge)
+{
+    if (edge == BarEdge)
+        return;
+    BarEdge = edge;
+    PlaceItself();
 }
 
 void TaskbarWindow::enterEvent(QEnterEvent* event)
@@ -620,7 +763,7 @@ void TaskbarWindow::enterEvent(QEnterEvent* event)
 void TaskbarWindow::Slide()
 {
     bool const wanted = !m_autoHide || underMouse() || QApplication::activePopupWidget() || QApplication::mouseButtons() != Qt::NoButton;
-    int const target = wanted ? 0 : Height() - 2; // two rows stay, for the pointer to find
+    int const target = wanted ? 0 : Thickness() - 2; // two rows stay, for the pointer to find
     if (m_hidden == target) {
         // Look again later whether the pointer is still there.
         if (wanted && m_autoHide)
@@ -654,28 +797,45 @@ void TaskbarWindow::OpenSystemMenu()
     // The menu fills itself when shown; its size is needed before that.
     menu->ensurePolished();
     auto const corner = m_startButton->mapToGlobal(QPoint(0, 0));
-    menu->popup(QPoint(corner.x(), TopOfTaskbar(*this) - menu->sizeHint().height() + (menu == m_menu ? 2 : 0)));
+    menu->popup(BesideTaskbar(*this, corner, menu->sizeHint()) + QPoint(0, menu == m_menu && BarEdge == Qt::BottomEdge ? 2 : menu == m_orbMenu && BarEdge == Qt::TopEdge ? -OrbMenu::Overhang : 0)); // whose picture is above it
 }
 
 void TaskbarWindow::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
     auto const& theme = ThemeWatcher::Instance().Current();
+    std::string const side = BarEdge == Qt::BottomEdge ? "bottom" : BarEdge == Qt::TopEdge ? "top" : BarEdge == Qt::LeftEdge ? "left" : "right";
     if (HasVistaLook()) {
         painter.setCompositionMode(QPainter::CompositionMode_Source);
         painter.fillRect(rect(), Qt::transparent);
         painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
         QtCanvas canvas(painter);
-        theme.GetSkin()->Draw(canvas, FromQRect(rect().adjusted(0, OrbOverhang, 0, 0)), HasGlassLook() ? "taskbarcomposited::taskbar.backgroundbottom" : "taskbar.backgroundbottom");
+        theme.GetSkin()->Draw(canvas, FromQRect(rect().marginsRemoved(OrbMargins())), (HasGlassLook() ? "taskbarcomposited::taskbar.background" : "taskbar.background") + side);
         return;
     }
     if (HasSkin()) {
         QtCanvas canvas(painter);
-        theme.GetSkin()->Draw(canvas, FromQRect(rect()), "taskbar.backgroundbottom");
+        theme.GetSkin()->Draw(canvas, FromQRect(rect()), "taskbar.background" + side);
         return;
     }
     painter.fillRect(rect(), ToQColor(theme[ColorRole::ButtonFace]));
-    painter.fillRect(0, 1, width(), 1, ToQColor(theme[ColorRole::ButtonHilight]));
+    auto const line = [&](QRect const& where, ColorRole color) { painter.fillRect(where, ToQColor(theme[color])); };
+    switch (BarEdge) {
+    case Qt::BottomEdge:
+        line({ 0, 1, width(), 1 }, ColorRole::ButtonHilight);
+        break;
+    case Qt::RightEdge:
+        line({ 1, 0, 1, height() }, ColorRole::ButtonHilight);
+        break;
+    case Qt::TopEdge:
+        line({ 0, height() - 2, width(), 1 }, ColorRole::ButtonShadow);
+        line({ 0, height() - 1, width(), 1 }, ColorRole::ButtonDkShadow);
+        break;
+    case Qt::LeftEdge:
+        line({ width() - 2, 0, 1, height() }, ColorRole::ButtonShadow);
+        line({ width() - 1, 0, 1, height() }, ColorRole::ButtonDkShadow);
+        break;
+    }
 }
 
 }

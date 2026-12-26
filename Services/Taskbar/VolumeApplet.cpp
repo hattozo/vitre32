@@ -137,9 +137,7 @@ void VolumeApplet::mousePressEvent(QMouseEvent* event)
             m_flyout = new VolumeFlyout(m_volume, this);
         m_flyout->ShowAbove(*this);
     } else if (event->button() == Qt::LeftButton) {
-        auto const panel = window()->mapToGlobal(QPoint(0, 0));
-        auto const icon = mapToGlobal(QPoint(0, 0));
-        m_popup->move(icon.x() - 4, panel.y() - m_popup->height());
+        m_popup->move(BesideTaskbar(*this, mapToGlobal(QPoint(-4, 0)), m_popup->size()));
         m_popup->show();
     }
 }

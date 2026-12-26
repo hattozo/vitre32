@@ -4,9 +4,11 @@
 #include <QHash>
 #include <QWidget>
 
-class QHBoxLayout;
+
 
 namespace Vitre {
+
+class RowLayout;
 
 class TrayItem;
 
@@ -34,7 +36,7 @@ private:
     void Add(TrayItem*);
     void UpdateVisibility();
 
-    QHBoxLayout* m_layout;
+    RowLayout* m_layout;
     struct Lent {
         QString program;
         QList<uint> notifications;

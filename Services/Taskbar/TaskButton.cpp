@@ -49,9 +49,9 @@ void TaskButton::SetCount(int count)
 QSize TaskButton::sizeHint() const
 {
     if (m_bold && HasVistaLook())
-        return { 60, 30 + OrbOverhang };
+        return { 60, IsVerticalBar() ? 46 : 30 + OrbOverhang };
     if (m_bold && CurrentSkin()) // as wide as its picture for "start"
-        return { std::max(99, 41 + QFontMetrics(StartFont()).horizontalAdvance(text().toLower()) + 16), 30 };
+        return { std::max(99, 41 + QFontMetrics(StartFont()).horizontalAdvance(text().toLower()) + 16) + (IsVerticalBar() ? 1 : 0), 30 };
     if (text().isEmpty())
         return { 23, 22 };
     return { 23 + QFontMetrics(LabelFont()).horizontalAdvance(text()) + 3, 22 };
@@ -70,13 +70,17 @@ bool TaskButton::event(QEvent* event)
     return QAbstractButton::event(event);
 }
 
+// How much of the round button is above the screen
+static int OrbTop() { return BarEdge == Qt::TopEdge ? OrbOverhang : 0; }
+
 bool TaskButton::hitButton(QPoint const& point) const
 {
     if (!m_bold || !HasVistaLook())
         return QAbstractButton::hitButton(point);
     // The circle, and the corner of the screen
-    QPoint const away = point - QPoint(30, 23);
-    return QPoint::dotProduct(away, away) <= 22 * 22 || (point.y() >= OrbOverhang + 14 && point.x() >= 0 && point.x() < 50);
+    QPoint const away = point - QPoint(30, 23 - OrbTop());
+    int const outer = BarEdge == Qt::BottomEdge ? point.y() - (OrbOverhang + 14) : 16 - point.y();
+    return QPoint::dotProduct(away, away) <= 22 * 22 || (outer >= 0 && point.x() >= 0 && point.x() < 50);
 }
 
 // Where the pieces are, as measured. All of them change their look at once there,
@@ -87,12 +91,12 @@ void TaskButton::PaintAsVista(QPainter& painter, Skin const& skin)
     int const look = isChecked() ? (underMouse() ? 5 : 4) : isDown() ? 2 : underMouse() ? 1 : 0;
     if (m_bold) {
         auto const size = skin.SizeOf("startmiddle::button");
-        skin.Draw(canvas, { 0, 0, size.width, size.height }, "startmiddle::button", isDown() ? 2 : underMouse() && hitButton(mapFromGlobal(QCursor::pos())) ? 1 : 0);
+        skin.Draw(canvas, { 0, -OrbTop(), size.width, size.height }, BarEdge == Qt::TopEdge && skin.Has("starttop::button") ? "starttop::button" : "startmiddle::button", isDown() ? 2 : underMouse() && hitButton(mapFromGlobal(QCursor::pos())) ? 1 : 0);
         return;
     }
     // Quick Launch only shows a button when the pointer is over it.
     if (!m_flat)
-        skin.Draw(canvas, FromQRect(rect()), "taskband::toolbar.button", look);
+        skin.Draw(canvas, FromQRect(rect()), IsVerticalBar() ? "taskbandvert::toolbar.button" : "taskband::toolbar.button", look);
     else if (look != 0)
         skin.Draw(canvas, FromQRect(rect()), "taskbar::toolbar.button", look);
     int const shift = isDown() ? 1 : 0;

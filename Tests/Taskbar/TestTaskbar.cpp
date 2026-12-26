@@ -464,6 +464,36 @@ TEST(HidesByItself)
     CHECK(WaitForPixel(client, 500, 700, Panel));
 }
 
+// Windows 2000 has no lock, so the taskbar can always be dragged to another edge.
+TEST(MovesToAnotherEdge)
+{
+    Client client;
+    client.StartInput();
+    CHECK(WaitForPixel(client, 500, 700, Panel));
+    auto const drag = [&](int x, int y, int toX, int toY) {
+        client.MovePointer(x, y);
+        client.Button(BTN_LEFT, true);
+        for (int i = 1; i <= 8; ++i) {
+            client.MovePointerBy((toX - x) / 8, (toY - y) / 8);
+            client.Sync();
+            ::usleep(20000);
+        }
+        client.Button(BTN_LEFT, false);
+        client.Sync();
+    };
+    drag(800, 706, 8, 346);
+    CHECK(WaitForPixel(client, 20, 400, Panel) && WaitForPixel(client, 500, 700, Desktop));
+    client.Click(20, 12, BTN_LEFT); // the Start button
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(70, 5) != Desktop; }));
+    client.Shortcut({ KEY_ESC });
+    drag(20, 400, 1260, 408);
+    CHECK(WaitForPixel(client, 1260, 400, Panel) && WaitForPixel(client, 20, 400, Desktop));
+    drag(1260, 400, 660, 8);
+    CHECK(WaitForPixel(client, 800, 12, Panel) && WaitForPixel(client, 1260, 400, Desktop));
+    drag(800, 12, 800, 708);
+    CHECK(WaitForPixel(client, 500, 700, Panel) && WaitForPixel(client, 800, 12, Desktop));
+}
+
 TEST(ArrangesWindows)
 {
     Client client;

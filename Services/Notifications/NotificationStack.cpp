@@ -25,6 +25,8 @@ static constexpr int s_shadow = 16; // room for it
 static int OverTaskbar() { return NotificationView::IsVista() ? 13 : 14; }
 static constexpr int s_farthest = 700; // of an icon, from the right edge
 
+static std::string TaskbarEdge() { return ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).Get("Taskbar", "Edge").value_or("Bottom"); }
+
 class NotificationStack::Surface final : public QWidget {
 public:
     Surface()
@@ -45,6 +47,7 @@ public:
     // Where the vertical side of the tail is, and on which side of the tail
     int tip { 0 };
     bool isLeft { false };
+    bool hasTail { true }; // only above a taskbar
     int TailLeft() const { return isLeft ? tip : tip - NotificationView::TailWidth() + 1; }
 
 protected:
@@ -60,7 +63,7 @@ protected:
             DrawSoftShadows(painter);
         else if (!m_shadow.isNull())
             DrawShadows(painter);
-        if (views.isEmpty())
+        if (views.isEmpty() || !hasTail)
             return;
         auto const area = views.first()->geometry();
         int const tail = NotificationView::TailWidth();
@@ -94,7 +97,7 @@ private:
         for (auto const* view : views) {
             QPainterPath path;
             path.addRoundedRect(view->geometry(), 7, 7);
-            if (view == views.first()) {
+            if (hasTail && view == views.first()) {
                 int const tail = NotificationView::TailWidth();
                 int const x = TailLeft();
                 int const y = view->geometry().bottom() - 1;
@@ -184,7 +187,7 @@ void NotificationStack::Open()
     }
     Arrange();
     m_surface->show();
-    if (NotificationView::IsXp())
+    if (NotificationView::IsXp() && TaskbarEdge() == "Bottom")
         UpdateLayerSurface(*m_surface, LayerOptions::Layer::Overlay, 0, -OverTaskbar());
 }
 
@@ -245,7 +248,10 @@ void NotificationStack::Arrange()
         return;
     // The first one is at the bottom, next to the tray.
     int const tail = NotificationView::TailWidth();
-    int bottom = m_surface->height() - (NotificationView::IsVista() ? tail - 1 : s_bottom + tail);
+    auto const edge = TaskbarEdge();
+    m_surface->hasTail = edge == "Bottom";
+    int bottom = m_surface->height() - (!m_surface->hasTail ? s_gap : NotificationView::IsVista() ? tail - 1 : s_bottom + tail);
+    int top = s_gap;
     QRegion input;
     // It begins at the icon that it is about if there is room for it, and else ends
     // there, as in Windows.
@@ -253,15 +259,17 @@ void NotificationStack::Arrange()
     int const end = m_surface->width();
     m_surface->isLeft = false;
     m_surface->tip = end - s_right - 1 - NotificationView::TailRight;
-    if (auto const* first = m_surface->views.isEmpty() ? nullptr : m_surface->views.first(); first && first->Content().anchor >= 0) {
+    if (auto const* first = m_surface->views.isEmpty() ? nullptr : m_surface->views.first(); first && first->Content().anchor >= 0 && m_surface->hasTail) {
         int const tip = end - std::clamp(first->Content().anchor, 4, s_farthest);
         m_surface->tip = tip;
         m_surface->isLeft = tip - s_corner + first->width() <= end;
         right = m_surface->isLeft ? end - (tip - s_corner + first->width()) : std::max(0, end - 1 - tip - s_corner);
     }
     for (auto* view : m_surface->views) {
-        view->move(end - right - view->width(), bottom - view->height());
-        view->SetTail(view == m_surface->views.first() ? m_surface->TailLeft() - view->x() : -1);
+        // Always next to the tray
+        view->move(end - right - view->width(), edge == "Top" ? top : bottom - view->height());
+        top += view->height() + s_gap;
+        view->SetTail(m_surface->hasTail && view == m_surface->views.first() ? m_surface->TailLeft() - view->x() : -1);
         bottom -= view->height() + s_gap;
         input += view->geometry();
     }

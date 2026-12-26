@@ -751,7 +751,8 @@ void OrbMenu::paintEvent(QPaintEvent*)
 
     // The Start button is above this.
     auto const orb = skin->SizeOf("startmiddle::button");
-    skin->Draw(canvas, { 0, height() - OrbOverhang, orb.width, orb.height }, "startmiddle::button", 2);
+    if (BarEdge == Qt::BottomEdge)
+        skin->Draw(canvas, { 0, height() - OrbOverhang, orb.width, orb.height }, "startmiddle::button", 2);
 }
 
 // Events

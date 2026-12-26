@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "RemoteMenu.h"
+#include "Look.h"
 
 #include <QActionGroup>
 #include <QDBusArgument>
@@ -34,8 +35,8 @@ RemoteMenu::RemoteMenu(QString service, QString path, QWidget* parent)
 void RemoteMenu::Popup(QString const& service, QString const& path, QPoint corner, QWidget* parent)
 {
     auto* menu = new RemoteMenu(service, path, parent);
-    auto const show = [menu, corner] {
-        menu->Load(0, [menu, corner](Node const& root) {
+    auto const show = [menu, corner, parent] {
+        menu->Load(0, [menu, corner, parent](Node const& root) {
             menu->Fill(*menu, root);
             if (menu->isEmpty()) {
                 menu->deleteLater();
@@ -43,7 +44,7 @@ void RemoteMenu::Popup(QString const& service, QString const& path, QPoint corne
             }
             menu->SendEvent(0, "opened");
             auto const size = menu->sizeHint();
-            menu->popup(QPoint(std::max(0, corner.x() - size.width()), corner.y() - size.height()));
+            menu->popup(BesideTaskbar(*parent, corner, size, true));
         });
     };
     // Some programs build their menu only now, and answer when that is done.

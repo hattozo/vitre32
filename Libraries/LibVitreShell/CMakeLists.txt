@@ -15,6 +15,7 @@ add_library(LibVitreShell STATIC
     LevelMeter.cpp
     LogonView.cpp
     ConsentPanel.cpp
+    MakeShortcuts.cpp
     MissingParts.cpp
     OpenWithDialog.cpp
     PasswordDialog.cpp

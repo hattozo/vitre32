@@ -21,16 +21,19 @@ GeneralTab::GeneralTab()
     bool const isVista = XdgPaths::IsSince("Vista");
     m_preview->setVisible(!isVista);
     int y = isVista ? 27 : 177;
+    int const pitch = XdgPaths::Edition() == "XP" ? 21 : 25; // for one more
     auto const add = [&](QString const& text) {
         auto* box = new QCheckBox(text, this);
         box->setGeometry(24, y, 260, 17);
-        y += 25;
+        y += pitch;
         connect(box, &QCheckBox::clicked, this, [this] {
             ShowPreview();
             Q_EMIT Modified();
         });
         return box;
     };
+    if (XdgPaths::Edition() != "2000")
+        m_locked = add(tr("&Lock the taskbar"));
     m_onTop = add(tr("Always on &top"));
     m_autoHide = add(tr("A&uto hide"));
     m_smallIcons = add(tr("Show &small icons in Start menu"));
@@ -54,6 +57,8 @@ GeneralTab::GeneralTab()
 
 void GeneralTab::Load(ConfigFile const& settings)
 {
+    if (m_locked)
+        m_locked->setChecked(settings.GetBool("Taskbar", "Locked").value_or(true));
     m_onTop->setChecked(settings.GetBool("Taskbar", "AlwaysOnTop").value_or(true));
     m_autoHide->setChecked(settings.GetBool("Taskbar", "AutoHide").value_or(false));
     m_clock->setChecked(settings.GetBool("Taskbar", "ShowClock").value_or(true));
@@ -72,6 +77,8 @@ void GeneralTab::SetSeconds(bool shown) { m_seconds->setChecked(shown); }
 void GeneralTab::Save(ConfigFile& settings)
 {
     auto const set = [&](char const* section, char const* key, QCheckBox const* box) { settings.Set(section, key, box->isChecked() ? "true" : "false"); };
+    if (m_locked)
+        set("Taskbar", "Locked", m_locked);
     set("Taskbar", "AlwaysOnTop", m_onTop);
     set("Taskbar", "AutoHide", m_autoHide);
     set("Taskbar", "ShowClock", m_clock);
