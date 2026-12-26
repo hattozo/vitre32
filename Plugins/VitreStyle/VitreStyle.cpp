@@ -655,6 +655,16 @@ void VitreStyle::drawControl(ControlElement element, QStyleOption const* option,
         break;
 
     case CE_RubberBand:
+        if (HasVistaControls(theme)) {
+            auto const edge = ToQColor(theme[ColorRole::Hilight]);
+            auto inside = ToQColor(theme[ColorRole::HotTrackingColor]);
+            inside.setAlpha(70);
+            painter->fillRect(option->rect.adjusted(1, 1, -1, -1), inside);
+            painter->setPen(edge);
+            painter->setBrush(Qt::NoBrush);
+            painter->drawRect(option->rect.adjusted(0, 0, -1, -1));
+            return;
+        }
         // Windows inverts the pixels below a dotted line.
         for (auto const& side : { Rect { rect.x, rect.y, rect.width, 1 }, { rect.x, rect.Bottom() - 1, rect.width, 1 }, { rect.x, rect.y, 1, rect.height }, { rect.Right() - 1, rect.y, 1, rect.height } })
             canvas.FillDither(side, Color::FromRgb(0), Color::FromRgb(0xffffff));

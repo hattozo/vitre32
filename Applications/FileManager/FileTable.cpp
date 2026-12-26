@@ -19,12 +19,17 @@
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 
+#include <QApplication>
 #include <QHeaderView>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QScrollBar>
+#include <QStyleOptionRubberBand>
 #include <QStyledItemDelegate>
 
+#include <algorithm>
 #include <array>
+#include <utility>
 
 namespace Vitre {
 
@@ -85,6 +90,13 @@ FileTable::FileTable(QWidget* parent)
         setMouseTracking(true);
         // Windows Vista has the date before the size.
         header()->setFirstSectionMovable(false);
+        m_scroll.setInterval(40);
+        connect(&m_scroll, &QTimer::timeout, this, [this] {
+            auto const at = viewport()->mapFromGlobal(QCursor::pos());
+            int const step = at.y() < 0 ? -1 : at.y() >= viewport()->height() ? 1 : 0;
+            verticalScrollBar()->setValue(verticalScrollBar()->value() + step);
+            DragBand(at);
+        });
     }
 }
 
@@ -148,12 +160,73 @@ void FileTable::mousePressEvent(QMouseEvent* event)
             onName = point.x() < visualRect(index).left() + width;
         }
         setDragEnabled(onName);
+        if (m_isVista && !onName) {
+            bool const adds = event->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier);
+            m_band = Band { point + Offset(), point + Offset(), false, adds ? selectionModel()->selection() : QItemSelection() };
+        }
     }
     QTreeView::mousePressEvent(event);
 }
 
+void FileTable::mouseMoveEvent(QMouseEvent* event)
+{
+    if (!m_band || !(event->buttons() & Qt::LeftButton)) {
+        QTreeView::mouseMoveEvent(event);
+        return;
+    }
+    auto const at = event->position().toPoint();
+    if (!m_band->isVisible && (at + Offset() - m_band->from).manhattanLength() < QApplication::startDragDistance())
+        return;
+    m_band->isVisible = true;
+    if (viewport()->rect().contains(at))
+        m_scroll.stop();
+    else if (!m_scroll.isActive())
+        m_scroll.start();
+    DragBand(at);
+}
+
+void FileTable::DragBand(QPoint at)
+{
+    if (!m_band)
+        return;
+    m_band->to = at + Offset();
+    QRect const band = QRect(m_band->from, m_band->to).normalized();
+    auto selection = m_band->before;
+    int const count = model() ? model()->rowCount(rootIndex()) : 0;
+    int const height = count ? rowHeight(model()->index(0, 0, rootIndex())) : 0;
+    if (height > 0 && band.left() < header()->length() && band.right() >= 0) {
+        int const first = std::max(0, band.top() / height);
+        int const last = band.bottom() < 0 ? -1 : std::min(count - 1, band.bottom() / height);
+        if (first <= last)
+            selection.merge({ model()->index(first, 0, rootIndex()), model()->index(last, 0, rootIndex()) }, QItemSelectionModel::Select);
+    }
+    selectionModel()->select(selection, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+    viewport()->update();
+}
+
+void FileTable::EndBand()
+{
+    m_scroll.stop();
+    if (std::exchange(m_band, std::nullopt))
+        viewport()->update();
+}
+
+void FileTable::paintEvent(QPaintEvent* event)
+{
+    QTreeView::paintEvent(event);
+    if (!m_band || !m_band->isVisible)
+        return;
+    QPainter painter(viewport());
+    QStyleOptionRubberBand option;
+    option.initFrom(viewport());
+    option.rect = QRect(m_band->from, m_band->to).normalized().translated(-Offset());
+    option.shape = QRubberBand::Rectangle;
+    style()->drawControl(QStyle::CE_RubberBand, &option, &painter, viewport());
+}
+
 void FileTable::mouseReleaseEvent(QMouseEvent* event)
 {
+    EndBand();
     QTreeView::mouseReleaseEvent(event);
     setDragEnabled(true);
 }

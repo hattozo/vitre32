@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
+#include <QItemSelection>
+#include <QTimer>
 #include <QTreeView>
+
+#include <optional>
 
 namespace Vitre {
 
-// Files with their details, Dragging a name
-// moves the file, and dragging from anywhere else marks several.
+// Files with their details. Dragging a name moves the file, and dragging from anywhere
+// else marks several: in Windows Vista with a frame, as in the other views.
 class FileTable final : public QTreeView {
     Q_OBJECT
 public:
@@ -20,9 +24,24 @@ public:
 protected:
     void drawRow(QPainter*, QStyleOptionViewItem const&, QModelIndex const&) const override;
     void mousePressEvent(QMouseEvent*) override;
+    void mouseMoveEvent(QMouseEvent*) override;
     void mouseReleaseEvent(QMouseEvent*) override;
+    void paintEvent(QPaintEvent*) override;
 
 private:
+    // A frame that the user draws, in coordinates of the whole table
+    struct Band {
+        QPoint from;
+        QPoint to;
+        bool isVisible { false }; // the pointer has moved far enough
+        QItemSelection before;    // stays selected, with Ctrl or Shift
+    };
+    QPoint Offset() const { return { horizontalOffset(), verticalOffset() }; }
+    void DragBand(QPoint at);
+    void EndBand();
+
+    std::optional<Band> m_band;
+    QTimer m_scroll; // while the pointer is above or below the table
     bool const m_isVista;
 };
 
