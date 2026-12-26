@@ -110,7 +110,9 @@ std::optional<DesktopEntry> DesktopEntry::FromConfig(ConfigFile const& file, std
 
     auto const only = SplitList(get("OnlyShowIn"));
     auto const except = SplitList(get("NotShowIn"));
-    entry.hidden = file.GetBool(s_section, "NoDisplay").value_or(false)
+    // Programs of ours that only later versions of Windows had
+    auto const since = get("X-Vitre32-Since");
+    entry.hidden = file.GetBool(s_section, "NoDisplay").value_or(false) || (!since.empty() && !XdgPaths::IsSince(since))
         || (!only.empty() && std::find(only.begin(), only.end(), "Vitre32") == only.end())
         || std::find(except.begin(), except.end(), "Vitre32") != except.end();
     return entry;

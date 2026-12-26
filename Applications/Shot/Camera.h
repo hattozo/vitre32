@@ -13,6 +13,10 @@ struct ShotOptions {
     int delay { 0 };   // in seconds
     int screen { -1 }; // all of them
     bool withCursor { false };
+    // A region is chosen as in the Snipping Tool, with a red line and maybe a veil.
+    bool isSnip { false };
+    bool isFreeForm { false };
+    bool hasVeil { true };
 };
 
 // Null if the user cancelled, with an empty error, or if it failed.

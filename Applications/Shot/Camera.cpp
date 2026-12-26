@@ -99,7 +99,7 @@ QImage TakeShot(ShotOptions const& options, QString& error)
             scale = std::max(scale, double(picture.width()) / screen->geometry().width());
         }
         if (options.kind == ShotKind::Region)
-            return pictures.isEmpty() ? QImage() : SelectRegion(pictures);
+            return pictures.isEmpty() ? QImage() : SelectRegion(pictures, options);
         if (pictures.size() == 1) {
             image = pictures.first().second;
         } else if (!pictures.isEmpty()) {

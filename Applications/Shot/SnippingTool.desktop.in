@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Snipping Tool
+Comment=Capture a portion of your screen so you can save, annotate, or share the image.
+Exec=@VITRE_EXEC@ --snip
+Icon=applets-screenshooter
+Categories=Utility;
+StartupWMClass=org.vitre32.SnippingTool
+OnlyShowIn=Vitre32;
+X-Vitre32-Since=Vista

@@ -2,10 +2,12 @@
 // Like SerenityOS's shot on the command line, and with a window of its own:
 //   Shot [-c] [-d seconds] [-s index] [-a | -r | -w] [-p] [output]
 //   Shot --window-only            opens the window
+//   Shot --snip                   the Snipping Tool of Windows Vista
 //   Shot --show desktop|screen|region|window     takes one at once, then opens it
 #include "Camera.h"
 #include "ClipboardOwner.h"
 #include "ShotWindow.h"
+#include "SnippingTool.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
@@ -21,6 +23,14 @@ int main(int argc, char** argv)
         return OwnClipboard(argv[2]);
 
     QApplication app(argc, argv);
+    if (argc == 2 && std::strcmp(argv[1], "--snip") == 0) {
+        app.setApplicationName(QStringLiteral("Snipping Tool"));
+        app.setDesktopFileName(QStringLiteral("org.vitre32.SnippingTool"));
+        app.setQuitOnLastWindowClosed(false);
+        SnippingTool tool;
+        tool.Snip();
+        return app.exec();
+    }
     app.setApplicationName(QStringLiteral("Screenshot"));
     app.setDesktopFileName(QStringLiteral("org.vitre32.Shot"));
     QCommandLineParser parser;
