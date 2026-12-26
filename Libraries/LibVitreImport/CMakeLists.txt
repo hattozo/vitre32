@@ -6,6 +6,7 @@ add_library(LibVitreImport STATIC
     FontWidths.cpp
     Image.cpp
     Importer.cpp
+    OldStyle.cpp
     PortableExecutable.cpp
     ProgramDetails.cpp
     RegistryHive.cpp

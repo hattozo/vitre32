@@ -2,6 +2,7 @@
 #include "VisualStyle.h"
 
 #include "BinaryStyle.h"
+#include "OldStyle.h"
 #include "Image.h"
 #include "SetupInf.h"
 
@@ -286,7 +287,8 @@ static std::vector<std::string> ImportStyleOfVista(PortableExecutable const& pro
             throw Error("could not write to " + schemes.string());
         made.push_back(name);
     }
-    WriteOriginal(styles / (prefix + ".msstyles"), { program.File().Data(), program.File().Size() });
+    // For Wine, which can't read the format of the original
+    WriteOriginal(styles / (prefix + ".msstyles"), MakeOldStyle(styles / skin));
     return made;
 }
 

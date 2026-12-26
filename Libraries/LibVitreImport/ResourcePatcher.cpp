@@ -103,6 +103,7 @@ void ResourcePatcher::ReplaceIcon(std::uint32_t id, PE const& source, std::uint3
 {
     // Its pictures have numbers of their own, which can be used again.
     std::vector<std::uint32_t> ids;
+    std::vector<int> sizes;
     {
         Bytes const file(m_file);
         PE const now(file);
@@ -110,8 +111,10 @@ void ResourcePatcher::ReplaceIcon(std::uint32_t id, PE const& source, std::uint3
             if (entry.type != PE::GroupIcon || entry.id != id)
                 continue;
             auto const data = file.From(now.OffsetOf(file.U32(entry.at)));
-            for (std::size_t i = 0; i < data.U16(4); ++i)
+            for (std::size_t i = 0; i < data.U16(4); ++i) {
                 ids.push_back(data.U16(6 + 14 * i + 12));
+                sizes.push_back(data.U8(6 + 14 * i) ? data.U8(6 + 14 * i) : 256);
+            }
             break;
         }
     }
@@ -130,6 +133,12 @@ void ResourcePatcher::ReplaceIcon(std::uint32_t id, PE const& source, std::uint3
         int const depth = group->U16(at + 6);
         if (auto const it = best.find(width); it == best.end() || it->second.depth < depth)
             best[width] = { at, depth };
+    }
+    // Without room for all, those sizes are left out that it did not have before.
+    for (auto it = best.end(); it != best.begin() && best.size() > ids.size();) {
+        --it;
+        if (std::find(sizes.begin(), sizes.end(), it->first) == sizes.end())
+            it = best.erase(it);
     }
     std::vector<std::uint8_t> header { 0, 0, 1, 0, 0, 0 };
     std::size_t count = 0;
@@ -155,7 +164,14 @@ void ResourcePatcher::ReplaceToolbar(std::uint32_t id, PE const& source, std::ui
     auto const bitmap = source.Find({ PE::Bitmap, {} }, { sourceId, {} });
     if (!bitmap)
         return;
-    auto const image = ReadDib(*bitmap);
+    auto image = ReadDib(*bitmap);
+    for (auto& pixel : image.pixels)
+        pixel = (pixel & 0xffffff) == 0xc0c0c0 ? 0 : 0xff000000 | pixel;
+    ReplaceBitmap(id, image);
+}
+
+void ResourcePatcher::ReplaceBitmap(std::uint32_t id, Image const& image)
+{
     std::vector<std::uint8_t> data;
     auto const u32 = [&](std::uint32_t value) {
         for (int i = 0; i < 4; ++i)
@@ -164,10 +180,8 @@ void ResourcePatcher::ReplaceToolbar(std::uint32_t id, PE const& source, std::ui
     for (std::uint32_t const value : { 40u, std::uint32_t(image.width), std::uint32_t(image.height), 1u | 32u << 16, 0u, std::uint32_t(image.width * image.height * 4), 0u, 0u, 0u, 0u })
         u32(value);
     for (int y = image.height - 1; y >= 0; --y) {
-        for (int x = 0; x < image.width; ++x) {
-            auto const pixel = image.At(x, y) & 0xffffff;
-            u32(pixel == 0xc0c0c0 ? 0 : 0xff000000 | pixel);
-        }
+        for (int x = 0; x < image.width; ++x)
+            u32(image.At(x, y));
     }
     Put(PE::Bitmap, id, data);
 }

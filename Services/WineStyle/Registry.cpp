@@ -116,16 +116,17 @@ std::vector<RegistryValue> IconValues(std::filesystem::path const& directory)
         char const* type;
         char const* program;
         int icon;
+        int newer { 0 }; // in imageres.dll, which Windows has since Vista
     } s_icons[] = {
-        { "Folder", "shell32.dll", 4 },
-        { "Directory", "shell32.dll", 4 },
+        { "Folder", "shell32.dll", 4, 3 },
+        { "Directory", "shell32.dll", 4, 3 },
         { "Drive", "shell32.dll", 9 },
-        { "Unknown", "shell32.dll", 1 },
-        { "txtfile", "shell32.dll", 152 },
-        { "inifile", "shell32.dll", 151 },
-        { "batfile", "shell32.dll", 153 },
-        { "cmdfile", "shell32.dll", 153 },
-        { "dllfile", "shell32.dll", 154 },
+        { "Unknown", "shell32.dll", 1, 2 },
+        { "txtfile", "shell32.dll", 152, 102 },
+        { "inifile", "shell32.dll", 151, 69 },
+        { "batfile", "shell32.dll", 153, 68 },
+        { "cmdfile", "shell32.dll", 153, 68 },
+        { "dllfile", "shell32.dll", 154, 67 },
         { "CLSID\\{20D04FE0-3AEA-1069-A2D8-08002B30309D}", "shell32.dll", 16 }, // My Computer
         { "CLSID\\{208D2C60-3AEA-1069-A2D7-08002B30309D}", "shell32.dll", 18 }, // My Network Places
         { "CLSID\\{645FF040-5081-101B-9F08-00AA002F954E}", "shell32.dll", 32 }, // Recycle Bin
@@ -136,8 +137,14 @@ std::vector<RegistryValue> IconValues(std::filesystem::path const& directory)
     std::vector<RegistryValue> values;
     for (auto const& icon : s_icons) {
         std::error_code ec;
-        if (auto const program = directory / icon.program; std::filesystem::is_regular_file(program, ec))
-            values.push_back({ std::string("HKEY_LOCAL_MACHINE\\Software\\Classes\\") + icon.type + "\\DefaultIcon", "", Quoted(std::format("{},-{}", WindowsPath(program), icon.icon)) });
+        auto program = directory / icon.program;
+        auto number = icon.icon;
+        if (auto const newer = directory / "imageres.dll"; icon.newer && std::filesystem::is_regular_file(newer, ec)) {
+            program = newer;
+            number = icon.newer;
+        }
+        if (std::filesystem::is_regular_file(program, ec))
+            values.push_back({ std::string("HKEY_LOCAL_MACHINE\\Software\\Classes\\") + icon.type + "\\DefaultIcon", "", Quoted(std::format("{},-{}", WindowsPath(program), number)) });
     }
     return values;
 }

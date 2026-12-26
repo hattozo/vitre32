@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
+#include "Image.h"
 #include "PortableExecutable.h"
 
 namespace Vitre::Import {
@@ -12,10 +13,12 @@ public:
     explicit ResourcePatcher(std::vector<std::uint8_t> file);
 
     // Give the resource `id` the look of another one. They do nothing if it does
-    // not exist.
+    // not exist, and work only once for each.
     void ReplaceIcon(std::uint32_t id, PortableExecutable const& source, std::uint32_t sourceId);
     // Bitmaps for toolbars, where light gray means transparent.
     void ReplaceToolbar(std::uint32_t id, PortableExecutable const& source, std::uint32_t sourceId);
+    // The same from any picture, with its transparency
+    void ReplaceBitmap(std::uint32_t id, Image const&);
 
     std::vector<std::uint8_t> Finish();
 

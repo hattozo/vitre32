@@ -141,9 +141,10 @@ static QFont Large(QFont font)
     return font;
 }
 
-static constexpr int s_wrap = int(Qt::AlignLeft) | int(Qt::AlignTop) | int(Qt::TextWordWrap);
+// Lines are a pixel lower than they are measured here, and would be cut off there.
+static constexpr int s_wrap = int(Qt::TextDontClip) | int(Qt::AlignLeft) | int(Qt::AlignTop) | int(Qt::TextWordWrap);
 // Paths have no spaces.
-static constexpr int s_wrapAnywhere = int(Qt::AlignLeft) | int(Qt::AlignTop) | int(Qt::TextWrapAnywhere);
+static constexpr int s_wrapAnywhere = int(Qt::TextDontClip) | int(Qt::AlignLeft) | int(Qt::AlignTop) | int(Qt::TextWrapAnywhere);
 
 // With the pixel above and below that all texts have there, but one less, as lines are
 // lower with GDI

@@ -98,6 +98,10 @@ void UseOwnFontConfiguration()
                 "<edit name=\"hintstyle\" mode=\"assign\"><const>hintfull</const></edit>"
                 "<edit name=\"rgba\" mode=\"assign\"><const>rgb</const></edit>"
                 "<edit name=\"lcdfilter\" mode=\"assign\"><const>lcdlight</const></edit></match>\n";
+        // The question of Wine without a name, as below
+        text += "<match target=\"font\"><test name=\"family\" qual=\"all\"><string>no font has this name</string></test>"
+                "<edit name=\"antialias\" mode=\"assign\"><bool>true</bool></edit>"
+                "<edit name=\"rgba\" mode=\"assign\"><const>rgb</const></edit></match>\n";
     } else if (!settings.antialias) {
         for (auto const* family : { "Tahoma", "Microsoft Sans Serif", "MS Sans Serif", "Arial", "Verdana", "Times New Roman", "Courier New", "Lucida Console", "Marlett" })
             text += std::string("<match target=\"font\"><test name=\"family\"><string>") + family
