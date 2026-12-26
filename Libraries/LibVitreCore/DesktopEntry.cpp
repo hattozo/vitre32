@@ -100,6 +100,9 @@ std::optional<DesktopEntry> DesktopEntry::FromConfig(ConfigFile const& file, std
     entry.comment = Translated(file, "Comment", locale);
     entry.exec = get("Exec");
     entry.icon = get("Icon");
+    // Of programs of ours that have another one since then
+    if (auto const own = get("X-Vitre32-Icon-Vista"); !own.empty() && XdgPaths::IsSince("Vista"))
+        entry.icon = own;
     entry.workingDirectory = get("Path");
     entry.windowClass = get("StartupWMClass");
     entry.categories = SplitList(get("Categories"));

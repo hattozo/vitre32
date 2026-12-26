@@ -97,10 +97,21 @@ static bool HasVistaLook()
     return skin && skin->Has("trackbar.thumbright") && ThemeWatcher::Instance().Current().PaddedBorder() > 0;
 }
 
+// The first picture of the one that waves, which has the size that is needed
+static QIcon FlagIcon()
+{
+    auto const file = XdgPaths::FindResource("Bitmaps/FlagStrip.png");
+    QImage const strip = file ? QImage(QString::fromStdString(file->string())) : QImage();
+    if (strip.isNull())
+        return {};
+    int const side = strip.width();
+    return QIcon(QPixmap::fromImage(strip.copy(0, 0, side, side).scaled(32, 32, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+}
+
 MixerWindow::MixerWindow()
 {
     setWindowTitle(tr("Volume Mixer"));
-    setWindowIcon(QIcon::fromTheme(QStringLiteral("audio-volume-high")));
+    setWindowIcon(QIcon::fromTheme(QStringLiteral("vitre32-mixer"), QIcon::fromTheme(QStringLiteral("audio-volume-high"))));
     auto* layout = new QHBoxLayout(this);
     layout->setContentsMargins(11, 11, 11, 11);
     layout->setSpacing(7);
@@ -114,7 +125,7 @@ MixerWindow::MixerWindow()
 
     auto* device = new QGroupBox(tr("&Device"));
     auto* deviceRow = new QHBoxLayout(device);
-    m_device = AddColumn(*deviceRow, tr("Speakers"), QIcon::fromTheme(QStringLiteral("audio-card")));
+    m_device = AddColumn(*deviceRow, tr("Speakers"), QIcon::fromTheme(HasVistaLook() ? QStringLiteral("audio-speakers") : QStringLiteral("audio-card")));
     device->setFocusProxy(m_device.slider);
     layout->addWidget(device);
     connect(m_device.slider, &QAbstractSlider::valueChanged, &m_volume, &Volume::Set);
@@ -127,7 +138,8 @@ MixerWindow::MixerWindow()
     m_programs->setSpacing(4);
     layout->addWidget(programs);
     m_applications = programs;
-    m_system = AddColumn(*m_programs, tr("System Sounds"), QIcon::fromTheme(QStringLiteral("preferences-desktop-sound")));
+    auto const flag = HasVistaLook() ? FlagIcon() : QIcon();
+    m_system = AddColumn(*m_programs, flag.isNull() ? tr("System Sounds") : tr("Windows Sounds"), flag.isNull() ? QIcon::fromTheme(QStringLiteral("preferences-desktop-sound")) : flag);
     Show(m_system, Sound::VolumePercent(), Sound::VolumePercent() == 0);
     auto const set = [this](int percent) {
         auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
@@ -167,7 +179,13 @@ MixerWindow::Column MixerWindow::AddColumn(QHBoxLayout& row, QString const& name
     column.name->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
     column.name->setTextFormat(Qt::PlainText);
     column.name->setFixedSize(92, 2 * column.name->fontMetrics().lineSpacing());
-    column.name->setText(column.name->fontMetrics().elidedText(name, Qt::ElideRight, 90));
+    // Two lines, if the first has room for the first word
+    auto const space = name.indexOf(QLatin1Char(' '));
+    auto const metrics = column.name->fontMetrics();
+    if (HasVistaLook() && space > 0 && metrics.horizontalAdvance(name) > 90)
+        column.name->setText(metrics.elidedText(name.left(space), Qt::ElideRight, 90) + QLatin1Char('\n') + metrics.elidedText(name.mid(space + 1), Qt::ElideRight, 90));
+    else
+        column.name->setText(metrics.elidedText(name, Qt::ElideRight, 90));
     column.name->setToolTip(name);
     column.slider->setAccessibleName(tr("Volume of %1").arg(name));
     column.mute->setIconSize({ 16, 16 });

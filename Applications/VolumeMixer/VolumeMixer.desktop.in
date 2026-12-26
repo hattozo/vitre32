@@ -4,6 +4,7 @@ Name=Volume Mixer
 Comment=Sets the volume of each program
 Exec=@VITRE_EXEC@
 Icon=audio-volume-high
+X-Vitre32-Icon-Vista=vitre32-mixer
 Categories=AudioVideo;Audio;Mixer;
 StartupWMClass=org.vitre32.VolumeMixer
 OnlyShowIn=Vitre32;
