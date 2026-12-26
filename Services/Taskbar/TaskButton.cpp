@@ -14,6 +14,8 @@
 #include <QPainter>
 #include <QToolTip>
 
+#include <utility>
+
 namespace Vitre {
 
 TaskButton::TaskButton(QWidget* parent)
@@ -22,6 +24,10 @@ TaskButton::TaskButton(QWidget* parent)
     setAttribute(Qt::WA_Hover);
     setFocusPolicy(Qt::NoFocus);
     setIconSize({ 16, 16 });
+    m_fade.setStartValue(0.0);
+    m_fade.setEndValue(1.0);
+    m_fade.setDuration(260); // as filmed
+    connect(&m_fade, &QVariantAnimation::valueChanged, this, qOverload<>(&QWidget::update));
 }
 
 QFont TaskButton::LabelFont() const
@@ -97,7 +103,38 @@ void TaskButton::PaintAsVista(QPainter& painter, Skin const& skin)
     int const look = isChecked() ? (underMouse() ? 5 : 4) : isDown() ? 2 : underMouse() ? 1 : 0;
     if (m_bold) {
         auto const size = skin.SizeOf("startmiddle::button");
-        skin.Draw(canvas, { 0, HasSevenLook() ? (height() - size.height) / 2 : -OrbTop(), size.width, size.height }, BarEdge == Qt::TopEdge && skin.Has("starttop::button") ? "starttop::button" : "startmiddle::button", isDown() ? 2 : underMouse() && hitButton(mapFromGlobal(QCursor::pos())) ? 1 : 0);
+        Rect const place { 0, HasSevenLook() ? (height() - size.height) / 2 : -OrbTop(), size.width, size.height };
+        auto const* part = BarEdge == Qt::TopEdge && skin.Has("starttop::button") ? "starttop::button" : "startmiddle::button";
+        int const now = isDown() ? 2 : underMouse() && hitButton(mapFromGlobal(QCursor::pos())) ? 1 : 0;
+        if (!HasSevenLook()) {
+            skin.Draw(canvas, place, part, now);
+            return;
+        }
+        if (now != m_look) {
+            m_lookBefore = std::exchange(m_look, now);
+            m_fade.start();
+        }
+        double const progress = m_fade.state() == QAbstractAnimation::Running ? m_fade.currentValue().toDouble() : 1;
+        // Both together are never more than one of them.
+        QPixmap mixed(QSize(size.width, height()) * devicePixelRatioF());
+        mixed.setDevicePixelRatio(devicePixelRatioF());
+        mixed.fill(Qt::transparent);
+        for (auto const& [state, share] : { std::pair { m_lookBefore, 1 - progress }, { m_look, progress } }) {
+            if (share <= 0)
+                continue;
+            QPixmap one(mixed.size());
+            one.setDevicePixelRatio(devicePixelRatioF());
+            one.fill(Qt::transparent);
+            QPainter single(&one);
+            QtCanvas target(single);
+            skin.Draw(target, place, part, state);
+            single.end();
+            QPainter both(&mixed);
+            both.setCompositionMode(QPainter::CompositionMode_Plus);
+            both.setOpacity(share);
+            both.drawPixmap(0, 0, one);
+        }
+        painter.drawPixmap(0, 0, mixed);
         return;
     }
     // Quick Launch only shows a button when the pointer is over it.

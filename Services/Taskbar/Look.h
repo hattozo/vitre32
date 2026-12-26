@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
+#include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/XdgPaths.h>
+#include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreWayland/ShellClient.h>
 
 #include <QMargins>
+#include <QPainter>
 #include <QScreen>
 #include <QWidget>
 
@@ -22,6 +26,12 @@ inline bool HasVistaLook()
 // That of Windows 7: higher, with large icons, and one button for each program
 inline bool HasSevenLook() { return HasVistaLook() && ThemeWatcher::Instance().Current().GetSkin()->Has("taskband2.button"); }
 
+// Whether it is as low as in Windows Vista, with small icons
+inline ConfigFile ReadSettings() { return ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}); }
+// Whether files that were opened may be shown again, which Windows 7 lets the user choose
+inline bool KeepsItems() { return ReadSettings().GetBool("StartMenu", "KeepItems").value_or(true); }
+inline bool HasSmallButtons() { return ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).GetBool("Taskbar", "SmallIcons").value_or(false); }
+
 // Whether panels are translucent
 inline bool HasGlassLook() { return ThemeWatcher::Instance().Current().HasGlass() && CanHaveGlass(); }
 
@@ -32,6 +42,19 @@ static constexpr int OrbOverhang = 8;
 // The edge of the screen where the taskbar is. TaskbarWindow sets it.
 inline Qt::Edge BarEdge = Qt::BottomEdge;
 inline bool IsVerticalBar() { return BarEdge == Qt::LeftEdge || BarEdge == Qt::RightEdge; }
+
+// In Windows 7, each icon of the tray has a place that lights up under the pointer.
+// The icon is in its middle.
+inline QSize TrayCell() { return !HasSevenLook() ? QSize(16, 16) : IsVerticalBar() ? QSize(24, 24) : QSize(24, HasSmallButtons() ? 30 : 40); }
+inline QRect PaintTrayCell(QPainter& painter, QWidget const& widget, bool isPressed = false, int iconWidth = 16)
+{
+    auto const area = widget.rect();
+    if (HasSevenLook() && (widget.underMouse() || isPressed)) {
+        QtCanvas canvas(painter);
+        ThemeWatcher::Instance().Current().GetSkin()->Draw(canvas, FromQRect(area), "traynotify::toolbar.button", isPressed ? 2 : 1);
+    }
+    return { area.x() + (area.width() - iconWidth) / 2, area.y() + (area.height() - 16) / 2, iconWidth, 16 };
+}
 
 // How much of the window is only there for the Start button
 inline QMargins OrbMargins()

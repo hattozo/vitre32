@@ -13,6 +13,7 @@
 #include "Controls.h"
 #include "MediaLibrary.h"
 #include "PlayerFoot.h"
+#include "SevenLibrary.h"
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
@@ -32,6 +33,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QMediaMetaData>
+#include <QSaveFile>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
@@ -115,7 +117,7 @@ PlayerWindow::PlayerWindow()
     m_position->setPageStep(10000);
     if (HasGlassBars()) {
         setCentralWidget(MakeVistaWindow());
-        resize(784, 540);
+        XdgPaths::IsSince("7") ? resize(805, 578) : resize(784, 540);
     } else {
     auto* player = new QWidget;
     auto* column = new QVBoxLayout(player);
@@ -358,6 +360,9 @@ QWidget* PlayerWindow::MakeVistaWindow()
     MakeInfo()->setParent(this); // only what the labels say is of use
     m_info = m_show->parentWidget()->parentWidget();
     m_info->hide();
+    bool const isSeven = XdgPaths::IsSince("7");
+    if (isSeven)
+        MakeSevenLibrary();
     auto* bar = new DarkBar;
     m_pages = bar;
     bar->AddTravel(*m_previous, *m_next);
@@ -370,21 +375,28 @@ QWidget* PlayerWindow::MakeVistaWindow()
     bar->AddButton(tr("&Menu"), {}, menus);
 
     m_library = new MediaLibrary;
+    if (isSeven) {
+        // It has all of that itself.
+        bar->setFixedHeight(0);
+        delete std::exchange(m_library, nullptr);
+    }
     auto* now = new QSplitter;
     m_screen->setFrameShape(QFrame::NoFrame);
     m_list->setFrameShape(QFrame::NoFrame);
     m_list->setProperty("vitreExplorer", true);
     now->addWidget(m_screen);
-    now->addWidget(m_list);
+    if (!isSeven)
+        now->addWidget(m_list);
     now->setStretchFactor(0, 1);
     now->setSizes({ 560, 220 });
     now->setChildrenCollapsible(false);
     now->setHandleWidth(1);
     m_page = new QStackedWidget;
     m_page->addWidget(now);
-    m_page->addWidget(m_library);
+    m_page->addWidget(isSeven ? static_cast<QWidget*>(m_seven) : m_library);
     connect(m_nowPlayingTab, &QAbstractButton::clicked, this, [this] { ShowPage(false); });
     connect(m_libraryTab, &QAbstractButton::clicked, this, [this] { ShowPage(true); });
+    if (m_library)
     connect(m_library, &MediaLibrary::Wanted, this, [this](QStringList const& files, int first) {
         Open(files);
         if (first > 0)
@@ -402,6 +414,10 @@ QWidget* PlayerWindow::MakeVistaWindow()
     auto* full = new QAction(tr("View full screen"), this);
     connect(full, &QAction::triggered, this, [this] { ToggleFullScreen(); });
     auto* compact = new QAction(tr("Switch to compact mode"), this);
+    if (isSeven) {
+        compact->setText(tr("Switch to Now Playing"));
+        connect(compact, &QAction::triggered, this, [this] { ShowPage(m_page->currentIndex() == 0); });
+    } else
     connect(compact, &QAction::triggered, this, [this] { SetSize(m_size == Size::Standard ? Size::Compact : Size::Standard); });
     m_volume->setAccessibleName(tr("Volume"));
     m_foot = new PlayerFoot(*this, *m_position, *m_volume, { m_shuffleAction, repeat, m_stop, m_previous, m_toggle, m_next, m_mute, full, compact });
@@ -416,6 +432,44 @@ QWidget* PlayerWindow::MakeVistaWindow()
     column->addWidget(m_foot);
     ShowPage(true);
     return window;
+}
+
+void PlayerWindow::MakeSevenLibrary()
+{
+    auto* organize = new QMenu(this);
+    organize->addActions(menuBar()->actions()); // the menus of before
+    m_seven = new SevenLibrary(*m_list, { organize, [this] { ChooseFiles(); }, [this] { SavePlaylist(); }, [this] {
+                                             m_player.stop();
+                                             m_playlist.clear();
+                                             m_order.clear();
+                                             m_list->clear();
+                                             m_current = -1;
+                                             UpdateState();
+                                             UpdateTitle();
+                                         },
+                                            {} });
+    connect(m_seven, &SevenLibrary::Wanted, this, [this](QStringList const& files, int first) {
+        Open(files);
+        if (first > 0)
+            Play(first);
+        // Music goes on in the library, and a video needs the space.
+        if (!QMimeDatabase().mimeTypeForFile(files.value(first), QMimeDatabase::MatchExtension).name().startsWith(QLatin1String("video/"))) {
+            ShowPage(true);
+            m_seven->ShowPane(0);
+        }
+    });
+}
+
+void PlayerWindow::SavePlaylist()
+{
+    if (m_playlist.isEmpty())
+        return;
+    auto const path = QFileDialog::getSaveFileName(this, tr("Save Playlist"), QStandardPaths::writableLocation(QStandardPaths::MusicLocation) + QStringLiteral("/") + tr("Playlist") + QStringLiteral(".m3u"), tr("Playlists (*.m3u)"));
+    if (path.isEmpty())
+        return;
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || file.write("#EXTM3U\n" + m_playlist.join(QLatin1Char('\n')).toUtf8() + '\n') < 0 || !file.commit())
+        QMessageBox::warning(this, tr("Windows Media Player"), tr("\"%1\" can't be saved: %2").arg(QFileInfo(path).fileName(), file.errorString()));
 }
 
 void PlayerWindow::ShowPage(bool library)
@@ -754,6 +808,8 @@ void PlayerWindow::UpdateTime()
         m_position->setValue(int(m_player.position()));
     auto const elapsed = MediaFiles::FormatTime(m_player.position());
     m_time->setText(m_player.source().isEmpty() ? QString() : m_player.duration() > 0 ? QStringLiteral("%1 / %2").arg(elapsed, MediaFiles::FormatTime(m_player.duration())) : elapsed);
+    if (m_seven)
+        m_seven->SetPlaying(m_current < 0 ? QStringLiteral("") : m_title);
     if (m_foot)
         m_foot->SetTexts(m_current < 0 ? QString() : m_title, m_isPreparing ? tr("Preparing...") : m_time->text());
 }

@@ -5,6 +5,7 @@
 
 #include <QDate>
 #include <QPixmap>
+#include <QTimeZone>
 #include <QTimer>
 
 namespace Vitre {
@@ -35,6 +36,13 @@ private:
 
 // What the clock in the taskbar of Windows Vista opens: the month, and a clock
 // with hands.
+// Up to two for other time zones, since Windows 7
+struct OtherClock {
+    QString name;
+    QTimeZone zone;
+};
+QList<OtherClock> OtherClocks();
+
 class ClockFlyout final : public GlassPopup {
     Q_OBJECT
 public:
@@ -48,6 +56,7 @@ protected:
 private:
     MonthCalendar* m_calendar;
     GlassLink* m_date;
+    QList<OtherClock> m_others;
     GlassLink* m_settings;
     QTimer m_timer;
 };

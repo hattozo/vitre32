@@ -13,6 +13,7 @@ add_executable(WindowServer
     Frame.cpp
     ButtonTip.cpp
     GeometryLabel.cpp
+    GlassSheet.cpp
     Input.cpp
     LayerSurface.cpp
     Main.cpp

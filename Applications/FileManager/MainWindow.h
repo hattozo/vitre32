@@ -173,6 +173,7 @@ private:
     QListView* m_control;    // the programs that change settings
     QStandardItemModel* m_controlModel;
     TileView* m_categories; // of it, in Windows XP
+    QAction* m_allFolders { nullptr }; // in Windows 7, where the pane has no title for them
     QStandardItemModel* m_categoryModel;
     QString m_category; // the one that is open
     TrashView* m_trashView;

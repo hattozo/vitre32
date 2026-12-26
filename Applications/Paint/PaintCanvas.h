@@ -13,13 +13,16 @@ class QTextEdit;
 
 namespace Vitre {
 
-enum class Tool { FreeSelect, Select, Eraser, Fill, Pick, Magnifier, Pencil, Brush, Airbrush, Text, Line, Curve, Rectangle, Polygon, Ellipse, RoundedRectangle };
+enum class Tool { FreeSelect, Select, Eraser, Fill, Pick, Magnifier, Pencil, Brush, Airbrush, Text, Line, Curve, Rectangle, Polygon, Ellipse, RoundedRectangle, Shape };
 
 // What the box below the tools sets
 struct ToolOptions {
     int eraser { 8 };
     Drawing::Brush brush { Drawing::Brush::Round };
     int brushSize { 4 };
+    int pencil { 1 };
+    int brushKind { 0 }; // of the nine in Windows 7
+    int shape { 0 };     // for Tool::Shape
     int spray { 4 }; // radius
     int line { 1 };
     Drawing::Fill fill { Drawing::Fill::Outline };
@@ -30,6 +33,7 @@ struct ToolOptions {
 class PaintCanvas final : public QWidget {
     Q_OBJECT
 public:
+    static constexpr int Border = 3; // above and to the left
     explicit PaintCanvas(QWidget* parent = nullptr);
 
     // The picture with a selection that floats above it
@@ -51,6 +55,7 @@ public:
     void SetZoom(int);
     int Zoom() const { return m_zoom; }
     void SetGrid(bool);
+    void SetBare() { m_isBare = true; } // what is around it shines through the edge
 
     bool HasSelection() const { return !m_selection.isNull(); }
     QImage Selection() const; // transparent where it is not rectangular
@@ -91,7 +96,8 @@ protected:
     void keyPressEvent(QKeyEvent*) override;
 
 private:
-    static constexpr int s_border = 3; // above and to the left
+    static constexpr int s_border = Border;
+    void PaintWith(QPoint from, QPoint to, QColor);
     static constexpr int s_handle = 3;
     enum class Drag { None, Draw, Select, Move, StretchSelection, Resize };
 
@@ -120,6 +126,7 @@ private:
     QColor m_background { Qt::white };
     int m_zoom { 1 };
     bool m_grid { false };
+    bool m_isBare { false };
 
     Drag m_drag { Drag::None };
     bool m_right { false }; // the right button draws with the other color

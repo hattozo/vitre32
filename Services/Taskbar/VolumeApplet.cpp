@@ -103,12 +103,19 @@ void VolumeApplet::Update()
     m_slider->blockSignals(false);
     m_slider->setEnabled(!m_volume.IsMuted());
     m_muteBox->setChecked(m_volume.IsMuted());
-    setToolTip(m_volume.IsMuted() ? tr("Volume: muted") : tr("Volume: %1%").arg(m_volume.Percent()));
+    if (XdgPaths::IsSince("7"))
+        setToolTip(m_volume.IsMuted() ? tr("Speakers: Muted") : tr("Speakers: %1%").arg(m_volume.Percent()));
+    else
+        setToolTip(m_volume.IsMuted() ? tr("Volume: muted") : tr("Volume: %1%").arg(m_volume.Percent()));
     updateGeometry();
     update();
 }
 
-QSize VolumeApplet::sizeHint() const { return { m_showPercent ? 20 + fontMetrics().horizontalAdvance(QStringLiteral("100%")) : 16, 16 }; }
+QSize VolumeApplet::sizeHint() const
+{
+    int const number = m_showPercent ? 4 + fontMetrics().horizontalAdvance(QStringLiteral("100%")) : 0;
+    return HasSevenLook() ? TrayCell() + QSize(number, 0) : QSize(16 + number, 16);
+}
 
 void VolumeApplet::Step(int step)
 {
@@ -122,12 +129,15 @@ void VolumeApplet::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
     int const percent = m_volume.Percent();
-    QIcon::fromTheme(QLatin1String(VolumeFlyout::IconFor(m_volume))).paint(&painter, 0, (height() - 16) / 2, 16, 16);
+    int const number = m_showPercent ? width() - (HasSevenLook() ? 24 : 16) : 0;
+    auto place = PaintTrayCell(painter, *this, false, 16 + number);
+    place.setWidth(16);
+    QIcon::fromTheme(QLatin1String(VolumeFlyout::IconFor(m_volume))).paint(&painter, place);
     if (!m_showPercent)
         return;
     auto const& theme = ThemeWatcher::Instance().Current();
     painter.setPen(ToQColor(theme.GetSkin() ? theme.GetSkin()->ColorOf("traynotify::clock", "textcolor", theme[ColorRole::ButtonText]) : theme[ColorRole::ButtonText]));
-    painter.drawText(rect().adjusted(18, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft, m_volume.IsMuted() ? tr("mute") : QStringLiteral("%1%").arg(percent));
+    painter.drawText(QRect(place.x() + 18, 0, width() - place.x() - 18, height()), Qt::AlignVCenter | Qt::AlignLeft, m_volume.IsMuted() ? tr("mute") : QStringLiteral("%1%").arg(percent));
 }
 
 void VolumeApplet::mousePressEvent(QMouseEvent* event)
@@ -157,11 +167,18 @@ void VolumeApplet::contextMenuEvent(QContextMenuEvent* event)
     auto* menu = new QMenu(this);
     menu->setAttribute(Qt::WA_DeleteOnClose);
     menu->setDefaultAction(menu->addAction(tr("&Open Volume Mixer"), this, [] { RunOwn(QStringLiteral("VolumeMixer")); }));
-    menu->addAction(tr("&Adjust Audio Properties"), this, [] { RunOwn(QStringLiteral("SoundSettings")); });
+    if (XdgPaths::IsSince("Vista")) {
+        menu->addSeparator();
+        for (auto const& [text, page] : { std::pair { XdgPaths::IsSince("7") ? tr("&Playback devices") : tr("&Playback Devices"), "playback" }, { XdgPaths::IsSince("7") ? tr("&Recording devices") : tr("&Recording Devices"), "recording" }, { tr("&Sounds"), "sounds" } })
+            menu->addAction(text, this, [page] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/SoundSettings"), QLatin1String(page) }); });
+        menu->addSeparator();
+    } else {
+        menu->addAction(tr("&Adjust Audio Properties"), this, [] { RunOwn(QStringLiteral("SoundSettings")); });
+    }
     auto* mute = menu->addAction(tr("&Mute"), this, [this] { Step(0); });
     mute->setCheckable(true);
     mute->setChecked(m_volume.IsMuted());
-    menu->popup(event->globalPos());
+    menu->popup(XdgPaths::IsSince("7") ? BesideTaskbar(*this, event->globalPos(), menu->sizeHint(), true) : event->globalPos());
     event->accept();
 }
 

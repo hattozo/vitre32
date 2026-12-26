@@ -3,7 +3,7 @@ A Wayland desktop environment for Unix-like operating systems that replicates Wi
 
 At the first start, a wizard asks which version of Windows you want, finds your ISO and sets up the rest. It is in the Control Panel if you need it for later.
 
-It is in development: Windows 2000 and XP are done, Vista is nearly complete, and 7 can be used, but some of its parts are still missing. Without an ISO, the icons are those of ReactOS and the Tango project, which have licenses of their own (see `Licenses/ReactOSIcons`).
+It is in development: Windows 2000 and XP are done, and Vista and 7 are nearly complete. Without an ISO, the icons are those of ReactOS and the Tango project, which have licenses of their own (see `Licenses/ReactOSIcons`).
 
 Programs in Wine follow the color scheme too, and get their old look back when the session ends. To turn that off, put `Restyle=false` under `[Wine]` in `~/.config/Vitre32/Settings.ini`.
 

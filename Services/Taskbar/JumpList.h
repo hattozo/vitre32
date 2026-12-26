@@ -20,6 +20,9 @@ public:
     JumpList(Launcher&, QString const& id, QString const& name, QIcon const&, QList<ShellWindow*> const&, bool isPinned, QWidget* taskbar);
 
     void Open(QRect const& button); // its place on the screen
+    // While the button of the mouse is held, which was pressed on the taskbar
+    void PointAt(QPoint global);
+    void LetGo(QPoint global);
 
 Q_SIGNALS:
     void PinWanted(bool);

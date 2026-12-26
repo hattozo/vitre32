@@ -11,6 +11,7 @@
 
 class QWidget;
 struct ext_session_lock_v1;
+struct wl_proxy;
 struct wl_surface;
 
 namespace Vitre {
@@ -45,6 +46,7 @@ bool MakeLockSurface(QWidget&, ext_session_lock_v1*, QScreen&);
 void SetShadowMargins(QWidget&, QMargins const&);
 
 // Null until the widget is shown.
+wl_proxy* WaylandToplevel(QWidget const&); // of an ordinary window
 wl_surface* WaylandSurface(QWidget const&);
 
 // Keeps a part of the desktop on the main screen or on all others. `create`

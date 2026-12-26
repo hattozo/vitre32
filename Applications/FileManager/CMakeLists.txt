@@ -1,4 +1,4 @@
-find_package(Qt6 REQUIRED COMPONENTS Network)
+find_package(Qt6 REQUIRED COMPONENTS DBus Network)
 add_executable(FileManager
     AddressBar.cpp
     ArchiveOperation.cpp
@@ -18,6 +18,10 @@ add_executable(FileManager
     SearchResults.cpp
     SearchWindow.cpp
     SettingsPages.cpp
+    AccessPages.cpp
+    ActionPages.cpp
+    DisplayPages.cpp
+    PlacePages.cpp
     TaskPane.cpp
     TileView.cpp
     TrashView.cpp
@@ -27,7 +31,7 @@ add_executable(FileManager
 add_executable(RootFiles FileTransfer.cpp RootFiles.cpp)
 target_link_libraries(RootFiles PRIVATE Qt6::Core)
 set_target_properties(FileManager PROPERTIES AUTOMOC ON)
-target_link_libraries(FileManager PRIVATE LibVitreImport LibVitreSettings LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::Network Qt6::Widgets)
+target_link_libraries(FileManager PRIVATE LibVitreImport LibVitreSettings LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::DBus Qt6::Network Qt6::Widgets)
 install(TARGETS FileManager RootFiles RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
 
 vitre_add_desktop_entry(FileManager)

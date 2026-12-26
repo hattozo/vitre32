@@ -9,6 +9,8 @@
 #include <LibVitreShell/Places.h>
 #include <LibVitreTheme/Skin.h>
 
+#include <QDBusConnection>
+#include <QDBusMessage>
 #include <QCheckBox>
 #include <QCloseEvent>
 #include <QCoreApplication>
@@ -151,8 +153,20 @@ void TransferDialog::Pause(bool isPaused)
     m_sinceSample.invalidate();
 }
 
+// The button in the taskbar shows it, too, as other desktops have it from Unity.
+static void TellTaskbar(double part, bool isVisible)
+{
+    auto signal = QDBusMessage::createSignal(QStringLiteral("/org/vitre32/FileManager"), QStringLiteral("com.canonical.Unity.LauncherEntry"), QStringLiteral("Update"));
+    signal << QStringLiteral("application://org.vitre32.FileManager.desktop") << QVariantMap { { QStringLiteral("progress"), part }, { QStringLiteral("progress-visible"), isVisible } };
+    QDBusConnection::sessionBus().send(signal);
+}
+
+TransferDialog::~TransferDialog() { TellTaskbar(0, false); }
+
 void TransferDialog::SetProgress(QString const& file, qint64 done, qint64 total, qint64 items, qint64 allItems)
 {
+    if (total > 0)
+        TellTaskbar(std::clamp(double(done) / double(total), 0.0, 1.0), true);
     m_file = file;
     m_done = done;
     m_total = total;
@@ -294,11 +308,11 @@ void TransferDialog::paintEvent(QPaintEvent*)
         painter.fillRect(bar, QColor(220, 220, 220));
     double const part = m_total > 0 ? std::clamp(double(m_done) / double(m_total), 0.0, 1.0) : 0;
     if (int const wide = int(std::lround((bar.width() - 2) * part)); wide > 0) {
-        QRect const filled(bar.left() + 1, bar.top(), wide, bar.height());
+        QRect const filled(bar.left() + 1, bar.top() + 1, wide, bar.height() - 2);
         painter.save();
         painter.setClipRect(filled);
-        // The ends of the picture are round, but the front of the bar is not.
-        if (!DrawPart(painter, bar, "progress.fill"))
+        // It is darker at its front.
+        if (!DrawPart(painter, filled, "progress.fill"))
             painter.fillRect(filled, QColor(82, 215, 99));
         // Every other second, a light passes.
         double const time = std::fmod(double(m_clock.elapsed()) / 1000, 2.5);

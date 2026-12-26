@@ -235,6 +235,7 @@ public:
         QString name; // empty for some space
         QString path;
         bool isHeading { false }; // of a group, in Windows 7
+        bool isHere { false };    // what the window shows
     };
     void SetLinks(QList<Link>);
 
@@ -253,7 +254,10 @@ protected:
 
 private:
     int At(QPoint) const;
-    QList<Link> m_links;
+    QList<Link> m_links; // without those of closed groups
+    QList<Link> m_all;
+    QStringList m_closed; // groups, by name
+    void Hide();
     int m_hovered { -1 };
 };
 

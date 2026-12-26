@@ -66,21 +66,8 @@ private:
     double m_hours { 0 };
 };
 
-ZoneTab::ZoneTab()
-    : m_zones(new QComboBox(this))
-    , m_map(new ZoneMap(this))
-    , m_daylight(new QCheckBox(tr("Automatically adjust &clock for daylight saving changes"), this))
+QList<std::pair<QString, QByteArray>> TimeZones()
 {
-    m_zones->setGeometry(10, 10, 361, 21);
-    m_zones->setAccessibleName(tr("Time zone"));
-    m_map->setGeometry(10, 37, 360, 188);
-    m_map->setHidden(XdgPaths::IsSince("Vista") && ImportedBitmap("TimeZoneMap").isNull()); // which has no map
-    m_daylight->setGeometry(10, 230, 360, 17);
-    // Part of what a time zone is on Unix.
-    m_daylight->setChecked(true);
-    m_daylight->setEnabled(false);
-
-    // Windows' list has one entry for all places with the same rules.
     struct Zone {
         int offset;
         QString text;
@@ -102,13 +89,56 @@ ZoneTab::ZoneTab()
         int const offset = zone.standardTimeOffset(QDateTime::currentDateTime());
         auto const city = QString::fromUtf8(chosen).section(QLatin1Char('/'), -1).replace(QLatin1Char('_'), QLatin1Char(' '));
         auto const difference = offset == 0 ? QString() : QStringLiteral("%1%2:%3").arg(offset < 0 ? QLatin1Char('-') : QLatin1Char('+')).arg(std::abs(offset) / 3600, 2, 10, QLatin1Char('0')).arg(std::abs(offset) / 60 % 60, 2, 10, QLatin1Char('0'));
-        zones.append({ offset, QStringLiteral("(GMT%1) %2 (%3)").arg(difference, QString::fromUtf8(name), city), chosen });
+        zones.append({ offset, QStringLiteral("(%4%1) %2 (%3)").arg(difference, QString::fromUtf8(name), city, XdgPaths::IsSince("7") ? QStringLiteral("UTC") : QStringLiteral("GMT")), chosen });
     }
     if (currentName.isEmpty())
         zones.append({ QTimeZone::systemTimeZone().standardTimeOffset(QDateTime::currentDateTime()), QString::fromUtf8(current), current });
     std::sort(zones.begin(), zones.end(), [](Zone const& a, Zone const& b) { return a.offset != b.offset ? a.offset < b.offset : a.text < b.text; });
+    QList<std::pair<QString, QByteArray>> all;
     for (auto const& zone : zones)
-        m_zones->addItem(zone.text, zone.id);
+        all.emplace_back(zone.text, zone.id);
+    return all;
+}
+
+QString NameOfZone(QByteArray const& id)
+{
+    auto const zones = TimeZones();
+    bool const isKnown = !QTimeZone::ianaIdToWindowsId(id).isEmpty();
+    for (auto const& [name, zone] : zones) {
+        if (isKnown && zone == id)
+            return name;
+    }
+    // Older names such as US/Eastern mean the same place as a newer one.
+    auto const changes = [](QByteArray const& zone) {
+        QList<std::pair<QDateTime, int>> all { { {}, QTimeZone(zone).offsetFromUtc(QDateTime::currentDateTimeUtc()) } };
+        for (auto const& change : QTimeZone(zone).transitions(QDateTime(QDate(2000, 1, 1), QTime(0, 0)), QDateTime(QDate(2030, 1, 1), QTime(0, 0))))
+            all.emplace_back(change.atUtc, change.offsetFromUtc);
+        return all;
+    };
+    auto const own = changes(id);
+    for (auto const& [name, zone] : zones) {
+        if (zone != id && changes(zone) == own)
+            return name;
+    }
+    return QString::fromUtf8(id);
+}
+
+ZoneTab::ZoneTab()
+    : m_zones(new QComboBox(this))
+    , m_map(new ZoneMap(this))
+    , m_daylight(new QCheckBox(tr("Automatically adjust &clock for daylight saving changes"), this))
+{
+    m_zones->setGeometry(10, 10, 361, 21);
+    m_zones->setAccessibleName(tr("Time zone"));
+    m_map->setGeometry(10, 37, 360, 188);
+    m_map->setHidden(XdgPaths::IsSince("Vista") && ImportedBitmap("TimeZoneMap").isNull()); // which has no map
+    m_daylight->setGeometry(10, 230, 360, 17);
+    // Part of what a time zone is on Unix.
+    m_daylight->setChecked(true);
+    m_daylight->setEnabled(false);
+
+    for (auto const& [name, id] : TimeZones())
+        m_zones->addItem(name, id);
     connect(m_zones, &QComboBox::activated, this, [this] {
         m_changed = true;
         ShowZone();

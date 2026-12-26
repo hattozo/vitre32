@@ -14,6 +14,7 @@
 #include <LibVitreTheme/Skin.h>
 #include <VistaDialogs.h>
 
+#include <QActionGroup>
 #include <QApplication>
 #include <QClipboard>
 #include <QContextMenuEvent>
@@ -38,6 +39,7 @@ static std::filesystem::path PlacesFile() { return XdgPaths::SettingsFile().pare
 
 DesktopView::DesktopView()
     : IconView(true)
+    , m_wallpaper([this] { viewport()->update(); })
 {
     setWindowTitle(QStringLiteral("Desktop"));
     setModel(&m_model);
@@ -73,9 +75,21 @@ DesktopView::DesktopView()
     auto const places = ConfigFile::Load(PlacesFile()).value_or(ConfigFile {});
     m_autoArrange = places.GetBool("View", "AutoArrange").value_or(false);
     m_iconsOff = !places.GetBool("View", "ShowIcons").value_or(true);
+    m_iconSize = places.GetInt("View", "IconSize").value_or(48);
+    if (XdgPaths::IsSince("Vista"))
+        SetIconSize(m_iconSize == 96 || m_iconSize == 32 ? m_iconSize : 48);
     for (int i = 1; auto const name = places.Get("Places", "Name" + std::to_string(i)); ++i)
         m_places.insert(QUrl::fromPercentEncoding(QByteArray::fromStdString(*name)), { places.GetInt("Places", "Column" + std::to_string(i)).value_or(0), places.GetInt("Places", "Row" + std::to_string(i)).value_or(0) });
     LoadSettings();
+}
+
+void DesktopView::SetIconSize(int size)
+{
+    m_iconSize = size;
+    Delegate().SetIconSize(size);
+    setGridSize(Delegate().Cell());
+    setIconSize({ size, size });
+    scheduleDelayedItemsLayout();
 }
 
 void DesktopView::LoadSettings()
@@ -208,6 +222,8 @@ void DesktopView::SavePlaces() const
         file.Set("View", "AutoArrange", "true");
     if (m_iconsOff)
         file.Set("View", "ShowIcons", "false");
+    if (m_iconSize != 48)
+        file.Set("View", "IconSize", std::to_string(m_iconSize));
     file.Save(PlacesFile());
 }
 
@@ -327,8 +343,22 @@ void DesktopView::AddArrangements(QMenu& menu)
 {
     bool const isVista = XdgPaths::IsSince("Vista");
     bool const is2000 = XdgPaths::Edition() == "2000";
+    bool const isSeven = XdgPaths::IsSince("7");
     auto const addView = [&](QMenu& to) {
-        auto* arrange = to.addAction(tr("&Auto Arrange"), this, [this] {
+        if (isVista) {
+            auto* sizes = new QActionGroup(&to);
+            for (auto const& [text, size] : { std::pair { isSeven ? tr("La&rge icons") : tr("La&rge Icons"), 96 }, { isSeven ? tr("&Medium icons") : tr("&Medium Icons"), 48 }, { isSeven ? tr("S&mall icons") : tr("&Classic Icons"), 32 } }) {
+                auto* action = to.addAction(text, this, [this, size] {
+                    SetIconSize(size);
+                    SavePlaces();
+                });
+                action->setCheckable(true);
+                action->setChecked(m_iconSize == size);
+                sizes->addAction(action);
+            }
+            to.addSeparator();
+        }
+        auto* arrange = to.addAction(isSeven ? tr("&Auto arrange icons") : tr("&Auto Arrange"), this, [this] {
             m_autoArrange = !m_autoArrange;
             if (m_autoArrange)
                 Arrange(Order::Name);
@@ -341,7 +371,7 @@ void DesktopView::AddArrangements(QMenu& menu)
             return;
         if (isVista)
             to.addSeparator();
-        auto* show = to.addAction(isVista ? tr("Show &Desktop Icons") : tr("Show &Desktop Icons"), this, [this] {
+        auto* show = to.addAction(isSeven ? tr("Show &desktop icons") : tr("Show &Desktop Icons"), this, [this] {
             m_iconsOff = !m_iconsOff;
             SavePlaces();
             viewport()->update();
@@ -351,7 +381,7 @@ void DesktopView::AddArrangements(QMenu& menu)
     };
     if (isVista)
         addView(*menu.addMenu(tr("&View")));
-    auto* order = menu.addMenu(isVista ? tr("S&ort By") : is2000 ? tr("Arrange &Icons") : tr("Arrange &Icons By"));
+    auto* order = menu.addMenu(isSeven ? tr("S&ort by") : isVista ? tr("S&ort By") : is2000 ? tr("Arrange &Icons") : tr("Arrange &Icons By"));
     auto const add = [&](QString const& text, Order by) { order->addAction(text, this, [this, by] { Arrange(by); }); };
     add(is2000 ? tr("by &Name") : tr("&Name"), Order::Name);
     if (is2000)

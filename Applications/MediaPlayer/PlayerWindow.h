@@ -28,6 +28,7 @@ namespace Vitre {
 
 class MediaLibrary;
 class PlayerFoot;
+class SevenLibrary;
 
 // Plays music, videos and MIDI files, one after the other. It looks like the
 // Windows Media Player 6.4 of Windows 2000, or like version 11 in Windows Vista. Music
@@ -63,6 +64,8 @@ protected:
 private:
     void CreateActions();
     QWidget* MakeVistaWindow();
+    void MakeSevenLibrary(); // the page of the version 12
+    void SavePlaylist();
     void ShowPage(bool library);
     QWidget* MakePages();
     QWidget* MakeButtons();
@@ -108,6 +111,7 @@ private:
     // Only in Windows Vista
     PlayerFoot* m_foot { nullptr };
     MediaLibrary* m_library { nullptr };
+    SevenLibrary* m_seven { nullptr };
     QStackedWidget* m_page { nullptr };
     QAbstractButton* m_nowPlayingTab { nullptr };
     QAbstractButton* m_libraryTab { nullptr };

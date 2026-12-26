@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "PlayerFoot.h"
 
+#include <LibVitreCore/XdgPaths.h>
 #include <LibVitreShell/Banner.h>
 
 #include <QAction>
@@ -93,6 +94,33 @@ PlayerFoot::PlayerFoot(QWidget& window, JumpSlider& position, JumpSlider& volume
     add(*actions.next, States(s_next, 4166, 4167, true), s_transport + s_next.topLeft());
     m_play = add(*actions.toggle, States(s_play, 4162, 4163, true), s_transport + s_play.topLeft());
     m_speaker = add(*actions.mute, States(s_square, 5247, 5247, false), { 84, 21 });
+    if (XdgPaths::IsSince("7")) {
+        // One button there, and one for the whole screen
+        auto const paint = [](bool isSwitch, QColor const& color) {
+            QPixmap picture(21, 21);
+            picture.fill(Qt::transparent);
+            QPainter painter(&picture);
+            if (isSwitch) {
+                for (QPoint const at : { QPoint(1, 3), QPoint(9, 3), QPoint(1, 11) })
+                    painter.fillRect(QRect(at, QSize(6, 6)), color);
+                painter.fillRect(9, 13, 6, 2, color);
+                for (int i = 0; i < 4; ++i)
+                    painter.fillRect(15 + i, 10 + i, 1, 8 - 2 * i, color);
+            } else {
+                painter.setPen(color);
+                painter.drawRect(2, 4, 16, 12);
+                painter.fillRect(2, 4, 17, 3, color);
+            }
+            return picture;
+        };
+        auto const button = [&](QAction& action, bool isSwitch) {
+            auto* made = new PictureButton({ paint(isSwitch, QColor(160, 170, 185)), paint(isSwitch, QColor(24, 110, 214)), paint(isSwitch, QColor(60, 150, 245)), paint(isSwitch, QColor(10, 70, 160)) }, action.text(), this);
+            made->Follow(action);
+            return made;
+        };
+        m_full = button(*actions.fullScreen, false);
+        m_small = button(*actions.compact, true);
+    } else {
     // Both are in one picture, above each other.
     auto const half = [](int number, bool isLower) { return Picture(number).copy(0, isLower ? 22 : 0, 21, 21); };
     auto const corner = [&](QAction& action, bool isLower) {
@@ -102,6 +130,7 @@ PlayerFoot::PlayerFoot(QWidget& window, JumpSlider& position, JumpSlider& volume
     };
     m_full = corner(*actions.fullScreen, false);
     m_small = corner(*actions.compact, true);
+    }
     connect(&volume, &QSlider::valueChanged, this, &PlayerFoot::UpdateVolume);
     connect(actions.mute, &QAction::toggled, this, &PlayerFoot::UpdateVolume);
     UpdateVolume();
@@ -127,6 +156,12 @@ void PlayerFoot::SetTexts(QString const& title, QString const& time)
 
 void PlayerFoot::PaintBelow(QPainter& painter)
 {
+    if (XdgPaths::IsSince("7") && !window()->isFullScreen()) {
+        QLinearGradient light(0, 0, 0, height());
+        light.setColorAt(0, QColor(232, 239, 248));
+        light.setColorAt(1, QColor(222, 232, 245));
+        painter.fillRect(rect(), light);
+    }
     static QPixmap const s_pane = Picture(2164);
     painter.drawPixmap(width() / 2 - 279, -1, s_pane);
     // What is played, if there is room for it
@@ -156,6 +191,11 @@ void PlayerFoot::resizeEvent(QResizeEvent* event)
     bool const hasRoom = width() / 2 > 202 + 40;
     m_full->setVisible(hasRoom);
     m_small->setVisible(hasRoom);
+    if (XdgPaths::IsSince("7")) {
+        m_full->move(width() - 68, 24);
+        m_small->move(width() - 41, 24);
+        return;
+    }
     m_full->move(width() - 28, 15);
     m_small->move(width() - 28, 36);
 }

@@ -11,6 +11,8 @@
 #include <QStyleOption>
 #include <QWidget>
 
+#include <cmath>
+
 namespace Vitre {
 
 static constexpr int s_step = 16;       // milliseconds
@@ -106,6 +108,92 @@ void Fader::Step()
     }
     for (auto const* widget : std::as_const(moving))
         const_cast<QWidget*>(widget)->update();
+}
+
+// Progress bars, as the visual style and a film of the original have them
+
+static constexpr int s_progressStep = 33;
+static constexpr double s_gleamSpeed = 0.36; // pixels in a millisecond
+static constexpr double s_busySpeed = 0.18;
+static constexpr int s_gleamRest = 1000;
+static constexpr int s_gleamWidth = 127;
+static constexpr double s_catchUp = 250; // milliseconds until most of the way is done
+
+Progress::Progress()
+{
+    m_timer.setInterval(s_progressStep);
+    connect(&m_timer, &QTimer::timeout, this, &Progress::Step);
+}
+
+void Progress::Draw(QPainter& painter, QStyleOptionProgressBar const& option, QWidget const* widget)
+{
+    auto const* skin = ThemeWatcher::Instance().Current().GetSkin();
+    if (!skin)
+        return;
+    QtCanvas canvas(painter);
+    bool const isFlat = option.state & QStyle::State_Horizontal;
+    skin->Draw(canvas, FromQRect(option.rect), isFlat ? "progress.bar" : "progress.barvert");
+    auto const inside = option.rect.adjusted(1, 1, -1, -1);
+    bool const isBusy = option.minimum == 0 && option.maximum == 0;
+    double const range = double(option.maximum) - option.minimum;
+    double const goal = range > 0 ? qBound(0.0, (double(option.progress) - option.minimum) / range, 1.0) : 0;
+    auto const now = QDateTime::currentMSecsSinceEpoch();
+    bool const isNew = widget && !m_bars.contains(widget);
+    Bar single;
+    auto& bar = widget ? m_bars[widget] : single;
+    if (isNew || !widget) {
+        bar = { goal, now, now, widget };
+        if (widget)
+            connect(widget, &QObject::destroyed, this, [this, widget] { m_bars.remove(widget); });
+    }
+    // Not back, as something new begins then
+    if (goal < bar.shown)
+        bar.shown = goal;
+    else
+        bar.shown = goal - (goal - bar.shown) * std::exp(-double(now - bar.last) / s_catchUp);
+    if (goal - bar.shown < 0.002)
+        bar.shown = goal;
+    bar.last = now;
+    bool fromEnd = !isFlat || option.direction == Qt::RightToLeft;
+    if (option.invertedAppearance)
+        fromEnd = !fromEnd;
+    painter.save();
+    if (isBusy) {
+        painter.setClipRect(inside, Qt::IntersectClip);
+        if (isFlat) {
+            int const way = inside.width() + s_gleamWidth;
+            int const at = int(std::fmod(double(now - bar.begin) * s_busySpeed, way));
+            skin->Draw(canvas, { inside.x() + at - s_gleamWidth, inside.y(), s_gleamWidth, inside.height() }, "indeterminate::progress.moveoverlay");
+        }
+    } else if (int const length = qRound(bar.shown * (isFlat ? inside.width() : inside.height())); length > 0) {
+        QRect const fill = isFlat ? QRect(fromEnd ? inside.right() + 1 - length : inside.x(), inside.y(), length, inside.height())
+                                  : QRect(inside.x(), fromEnd ? inside.bottom() + 1 - length : inside.y(), inside.width(), length);
+        painter.setClipRect(fill, Qt::IntersectClip);
+        skin->Draw(canvas, FromQRect(fill), isFlat ? "progress.fill" : "progress.fillvert");
+        if (isFlat) {
+            double const way = fill.width() + s_gleamWidth;
+            double const time = std::fmod(double(now - bar.begin), way / s_gleamSpeed + s_gleamRest);
+            int const at = int(time * s_gleamSpeed);
+            if (at < way)
+                skin->Draw(canvas, { fill.x() + at - s_gleamWidth, fill.y(), s_gleamWidth, fill.height() }, "progress.moveoverlay");
+        }
+    }
+    painter.restore();
+    if (widget && !m_timer.isActive())
+        m_timer.start();
+}
+
+void Progress::Step()
+{
+    bool isAny = false;
+    for (auto const& bar : std::as_const(m_bars)) {
+        if (!bar.widget || !bar.widget->isVisible() || bar.widget->window()->isMinimized())
+            continue;
+        const_cast<QWidget*>(bar.widget.data())->update();
+        isAny = true;
+    }
+    if (!isAny)
+        m_timer.stop();
 }
 
 // Menus

@@ -19,7 +19,7 @@ set(wine_style "${PROJECT_SOURCE_DIR}/Services/WineStyle")
 vitre_add_test(TestWineStyle SOURCES WineStyle/TestWineStyle.cpp ${wine_style}/OwnWine.cpp ${wine_style}/Prefix.cpp ${wine_style}/Registry.cpp LIBRARIES LibVitreImport LibVitreTheme)
 target_include_directories(TestWineStyle PRIVATE "${wine_style}")
 vitre_add_test(TestVT SOURCES VT/TestVT.cpp LIBRARIES LibVitreVT)
-vitre_add_test(TestCalculator SOURCES Calculator/TestCalculator.cpp "${PROJECT_SOURCE_DIR}/Applications/Calculator/Calculator.cpp" LIBRARIES LibVitreCore)
+vitre_add_test(TestCalculator SOURCES Calculator/TestCalculator.cpp "${PROJECT_SOURCE_DIR}/Applications/Calculator/Calculator.cpp" "${PROJECT_SOURCE_DIR}/Applications/Calculator/SevenEngine.cpp" LIBRARIES LibVitreCore)
 target_include_directories(TestCalculator PRIVATE "${PROJECT_SOURCE_DIR}/Applications/Calculator")
 
 find_package(Qt6 REQUIRED COMPONENTS Test)
@@ -37,8 +37,8 @@ set(file_manager "${PROJECT_SOURCE_DIR}/Applications/FileManager")
 vitre_add_test(TestFileManager
     SOURCES FileManager/TestFileManager.cpp ${file_manager}/ArchiveOperation.cpp ${file_manager}/DiscImage.cpp ${file_manager}/FileOperation.cpp ${file_manager}/FileTable.cpp ${file_manager}/ControlPages.cpp ${file_manager}/VistaBars.cpp ${file_manager}/VistaDialogs.cpp ${file_manager}/VistaViews.cpp ${file_manager}/SearchResults.cpp ${file_manager}/MainWindowVista.cpp
         ${file_manager}/FileTransfer.cpp ${file_manager}/FolderOptions.cpp ${file_manager}/InfoPanel.cpp ${file_manager}/UndoHistory.cpp ${file_manager}/MainWindow.cpp ${file_manager}/AddressBar.cpp ${file_manager}/FolderTree.cpp
-        ${file_manager}/PropertiesDialog.cpp ${file_manager}/SearchWindow.cpp ${file_manager}/SettingsPages.cpp ${file_manager}/TaskPane.cpp ${file_manager}/TileView.cpp ${file_manager}/TrashView.cpp
-    LIBRARIES LibVitreSettings LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::Network Qt6::Widgets Qt6::Test)
+        ${file_manager}/PropertiesDialog.cpp ${file_manager}/SearchWindow.cpp ${file_manager}/SettingsPages.cpp ${file_manager}/AccessPages.cpp ${file_manager}/ActionPages.cpp ${file_manager}/DisplayPages.cpp ${file_manager}/PlacePages.cpp ${file_manager}/TaskPane.cpp ${file_manager}/TileView.cpp ${file_manager}/TrashView.cpp
+    LIBRARIES LibVitreSettings LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::DBus Qt6::Network Qt6::Widgets Qt6::Test)
 target_include_directories(TestFileManager PRIVATE "${file_manager}")
 set_target_properties(TestFileManager PROPERTIES AUTOMOC ON)
 add_dependencies(TestFileManager VitreStyle VitrePlatformTheme RootFiles)
@@ -62,7 +62,7 @@ set_property(TEST TestNotepad APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offsc
 find_package(Qt6 REQUIRED COMPONENTS Network)
 set(login "${PROJECT_SOURCE_DIR}/Services/Login")
 vitre_add_test(TestLogin SOURCES Login/TestLogin.cpp ${login}/GreetdClient.cpp ${login}/LoginWindow.cpp ${login}/WelcomeWindow.cpp ${login}/VistaWindow.cpp ${login}/OrbWindow.cpp ${login}/Sessions.cpp
-    LIBRARIES LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::Network Qt6::Widgets Qt6::Test)
+    LIBRARIES LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::DBus Qt6::Network Qt6::Widgets Qt6::Test)
 target_include_directories(TestLogin PRIVATE "${login}")
 set_target_properties(TestLogin PROPERTIES AUTOMOC ON)
 set_property(TEST TestLogin APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
@@ -97,14 +97,14 @@ set_target_properties(TestSetup PROPERTIES AUTOMOC ON)
 set_property(TEST TestSetup APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 set(paint "${PROJECT_SOURCE_DIR}/Applications/Paint")
-vitre_add_test(TestPaint SOURCES Paint/TestPaint.cpp ${paint}/PaintCanvas.cpp ${paint}/Dialogs.cpp ${paint}/Drawing.cpp ${paint}/PaintWindow.cpp ${paint}/ToolBox.cpp
+vitre_add_test(TestPaint SOURCES Paint/TestPaint.cpp ${paint}/PaintCanvas.cpp ${paint}/Dialogs.cpp ${paint}/Drawing.cpp ${paint}/PaintWindow.cpp ${paint}/Ribbon.cpp ${paint}/ToolBox.cpp
     LIBRARIES LibVitreShell LibVitreQtTheme Qt6::PrintSupport Qt6::Widgets Qt6::Test)
 target_include_directories(TestPaint PRIVATE "${paint}")
 set_target_properties(TestPaint PROPERTIES AUTOMOC ON)
 set_property(TEST TestPaint APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 set(media_player "${PROJECT_SOURCE_DIR}/Applications/MediaPlayer")
-vitre_add_test(TestMidi SOURCES MediaPlayer/TestMidi.cpp ${media_player}/MidiFile.cpp LIBRARIES LibVitreShell Qt6::Test)
+vitre_add_test(TestMidi SOURCES MediaPlayer/TestMidi.cpp ${media_player}/MidiFile.cpp ${media_player}/Tags.cpp LIBRARIES LibVitreShell Qt6::Test)
 target_include_directories(TestMidi PRIVATE "${media_player}")
 set_target_properties(TestMidi PROPERTIES AUTOMOC ON)
 

@@ -3,10 +3,12 @@
 
 #include "PaintCanvas.h"
 #include "Dialogs.h"
+#include "Ribbon.h"
 #include "ToolBox.h"
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreShell/About.h>
 #include <LibVitreShell/FileDialog.h>
 #include <LibVitreShell/HelpMenu.h>
 #include <LibVitreShell/SaveQuestion.h>
@@ -18,6 +20,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QFontComboBox>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QImageReader>
 #include <QImageWriter>
@@ -123,8 +126,10 @@ PaintWindow::PaintWindow()
         m_textBar->setVisible(started && m_showTextBar);
     });
     CreateMenus();
+    if (XdgPaths::IsSince("7") && Ribbon::IsPossible())
+        CreateRibbon();
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
-    resize(std::clamp(settings.GetInt(s_section, "Width").value_or(640), 280, 4000), std::clamp(settings.GetInt(s_section, "Height").value_or(500), 380, 4000));
+    resize(std::clamp(settings.GetInt(s_section, "Width").value_or(m_ribbon ? 805 : 640), m_ribbon ? 805 : 280, 4000), std::clamp(settings.GetInt(s_section, "Height").value_or(m_ribbon ? 577 : 500), 380, 4000));
     UpdateTitle();
 }
 
@@ -132,6 +137,169 @@ PaintWindow::~PaintWindow()
 {
     // It tells about its end, when the others are gone.
     m_canvas->disconnect(this);
+}
+
+void PaintWindow::New()
+{
+    if (!MayDiscard())
+        return;
+    m_path.clear();
+    m_canvas->SetPicture(Drawing::Resized({}, m_canvas->Picture().size(), Qt::white));
+    UpdateTitle();
+}
+
+void PaintWindow::AskToOpen()
+{
+    if (!MayDiscard())
+        return;
+    FileDialog dialog(FileDialog::Mode::Open, this);
+    dialog.SetFilters({ { tr("All Picture Files"), { "*.png", "*.bmp", "*.jpg", "*.jpeg", "*.gif", "*.webp", "*.ico", "*.tif", "*.tiff" } }, { tr("All Files"), { "*" } } });
+    dialog.SetDirectory(m_path.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::PicturesLocation) : QFileInfo(m_path).absolutePath());
+    if (dialog.exec() == QDialog::Accepted)
+        Open(dialog.Files().first());
+}
+
+// All of the picture, small, while only a part is to be seen
+class Thumbnail final : public QWidget {
+public:
+    explicit Thumbnail(PaintCanvas& canvas, QWidget* parent)
+        : QWidget(parent, Qt::Tool)
+        , m_canvas(canvas)
+    {
+        setWindowTitle(PaintWindow::tr("Thumbnail"));
+        setAttribute(Qt::WA_ShowWithoutActivating);
+        resize(200, 150);
+        connect(&canvas, &PaintCanvas::Changed, this, qOverload<>(&QWidget::update));
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        painter.fillRect(rect(), QColor(200, 208, 225));
+        auto const picture = m_canvas.Picture();
+        QRect area({}, picture.size().scaled(size() - QSize(8, 8), Qt::KeepAspectRatio));
+        area.moveCenter(rect().center());
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+        painter.drawImage(area, picture);
+    }
+
+private:
+    PaintCanvas& m_canvas;
+};
+
+void PaintWindow::CreateRibbon()
+{
+    Ribbon::Commands commands;
+    commands.paste = [this] { m_canvas->Paste(QApplication::clipboard()->image()); };
+    commands.pasteFrom = [this] { PasteFrom(); };
+    commands.cut = [this] {
+        Copy();
+        m_canvas->DeleteSelection();
+    };
+    commands.copy = [this] { Copy(); };
+    commands.resize = [this] { StretchAndSkew(); };
+    commands.editColors = [this] { m_colors->EditColor(); };
+    commands.newPicture = [this] { New(); };
+    commands.open = [this] { AskToOpen(); };
+    commands.save = [this] { Save(); };
+    commands.saveAs = [this] { SaveAs(); };
+    commands.print = [this] { Print(); };
+    commands.pageSetup = [this] {
+        if (!m_printer)
+            m_printer = std::make_unique<QPrinter>(QPrinter::HighResolution);
+        QPageSetupDialog(m_printer.get(), this).exec();
+    };
+    commands.properties = [this] { ChangeAttributes(); };
+    commands.about = [this] { CreateAboutDialog(this, tr("Paint"), windowIcon())->show(); };
+    commands.exit = [this] { close(); };
+    commands.fullScreen = [this] { ShowBitmap(); };
+    commands.turn = [this](int degrees) { m_canvas->ChangeSelected([degrees](QImage const& image) { return Drawing::Rotated(image, degrees); }); };
+    commands.flip = [this](bool horizontal) { m_canvas->ChangeSelected([horizontal](QImage const& image) { return image.flipped(horizontal ? Qt::Horizontal : Qt::Vertical); }); };
+    commands.background = [this](char const* mode) {
+        if (!m_path.isEmpty() || Save())
+            SetAsWallpaper(mode);
+    };
+    commands.openRecent = [this](QString const& path) {
+        if (MayDiscard())
+            Open(path);
+    };
+    m_ribbon = new Ribbon(*m_canvas, std::move(commands));
+    // The menus are gone, but their keys go on working.
+    menuBar()->hide();
+    for (auto* menu : menuBar()->findChildren<QMenu*>()) {
+        for (auto* action : menu->actions()) {
+            if (!action->shortcut().isEmpty())
+                addAction(action);
+        }
+    }
+
+    // Around the picture is a gradient, and a ruler at two sides.
+    auto* center = new QWidget;
+    auto* grid = new QGridLayout(center);
+    grid->setContentsMargins(0, 0, 0, 0);
+    grid->setSpacing(0);
+    grid->addWidget(m_ribbon, 0, 0, 1, 2);
+    auto* across = new Ruler(Qt::Horizontal, *m_canvas, *m_scroll);
+    auto* down = new Ruler(Qt::Vertical, *m_canvas, *m_scroll);
+    auto* corner = new QWidget;
+    corner->setFixedSize(Ruler::Thickness, Ruler::Thickness);
+    corner->setAutoFillBackground(true);
+    auto back = corner->palette();
+    back.setColor(QPalette::Window, QColor(240, 241, 249));
+    corner->setPalette(back);
+    grid->addWidget(corner, 1, 0);
+    grid->addWidget(across, 1, 1);
+    grid->addWidget(down, 2, 0);
+    m_scroll->setFrameShape(QFrame::NoFrame);
+    grid->addWidget(m_scroll, 2, 1);
+    for (QWidget* widget : { corner, static_cast<QWidget*>(across), static_cast<QWidget*>(down) }) {
+        widget->hide();
+        connect(m_ribbon, &Ribbon::RulersShown, widget, &QWidget::setVisible);
+    }
+    auto colors = m_scroll->palette();
+    QLinearGradient light(0, 0, 0, 1);
+    light.setCoordinateMode(QGradient::ObjectMode);
+    light.setColorAt(0, QColor(200, 209, 225));
+    light.setColorAt(1, QColor(219, 229, 242));
+    colors.setBrush(QPalette::Window, light);
+    m_scroll->viewport()->setPalette(colors);
+    m_tools->setParent(this);
+    m_tools->hide();
+    m_colors->setParent(this);
+    m_colors->hide();
+    setCentralWidget(center);
+
+    // The bar below: the pointer, the selection, the picture and the zoom
+    for (auto* label : { m_position, m_size }) {
+        label->setParent(this);
+        label->hide();
+    }
+    auto* bar = new QStatusBar;
+    setStatusBar(bar);
+    auto const part = [bar](int width) {
+        auto* label = new QLabel;
+        label->setFixedWidth(width);
+        bar->addWidget(label);
+        return label;
+    };
+    auto* pointer = part(150);
+    auto* selection = part(150);
+    auto* picture = part(150);
+    connect(m_canvas, &PaintCanvas::PointerMoved, pointer, [pointer](std::optional<QPoint> point) { pointer->setText(QStringLiteral("\u271b  ") + (point ? tr("%1, %2px").arg(point->x()).arg(point->y()) : QString())); });
+    connect(m_canvas, &PaintCanvas::SizeShown, selection, [selection](std::optional<QSize> size) { selection->setText(QStringLiteral("\u2b1a  ") + (size ? tr("%1 \u00d7 %2px").arg(size->width()).arg(size->height()) : QString())); });
+    auto const showSize = [this, picture] { picture->setText(QStringLiteral("\u25a1  ") + tr("%1 \u00d7 %2px").arg(m_canvas->Picture().width()).arg(m_canvas->Picture().height())); };
+    connect(m_canvas, &PaintCanvas::Changed, picture, showSize);
+    pointer->setText(QStringLiteral("\u271b"));
+    selection->setText(QStringLiteral("\u2b1a"));
+    showSize();
+    bar->addPermanentWidget(new ZoomControl(*m_canvas));
+    connect(m_ribbon, &Ribbon::StatusBarShown, bar, &QWidget::setVisible);
+    auto* thumbnail = new Thumbnail(*m_canvas, this);
+    connect(m_ribbon, &Ribbon::ThumbnailShown, thumbnail, &QWidget::setVisible);
+    m_canvas->SetBare();
+    m_canvas->Options().brushSize = 5;
+    m_canvas->SetTool(Tool::Brush); // as there
 }
 
 void PaintWindow::CreateMenus()
@@ -143,22 +311,8 @@ void PaintWindow::CreateMenus()
         return action;
     };
     auto* file = menuBar()->addMenu(tr("&File"));
-    add(file, tr("&New"), QKeySequence::New, [this] {
-        if (!MayDiscard())
-            return;
-        m_path.clear();
-        m_canvas->SetPicture(Drawing::Resized({}, m_canvas->Picture().size(), Qt::white));
-        UpdateTitle();
-    });
-    add(file, tr("&Open..."), QKeySequence::Open, [this] {
-        if (!MayDiscard())
-            return;
-        FileDialog dialog(FileDialog::Mode::Open, this);
-        dialog.SetFilters({ { tr("All Picture Files"), { "*.png", "*.bmp", "*.jpg", "*.jpeg", "*.gif", "*.webp", "*.ico", "*.tif", "*.tiff" } }, { tr("All Files"), { "*" } } });
-        dialog.SetDirectory(m_path.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::PicturesLocation) : QFileInfo(m_path).absolutePath());
-        if (dialog.exec() == QDialog::Accepted)
-            Open(dialog.Files().first());
-    });
+    add(file, tr("&New"), QKeySequence::New, [this] { New(); });
+    add(file, tr("&Open..."), QKeySequence::Open, [this] { AskToOpen(); });
     add(file, tr("&Save"), QKeySequence::Save, [this] { Save(); });
     add(file, tr("Save &As..."), {}, [this] { SaveAs(); });
     file->addSeparator();

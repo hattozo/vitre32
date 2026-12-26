@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Calculator.h"
+#include "SevenEngine.h"
 #include "TestHarness.h"
 
 #include <cmath>
@@ -125,3 +126,104 @@ TEST(Shrinking)
     calculator.SetDigits(6);
     CHECK(calculator.Display() == "0.67");
 }
+// The Calculator of Windows 7
+
+TEST(OrderOfOperations)
+{
+    using namespace Vitre;
+    Chain<Number> chain(ComputeReal);
+    // 2 + 3 * 4 = 14, and 20 without precedence
+    CHECK(*chain.Push(2, Binary::Add, true) == 2);
+    CHECK(*chain.Push(3, Binary::Multiply, true) == 3);
+    CHECK(*chain.Finish(4) == 14);
+    chain.Clear();
+    chain.Push(2, Binary::Add, false);
+    CHECK(*chain.Push(3, Binary::Multiply, false) == 5);
+    CHECK(*chain.Finish(4) == 20);
+    // (2 + 3) * (4 - 1)
+    chain.Clear();
+    chain.Open();
+    chain.Push(2, Binary::Add, true);
+    CHECK(*chain.Close(3) == 5);
+    chain.Push(5, Binary::Multiply, true);
+    chain.Open();
+    chain.Push(4, Binary::Subtract, true);
+    CHECK(chain.Brackets() == 1);
+    CHECK(*chain.Finish(1) == 15);
+    // Another operator instead of the last
+    chain.Clear();
+    chain.Push(8, Binary::Add, true);
+    chain.Replace(Binary::Divide, true);
+    CHECK(*chain.Finish(2) == 4);
+    chain.Push(1, Binary::Divide, true);
+    CHECK(!chain.Finish(0));
+}
+
+TEST(WholeNumbers)
+{
+    using namespace Vitre;
+    CHECK(FitInto(255, 8) == -1);
+    CHECK(FitInto(128, 8) == -128);
+    CHECK(InBase(-1, 16, 8) == "FF");
+    CHECK(InBase(-1, 16, 64) == "FFFFFFFFFFFFFFFF");
+    CHECK(InBase(-1, 10, 16) == "-1");
+    CHECK(InBase(0, 2, 32) == "0");
+    CHECK(*FromBase("ff", 16, 8) == -1);
+    CHECK(!FromBase("100", 16, 8));
+    CHECK(!FromBase("128", 10, 8));
+    CHECK(*FromBase("-128", 10, 8) == -128);
+    CHECK(!FromBase("9", 8, 64));
+    CHECK(!FromBase("", 10, 64));
+    CHECK(!FromBase("18446744073709551616", 10, 64));
+    CHECK(*FromBase("-9223372036854775808", 10, 64) == INT64_MIN);
+    CHECK(Rotate(1, 8, false) == -128);
+    CHECK(Rotate(-128, 8, true) == 1);
+    CHECK(*ComputeWhole(INT64_MIN, Binary::Divide, -1, 64) == INT64_MIN);
+    CHECK(*ComputeWhole(INT64_MIN, Binary::Modulo, -1, 64) == 0);
+    CHECK(!ComputeWhole(1, Binary::Divide, 0, 64));
+    CHECK(*ComputeWhole(100, Binary::Add, 100, 8) == -56);
+    CHECK(*ComputeWhole(1, Binary::ShiftLeft, 64, 64) == 0);
+    CHECK(*ComputeWhole(-8, Binary::ShiftRight, 1, 64) == -4);
+}
+
+TEST(ListsUnitsAndLoans)
+{
+    using namespace Vitre;
+    auto const near = [](Number a, Number b) { return std::abs(a - b) < 1e-6L * std::max(Number(1), std::abs(b)); };
+    Number const values[] = { 2, 4, 4, 4, 5, 5, 7, 9 };
+    auto const all = Summarize(values);
+    CHECK(all.sum == 40 && near(*all.Mean(), 5) && near(*all.Deviation(false), 2) && near(*all.Deviation(true), 2.138089935L));
+    CHECK(!Summarize({}).Mean() && !Summarize(std::span(values, 1)).Deviation(true));
+    auto const convert = [](char const* kind, char const* from, char const* to, Number value) {
+        for (auto const& one : UnitKinds()) {
+            if (std::string(one.name) != kind)
+                continue;
+            Unit const* a = nullptr;
+            Unit const* b = nullptr;
+            for (auto const& unit : one.units) {
+                if (std::string(unit.name) == from)
+                    a = &unit;
+                if (std::string(unit.name) == to)
+                    b = &unit;
+            }
+            if (a && b)
+                return Convert(value, *a, *b);
+        }
+        return std::nanl("");
+    };
+    CHECK(near(convert("Temperature", "Degrees Celsius", "Degrees Fahrenheit", 100), 212));
+    CHECK(near(convert("Temperature", "Degrees Fahrenheit", "Kelvin", 32), 273.15L));
+    CHECK(near(convert("Length", "Mile", "Kilometers", 1), 1.609344L));
+    CHECK(near(convert("Angle", "Degree", "Radian", 180), 3.14159265L));
+    // 200000 over 30 years at 6 %
+    Loan loan { 200000, 0, 360, 0.005L };
+    CHECK(near(*PaymentOf(loan), 1199.101050L));
+    CHECK(near(*PresentOf(loan, 1199.1010503L), 200000));
+    CHECK(near(*CountOf(loan, 1199.1010503L), 360));
+    CHECK(!CountOf(loan, 900)); // It never ends.
+    loan.rate = 0;
+    CHECK(near(*PaymentOf(loan), 200000 / 360.0L));
+    loan = { 20000, 8000, 36, 0.01L };
+    CHECK(near(*LaterOf(loan, *PaymentOf(loan)), 8000));
+}
+

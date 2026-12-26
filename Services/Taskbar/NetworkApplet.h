@@ -22,7 +22,7 @@ class NetworkApplet final : public QWidget {
     Q_OBJECT
 public:
     explicit NetworkApplet(QWidget* parent = nullptr);
-    QSize sizeHint() const override { return { 16, 16 }; }
+    QSize sizeHint() const override;
 
     // [Taskbar] ShowNetwork, by default only in Windows XP and later
     static bool IsWanted();
@@ -34,6 +34,8 @@ Q_SIGNALS:
 
 protected:
     void paintEvent(QPaintEvent*) override;
+    void enterEvent(QEnterEvent*) override { update(); }
+    void leaveEvent(QEvent*) override { update(); }
     bool event(QEvent*) override;
     void mousePressEvent(QMouseEvent*) override;
     void mouseDoubleClickEvent(QMouseEvent*) override;
@@ -56,6 +58,7 @@ private:
     void Update();
     void OpenStatus();
     void OpenFlyout();
+    QString IconName() const;
 
     NetworkFlyout* m_flyout { nullptr }; // of Windows Vista
     QTimer m_timer;

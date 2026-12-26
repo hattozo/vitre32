@@ -16,7 +16,7 @@ namespace Vitre {
 class ThumbnailBar final : public GlassPopup {
     Q_OBJECT
 public:
-    explicit ThumbnailBar(QWidget& taskbar);
+    ThumbnailBar(ShellClient&, QWidget& taskbar);
 
     // `button` is its place on the screen. Without windows, only the name appears.
     void ShowFor(QList<ShellWindow*> const&, QString const& program, QIcon const&, QRect const& button, bool atOnce);
@@ -43,7 +43,12 @@ private:
     QRect CrossOf(int) const;
     int ItemAt(QPoint) const;
 
+    void Look(int item); // through all windows but this one
+
+    ShellClient& m_shell;
     QWidget& m_taskbar;
+    QTimer m_rests; // until the pointer has stayed on a picture
+    ShellWindow* m_peeked { nullptr };
     QTimer m_appears;
     QTimer m_leaves;
     QList<ShellWindow*> m_windows;

@@ -38,6 +38,7 @@
 #include <QMessageBox>
 #include <QPainter>
 #include <QStatusBar>
+#include <QScrollArea>
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QStandardItemModel>
@@ -129,18 +130,34 @@ void MainWindow::CreateVistaPane()
     connect(m_links, &LinksPane::Chosen, this, [this](QString const& path) { Navigate(path); });
     connect(m_links, &LinksPane::Dropped, m_folders, &FolderTree::Dropped);
     m_tree->setFrameStyle(QFrame::NoFrame);
-    column->addWidget(m_links);
+    if (isSeven) {
+        // All of it scrolls.
+        auto* area = new QScrollArea;
+        area->setFrameStyle(QFrame::NoFrame);
+        area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        area->setWidgetResizable(true);
+        area->setWidget(m_links);
+        column->addWidget(area, 1);
+    } else {
+        column->addWidget(m_links);
+    }
     column->addWidget(m_foldersTitle);
     column->addWidget(m_tree, 1);
     // Without the tree, the title is at the bottom.
     auto const show = [this, column](bool isOpen) {
         m_tree->setVisible(isOpen);
         m_foldersTitle->SetOpen(isOpen);
-        column->setStretchFactor(m_links, isOpen ? 0 : 1);
+        if (!XdgPaths::IsSince("7"))
+            column->setStretchFactor(m_links, isOpen ? 0 : 1);
     };
-    show(ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).GetBool("FileManager", "ShowTree").value_or(true) || isSeven);
+    m_allFolders = new QAction(tr("&All Folders"), this);
+    m_allFolders->setCheckable(true);
+    connect(m_allFolders, &QAction::triggered, m_foldersTitle, &FoldersTitle::Clicked);
+    show(ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).GetBool("FileManager", "ShowTree").value_or(!isSeven));
+    m_allFolders->setChecked(!m_tree->isHidden());
     connect(m_foldersTitle, &FoldersTitle::Clicked, this, [this, show] {
         bool const isOpen = m_tree->isHidden();
+        m_allFolders->setChecked(isOpen);
         show(isOpen);
         auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
         settings.Set("FileManager", "ShowTree", isOpen ? "true" : "false");
@@ -169,8 +186,10 @@ private:
                 return;
             }
             painter.fillRect(rect(), VistaViewColor());
-            painter.fillRect(0, 0, 1, height(), QColor(167, 186, 197));
-            painter.fillRect(1, 0, 1, height(), Qt::white);
+            bool const isSeven = XdgPaths::IsSince("7");
+            painter.fillRect(0, 0, 1, height(), isSeven ? QColor(214, 229, 245) : QColor(167, 186, 197));
+            if (!isSeven)
+                painter.fillRect(1, 0, 1, height(), Qt::white);
         }
     };
     QSplitterHandle* createHandle() override { return new Handle(orientation(), this); }
@@ -241,6 +260,12 @@ void MainWindow::LayOutLikeVista()
         view->setFrameStyle(QFrame::NoFrame);
         view->setProperty("vitreExplorer", true); // see VitreStyle
     }
+    // There, lists begin further to the right.
+    if (XdgPaths::IsSince("7")) {
+        connect(m_views, &QStackedWidget::currentChanged, this, [this] { m_views->setContentsMargins(m_views->currentWidget() == m_table && !IsClassicExplorer() ? 12 : 0, 0, 0, 0); });
+        m_views->setContentsMargins(m_views->currentWidget() == m_table ? 12 : 0, 0, 0, 0);
+        Paint(*m_views, VistaViewColor());
+    }
     auto* splitter = new ThinSplitter;
     splitter->addWidget(m_pane);
     splitter->addWidget(m_views);
@@ -304,23 +329,28 @@ void MainWindow::UpdateLinks()
     auto const add = [&](QString const& path) {
         bool const isPlace = !path.startsWith(QLatin1Char('/'));
         if (!path.isEmpty() && (isPlace || QFileInfo(path).isDir()) && std::none_of(links.begin(), links.end(), [&](auto const& link) { return link.path == path; }))
-            links << LinksPane::Link { IconOfPlace(path), NameOfPlace(path), path };
+            links << LinksPane::Link { IconOfPlace(path), NameOfPlace(path), path, false, path == m_path };
     };
     if (XdgPaths::IsSince("7")) {
-        auto const heading = [&](char const* icon, char const* fallback, QString const& name) {
+        auto const heading = [&](char const* icon, char const* fallback, QString const& name, QString const& path = {}) {
             if (!links.isEmpty())
                 links << LinksPane::Link {};
-            links << LinksPane::Link { QIcon::fromTheme(QLatin1String(icon), QIcon::fromTheme(QLatin1String(fallback))), name, {}, true };
+            links << LinksPane::Link { QIcon::fromTheme(QLatin1String(icon), QIcon::fromTheme(QLatin1String(fallback))), name, path, true, !path.isEmpty() && path == Here() };
         };
         heading("vitre32-favorites", "bookmarks", tr("Favorites"));
         add(QStandardPaths::writableLocation(QStandardPaths::DesktopLocation));
         add(QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
+        add(QDir::homePath());
         auto const own = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
         for (int i = 1; i < 9; ++i)
             add(QString::fromStdString(own.Get("Favorites", "Place" + std::to_string(i)).value_or("")));
-        heading("vitre32-libraries", "folder-documents", tr("Libraries"));
+        heading("vitre32-libraries", "folder-documents", tr("Libraries"), ControlPlace + QStringLiteral("Libraries"));
         for (auto const place : { QStandardPaths::DocumentsLocation, QStandardPaths::MusicLocation, QStandardPaths::PicturesLocation, QStandardPaths::MoviesLocation })
             add(QStandardPaths::writableLocation(place));
+        heading("computer", "my-computer", tr("Computer"), ComputerPlace);
+        for (auto const& volume : Volumes())
+            links << LinksPane::Link { volume.icon, volume.name, volume.path, false, volume.path == m_path };
+        heading("network-workgroup", "network-server", tr("Network"), ControlPlace + QStringLiteral("NetworkCenter"));
         m_links->SetLinks(links);
         return;
     }
@@ -385,6 +415,8 @@ void MainWindow::UpdateCommands()
         menu.addSeparator();
         auto* layout = menu.addMenu(QIcon::fromTheme(QStringLiteral("vitre32-layout")), tr("&Layout"));
         layout->addActions({ m_showMenu, m_showDetails, m_showPreview, m_showNavigation });
+        if (XdgPaths::IsSince("7"))
+            layout->addAction(m_allFolders);
         menu.addAction(tr("F&older and Search Options"), this, [this] { ShowFolderOptions(this); });
         menu.addSeparator();
         menu.addActions({ m_trash, m_rename, m_properties });
@@ -472,6 +504,21 @@ void MainWindow::UpdateCommands()
             if (!first.isEmpty())
                 Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/ImageViewer"), QStringLiteral("--slide-show"), first });
         } };
+    }
+    if (XdgPaths::IsSince("7") && !IsVirtual() && !m_isSearching) {
+        auto const selected = Selection();
+        if (selected.size() == 1 && QFileInfo(selected.first()).isDir()) {
+            commands << Command { {}, tr("Add to Favorites"), [path = selected.first(), this] {
+                auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+                int next = 1;
+                while (settings.Get("Favorites", "Place" + std::to_string(next)))
+                    ++next;
+                settings.Set("Favorites", "Place" + std::to_string(next), path.toStdString());
+                settings.Save(XdgPaths::SettingsFile());
+                UpdateLinks();
+            } };
+        }
+        commands << Command { {}, tr("New folder"), trigger(m_newFolder) };
     }
     // Only what opens something has a picture there.
     for (qsizetype i = 0; XdgPaths::IsSince("7") && i < commands.size(); ++i) {

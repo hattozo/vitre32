@@ -40,7 +40,7 @@ QDialog* CreateAboutDialog(QWidget* parent, QString const& program, QIcon const&
     // The places are those of Windows 2000, or measured in Windows Vista, whose text
     // begins further to the left unless there is an icon.
     bool const isVista = XdgPaths::IsSince("Vista");
-    auto* banner = new Banner(isVista ? "BrandBanner" : "About");
+    auto* banner = new Banner(XdgPaths::IsSince("7") ? "BrandAbout" : isVista ? "BrandBanner" : "About");
     banner->setParent(dialog);
     int const wider = banner->width() - 413;
     dialog->setFixedSize(413 + wider, isVista ? 388 : 304);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Output.h"
 
+#include "GlassSheet.h"
 #include "Input.h"
 #include "LayerSurface.h"
 #include "Monitors.h"
@@ -24,6 +25,8 @@ Output::Output(Server& server, wlr_output* output)
         auto const* before = m_image;
         if (!m_server.IsFrozen()) {
             m_server.Motions().Advance();
+            m_server.GetPeek().Advance();
+            m_server.Snap().Advance();
             m_server.AdvanceCycle();
             m_server.GetSceneRenderer().Commit(m_sceneOutput);
         }

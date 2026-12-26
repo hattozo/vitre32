@@ -62,6 +62,7 @@ static QPixmap Drawn(Tool tool)
     dots.setStyle(Qt::DotLine);
     QColor const gray(0xc0c0c0);
     switch (tool) {
+    case Tool::Shape: // only in the ribbon
     case Tool::FreeSelect:
         painter.setPen(dots);
         painter.drawPolygon(QPolygon({ { 2, 5 }, { 8, 2 }, { 13, 6 }, { 11, 13 }, { 5, 11 } }));
@@ -165,7 +166,10 @@ ToolBox::ToolBox(PaintCanvas& canvas)
     }
     m_tools->button(int(canvas.CurrentTool()))->setChecked(true);
     connect(m_tools, &QButtonGroup::idClicked, &canvas, [&canvas](int id) { canvas.SetTool(Tool(id)); });
-    connect(&canvas, &PaintCanvas::ToolChanged, this, [this](Tool tool) { m_tools->button(int(tool))->setChecked(true); });
+    connect(&canvas, &PaintCanvas::ToolChanged, this, [this](Tool tool) {
+        if (auto* button = m_tools->button(int(tool))) // not for the other shapes of Windows 7
+            button->setChecked(true);
+    });
     auto* options = new OptionBox(canvas);
     options->setParent(this);
     options->setGeometry(9, 208, 41, 66);

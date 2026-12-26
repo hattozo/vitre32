@@ -85,7 +85,7 @@ JumpList::JumpList(Launcher& launcher, QString const& id, QString const& name, Q
         }
     } else if (entry) {
         QList<QFileInfo> files;
-        for (auto const& path : RecentFiles(60)) {
+        for (auto const& path : (KeepsItems() ? RecentFiles(60) : QStringList {})) {
             QFileInfo const file(path);
             if (files.size() >= s_mostFiles || !file.isFile())
                 continue;
@@ -197,6 +197,14 @@ void JumpList::mouseMoveEvent(QMouseEvent* event)
     m_selected = ItemAt(event->position().toPoint());
     update();
 }
+
+void JumpList::PointAt(QPoint global)
+{
+    m_selected = ItemAt(mapFromGlobal(global));
+    update();
+}
+
+void JumpList::LetGo(QPoint global) { Choose(ItemAt(mapFromGlobal(global))); }
 
 void JumpList::leaveEvent(QEvent*)
 {

@@ -126,7 +126,7 @@ static void ArrangeMessageBox(QMessageBox& box)
     bool const hasIcon = icon && !icon->isHidden() && !icon->pixmap().isNull();
     int const left = hasIcon ? 65 : 12;
     auto const* screen = box.screen();
-    int const widest = std::max(300, std::min(560, (screen ? screen->geometry().width() : 1024) * 6 / 10 - left - 38));
+    int const widest = std::max(300, std::min(385, (screen ? screen->geometry().width() : 1024) * 6 / 10 - left - 38)); // as at 1024 pixels, also on larger screens
 
     auto* row = buttons->layout();
     row->setContentsMargins(0, 0, 0, 0);
@@ -170,6 +170,12 @@ static void ArrangeMessageBox(QMessageBox& box)
         box.setFixedSize(size);
 }
 
+// Explorer's in Windows 7: nothing but words, with faint lines between them
+static bool IsPlainHeader(QWidget const* widget)
+{
+    return XdgPaths::IsSince("7") && widget && widget->parentWidget() && widget->parentWidget()->property("vitreExplorer").toBool() && CurrentTheme().GetSkin();
+}
+
 static void PaintMessageBox(QMessageBox& box)
 {
     auto const& theme = CurrentTheme();
@@ -206,7 +212,11 @@ bool VitreStyle::eventFilter(QObject* object, QEvent* event)
         if (auto const* box = qobject_cast<QMessageBox*>(object)) {
             static constexpr char const* events[] = { nullptr, "SystemAsterisk", "SystemExclamation", "SystemHand", "SystemQuestion" };
             if (auto const icon = std::size_t(box->icon()); icon > 0 && icon < std::size(events))
-                Sound::Play(events[icon]);
+            {
+                // The schemes since Windows Vista have none for questions.
+                bool const isMissing = icon == QMessageBox::Question && XdgPaths::IsSince("Vista") && !Sound::FileFor(events[icon], Sound::CurrentScheme());
+                Sound::Play(isMissing ? "SystemDefault" : events[icon]);
+            }
         } else if (qobject_cast<QMenu*>(object)) {
             Sound::Play("MenuPopup");
         }
@@ -677,6 +687,14 @@ void VitreStyle::drawControl(ControlElement element, QStyleOption const* option,
             return;
         break;
 
+    case CE_HeaderLabel:
+        if (auto const* header = qstyleoption_cast<QStyleOptionHeader const*>(option); header && IsPlainHeader(widget)) {
+            painter->setPen(QColor(76, 96, 122));
+            painter->drawText(option->rect.adjusted(4, 1, -4, 0), int(Qt::AlignVCenter | Qt::TextSingleLine) | int(header->textAlignment & Qt::AlignHorizontal_Mask), option->fontMetrics.elidedText(header->text, Qt::ElideRight, option->rect.width() - 8));
+            return;
+        }
+        break;
+
     case CE_Header: {
         // In Windows Vista, the arrow is small and above the name.
         auto const* header = qstyleoption_cast<QStyleOptionHeader const*>(option);
@@ -685,7 +703,7 @@ void VitreStyle::drawControl(ControlElement element, QStyleOption const* option,
         drawControl(CE_HeaderSection, header, painter, widget);
         QStyleOptionHeaderV2 name;
         static_cast<QStyleOptionHeader&>(name) = *header;
-        name.rect = option->rect.adjusted(4, 0, -4, 0);
+        name.rect = IsPlainHeader(widget) ? option->rect : option->rect.adjusted(4, 0, -4, 0);
         drawControl(CE_HeaderLabel, &name, painter, widget);
         name.rect = { option->rect.center().x() - 3, option->rect.top() + 1, 7, 4 };
         drawPrimitive(PE_IndicatorHeaderArrow, &name, painter, widget);
@@ -697,7 +715,15 @@ void VitreStyle::drawControl(ControlElement element, QStyleOption const* option,
         state.checked = false; // means "has a selection" here
         state.hovered = state.hovered && theme.GetSkin();
         if (auto const* header = qstyleoption_cast<QStyleOptionHeader const*>(option); header && header->sortIndicator != QStyleOptionHeader::None && HasVistaControls(theme)) {
+            if (IsPlainHeader(widget)) {
+                theme.GetSkin()->Draw(canvas, rect, "itemsview::header.headeritem", state.pressed ? 2 : state.hovered ? 1 : 0);
+                return;
+            }
             theme.GetSkin()->Draw(canvas, rect, "header.headeritem", 3 + (state.pressed ? 2 : state.hovered ? 1 : 0));
+            return;
+        }
+        if (IsPlainHeader(widget)) {
+            theme.GetSkin()->Draw(canvas, rect, "itemsview::header.headeritem", state.pressed ? 2 : state.hovered ? 1 : 0);
             return;
         }
         StylePainter::DrawButton(canvas, rect, ThemeFor(*option), ButtonStyle::Caption, state);
@@ -705,10 +731,16 @@ void VitreStyle::drawControl(ControlElement element, QStyleOption const* option,
     }
 
     case CE_HeaderEmptyArea:
+        if (IsPlainHeader(widget)) {
+            painter->fillRect(option->rect, QColor(252, 252, 252));
+            return;
+        }
         StylePainter::DrawButton(canvas, rect, theme, ButtonStyle::Caption, {});
         return;
 
     case CE_ProgressBarGroove:
+        if (HasVistaControls(theme))
+            return; // comes with the contents
         if (auto const* skin = theme.GetSkin(); skin && skin->Draw(canvas, rect, option->state & State_Horizontal ? "progress.bar" : "progress.barvert"))
             return;
         canvas.FillRect(rect, theme[R::ButtonFace]);
@@ -717,6 +749,10 @@ void VitreStyle::drawControl(ControlElement element, QStyleOption const* option,
 
     case CE_ProgressBarContents:
         if (auto const* bar = qstyleoption_cast<QStyleOptionProgressBar const*>(option)) {
+            if (HasVistaControls(theme)) {
+                m_progress.Draw(*painter, *bar, widget);
+                return;
+            }
             int const edge = theme.GetSkin() ? 3 : 2;
             auto const inner = option->rect.adjusted(edge, edge, -edge, -edge);
             if (bar->minimum == 0 && bar->maximum == 0) {

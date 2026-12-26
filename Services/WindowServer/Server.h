@@ -22,7 +22,9 @@ class PopupEffects;
 class PopupMenu;
 class SceneRenderer;
 class SessionLock;
+class Peek;
 class ShellProtocol;
+class SnapPreview;
 class Toplevel;
 class Switcher;
 class WindowMotions;
@@ -139,6 +141,12 @@ public:
     bool AnimateWindow(wlr_box const& from, wlr_box const& to, std::string const& title, WindowIcons::Pixels const* icon);
     bool AnimatesWindows() const { return m_animateWindows; }
     WindowMotions& Motions() const { return *m_motions; }
+    Peek& GetPeek() const { return *m_peek; }
+    SnapPreview& Snap() const { return *m_snap; }
+    // Since Windows 7: windows take a half of the screen at its edges, and shaking
+    // one hides the others.
+    bool SnapsWindows() const { return m_snapsWindows; }
+    void HideOthers(Toplevel&); // or brings them back
     void DamageScreens(); // everything is drawn anew
     void AddToplevel(std::unique_ptr<Toplevel>);
     void RemoveToplevel(Toplevel*);
@@ -233,6 +241,10 @@ private:
     std::vector<std::unique_ptr<Wireframe>> m_wireframes;
     std::unique_ptr<PopupEffects> m_effects;
     std::unique_ptr<WindowMotions> m_motions;
+    std::unique_ptr<Peek> m_peek;
+    std::unique_ptr<SnapPreview> m_snap;
+    bool m_snapsWindows { false };
+    std::vector<Toplevel*> m_shakenOff; // the topmost comes last
     wl_event_source* m_wireframeTimer { nullptr };
     timespec m_wireframeStart {};
     std::vector<Toplevel*> m_hiddenForDesktop; // the topmost comes last

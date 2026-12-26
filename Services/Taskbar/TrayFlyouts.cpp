@@ -40,6 +40,20 @@ static constexpr QPoint VolumeIcon(21, 13);
 static constexpr QPoint VolumeSliderPlace(26, 62);
 static constexpr QRect VolumeButton(25, 195, 26, 24);
 static constexpr int VolumeLinkArea = 28;
+// And in Windows 7
+struct VolumePlaces {
+    QSize size;
+    QPoint icon;
+    QPoint slider;
+    QRect button;
+    int linkArea;
+};
+static VolumePlaces PlacesOfVolume()
+{
+    if (XdgPaths::IsSince("7") && HasVistaLook())
+        return { { 69, 290 }, { 18, 15 }, { 20, 68 }, { 21, 201, 26, 24 }, 43 };
+    return { VolumeSize, VolumeIcon, VolumeSliderPlace, VolumeButton, VolumeLinkArea };
+}
 
 VolumeFlyout::VolumeFlyout(Volume& volume, QWidget* parent)
     : GlassPopup(parent, Qt::Popup, GlassKind::Window, 7)
@@ -47,10 +61,10 @@ VolumeFlyout::VolumeFlyout(Volume& volume, QWidget* parent)
     , m_slider(new VolumeSlider(this))
     , m_mixer(new GlassLink(tr("Mi&xer"), this))
 {
-    SetContentSize(VolumeSize);
+    SetContentSize(PlacesOfVolume().size);
     setMouseTracking(true);
     m_slider->setAccessibleName(tr("Volume"));
-    m_mixer->SetColor(QColor(51, 153, 255));
+    m_mixer->SetColor(XdgPaths::IsSince("7") ? QColor(0, 102, 204) : QColor(51, 153, 255));
     connect(m_slider, &VolumeSlider::valueChanged, &m_volume, [this](int value) {
         // Moving it makes the sound come back.
         if (m_volume.IsMuted())
@@ -85,8 +99,9 @@ void VolumeFlyout::Update()
 void VolumeFlyout::showEvent(QShowEvent* event)
 {
     auto const content = ContentArea();
-    m_slider->move(content.topLeft() + VolumeSliderPlace);
-    m_mixer->move(content.left() + (content.width() - m_mixer->width()) / 2, content.bottom() - 1 - (VolumeLinkArea + m_mixer->height()) / 2);
+    auto const places = PlacesOfVolume();
+    m_slider->move(content.topLeft() + places.slider);
+    m_mixer->move(content.left() + (content.width() - m_mixer->width()) / 2, content.bottom() - (XdgPaths::IsSince("7") ? -1 : 1) - (places.linkArea + m_mixer->height()) / 2);
     Update();
     m_meter = std::make_unique<LevelMeter>(-1);
     m_slider->SetMeter(m_meter.get());
@@ -101,15 +116,20 @@ void VolumeFlyout::hideEvent(QHideEvent* event)
     GlassPopup::hideEvent(event);
 }
 
-QRect VolumeFlyout::MuteButton() const { return VolumeButton.translated(ContentArea().topLeft()); }
+QRect VolumeFlyout::MuteButton() const { return PlacesOfVolume().button.translated(ContentArea().topLeft()); }
+QRect VolumeFlyout::DeviceIcon() const { return QRect(PlacesOfVolume().icon, QSize(32, 32)).translated(ContentArea().topLeft()); }
 
 void VolumeFlyout::PaintContent(QPainter& painter, QRect const& content)
 {
     painter.fillRect(content, ContentColor());
-    if (HasVistaLook())
+    bool const isSeven = XdgPaths::IsSince("7") && HasVistaLook();
+    if (isSeven)
+        DrawLinkArea(painter, content, PlacesOfVolume().linkArea);
+    else if (HasVistaLook())
         painter.fillRect(content.left(), content.bottom() - VolumeLinkArea - 1, content.width(), 1, QColor(160, 160, 160));
-    painter.fillRect(content.left(), content.bottom() + 1 - VolumeLinkArea, content.width(), VolumeLinkArea, HasVistaLook() ? QColor(240, 240, 240) : ToQColor(ThemeWatcher::Instance().Current()[ColorRole::ButtonFace]));
-    QIcon::fromTheme(QStringLiteral("audio-speakers"), QIcon::fromTheme(QStringLiteral("multimedia-volume-control"))).paint(&painter, QRect(content.topLeft() + VolumeIcon, QSize(32, 32)));
+    if (!isSeven)
+        painter.fillRect(content.left(), content.bottom() + 1 - VolumeLinkArea, content.width(), VolumeLinkArea, HasVistaLook() ? QColor(240, 240, 240) : ToQColor(ThemeWatcher::Instance().Current()[ColorRole::ButtonFace]));
+    QIcon::fromTheme(QStringLiteral("audio-speakers"), QIcon::fromTheme(QStringLiteral("multimedia-volume-control"))).paint(&painter, DeviceIcon());
     auto const button = MuteButton();
     DrawMuteButton(painter, button, m_volume.IsMuted(), button.contains(mapFromGlobal(QCursor::pos())), m_isPressed);
 }
@@ -117,12 +137,22 @@ void VolumeFlyout::PaintContent(QPainter& painter, QRect const& content)
 void VolumeFlyout::mouseMoveEvent(QMouseEvent* event)
 {
     update(MuteButton());
+    // It opens the sound window only since Windows 7.
+    bool const isOnDevice = XdgPaths::IsSince("7") && DeviceIcon().contains(event->position().toPoint());
+    setCursor(isOnDevice ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    if (isOnDevice)
+        QToolTip::showText(event->globalPosition().toPoint(), tr("Speakers"), this, DeviceIcon());
     if (MuteButton().contains(event->position().toPoint()))
         QToolTip::showText(event->globalPosition().toPoint(), m_volume.IsMuted() ? tr("Unmute") : tr("Mute"), this, MuteButton());
 }
 
 void VolumeFlyout::mousePressEvent(QMouseEvent* event)
 {
+    if (event->button() == Qt::LeftButton && XdgPaths::IsSince("7") && DeviceIcon().contains(event->position().toPoint())) {
+        close();
+        RunOwn("SoundSettings", { QStringLiteral("playback") });
+        return;
+    }
     m_isPressed = event->button() == Qt::LeftButton && MuteButton().contains(event->position().toPoint());
     update(MuteButton());
     GlassPopup::mousePressEvent(event);
@@ -289,7 +319,7 @@ void TrayCard::paintEvent(QPaintEvent*)
 NetworkFlyout::NetworkFlyout(QWidget* parent)
     : GlassPopup(parent, Qt::Popup, GlassKind::Window, 8)
     , m_connect(new GlassLink(tr("Connect to a network"), this))
-    , m_center(new GlassLink(tr("Network and Sharing Center"), this))
+    , m_center(new GlassLink(XdgPaths::IsSince("7") ? tr("Open Network and Sharing Center") : tr("Network and Sharing Center"), this))
 {
     SetContentSize({ 228, 129 });
     connect(m_connect, &GlassLink::Clicked, this, [this] {
@@ -298,7 +328,10 @@ NetworkFlyout::NetworkFlyout(QWidget* parent)
     });
     connect(m_center, &GlassLink::Clicked, this, [this] {
         close();
-        RunOwn("Applets", { QStringLiteral("network") });
+        if (XdgPaths::IsSince("Vista"))
+            RunOwn("FileManager", { QStringLiteral("control:/NetworkCenter") });
+        else
+            RunOwn("Applets", { QStringLiteral("network") });
     });
 }
 
@@ -307,7 +340,8 @@ void NetworkFlyout::Show(Contents const& contents, QWidget& icon)
     m_contents = contents;
     // Long names need more space.
     int const text = std::max(fontMetrics().horizontalAdvance(contents.name), fontMetrics().horizontalAdvance(contents.access));
-    SetContentSize({ std::clamp(text + 53 + 20, 228, 400), 129 });
+    bool const isSeven = XdgPaths::IsSince("7");
+    SetContentSize({ std::clamp(text + 53 + 20, isSeven ? 250 : 228, 400), isSeven ? (contents.hasWireless ? 142 : 117) : 129 });
     ShowInCorner(icon);
 }
 
@@ -316,6 +350,13 @@ void NetworkFlyout::showEvent(QShowEvent* event)
     auto const content = ContentArea();
     m_connect->setVisible(m_contents.hasWireless);
     int const height = m_center->height();
+    if (XdgPaths::IsSince("7")) {
+        // The first one belongs to what is above.
+        m_connect->move(content.left() + 51, content.top() + 74);
+        m_center->move(content.left() + (content.width() - m_center->width()) / 2, content.bottom() + 1 - (40 + m_center->height()) / 2);
+        GlassPopup::showEvent(event);
+        return;
+    }
     int const top = content.bottom() + 1 - 48 + (48 - height * (m_contents.hasWireless ? 2 : 1)) / 2;
     m_connect->move(content.left() + (content.width() - m_connect->width()) / 2, top);
     m_center->move(content.left() + (content.width() - m_center->width()) / 2, m_contents.hasWireless ? top + height : top);
@@ -325,8 +366,9 @@ void NetworkFlyout::showEvent(QShowEvent* event)
 void NetworkFlyout::PaintContent(QPainter& painter, QRect const& content)
 {
     painter.fillRect(content, ContentColor());
-    DrawLinkArea(painter, content, 48);
-    painter.setPen(HasVistaLook() ? QColor(87, 87, 87) : TextColor()); // "flyoutstyle.body"
+    bool const isSeven = XdgPaths::IsSince("7") && HasVistaLook();
+    DrawLinkArea(painter, content, isSeven ? 40 : 48);
+    painter.setPen(isSeven ? QColor(Qt::black) : HasVistaLook() ? QColor(87, 87, 87) : TextColor()); // "flyoutstyle.body"
     painter.drawText(content.adjusted(13, 8, -8, 0), Qt::AlignTop | Qt::AlignLeft, m_contents.title);
     m_contents.icon.paint(&painter, content.left() + 10, content.top() + 34, 32, 32);
     QRect const text(content.left() + 53, content.top() + 33, content.width() - 61, 34);

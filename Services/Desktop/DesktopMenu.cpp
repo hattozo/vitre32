@@ -2,6 +2,7 @@
 #include "DesktopMenu.h"
 
 #include "DesktopModel.h"
+#include "Wallpaper.h"
 
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreShell/MakeShortcuts.h>
@@ -71,6 +72,11 @@ void FillDesktopMenu(QMenu& menu, Launcher& launcher, std::function<void(QString
     added->addSeparator();
     added->addAction(QIcon::fromTheme(QStringLiteral("text-x-generic")), Translate("&Text Document"), [create] { create(Translate("New Text Document.txt"), false); });
     menu.addSeparator();
+    if (SlideShow::Instance().IsOn())
+        menu.addAction(Translate("&Next desktop background"), [] { SlideShow::Instance().Next(); });
+    if (XdgPaths::IsSince("7")) {
+        menu.addAction(QIcon::fromTheme(QStringLiteral("preferences-desktop-display")), Translate("S&creen resolution"), [] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager"), QStringLiteral("control:/ScreenResolution") }); });
+    }
     if (XdgPaths::IsSince("Vista")) {
         menu.addAction(QIcon::fromTheme(QStringLiteral("preferences-desktop-theme")), Translate("P&ersonalize"), [] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager"), QStringLiteral("control:/Personalization") }); });
         return;

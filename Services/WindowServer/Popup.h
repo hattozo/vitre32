@@ -15,7 +15,7 @@ public:
 
     // The one of a surface, if it is a popup.
     static Popup* For(wlr_surface*);
-    enum class Effect { AsMenus, Dropdown, None };
+    enum class Effect { AsMenus, Dropdown, Rise, None };
     void SetEffect(Effect effect) { m_effect = effect; }
     // Where the chosen item is, right before the menu closes.
     void SetChoice(wlr_box const& item);
@@ -27,6 +27,7 @@ private:
     ~Popup() = default;
     void KeepOnOutput();
     void UpdateShadow();
+    wlr_box AreaInTree() const;
     void Mapped();
 
     Server& m_server;

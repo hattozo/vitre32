@@ -389,11 +389,14 @@ bool Backdrop::Draw(wlr_buffer& buffer, Glass const& glass)
     for (auto const& box : around)
         glCopyTexSubImage2D(GL_TEXTURE_2D, 0, box.x, box.y, left + box.x, top + box.y, box.width, box.height);
 
+    auto const& shown = glass.isClear ? m_copy : m_half[0];
     // Half the size is blurred twice as far for a quarter of the work.
     int const halfWidth = (width + 1) / 2;
     int const halfHeight = (height + 1) / 2;
-    for (auto& surface : m_half)
-        Resize(surface, halfWidth, halfHeight, GL_RGBA);
+    for (auto& surface : m_half) {
+        if (!glass.isClear)
+            Resize(surface, halfWidth, halfHeight, GL_RGBA);
+    }
     auto const into = [&](Program const& program, Surface const& to, Surface const& from, float fromWidth, float fromHeight) {
         glBindFramebuffer(GL_FRAMEBUFFER, to.framebuffer);
         glViewport(0, 0, to.width, to.height);
@@ -404,10 +407,10 @@ bool Backdrop::Draw(wlr_buffer& buffer, Glass const& glass)
         }
     };
     glEnable(GL_SCISSOR_TEST);
-    glUseProgram(m_programs->copy.id);
-    into(m_programs->copy, m_half[0], m_copy, float(halfWidth * 2), float(halfHeight * 2));
-    glUseProgram(m_programs->blur.id);
-    {
+    if (!glass.isClear) {
+        glUseProgram(m_programs->copy.id);
+        into(m_programs->copy, m_half[0], m_copy, float(halfWidth * 2), float(halfHeight * 2));
+        glUseProgram(m_programs->blur.id);
         for (int k = 0; k < 2; ++k) {
             auto const& from = m_half[std::size_t(k)];
             glUniform4f(m_programs->limits, 0.5f / float(from.width), 0.5f / float(from.height), (float(width / 2) - 0.5f) / float(from.width), (float(height / 2) - 0.5f) / float(from.height));
@@ -419,10 +422,10 @@ bool Backdrop::Draw(wlr_buffer& buffer, Glass const& glass)
     glBindFramebuffer(GL_FRAMEBUFFER, output);
     glViewport(0, 0, buffer.width, buffer.height);
     glUseProgram(m_programs->glass.id);
-    glBindTexture(GL_TEXTURE_2D, m_half[0].texture);
+    glBindTexture(GL_TEXTURE_2D, shown.texture);
     Shine(glass, { 0, 0, buffer.width, buffer.height }, false);
-    float const unitX = 0.5f / float(m_half[0].width);
-    float const unitY = 0.5f / float(m_half[0].height);
+    float const unitX = (glass.isClear ? 1.0f : 0.5f) / float(shown.width);
+    float const unitY = (glass.isClear ? 1.0f : 0.5f) / float(shown.height);
     glUniform2f(m_programs->furthest, (float(width) - 1) * unitX, (float(height) - 1) * unitY);
     Program::Part const area { float(glass.area.x), float(glass.area.y), float(glass.area.width), float(glass.area.height) };
     for (auto const& band : bands) {

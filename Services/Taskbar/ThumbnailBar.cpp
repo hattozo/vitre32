@@ -26,15 +26,20 @@ static constexpr int s_rowHeight = 30; // of a title without a picture
 static constexpr int s_rowWidth = 220;
 static constexpr int s_delay = 400;
 static constexpr int s_leave = 350;
+static constexpr int s_rest = 500;
 
-ThumbnailBar::ThumbnailBar(QWidget& taskbar)
+ThumbnailBar::ThumbnailBar(ShellClient& shell, QWidget& taskbar)
     : GlassPopup(&taskbar, Qt::ToolTip, GlassKind::Shell, s_border)
+    , m_shell(shell)
     , m_taskbar(taskbar)
 {
     setAttribute(Qt::WA_ShowWithoutActivating);
     setMouseTracking(true);
     m_appears.setSingleShot(true);
     connect(&m_appears, &QTimer::timeout, this, &ThumbnailBar::Appear);
+    m_rests.setSingleShot(true);
+    m_rests.setInterval(s_rest);
+    connect(&m_rests, &QTimer::timeout, this, [this] { Look(m_hovered); });
     m_leaves.setSingleShot(true);
     connect(&m_leaves, &QTimer::timeout, this, &ThumbnailBar::Close);
     WhenItHasASurface(*this, [this] {
@@ -70,6 +75,8 @@ void ThumbnailBar::ShowFor(QList<ShellWindow*> const& windows, QString const& pr
         });
         connect(window, &QObject::destroyed, this, [this, window] {
             m_windows.removeAll(window);
+            if (m_peeked == window)
+                m_peeked = nullptr;
             m_sizes.remove(window);
             if (!isVisible())
                 return;
@@ -90,8 +97,22 @@ void ThumbnailBar::Leave()
         m_leaves.start(s_leave);
 }
 
+void ThumbnailBar::Look(int item)
+{
+    auto* window = item >= 0 && item < m_windows.size() && m_hasPictures ? m_windows[item] : nullptr;
+    if (window == m_peeked)
+        return;
+    m_peeked = window;
+    if (window)
+        m_shell.StartPeek(window);
+    else
+        m_shell.StopPeek();
+}
+
 void ThumbnailBar::Close()
 {
+    m_rests.stop();
+    Look(-1);
     m_appears.stop();
     m_hovered = -1;
     hide();
@@ -219,6 +240,8 @@ void ThumbnailBar::leaveEvent(QEvent* event)
 {
     m_hovered = -1;
     m_isPressed = false;
+    m_rests.stop();
+    Look(-1);
     update();
     Leave();
     QWidget::leaveEvent(event);
@@ -227,7 +250,14 @@ void ThumbnailBar::leaveEvent(QEvent* event)
 void ThumbnailBar::mouseMoveEvent(QMouseEvent* event)
 {
     m_leaves.stop();
-    m_hovered = ItemAt(event->position().toPoint());
+    int const item = ItemAt(event->position().toPoint());
+    if (item != std::exchange(m_hovered, item)) {
+        // Once it looks through the windows, it goes on with the next one at once.
+        if (m_peeked && item >= 0)
+            Look(item);
+        else
+            item >= 0 ? m_rests.start() : m_rests.stop();
+    }
     update();
 }
 

@@ -53,7 +53,14 @@ void ClockWidget::Tick()
 {
     auto const now = QDateTime::currentDateTime();
     m_time = now.toString(m_format);
-    setToolTip(QLocale().toString(now.date(), QLocale::LongFormat));
+    auto tip = QLocale().toString(now.date(), QLocale::LongFormat);
+    if (auto const others = OtherClocks(); !others.isEmpty()) {
+        auto const add = [&tip](QString const& name, QDateTime const& time) { tip += QStringLiteral("\n\n%1\n%2 %3").arg(name, QLocale().standaloneDayName(time.date().dayOfWeek()), QLocale().toString(time.time(), QLocale::ShortFormat)); };
+        add(tr("Local Time"), now);
+        for (auto const& other : others)
+            add(other.name, now.toTimeZone(other.zone));
+    }
+    setToolTip(tip);
     update();
     // Every second even without seconds shown, to be right after a suspend.
     QTimer::singleShot(1000 - now.time().msec(), Qt::PreciseTimer, this, &ClockWidget::Tick);
@@ -68,9 +75,8 @@ QSize ClockWidget::sizeHint() const
     int text = 0;
     for (int const hour : { 0, 20 })
         text = std::max(text, fontMetrics().horizontalAdvance(QDateTime(QDate(2026, 9, 30), QTime(hour, 48)).toString(m_format)));
-    if (HasSevenLook() && !IsVerticalBar()) {
-        return { std::max(text, fontMetrics().horizontalAdvance(ShortDate(QDate(2026, 12, 30)))) + 16, 40 };
-    }
+    if (HasSevenLook() && !IsVerticalBar())
+        return HasSmallButtons() ? QSize(text + 16, 30) : QSize(std::max(text, fontMetrics().horizontalAdvance(ShortDate(QDate(2026, 12, 30)))) + 16, 40);
     if (HasDate())
         return { text + 4, 3 * fontMetrics().height() + 2 };
     return { text + (IsVerticalBar() ? 4 : 25), 20 }; // as measured
@@ -79,9 +85,11 @@ QSize ClockWidget::sizeHint() const
 void ClockWidget::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
+    if (HasSevenLook())
+        PaintTrayCell(painter, *this);
     auto const& theme = ThemeWatcher::Instance().Current();
     painter.setPen(ToQColor(theme.GetSkin() ? theme.GetSkin()->ColorOf("traynotify::clock", "textcolor", theme[ColorRole::ButtonText]) : theme[ColorRole::ButtonText]));
-    if (HasSevenLook() && !IsVerticalBar()) {
+    if (HasSevenLook() && !IsVerticalBar() && height() >= 40) {
         painter.drawText(QRect(0, 3, width(), 17), Qt::AlignCenter, m_time);
         painter.drawText(QRect(0, 20, width(), 17), Qt::AlignCenter, ShortDate(QDate::currentDate()));
         return;

@@ -11,6 +11,7 @@ add_library(LibVitreShell STATIC
     HelpMenu.cpp
     IconDelegate.cpp
     IconView.cpp
+    Issues.cpp
     Launcher.cpp
     LevelMeter.cpp
     LogonView.cpp

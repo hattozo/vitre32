@@ -18,13 +18,15 @@
 
 namespace Vitre {
 
+static constexpr int s_away = 8;
+
 GlassPopup::GlassPopup(QWidget* parent, Qt::WindowType type, GlassKind kind, int border)
     : QWidget(parent, type)
     , m_kind(kind)
     , m_border(border)
 {
     setAttribute(Qt::WA_TranslucentBackground);
-    SetPopupEffect(*this, PopupEffect::None);
+    SetPopupEffect(*this, XdgPaths::IsSince("7") ? PopupEffect::Rise : PopupEffect::None);
     WhenItHasASurface(*this, [this] {
         SetGlass(*this, m_kind, Frame(), GlassFrame::CornerRadius, true);
         UpdateMask();
@@ -69,10 +71,15 @@ void GlassPopup::ShowFrom(QWidget& icon, bool centered)
     m_icon = &icon;
     auto const area = icon.window()->screen()->geometry();
     auto const size = FrameSize();
-    if (centered)
-        ShowAt(BesideTaskbar(icon, icon.mapToGlobal(icon.rect().center()) + QPoint(1 - size.width() / 2, 1 - size.height() / 2), size));
-    else
-        ShowAt(BesideTaskbar(icon, area.bottomRight() + QPoint(1, 1), size, true));
+    auto corner = centered ? BesideTaskbar(icon, icon.mapToGlobal(icon.rect().center()) + QPoint(1 - size.width() / 2, 1 - size.height() / 2), size)
+                           : BesideTaskbar(icon, area.bottomRight() + QPoint(1, 1), size, true);
+    // With glass, those of Windows 7 keep away from the edges.
+    if (HasSevenLook() && m_hasGlass) {
+        corner += BarEdge == Qt::BottomEdge ? QPoint(0, -s_away) : BarEdge == Qt::TopEdge ? QPoint(0, s_away) : BarEdge == Qt::LeftEdge ? QPoint(s_away, 0) : QPoint(-s_away, 0);
+        corner.setX(std::clamp(corner.x(), area.left() + s_away, std::max(area.left() + s_away, area.right() + 1 - s_away - size.width())));
+        corner.setY(std::clamp(corner.y(), area.top() + s_away, std::max(area.top() + s_away, area.bottom() + 1 - s_away - size.height())));
+    }
+    ShowAt(corner);
 }
 
 void GlassPopup::mousePressEvent(QMouseEvent* event)
@@ -163,6 +170,13 @@ void DrawLinkArea(QPainter& painter, QRect const& content, int height)
     QRect const area(content.left(), content.bottom() + 1 - height, content.width(), height);
     if (!HasVistaLook()) {
         painter.fillRect(area, ToQColor(ThemeWatcher::Instance().Current()[ColorRole::ButtonFace]));
+        return;
+    }
+    if (XdgPaths::IsSince("7")) {
+        painter.fillRect(area, QColor(241, 245, 251));
+        painter.fillRect(area.left(), area.top(), area.width(), 1, QColor(204, 217, 234));
+        painter.fillRect(area.left(), area.top() + 1, area.width(), 1, QColor(217, 227, 240));
+        painter.fillRect(area.left(), area.top() + 2, area.width(), 1, QColor(232, 238, 247));
         return;
     }
     painter.fillRect(area, QColor(240, 240, 240));

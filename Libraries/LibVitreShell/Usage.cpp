@@ -11,8 +11,13 @@ namespace Vitre {
 static constexpr char const* s_section = "Programs";
 static std::filesystem::path File() { return XdgPaths::SettingsFile().parent_path() / "Usage.ini"; }
 
+// In Windows 7, the user can turn it off.
+static bool IsOn() { return ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).GetBool("StartMenu", "KeepPrograms").value_or(true); }
+
 void CountUse(QString const& id)
 {
+    if (!IsOn())
+        return;
     auto file = ConfigFile::Load(File()).value_or(ConfigFile {});
     auto const key = id.toStdString();
     int const count = std::clamp(file.GetInt(s_section, key).value_or(0), 0, 1000000) + 1;
@@ -38,6 +43,8 @@ void ForgetUse(QString const& id)
 
 QStringList MostUsed()
 {
+    if (!IsOn())
+        return {};
     auto const file = ConfigFile::Load(File()).value_or(ConfigFile {});
     auto keys = file.Keys(s_section);
     std::stable_sort(keys.begin(), keys.end(), [&](auto const& a, auto const& b) { return file.GetInt(s_section, a).value_or(0) > file.GetInt(s_section, b).value_or(0); });

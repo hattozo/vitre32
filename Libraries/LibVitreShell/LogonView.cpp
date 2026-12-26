@@ -46,6 +46,53 @@ static QFont LogonFont(int points)
     return font;
 }
 
+// Since Windows 7, a soft shadow lies below all letters there. It was compared with a
+// picture of the original.
+static void DrawLetters(QPainter& painter, QRect const& area, int flags, QString const& text)
+{
+    if (XdgPaths::IsSince("7") && !text.isEmpty()) {
+        auto const place = painter.fontMetrics().boundingRect(area, flags, text).adjusted(-5, -5, 7, 7);
+        double const scale = painter.device()->devicePixelRatio();
+        QImage shadow(place.size() * scale, QImage::Format_Alpha8);
+        shadow.setDevicePixelRatio(scale);
+        shadow.fill(0);
+        {
+            QPainter below(&shadow);
+            below.setFont(painter.font());
+            below.setPen(Qt::black);
+            below.translate(-place.topLeft());
+            below.drawText(area, flags, text);
+        }
+        // Two passes over three pixels in each direction are nearly a Gauss.
+        auto const blur = [&shadow](int width, int height, auto const& pixel) {
+            for (int line = 0; line < height; ++line) {
+                int before = 0;
+                for (int i = 0; i < width; ++i) {
+                    int const now = pixel(i, line);
+                    pixel(i, line) = uchar((before + 2 * now + (i + 1 < width ? pixel(i + 1, line) : 0)) / 4);
+                    before = now;
+                }
+            }
+        };
+        auto* bits = shadow.bits();
+        auto const stride = shadow.bytesPerLine();
+        for (int pass = 0; pass < 2; ++pass) {
+            blur(shadow.width(), shadow.height(), [=](int i, int line) -> uchar& { return bits[line * stride + i]; });
+            blur(shadow.height(), shadow.width(), [=](int i, int line) -> uchar& { return bits[i * stride + line]; });
+        }
+        auto colored = QImage(shadow.size(), QImage::Format_ARGB32_Premultiplied);
+        colored.setDevicePixelRatio(scale);
+        for (int y = 0; y < shadow.height(); ++y) {
+            auto const* from = shadow.constScanLine(y);
+            auto* to = reinterpret_cast<QRgb*>(colored.scanLine(y));
+            for (int x = 0; x < shadow.width(); ++x)
+                to[x] = qRgba(0, 0, 0, std::min(255, from[x] * 9 / 10));
+        }
+        painter.drawImage(place.topLeft() + QPoint(1, 1), colored);
+    }
+    painter.drawText(area, flags, text);
+}
+
 static QPixmap Bitmap(QString const& name) { return ImportedBitmap(name.toLatin1().constData()); }
 
 // The corners keep their size.
@@ -122,7 +169,7 @@ protected:
             painter.drawPixmap(6, (height() - arrow.height()) / 2, arrow);
             painter.setPen(Qt::white);
             painter.setFont(font());
-            painter.drawText(rect().adjusted(28, 0, 0, -1), int(Qt::AlignLeft) | int(Qt::AlignVCenter) | int(Qt::TextHideMnemonic), text());
+            DrawLetters(painter, rect().adjusted(28, 0, 0, -1), int(Qt::AlignLeft) | int(Qt::AlignVCenter) | int(Qt::TextHideMnemonic), text());
             return;
         }
         }
@@ -132,7 +179,7 @@ protected:
         } else if (m_kind == Kind::Generic) {
             painter.setPen(Qt::white);
             painter.setFont(font());
-            painter.drawText(rect().adjusted(0, 0, 0, -2), int(Qt::AlignCenter) | int(Qt::TextHideMnemonic), text());
+            DrawLetters(painter, rect().adjusted(0, 0, 0, -2), int(Qt::AlignCenter) | int(Qt::TextHideMnemonic), text());
         }
     }
 
@@ -175,8 +222,8 @@ protected:
         painter.setPen(Qt::white);
         painter.setFont(LogonFont(9));
         QFontMetrics const metrics(painter.font());
-        painter.drawText(QRect(0, 80, width(), 16), Qt::AlignHCenter | Qt::AlignTop, metrics.elidedText(m_user.name, Qt::ElideRight, width()));
-        painter.drawText(QRect(0, 95, width(), 16), Qt::AlignHCenter | Qt::AlignTop, metrics.elidedText(m_user.state, Qt::ElideRight, width()));
+        DrawLetters(painter, QRect(0, 80, width(), 16), int(Qt::AlignHCenter) | int(Qt::AlignTop), metrics.elidedText(m_user.name, Qt::ElideRight, width()));
+        DrawLetters(painter, QRect(0, 95, width(), 16), int(Qt::AlignHCenter) | int(Qt::AlignTop), metrics.elidedText(m_user.state, Qt::ElideRight, width()));
     }
 
 private:
@@ -502,7 +549,7 @@ void LogonView::paintEvent(QPaintEvent*)
     painter.setPen(Qt::white);
     auto const write = [&](int top, int height, QFont const& font, QString const& text) {
         painter.setFont(font);
-        painter.drawText(QRect(20, top, width() - 40, height), Qt::AlignHCenter | Qt::AlignVCenter, QFontMetrics(font).elidedText(text, Qt::ElideRight, width() - 40));
+        DrawLetters(painter, QRect(20, top, width() - 40, height), int(Qt::AlignHCenter) | int(Qt::AlignVCenter), QFontMetrics(font).elidedText(text, Qt::ElideRight, width() - 40));
     };
     if (m_page == Page::Password || m_page == Page::Change) {
         int const lift = m_asksName ? FieldPitch : 0;
@@ -531,7 +578,7 @@ void LogonView::paintEvent(QPaintEvent*)
         int const high = std::max(32, area.height());
         int const top = y + MessageY + 32 - high;
         style()->standardIcon(m_isError ? QStyle::SP_MessageBoxCritical : QStyle::SP_MessageBoxInformation).paint(&painter, left, top + (high - 32) / 2, 32, 32);
-        painter.drawText(QRect(left + 40, top, area.width() + 2, high), int(Qt::AlignLeft) | int(Qt::AlignVCenter) | int(Qt::TextWordWrap), m_text);
+        DrawLetters(painter, QRect(left + 40, top, area.width() + 2, high), int(Qt::AlignLeft) | int(Qt::AlignVCenter) | int(Qt::TextWordWrap), m_text);
     } else if (m_page == Page::Status) {
         painter.setFont(LogonFont(18));
         int const wide = painter.fontMetrics().horizontalAdvance(m_text);
@@ -539,7 +586,7 @@ void LogonView::paintEvent(QPaintEvent*)
         auto const ring = Bitmap(QStringLiteral("Ring20"));
         int const frame = int(m_clock.elapsed() / 83 % 18);
         painter.drawPixmap(QPoint(left, y - 10), ring, QRect(0, frame * 20, 20, 20));
-        painter.drawText(QRect(left + 25, y - 20, wide + 10, 38), Qt::AlignLeft | Qt::AlignVCenter, m_text);
+        DrawLetters(painter, QRect(left + 25, y - 20, wide + 10, 38), int(Qt::AlignLeft) | int(Qt::AlignVCenter), m_text);
     }
 }
 

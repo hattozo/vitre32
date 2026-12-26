@@ -13,6 +13,7 @@
 #include <QWidget>
 #include <QWindow>
 #include <qpa/qwindowsysteminterface.h>
+#include <qpa/qplatformnativeinterface.h>
 #include <QtWaylandClient/private/qwaylandscreen_p.h>
 #include <QtWaylandClient/private/qwaylandshellintegration_p.h>
 #include <QtWaylandClient/private/qwaylandshellsurface_p.h>
@@ -312,6 +313,13 @@ void SetShadowMargins(QWidget& widget, QMargins const& margins)
     widget.winId();
     if (auto* window = widget.windowHandle() ? dynamic_cast<QWaylandWindow*>(widget.windowHandle()->handle()) : nullptr)
         window->setCustomMargins(margins);
+}
+
+wl_proxy* WaylandToplevel(QWidget const& window)
+{
+    auto* handle = window.windowHandle();
+    auto* native = QGuiApplication::platformNativeInterface();
+    return handle && native ? static_cast<wl_proxy*>(native->nativeResourceForWindow("xdg_toplevel", handle)) : nullptr;
 }
 
 wl_surface* WaylandSurface(QWidget const& widget)

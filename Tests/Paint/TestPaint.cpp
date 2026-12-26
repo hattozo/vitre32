@@ -114,6 +114,32 @@ private Q_SLOTS:
         QCOMPARE(Count(canvas.Picture(), Qt::black), 0);
     }
 
+    void drawsShapesOfWindows7()
+    {
+        PaintCanvas canvas;
+        for (int shape = 0; shape < Drawing::OtherShapes; ++shape) {
+            QRect const box(20, 30, 101, 81);
+            auto const polygon = Drawing::OtherShape(shape, box);
+            QVERIFY(polygon.size() > 2);
+            QVERIFY(box.adjusted(-1, -1, 1, 1).contains(polygon.boundingRect().adjusted(0, 0, -1, -1)));
+            Reset(canvas);
+            canvas.Options().shape = shape;
+            canvas.SetTool(Tool::Shape);
+            Drag(canvas, { 20, 30 }, { 120, 110 });
+            QVERIFY(canvas.CanUndo());
+        }
+        // Going over the same place again changes nothing more.
+        QImage picture(80, 40, QImage::Format_RGB32);
+        for (auto const texture : { Drawing::Texture::Crayon, Drawing::Texture::Marker, Drawing::Texture::Pencil }) {
+            picture.fill(Qt::white);
+            Drawing::Textured(picture, { 10, 20 }, { 60, 20 }, Qt::blue, texture, 16);
+            auto const once = picture;
+            QVERIFY(once.pixelColor(30, 20) != QColor(Qt::white) || once.pixelColor(31, 20) != QColor(Qt::white) || once.pixelColor(32, 21) != QColor(Qt::white));
+            Drawing::Textured(picture, { 10, 20 }, { 60, 20 }, Qt::blue, texture, 16);
+            QCOMPARE(picture, once);
+        }
+    }
+
     void erasesColors()
     {
         PaintCanvas canvas;

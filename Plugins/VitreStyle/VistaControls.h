@@ -6,9 +6,11 @@
 #include <QHash>
 #include <QObject>
 #include <QPainter>
+#include <QPointer>
 #include <QTimer>
 
 class QStyleOptionMenuItem;
+class QStyleOptionProgressBar;
 class QStyleOptionSlider;
 
 namespace Vitre {
@@ -41,6 +43,28 @@ private:
 
     QHash<QPair<QWidget const*, int>, Fade> m_fades;
     QHash<QByteArray, QList<int>> m_durations; // the lists of the style, by part
+    QTimer m_timer;
+};
+
+// Progress bars: the green slides on to each new value, and a gleam runs over it from
+// time to time.
+class Progress final : public QObject {
+    Q_OBJECT
+public:
+    Progress();
+    // All of the bar, with its frame
+    void Draw(QPainter&, QStyleOptionProgressBar const&, QWidget const*);
+
+private:
+    struct Bar {
+        double shown { 0 }; // from 0 to 1
+        qint64 last { 0 };
+        qint64 begin { 0 }; // of the gleam
+        QPointer<QWidget const> widget;
+    };
+    void Step();
+
+    QHash<QWidget const*, Bar> m_bars;
     QTimer m_timer;
 };
 

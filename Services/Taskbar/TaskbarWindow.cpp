@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "TaskbarWindow.h"
 
+#include "ActionApplet.h"
 #include "ClockWidget.h"
 #include "GroupMenu.h"
 #include "Logo.h"
@@ -86,7 +87,7 @@ bool TaskbarWindow::HasSkin()
     return skin && skin->Has("taskbar.backgroundbottom");
 }
 
-int TaskbarWindow::Height() { return HasSevenLook() ? 40 : HasSkin() ? 30 : 28; }
+int TaskbarWindow::Height() { return HasSevenLook() ? (HasSmallButtons() ? 30 : 40) : HasSkin() ? 30 : 28; }
 int TaskbarWindow::Thickness()
 {
     if (!IsVerticalBar())
@@ -269,8 +270,8 @@ void TaskbarWindow::ApplySkin()
         m_trayRow->setContentsMargins(isVista ? QMargins(2, 19, 2, 5) : hasSkin ? QMargins(2, 19, 2, 4) : QMargins(1, 3, 1, 3));
     } else {
         m_tray->setFixedHeight(hasSkin ? Height() : 22);
-        m_trayRow->setSpacing(HasSevenLook() ? 8 : 2);
-        m_trayRow->setContentsMargins(isVista ? QMargins(19, 0, HasSevenLook() ? 0 : 2, 0) : hasSkin ? QMargins(19, 2, 4, 0) : QMargins(IsSetOff() ? 8 : 4, 1, 1, 1));
+        m_trayRow->setSpacing(HasSevenLook() ? 0 : 2);
+        m_trayRow->setContentsMargins(isVista ? QMargins(HasSevenLook() ? 15 : 19, 0, HasSevenLook() ? 0 : 2, 0) : hasSkin ? QMargins(19, 2, 4, 0) : QMargins(IsSetOff() ? 8 : 4, 1, 1, 1));
     }
     m_trayRow->SetWrapWidth(isVertical ? inside : 0);
     for (auto* child : { static_cast<QWidget*>(findChild<TrayWidget*>()), static_cast<QWidget*>(m_quickLaunch) }) {
@@ -356,15 +357,20 @@ void TaskbarWindow::AddTray(QBoxLayout& layout)
     auto* volume = new VolumeApplet;
     connect(&m_shell, &ShellClient::VolumeKeyPressed, volume, &VolumeApplet::Step);
     row->addWidget(new HardwareApplet);
+    row->addWidget(new ActionApplet);
     auto* network = new NetworkApplet;
     connect(network, &NetworkApplet::ViewNetworks, this, &WirelessWindow::Open);
+    // That of Windows 7 begins with the battery.
+    if (XdgPaths::IsSince("7"))
+        row->addWidget(new BatteryApplet);
     row->addWidget(network);
-    row->addWidget(new BatteryApplet);
+    if (!XdgPaths::IsSince("7"))
+        row->addWidget(new BatteryApplet);
     row->addWidget(volume);
     row->addWidget(new ClockWidget);
     layout.addSpacing(2);
     layout.addWidget(tray);
-    m_showDesktop = new ShowDesktopButton;
+    m_showDesktop = new ShowDesktopButton(m_shell);
     connect(static_cast<ShowDesktopButton*>(m_showDesktop), &QAbstractButton::clicked, &m_shell, &ShellClient::ToggleShowDesktop);
     layout.addWidget(m_showDesktop);
 }
@@ -427,7 +433,12 @@ bool TaskbarWindow::eventFilter(QObject* object, QEvent* event)
     return QWidget::eventFilter(object, event);
 }
 
-QString TaskbarWindow::ProgramOf(ShellWindow const& window) const { return window.AppId().toLower(); }
+// The Control Panel is a part of Explorer, except in Windows 7.
+QString TaskbarWindow::ProgramOf(ShellWindow const& window) const
+{
+    auto const id = window.AppId().toLower();
+    return id == QLatin1String("org.vitre32.controlpanel") ? QStringLiteral("org.vitre32.filemanager") : id;
+}
 
 QList<ShellWindow*> TaskbarWindow::WindowsOf(QString const& program) const
 {
@@ -597,7 +608,14 @@ void TaskbarWindow::dragEnterEvent(QDragEnterEvent* event)
 
 void TaskbarWindow::dropEvent(QDropEvent* event)
 {
-    m_quickLaunch->Add(event->mimeData()->urls());
+    if (HasSevenLook()) {
+        for (auto const& url : event->mimeData()->urls()) {
+            if (auto const id = url.fileName(); m_launcher.Find(id))
+                m_superBar->SetPinned(id, true);
+        }
+    } else {
+        m_quickLaunch->Add(event->mimeData()->urls());
+    }
     event->acceptProposedAction();
 }
 
@@ -649,7 +667,7 @@ void TaskbarWindow::ShowWindowMenu(ShellWindow* window, QPoint position)
         for (int i = 0; i < count; ++i)
             workspaces->addAction(QStringLiteral("&%1").arg(i + 1), window, [window, i] { window->MoveToWorkspace(i); });
     }
-    if (auto const* entry = m_launcher.FindForWindow(window->AppId()); entry && !m_quickLaunch->Contains(*entry))
+    if (auto const* entry = m_launcher.FindForWindow(window->AppId()); entry && !HasSevenLook() && !m_quickLaunch->Contains(*entry))
         menu->addAction(tr("&Add to Quick Launch"), window, [this, entry = *entry] { m_quickLaunch->Add(entry); });
     menu->addSeparator();
     menu->addAction(tr("&Close"), window, [window] { window->Close(); });
@@ -662,6 +680,8 @@ void TaskbarWindow::contextMenuEvent(QContextMenuEvent* event)
     auto const run = [](char const* program) { Launcher::Run({ QCoreApplication::applicationDirPath() + QLatin1Char('/') + QLatin1String(program) }); };
     auto* menu = new QMenu(this);
     menu->setAttribute(Qt::WA_DeleteOnClose);
+    // Windows 7 has pinned programs instead of Quick Launch.
+    if (!HasSevenLook()) {
     auto* toolbars = menu->addMenu(tr("&Toolbars"));
     auto* quickLaunch = toolbars->addAction(tr("Quick Launch"), this, [this] {
         auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
@@ -671,6 +691,7 @@ void TaskbarWindow::contextMenuEvent(QContextMenuEvent* event)
     quickLaunch->setCheckable(true);
     quickLaunch->setChecked(!m_quickLaunch->isHidden());
     menu->addSeparator();
+    }
     // The entries of the menu 205 of explorer.exe in each version
     if (auto const* clock = findChild<ClockWidget*>(); clock && clock->isVisible() && clock->rect().contains(clock->mapFromGlobal(event->globalPos()))) {
         menu->setDefaultAction(menu->addAction(tr("&Adjust Date/Time"), this, [run] { run("ClockSettings"); }));
@@ -710,7 +731,7 @@ void TaskbarWindow::contextMenuEvent(QContextMenuEvent* event)
 void TaskbarWindow::PlaceItself()
 {
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
-    bool const showQuickLaunch = settings.GetBool("Taskbar", "ShowQuickLaunch").value_or(!HasSkin() || HasVistaLook());
+    bool const showQuickLaunch = settings.GetBool("Taskbar", "ShowQuickLaunch").value_or(!HasSkin() || HasVistaLook()) && !HasSevenLook();
     m_quickLaunch->setVisible(showQuickLaunch);
     m_quickLaunchGripper->setVisible(showQuickLaunch && !IsVerticalBar() && (!HasSkin() || !IsLocked()));
     if (!m_isMoving)

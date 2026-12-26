@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Turns notes into sound, where FluidSynth is installed.
 #include <MidiFile.h>
+#include <Tags.h>
 
 #include <QFile>
 #include <QSignalSpy>
@@ -27,7 +28,64 @@ class TestMidi final : public QObject {
         return QByteArray::fromHex("4d54686400000006000000010" "1e0" "4d54726b") + QByteArray::fromHex("000000") + char(track.size()) + track;
     }
 
+    static QByteArray Frame(char const* name, QByteArray const& text)
+    {
+        QByteArray frame(name);
+        for (int shift = 24; shift >= 0; shift -= 8)
+            frame += char(text.size() >> shift & 255);
+        return frame + QByteArray(2, 0) + text;
+    }
+    static QByteArray Id3(QByteArray const& frames)
+    {
+        QByteArray data("ID3\3\0\0", 6);
+        for (int shift = 21; shift >= 0; shift -= 7)
+            data += char(frames.size() >> shift & 127);
+        return data + frames;
+    }
+
 private Q_SLOTS:
+    void readsTags()
+    {
+        auto const song = Id3(Frame("TIT2", QByteArray("\3Name", 5)) + Frame("TALB", QByteArray("\1\xff\xfe" "A\0l\0", 7)) + Frame("TRCK", QByteArray("\0" "3/12", 5)) + Frame("TLEN", QByteArray("\0" "61000", 6)));
+        auto const tags = ParseTags(song);
+        QCOMPARE(tags.title, QStringLiteral("Name"));
+        QCOMPARE(tags.album, QStringLiteral("Al"));
+        QCOMPARE(tags.number, 3);
+        QCOMPARE(tags.seconds, 61);
+        // Wherever it ends, and whatever is broken, nothing bad happens.
+        for (int i = 0; i <= song.size(); ++i) {
+            ParseTags(song.left(i));
+            auto broken = song;
+            if (i < broken.size())
+                broken[i] = char(0xff);
+            ParseTags(broken);
+        }
+
+        auto const little = [](int number) { return QByteArray(1, char(number & 255)) + QByteArray(1, char(number >> 8 & 255)) + QByteArray(2, 0); };
+        QByteArray const comment("ARTIST=Me");
+        auto const comments = little(1) + "x" + little(1) + little(int(comment.size())) + comment;
+        QByteArray stream(34, 0);
+        stream[10] = char(0x0a); // 44100 Hz
+        stream[11] = char(0xc4);
+        stream[12] = char(0x42);
+        stream[13] = char(0xf0);
+        stream[15] = char(0x06); // 441000 samples
+        stream[16] = char(0xba);
+        stream[17] = char(0xa8);
+        auto const flac = "fLaC" + QByteArray("\0\0\0\x22", 4) + stream + QByteArray("\x84\0\0", 3) + char(comments.size()) + comments;
+        auto const read = ParseTags(flac);
+        QCOMPARE(read.artist, QStringLiteral("Me"));
+        QCOMPARE(read.seconds, 10);
+        for (int i = 0; i <= flac.size(); ++i) {
+            ParseTags(flac.left(i));
+            auto broken = flac;
+            if (i < broken.size())
+                broken[i] = char(0xff);
+            ParseTags(broken);
+        }
+        QVERIFY(ParseTags("nothing").title.isEmpty());
+    }
+
     void recognizesThem()
     {
         QVERIFY(MidiFile::IsMidi(Write("a.mid", Song())));

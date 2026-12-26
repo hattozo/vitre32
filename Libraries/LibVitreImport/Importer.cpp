@@ -28,7 +28,7 @@ namespace Vitre::Import {
 namespace fs = std::filesystem;
 
 // Raise it when an earlier import lacks something that programs rely on.
-static constexpr char const* s_formatVersion = "23"; // raise it when an import gives more than before
+static constexpr char const* s_formatVersion = "24"; // raise it when an import gives more than before
 
 static std::optional<fs::path> FindIn(fs::path const& directory, std::string_view name)
 {
@@ -110,6 +110,7 @@ public:
         Cursors();
         Report("Copying sounds, fonts and wallpapers", 75);
         Files("Sounds");
+        SoundFolders();
         Files("Fonts");
         PixelFonts();
         Files("Wine");
@@ -279,6 +280,8 @@ private:
         for (auto const& [section, items] : m_items) {
             if (section == "Places")
                 continue;
+            if (section == "SoundFolders")
+                continue;
             for (auto const& item : items) {
                 auto place = places.find(ToLower(item.file));
                 if (place == places.end())
@@ -300,6 +303,14 @@ private:
             paths.push_back(name);
         }
         SevenZip::Extract(*image, paths, m_work.Path() / "Files");
+        // Those of other sound schemes have the same names, so each needs a directory.
+        for (auto const& item : m_items["SoundFolders"]) {
+            auto const& name = item.names[0];
+            if (name.find('/') != std::string::npos || name[0] == '.')
+                continue;
+            auto const place = "Windows/Media/" + name + "/*.wav";
+            SevenZip::Extract(*image, { number + "/" + place, place }, m_work.Path() / "Media" / name);
+        }
         fs::remove_all(packed);
         FindFiles();
     }
@@ -512,6 +523,21 @@ private:
             if (IsInImage() && to.extension() == ".ttf") {
                 auto const data = WithDeviceWidths(ReadFile(to));
                 Write(to, { reinterpret_cast<char const*>(data.data()), data.size() });
+            }
+        });
+    }
+
+    void SoundFolders()
+    {
+        ForEach("SoundFolders", [&](Item const& item) {
+            auto const& name = item.names[0];
+            std::error_code ec;
+            for (fs::directory_iterator it(m_work.Path() / "Media" / name, ec), end; !ec && it != end; it.increment(ec)) {
+                if (it->symlink_status().type() != fs::file_type::regular)
+                    continue;
+                auto const data = ReadFile(it->path());
+                fs::create_directories(m_out / "Sounds" / name);
+                Write(m_out / "Sounds" / name / it->path().filename(), { reinterpret_cast<char const*>(data.data()), data.size() });
             }
         });
     }
@@ -832,10 +858,23 @@ private:
                 if (parts.size() < 4 || !EqualsIgnoringCase(parts[0], "AppEvents") || !EqualsIgnoringCase(parts[1], "Schemes") || value.text.empty())
                     continue;
                 if (parts.size() == 4 && EqualsIgnoringCase(parts[2], "Names")) {
-                    names[parts[3]] = value.text.starts_with('@') ? parts[3] == ".Default" ? "Windows Default" : "" : value.text;
+                    if (!value.text.starts_with('@') || parts[3] == ".Default")
+                        names[parts[3]] = value.text.starts_with('@') ? "Windows Default" : value.text;
                 } else if (parts.size() == 6 && EqualsIgnoringCase(parts[2], "Apps") && (parts[3] == ".Default" || EqualsIgnoringCase(parts[3], "Explorer"))) {
                     auto const event = parts[4] == ".Default" ? "SystemDefault" : parts[4];
-                    schemes[IsInImage() && EqualsIgnoringCase(parts[5], ".Default") ? ".Default" : parts[5]].Set("Sounds", event, value.text.substr(value.text.find_last_of('\\') + 1));
+                    auto const id = IsInImage() && EqualsIgnoringCase(parts[5], ".Default") ? ".Default" : parts[5];
+                    auto const end = value.text.find_last_of('\\');
+                    auto file = value.text.substr(end + 1);
+                    // "...\\Media\\Raga\\Windows Ding.wav" is of the scheme "Raga".
+                    if (IsInImage() && end != std::string::npos && end > 0) {
+                        auto const folder = value.text.substr(value.text.find_last_of('\\', end - 1) + 1, end - value.text.find_last_of('\\', end - 1) - 1);
+                        auto const& folders = m_items["SoundFolders"];
+                        if (std::any_of(folders.begin(), folders.end(), [&](Item const& item) { return item.names[0] == folder; })) {
+                            file = folder + "/" + file;
+                            names[id] = folder;
+                        }
+                    }
+                    schemes[id].Set("Sounds", event, file);
                 }
             }
         };

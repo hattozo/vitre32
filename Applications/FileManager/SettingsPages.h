@@ -23,6 +23,8 @@ public:
     static SettingsPage* Make(QString const& page, QWidget* parent);
     // Whether links stand at its left
     virtual bool HasPane() const { return true; }
+    // For that width. What the window has no room for is scrolled.
+    virtual int ContentHeight(int) const { return 0; }
 
 Q_SIGNALS:
     void Left(); // with "Save changes" or "Cancel"
@@ -35,9 +37,12 @@ protected:
     // Text that can be clicked
     QAbstractButton* AddLink(QString const&, int x, int y);
     // The gray strip below, with buttons that keep to the right
-    void AddFoot(QString const& accept);
+    void AddFoot(QString const& accept, bool hasApply = false);
+    // A name with a line up to the end
+    QWidget* AddHeading(QString const&, int x, int y, int width);
     virtual void Accept() { Q_EMIT Left(); }
     virtual void Cancel() { Q_EMIT Left(); }
+    virtual void Apply() { }
     void paintEvent(QPaintEvent*) override;
     void resizeEvent(QResizeEvent*) override;
 
@@ -46,6 +51,13 @@ protected:
 
     QPushButton* m_accept { nullptr };
     QPushButton* m_cancel { nullptr };
+    QPushButton* m_apply { nullptr };
 };
+
+// Those that came with Windows 7. Null for other names
+SettingsPage* MakeActionPage(QString const& page, QWidget* parent);
+SettingsPage* MakeDisplayPage(QString const& page, QWidget* parent);
+SettingsPage* MakeAccessPage(QString const& page, QWidget* parent);
+SettingsPage* MakePlacePage(QString const& page, QWidget* parent);
 
 }

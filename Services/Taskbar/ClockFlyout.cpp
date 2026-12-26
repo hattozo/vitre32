@@ -197,6 +197,22 @@ void MonthCalendar::wheelEvent(QWheelEvent* event)
         Turn(event->angleDelta().y() > 0 ? -1 : 1);
 }
 
+QList<OtherClock> OtherClocks()
+{
+    QList<OtherClock> clocks;
+    if (!XdgPaths::IsSince("7"))
+        return clocks;
+    auto const settings = ReadSettings();
+    for (auto const* number : { "1", "2" }) {
+        QTimeZone const zone(QByteArray::fromStdString(settings.Get("Clock", std::string("Zone") + number).value_or("")));
+        if (zone.isValid())
+            clocks << OtherClock { QString::fromStdString(settings.Get("Clock", std::string("Name") + number).value_or("")), zone };
+    }
+    return clocks;
+}
+
+static constexpr int s_otherWidth = 126;
+
 ClockFlyout::ClockFlyout(QWidget* parent)
     : GlassPopup(parent, Qt::Popup, GlassKind::Window, 8)
     , m_calendar(new MonthCalendar(this))
@@ -214,6 +230,8 @@ ClockFlyout::ClockFlyout(QWidget* parent)
 void ClockFlyout::showEvent(QShowEvent* event)
 {
     delete m_date;
+    m_others = OtherClocks();
+    SetContentSize(s_size + QSize(int(m_others.size()) * s_otherWidth, m_others.isEmpty() ? 0 : 20));
     m_date = new GlassLink(QLocale().toString(QDate::currentDate(), QLocale::LongFormat), this);
     connect(m_date, &GlassLink::Clicked, m_calendar, &MonthCalendar::ShowToday);
     auto const content = ContentArea();
@@ -238,29 +256,51 @@ void ClockFlyout::PaintContent(QPainter& painter, QRect const& content)
     DrawLinkArea(painter, content);
     static QPixmap const s_face = ImportedBitmap("Clock128");
     static QPixmap const s_glass = ImportedBitmap("Clock128Glass");
-    auto const now = QTime::currentTime();
-    painter.drawPixmap(content.topLeft() + s_clock, s_face);
-    painter.setRenderHint(QPainter::Antialiasing);
-    auto const hand = [&](double degrees, double length, double back, double width, QColor const& color) {
-        painter.save();
-        painter.translate(QPointF(content.topLeft()) + s_middle);
-        painter.rotate(degrees);
-        painter.setPen(QPen(color, width, Qt::SolidLine, Qt::FlatCap));
-        painter.drawLine(QPointF(0, back), QPointF(0, -length));
-        painter.restore();
-    };
-    hand((now.hour() % 12 + now.minute() / 60.0) * 30, 32, 0, 2, QColor(50, 50, 50));
-    hand((now.minute() + now.second() / 60.0) * 6, 50, 0, 2, QColor(50, 50, 50));
-    hand(now.second() * 6, 47, 10, 1, QColor(90, 90, 90));
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(Qt::black);
-    painter.drawEllipse(QPointF(content.topLeft()) + s_middle, 2, 2);
-    painter.setRenderHint(QPainter::Antialiasing, false);
-    painter.drawPixmap(content.topLeft() + s_clock, s_glass);
+    static QPixmap const s_smallFace = ImportedBitmap("Clock103");
+    static QPixmap const s_smallGlass = ImportedBitmap("Clock103Glass");
     // Without the time zone
     auto const format = QLocale().timeFormat(QLocale::LongFormat).remove(QLatin1Char('t')).trimmed();
-    painter.setPen(IsClassic() ? ToQColor(ThemeWatcher::Instance().Current()[ColorRole::WindowText]) : QColor(Qt::black));
-    painter.drawText(QRect(content.left() + s_clock.x(), content.top() + 174, 124, 18), Qt::AlignCenter, QLocale().toString(now, format));
+    auto const text = IsClassic() ? ToQColor(ThemeWatcher::Instance().Current()[ColorRole::WindowText]) : QColor(Qt::black);
+    auto const draw = [&](QPoint corner, QPointF middle, double scale, QTime now, QPixmap const& face, QPixmap const& glass) {
+        painter.drawPixmap(corner, face);
+        painter.setRenderHint(QPainter::Antialiasing);
+        auto const hand = [&](double degrees, double length, double back, double width, QColor const& color) {
+            painter.save();
+            painter.translate(middle);
+            painter.rotate(degrees);
+            painter.setPen(QPen(color, width, Qt::SolidLine, Qt::FlatCap));
+            painter.drawLine(QPointF(0, back * scale), QPointF(0, -length * scale));
+            painter.restore();
+        };
+        hand((now.hour() % 12 + now.minute() / 60.0) * 30, 32, 0, 2, QColor(50, 50, 50));
+        hand((now.minute() + now.second() / 60.0) * 6, 50, 0, 2, QColor(50, 50, 50));
+        hand(now.second() * 6, 47, 10, 1, QColor(90, 90, 90));
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(Qt::black);
+        painter.drawEllipse(middle, 2, 2);
+        painter.setRenderHint(QPainter::Antialiasing, false);
+        painter.drawPixmap(corner, glass);
+    };
+    auto const now = QDateTime::currentDateTime();
+    draw(content.topLeft() + s_clock, QPointF(content.topLeft()) + s_middle, 1, now.time(), s_face, s_glass);
+    painter.setPen(text);
+    int const below = content.top() + 174;
+    painter.drawText(QRect(content.left() + s_clock.x(), below, 124, 18), Qt::AlignCenter, QLocale().toString(now.time(), format));
+    if (m_others.isEmpty())
+        return;
+    painter.drawText(QRect(content.left() + s_clock.x(), below + 18, 124, 18), Qt::AlignCenter, tr("Local Time"));
+    for (int i = 0; i < m_others.size(); ++i) {
+        auto const there = now.toTimeZone(m_others[i].zone);
+        QPoint const corner = content.topLeft() + QPoint(s_size.width() - 6 + i * s_otherWidth, s_clock.y() + 13);
+        draw(corner, QPointF(corner) + QPointF(s_smallFace.width() / 2.0, s_smallFace.height() / 2.0), 0.8, there.time(), s_smallFace, s_smallGlass);
+        painter.setPen(text);
+        QRect const line(corner.x() - 10, below, s_otherWidth - 2, 18);
+        painter.drawText(line, Qt::AlignCenter, QLocale().toString(there.time(), QLocale::ShortFormat));
+        painter.drawText(line.translated(0, 18), Qt::AlignCenter, painter.fontMetrics().elidedText(m_others[i].name, Qt::ElideRight, line.width()));
+        // Another day than here
+        if (there.date() != now.date())
+            painter.drawText(line.translated(0, 36), Qt::AlignCenter, QLocale().standaloneDayName(there.date().dayOfWeek()));
+    }
 }
 
 }

@@ -3,10 +3,19 @@
 
 #include <LibVitreSettings/SettingsWindow.h>
 
+#include <QList>
+
+#include <utility>
+
 class QCheckBox;
 class QComboBox;
 
 namespace Vitre {
+
+// Windows' list has one entry for all places with the same rules. The second is the
+// name on Unix.
+QList<std::pair<QString, QByteArray>> TimeZones();
+QString NameOfZone(QByteArray const& id);
 
 class ZoneMap;
 

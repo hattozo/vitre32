@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
+#include "SceneRenderer.h"
 #include "Wlr.h"
 
 #include <LibVitreCore/ConfigFile.h>
@@ -40,7 +41,13 @@ public:
     // to the node, and empty if there is none.
     void Vanish(wlr_scene_node* node, wlr_box const& item = {});
 
+    // With glass, for the windows of the taskbar in Windows 7. `area` is all of the
+    // popup within its tree.
+    void Rise(wlr_scene_tree*, wlr_box const& area);
+    void Sink(wlr_scene_tree*, wlr_box const& area); // it is about to disappear
+
 private:
+    class Rising;
     class Appearing;
     class Vanishing;
     void Update();
@@ -49,6 +56,7 @@ private:
     Style m_style { Style::Fade };
     std::vector<std::unique_ptr<Appearing>> m_appearing;
     std::vector<std::unique_ptr<Vanishing>> m_vanishing;
+    std::vector<std::unique_ptr<Rising>> m_rising;
     wl_event_source* m_timer;
 };
 

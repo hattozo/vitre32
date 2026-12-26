@@ -46,6 +46,12 @@ void Rectangle(QImage&, QRect const&, QColor line, QColor inside, Fill, int widt
 void RoundedRectangle(QImage&, QRect const&, QColor line, QColor inside, Fill, int width);
 void Ellipse(QImage&, QRect const&, QColor line, QColor inside, Fill, int width);
 void Polygon(QImage&, QPolygon const&, QColor line, QColor inside, Fill, int width);
+// The other shapes of Windows 7, from the triangle to the lightning, in this box
+inline constexpr int OtherShapes = 17;
+QPolygon OtherShape(int, QRect const&);
+// Its brushes with a structure of their own
+enum class Texture { Oil, Crayon, Marker, Pencil, Water };
+void Textured(QImage&, QPoint from, QPoint to, QColor, Texture, int size);
 // All connected pixels of the same color
 void Flood(QImage&, QPoint, QColor);
 

@@ -1075,6 +1075,45 @@ TEST(EndsWithAnEmptyDesktop)
     CHECK(client.WaitFor([&] { auto const image = client.Screenshot(); return image->At(600, 710) == Blue && image->At(X + 5, Y + 50) == Green; }));
 }
 
+TEST(SnapsWindowsToTheEdges)
+{
+    Client client;
+    client.StartInput();
+    TestWindow window(client, "Snap", Green);
+    auto const drag = [&](int x, int y) {
+        client.time += 1000;
+        client.MovePointer(X + 150, TitleY);
+        client.Button(BTN_LEFT, true);
+        for (int i = 1; i <= 10; ++i)
+            client.MovePointer(X + 150 + (x - X - 150) * i / 10, TitleY + (y - TitleY) * i / 10);
+        client.Button(BTN_LEFT, false);
+    };
+    // Not before Windows 7, unless the user wants it
+    client.Drag(X + 150, TitleY, 0, 300, BTN_LEFT);
+    client.Sync();
+    CHECK(window.width == 300);
+    client.Drag(0, 300, X + 150, TitleY, BTN_LEFT);
+    client.Sync();
+
+    Apply(client, { { "Appearance", "SnapWindows", "true" } });
+    drag(0, 300);
+    CHECK(client.WaitFor([&] { return window.width > 600 && window.width <= 640; }));
+    auto image = client.Screenshot();
+    CHECK(client.WaitFor([&] { image = client.Screenshot(); return image->At(100, 400) == Green && image->At(700, 400) != Green; }));
+    // Pulled away again, it has its size of before.
+    client.time += 1000;
+    client.MovePointer(300, 10);
+    client.Button(BTN_LEFT, true);
+    for (int i = 1; i <= 10; ++i)
+        client.MovePointer(300 + 20 * i, 10 + 15 * i);
+    client.Button(BTN_LEFT, false);
+    CHECK(client.WaitFor([&] { return window.width == 300 && window.height == 200; }));
+    CHECK(ConfigFile {}.Save(XdgPaths::SettingsFile()));
+    int const before = client.themeChanges;
+    vitre_shell_v1_reload_theme(client.shell);
+    CHECK(client.WaitFor([&] { return client.themeChanges > before; }));
+}
+
 TEST(ThemeReloads)
 {
     Client client;

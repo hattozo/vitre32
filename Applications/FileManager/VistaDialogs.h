@@ -21,6 +21,7 @@ class TransferDialog final : public QDialog {
     Q_OBJECT
 public:
     TransferDialog(FileTransfer::Kind, QStringList const& sources, QString const& directory);
+    ~TransferDialog() override;
 
     // Appears after a moment, as most is done before that.
     void Begin();

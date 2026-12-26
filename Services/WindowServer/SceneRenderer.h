@@ -22,6 +22,7 @@ struct Glass {
     wlr_box hole {}; // where the window itself is
     int corner { 0 }; // radius of the outer corners
     bool isFlatBelow { false }; // only the upper ones are round
+    bool isClear { false }; // nothing behind it is blurred
     std::array<float, 4> tint {}; // red, green, blue, and how much of it
     // Reflections, from a picture for the whole screen: how strong they are, and
     // how much they move with the glass
@@ -30,7 +31,7 @@ struct Glass {
 
     bool operator==(Glass const& other) const
     {
-        return wlr_box_equal(&area, &other.area) && wlr_box_equal(&hole, &other.hole) && corner == other.corner && isFlatBelow == other.isFlatBelow && tint == other.tint && stripes == other.stripes && parallax == other.parallax;
+        return wlr_box_equal(&area, &other.area) && wlr_box_equal(&hole, &other.hole) && corner == other.corner && isFlatBelow == other.isFlatBelow && isClear == other.isClear && tint == other.tint && stripes == other.stripes && parallax == other.parallax;
     }
 };
 

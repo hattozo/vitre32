@@ -2,9 +2,11 @@
 #include "AdvancedTab.h"
 #include "ClockTab.h"
 #include "GeneralTab.h"
+#include "SevenTabs.h"
 #include "StartButtonTab.h"
 #include "WorkspacesTab.h"
 
+#include <LibVitreCore/XdgPaths.h>
 #include <LibVitreWayland/OnlyOne.h>
 
 #include <QApplication>
@@ -19,6 +21,14 @@ int main(int argc, char** argv)
     if (!onlyOne.Start())
         return 0;
     SettingsWindow window(QCoreApplication::translate("TaskbarSettings", "Taskbar and Start Menu Properties"));
+    if (XdgPaths::IsSince("7")) {
+        window.SetSize(403, 426);
+        window.AddTab(new SevenTaskbarTab, QCoreApplication::translate("TaskbarSettings", "Taskbar"), QStringLiteral("taskbar"));
+        window.AddTab(new SevenStartTab, QCoreApplication::translate("TaskbarSettings", "Start Menu"), QStringLiteral("start"));
+        window.AddTab(new SevenToolbarsTab, QCoreApplication::translate("TaskbarSettings", "Toolbars"), QStringLiteral("toolbars"));
+        window.show();
+        return app.exec();
+    }
     window.SetSize(339, 375);
     auto* general = new GeneralTab;
     auto* clock = new ClockTab;

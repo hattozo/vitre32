@@ -27,7 +27,6 @@ static void OpenPower(char const* page) { Launcher::Run({ QCoreApplication::appl
 BatteryApplet::BatteryApplet(QWidget* parent)
     : QWidget(parent)
 {
-    setFixedWidth(16);
     m_clickTimer.setSingleShot(true);
     connect(&m_clickTimer, &QTimer::timeout, this, &BatteryApplet::ShowSchemes);
     connect(&m_battery, &Battery::Changed, this, &BatteryApplet::Update);
@@ -39,6 +38,7 @@ void BatteryApplet::Update()
 {
     auto const& status = m_battery.Current();
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    setFixedSize(TrayCell());
     // While there is other power, only if the user always wants to see it.
     setVisible(status.isPresent && (status.isInUse || settings.GetBool("Taskbar", "ShowPower").value_or(true)));
     setToolTip(Battery::Describe(status));
@@ -70,11 +70,12 @@ static QPixmap TrayPicture(Battery::Status const& status)
 void BatteryApplet::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
+    auto const place = PaintTrayCell(painter, *this);
     if (auto const picture = TrayPicture(m_battery.Current()); !picture.isNull()) {
-        painter.drawPixmap(0, (height() - 16) / 2, picture);
+        painter.drawPixmap(place.topLeft(), picture);
         return;
     }
-    QIcon::fromTheme(Battery::IconFor(m_battery.Current()), QIcon::fromTheme(QStringLiteral("battery"))).paint(&painter, 0, (height() - 16) / 2, 16, 16);
+    QIcon::fromTheme(Battery::IconFor(m_battery.Current()), QIcon::fromTheme(QStringLiteral("battery"))).paint(&painter, place);
 }
 
 void BatteryApplet::mousePressEvent(QMouseEvent* event)
@@ -145,7 +146,10 @@ void BatteryApplet::contextMenuEvent(QContextMenuEvent* event)
     if (XdgPaths::IsSince("Vista")) {
         menu->addAction(tr("Power &Options"), this, [] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager"), QStringLiteral("control:/PowerOptions") }); });
         menu->addSeparator();
-        menu->addAction(XdgPaths::IsSince("7") ? tr("&Turn system icons on or off") : tr("&Show System Icons"), this, [] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/TaskbarSettings"), QStringLiteral("--tray") }); });
+        menu->addAction(XdgPaths::IsSince("7") ? tr("&Turn system icons on or off") : tr("&Show System Icons"), this, [] {
+            auto const own = QCoreApplication::applicationDirPath();
+            Launcher::Run(XdgPaths::IsSince("7") ? QStringList { own + QStringLiteral("/FileManager"), QStringLiteral("control:/SystemIcons") } : QStringList { own + QStringLiteral("/TaskbarSettings") });
+        });
         menu->popup(BesideTaskbar(*this, mapToGlobal(QPoint(width(), height())), menu->sizeHint(), true));
         event->accept();
         return;

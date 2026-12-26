@@ -4,6 +4,7 @@
 #include <LibVitreShell/Launcher.h>
 
 #include <QAbstractScrollArea>
+#include <QVariantAnimation>
 #include <QIcon>
 
 #include <functional>
@@ -31,6 +32,8 @@ public:
     static QList<Category> Categories();
     static QString NameOf(QString const& page);
     static bool Exists(QString const& page);
+    // Pages that belong to Explorer itself, such as its libraries
+    static bool IsElsewhere(QString const& page);
 
     void SetPage(QString const& page);
     // Shows what fits to it, from all categories.
@@ -83,6 +86,11 @@ private:
     void Arrange();
     void ArrangePane();
     void ArrangeHome();
+    void ArrangeAll();
+    void AddTriangle(int x, int y);
+    void OpenViewMenu();
+    bool HasPaneNow() const;
+    int Aside() const;
     void ArrangeApplets(QList<Applet> const&);
     void ArrangePersonalization();
     void ArrangeSystem();
@@ -111,6 +119,7 @@ private:
     int m_pressed { -1 };
     int m_focused { -1 };
     int m_section { -1 };
+    QVariantAnimation m_slide;
     QProcess* m_asking { nullptr };
     bool m_hasInternet { false };
     bool m_onlyPane { false };

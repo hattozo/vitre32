@@ -9,6 +9,9 @@
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
 
+#include <QDBusConnection>
+#include <QGuiApplication>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QRadialGradient>
@@ -21,44 +24,39 @@ namespace Vitre {
 // All measures are those of the original.
 static constexpr int s_width = 60;
 static constexpr int s_height = 40;
-static constexpr int s_step = 62;
-static constexpr int s_leastStep = 42; // once there is no more room
 static constexpr int s_icon = 32;
-static constexpr int s_fadeStep = 15; // milliseconds
-static constexpr int s_fadeTime = 170;
+static constexpr int s_smallWidth = 44;
+static constexpr int s_smallHeight = 30;
+static constexpr int s_labelWidth = 160;
+static constexpr int s_leastLabel = 70;
+static constexpr int s_gap = 2;
+static constexpr int s_leastWidth = 40; // once there is no more room
+static constexpr int s_step = 15; // milliseconds
+static constexpr double s_glowTime = 170;
+static constexpr double s_showTime = 150;
+static constexpr double s_flashTime = 800;
 static constexpr int s_dragDistance = 8;
+static constexpr int s_pullDistance = 12; // up, for the jump list
 
 SuperBar::SuperBar(Launcher& launcher, ShellClient& shell, QWidget& taskbar)
     : m_launcher(launcher)
     , m_shell(shell)
     , m_taskbar(taskbar)
-    , m_thumbnails(new ThumbnailBar(taskbar))
+    , m_thumbnails(new ThumbnailBar(shell, taskbar))
 {
     setMouseTracking(true);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     m_rebuild.setSingleShot(true);
     connect(&m_rebuild, &QTimer::timeout, this, &SuperBar::Rebuild);
-    connect(&m_fade, &QTimer::timeout, this, [this] {
-        bool isDone = true;
-        for (int i = 0; i < m_programs.size(); ++i) {
-            double const goal = i == m_hovered ? 1 : 0;
-            auto& glow = m_programs[i].glow;
-            double const step = double(s_fadeStep) / s_fadeTime;
-            glow = goal > glow ? std::min(goal, glow + step) : std::max(goal, glow - step);
-            isDone = isDone && glow == goal;
-        }
-        if (isDone)
-            m_fade.stop();
-        update();
-    });
+    connect(&m_animation, &QTimer::timeout, this, &SuperBar::Animate);
     auto const later = [this] { m_rebuild.start(0); };
     connect(&shell, &ShellClient::WindowAdded, this, [this, later](ShellWindow* window) {
         connect(window, &ShellWindow::Changed, this, later);
         later();
     });
     connect(&shell, &ShellClient::WindowRemoved, this, [this, later](ShellWindow* window) {
-        for (auto& program : m_programs)
-            program.windows.removeAll(window);
+        for (auto& item : m_items)
+            item.windows.removeAll(window);
         later();
     });
     for (auto* window : shell.Windows())
@@ -66,7 +64,43 @@ SuperBar::SuperBar(Launcher& launcher, ShellClient& shell, QWidget& taskbar)
     connect(&launcher, &Launcher::Changed, this, &SuperBar::Load);
     connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, &SuperBar::Load);
     connect(m_thumbnails, &ThumbnailBar::MenuRequested, this, &SuperBar::WindowMenuRequested);
+    QDBusConnection::sessionBus().connect({}, {}, QStringLiteral("com.canonical.Unity.LauncherEntry"), QStringLiteral("Update"), this, SLOT(HearProgress(QString, QVariantMap)));
     Load();
+}
+
+void SuperBar::HearProgress(QString const& id, QVariantMap const& what)
+{
+    static QString const s_start = QStringLiteral("application://");
+    auto const key = id.startsWith(s_start) ? id.mid(s_start.size()) : id;
+    if (what.contains(QStringLiteral("progress-visible")) && !what.value(QStringLiteral("progress-visible")).toBool())
+        m_progress.remove(key);
+    else if (what.contains(QStringLiteral("progress")) && (m_progress.contains(key) || what.value(QStringLiteral("progress-visible")).toBool()) && m_progress.size() < 100)
+        m_progress.insert(key, std::clamp(what.value(QStringLiteral("progress")).toDouble(), 0.0, 1.0));
+    update();
+}
+
+// How the light under the pointer comes and goes, and buttons do
+void SuperBar::Animate()
+{
+    bool isDone = true;
+    bool isGone = false;
+    auto const move = [&](double& value, double goal, double time) {
+        double const step = s_step / time;
+        value = goal > value ? std::min(goal, value + step) : std::max(goal, value - step);
+        isDone = isDone && value == goal;
+    };
+    for (int i = 0; i < m_items.size(); ++i) {
+        auto& item = m_items[i];
+        move(item.glow, i == m_hovered ? 1 : 0, s_glowTime);
+        move(item.shown, item.isLeaving ? 0 : 1, s_showTime);
+        move(item.flash, 0, s_flashTime);
+        isGone = isGone || (item.isLeaving && item.shown <= 0);
+    }
+    if (isDone)
+        m_animation.stop();
+    if (isGone)
+        m_rebuild.start(0);
+    update();
 }
 
 void SuperBar::Load()
@@ -84,8 +118,9 @@ void SuperBar::Load()
         m_pinned << QStringLiteral("org.vitre32.FileManager.desktop") << QStringLiteral("org.vitre32.MediaPlayer.desktop");
     }
     m_pinned.removeDuplicates();
-    for (auto& program : m_programs)
-        program.icon = {}; // the icon theme may be another
+    m_isSmall = settings.GetBool("Taskbar", "SmallIcons").value_or(false);
+    for (auto& item : m_items)
+        item.icon = {}; // the icon theme may be another
     Rebuild();
 }
 
@@ -105,15 +140,28 @@ void SuperBar::SetPinned(QString const& id, bool isPinned)
     Load();
 }
 
-QString SuperBar::KeyOf(ShellWindow const& window)
+QString SuperBar::KeyOf(ShellWindow const& window) const
 {
     auto const* entry = m_launcher.FindForWindow(window.AppId());
     return entry ? QString::fromStdString(entry->id) : window.AppId().toLower();
 }
 
+void SuperBar::Fill(Item& item) const
+{
+    auto const* entry = m_launcher.Find(item.key);
+    if (!entry && !item.windows.isEmpty())
+        entry = m_launcher.FindForWindow(item.windows.first()->AppId());
+    item.id = entry ? QString::fromStdString(entry->id) : QString();
+    item.name = entry ? QString::fromStdString(entry->name) : item.windows.isEmpty() ? item.key : item.windows.first()->AppId();
+    if (item.icon.isNull()) {
+        item.icon = Launcher::IconFor(entry);
+        item.light = ColorOf(item.icon);
+    }
+}
+
 void SuperBar::Rebuild()
 {
-    if (m_isDragging) {
+    if (m_isDragging || m_list) {
         m_rebuild.start(200);
         return;
     }
@@ -125,50 +173,79 @@ void SuperBar::Rebuild()
             order << key;
         windows[key] << window;
     }
-    // Everything keeps its place while it is there.
-    QList<Program> programs;
-    auto const has = [&](QString const& key) { return std::ranges::any_of(programs, [&](auto const& program) { return program.key == key; }); };
-    for (auto const& program : std::as_const(m_programs)) {
-        if (IsPinned(program.key) || windows.contains(program.key))
-            programs << program;
+    // Every program keeps its place while it is there.
+    QStringList keys;
+    for (auto const& item : std::as_const(m_items)) {
+        if (!keys.contains(item.key) && !item.isLeaving && (IsPinned(item.key) || windows.contains(item.key)))
+            keys << item.key;
     }
     for (qsizetype i = 0, at = 0; i < m_pinned.size(); ++i) {
-        if (has(m_pinned[i])) {
-            for (at = 0; programs[at].key != m_pinned[i]; ++at) { }
-            ++at;
-        } else if (m_launcher.Find(m_pinned[i])) {
-            Program program;
-            program.key = m_pinned[i];
-            programs.insert(at++, program);
-        }
+        if (auto const known = keys.indexOf(m_pinned[i]); known >= 0)
+            at = known + 1;
+        else if (m_launcher.Find(m_pinned[i]))
+            keys.insert(at++, m_pinned[i]);
     }
     for (auto const& key : std::as_const(order)) {
-        if (!has(key)) {
-            Program program;
-            program.key = key;
-            programs << program;
-        }
+        if (!keys.contains(key))
+            keys << key;
     }
-    for (auto& program : programs) {
-        program.windows = windows.value(program.key);
-        auto const* entry = m_launcher.Find(program.key);
-        if (!entry && !program.windows.isEmpty())
-            entry = m_launcher.FindForWindow(program.windows.first()->AppId());
-        program.id = entry ? QString::fromStdString(entry->id) : QString();
-        program.name = entry ? QString::fromStdString(entry->name) : program.windows.isEmpty() ? program.key : program.windows.first()->AppId();
-        if (program.icon.isNull()) {
-            program.icon = Launcher::IconFor(entry);
-            program.light = ColorOf(program.icon);
-        }
+    // Whether each window has a button of its own with its title
+    auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    auto const combine = settings.Get("Taskbar", "Combine").value_or("Always");
+    bool hasLabels = !IsVerticalBar() && (combine == "Never" || combine == "WhenFull");
+    if (hasLabels && combine == "WhenFull") {
+        int needed = 0;
+        for (auto const& key : std::as_const(keys))
+            needed += windows.contains(key) ? int(windows[key].size()) * (s_labelWidth + s_gap) : s_width + s_gap;
+        hasLabels = needed <= width();
     }
-    auto const hovered = m_hovered >= 0 && m_hovered < m_programs.size() ? m_programs[m_hovered].key : QString();
-    m_programs = programs;
+    auto const before = m_items;
+    auto const hovered = m_hovered >= 0 && m_hovered < before.size() ? before[m_hovered].slot : QString();
+    QList<Item> items;
+    auto const add = [&](QString const& key, QString const& slot, QList<ShellWindow*> const& own, bool hasLabel) {
+        auto const known = std::ranges::find_if(before, [&](auto const& item) { return item.slot == slot && !item.isLeaving; });
+        Item item;
+        if (known != before.end()) {
+            item = *known;
+            if (item.windows.isEmpty() && !own.isEmpty() && !hasLabel)
+                item.flash = 1;
+        } else {
+            item.key = key;
+            item.slot = slot;
+            item.shown = m_isFirst ? 1 : 0;
+        }
+        item.windows = own;
+        item.hasLabel = hasLabel;
+        Fill(item);
+        items << item;
+    };
+    for (auto const& key : std::as_const(keys)) {
+        auto const own = windows.value(key);
+        if (!hasLabels || own.isEmpty()) {
+            add(key, key, own, false);
+            continue;
+        }
+        for (auto* window : own)
+            add(key, key + QStringLiteral("#%1").arg(quintptr(window)), { window }, true);
+    }
+    for (int i = 0; i < before.size(); ++i) {
+        bool const stays = std::ranges::any_of(items, [&](auto const& item) { return item.slot == before[i].slot; });
+        if (stays || before[i].shown <= 0)
+            continue;
+        auto item = before[i];
+        item.isLeaving = true;
+        item.windows.clear();
+        items.insert(std::min<qsizetype>(i, items.size()), item);
+    }
+    m_items = items;
+    m_isFirst = false;
     m_hovered = -1;
-    for (int i = 0; i < m_programs.size(); ++i) {
-        if (m_programs[i].key == hovered)
+    for (int i = 0; i < m_items.size(); ++i) {
+        if (!hovered.isEmpty() && m_items[i].slot == hovered)
             m_hovered = i;
     }
     m_pressed = -1;
+    m_animation.start(s_step);
     TellPlaces();
     update();
 }
@@ -178,8 +255,8 @@ void SuperBar::TellPlaces()
 {
     if (!isVisible())
         return;
-    for (int i = 0; i < m_programs.size(); ++i) {
-        for (auto* window : std::as_const(m_programs[i].windows))
+    for (int i = 0; i < m_items.size(); ++i) {
+        for (auto* window : std::as_const(m_items[i].windows))
             window->SetButton(*this, AreaOf(i));
     }
 }
@@ -187,6 +264,7 @@ void SuperBar::TellPlaces()
 void SuperBar::resizeEvent(QResizeEvent* event)
 {
     QWidget::resizeEvent(event);
+    m_rebuild.start(0); // others may fit now
     TellPlaces();
 }
 
@@ -196,26 +274,41 @@ void SuperBar::showEvent(QShowEvent* event)
     TellPlaces();
 }
 
-int SuperBar::Step() const
+int SuperBar::LabelWidth() const
 {
-    if (IsVerticalBar())
-        return s_height + 1;
-    int const count = std::max(1, int(m_programs.size()));
-    return std::clamp(width() / count, s_leastStep, s_step);
+    int labels = 0;
+    int others = 0;
+    for (auto const& item : m_items)
+        ++(item.hasLabel ? labels : others);
+    return labels == 0 ? 0 : std::clamp((width() - others * ((m_isSmall ? s_smallWidth : s_width) + s_gap)) / labels - s_gap, s_leastLabel, s_labelWidth);
 }
 
-QRect SuperBar::AreaOf(int item) const
+QRect SuperBar::AreaOf(int number) const
 {
-    int const step = Step();
-    return IsVerticalBar() ? QRect(1, item * step, width() - 2, s_height) : QRect(item * step, 0, std::min(s_width, step - 2), height());
+    if (IsVerticalBar()) {
+        int const high = m_isSmall ? s_smallHeight : s_height;
+        return { 1, number * (high + 1), std::max(0, width() - 2), high };
+    }
+    int const wide = m_isSmall ? s_smallWidth : s_width;
+    int const label = LabelWidth();
+    int const count = std::max(1, int(m_items.size()));
+    int const icon = label > 0 ? wide : std::clamp(width() / count - s_gap, std::min(s_leastWidth, wide), wide);
+    int x = 0;
+    for (int i = 0; i < number; ++i)
+        x += (m_items[i].hasLabel ? label : icon) + s_gap;
+    return { x, 0, m_items[number].hasLabel ? label : icon, height() };
 }
 
 int SuperBar::ItemAt(QPoint point) const
 {
     if (!rect().contains(point))
         return -1;
-    int const item = (IsVerticalBar() ? point.y() : point.x()) / Step();
-    return item < m_programs.size() ? item : -1;
+    for (int i = 0; i < m_items.size(); ++i) {
+        auto const area = AreaOf(i).adjusted(0, 0, IsVerticalBar() ? 0 : s_gap, IsVerticalBar() ? 1 : 0);
+        if (!m_items[i].isLeaving && (IsVerticalBar() ? point.y() >= area.top() && point.y() <= area.bottom() : area.contains(point)))
+            return i;
+    }
+    return -1;
 }
 
 // The average of the colors in the icon, of which the bright ones count most
@@ -240,24 +333,26 @@ QColor SuperBar::ColorOf(QIcon const& icon)
     return QColor::fromHsvF(std::max(0.0F, mean.hsvHueF()), std::min(1.0F, mean.hsvSaturationF() * 1.15F), std::max(0.85F, mean.valueF()));
 }
 
-void SuperBar::PaintButton(QPainter& painter, Program const& program, QRect const& area, bool isHot, bool isPressed)
+void SuperBar::PaintButton(QPainter& painter, Item const& item, QRect const& area, bool isHot, bool isPressed)
 {
     auto const& skin = *ThemeWatcher::Instance().Current().GetSkin();
     QtCanvas canvas(painter);
     std::string const part = IsVerticalBar() ? "taskband2vertical::taskband2.button" : "taskband2.button";
-    int const count = int(program.windows.size());
+    int const count = int(item.windows.size());
+    int const icon = m_isSmall ? 16 : s_icon;
     auto button = area;
-    if (count == 0) {
+    painter.setOpacity(item.shown);
+    if (count == 0 && !item.isLeaving) {
         // Only a light at the lower edge, which comes and goes slowly
         if (isPressed) {
             skin.Draw(canvas, FromQRect(area), part, 9);
-        } else if (program.glow > 0) {
-            painter.setOpacity(program.glow);
+        } else if (item.glow > 0) {
+            painter.setOpacity(item.glow * item.shown);
             skin.Draw(canvas, FromQRect(area), part, 8);
-            painter.setOpacity(1);
+            painter.setOpacity(item.shown);
         }
     } else {
-        bool const isActive = std::ranges::any_of(program.windows, [](auto const* window) { return window->IsActive() && !window->IsMinimized(); });
+        bool const isActive = std::ranges::any_of(item.windows, [](auto const* window) { return window->IsActive() && !window->IsMinimized(); });
         // The edges of those behind it
         if (count > 1) {
             int const behind = count > 2 ? 8 : 5;
@@ -269,29 +364,56 @@ void SuperBar::PaintButton(QPainter& painter, Program const& program, QRect cons
             painter.restore();
         }
         skin.Draw(canvas, FromQRect(button), part, (isActive ? 3 : 0) + (isPressed ? 2 : isHot ? 1 : 0));
-        if (program.glow > 0) {
+        if (auto const progress = m_progress.value(item.id, -1); progress >= 0) {
+            painter.save();
+            painter.setClipRect(QRect(button.x() + 1, button.y() + 1, qRound((button.width() - 2) * progress), button.height() - 2));
+            skin.Draw(canvas, FromQRect(button.adjusted(1, 1, -1, -1)), "taskband2.progress");
+            painter.restore();
+        }
+        if (item.flash > 0) {
+            // All of the button is bright for a moment, and its edge longer.
+            auto color = item.light;
+            painter.save();
+            painter.setClipRect(button.adjusted(2, 2, -2, -2));
+            color.setAlphaF(float(0.85 * std::max(0.0, item.flash * 1.6 - 0.6)));
+            painter.fillRect(button, color);
+            color.setAlphaF(float(0.6 * item.flash));
+            painter.setPen(QPen(color, 2));
+            painter.setBrush(Qt::NoBrush);
+            painter.drawRect(button.adjusted(3, 3, -4, -4));
+            painter.restore();
+        }
+        if (item.glow > 0) {
             // In the color of the icon, and it follows the pointer
             painter.save();
             painter.setClipRect(button.adjusted(2, 2, -2, -2));
             double const x = std::clamp(m_pointer.x(), button.left(), button.right());
-            QRadialGradient light(QPointF(x, button.bottom() + 1), button.width() * 0.95);
-            auto color = program.light;
-            color.setAlphaF(float(0.80 * program.glow));
+            QRadialGradient light(QPointF(x, button.bottom() + 1), s_width * 0.95);
+            auto color = item.light;
+            color.setAlphaF(float(0.80 * item.glow));
             light.setColorAt(0, color.lighter(135));
-            color.setAlphaF(float(0.62 * program.glow));
+            color.setAlphaF(float(0.62 * item.glow));
             light.setColorAt(0.35, color);
             color.setAlphaF(0);
             light.setColorAt(1, color);
             painter.fillRect(button, light);
             QRadialGradient middle(QPointF(x, button.bottom() + 1), 20);
-            middle.setColorAt(0, QColor(255, 255, 255, int(190 * program.glow)));
+            middle.setColorAt(0, QColor(255, 255, 255, int(190 * item.glow)));
             middle.setColorAt(1, QColor(255, 255, 255, 0));
             painter.fillRect(button, middle);
             painter.restore();
         }
     }
     int const shift = isPressed ? 1 : 0;
-    program.icon.paint(&painter, QRect(button.x() + (button.width() - s_icon) / 2 + shift, button.y() + (button.height() - s_icon) / 2 + shift, s_icon, s_icon));
+    QRect const place(item.hasLabel ? button.x() + 8 + shift : button.x() + (button.width() - icon) / 2 + shift, button.y() + (button.height() - icon) / 2 + shift, icon, icon);
+    item.icon.paint(&painter, place);
+    if (item.hasLabel && !item.windows.isEmpty()) {
+        auto const* window = item.windows.first();
+        QRect const text(place.right() + 6, button.y() + shift, button.right() - place.right() - 13, button.height());
+        painter.setPen(ToQColor(skin.ColorOf("taskband2", "textcolor", Color::FromRgb(0xffffff))));
+        painter.drawText(text, Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine, painter.fontMetrics().elidedText(window->Title().isEmpty() ? window->AppId() : window->Title(), Qt::ElideRight, text.width()));
+    }
+    painter.setOpacity(1);
 }
 
 void SuperBar::paintEvent(QPaintEvent*)
@@ -300,16 +422,16 @@ void SuperBar::paintEvent(QPaintEvent*)
         return;
     QPainter painter(this);
     painter.setRenderHint(QPainter::SmoothPixmapTransform);
-    for (int i = 0; i < m_programs.size(); ++i) {
+    for (int i = 0; i < m_items.size(); ++i) {
         if (m_isDragging && i == m_pressed)
             continue;
-        PaintButton(painter, m_programs[i], AreaOf(i), i == m_hovered, i == m_openMenu || (i == m_pressed && i == m_hovered));
+        PaintButton(painter, m_items[i], AreaOf(i), i == m_hovered, i == m_openMenu || (i == m_pressed && i == m_hovered));
     }
     if (m_isDragging && m_pressed >= 0) {
         auto area = AreaOf(m_pressed);
         IsVerticalBar() ? area.moveTop(std::clamp(m_pointer.y() - area.height() / 2, 0, std::max(0, height() - area.height())))
                         : area.moveLeft(std::clamp(m_pointer.x() - area.width() / 2, 0, std::max(0, width() - area.width())));
-        PaintButton(painter, m_programs[m_pressed], area, true, false);
+        PaintButton(painter, m_items[m_pressed], area, true, false);
     }
 }
 
@@ -318,7 +440,7 @@ void SuperBar::SetHovered(int item)
     if (item == m_hovered)
         return;
     m_hovered = item;
-    m_fade.start(s_fadeStep);
+    m_animation.start(s_step);
     update();
     if (item < 0 || m_isDragging || m_openMenu >= 0)
         m_thumbnails->Leave();
@@ -328,20 +450,37 @@ void SuperBar::SetHovered(int item)
 
 void SuperBar::ShowWindows(int item, bool atOnce)
 {
-    auto const& program = m_programs[item];
+    auto const& program = m_items[item];
     auto const area = AreaOf(item);
     m_thumbnails->ShowFor(program.windows, program.name, program.icon, { mapToGlobal(area.topLeft()), area.size() }, atOnce);
 }
 
+// How far the pointer went from the taskbar into the screen
+static int Inwards(QPoint way) { return BarEdge == Qt::BottomEdge ? -way.y() : BarEdge == Qt::TopEdge ? way.y() : BarEdge == Qt::LeftEdge ? way.x() : -way.x(); }
+
 void SuperBar::mouseMoveEvent(QMouseEvent* event)
 {
     m_pointer = event->position().toPoint();
-    if (m_pressed >= 0 && (event->buttons() & Qt::LeftButton) && (m_isDragging || (m_pointer - m_pressedAt).manhattanLength() > s_dragDistance)) {
+    if (m_list) {
+        m_list->PointAt(event->globalPosition().toPoint());
+        return;
+    }
+    if (m_pressed < 0 && event->buttons() != Qt::NoButton) {
+        event->ignore(); // the taskbar itself is dragged
+        return;
+    }
+    auto const way = m_pointer - m_pressedAt;
+    if (m_pressed >= 0 && (event->buttons() & Qt::LeftButton) && !m_isDragging && Inwards(way) > s_pullDistance && Inwards(way) > (IsVerticalBar() ? std::abs(way.y()) : std::abs(way.x()))) {
+        int const item = std::exchange(m_pressed, -1);
+        OpenJumpList(item);
+        return;
+    }
+    if (m_pressed >= 0 && (event->buttons() & Qt::LeftButton) && (m_isDragging || (IsVerticalBar() ? std::abs(way.y()) : std::abs(way.x())) > s_dragDistance)) {
         if (!std::exchange(m_isDragging, true))
             m_thumbnails->Leave();
-        int const place = std::clamp((IsVerticalBar() ? m_pointer.y() : m_pointer.x()) / Step(), 0, int(m_programs.size()) - 1);
-        if (place != m_pressed) {
-            m_programs.move(m_pressed, place);
+        int const place = ItemAt({ std::clamp(m_pointer.x(), 0, width() - 1), std::clamp(m_pointer.y(), 0, height() - 1) });
+        if (place >= 0 && place != m_pressed) {
+            m_items.move(m_pressed, place);
             m_pressed = m_hovered = place;
         }
         update();
@@ -371,12 +510,17 @@ void SuperBar::mousePressEvent(QMouseEvent* event)
 
 void SuperBar::mouseReleaseEvent(QMouseEvent* event)
 {
+    if (m_list) {
+        m_list->LetGo(event->globalPosition().toPoint());
+        m_list = nullptr;
+        return;
+    }
     int const pressed = std::exchange(m_pressed, -1);
     if (std::exchange(m_isDragging, false)) {
         // Those that are pinned stay in this order.
         QStringList pinned;
-        for (auto const& program : std::as_const(m_programs)) {
-            if (IsPinned(program.key))
+        for (auto const& program : std::as_const(m_items)) {
+            if (IsPinned(program.key) && !pinned.contains(program.key))
                 pinned << program.key;
         }
         for (auto const& id : std::as_const(m_pinned)) {
@@ -402,12 +546,12 @@ void SuperBar::mouseReleaseEvent(QMouseEvent* event)
         return;
     }
     if (event->button() == Qt::MiddleButton || (event->button() == Qt::LeftButton && (event->modifiers() & Qt::ShiftModifier)))
-        StartAgain(m_programs[item]);
+        StartAgain(m_items[item]);
     else if (event->button() == Qt::LeftButton)
         Click(item);
 }
 
-void SuperBar::StartAgain(Program const& program)
+void SuperBar::StartAgain(Item const& program)
 {
     m_thumbnails->Leave();
     if (auto const* entry = m_launcher.Find(program.id))
@@ -416,7 +560,7 @@ void SuperBar::StartAgain(Program const& program)
 
 void SuperBar::Click(int item)
 {
-    auto const& program = m_programs[item];
+    auto const& program = m_items[item];
     if (program.windows.isEmpty()) {
         StartAgain(program);
     } else if (program.windows.size() == 1) {
@@ -444,7 +588,7 @@ void SuperBar::contextMenuEvent(QContextMenuEvent* event)
 void SuperBar::OpenJumpList(int item)
 {
     m_thumbnails->Leave();
-    auto const& program = m_programs[item];
+    auto const& program = m_items[item];
     auto* list = new JumpList(m_launcher, program.id, program.name, program.icon, program.windows, IsPinned(program.key), &m_taskbar);
     connect(list, &JumpList::PinWanted, this, [this, id = program.id](bool isPinned) { SetPinned(id, isPinned); });
     m_openMenu = item;
@@ -454,17 +598,66 @@ void SuperBar::OpenJumpList(int item)
         update();
     });
     auto const area = AreaOf(item);
+    if (QGuiApplication::mouseButtons() & Qt::LeftButton)
+        m_list = list;
     list->Open({ mapToGlobal(area.topLeft()), area.size() });
     update();
 }
 
-ShowDesktopButton::ShowDesktopButton()
+ShowDesktopButton::ShowDesktopButton(ShellClient& shell)
+    : m_shell(shell)
 {
     setToolTip(QObject::tr("Show desktop"));
     setAccessibleName(toolTip());
     setAttribute(Qt::WA_Hover);
     setFocusPolicy(Qt::NoFocus);
     setSizePolicy(IsVerticalBar() ? QSizePolicy::Expanding : QSizePolicy::Fixed, IsVerticalBar() ? QSizePolicy::Fixed : QSizePolicy::Expanding);
+    m_rests.setSingleShot(true);
+    m_rests.setInterval(500);
+    connect(&m_rests, &QTimer::timeout, this, [this] {
+        if (underMouse() && Peeks())
+            m_shell.StartPeek(nullptr);
+    });
+}
+
+bool ShowDesktopButton::Peeks() { return ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).GetBool("Taskbar", "Peek").value_or(true); }
+
+void ShowDesktopButton::enterEvent(QEnterEvent* event)
+{
+    QAbstractButton::enterEvent(event);
+    m_rests.start();
+}
+
+void ShowDesktopButton::leaveEvent(QEvent* event)
+{
+    QAbstractButton::leaveEvent(event);
+    m_rests.stop();
+    m_shell.StopPeek();
+}
+
+void ShowDesktopButton::mousePressEvent(QMouseEvent* event)
+{
+    m_rests.stop();
+    m_shell.StopPeek();
+    QAbstractButton::mousePressEvent(event);
+}
+
+void ShowDesktopButton::contextMenuEvent(QContextMenuEvent* event)
+{
+    m_rests.stop();
+    m_shell.StopPeek();
+    auto* menu = new QMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    menu->addAction(QObject::tr("Show &desktop"), &m_shell, &ShellClient::ToggleShowDesktop);
+    auto* peek = menu->addAction(QObject::tr("&Peek at desktop"), &m_shell, [] {
+        auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+        settings.Set("Taskbar", "Peek", Peeks() ? "false" : "true");
+        settings.Save(XdgPaths::SettingsFile());
+    });
+    peek->setCheckable(true);
+    peek->setChecked(Peeks());
+    menu->popup(BesideTaskbar(*this, event->globalPos(), menu->sizeHint(), true));
+    event->accept();
 }
 
 QSize ShowDesktopButton::sizeHint() const { return IsVerticalBar() ? QSize(40, 15) : QSize(15, 40); }

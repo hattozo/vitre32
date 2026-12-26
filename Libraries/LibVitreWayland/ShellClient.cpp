@@ -44,7 +44,7 @@ static void IsDark()
 static vitre_shell_v1* Shell()
 {
     static auto* const shell = [] {
-        auto* bound = static_cast<vitre_shell_v1*>(BindGlobal(&vitre_shell_v1_interface, 14, [](void* object) {
+        auto* bound = static_cast<vitre_shell_v1*>(BindGlobal(&vitre_shell_v1_interface, 15, [](void* object) {
             static auto const listener = [] {
                 auto l = EmptyShellListener();
                 l.effects = [](void*, vitre_shell_v1*, std::uint32_t effects) { s_effects = effects; };
@@ -107,6 +107,26 @@ private:
 
 void MarkAsDialog(QWidget& window) { new SurfaceMarker(window, vitre_shell_v1_mark_dialog); }
 
+static void SendProgram(QWidget const& window)
+{
+    auto const id = window.property("vitreProgram").toString().toUtf8();
+    auto* toplevel = WaylandToplevel(window);
+    static constexpr std::uint32_t setAppId = 3; // the number of this request of xdg_toplevel
+    if (toplevel && !id.isEmpty())
+        wl_proxy_marshal(toplevel, setAppId, id.constData());
+    Flush();
+}
+
+void SetWindowProgram(QWidget& window, QString const& id)
+{
+    bool const isFirst = !window.property("vitreProgram").isValid();
+    window.setProperty("vitreProgram", id);
+    if (isFirst)
+        WhenItHasASurface(window, [&window] { SendProgram(window); });
+    if (window.isVisible())
+        SendProgram(window);
+}
+
 void PlaceInCorner(QWidget& window) { new SurfaceMarker(window, vitre_shell_v1_place_in_corner); }
 
 void SetPopupChoice(QWidget& popup, QRect const& item)
@@ -121,7 +141,9 @@ void SetPopupChoice(QWidget& popup, QRect const& item)
 
 void SetPopupEffect(QWidget& popup, PopupEffect effect)
 {
-    if (effect == PopupEffect::Dropdown)
+    if (effect == PopupEffect::Rise)
+        new SurfaceMarker(popup, [](vitre_shell_v1* shell, wl_surface* surface) { vitre_shell_v1_set_popup_effect(shell, surface, vitre_shell_v1_get_version(shell) >= VITRE_SHELL_V1_PEEK_SINCE_VERSION ? VITRE_SHELL_V1_POPUP_EFFECT_RISE : VITRE_SHELL_V1_POPUP_EFFECT_NONE); });
+    else if (effect == PopupEffect::Dropdown)
         new SurfaceMarker(popup, [](vitre_shell_v1* shell, wl_surface* surface) { vitre_shell_v1_set_popup_effect(shell, surface, VITRE_SHELL_V1_POPUP_EFFECT_DROPDOWN); });
     else
         new SurfaceMarker(popup, [](vitre_shell_v1* shell, wl_surface* surface) { vitre_shell_v1_set_popup_effect(shell, surface, VITRE_SHELL_V1_POPUP_EFFECT_NONE); });
@@ -225,7 +247,9 @@ void ShellWindow::SetButton(QWidget const& button, QRect const& part)
     if (!surface)
         return;
     QRect const area(button.mapTo(button.window(), part.topLeft()), part.size());
-    if (area == m_buttonArea)
+    // The compositor ends the connection for a negative size, which there can be
+    // while a taskbar turns to another edge.
+    if (area == m_buttonArea || area.width() < 0 || area.height() < 0)
         return;
     m_buttonArea = area;
     zwlr_foreign_toplevel_handle_v1_set_rectangle(m_handle, surface, area.x(), area.y(), area.width(), area.height());
@@ -348,7 +372,7 @@ ShellClient::ShellClient(QObject* parent)
             auto* self = static_cast<ShellClient*>(data);
             std::string_view const interface(type);
             if (interface == vitre_shell_v1_interface.name) {
-                self->m_shell = static_cast<vitre_shell_v1*>(wl_registry_bind(registry, name, &vitre_shell_v1_interface, std::min(version, 14u)));
+                self->m_shell = static_cast<vitre_shell_v1*>(wl_registry_bind(registry, name, &vitre_shell_v1_interface, std::min(version, 15u)));
                 static auto const shellListener = [] {
                     auto l = EmptyShellListener();
                     l.workspace_count = [](void* d, vitre_shell_v1*, std::uint32_t count) {
@@ -471,6 +495,20 @@ void ShellClient::ToggleShowDesktop()
 {
     if (m_shell && vitre_shell_v1_get_version(m_shell) >= VITRE_SHELL_V1_TOGGLE_SHOW_DESKTOP_SINCE_VERSION)
         vitre_shell_v1_toggle_show_desktop(m_shell);
+    Flush();
+}
+
+void ShellClient::StartPeek(ShellWindow const* window)
+{
+    if (m_shell && vitre_shell_v1_get_version(m_shell) >= VITRE_SHELL_V1_PEEK_SINCE_VERSION)
+        vitre_shell_v1_peek(m_shell, window ? window->m_handle : nullptr);
+    Flush();
+}
+
+void ShellClient::StopPeek()
+{
+    if (m_shell && vitre_shell_v1_get_version(m_shell) >= VITRE_SHELL_V1_STOP_PEEK_SINCE_VERSION)
+        vitre_shell_v1_stop_peek(m_shell);
     Flush();
 }
 

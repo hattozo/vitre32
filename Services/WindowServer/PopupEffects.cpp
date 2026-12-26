@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "PopupEffects.h"
 
+#include "Output.h"
 #include "Server.h"
+#include "WindowMotion.h"
 
 #include <algorithm>
 #include <cmath>
 #include <ctime>
+#include <utility>
 
 namespace Vitre {
 
@@ -144,6 +147,98 @@ private:
     double m_start { Now() };
 };
 
+// A picture of the popup takes its place, as nothing behind its glass is blurred
+// while it moves.
+class PopupEffects::Rising {
+public:
+    static constexpr double RiseTime = 170; // as filmed
+    static constexpr double SinkTime = 120;
+    static constexpr double Way = 16;
+
+    Rising(Server& server, wlr_scene_tree* tree, wlr_box const& area, bool sinks)
+        : m_server(server)
+        , m_area(area)
+        , m_sinks(sinks)
+        , m_picture(std::make_shared<Picture>(server.GetSceneRenderer(), std::vector { tree }, area))
+    {
+        if (sinks) {
+            auto const* output = server.OutputUnderCursor();
+            if (!output || !m_picture->Freeze(output->Area(), output->Handle()->scale))
+                return;
+            int x = 0;
+            int y = 0;
+            wlr_scene_node_coords(&tree->node, &x, &y);
+            m_area.x += x;
+            m_area.y += y;
+            m_node = std::make_unique<PictureNode>(server.GetSceneRenderer(), server.LayerTree(Layer::Menu), m_picture);
+        } else {
+            m_tree = tree;
+            m_node = std::make_unique<PictureNode>(server.GetSceneRenderer(), tree, m_picture);
+            server.GetSceneRenderer().SetHidden(&tree->node, true);
+            m_destroy.Connect(tree->node.events.destroy, [this](void*) { Show(); });
+        }
+        Update();
+    }
+    ~Rising() { Show(); }
+    Rising(Rising const&) = delete;
+    Rising& operator=(Rising const&) = delete;
+
+    wlr_scene_tree* Tree() const { return m_tree; }
+
+    // Returns whether it goes on.
+    bool Update()
+    {
+        if (!m_node || !m_node->Node() || (!m_sinks && !m_tree))
+            return false;
+        double const progress = (Now() - m_start) / (m_sinks ? SinkTime : RiseTime) / WindowMotions::Slowness();
+        if (progress >= 1) {
+            Show();
+            return false;
+        }
+        double const shown = m_sinks ? 1 - progress : progress;
+        double const down = m_sinks ? 0 : Way * (1 - shown) * (1 - shown);
+        m_node->Update(Motion::Flat({ double(m_area.x), m_area.y + down, double(m_area.width), double(m_area.height) }), shown);
+        return true;
+    }
+
+private:
+    void Show()
+    {
+        auto* tree = std::exchange(m_tree, nullptr);
+        if (!tree)
+            return;
+        m_server.GetSceneRenderer().SetHidden(&tree->node, false);
+        m_destroy.Disconnect();
+        m_server.DamageScreens();
+    }
+
+    Server& m_server;
+    wlr_box m_area;
+    bool m_sinks;
+    std::shared_ptr<Picture> m_picture;
+    std::unique_ptr<PictureNode> m_node;
+    wlr_scene_tree* m_tree { nullptr };
+    double m_start { Now() };
+    WlListener m_destroy;
+};
+
+void PopupEffects::Rise(wlr_scene_tree* tree, wlr_box const& area)
+{
+    if (!m_server.AnimatesWindows() || !m_server.HasGlass() || !m_server.GetSceneRenderer().CanDrawPictures() || wlr_box_empty(&area))
+        return;
+    m_rising.push_back(std::make_unique<Rising>(m_server, tree, area, false));
+    wl_event_source_timer_update(m_timer, s_interval);
+}
+
+void PopupEffects::Sink(wlr_scene_tree* tree, wlr_box const& area)
+{
+    std::erase_if(m_rising, [&](auto const& effect) { return effect->Tree() == tree; });
+    if (!m_server.AnimatesWindows() || !m_server.HasGlass() || !m_server.GetSceneRenderer().CanDrawPictures() || wlr_box_empty(&area))
+        return;
+    m_rising.push_back(std::make_unique<Rising>(m_server, tree, area, true));
+    wl_event_source_timer_update(m_timer, s_interval);
+}
+
 PopupEffects::PopupEffects(Server& server)
     : m_server(server)
     , m_timer(wl_event_loop_add_timer(wl_display_get_event_loop(server.Display()), [](void* data) {
@@ -190,7 +285,8 @@ void PopupEffects::Update()
 {
     std::erase_if(m_appearing, [](auto const& effect) { return effect->Apply(); });
     std::erase_if(m_vanishing, [](auto const& effect) { return !effect->Update(); });
-    if (!m_appearing.empty() || !m_vanishing.empty())
+    std::erase_if(m_rising, [](auto const& effect) { return !effect->Update(); });
+    if (!m_appearing.empty() || !m_vanishing.empty() || !m_rising.empty())
         wl_event_source_timer_update(m_timer, s_interval);
 }
 

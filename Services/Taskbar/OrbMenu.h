@@ -79,6 +79,8 @@ private:
     void OpenRecent(Item const&);
     void OpenPowerMenu(Item const&);
     void SwitchPicture(QIcon const&);
+    void Paint(QPainter&);
+    QPixmap Rendered();
     void PaintItem(QPainter&, Item const&, bool isSelected);
     void PaintPicture(QPainter&);
     void PaintClassic();
@@ -101,6 +103,8 @@ private:
     QTimer m_opens;   // a menu, once the pointer rests
     QTimer m_changes; // the picture, in the same way
     QVariantAnimation m_fade;
+    QVariantAnimation m_viewFade; // from one list to another
+    QPixmap m_viewBefore;
     QPixmap m_picture; // null for that of the user
     QPixmap m_pictureBefore;
     QIcon m_nextPicture;

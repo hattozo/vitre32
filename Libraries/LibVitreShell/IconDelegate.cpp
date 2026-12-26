@@ -26,6 +26,15 @@ IconDelegate::IconDelegate(bool onDesktop, QObject* parent)
     }
 }
 
+void IconDelegate::SetIconSize(int size)
+{
+    if (!m_isVista)
+        return;
+    m_iconSize = size;
+    m_cell = size >= 96 ? QSize(116, 162) : size <= 32 ? QSize(76, 98) : QSize(80, 114);
+    m_labelTop = size + 6;
+}
+
 // Whole words, on at most two lines, or as many as it takes.
 QStringList IconDelegate::Lines(QFontMetrics const& metrics, QString const& text, bool all) const
 {

@@ -5,7 +5,7 @@
     SPDX-License-Identifier: BSD-2-Clause
   </copyright>
 
-  <interface name="vitre_shell_v1" version="14">
+  <interface name="vitre_shell_v1" version="15">
     <description summary="workspaces and theme of the Vitre32 desktop">
       For Vitre32's own shell components, such as the taskbar's workspace
       picker. On binding, the compositor sends workspace_count and
@@ -230,6 +230,7 @@
     <enum name="popup_effect">
       <entry name="none" value="0" summary="come and go at once"/>
       <entry name="dropdown" value="1" summary="slide open, and go at once"/>
+      <entry name="rise" value="2" since="15" summary="fade while they move a bit, with their glass"/>
     </enum>
 
     <request name="set_popup_effect" since="6">
@@ -433,6 +434,17 @@
       <arg name="width" type="int"/>
       <arg name="height" type="int"/>
     </request>
+
+    <request name="peek" since="15">
+      <description summary="look through all windows">
+        They turn to glass, so that the desktop is seen, or one of them, also if it
+        is minimized. It ends with stop_peek, and once another window is active.
+        Nothing happens without glass.
+      </description>
+      <arg name="toplevel" type="object" interface="zwlr_foreign_toplevel_handle_v1" allow-null="true"/>
+    </request>
+
+    <request name="stop_peek" since="15"/>
 
     <enum name="modifiers" bitfield="true">
       <entry name="shift" value="1"/>

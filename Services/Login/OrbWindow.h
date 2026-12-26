@@ -15,7 +15,10 @@ class OrbWindow final : public QWidget {
 public:
     // Only once after the computer started, and with its pictures. `state` is the
     // file that remembers when it was seen.
-    static bool IsWanted(QString const& state);
+    static bool IsWanted();
+    // Whether nobody has seen the login screen since the computer was started, which it
+    // remembers
+    static bool IsFirst(QString const& state);
     OrbWindow();
 
 Q_SIGNALS:

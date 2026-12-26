@@ -33,13 +33,18 @@ static constexpr clockid_t s_sinceStart = CLOCK_BOOTTIME;
 static constexpr clockid_t s_sinceStart = CLOCK_MONOTONIC;
 #endif
 
-bool OrbWindow::IsWanted(QString const& state)
+bool OrbWindow::IsWanted()
 {
-    if (!LogonView::IsAvailable() || (ImportedBitmap("Orb1").isNull() && ImportedBitmap("BootFlag").isNull()) || qEnvironmentVariableIsSet("VITRE_SECOND_LOGIN"))
+    if (!LogonView::IsAvailable() || (ImportedBitmap("Orb1").isNull() && ImportedBitmap("BootFlag").isNull()))
         return false;
     // Windows 7 has another one, which begins before anything of ours can run.
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
-    if (!settings.GetBool("Login", "ShowOrb").value_or(XdgPaths::Edition() == "Vista"))
+    return settings.GetBool("Login", "ShowOrb").value_or(XdgPaths::Edition() == "Vista");
+}
+
+bool OrbWindow::IsFirst(QString const& state)
+{
+    if (qEnvironmentVariableIsSet("VITRE_SECOND_LOGIN"))
         return false;
     auto const start = QSysInfo::bootUniqueId().toStdString();
     auto file = ConfigFile::Load(state.toStdString()).value_or(ConfigFile {});

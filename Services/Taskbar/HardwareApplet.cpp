@@ -43,7 +43,8 @@ HardwareApplet::HardwareApplet(QWidget* parent)
 {
     qDBusRegisterMetaType<Interfaces>();
     qDBusRegisterMetaType<Objects>();
-    setFixedWidth(16);
+    setFixedSize(TrayCell());
+    connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, [this] { setFixedSize(TrayCell()); });
     hide();
     setToolTip(XdgPaths::Edition() == "2000" ? tr("Unplug or Eject Hardware") : tr("Safely Remove Hardware"));
     m_soon.setSingleShot(true);
@@ -135,7 +136,7 @@ void HardwareApplet::Refresh()
 void HardwareApplet::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
-    QIcon::fromTheme(QStringLiteral("remove-hardware"), QIcon::fromTheme(QStringLiteral("media-eject"), QIcon::fromTheme(QStringLiteral("drive-removable-media")))).paint(&painter, 0, (height() - 16) / 2, 16, 16);
+    QIcon::fromTheme(QStringLiteral("remove-hardware"), QIcon::fromTheme(QStringLiteral("media-eject"), QIcon::fromTheme(QStringLiteral("drive-removable-media")))).paint(&painter, PaintTrayCell(painter, *this));
 }
 
 // Both buttons show the same, as nothing else is of use here.

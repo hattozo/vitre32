@@ -82,6 +82,7 @@ static constexpr int s_programs = 9; // those that are used most
 static constexpr int s_programStep = 38;
 static constexpr int s_rest = 400;  // milliseconds until something happens
 static constexpr int s_fade = 350;
+static constexpr int s_viewFade = 250; // as filmed
 static constexpr int s_mostResults = 60;
 static constexpr int s_mostFiles = 30;
 
@@ -160,6 +161,14 @@ OrbMenu::OrbMenu(Launcher& launcher, ShellClient& shell, StartMenu& other, QWidg
     m_fade.setEndValue(1.0);
     m_fade.setDuration(s_fade);
     connect(&m_fade, &QVariantAnimation::valueChanged, this, [this] { update(Now().picture.translated(0, Overhang())); });
+    m_viewFade.setStartValue(0.0);
+    m_viewFade.setEndValue(1.0);
+    m_viewFade.setDuration(s_viewFade);
+    connect(&m_viewFade, &QVariantAnimation::valueChanged, this, qOverload<>(&QWidget::update));
+    connect(&m_viewFade, &QVariantAnimation::finished, this, [this] {
+        m_viewBefore = {};
+        update();
+    });
     connect(&other, &StartMenu::Rebuilt, this, &OrbMenu::Refresh);
     TakeMeasures();
     Fill();
@@ -264,12 +273,10 @@ void OrbMenu::AddPlaces()
     of(QStandardPaths::MusicLocation);
     line();
     if (!isSeven) {
-        add("document-open-recent", tr("Recent Items"), {}, {}, m_other.Documents());
+        if (KeepsItems())
+            add("document-open-recent", tr("Recent Items"), {}, {}, m_other.Documents());
     } else {
-        for (auto const* action : m_other.Programs()->actions()) {
-            if (action->menu() && WithoutKeys(action->text()) == tr("Games"))
-                add("applications-games", tr("Games"), {}, {}, action->menu());
-        }
+        add("games-explorer", tr("Games"), tr("Play and manage games on your computer."), [] { RunOwn("FileManager", { QStringLiteral("control:/Games") }); });
     }
     add("computer", tr("Computer"), tr("See the disk drives and other hardware connected to your computer."), [] { RunOwn("FileManager", { QStringLiteral("computer:/") }); });
     page("SystemInformation");
@@ -303,6 +310,26 @@ void OrbMenu::AddPlaces()
         // Then it is the red one, which turns the computer off.
         sleep.hint = tr("Closes all open programs, ends the session, and turns off your computer.");
         sleep.start = [this] { SessionEnd::Start(m_shell, Power::Action::ShutDown); };
+        sleep.text = tr("Shut down");
+        // In Windows 7, the user can choose what it does.
+        auto const choice = isSeven ? ReadSettings().Get("StartMenu", "PowerButton").value_or("") : std::string();
+        auto const use = [&](QString const& name, QString const& hint, std::function<void()> act) {
+            sleep.text = name;
+            sleep.hint = hint;
+            sleep.start = std::move(act);
+        };
+        if (choice == "Restart")
+            use(tr("Restart"), tr("Closes all open programs, ends the session, and starts the computer again."), [this] { SessionEnd::Start(m_shell, Power::Action::Restart); });
+        else if (choice == "LogOff")
+            use(tr("Log off"), tr("Closes your programs and logs you off."), [this] { SessionEnd::Start(m_shell, {}); });
+        else if (choice == "Lock")
+            use(tr("Lock"), tr("Locks this computer."), [this] { m_shell.Lock(); });
+        else if (choice == "SwitchUser" && SwitchUser::IsAvailable())
+            use(tr("Switch user"), tr("Switch users without closing programs."), [] { SwitchUser::LockAndLeave(); });
+        else if (choice == "Sleep")
+            use(tr("Sleep"), sleep.hint, [] { Power::Do(Power::Action::StandBy); });
+        else if (choice == "Hibernate")
+            use(tr("Hibernate"), tr("Saves your session and turns off the computer."), [] { Power::Do(Power::Action::Hibernate); });
         sleep.depth = 1;
     }
     m_items << sleep;
@@ -410,26 +437,29 @@ void OrbMenu::AddResults()
     auto const words = text.split(QLatin1Char(' '), Qt::SkipEmptyParts);
     auto const& now = Now();
     int const begin = IsClassic() ? now.list.y() : 11;
-    int const rowLeft = IsClassic() ? now.list.x() : 15;
-    int const rowWidth = IsClassic() ? now.list.width() : HasSevenLook() ? 378 : 242;
+    bool const isSeven = HasSevenLook();
+    int const rowHeight = isSeven ? 22 : now.rowHeight;
+    int const headingHeight = isSeven ? 31 : 23;
+    int const rowLeft = IsClassic() ? now.list.x() : isSeven ? 24 : 15;
+    int const rowWidth = IsClassic() ? now.list.width() : isSeven ? 372 : 242;
     int y = begin;
     int count = 0;
     auto const add = [&](QIcon const& icon, QString const& name, QString const& hint, QString const& id, std::function<void()> start) {
-        Item item { Kind::Row, { rowLeft, y, rowWidth, now.rowHeight }, icon, name };
+        Item item { Kind::Row, { rowLeft, y, rowWidth, rowHeight }, icon, name };
         item.hint = hint;
         item.id = id;
         item.start = std::move(start);
         item.scrolls = true;
         m_items << item;
-        y += Now().rowHeight;
+        y += rowHeight;
         ++count;
     };
     auto const heading = [&](QString const& name) {
-        if (y > begin)
+        if (y > begin && !isSeven)
             y += 4;
-        m_items << Item { Kind::Heading, { rowLeft, y, rowWidth, 23 }, {}, name };
+        m_items << Item { Kind::Heading, { isSeven ? 9 : rowLeft, y, isSeven ? 390 : rowWidth, headingHeight }, {}, name };
         m_items.last().scrolls = true;
-        y += 23;
+        y += headingHeight;
     };
 
     // Programs, also those of Wine. What begins with the text comes first, and
@@ -463,7 +493,7 @@ void OrbMenu::AddResults()
     }
     std::ranges::stable_sort(programs, [](auto const& a, auto const& b) { return a.rank != b.rank ? a.rank < b.rank : a.name.localeAwareCompare(b.name) < 0; });
     if (!programs.isEmpty() || !settings.isEmpty())
-        heading(tr("Programs"));
+        heading(!isSeven || programs.isEmpty() ? isSeven ? tr("Control Panel (%1)").arg(settings.size()) : tr("Programs") : tr("Programs (%1)").arg(programs.size()));
     for (auto const& found : std::as_const(programs)) {
         if (count >= s_mostResults)
             break;
@@ -472,16 +502,18 @@ void OrbMenu::AddResults()
                 action->trigger();
         });
     }
+    if (isSeven && !programs.isEmpty() && !settings.isEmpty())
+        heading(tr("Control Panel (%1)").arg(settings.size()));
     for (auto const& entry : std::as_const(settings))
         add(Launcher::IconFor(&entry), QString::fromStdString(entry.name), QString::fromStdString(entry.comment), QString::fromStdString(entry.id), [this, entry] { m_launcher.Launch(entry); });
 
     auto files = m_files->Find(text, s_mostFiles);
-    for (auto const& path : RecentFiles(50)) {
+    for (auto const& path : KeepsItems() ? RecentFiles(50) : QStringList {}) {
         if (!files.contains(path) && std::ranges::all_of(words, [&](auto const& word) { return QFileInfo(path).fileName().contains(word, Qt::CaseInsensitive); }))
             files << path;
     }
     if (!files.isEmpty())
-        heading(tr("Files"));
+        heading(isSeven ? tr("Files (%1)").arg(files.size()) : tr("Files"));
     for (auto const& path : std::as_const(files)) {
         QFileInfo const file(path);
         add(file.isDir() ? QIcon::fromTheme(QStringLiteral("folder")) : Launcher::IconForFile(file), file.fileName(), QDir::toNativeSeparators(path), {}, [this, file] { m_launcher.OpenFile(file); });
@@ -489,10 +521,12 @@ void OrbMenu::AddResults()
     if (count == 0)
         m_items << Item { Kind::Message, { rowLeft, 11, rowWidth, 20 }, {}, tr("No items match your search.") };
 
-    int below = ResultsEnd() - 2 * 22 - 2;
+    int below = ResultsEnd() - (isSeven ? 1 : 2) * 22 - (isSeven ? 6 : 2);
     auto const icon = QIcon::fromTheme(QStringLiteral("search"), QIcon::fromTheme(QStringLiteral("system-search")));
     for (bool const isInternet : { false, true }) {
-        Item item { Kind::Row, { IsClassic() ? rowLeft : now.left, below, IsClassic() ? rowWidth : now.itemWidth, 22 }, icon, isInternet ? tr("Search the Internet") : tr("Search Everywhere") };
+        if (isInternet && isSeven)
+            break; // which only offers this if an administrator wants it
+        Item item { Kind::Row, { IsClassic() ? rowLeft : now.left, below, IsClassic() ? rowWidth : now.itemWidth, 22 }, icon, isInternet ? tr("Search the Internet") : isSeven ? tr("See more results") : tr("Search Everywhere") };
         item.start = isInternet ? std::function<void()>([text] { Launcher::Run({ QStringLiteral("xdg-open"), QStringLiteral("https://duckduckgo.com/?q=") + QString::fromUtf8(QUrl::toPercentEncoding(text)) }); })
                                 : [text] { RunOwn("FileManager", { QStringLiteral("--search"), text }); };
         m_items << item;
@@ -508,22 +542,40 @@ void OrbMenu::AddResults()
 
 void OrbMenu::SetView(View view)
 {
+    // In Windows 7, the last one fades into the next.
+    bool const fades = HasSevenLook() && isVisible() && m_view != view;
+    auto const before = fades ? Rendered() : QPixmap();
     if (m_view != view)
         m_scrollBar->setValue(0);
     m_view = view;
     Fill();
+    if (fades) {
+        m_viewBefore = before;
+        m_viewFade.stop();
+        m_viewFade.start();
+    }
+}
+
+QPixmap OrbMenu::Rendered()
+{
+    QPixmap picture(size() * devicePixelRatioF());
+    picture.setDevicePixelRatio(devicePixelRatioF());
+    picture.fill(Qt::transparent);
+    QPainter painter(&picture);
+    Paint(painter);
+    return picture;
 }
 
 void OrbMenu::UpdateScrollBar(int bottom)
 {
     auto const& list = Now().list;
-    int const end = m_view == View::Results ? ResultsEnd() - 1 - 2 * 22 - 4 : Now().listEnd - 2;
+    int const end = m_view == View::Results ? ResultsEnd() - 1 - (HasSevenLook() ? 28 : 2 * 22 + 4) : Now().listEnd - 2;
     int const page = end - list.y();
     int const width = m_scrollBar->sizeHint().width();
     int const right = HasSevenLook() && m_view == View::Results ? 402 : list.right() + 1;
     m_scrollBar->setGeometry(right - width, list.top() + Overhang(), width, page);
     m_scrollBar->setPageStep(page);
-    m_scrollBar->setSingleStep(Now().rowHeight);
+    m_scrollBar->setSingleStep(HasSevenLook() && m_view == View::Results ? 22 : Now().rowHeight);
     m_scrollBar->setRange(0, std::max(0, bottom - end));
     m_scrollBar->setVisible(bottom > end);
 }
@@ -628,7 +680,7 @@ void OrbMenu::OpenPowerMenu(Item const& item)
         add(tr("&Sleep"), [] { Power::Do(Power::Action::StandBy); });
     if (Power::CanHibernate())
         add(tr("&Hibernate"), [] { Power::Do(Power::Action::Hibernate); });
-    if (!HasSevenLook())
+    if (!HasSevenLook() || !ReadSettings().Get("StartMenu", "PowerButton").value_or("ShutDown").starts_with("ShutDown"))
         add(tr("Sh&ut Down"), [this] { SessionEnd::Start(m_shell, Power::Action::ShutDown); });
     auto const area = Shown(item);
     menu->popup(mapToGlobal(QPoint(area.right() + 1, area.bottom() + 1)) - QPoint(0, menu->sizeHint().height()));
@@ -736,10 +788,15 @@ void OrbMenu::PaintItem(QPainter& painter, Item const& item, bool isSelected)
         return;
     }
     case Kind::Heading: {
-        painter.setPen(QColor(0, 51, 153));
+        painter.setPen(HasSevenLook() ? QColor(30, 57, 145) : QColor(0, 51, 153));
+        if (HasSevenLook()) {
+            auto large = font();
+            large.setPixelSize(15);
+            painter.setFont(large);
+        }
         painter.drawText(area.adjusted(8, 0, 0, -2), left, item.text);
         int const from = area.x() + 8 + painter.fontMetrics().horizontalAdvance(item.text) + 5;
-        painter.fillRect(from, area.y() + 10, area.right() - 10 - from, 1, QColor(210, 224, 239));
+        painter.fillRect(from, HasSevenLook() ? area.y() + 15 : area.y() + 10, area.right() - 10 - from, 1, QColor(210, 224, 239));
         return;
     }
     case Kind::Message:
@@ -748,7 +805,7 @@ void OrbMenu::PaintItem(QPainter& painter, Item const& item, bool isSelected)
         return;
     case Kind::Place:
         if (isSelected)
-            skin.Draw(canvas, FromQRect(area), "startmenuplacelistcomposited::listview.listitem(selected)");
+            skin.Draw(canvas, FromQRect(area), HasSevenLook() ? "startpanelpriv.36" : "startmenuplacelistcomposited::listview.listitem(selected)");
         painter.setPen(Qt::white);
         painter.drawText(area.adjusted(9, 0, item.menu ? -16 : -4, 0), left, painter.fontMetrics().elidedText(item.text, Qt::ElideRight, area.width() - (item.menu ? 23 : 11)));
         for (int row = 0; item.menu && row < 4; ++row)
@@ -760,7 +817,7 @@ void OrbMenu::PaintItem(QPainter& painter, Item const& item, bool isSelected)
             bool const isOnWhite = m_view == View::Results || !HasGlassLook();
             skin.Draw(canvas, FromQRect(area), isOnWhite ? "startpanelpriv.logoffbuttonbasic" : "startpanelpriv.logoffbutton", !isSelected ? 0 : m_isPressed ? 2 : 1);
             painter.setPen(isOnWhite ? Qt::black : Qt::white);
-            painter.drawText(area, Qt::AlignCenter, tr("Shut down"));
+            painter.drawText(area, Qt::AlignCenter, item.text);
             return;
         }
         // Six buttons in a row; those for updates are not in use.
@@ -775,8 +832,19 @@ void OrbMenu::PaintItem(QPainter& painter, Item const& item, bool isSelected)
     {
         bool const isOnWhite = HasSevenLook() && (m_view == View::Results || !HasGlassLook());
         skin.Draw(canvas, FromQRect(area), !HasSevenLook() ? "startpanel.logoffsplitbuttondropdown" : isOnWhite ? "startpanelpriv.logoffsplitbuttondropdownbasic" : "startpanelpriv.logoffsplitbuttondropdown", !isSelected ? 0 : m_isPressed ? 2 : 1);
+        if (HasSevenLook() && !isOnWhite) {
+            // White with a dark edge
+            static constexpr int inside[] = { 7, 5, 3, 1 };
+            for (int column = 0; column < 6; ++column)
+                painter.fillRect(area.x() + 8 + column, area.y() + 6 + std::max(0, column - 1), 1, 9 - 2 * std::max(0, column - 1), QColor(52, 64, 78));
+            for (int column = 0; column < 4; ++column) {
+                painter.fillRect(area.x() + 9 + column, area.y() + 7 + column, 1, inside[column], Qt::white);
+                painter.fillRect(area.x() + 9 + column, area.y() + 11, 1, 3 - column, QColor(226, 232, 238));
+            }
+            return;
+        }
         for (int row = 0; row < 4; ++row)
-            painter.fillRect(area.x() + 10 + row, area.y() + (HasSevenLook() ? 7 : 8) + row, 1, 7 - 2 * row, isOnWhite ? Qt::black : Qt::white);
+            painter.fillRect(area.x() + 10 + row, area.y() + (HasSevenLook() ? 7 : 8) + row, 1, 7 - 2 * row, isOnWhite ? QColor(62, 62, 62) : QColor(Qt::white));
     }
         return;
     case Kind::User:
@@ -933,11 +1001,27 @@ void OrbMenu::paintEvent(QPaintEvent*)
         PaintClassic();
         return;
     }
-    auto const* skin = ThemeWatcher::Instance().Current().GetSkin();
     QPainter painter(this);
     painter.setCompositionMode(QPainter::CompositionMode_Source);
     painter.fillRect(rect(), Qt::transparent);
     painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
+    if (m_viewFade.state() != QAbstractAnimation::Running || m_viewBefore.isNull()) {
+        Paint(painter);
+        return;
+    }
+    // Both together are never more than one of them.
+    double const part = m_viewFade.currentValue().toDouble();
+    auto const next = Rendered();
+    painter.setOpacity(1 - part);
+    painter.drawPixmap(0, 0, m_viewBefore);
+    painter.setCompositionMode(QPainter::CompositionMode_Plus);
+    painter.setOpacity(part);
+    painter.drawPixmap(0, 0, next);
+}
+
+void OrbMenu::Paint(QPainter& painter)
+{
+    auto const* skin = ThemeWatcher::Instance().Current().GetSkin();
     QtCanvas canvas(painter);
     auto const& now = Now();
     int const top = now.overhang;
@@ -1180,7 +1264,7 @@ bool OrbMenu::HandleKey(QKeyEvent& event)
     case Qt::Key_Enter: {
         // What nobody knows may still be a command.
         bool const isKnown = std::ranges::any_of(m_items, [](auto const& item) { return item.kind == Kind::Row && item.scrolls; });
-        if (m_view == View::Results && !isKnown && (m_selected < 0 || m_items[m_selected].area.y() == Now().list.bottom() + 1 - 2 * 22 - 2)) {
+        if (m_view == View::Results && !isKnown && (m_selected < 0 || !m_items[m_selected].scrolls)) {
             auto const text = m_search->text().trimmed();
             close();
             QTimer::singleShot(0, qApp, [this, text] { RunText(m_launcher, text); });

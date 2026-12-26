@@ -8,6 +8,7 @@
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreShell/LogonView.h>
+#include <LibVitreCore/XdgPaths.h>
 #include <LibVitreShell/StartSound.h>
 #include <LibVitreShell/Welcome.h>
 #include <LibVitreWayland/ShellClient.h>
@@ -67,8 +68,16 @@ int main(int argc, char** argv)
         screen->showFullScreen();
         window.reset(screen);
     };
-    if (!OrbWindow::IsWanted(state)) {
+    bool const isFirst = OrbWindow::IsFirst(state);
+    auto const playStart = [&] {
+        auto const last = ConfigFile::Load(state.toStdString()).value_or(ConfigFile {});
+        StartSound::Play(QString::fromStdString(last.Get("Last", "User").value_or("")), &app);
+    };
+    if (!isFirst || !OrbWindow::IsWanted()) {
         show();
+        // By the user's wish, Windows 7 is heard even so.
+        if (isFirst && XdgPaths::IsSince("7"))
+            playStart();
         return app.exec();
     }
     auto* orb = new OrbWindow;
@@ -80,7 +89,6 @@ int main(int argc, char** argv)
         });
     }, Qt::QueuedConnection);
     orb->showFullScreen();
-    auto const last = ConfigFile::Load(state.toStdString()).value_or(ConfigFile {});
-    StartSound::Play(QString::fromStdString(last.Get("Last", "User").value_or("")), &app);
+    playStart();
     return app.exec();
 }

@@ -37,6 +37,7 @@ private:
     void MoveSelectionToTrash();
     void EditName(QString const& file);
     void LoadSettings();
+    void SetIconSize(int);
     enum class Order { Name, Size, Type, Date };
     void AddArrangements(QMenu&);
     void Arrange(Order);
@@ -56,6 +57,7 @@ private:
     bool m_iconsHidden { false }; // at the end of a session
     bool m_iconsOff { false };    // as the user wants it
     bool m_autoArrange { false };
+    int m_iconSize { 48 }; // since Windows Vista
     QHash<QString, QPoint> m_places; // column and row, by the model's key
     QPoint m_pressedAt;
 };

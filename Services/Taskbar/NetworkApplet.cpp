@@ -41,7 +41,6 @@ bool NetworkApplet::IsWanted()
 NetworkApplet::NetworkApplet(QWidget* parent)
     : QWidget(parent)
 {
-    setFixedWidth(16);
     connect(&m_timer, &QTimer::timeout, this, &NetworkApplet::Update);
     connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, &NetworkApplet::Update);
     m_timer.start(500);
@@ -102,6 +101,7 @@ QString NetworkApplet::Speed() const
 void NetworkApplet::Update()
 {
     bool const isWanted = IsWanted();
+    setFixedSize(TrayCell());
     m_timer.setInterval(isWanted ? 500 : 5000);
     auto const now = isWanted ? Read() : State {};
     bool const isSame = now.adapter == m_state.adapter;
@@ -143,19 +143,36 @@ void NetworkApplet::Update()
     }
 }
 
+QSize NetworkApplet::sizeHint() const { return TrayCell(); }
+
+// Those of Windows 7 don't show what is sent and received.
+QString NetworkApplet::IconName() const
+{
+    if (!m_state.isConnected)
+        return m_state.isWireless && XdgPaths::IsSince("7") ? QStringLiteral("network-wireless-offline") : QStringLiteral("network-offline");
+    if (XdgPaths::IsSince("Vista") && m_state.isWireless && m_state.signal >= 0) {
+        int const signal = m_state.signal;
+        return QStringLiteral("network-wireless-signal-") + QLatin1String(signal > 80 ? "excellent" : signal > 60 ? "good" : signal > 40 ? "ok" : signal > 20 ? "weak" : "poor");
+    }
+    if (XdgPaths::IsSince("7"))
+        return m_state.leadsOut ? QStringLiteral("network-idle") : QStringLiteral("network-local-idle");
+    return QLatin1String(m_isSending && m_isReceiving ? "network-transmit-receive" : m_isSending ? "network-transmit" : m_isReceiving ? "network-receive" : "network-idle");
+}
+
 void NetworkApplet::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
-    auto const* name = !m_state.isConnected ? "network-offline"
-        : m_isSending && m_isReceiving      ? "network-transmit-receive"
-        : m_isSending                       ? "network-transmit"
-        : m_isReceiving                     ? "network-receive"
-                                            : "network-idle";
-    QIcon::fromTheme(QLatin1String(name), QIcon::fromTheme(QStringLiteral("network-workgroup"))).paint(&painter, 0, (height() - 16) / 2, 16, 16);
+    QIcon::fromTheme(IconName(), QIcon::fromTheme(QStringLiteral("network-workgroup"))).paint(&painter, PaintTrayCell(painter, *this));
 }
 
 bool NetworkApplet::event(QEvent* event)
 {
+    if (event->type() == QEvent::ToolTip && XdgPaths::IsSince("7")) {
+        auto const text = !m_state.isConnected ? tr("Not connected\nNo connections are available")
+                                               : (m_network.isEmpty() ? tr("Network") : m_network) + QLatin1Char('\n') + (m_state.leadsOut ? tr("Internet access") : tr("No Internet access"));
+        QToolTip::showText(static_cast<QHelpEvent*>(event)->globalPos(), text, this);
+        return true;
+    }
     if (event->type() == QEvent::ToolTip) {
         QStringList lines { NameOf(m_state) };
         if (m_state.isConnected && !Speed().isEmpty())
@@ -186,20 +203,22 @@ void NetworkApplet::OpenFlyout()
     contents.hasWireless = HasWireless();
     if (m_state.isConnected) {
         contents.title = tr("Currently connected to:");
-        contents.name = m_network.isEmpty() ? NameOf(m_state) : m_network;
-        contents.access = tr("Access: %1").arg(m_state.leadsOut ? tr("Local and Internet") : tr("Local only"));
-        contents.icon = QIcon::fromTheme(QStringLiteral("network-idle"), QIcon::fromTheme(QStringLiteral("network-workgroup")));
+        contents.name = !m_network.isEmpty() ? m_network : XdgPaths::IsSince("7") ? tr("Network") : NameOf(m_state);
+        contents.access = XdgPaths::IsSince("7") ? m_state.leadsOut ? tr("Internet access") : tr("No Internet access") : tr("Access: %1").arg(m_state.leadsOut ? tr("Local and Internet") : tr("Local only"));
+        contents.icon = QIcon::fromTheme(XdgPaths::IsSince("7") ? QStringLiteral("network-place-home") : QStringLiteral("network-idle"), QIcon::fromTheme(QStringLiteral("network-workgroup")));
     } else {
-        contents.title = tr("Not Connected");
-        contents.name = tr("You are currently not connected to any networks.");
-        contents.icon = QIcon::fromTheme(QStringLiteral("network-offline"), QIcon::fromTheme(QStringLiteral("network-workgroup")));
+        contents.title = XdgPaths::IsSince("7") ? tr("Not connected") : tr("Not Connected");
+        contents.name = contents.hasWireless && XdgPaths::IsSince("7") ? tr("Connections are available") : XdgPaths::IsSince("7") ? tr("No connections are available") : tr("You are currently not connected to any networks.");
+        contents.icon = QIcon::fromTheme(IconName(), QIcon::fromTheme(QStringLiteral("network-workgroup")));
     }
     m_flyout->Show(contents, *this);
 }
 
 void NetworkApplet::mousePressEvent(QMouseEvent* event)
 {
-    if (event->button() == Qt::LeftButton && XdgPaths::IsSince("Vista"))
+    if (event->button() == Qt::LeftButton && XdgPaths::IsSince("7") && m_flyout && m_flyout->isVisible())
+        m_flyout->hide();
+    else if (event->button() == Qt::LeftButton && XdgPaths::IsSince("Vista"))
         OpenFlyout();
     else
         QWidget::mousePressEvent(event);
@@ -215,6 +234,13 @@ void NetworkApplet::contextMenuEvent(QContextMenuEvent* event)
 {
     auto* menu = new QMenu(this);
     menu->setAttribute(Qt::WA_DeleteOnClose);
+    if (XdgPaths::IsSince("7")) {
+        menu->addAction(tr("T&roubleshoot problems"), this, &NetworkApplet::OpenStatus);
+        menu->addAction(tr("&Open Network and Sharing Center"), this, [] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager"), QStringLiteral("control:/NetworkCenter") }); });
+        menu->popup(BesideTaskbar(*this, event->globalPos(), menu->sizeHint(), true));
+        event->accept();
+        return;
+    }
     if (HasWireless()) {
         menu->addAction(tr("&View Available Wireless Networks"), this, &NetworkApplet::ViewNetworks);
         menu->addSeparator();

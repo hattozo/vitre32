@@ -79,11 +79,15 @@ private:
 // button that closes it. Call it before showing the window.
 void MarkAsDialog(QWidget&);
 // For popups that are no menus: they come and go at once, or slide open.
-enum class PopupEffect { None, Dropdown };
+// Those of the taskbar in Windows 7 rise a bit while they fade in.
+enum class PopupEffect { None, Dropdown, Rise };
 void SetPopupEffect(QWidget&, PopupEffect);
 // The item of a menu that was chosen fades out. Call it right before the menu
 // closes.
 void SetPopupChoice(QWidget&, QRect const& item);
+// Which program the window belongs to, by the id of its .desktop file without the
+// ending, if that is not the one of the process.
+void SetWindowProgram(QWidget&, QString const& id);
 // Above the start button, where Windows has Run. Call it before it is shown.
 void PlaceInCorner(QWidget&);
 
@@ -131,6 +135,9 @@ public:
     void ReloadTheme();
     void LogOut();
     void ToggleShowDesktop();
+    // All windows turn to glass, but for this one, or none.
+    void StartPeek(ShellWindow const*);
+    void StopPeek();
     enum class Arrangement { Cascade, TileHorizontally, TileVertically };
     void ArrangeWindows(Arrangement);
     enum class Shortcut { Run, Explorer, Search, Security /* Ctrl+Alt+Del */, PowerButton, SleepButton, LidClosed, LidOpened, Brighter, Darker };

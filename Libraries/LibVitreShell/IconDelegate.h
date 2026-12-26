@@ -15,6 +15,8 @@ public:
     // On the desktop, labels have the color of what is behind them.
     IconDelegate(bool onDesktop, QObject* parent);
 
+    // Of the icons on the desktop, since Windows Vista: 32, 48 or 96
+    void SetIconSize(int);
     QSize Cell() const { return m_cell; }
     int IconSize() const { return m_iconSize; }
 

@@ -3,6 +3,7 @@
 
 #include "SettingsPages.h"
 
+#include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/SysInfo.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
@@ -15,6 +16,8 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QKeyEvent>
+#include <QMenu>
+#include <QActionGroup>
 #include <QLocale>
 #include <QMouseEvent>
 #include <QNetworkInterface>
@@ -69,6 +72,21 @@ static constexpr struct {
     { "PlanSettings", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Edit Plan Settings"), "" },
     { "LoginScreen", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Login Screen"), "" },
     { "DevicesAndPrinters", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Devices and Printers"), "" },
+    // Since Windows 7
+    { "AllItems", QT_TRANSLATE_NOOP("Vitre::ControlPages", "All Control Panel Items"), "" },
+    { "ActionCenter", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Action Center"), "" },
+    { "ActionCenterSettings", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Change Action Center settings"), "" },
+    { "NotificationAreaIcons", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Notification Area Icons"), "" },
+    { "SystemIcons", QT_TRANSLATE_NOOP("Vitre::ControlPages", "System Icons"), "" },
+    { "Display", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Display"), "" },
+    { "ScreenResolution", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Screen Resolution"), "" },
+    { "DesktopBackground", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Desktop Background"), "" },
+    { "EaseOfAccess", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Ease of Access Center"), "" },
+    { "EaseOfAccessSee", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Make the computer easier to see"), "" },
+    { "EaseOfAccessMouse", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Make the mouse easier to use"), "" },
+    { "EaseOfAccessKeyboard", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Make the keyboard easier to use"), "" },
+    { "Games", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Games"), "" },
+    { "Libraries", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Libraries"), "" },
 };
 static constexpr int CategoryCount = 10;
 static constexpr int InFirstColumn = 5;
@@ -103,6 +121,17 @@ ControlPages::ControlPages(Launcher& launcher)
     viewport()->setMouseTracking(true);
     verticalScrollBar()->setSingleStep(20);
     connect(&launcher, &Launcher::Changed, this, &ControlPages::Arrange);
+    m_slide.setStartValue(0.0);
+    m_slide.setEndValue(1.0);
+    m_slide.setDuration(130); // as filmed
+    m_slide.setEasingCurve(QEasingCurve::OutQuad);
+    auto const move = [this] {
+        if (m_inner && m_filter.isEmpty())
+            m_inner->move(PaneSpace() - Aside(), -verticalScrollBar()->value());
+        viewport()->update();
+    };
+    connect(&m_slide, &QVariantAnimation::valueChanged, this, move);
+    connect(&m_slide, &QVariantAnimation::finished, this, move);
 }
 
 ControlPages::~ControlPages()
@@ -111,8 +140,19 @@ ControlPages::~ControlPages()
         m_asking->disconnect(this);
 }
 
+// Which are only here because they are made like one
+bool ControlPages::IsElsewhere(QString const& id) { return id == QLatin1String("Games") || id == QLatin1String("Libraries"); }
+
+bool ControlPages::HasPaneNow() const
+{
+    if (!m_filter.isEmpty() || m_onlyPane)
+        return true;
+    return m_inner ? m_inner->HasPane() : !(IsSeven() && (m_page.isEmpty() || m_page == QLatin1String("AllItems")));
+}
+
 void ControlPages::SetPage(QString const& page)
 {
+    bool const hadPane = HasPaneNow();
     m_page = page;
     m_filter.clear();
     m_focused = -1;
@@ -127,12 +167,24 @@ void ControlPages::SetPage(QString const& page)
     if (m_inner) {
         connect(m_inner, &SettingsPage::Chosen, this, &ControlPages::Chosen, Qt::QueuedConnection);
         connect(m_inner, &SettingsPage::Left, this, [this, page] {
-            Q_EMIT Chosen(page == QLatin1String("WindowColor") ? QStringLiteral("Personalization") : page == QLatin1String("PlanSettings") ? QStringLiteral("PowerOptions") : QStringLiteral("appearance"));
+            if (page == QLatin1String("NotificationAreaIcons") || page == QLatin1String("SystemIcons")) {
+                window()->close(); // it was opened from the taskbar
+                return;
+            }
+            Q_EMIT Chosen(page.startsWith(QLatin1String("EaseOfAccess")) ? QStringLiteral("EaseOfAccess") : page == QLatin1String("ActionCenterSettings") ? QStringLiteral("ActionCenter") : page == QLatin1String("ScreenResolution") ? QStringLiteral("Display") : page == QLatin1String("WindowColor") || page == QLatin1String("DesktopBackground") ? QStringLiteral("Personalization") : page == QLatin1String("PlanSettings") ? QStringLiteral("PowerOptions") : QStringLiteral("appearance"));
         }, Qt::QueuedConnection);
         m_inner->show();
     }
     Arrange();
+    // In Windows 7, the pane comes in from the left and pushes the page aside.
+    if (IsSeven() && isVisible() && !hadPane && HasPaneNow()) {
+        m_slide.stop();
+        m_slide.start();
+    }
 }
+
+// How far the pane is still beyond the edge
+int ControlPages::Aside() const { return m_slide.state() == QAbstractAnimation::Running ? qRound(PaneWidth * (1 - m_slide.currentValue().toDouble())) : 0; }
 
 void ControlPages::SetFilter(QString const& text)
 {
@@ -173,6 +225,7 @@ QList<ControlPages::Applet> ControlPages::Applets() const
     auto const display = [&](char const* tab) { return run("DisplaySettings", "-t", tab); };
     // Without glass, there is only the window for all colors.
     bool const hasGlass = ThemeWatcher::Instance().Current().HasGlass();
+    bool const isSeven = IsSeven();
     Action const colors = hasGlass ? self->Page("WindowColor") : display("appearance");
     Action const folders = [self] { Q_EMIT self->FolderOptionsWanted(); };
     QList<Applet> all {
@@ -198,15 +251,22 @@ QList<ControlPages::Applet> ControlPages::Applets() const
         { "programs", tr("Default Programs"), icon("preferences-desktop-default-applications"), run("Applets", "defaults"), { { tr("Set your default programs"), run("Applets", "defaults") }, { tr("Make a file type always open in a specific program"), folders } } },
         { "users", tr("User Accounts"), icon("system-users"), run("Applets", "users"), { { tr("Change your account picture"), run("Applets", "users") }, { tr("Add or remove user accounts"), run("Applets", "users"), true } } },
         { "appearance", tr("Personalization"), icon("preferences-desktop-theme"), self->Page("Personalization"),
-            { { tr("Change desktop background"), display("background") }, { tr("Customize colors"), colors }, { tr("Adjust screen resolution"), display("settings") }, { tr("Change screen saver"), display("screensaver") } } },
+            { { tr("Change desktop background"), isSeven ? self->Page("DesktopBackground") : display("background") }, { tr("Customize colors"), colors }, { tr("Adjust screen resolution"), isSeven ? self->Page("ScreenResolution") : display("settings") }, { tr("Change screen saver"), display("screensaver") } } },
         { "appearance", tr("Login Screen"), icon("system-users"), self->Page("LoginScreen"), { { tr("Change the background and version of the login screen"), self->Page("LoginScreen"), true } } },
         { "appearance", tr("Taskbar and Start Menu"), icon("taskbar-settings"), run("TaskbarSettings"), { { tr("Customize the Start menu"), run("TaskbarSettings") }, { tr("Change the clock"), run("TaskbarSettings") } } },
         { "appearance", tr("Folder Options"), icon("folder-options"), folders, { { tr("Specify single- or double-click to open"), folders }, { tr("Show hidden files and folders"), folders } } },
         { "appearance", tr("Fonts"), icon("folder-fonts"), run("Applets", "fonts"), { { tr("Install or remove a font"), run("Applets", "fonts") } } },
         { "clock", tr("Date and Time"), icon("preferences-system-time"), run("ClockSettings"), { { tr("Set the time and date"), run("ClockSettings"), true }, { tr("Change the time zone"), run("ClockSettings"), true } } },
         { "clock", tr("Regional and Language Options"), icon("regional-options"), run("Applets", "regional"), { { tr("Change keyboards or other input methods"), run("Applets", "keyboard") }, { tr("Change the date, time, or number format"), run("Applets", "regional") } } },
-        { "access", tr("Ease of Access Center"), icon("preferences-desktop-accessibility"), run("Applets", "accessibility"), { { tr("Change how your keyboard works"), run("Applets", "accessibility") }, { tr("Optimize visual display"), run("Applets", "accessibility") } } },
+        { "access", tr("Ease of Access Center"), icon("preferences-desktop-accessibility"), isSeven ? self->Page("EaseOfAccess") : run("Applets", "accessibility"),
+            { { tr("Change how your keyboard works"), isSeven ? self->Page("EaseOfAccessKeyboard") : run("Applets", "accessibility") }, { tr("Optimize visual display"), isSeven ? self->Page("EaseOfAccessSee") : run("Applets", "accessibility") } } },
     };
+    if (isSeven) {
+        all.prepend({ "security", tr("Action Center"), icon("action-center"), self->Page("ActionCenter"), { { tr("Review your computer's status and resolve issues"), self->Page("ActionCenter") } } });
+        all.prepend({ "system", tr("Action Center"), icon("action-center"), self->Page("ActionCenter"), { { tr("Review your computer's status and resolve issues"), self->Page("ActionCenter") } } });
+        all << Applet { "appearance", tr("Display"), icon("display-settings"), self->Page("Display"), { { tr("Make text and other items larger or smaller"), self->Page("Display") }, { tr("Adjust screen resolution"), self->Page("ScreenResolution") } } };
+        all << Applet { "appearance", tr("Notification Area Icons"), icon("notification-icons"), self->Page("NotificationAreaIcons"), { { tr("Customize icons on the taskbar"), self->Page("NotificationAreaIcons") } } };
+    }
     // What other programs bring along
     static constexpr std::array own { "DisplaySettings", "TaskbarSettings", "Fonts", "MouseSettings", "KeyboardSettings", "NetworkConnections", "UserAccounts", "PackageManager", "DefaultPrograms", "ClockSettings", "RegionalOptions", "SoundSettings", "VolumeMixer", "AccessibilityOptions", "SystemProperties", "SystemMonitor", "PowerOptions", "DeviceManager" };
     for (auto const& entry : m_launcher.Entries()) {
@@ -328,10 +388,11 @@ void ControlPages::ArrangeHome()
     if (isSeven) {
         Write(tr("Adjust your computer's settings"), 71, 20, half * 2, large, TitleColor);
         auto const view = tr("View by:");
-        auto const icons = tr("Large icons");
+        auto const icons = tr("Category");
         int const end = left + 2 * half - 20;
         int const space = fontMetrics().horizontalAdvance(icons) + 4;
-        Write(icons, end - space, 23, space + 4, font(), LinkColor, [this] { Q_EMIT ClassicViewWanted(); }, LinkHot);
+        Write(icons, end - space, 23, space + 4, font(), LinkColor, [this] { OpenViewMenu(); }, LinkHot);
+        AddTriangle(end + 4, 28);
         Write(view, end - space - fontMetrics().horizontalAdvance(view) - 14, 23, 80, font(), QColor(90, 90, 90));
     }
     // The tasks that Windows shows there
@@ -384,6 +445,90 @@ void ControlPages::ArrangeHome()
             y += height + 7;
         }
         m_height = std::max(m_height, y);
+    }
+}
+
+void ControlPages::AddTriangle(int x, int y)
+{
+    for (int row = 0; row < 4; ++row) {
+        Item line;
+        line.kind = Item::Kind::Line;
+        line.color = LinkColor;
+        line.area = QRect(x + row, y + row, 7 - 2 * row, 1);
+        m_items << line;
+    }
+}
+
+// "View by" in Windows 7
+void ControlPages::OpenViewMenu()
+{
+    auto* menu = new QMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    bool const isSmall = settings.GetBool("FileManager", "SmallControlIcons").value_or(false);
+    auto* group = new QActionGroup(menu);
+    auto const add = [&](QString const& text, bool isChecked, std::function<void()> act) {
+        auto* action = menu->addAction(text, this, std::move(act));
+        action->setCheckable(true);
+        action->setChecked(isChecked);
+        group->addAction(action);
+    };
+    auto const all = [this](bool small) {
+        auto changed = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+        changed.Set("FileManager", "SmallControlIcons", small ? "true" : "false");
+        changed.Save(XdgPaths::SettingsFile());
+        m_page == QLatin1String("AllItems") ? Arrange() : Q_EMIT Chosen(QStringLiteral("AllItems"));
+    };
+    bool const isAll = m_page == QLatin1String("AllItems");
+    add(tr("&Category"), !isAll, [this] { Q_EMIT Chosen(QString()); });
+    menu->addSeparator();
+    add(tr("&Large icons"), isAll && !isSmall, [all] { all(false); });
+    add(tr("&Small icons"), isAll && isSmall, [all] { all(true); });
+    menu->popup(QCursor::pos());
+}
+
+void ControlPages::ArrangeAll()
+{
+    bool const isSmall = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).GetBool("FileManager", "SmallControlIcons").value_or(false);
+    int const width = viewport()->width();
+    auto const large = LargeFont(font());
+    Write(tr("Adjust your computer's settings"), 17, 20, width / 2, large, TitleColor);
+    auto const view = tr("View by:");
+    auto const icons = isSmall ? tr("Small icons") : tr("Large icons");
+    int const space = fontMetrics().horizontalAdvance(icons) + 4;
+    int const end = width - 96;
+    Write(icons, end - space, 23, space + 4, font(), LinkColor, [this] { OpenViewMenu(); }, LinkHot);
+    Write(view, end - space - fontMetrics().horizontalAdvance(view) - 14, 23, 80, font(), QColor(90, 90, 90));
+    AddTriangle(end + 4, 28);
+    Item rule;
+    rule.kind = Item::Kind::Line;
+    rule.area = QRect(16, 60, width - 32, 1);
+    rule.color = QColor(214, 229, 245);
+    m_items << rule;
+    auto applets = Applets();
+    QSet<QString> known;
+    applets.removeIf([&](Applet const& applet) { return known.contains(applet.name) || (known.insert(applet.name), false); });
+    std::ranges::stable_sort(applets, [](auto const& a, auto const& b) { return a.name.localeAwareCompare(b.name) < 0; });
+    int const wide = isSmall ? 200 : 250;
+    int const high = isSmall ? 24 : 50;
+    int const columns = std::max(1, (width - 30) / wide);
+    int const size = isSmall ? 16 : 32;
+    for (int i = 0; i < applets.size(); ++i) {
+        QRect const cell(15 + i % columns * wide, 85 + i / columns * high, wide - 6, high);
+        m_sections << cell;
+        Item icon;
+        icon.kind = Item::Kind::Icon;
+        icon.area = QRect(cell.x() + 4, cell.y() + (high - size) / 2, size, size);
+        icon.icon = applets[i].icon;
+        icon.action = applets[i].action;
+        m_items << icon;
+        auto const& used = isSmall ? font() : large;
+        QFontMetrics const metrics(used);
+        int const left = cell.x() + size + (isSmall ? 10 : 15);
+        int const room = cell.right() - left;
+        int const lines = !isSmall && metrics.horizontalAdvance(applets[i].name) > room ? 2 : 1;
+        Write(applets[i].name, left, cell.y() + (high - lines * metrics.height()) / 2, room, used, SectionColor, applets[i].action, SectionHot);
+        m_height = std::max(m_height, cell.bottom() + 12);
     }
 }
 
@@ -492,12 +637,29 @@ void ControlPages::ArrangePersonalization()
 void ControlPages::ArrangeInner()
 {
     int const left = PaneSpace();
-    m_inner->setGeometry(left, 0, viewport()->width() - left, viewport()->height());
+    int const width = viewport()->width() - left;
+    int const height = std::max(viewport()->height(), m_inner->ContentHeight(width));
+    m_inner->setGeometry(left - Aside(), -verticalScrollBar()->value(), width, height);
+    m_height = height;
     if (left == 0)
         return;
     if (m_page == QLatin1String("Personalization")) {
         AddPaneLinks({}, { { tr("Change mouse pointers"), Run({ QStringLiteral("MouseSettings") }) }, { tr("Change your account picture"), Run({ QStringLiteral("Applets"), QStringLiteral("users") }) }, { tr("Change the login screen"), Page("LoginScreen"), true } }, tr("See also"),
-            { { tr("Display"), Run({ QStringLiteral("DisplaySettings"), QStringLiteral("-t"), QStringLiteral("settings") }) }, { tr("Taskbar and Start Menu"), Run({ QStringLiteral("TaskbarSettings") }) }, { tr("Ease of Access Center"), Run({ QStringLiteral("Applets"), QStringLiteral("accessibility") }) } });
+            { { tr("Display"), Page("Display") }, { tr("Taskbar and Start Menu"), Run({ QStringLiteral("TaskbarSettings") }) }, { tr("Ease of Access Center"), Page("EaseOfAccess") } });
+        return;
+    }
+    if (m_page == QLatin1String("ActionCenter")) {
+        AddPaneLinks({}, { { tr("Change Action Center settings"), Page("ActionCenterSettings") }, { tr("View performance information"), Run({ QStringLiteral("SystemMonitor") }) } }, tr("See also"),
+            { { tr("Software Update"), Run({ QStringLiteral("PackageManager") }) }, { tr("Device Manager"), Run({ QStringLiteral("DeviceManager") }) } });
+        return;
+    }
+    if (m_page == QLatin1String("Display")) {
+        AddPaneLinks({}, { { tr("Adjust resolution"), Page("ScreenResolution") }, { tr("Change display settings"), Page("ScreenResolution") }, { tr("Adjust font smoothing"), Run({ QStringLiteral("DisplaySettings"), QStringLiteral("-t"), QStringLiteral("effects") }) } }, tr("See also"),
+            { { tr("Personalization"), Page("Personalization") }, { tr("Devices and Printers"), Page("DevicesAndPrinters") } });
+        return;
+    }
+    if (m_page == QLatin1String("EaseOfAccess")) {
+        AddPaneLinks({}, {}, {}, {});
         return;
     }
     auto const power = Run({ QStringLiteral("Applets"), QStringLiteral("power") });
@@ -802,6 +964,7 @@ void ControlPages::Arrange()
     m_sections.clear();
     m_height = 0;
     m_hovered = m_pressed = m_section = -1;
+    viewport()->unsetCursor(); // what the pointer was over may be gone
     if (m_inner)
         m_inner->setVisible(m_filter.isEmpty());
     if (!m_filter.isEmpty()) {
@@ -823,6 +986,8 @@ void ControlPages::Arrange()
             ArrangePane();
         if (!m_onlyPane)
             ArrangeHome();
+    } else if (m_page == QLatin1String("AllItems")) {
+        ArrangeAll();
     } else if (m_page == QLatin1String("Personalization") && !m_inner) {
         ArrangePersonalization();
     } else if (m_page == QLatin1String("SystemInformation")) {
@@ -846,9 +1011,14 @@ void ControlPages::Arrange()
     viewport()->update();
 }
 
-void ControlPages::scrollContentsBy(int, int) { viewport()->update(); }
+void ControlPages::scrollContentsBy(int, int)
+{
+    if (m_inner && m_filter.isEmpty())
+        m_inner->move(m_inner->x(), -verticalScrollBar()->value());
+    viewport()->update();
+}
 
-QPoint ControlPages::OnPage(QPoint at) const { return at.x() < PaneWidth ? at : at + QPoint(0, verticalScrollBar()->value()); }
+QPoint ControlPages::OnPage(QPoint at) const { return at.x() < PaneWidth && HasPaneNow() ? at : at + QPoint(0, verticalScrollBar()->value()); }
 
 int ControlPages::ItemAt(QPoint at) const
 {
@@ -868,6 +1038,8 @@ void ControlPages::paintEvent(QPaintEvent*)
     auto const all = viewport()->rect();
     int const offset = verticalScrollBar()->value();
     painter.fillRect(all, skin ? QColor(Qt::white) : ToQColor(ThemeWatcher::Instance().Current()[ColorRole::Window]));
+    int const aside = Aside();
+    painter.translate(-aside, 0);
     if (m_section >= 0 && m_section < m_sections.size() && skin)
         skin->Draw(canvas, FromQRect(m_sections[m_section].translated(0, -offset)), "explorer::listview.listitem(hot)");
     auto const paint = [&](Item const& item, int number) {
@@ -905,9 +1077,7 @@ void ControlPages::paintEvent(QPaintEvent*)
         if (!m_items[i].isInPane)
             paint(m_items[i], i);
     }
-    if (m_page.isEmpty() && m_filter.isEmpty() && !m_onlyPane && IsSeven())
-        return;
-    if (m_inner && !m_inner->HasPane() && m_filter.isEmpty())
+    if (!HasPaneNow())
         return;
     // The pane with its streaks lies over it.
     QRect const pane(0, 0, PaneWidth, all.height());
@@ -938,7 +1108,7 @@ void ControlPages::mouseMoveEvent(QMouseEvent* event)
     int const item = ItemAt(at);
     int section = -1;
     for (int i = 0; i < m_sections.size(); ++i) {
-        if (at.x() >= PaneWidth && m_sections[i].contains(OnPage(at)))
+        if ((at.x() >= PaneWidth || !HasPaneNow()) && m_sections[i].contains(OnPage(at)))
             section = i;
     }
     if (item == m_hovered && section == m_section)

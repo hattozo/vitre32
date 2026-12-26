@@ -17,6 +17,7 @@
 #include "ShellProtocol.h"
 #include "Toplevel.h"
 #include "Flip.h"
+#include "GlassSheet.h"
 #include "WindowMotion.h"
 #include "WindowSwitcher.h"
 #include "Wireframe.h"
@@ -60,10 +61,14 @@ Server::~Server()
     m_switcher.reset();
     m_leavingSwitcher.reset();
     m_motions->Clear();
+    m_peek->Clear();
+    m_snap->Clear();
     for (auto* source : m_eventSources)
         wl_event_source_remove(source);
     m_effects.reset();
     m_motions.reset();
+    m_peek.reset();
+    m_snap.reset();
     m_wireframes.clear();
     m_lock.reset();
     m_shell.reset();
@@ -133,6 +138,8 @@ bool Server::Start()
 
     m_effects = std::make_unique<PopupEffects>(*this);
     m_motions = std::make_unique<WindowMotions>(*this);
+    m_peek = std::make_unique<Peek>(*this);
+    m_snap = std::make_unique<SnapPreview>(*this);
     m_curtain = std::make_unique<Curtain>(*this);
     m_curtain->Begin();
     m_effects->Load(ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}));
@@ -392,6 +399,7 @@ void Server::LoadAppearance()
         : geometry == "OnResizeOnly"               ? ShowGeometry::Resize
                                                    : ShowGeometry::Never;
     m_animateWindows = settings.GetBool("Appearance", "AnimateWindows").value_or(true);
+    m_snapsWindows = settings.GetBool("Appearance", "SnapWindows").value_or(XdgPaths::IsSince("7"));
     if (m_effects)
         m_effects->Load(settings);
     if (m_input)
@@ -417,6 +425,8 @@ void Server::ReloadTheme()
     m_switcher.reset();
     m_leavingSwitcher.reset();
     m_motions->Clear();
+    m_peek->Clear();
+    m_snap->Clear();
     LoadAppearance();
     LoadWorkspaces();
     m_monitors->Reload(ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}));
@@ -595,6 +605,7 @@ void Server::Focus(Toplevel* toplevel)
     }
 
     if (m_focused != toplevel) {
+        m_peek->Hide();
         auto* previous = m_focused;
         m_focused = toplevel;
         if (previous)
@@ -743,6 +754,9 @@ void Server::EndCycle(bool accept)
 
 void Server::WindowGone(Toplevel* toplevel)
 {
+    m_peek->Forget(*toplevel);
+    m_snap->Clear();
+    std::erase(m_shakenOff, toplevel);
     if (m_switcher && !m_switcher->Remove(toplevel))
         m_switcher.reset();
     if (m_leavingSwitcher && !m_leavingSwitcher->Remove(toplevel))
@@ -890,6 +904,26 @@ void Server::ToggleShowDesktop()
         if (toplevel->IsMinimized() && toplevel->IsOnCurrentWorkspace())
             toplevel->SetMinimized(false);
     }
+}
+
+void Server::HideOthers(Toplevel& window)
+{
+    if (auto const hidden = std::exchange(m_shakenOff, {}); !hidden.empty()) {
+        for (auto* other : hidden) {
+            if (other->IsMinimized() && other->IsOnCurrentWorkspace())
+                other->SetMinimized(false);
+        }
+        Focus(&window);
+        return;
+    }
+    std::vector<Toplevel*> others;
+    for (auto it = m_recent.rbegin(); it != m_recent.rend(); ++it) {
+        if (*it != &window && (*it)->IsVisible() && (*it)->IsInTaskbar())
+            others.push_back(*it);
+    }
+    for (auto* other : others)
+        other->SetMinimized(true);
+    m_shakenOff = std::move(others);
 }
 
 void Server::AddToplevel(std::unique_ptr<Toplevel> toplevel) { m_toplevels.push_back(std::move(toplevel)); }

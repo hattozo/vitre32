@@ -172,7 +172,8 @@ void BreadcrumbBar::SetPath(QString const& path)
     m_edit->hide();
     auto const add = [this](QString const& place, QString const& name) { m_crumbs << Crumb { place, name }; };
     if (path.startsWith(ControlPlace)) {
-        add(ControlPlace, NameOfPlace(ControlPlace));
+        if (!ControlPages::IsElsewhere(path.mid(ControlPlace.size())))
+            add(ControlPlace, NameOfPlace(ControlPlace));
         if (path != ControlPlace)
             add(path, ControlPages::NameOf(path.mid(ControlPlace.size())));
     } else if (path == ComputerPlace || path == TrashPlace) {
@@ -255,7 +256,7 @@ void BreadcrumbBar::paintEvent(QPaintEvent*)
     }
     auto const text = isClassic ? ColorOf(ColorRole::ButtonText) : QColor(Qt::black);
     auto const press = [&](QRect const& area, char const* part, int state) { isClassic ? DrawClassicButton(painter, area, state) : DrawPart(painter, area, part, state); };
-    auto const icon = m_path.startsWith(ControlPlace) ? IconOfPlace(ControlPlace) : IconOfPlace(m_path);
+    auto const icon = m_path == ControlPlace + QStringLiteral("Libraries") ? QIcon::fromTheme(QStringLiteral("vitre32-libraries")) : m_path == ControlPlace + QStringLiteral("Games") ? QIcon::fromTheme(QStringLiteral("games-explorer")) : m_path.startsWith(ControlPlace) ? IconOfPlace(ControlPlace) : IconOfPlace(m_path);
     icon.paint(&painter, 4, (height() - 16) / 2, 16, 16);
     int const middle = height() / 2;
     auto const stateOf = [this](Place const& place) { return m_open == place || m_pressed == place ? 2 : m_hovered == place ? 1 : 0; };
@@ -1069,7 +1070,21 @@ LinksPane::LinksPane()
 
 void LinksPane::SetLinks(QList<Link> links)
 {
-    m_links = std::move(links);
+    m_all = std::move(links);
+    Hide();
+}
+
+void LinksPane::Hide()
+{
+    m_links.clear();
+    bool isClosed = false;
+    for (auto const& link : std::as_const(m_all)) {
+        if (link.isHeading)
+            isClosed = m_closed.contains(link.name);
+        if (link.isHeading || link.name.isEmpty() || !isClosed)
+            m_links << link;
+    }
+    m_hovered = -1;
     setMinimumHeight(IsSeven() ? RowTop + int(m_links.size()) * RowHeight + 8 : LinkTop + int(m_links.size()) * LinkHeight + 8);
     update();
 }
@@ -1092,9 +1107,14 @@ void LinksPane::paintEvent(QPaintEvent*)
     if (IsSeven()) {
         for (int i = 0; i < m_links.size(); ++i) {
             QRect const row(1, RowTop + i * RowHeight, width() - 3, RowHeight);
+            if (m_links[i].isHere && i != m_hovered && !isClassic)
+                DrawPart(painter, row, "explorer::treeview.treeitem(selectednotfocus)");
             if (i == m_hovered)
                 isClassic ? painter.fillRect(row, ColorOf(ColorRole::Hilight)) : DrawPart(painter, row, "explorer::treeview.treeitem(hot)");
             int const x = m_links[i].isHeading ? 20 : 30;
+            // Which ones can be closed is only seen with the pointer in here.
+            if (m_links[i].isHeading && underMouse() && !isClassic)
+                DrawPart(painter, QRect(x - 16, row.top() + 2, 16, 16), "explorer::treeview.glyph", m_closed.contains(m_links[i].name) ? 0 : 1);
             m_links[i].icon.paint(&painter, x, row.top() + 2, 16, 16);
             painter.setPen(isClassic ? ColorOf(i == m_hovered ? ColorRole::HilightText : ColorRole::WindowText) : QColor(Qt::black));
             painter.drawText(row.adjusted(x + 20, 0, -4, 0), Qt::AlignLeft | Qt::AlignVCenter, painter.fontMetrics().elidedText(m_links[i].name, Qt::ElideRight, width() - x - 25));
@@ -1118,7 +1138,7 @@ void LinksPane::mouseMoveEvent(QMouseEvent* event)
 {
     if (int const row = At(event->position().toPoint()); row != m_hovered) {
         m_hovered = row;
-        setCursor(row >= 0 && !IsSeven() ? Qt::PointingHandCursor : Qt::ArrowCursor);
+        setCursor(row >= 0 ? Qt::PointingHandCursor : Qt::ArrowCursor);
         setToolTip(row >= 0 && m_links[row].path.startsWith(QLatin1Char('/')) ? m_links[row].path : QString());
         update();
     }
@@ -1126,6 +1146,12 @@ void LinksPane::mouseMoveEvent(QMouseEvent* event)
 
 void LinksPane::mouseReleaseEvent(QMouseEvent* event)
 {
+    if (int const row = At(event->position().toPoint()); row >= 0 && event->button() == Qt::LeftButton && m_links[row].isHeading && (event->position().x() < 20 || m_links[row].path.isEmpty())) {
+        auto const name = m_links[row].name;
+        m_closed.contains(name) ? void(m_closed.removeAll(name)) : void(m_closed << name);
+        Hide();
+        return;
+    }
     if (int const row = At(event->position().toPoint()); row >= 0 && !m_links[row].path.isEmpty() && event->button() == Qt::LeftButton && rect().contains(event->position().toPoint()))
         Q_EMIT Chosen(m_links[row].path);
 }

@@ -93,6 +93,15 @@ QIcon FileModel::IconFor(QFileInfo const& file) const
     return *it;
 }
 
+// All of the year, as Windows has it since Vista
+static QString ShortDateTime(QDateTime const& time)
+{
+    auto format = QLocale().dateTimeFormat(QLocale::ShortFormat);
+    if (XdgPaths::IsSince("Vista") && !format.contains(QLatin1String("yyyy")))
+        format.replace(QLatin1String("yy"), QLatin1String("yyyy"));
+    return QLocale().toString(time, format);
+}
+
 QVariant FileModel::data(QModelIndex const& index, int role) const
 {
     if (!index.isValid())
@@ -121,7 +130,7 @@ QVariant FileModel::data(QModelIndex const& index, int role) const
     case Type:
         return S_ISDIR(info.st_mode) ? tr("File Folder") : QMimeDatabase().mimeTypeForFile(filePath(index), QMimeDatabase::MatchExtension).comment();
     case Modified:
-        return QLocale().toString(QDateTime::fromSecsSinceEpoch(info.st_mtime), QLocale::ShortFormat);
+        return ShortDateTime(QDateTime::fromSecsSinceEpoch(info.st_mtime));
     default:
         return {};
     }

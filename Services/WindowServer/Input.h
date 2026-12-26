@@ -5,9 +5,11 @@
 #include "Frame.h"
 #include "Server.h"
 #include "TextCursor.h"
+#include "Toplevel.h"
 
 #include <LibVitreCore/ConfigFile.h>
 
+#include <deque>
 #include <map>
 #include <optional>
 #include <utility>
@@ -25,6 +27,7 @@ namespace Vitre {
 //   Super+Left / Super+Right        fill half of the screen
 //   Ctrl+Alt+Left / Right           switch workspace; with Shift, take the window along
 //   Ctrl+Alt+Backspace              end the session
+//   Super+Home                      hide all other windows, or bring them back
 //   Super+D                         hide all windows, or bring them back
 //   Super+L                         lock the screen
 //   Super+Shift+S                   copy a part of the screen
@@ -122,6 +125,9 @@ private:
     void HoverFrame(Toplevel*, Frame::Hit const&);
     void BeginMove(Toplevel&);
     void HoldPulledLoose();
+    // What happens to the window that moves if the button is let go of here
+    std::optional<Toplevel::Placement> PlacementAtEdge() const;
+    void WatchShaking();
     void BeginResize(Toplevel&, std::uint32_t edges);
     void EndGrab();
     void ShowCursor(char const* name);
@@ -175,6 +181,11 @@ private:
     std::uint32_t m_grabEdges { 0 };
     double m_grabFraction { -1 }; // of the width, for a window that was pulled loose
     int m_grabButton { -1 };
+    // Turns of a window that is moved to and fro
+    std::deque<std::uint32_t> m_turns;
+    double m_turnX { 0 };
+    int m_turnDirection { 0 };
+    bool m_isShaken { false };
     wlr_surface* m_pressedSurface { nullptr }; // that got the last click
     double m_pressedX { 0 };                   // where its corner is
     double m_pressedY { 0 };

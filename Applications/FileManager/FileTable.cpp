@@ -14,6 +14,7 @@
 #include "VistaBars.h"
 #include "VistaViews.h"
 
+#include <LibVitreCore/XdgPaths.h>
 #include <LibVitreShell/FileModel.h>
 
 #include <LibVitreQtTheme/QtCanvas.h>
@@ -44,7 +45,7 @@ public:
     QSize sizeHint(QStyleOptionViewItem const& option, QModelIndex const& index) const override
     {
         int const width = option.fontMetrics.horizontalAdvance(index.data().toString()) + 2 * FileTable::Padding + (index.column() == 0 ? FileTable::IconWidth : 0);
-        return { width, option.fontMetrics.height() + (HasVistaExplorer() ? 2 : s_rowPadding) };
+        return { width, XdgPaths::IsSince("7") && HasVistaExplorer() ? 21 : option.fontMetrics.height() + (HasVistaExplorer() ? 2 : s_rowPadding) };
     }
 
     void paint(QPainter* painter, QStyleOptionViewItem const& option, QModelIndex const& index) const override
@@ -60,7 +61,11 @@ public:
             area.setLeft(area.left() + FileTable::IconWidth);
         }
         area.adjust(FileTable::Padding, 0, -FileTable::Padding, 0);
-        painter->setPen(option.palette.color(selected ? QPalette::HighlightedText : QPalette::Text));
+        // Only the name is black there.
+        if (index.column() != 0 && XdgPaths::IsSince("7") && HasVistaExplorer() && !IsClassicExplorer())
+            painter->setPen(QColor(109, 109, 109));
+        else
+            painter->setPen(option.palette.color(selected ? QPalette::HighlightedText : QPalette::Text));
         auto const alignment = Qt::Alignment(index.data(Qt::TextAlignmentRole).toInt());
         painter->drawText(area, int(alignment ? alignment : Qt::AlignLeft | Qt::AlignVCenter) | Qt::TextSingleLine,
             option.fontMetrics.elidedText(index.data().toString(), Qt::ElideRight, area.width()));
@@ -90,6 +95,8 @@ FileTable::FileTable(QWidget* parent)
         setMouseTracking(true);
         // Windows Vista has the date before the size.
         header()->setFirstSectionMovable(false);
+        if (XdgPaths::IsSince("7") && !IsClassicExplorer())
+            header()->setFixedHeight(26);
         m_scroll.setInterval(40);
         connect(&m_scroll, &QTimer::timeout, this, [this] {
             auto const at = viewport()->mapFromGlobal(QCursor::pos());
@@ -133,7 +140,7 @@ void FileTable::drawRow(QPainter* painter, QStyleOptionViewItem const& option, Q
             return;
         }
         // Light lines between the columns, and the light over all of them
-        for (int column = 0, x = -horizontalOffset(); column < header()->count(); ++column) {
+        for (int column = 0, x = -horizontalOffset(); column < header()->count() && !XdgPaths::IsSince("7"); ++column) {
             x += header()->sectionSize(header()->logicalIndex(column));
             painter->fillRect(x - 1, option.rect.y(), 1, option.rect.height(), QColor(237, 237, 237));
         }

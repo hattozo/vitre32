@@ -14,7 +14,9 @@ Popup::Popup(Server& server, wlr_xdg_popup* popup)
     popup->base->data = this;
     // Before the scene listens, which hides it right away.
     m_unmap.Connect(popup->base->surface->events.unmap, [this](void*) {
-        if (auto* tree = Tree(); tree && m_effect == Effect::AsMenus)
+        if (auto* tree = Tree(); tree && m_effect == Effect::Rise)
+            m_server.Effects().Sink(tree, AreaInTree());
+        else if (tree && m_effect == Effect::AsMenus)
         {
             // It counts from the corner of the surface.
             auto item = m_choice;
@@ -59,6 +61,10 @@ void Popup::Mapped()
     auto* tree = Tree();
     if (!tree || m_effect == Effect::None)
         return;
+    if (m_effect == Effect::Rise) {
+        m_server.Effects().Rise(tree, AreaInTree());
+        return;
+    }
     // Its first child has the surface.
     wlr_scene_node* content = nullptr;
     wlr_scene_node* child = nullptr;
@@ -83,6 +89,12 @@ void Popup::Mapped()
     if (m_effect == Effect::Dropdown)
         direction.x = 0;
     m_server.Effects().Appear(&tree->node, content, m_popup->base->geometry, direction, m_effect == Effect::Dropdown);
+}
+
+wlr_box Popup::AreaInTree() const
+{
+    auto const& surface = m_popup->base->surface->current;
+    return { -m_popup->base->geometry.x, -m_popup->base->geometry.y, surface.width, surface.height };
 }
 
 void Popup::UpdateShadow()

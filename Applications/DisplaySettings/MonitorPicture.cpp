@@ -13,7 +13,30 @@ MonitorPicture::MonitorPicture()
     : m_resolution(screen()->size())
 {
     // Where the glass is depends on the picture.
-    if (auto image = ImportedBitmap("Monitor").toImage().convertToFormat(QImage::Format_ARGB32); image.size() == QSize(184, 170) || image.size() == QSize(185, 163)) {
+    if (XdgPaths::IsSince("7")) {
+        // A flat screen, which nothing on the ISO shows
+        m_glass = { 11, 11, 162, 101 };
+        m_frame = QPixmap(184, 148);
+        m_frame.fill(Qt::transparent);
+        QPainter painter(&m_frame);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(Qt::NoPen);
+        QLinearGradient foot(0, 122, 0, 146);
+        foot.setColorAt(0, QColor(25, 27, 30));
+        foot.setColorAt(1, QColor(92, 96, 102));
+        painter.setBrush(foot);
+        painter.drawPolygon(QPolygonF({ { 78, 122 }, { 106, 122 }, { 111, 139 }, { 73, 139 } }));
+        painter.drawRoundedRect(QRectF(48, 138, 88, 7), 3.5, 3.5);
+        QLinearGradient frame(0, 2, 0, 124);
+        frame.setColorAt(0, QColor(88, 92, 98));
+        frame.setColorAt(0.06, QColor(38, 40, 44));
+        frame.setColorAt(1, QColor(16, 17, 19));
+        painter.setBrush(frame);
+        painter.setPen(QColor(10, 10, 12));
+        painter.drawRoundedRect(QRectF(3.5, 3.5, 177, 119), 5, 5);
+        painter.setPen(QColor(255, 255, 255, 60));
+        painter.drawLine(QPointF(9, 4.5), QPointF(175, 4.5));
+    } else if (auto image = ImportedBitmap("Monitor").toImage().convertToFormat(QImage::Format_ARGB32); image.size() == QSize(184, 170) || image.size() == QSize(185, 163)) {
         // That of Windows XP, whose glass is at the same place and shows a desktop
         m_sample = image.width() == 185 ? QPixmap::fromImage(image.copy(16, 17, 152, 112)) : QPixmap();
         // This yellow stands for nothing, and magenta in Windows XP.

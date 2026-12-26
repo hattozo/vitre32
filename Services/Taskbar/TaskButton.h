@@ -3,6 +3,7 @@
 
 
 #include <QAbstractButton>
+#include <QVariantAnimation>
 
 namespace Vitre {
 
@@ -29,6 +30,9 @@ protected:
 private:
     void PaintAsVista(QPainter&, Skin const&);
     QFont LabelFont() const;
+    QVariantAnimation m_fade; // of the Start button, since Windows 7
+    int m_look { 0 };
+    int m_lookBefore { 0 };
     bool m_flat { false };
     bool m_bold { false };
     int m_count { 0 };

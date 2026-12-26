@@ -1,6 +1,7 @@
 find_package(Qt6 REQUIRED COMPONENTS DBus Network)
 
 add_executable(Taskbar
+    ActionApplet.cpp
     Applets.cpp
     BatteryApplet.cpp
     ButtonSorter.cpp

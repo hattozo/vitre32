@@ -6,11 +6,14 @@
 
 #include <QAbstractButton>
 #include <QHash>
+#include <QPointer>
 #include <QTimer>
+#include <QVariantMap>
 #include <QWidget>
 
 namespace Vitre {
 
+class JumpList;
 class ThumbnailBar;
 
 // The buttons of Windows 7: one for each program, with a large icon, whether it
@@ -40,55 +43,81 @@ protected:
     void contextMenuEvent(QContextMenuEvent*) override;
     void leaveEvent(QEvent*) override;
 
+private Q_SLOTS:
+    // What programs tell of their progress, as Unity had it
+    void HearProgress(QString const& id, QVariantMap const&);
+
 private:
-    struct Program {
+    struct Item {
         QString key; // the id of its .desktop file, or else the name that its windows have
+        QString slot; // the same, or with a window, if each of them has a button
         QString id;  // empty without such a file
         QString name;
         QIcon icon;
         QColor light;
         QList<ShellWindow*> windows;
-        double glow { 0 }; // how far the pointer has lit it up, from 0 to 1
+        bool hasLabel { false }; // it is for one window, with the title
+        double glow { 0 };       // how far the pointer has lit it up, from 0 to 1
+        double shown { 0 };      // new ones fade in, and those that go out
+        double flash { 0 };      // the light of a program that has just started
+        bool isLeaving { false };
     };
 
     void Load();
     void Rebuild();
+    void Fill(Item&) const;
     void TellPlaces();
-    int Step() const;
+    void Animate();
+    int LabelWidth() const;
     QRect AreaOf(int) const;
     int ItemAt(QPoint) const;
     void SetHovered(int);
     void Click(int);
-    void StartAgain(Program const&);
+    void StartAgain(Item const&);
     void ShowWindows(int, bool atOnce);
     void OpenJumpList(int);
-    void PaintButton(QPainter&, Program const&, QRect const&, bool isHot, bool isPressed);
-    QString KeyOf(ShellWindow const&);
+    void PaintButton(QPainter&, Item const&, QRect const&, bool isHot, bool isPressed);
+    QString KeyOf(ShellWindow const&) const;
 
     Launcher& m_launcher;
     ShellClient& m_shell;
     QWidget& m_taskbar;
     ThumbnailBar* m_thumbnails;
     QStringList m_pinned;
-    QList<Program> m_programs;
+    QList<Item> m_items;
+    QHash<QString, double> m_progress; // by id
     QTimer m_rebuild;
-    QTimer m_fade;
+    QTimer m_animation;
     QPoint m_pointer;
     QPoint m_pressedAt;
+    bool m_isSmall { false };
+    bool m_isFirst { true };
     int m_hovered { -1 };
     int m_pressed { -1 };
     int m_openMenu { -1 };
+    QPointer<JumpList> m_list; // while a button that was pressed is dragged up to it
     bool m_isDragging { false };
 };
 
-// At the end of the taskbar. A click hides all windows, or brings them back.
+// At the end of the taskbar. A click hides all windows, or brings them back, and
+// resting there looks through them.
 class ShowDesktopButton final : public QAbstractButton {
 public:
-    ShowDesktopButton();
+    explicit ShowDesktopButton(ShellClient&);
     QSize sizeHint() const override;
+
+    static bool Peeks();
 
 protected:
     void paintEvent(QPaintEvent*) override;
+    void enterEvent(QEnterEvent*) override;
+    void leaveEvent(QEvent*) override;
+    void mousePressEvent(QMouseEvent*) override;
+    void contextMenuEvent(QContextMenuEvent*) override;
+
+private:
+    ShellClient& m_shell;
+    QTimer m_rests;
 };
 
 }

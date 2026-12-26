@@ -28,6 +28,8 @@ public:
 
 protected:
     void paintEvent(QPaintEvent*) override;
+    void enterEvent(QEnterEvent*) override { update(); }
+    void leaveEvent(QEvent*) override { update(); }
     void mouseReleaseEvent(QMouseEvent*) override;
 
 private Q_SLOTS:

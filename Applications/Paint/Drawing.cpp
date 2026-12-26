@@ -140,6 +140,158 @@ void Polygon(QImage& image, QPolygon const& polygon, QColor line, QColor inside,
     Shape(image, line, inside, fill, width, [&](QPainter& painter) { painter.drawPolygon(polygon); });
 }
 
+static QPolygon FromPath(QPainterPath const& path) { return path.toFillPolygon().toPolygon(); }
+
+QPolygon OtherShape(int shape, QRect const& box)
+{
+    // Places within the box, in hundredths
+    auto const at = [&](double x, double y) { return QPoint(box.x() + int(std::lround(x / 100 * (box.width() - 1))), box.y() + int(std::lround(y / 100 * (box.height() - 1)))); };
+    auto const all = [&](std::initializer_list<std::pair<double, double>> points) {
+        QPolygon polygon;
+        for (auto const& [x, y] : points)
+            polygon << at(x, y);
+        return polygon;
+    };
+    auto const star = [&](int points, double inner) {
+        QPolygon polygon;
+        for (int i = 0; i < 2 * points; ++i) {
+            double const angle = i * M_PI / points;
+            double const radius = i % 2 ? inner : 50;
+            polygon << at(50 + std::sin(angle) * radius, 50 - std::cos(angle) * radius);
+        }
+        return polygon;
+    };
+    QPainterPath path;
+    auto const place = [&](double x, double y) { return QPointF(at(x, y)); };
+    switch (shape) {
+    case 0:
+        return all({ { 50, 0 }, { 100, 100 }, { 0, 100 } });
+    case 1:
+        return all({ { 0, 0 }, { 100, 100 }, { 0, 100 } });
+    case 2:
+        return all({ { 50, 0 }, { 100, 50 }, { 50, 100 }, { 0, 50 } });
+    case 3:
+        return all({ { 50, 0 }, { 100, 38 }, { 81, 100 }, { 19, 100 }, { 0, 38 } });
+    case 4:
+        return all({ { 50, 0 }, { 100, 25 }, { 100, 75 }, { 50, 100 }, { 0, 75 }, { 0, 25 } });
+    case 5:
+        return all({ { 0, 25 }, { 50, 25 }, { 50, 0 }, { 100, 50 }, { 50, 100 }, { 50, 75 }, { 0, 75 } });
+    case 6:
+        return all({ { 100, 25 }, { 50, 25 }, { 50, 0 }, { 0, 50 }, { 50, 100 }, { 50, 75 }, { 100, 75 } });
+    case 7:
+        return all({ { 25, 100 }, { 25, 50 }, { 0, 50 }, { 50, 0 }, { 100, 50 }, { 75, 50 }, { 75, 100 } });
+    case 8:
+        return all({ { 25, 0 }, { 25, 50 }, { 0, 50 }, { 50, 100 }, { 100, 50 }, { 75, 50 }, { 75, 0 } });
+    case 9:
+        return star(4, 18);
+    case 10:
+        return star(5, 20);
+    case 11:
+        return star(6, 29);
+    case 12: {
+        // A box with round corners and a tail
+        double const rx = 8;
+        double const ry = 8;
+        path.moveTo(place(rx, 0));
+        path.lineTo(place(100 - rx, 0));
+        path.quadTo(place(100, 0), place(100, ry));
+        path.lineTo(place(100, 75 - ry));
+        path.quadTo(place(100, 75), place(100 - rx, 75));
+        path.lineTo(place(42, 75));
+        path.lineTo(place(22, 100));
+        path.lineTo(place(18, 75));
+        path.lineTo(place(rx, 75));
+        path.quadTo(place(0, 75), place(0, 75 - ry));
+        path.lineTo(place(0, ry));
+        path.quadTo(place(0, 0), place(rx, 0));
+        return FromPath(path);
+    }
+    case 13: {
+        QPainterPath tail;
+        tail.addPolygon(QPolygonF(all({ { 20, 60 }, { 45, 70 }, { 14, 100 } })));
+        path.addEllipse(QRectF(place(0, 0), place(100, 80)));
+        return FromPath(path.united(tail).simplified());
+    }
+    case 14: {
+        for (auto const& [x, y, r] : { std::tuple { 25, 32, 20 }, { 45, 22, 21 }, { 68, 24, 20 }, { 82, 42, 18 }, { 70, 58, 20 }, { 45, 62, 20 }, { 20, 52, 19 }, { 50, 42, 26 } }) {
+            QPainterPath puff;
+            puff.addEllipse(QRectF(place(x - r, y - r), place(x + r, y + r)));
+            path = path.united(puff);
+        }
+        // The two bubbles are parts of their own, for which one line leads there and back.
+        auto polygon = FromPath(path.simplified());
+        for (auto const& [x, y, r] : { std::tuple { 17, 84, 6 }, { 8, 95, 4 } }) {
+            QPainterPath bubble;
+            bubble.addEllipse(QRectF(place(x - r, y - r), place(x + r, y + r)));
+            auto const last = polygon.isEmpty() ? QPoint() : polygon.last();
+            polygon << FromPath(bubble) << last;
+        }
+        return polygon;
+    }
+    case 15:
+        path.moveTo(place(50, 100));
+        path.cubicTo(place(-22, 48), place(4, -18), place(50, 18));
+        path.cubicTo(place(96, -18), place(122, 48), place(50, 100));
+        return FromPath(path);
+    default:
+        return all({ { 39, 0 }, { 58, 27 }, { 51, 30 }, { 75, 55 }, { 68, 58 }, { 100, 100 }, { 46, 68 }, { 55, 63 }, { 24, 42 }, { 34, 37 }, { 0, 18 } });
+    }
+}
+
+// Always the same for the same numbers, from 0 to 255: paper has its grain at one place.
+static unsigned Grain(int x, int y)
+{
+    auto value = unsigned(x) * 374761393u + unsigned(y) * 668265263u;
+    value = (value ^ value >> 13) * 1274126177u;
+    return (value ^ value >> 16) & 255;
+}
+
+void Textured(QImage& image, QPoint from, QPoint to, QColor color, Texture texture, int size)
+{
+    double const radius = size / 2.0;
+    auto const ink = color.rgb();
+    ForLine(from, to, [&](QPoint point) {
+        auto const box = Around(point, size) & image.rect();
+        for (int y = box.top(); y <= box.bottom(); ++y) {
+            auto* line = reinterpret_cast<QRgb*>(image.scanLine(y));
+            for (int x = box.left(); x <= box.right(); ++x) {
+                double const dx = x - point.x();
+                double const dy = y - point.y();
+                double const away = std::sqrt(dx * dx + dy * dy) / radius;
+                if (away > 1)
+                    continue;
+                // Going over the same place again must not change it any more, as each
+                // point of a stroke does so. Hence nothing is random, and what shines
+                // through only gets as dark as this.
+                auto const tint = [&](double strength) {
+                    auto const mixed = [strength](int own, int below) { return std::min(below, int(255 - (255 - own) * strength)); };
+                    line[x] = qRgb(mixed(qRed(ink), qRed(line[x])), mixed(qGreen(ink), qGreen(line[x])), mixed(qBlue(ink), qBlue(line[x])));
+                };
+                switch (texture) {
+                case Texture::Oil: // Bristles: some of them carry no paint.
+                    if (Grain(int(dx) + 64, int(dy) + 64) > 60 + unsigned(120 * away))
+                        line[x] = ink;
+                    break;
+                case Texture::Crayon:
+                    if (Grain(x, y) > 70 + unsigned(130 * away * away))
+                        line[x] = ink;
+                    break;
+                case Texture::Pencil:
+                    if (Grain(x, y) > 120 + unsigned(110 * away))
+                        tint(0.75);
+                    break;
+                case Texture::Marker:
+                    tint(0.6);
+                    break;
+                case Texture::Water:
+                    tint(0.55 * (1 - away * away) + 0.12 + Grain(x / 3, y / 3) / 255.0 * 0.1);
+                    break;
+                }
+            }
+        }
+    });
+}
+
 void Flood(QImage& image, QPoint start, QColor color)
 {
     if (!image.rect().contains(start))

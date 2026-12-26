@@ -6,6 +6,7 @@
 #include "Popup.h"
 #include "PowerSaver.h"
 
+#include "GlassSheet.h"
 #include "Input.h"
 #include "Output.h"
 #include "SessionLock.h"
@@ -99,7 +100,7 @@ static struct vitre_shell_v1_interface const s_implementation = {
     },
     .set_popup_effect = [](wl_client*, wl_resource*, wl_resource* surface, std::uint32_t effect) {
         if (auto* popup = Popup::For(wlr_surface_from_resource(surface)))
-            popup->SetEffect(effect == VITRE_SHELL_V1_POPUP_EFFECT_DROPDOWN ? Popup::Effect::Dropdown : Popup::Effect::None);
+            popup->SetEffect(effect == VITRE_SHELL_V1_POPUP_EFFECT_RISE ? Popup::Effect::Rise : effect == VITRE_SHELL_V1_POPUP_EFFECT_DROPDOWN ? Popup::Effect::Dropdown : Popup::Effect::None);
     },
     .arrange_windows = [](wl_client*, wl_resource* resource, std::uint32_t arrangement) {
         auto* shell = From(resource);
@@ -163,12 +164,22 @@ static struct vitre_shell_v1_interface const s_implementation = {
         if (auto* shell = From(resource))
             shell->Effects().ShowThumbnail(wlr_surface_from_resource(surface), shell->ToplevelOf(handle), { x, y, std::max(0, width), std::max(0, height) }, true);
     },
+    .peek = [](wl_client*, wl_resource* resource, wl_resource* handle) {
+        auto* shell = From(resource);
+        auto* toplevel = shell && handle ? shell->ToplevelOf(handle) : nullptr;
+        if (shell && (toplevel || !handle))
+            shell->GetServer().GetPeek().Show(toplevel);
+    },
+    .stop_peek = [](wl_client*, wl_resource* resource) {
+        if (auto* shell = From(resource))
+            shell->GetServer().GetPeek().Hide();
+    },
 };
 
 ShellProtocol::ShellProtocol(Server& server)
     : m_server(server)
     , m_effects(server)
-    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 14, this, Bind))
+    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 15, this, Bind))
 {
 }
 

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Input.h"
 
+#include "GlassSheet.h"
 #include "LayerSurface.h"
+#include "Output.h"
 #include "PopupMenu.h"
 #include "SessionLock.h"
 #include "ShellProtocol.h"
@@ -745,6 +747,10 @@ bool Input::HandleBinding(std::uint32_t modifiers, xkb_keysym_t key)
         m_server.Shell().RequestLock();
         return true;
     }
+    if (modifiers == WLR_MODIFIER_LOGO && window && m_server.SnapsWindows() && key == XKB_KEY_Home) {
+        m_server.HideOthers(*window);
+        return true;
+    }
     if (modifiers == WLR_MODIFIER_LOGO && window) {
         using P = Toplevel::Placement;
         auto const toggle = [&](P placement) { window->SetPlacement(window->GetPlacement() == placement ? P::Floating : placement); };
@@ -753,7 +759,10 @@ bool Input::HandleBinding(std::uint32_t modifiers, xkb_keysym_t key)
             toggle(P::Maximized);
             return true;
         case XKB_KEY_Down:
-            window->SetMinimized(true);
+            if (XdgPaths::IsSince("7") && window->GetPlacement() != P::Floating && window->GetPlacement() != P::Fullscreen)
+                window->SetPlacement(P::Floating);
+            else
+                window->SetMinimized(true);
             return true;
         case XKB_KEY_Left:
             toggle(P::LeftHalf);
@@ -943,11 +952,22 @@ void Input::Motion(std::uint32_t time)
             m_grabFraction = std::clamp((m_grabX - m_grabBox.x) / std::max(1, m_grabBox.width), 0.0, 1.0);
             m_grabbed->PullLoose();
         }
-        if (m_grabFraction >= 0) {
+        if (m_grabFraction >= 0)
             HoldPulledLoose();
-            return;
+        else
+            m_grabbed->MoveTo(m_grabBox.x + dx, m_grabBox.y + dy);
+        if (m_server.SnapsWindows()) {
+            wlr_box target {};
+            if (auto const placement = PlacementAtEdge()) {
+                target = m_server.OutputUnderCursor()->UsableArea();
+                if (*placement != Toplevel::Placement::Maximized)
+                    target.width /= 2;
+                if (*placement == Toplevel::Placement::RightHalf)
+                    target.x += target.width;
+            }
+            m_server.Snap().MoveTo(target, *m_grabbed, int(x), int(y));
+            WatchShaking();
         }
-        m_grabbed->MoveTo(m_grabBox.x + dx, m_grabBox.y + dy);
         return;
     case Grab::Resize: {
         int width = m_grabBox.width;
@@ -1012,8 +1032,12 @@ void Input::Motion(std::uint32_t time)
         // where the pointer entered, so that is a little beside it.
         static constexpr double nearby = 1.0 / 128;
         bool const isNew = m_seat->pointer_state.focused_surface != target.surface;
-        wlr_seat_pointer_notify_enter(m_seat, target.surface, target.x + (isNew ? nearby : 0), target.y);
-        wlr_seat_pointer_notify_motion(m_seat, time, target.x, target.y);
+        // Programs round this, and on the last row that is one beyond their window.
+        auto const& size = target.surface->current;
+        double const atX = target.x < size.width ? std::min(target.x, size.width - 0.51) : target.x;
+        double const atY = target.y < size.height ? std::min(target.y, size.height - 0.51) : target.y;
+        wlr_seat_pointer_notify_enter(m_seat, target.surface, atX + (isNew ? nearby : 0) * (atX + nearby < size.width - 0.5 ? 1 : -1), atY);
+        wlr_seat_pointer_notify_motion(m_seat, time, atX, atY);
         return;
     }
     wlr_seat_pointer_notify_clear_focus(m_seat);
@@ -1201,11 +1225,83 @@ void Input::Released(wlr_pointer_button_event const& event)
         }
         return;
     }
-    case Grab::Move:
-    case Grab::Resize:
+    case Grab::Move: {
+        auto* toplevel = m_grabbed;
+        auto const placement = m_server.SnapsWindows() ? PlacementAtEdge() : std::nullopt;
+        if (placement && m_grabFraction < 0)
+            toplevel->MoveTo(m_grabBox.x, m_grabBox.y); // where it returns to
         EndGrab();
+        if (placement)
+            toplevel->SetPlacement(*placement);
         return;
     }
+    case Grab::Resize: {
+        auto* toplevel = m_grabbed;
+        auto const edges = m_grabEdges;
+        EndGrab();
+        // From one end of the screen to the other, once one of both is there
+        auto const* output = m_server.OutputUnderCursor();
+        if (!output || !m_server.SnapsWindows() || (edges != WLR_EDGE_TOP && edges != WLR_EDGE_BOTTOM))
+            return;
+        auto const area = output->UsableArea();
+        if (edges == WLR_EDGE_TOP ? m_cursor->y > area.y : m_cursor->y < area.y + area.height - 1)
+            return;
+        auto const frame = toplevel->FrameBox();
+        toplevel->PlaceFrame({ frame.x, area.y, frame.width, area.height });
+        return;
+    }
+    }
+}
+
+std::optional<Toplevel::Placement> Input::PlacementAtEdge() const
+{
+    auto const* output = m_server.OutputUnderCursor();
+    if (!output || !m_grabbed || !m_grabbed->CanMaximize() || !m_grabbed->IsResizable())
+        return {};
+    // Not between two screens, where the pointer goes on
+    auto const area = output->Area();
+    double const x = m_cursor->x;
+    double const y = m_cursor->y;
+    auto const isEnd = [&](double atX, double atY) { return !m_server.OutputAt(atX, atY); };
+    if (y < area.y + 1 && isEnd(x, area.y - 2))
+        return Toplevel::Placement::Maximized;
+    if (x < area.x + 1 && isEnd(area.x - 2, y))
+        return Toplevel::Placement::LeftHalf;
+    if (x >= area.x + area.width - 1 && isEnd(area.x + area.width + 1, y))
+        return Toplevel::Placement::RightHalf;
+    return {};
+}
+
+// To and fro three times within a second hides all other windows, and the same again
+// brings them back.
+void Input::WatchShaking()
+{
+    static constexpr double least = 24; // pixels that count as a turn
+    static constexpr std::uint32_t within = 1000;
+    static constexpr std::size_t turns = 4;
+    if (m_isShaken)
+        return;
+    double const moved = m_cursor->x - m_turnX;
+    int const direction = moved > 0 ? 1 : -1;
+    if (direction == m_turnDirection) {
+        m_turnX = m_cursor->x; // further in the same direction
+        return;
+    }
+    if (std::abs(moved) < least)
+        return;
+    timespec time {};
+    clock_gettime(CLOCK_MONOTONIC, &time);
+    auto const now = std::uint32_t(time.tv_sec * 1000 + time.tv_nsec / 1000000);
+    m_turnX = m_cursor->x;
+    m_turnDirection = direction;
+    m_turns.push_back(now);
+    while (now - m_turns.front() > within)
+        m_turns.pop_front();
+    if (m_turns.size() < turns)
+        return;
+    m_turns.clear();
+    m_isShaken = true;
+    m_server.HideOthers(*m_grabbed);
 }
 
 // Programs take a moment to shrink, some of them long. Until then and after, the
@@ -1235,6 +1331,10 @@ void Input::BeginMove(Toplevel& toplevel)
     m_grabY = m_cursor->y;
     m_grabBox = toplevel.Geometry();
     m_grabFraction = -1;
+    m_turns.clear();
+    m_turnX = m_cursor->x;
+    m_turnDirection = 0;
+    m_isShaken = false;
     toplevel.BeginMove();
     SetCursor("default"); // Windows only changes it for "Move" in the menu
 }
@@ -1322,6 +1422,7 @@ void Input::EndGrab()
     auto* toplevel = m_grabbed;
     m_grab = Grab::None;
     m_grabbed = nullptr;
+    m_server.Snap().Clear();
     if (grab == Grab::Menu)
         m_server.CloseMenu();
     if (toplevel) {

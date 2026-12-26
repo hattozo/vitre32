@@ -1,4 +1,4 @@
-add_executable(TaskbarSettings AdvancedTab.cpp ClockTab.cpp GeneralTab.cpp Main.cpp StartButtonTab.cpp WorkspacesTab.cpp)
+add_executable(TaskbarSettings AdvancedTab.cpp ClockTab.cpp GeneralTab.cpp Main.cpp SevenTabs.cpp StartButtonTab.cpp WorkspacesTab.cpp)
 set_target_properties(TaskbarSettings PROPERTIES AUTOMOC ON)
 target_link_libraries(TaskbarSettings PRIVATE LibVitreShell LibVitreWayland LibVitreSettings Qt6::Widgets)
 install(TARGETS TaskbarSettings RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")

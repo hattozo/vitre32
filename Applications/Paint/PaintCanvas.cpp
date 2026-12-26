@@ -402,6 +402,9 @@ void PaintCanvas::DrawShape(QImage& image, QPoint to) const
     case Tool::RoundedRectangle:
         Drawing::RoundedRectangle(image, rect, line, inside, m_options.fill, m_options.line);
         break;
+    case Tool::Shape:
+        Drawing::Polygon(image, Drawing::OtherShape(m_options.shape, rect), line, inside, m_options.fill, m_options.line);
+        break;
     case Tool::Curve:
         if (m_points.size() < 2)
             Drawing::Line(image, m_start, to, line, m_options.line);
@@ -420,6 +423,16 @@ void PaintCanvas::DrawShape(QImage& image, QPoint to) const
     default:
         break;
     }
+}
+
+void PaintCanvas::PaintWith(QPoint from, QPoint to, QColor color)
+{
+    if (m_tool == Tool::Pencil)
+        Drawing::Line(m_picture, from, to, color, m_options.pencil);
+    else if (m_options.brushKind >= 4)
+        Drawing::Textured(m_picture, from, to, color, Drawing::Texture(m_options.brushKind - 4), std::max(4, m_options.brushSize));
+    else
+        Drawing::Stroke(m_picture, from, to, color, m_options.brush, m_options.brushSize);
 }
 
 void PaintCanvas::mousePressEvent(QMouseEvent* event)
@@ -514,9 +527,9 @@ void PaintCanvas::mousePressEvent(QMouseEvent* event)
         m_drag = Drag::Draw;
         m_start = m_last = point;
         if (m_tool == Tool::Pencil)
-            Drawing::Line(m_picture, point, point, color, 1);
+            PaintWith(point, point, color);
         else if (m_tool == Tool::Brush)
-            Drawing::Stroke(m_picture, point, point, color, m_options.brush, m_options.brushSize);
+            PaintWith(point, point, color);
         else if (m_tool == Tool::Airbrush)
             m_spray.start();
         else if (m_right) // only the foreground color is erased
@@ -609,10 +622,10 @@ void PaintCanvas::mouseMoveEvent(QMouseEvent* event)
     case Drag::Draw:
         switch (m_tool) {
         case Tool::Pencil:
-            Drawing::Line(m_picture, m_last, point, color, 1);
+            PaintWith(m_last, point, color);
             break;
         case Tool::Brush:
-            Drawing::Stroke(m_picture, m_last, point, color, m_options.brush, m_options.brushSize);
+            PaintWith(m_last, point, color);
             break;
         case Tool::Eraser:
             if (m_right)
@@ -817,7 +830,8 @@ void PaintCanvas::paintEvent(QPaintEvent* event)
     QPainter painter(this);
     painter.setClipRect(event->rect());
     bool const isVista = XdgPaths::IsSince("Vista");
-    painter.fillRect(event->rect(), isVista ? QColor(0xc0c0c0) : QColor(0x808080));
+    if (!m_isBare)
+        painter.fillRect(event->rect(), isVista ? QColor(0xc0c0c0) : QColor(0x808080));
     auto const area = ToWidget(m_picture.rect());
     painter.drawImage(area, m_preview.isNull() ? m_picture : m_preview);
     if (!m_floating.isNull())

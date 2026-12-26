@@ -13,6 +13,7 @@ namespace Vitre {
 
 class PaintCanvas;
 class ColorBox;
+class Ribbon;
 class ToolBox;
 
 class PaintWindow final : public QMainWindow {
@@ -33,6 +34,9 @@ protected:
 
 private:
     void CreateMenus();
+    void CreateRibbon(); // since Windows 7
+    void New();
+    void AskToOpen();
     void CreateTextBar();
     void UpdateTitle();
     bool MayDiscard();
@@ -52,6 +56,7 @@ private:
     QScrollArea* m_scroll;
     ToolBox* m_tools;
     ColorBox* m_colors;
+    Ribbon* m_ribbon { nullptr };
     QLabel* m_position;
     QLabel* m_size;
     QWidget* m_textBar { nullptr };

@@ -11,7 +11,9 @@
 #include <LibVitreShell/Launcher.h>
 #include <LibVitreShell/PowerSchemes.h>
 #include <LibVitreShell/RootDialog.h>
+#include <LibVitreCore/Sound.h>
 #include <LibVitreTheme/Skin.h>
+#include <LibVitreWayland/MonitorClient.h>
 
 #include <QButtonGroup>
 #include <QCheckBox>
@@ -19,18 +21,24 @@
 #include <QCoreApplication>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QAction>
+#include <QApplication>
 #include <QImageReader>
+#include <QInputDialog>
 #include <QLabel>
 #include <QMessageBox>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QScreen>
 #include <QScrollArea>
 #include <QSlider>
 #include <QTemporaryDir>
+#include <QTimer>
 
 #include <algorithm>
+#include <filesystem>
 #include <functional>
 
 namespace Vitre {
@@ -92,6 +100,7 @@ void SettingsPage::Save(ConfigFile const& settings)
 {
     if (!settings.Save(XdgPaths::SettingsFile()))
         QMessageBox::warning(nullptr, tr("Control Panel"), tr("The settings could not be saved."));
+    ReloadCompositorSettings(); // or it takes up to a second
 }
 
 QLabel* SettingsPage::AddTitle(QString const& text, int x, int y)
@@ -134,8 +143,23 @@ QAbstractButton* SettingsPage::AddLink(QString const& text, int x, int y)
     return link;
 }
 
-void SettingsPage::AddFoot(QString const& accept)
+QWidget* SettingsPage::AddHeading(QString const& text, int x, int y, int width)
 {
+    auto* label = new QLabel(text, this);
+    label->move(x, y);
+    label->adjustSize();
+    auto* rule = new Rule(this);
+    rule->setGeometry(label->geometry().right() + 6, y + label->height() / 2, width - label->width() - 6, 1);
+    return rule;
+}
+
+void SettingsPage::AddFoot(QString const& accept, bool hasApply)
+{
+    if (hasApply) {
+        m_apply = new QPushButton(tr("&Apply"), this);
+        m_apply->setEnabled(false);
+        connect(m_apply, &QPushButton::clicked, this, [this] { Apply(); });
+    }
     m_accept = new QPushButton(accept, this);
     m_cancel = new QPushButton(tr("Cancel"), this);
     m_accept->setMinimumWidth(73);
@@ -151,7 +175,9 @@ void SettingsPage::resizeEvent(QResizeEvent* event)
     if (!m_accept)
         return;
     int const y = height() - s_foot + 11;
-    m_cancel->setGeometry(width() - 98 - 73, y, 73, 23);
+    if (m_apply)
+        m_apply->setGeometry(width() - 98 - 73, y, 73, 23);
+    m_cancel->setGeometry(width() - 98 - 73 - (m_apply ? 85 : 0), y, 73, 23);
     m_accept->setGeometry(m_cancel->x() - 12 - std::max(73, m_accept->sizeHint().width() + 12), y, std::max(73, m_accept->sizeHint().width() + 12), 23);
 }
 
@@ -427,31 +453,110 @@ private:
 // Personalization in Windows 7: its themes, as the files of the original have them
 
 struct WindowsTheme {
-    char const* name;
-    char const* wallpaper; // or a color
-    std::uint32_t glass;   // 0 for one without
-    char const* scheme;
+    QString name;
+    QStringList wallpapers; // files of the import or whole paths, or a color
+    std::uint32_t glass { 0 }; // 0 for one without
+    QString scheme;
+    QString sounds;
+    int own { 0 }; // the number of one that the user saved, or -1 for what is not saved
 };
-static constexpr WindowsTheme s_themes[] = {
-    { QT_TRANSLATE_NOOP("Vitre::SettingsPage", "Windows 7"), "img0.jpg", 0x6b74b8fc, "Windows Aero" },
-    { QT_TRANSLATE_NOOP("Vitre::SettingsPage", "Architecture"), "img13.jpg", 0xa80046ad, "Windows Aero" },
-    { QT_TRANSLATE_NOOP("Vitre::SettingsPage", "Characters"), "img19.jpg", 0x6698844c, "Windows Aero" },
-    { QT_TRANSLATE_NOOP("Vitre::SettingsPage", "Landscapes"), "img7.jpg", 0x80555555, "Windows Aero" },
-    { QT_TRANSLATE_NOOP("Vitre::SettingsPage", "Nature"), "img1.jpg", 0x528d5a94, "Windows Aero" },
-    { QT_TRANSLATE_NOOP("Vitre::SettingsPage", "Scenes"), "img25.jpg", 0x856e3ba1, "Windows Aero" },
-    { QT_TRANSLATE_NOOP("Vitre::SettingsPage", "Windows 7 Basic"), "img0.jpg", 0, "Windows 7 Basic" },
-    { QT_TRANSLATE_NOOP("Vitre::SettingsPage", "Windows Classic"), "#3a6ea5", 0, "Windows Classic" },
-    { QT_TRANSLATE_NOOP("Vitre::SettingsPage", "High Contrast #1"), "#000000", 0, "High Contrast #1" },
-    { QT_TRANSLATE_NOOP("Vitre::SettingsPage", "High Contrast #2"), "#000000", 0, "High Contrast #2" },
-    { QT_TRANSLATE_NOOP("Vitre::SettingsPage", "High Contrast Black"), "#000000", 0, "High Contrast Black" },
-    { QT_TRANSLATE_NOOP("Vitre::SettingsPage", "High Contrast White"), "#ffffff", 0, "High Contrast White" },
-};
-static constexpr int s_aeroThemes = 6;
 
-static QString WallpaperPath(char const* name)
+static QString WallpaperPath(QString const& name)
 {
-    auto const path = XdgPaths::FindResource(std::string("Wallpapers/") + name);
+    if (name.startsWith(QLatin1Char('/')) || name.startsWith(QLatin1Char('#')))
+        return name;
+    auto const path = XdgPaths::FindResource("Wallpapers/" + name.toStdString());
     return path ? QString::fromStdString(path->string()) : QString();
+}
+
+static QStringList Slides(int first, int last)
+{
+    QStringList files;
+    for (int i = first; i <= last; ++i)
+        files << QStringLiteral("img%1.jpg").arg(i);
+    return files;
+}
+
+static QList<WindowsTheme> WindowsThemes()
+{
+    auto const aero = QStringLiteral("Windows Aero");
+    return {
+        { SettingsPage::tr("Windows 7"), Slides(0, 0), 0x6b74b8fc, aero, QStringLiteral("Windows Default") },
+        { SettingsPage::tr("Architecture"), Slides(13, 18), 0xa80046ad, aero, QStringLiteral("Cityscape") },
+        { SettingsPage::tr("Characters"), Slides(19, 24), 0x6698844c, aero, QStringLiteral("Characters") },
+        { SettingsPage::tr("Landscapes"), Slides(7, 12), 0x80555555, aero, QStringLiteral("Landscape") },
+        { SettingsPage::tr("Nature"), Slides(1, 6), 0x528d5a94, aero, QStringLiteral("Garden") },
+        { SettingsPage::tr("Scenes"), Slides(25, 30), 0x856e3ba1, aero, QStringLiteral("Quirky") },
+        { SettingsPage::tr("Windows 7 Basic"), Slides(0, 0), 0, QStringLiteral("Windows 7 Basic"), QStringLiteral("Windows Default") },
+        { SettingsPage::tr("Windows Classic"), { QStringLiteral("#3a6ea5") }, 0, QStringLiteral("Windows Classic"), QStringLiteral("Windows Default") },
+        { SettingsPage::tr("High Contrast #1"), { QStringLiteral("#000000") }, 0, QStringLiteral("High Contrast #1"), QStringLiteral("Windows Default") },
+        { SettingsPage::tr("High Contrast #2"), { QStringLiteral("#000000") }, 0, QStringLiteral("High Contrast #2"), QStringLiteral("Windows Default") },
+        { SettingsPage::tr("High Contrast Black"), { QStringLiteral("#000000") }, 0, QStringLiteral("High Contrast Black"), QStringLiteral("Windows Default") },
+        { SettingsPage::tr("High Contrast White"), { QStringLiteral("#ffffff") }, 0, QStringLiteral("High Contrast White"), QStringLiteral("Windows Default") },
+    };
+}
+
+// Lists of files in one setting
+static QString Joined(QStringList files)
+{
+    for (auto& file : files)
+        file.replace(QLatin1Char('%'), QLatin1String("%25")).replace(QLatin1Char(','), QLatin1String("%2C"));
+    return files.join(QLatin1Char(','));
+}
+static QStringList Separated(QString const& text)
+{
+    auto files = text.split(QLatin1Char(','), Qt::SkipEmptyParts);
+    for (auto& file : files)
+        file.replace(QLatin1String("%2C"), QLatin1String(",")).replace(QLatin1String("%25"), QLatin1String("%"));
+    return files;
+}
+
+// What the settings are now
+static WindowsTheme ThemeNow(ConfigFile const& settings)
+{
+    WindowsTheme now;
+    now.scheme = QString::fromStdString(ThemeWatcher::Instance().Current().Name());
+    if (ThemeWatcher::Instance().Current().HasGlass()) {
+        auto const color = ThemeWatcher::Instance().Current().GlassColor();
+        now.glass = std::uint32_t(color.a) << 24 | std::uint32_t(color.r) << 16 | std::uint32_t(color.g) << 8 | color.b;
+    }
+    now.wallpapers = Separated(QString::fromStdString(settings.Get("Desktop", "Slides").value_or("")));
+    if (now.wallpapers.isEmpty()) {
+        auto const wallpaper = QString::fromStdString(XdgPaths::Wallpaper());
+        now.wallpapers << (wallpaper.isEmpty() ? QString::fromStdString(settings.Get("Desktop", "Color").value_or("#3a6ea5")) : wallpaper);
+    }
+    now.sounds = QString::fromStdString(settings.Get("Sounds", "Scheme").value_or("Windows Default"));
+    return now;
+}
+
+static bool IsSame(WindowsTheme const& a, WindowsTheme const& b)
+{
+    auto const paths = [](WindowsTheme const& theme) {
+        QStringList all;
+        for (auto const& name : theme.wallpapers)
+            all << WallpaperPath(name);
+        all.sort();
+        return all;
+    };
+    return a.scheme == b.scheme && (a.glass & 0xffffff) == (b.glass & 0xffffff) && (a.glass != 0) == (b.glass != 0) && a.sounds == b.sounds && paths(a) == paths(b);
+}
+
+// Those that the user saved are beside the settings.
+static std::filesystem::path OwnThemesFile() { return XdgPaths::SettingsFile().parent_path() / "MyThemes.ini"; }
+
+static QList<WindowsTheme> OwnThemes()
+{
+    auto const file = ConfigFile::Load(OwnThemesFile()).value_or(ConfigFile {});
+    QList<WindowsTheme> themes;
+    for (int i = 1; i < 100; ++i) {
+        auto const section = "Theme" + std::to_string(i);
+        auto const name = file.Get(section, "Name");
+        if (!name)
+            continue;
+        themes << WindowsTheme { QString::fromStdString(*name), Separated(QString::fromStdString(file.Get(section, "Wallpapers").value_or(""))),
+            QString::fromStdString(file.Get(section, "Glass").value_or("0")).toUInt(nullptr, 16), QString::fromStdString(file.Get(section, "Scheme").value_or("Windows Aero")), QString::fromStdString(file.Get(section, "Sounds").value_or("Windows Default")), i };
+    }
+    return themes;
 }
 
 static QPixmap SmallPicture(QString const& path, QSize size)
@@ -462,21 +567,76 @@ static QPixmap SmallPicture(QString const& path, QSize size)
     return QPixmap::fromImage(reader.read()).copy(QRect({}, size));
 }
 
+// A pane of glass with its shine, like those that the original has as pictures
+static void DrawGlassPane(QPainter& painter, QRect const& place, std::uint32_t glass)
+{
+    auto color = QColor::fromRgb(glass & 0xffffff);
+    color.setAlpha(std::clamp(int(glass >> 24) + 40, 90, 215));
+    QRectF const outer = QRectF(place).adjusted(0.5, 0.5, -0.5, -0.5);
+    QRectF const inner = outer.adjusted(1, 1, -1, -1);
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(color);
+    painter.drawRoundedRect(outer, 5, 5);
+    // Light above the arc, and a little of it from below
+    QPainterPath pane;
+    pane.addRoundedRect(inner, 4, 4);
+    QPainterPath arc(inner.topLeft());
+    arc.lineTo(inner.topRight());
+    arc.lineTo(inner.right(), inner.top() + inner.height() * 0.16);
+    arc.cubicTo(inner.left() + inner.width() * 0.55, inner.top() + inner.height() * 0.2, inner.left() + inner.width() * 0.2, inner.top() + inner.height() * 0.5, inner.left(), inner.top() + inner.height() * 0.93);
+    arc.closeSubpath();
+    QLinearGradient above(inner.topLeft(), inner.bottomRight());
+    above.setColorAt(0, QColor(255, 255, 255, 215));
+    above.setColorAt(0.6, QColor(255, 255, 255, 70));
+    painter.setBrush(above);
+    painter.drawPath(arc.intersected(pane));
+    QLinearGradient below(inner.topLeft(), inner.bottomLeft());
+    below.setColorAt(0.65, QColor(255, 255, 255, 0));
+    below.setColorAt(1, QColor(255, 255, 255, 110));
+    painter.setBrush(below);
+    painter.drawPath(pane);
+    painter.setBrush(Qt::NoBrush);
+    painter.setPen(QColor(255, 255, 255, 150));
+    painter.drawRoundedRect(inner, 4, 4);
+    painter.setPen(QColor(50, 60, 70, 210));
+    painter.drawRoundedRect(outer, 5, 5);
+    painter.restore();
+}
+
+// A small window in the colors of a scheme without glass
+static void DrawPlainWindow(QPainter& painter, QRect const& window, QString const& scheme)
+{
+    auto const colors = Theme::Load(XdgPaths::FindResource("Schemes/" + scheme.toStdString() + ".ini").value_or("")).value_or(Theme {});
+    painter.fillRect(window, ToQColor(colors[ColorRole::Window]));
+    painter.fillRect(window.x(), window.y(), window.width(), window.height() * 22 / 60, ToQColor(colors[ColorRole::ActiveTitle]));
+    painter.fillRect(window.x() + 11, window.y() + 9, window.width() - 22, 5, ToQColor(colors[ColorRole::TitleText]));
+    painter.fillRect(window.x() + 11, window.y() + window.height() * 28 / 60, window.width() - 34, 5, ToQColor(colors[ColorRole::WindowText]));
+    painter.setPen(ToQColor(colors[ColorRole::WindowFrame]));
+    painter.drawRect(window.adjusted(0, 0, -1, -1));
+}
+
 class ThemeButton final : public QAbstractButton {
 public:
-    ThemeButton(WindowsTheme const& theme, QWidget* parent)
+    ThemeButton(WindowsTheme theme, QWidget* parent)
         : QAbstractButton(parent)
-        , m_theme(theme)
-        , m_wallpaper(theme.wallpaper[0] == '#' ? QPixmap() : SmallPicture(WallpaperPath(theme.wallpaper), { 92, 60 }))
-        , m_colors(Theme::Load(XdgPaths::FindResource(std::string("Schemes/") + theme.scheme + ".ini").value_or("")).value_or(Theme {}))
+        , m_theme(std::move(theme))
     {
-        setText(SettingsPage::tr(theme.name));
+        // Of a slide show, three lie above each other.
+        for (auto const& name : m_theme.wallpapers.mid(0, 3)) {
+            if (!name.startsWith(QLatin1Char('#')))
+                m_wallpapers << SmallPicture(WallpaperPath(name), { 92, 60 });
+        }
+        setText(m_theme.name);
         setAccessibleName(text());
         setCheckable(true);
         setAutoExclusive(true);
         setAttribute(Qt::WA_Hover);
+        setCursor(Qt::PointingHandCursor);
         resize(136, 124);
     }
+    WindowsTheme const& Shown() const { return m_theme; }
 
 protected:
     void paintEvent(QPaintEvent*) override
@@ -484,59 +644,56 @@ protected:
         QPainter painter(this);
         QtCanvas canvas(painter);
         if (auto const* skin = ThemeWatcher::Instance().Current().GetSkin(); skin && (isChecked() || underMouse()))
-            skin->Draw(canvas, FromQRect(rect().adjusted(0, 0, -1, 0)), underMouse() ? "explorer::listview.listitem(hot)" : "explorer::listview.listitem(selected)");
+            skin->Draw(canvas, FromQRect(rect().adjusted(0, 0, -1, 0)), underMouse() && isChecked() ? "explorer::listview.listitem(hotselected)" : underMouse() ? "explorer::listview.listitem(hot)" : "explorer::listview.listitem(selected)");
         QRect const picture(33, 10, 92, 60);
-        if (m_wallpaper.isNull())
-            painter.fillRect(picture, QColor(QLatin1String(m_theme.wallpaper)));
-        else
-            painter.drawPixmap(picture.topLeft(), m_wallpaper);
-        QRect const window(5, 38, 62, 60);
-        if (m_theme.glass != 0) {
-            painter.setRenderHint(QPainter::Antialiasing);
-            auto color = QColor::fromRgb(m_theme.glass & 0xffffff);
-            color.setAlpha(150);
-            painter.setBrush(color);
-            painter.setPen(QColor(60, 76, 92, 200));
-            painter.drawRoundedRect(QRectF(window).adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
-            painter.setBrush(Qt::NoBrush);
-            painter.setPen(QColor(255, 255, 255, 170));
-            painter.drawRoundedRect(QRectF(window).adjusted(1.5, 1.5, -1.5, -1.5), 3, 3);
-            painter.setRenderHint(QPainter::Antialiasing, false);
+        if (m_wallpapers.isEmpty()) {
+            painter.fillRect(picture, QColor(m_theme.wallpapers.value(0, QStringLiteral("#000000"))));
         } else {
-            painter.fillRect(window, ToQColor(m_colors[ColorRole::Window]));
-            painter.fillRect(window.adjusted(0, 0, 0, -38), ToQColor(m_colors[ColorRole::ActiveTitle]));
-            painter.fillRect(window.x() + 11, window.y() + 9, 40, 5, ToQColor(m_colors[ColorRole::TitleText]));
-            painter.fillRect(window.x() + 11, window.y() + 28, 28, 5, ToQColor(m_colors[ColorRole::WindowText]));
-            painter.setPen(ToQColor(m_colors[ColorRole::WindowFrame]));
-            painter.drawRect(window.adjusted(0, 0, -1, -1));
+            for (int i = int(m_wallpapers.size()) - 1; i >= 0; --i) {
+                QRect const place = m_wallpapers.size() == 1 ? picture : QRect(picture.x() + i * 5, picture.y() + 8 - i * 4, picture.width() - 10, picture.height() - 8);
+                painter.setRenderHint(QPainter::SmoothPixmapTransform);
+                painter.drawPixmap(place, m_wallpapers[i]);
+                if (m_wallpapers.size() > 1) {
+                    painter.setPen(QColor(255, 255, 255, 190));
+                    painter.drawRect(place.adjusted(0, 0, -1, -1));
+                }
+            }
         }
+        QRect const window(5, 37, 62, 62);
+        if (m_theme.glass != 0)
+            DrawGlassPane(painter, window, m_theme.glass);
+        else
+            DrawPlainWindow(painter, window, m_theme.scheme);
         painter.setPen(palette().color(QPalette::WindowText));
-        painter.drawText(QRect(0, 102, width(), 20), Qt::AlignCenter, text());
+        painter.drawText(QRect(4, 102, width() - 8, 20), Qt::AlignCenter, fontMetrics().elidedText(text(), Qt::ElideRight, width() - 8));
         if (isChecked()) {
             painter.setPen(QPen(Qt::black, 1, Qt::DotLine));
-            painter.drawRect(rect().adjusted(0, 0, -2, -1));
+            painter.drawRect(rect().adjusted(1, 1, -3, -2));
         }
     }
 
 private:
-    WindowsTheme const& m_theme;
-    QPixmap m_wallpaper;
-    Theme m_colors;
+    WindowsTheme m_theme;
+    QList<QPixmap> m_wallpapers;
 };
 
 // A large picture with a link and what is chosen now
 class PartButton final : public QAbstractButton {
 public:
-    PartButton(QPixmap picture, QString const& name, QString value, QWidget* parent)
+    PartButton(QString const& name, QWidget* parent)
         : QAbstractButton(parent)
-        , m_picture(std::move(picture))
-        , m_value(std::move(value))
     {
         setText(name);
         setAccessibleName(name);
         setCursor(Qt::PointingHandCursor);
         setAttribute(Qt::WA_Hover);
         resize(136, 92);
+    }
+    void Set(QPixmap picture, QString value)
+    {
+        m_picture = std::move(picture);
+        m_value = std::move(value);
+        update();
     }
 
 protected:
@@ -560,6 +717,27 @@ private:
     QString m_value;
 };
 
+// In the middle of the window, while everything gets other colors
+class PleaseWait final : public QLabel {
+public:
+    explicit PleaseWait(QWidget* over)
+        : QLabel(SettingsPage::tr("Please Wait"), over)
+    {
+        setAttribute(Qt::WA_DeleteOnClose);
+        setAlignment(Qt::AlignCenter);
+        setAutoFillBackground(true);
+        auto bold = font();
+        bold.setBold(true);
+        setFont(bold);
+        setFrameStyle(int(QFrame::Box) | int(QFrame::Plain));
+        resize(246, 82);
+        move((over->width() - width()) / 2, (over->height() - height()) / 2);
+        show();
+        raise();
+        QTimer::singleShot(900, this, &QWidget::close);
+    }
+};
+
 class ThemePage final : public SettingsPage {
 public:
     explicit ThemePage(QWidget* parent)
@@ -574,84 +752,245 @@ public:
         m_area->setWidget(m_list);
         m_area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         m_area->setAccessibleName(tr("Themes"));
-        auto const settings = Settings();
-        auto const scheme = ThemeWatcher::Instance().Current().Name();
-        auto const color = ThemeWatcher::Instance().Current().GlassColor();
-        auto const wallpaper = QString::fromStdString(XdgPaths::Wallpaper());
-        for (auto const& theme : s_themes) {
-            if (!XdgPaths::FindResource(std::string("Schemes/") + theme.scheme + ".ini"))
-                continue;
-            auto* button = new ThemeButton(theme, m_list);
-            bool const isAero = theme.glass != 0;
-            (isAero ? m_aero : m_basic) << button;
-            bool const isSameColor = !isAero || (QColor::fromRgb(theme.glass & 0xffffff) == QColor(color.r, color.g, color.b));
-            bool const isSamePicture = theme.wallpaper[0] == '#' || wallpaper == WallpaperPath(theme.wallpaper);
-            button->setChecked(scheme == theme.scheme && isSameColor && isSamePicture);
-            connect(button, &QAbstractButton::clicked, this, [&theme] { Use(theme); });
-        }
-        for (auto const& text : { tr("Aero Themes (%1)").arg(m_aero.size()), tr("Basic and High Contrast Themes (%1)").arg(m_basic.size()) }) {
-            auto* label = new QLabel(text, m_list);
-            label->setForegroundRole(QPalette::Link);
-            auto palette = label->palette();
-            palette.setColor(QPalette::Link, QColor(30, 57, 145));
-            label->setPalette(palette);
-            label->adjustSize();
-            m_headings << label;
-            m_rules << new Rule(m_list);
-        }
 
         auto const run = [](QStringList command) {
             command[0].prepend(QCoreApplication::applicationDirPath() + QLatin1Char('/'));
             return [command] { Launcher::Run(command); };
         };
-        auto const add = [&](QPixmap const& picture, QString const& name, QString const& value, std::function<void()> act) {
-            auto* button = new PartButton(picture, name, value, this);
+        auto const add = [&](QString const& name, std::function<void()> act) {
+            auto* button = new PartButton(name, this);
             connect(button, &QAbstractButton::clicked, this, std::move(act));
             m_parts << button;
         };
-        auto back = wallpaper.isEmpty() ? QPixmap() : SmallPicture(wallpaper, { 72, 48 });
-        if (back.isNull()) {
-            back = QPixmap(72, 48);
-            back.fill(QColor(QString::fromStdString(settings.Get("Desktop", "Color").value_or("#3a6ea5"))));
-        }
-        QString glassName = tr("Custom");
-        QPixmap glass(48, 48);
-        glass.fill(Qt::transparent);
-        for (int i = 0; i < int(std::size(s_sevenColors)); ++i) {
-            if (QColor::fromRgb(s_sevenColors[i].color & 0xffffff) == QColor(color.r, color.g, color.b))
-                glassName = tr(s_sevenColors[i].name);
-        }
-        {
-            QPainter painter(&glass);
-            painter.setRenderHint(QPainter::Antialiasing);
-            painter.setBrush(QColor(color.r, color.g, color.b, 130));
-            painter.setPen(QColor(60, 76, 92, 200));
-            painter.drawRoundedRect(QRectF(0.5, 0.5, 47, 47), 4, 4);
-        }
-        bool const hasGlass = ThemeWatcher::Instance().Current().HasGlass();
-        add(back, tr("Desktop Background"), wallpaper.isEmpty() ? tr("Solid Color") : QFileInfo(wallpaper).completeBaseName(), run({ QStringLiteral("DisplaySettings"), QStringLiteral("-t"), QStringLiteral("background") }));
-        add(glass, tr("Window Color"), hasGlass ? glassName : QString::fromStdString(scheme), hasGlass ? std::function<void()>([this] { Q_EMIT Chosen(QStringLiteral("WindowColor")); }) : run({ QStringLiteral("DisplaySettings"), QStringLiteral("-t"), QStringLiteral("appearance") }));
-        add(QIcon::fromTheme(QStringLiteral("preferences-desktop-sound")).pixmap(48, 48), tr("Sounds"), QString::fromStdString(settings.Get("Sounds", "Scheme").value_or("Windows Default")), run({ QStringLiteral("SoundSettings"), QStringLiteral("-t"), QStringLiteral("sounds") }));
-        add(QIcon::fromTheme(QStringLiteral("preferences-desktop-screensaver"), QIcon::fromTheme(QStringLiteral("video-display"))).pixmap(48, 48), tr("Screen Saver"), tr("None"), run({ QStringLiteral("DisplaySettings"), QStringLiteral("-t"), QStringLiteral("screensaver") }));
+        add(tr("Desktop Background"), [this] { Q_EMIT Chosen(QStringLiteral("DesktopBackground")); });
+        add(tr("Window Color"), [this, classic = run({ QStringLiteral("DisplaySettings"), QStringLiteral("-t"), QStringLiteral("appearance") })] {
+            if (ThemeWatcher::Instance().Current().HasGlass())
+                Q_EMIT Chosen(QStringLiteral("WindowColor"));
+            else
+                classic();
+        });
+        add(tr("Sounds"), run({ QStringLiteral("SoundSettings"), QStringLiteral("sounds") }));
+        add(tr("Screen Saver"), run({ QStringLiteral("DisplaySettings"), QStringLiteral("-t"), QStringLiteral("screensaver") }));
+        ShowThemes();
+        ShowParts();
+        connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, [this] {
+            ShowParts();
+            Mark();
+        });
     }
 
 private:
-    static void Use(WindowsTheme const& theme)
+    struct Group {
+        QLabel* heading;
+        QWidget* rule;
+        QList<ThemeButton*> buttons;
+    };
+
+    void ShowThemes()
+    {
+        for (auto const& group : std::as_const(m_groups)) {
+            group.heading->deleteLater();
+            group.rule->deleteLater();
+            for (auto* button : group.buttons)
+                button->deleteLater();
+        }
+        m_groups.clear();
+        if (m_save)
+            m_save->deleteLater();
+        auto own = OwnThemes();
+        auto const windows = WindowsThemes();
+        auto now = ThemeNow(Settings());
+        auto const isNow = [&](WindowsTheme const& theme) { return IsSame(theme, now); };
+        // What is no theme yet can become one.
+        bool const isUnsaved = std::ranges::none_of(own, isNow) && std::ranges::none_of(windows, isNow);
+        if (isUnsaved) {
+            now.name = tr("Unsaved Theme");
+            now.own = -1;
+            own.prepend(now);
+        }
+        QList<WindowsTheme> aero;
+        QList<WindowsTheme> basic;
+        for (auto const& theme : windows) {
+            if (XdgPaths::FindResource("Schemes/" + theme.scheme.toStdString() + ".ini"))
+                (theme.glass != 0 ? aero : basic) << theme;
+        }
+        for (auto const& [title, themes] : { std::pair { tr("My Themes (%1)"), own }, { tr("Aero Themes (%1)"), aero }, { tr("Basic and High Contrast Themes (%1)"), basic } }) {
+            auto* label = new QLabel(title.arg(themes.size()), m_list);
+            label->setForegroundRole(QPalette::Link);
+            auto palette = label->palette();
+            palette.setColor(QPalette::Link, QColor(30, 57, 145));
+            label->setPalette(palette);
+            label->adjustSize();
+            Group group { label, new Rule(m_list), {} };
+            for (auto const& theme : themes) {
+                auto* button = new ThemeButton(theme, m_list);
+                connect(button, &QAbstractButton::clicked, this, [this, theme] { Use(theme); });
+                if (theme.own > 0) {
+                    button->setContextMenuPolicy(Qt::ActionsContextMenu);
+                    auto* remove = new QAction(tr("&Delete theme"), button);
+                    connect(remove, &QAction::triggered, this, [this, number = theme.own] {
+                        auto file = ConfigFile::Load(OwnThemesFile()).value_or(ConfigFile {});
+                        auto const section = "Theme" + std::to_string(number);
+                        for (auto const& key : file.Keys(section))
+                            file.Remove(section, key);
+                        file.Save(OwnThemesFile());
+                        QTimer::singleShot(0, this, [this] { ShowThemes(); });
+                    });
+                    button->addAction(remove);
+                }
+                group.buttons << button;
+            }
+            m_groups << group;
+        }
+        m_save = new Link(tr("Save theme"), m_list);
+        m_save->setVisible(isUnsaved);
+        m_hasUnsaved = isUnsaved;
+        connect(m_save, &QAbstractButton::clicked, this, &ThemePage::SaveTheme);
+        Mark();
+        Arrange();
+        for (auto* child : m_list->findChildren<QWidget*>(Qt::FindDirectChildrenOnly)) {
+            if (child != m_save || isUnsaved)
+                child->show();
+        }
+    }
+
+    // Which one is in use
+    void Mark()
+    {
+        auto const now = ThemeNow(Settings());
+        for (auto const& group : std::as_const(m_groups)) {
+            for (auto* button : group.buttons) {
+                button->setAutoExclusive(false);
+                button->setChecked(IsSame(button->Shown(), now));
+                button->setAutoExclusive(true);
+            }
+        }
+    }
+
+    void SaveTheme()
+    {
+        bool isGood = false;
+        auto const name = QInputDialog::getText(this, tr("Save Theme As"), tr("Theme name:"), QLineEdit::Normal, tr("My theme"), &isGood).trimmed();
+        if (!isGood || name.isEmpty())
+            return;
+        auto file = ConfigFile::Load(OwnThemesFile()).value_or(ConfigFile {});
+        int number = 1;
+        while (file.Get("Theme" + std::to_string(number), "Name"))
+            ++number;
+        auto const section = "Theme" + std::to_string(number);
+        auto const now = ThemeNow(Settings());
+        file.Set(section, "Name", name.toStdString());
+        file.Set(section, "Wallpapers", Joined(now.wallpapers).toStdString());
+        file.Set(section, "Glass", QString::number(now.glass, 16).toStdString());
+        file.Set(section, "Scheme", now.scheme.toStdString());
+        file.Set(section, "Sounds", now.sounds.toStdString());
+        if (!file.Save(OwnThemesFile()))
+            QMessageBox::warning(this, tr("Save Theme As"), tr("The theme could not be saved."));
+        ShowThemes();
+    }
+
+    void ShowParts()
+    {
+        auto const settings = Settings();
+        auto const now = ThemeNow(settings);
+        auto const first = now.wallpapers.value(0);
+        bool const isColor = first.startsWith(QLatin1Char('#'));
+        auto back = isColor ? QPixmap() : SmallPicture(first, { 72, 48 });
+        if (back.isNull()) {
+            back = QPixmap(72, 48);
+            back.fill(QColor(isColor ? first : QStringLiteral("#3a6ea5")));
+        }
+        auto const name = QFileInfo(first).completeBaseName();
+        m_parts[0]->Set(back, now.wallpapers.size() > 1 ? tr("Slide Show") : isColor ? tr("Solid Color") : name == QLatin1String("img0") ? tr("Harmony") : name);
+
+        QPixmap glass(48, 48);
+        glass.fill(Qt::transparent);
+        auto colorName = now.glass != 0 ? tr("Custom") : now.scheme;
+        for (auto const& choice : s_sevenColors) {
+            if (now.glass != 0 && (choice.color & 0xffffff) == (now.glass & 0xffffff))
+                colorName = tr(choice.name);
+        }
+        {
+            QPainter painter(&glass);
+            if (now.glass != 0)
+                DrawGlassPane(painter, glass.rect(), now.glass);
+            else
+                DrawPlainWindow(painter, glass.rect(), now.scheme);
+        }
+        m_parts[1]->Set(glass, colorName);
+        auto const picture = [](char const* bitmap, char const* icon, char const* other) {
+            auto const own = ImportedBitmap(bitmap);
+            return own.isNull() ? QIcon::fromTheme(QLatin1String(icon), QIcon::fromTheme(QLatin1String(other))).pixmap(48, 48) : own;
+        };
+        m_parts[2]->Set(picture(now.sounds == QLatin1String("No Sounds") ? "ThemeNoSounds" : "ThemeSounds", "preferences-desktop-sound", "audio-speakers"), now.sounds);
+        m_parts[3]->Set(picture("ThemeNoSaver", "preferences-desktop-screensaver", "video-display"), tr("None"));
+    }
+
+    void Use(WindowsTheme const& theme)
     {
         auto settings = Settings();
-        settings.Set("Theme", "Scheme", theme.scheme);
-        if (theme.wallpaper[0] == '#') {
+        bool const hadGlass = ThemeWatcher::Instance().Current().HasGlass();
+        QStringList wallpapers;
+        for (auto const& name : theme.wallpapers) {
+            if (auto const path = WallpaperPath(name); !path.isEmpty())
+                wallpapers << path;
+        }
+        settings.Set("Theme", "Scheme", theme.scheme.toStdString());
+        auto const first = wallpapers.value(0);
+        if (first.startsWith(QLatin1Char('#'))) {
             settings.Set("Desktop", "Wallpaper", "");
-            settings.Set("Desktop", "Color", theme.wallpaper);
+            settings.Set("Desktop", "Color", first.toStdString());
         } else {
-            settings.Set("Desktop", "Wallpaper", WallpaperPath(theme.wallpaper).toStdString());
+            settings.Set("Desktop", "Wallpaper", first.toStdString());
             settings.Set("Desktop", "WallpaperMode", "Fill");
+        }
+        if (wallpapers.size() > 1) {
+            settings.Set("Desktop", "Slides", Joined(wallpapers).toStdString());
+            settings.Set("Desktop", "SlideInterval", "1800"); // as in the files of the original
+            settings.Set("Desktop", "Shuffle", "false");
+        } else {
+            settings.Remove("Desktop", "Slides");
         }
         if (theme.glass != 0) {
             settings.Set("Appearance", "GlassColor", QStringLiteral("#%1").arg(theme.glass, 8, 16, QLatin1Char('0')).toStdString());
             settings.Set("Appearance", "Transparency", "true");
         }
+        if (auto const schemes = Sound::Schemes(); std::ranges::find(schemes, theme.sounds.toStdString()) != schemes.end())
+            settings.Set("Sounds", "Scheme", theme.sounds.toStdString());
+        // The pointer is busy for a moment, also over other windows of this program.
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        QTimer::singleShot(900, qApp, [] { QApplication::restoreOverrideCursor(); });
+        if (hadGlass != (theme.glass != 0))
+            new PleaseWait(window());
         Save(settings);
+        ThemeWatcher::Instance().Reload();
+        Sound::Play("ChangeTheme");
+        if (m_hasUnsaved && theme.own >= 0)
+            QTimer::singleShot(0, this, [this] { ShowThemes(); });
+        else
+            Mark();
+        ShowParts();
+    }
+
+    void Arrange()
+    {
+        int const wide = m_area->width() - 20;
+        int const columns = std::max(1, (wide - 10) / 136);
+        int y = 6;
+        for (int number = 0; number < m_groups.size(); ++number) {
+            auto const& group = m_groups[number];
+            group.heading->move(11, y);
+            group.rule->setGeometry(group.heading->geometry().right() + 5, y + 8, wide - group.heading->geometry().right() - 12, 1);
+            y += 24;
+            for (int i = 0; i < group.buttons.size(); ++i)
+                group.buttons[i]->move(11 + i % columns * 136, y + i / columns * 128);
+            y += (int(group.buttons.size()) + columns - 1) / columns * 128 + 8;
+            if (number == 0 && m_hasUnsaved) {
+                m_save->move(wide - m_save->width() - 12, y - 4);
+                y += 20;
+            }
+        }
+        m_list->resize(wide, y);
     }
 
     void resizeEvent(QResizeEvent* event) override
@@ -661,19 +1000,7 @@ private:
         m_intro->setGeometry(23, 49, width() - 40, m_intro->heightForWidth(width() - 40));
         int const top = m_intro->geometry().bottom() + 6;
         m_area->setGeometry(23, top, width() - 36, std::max(120, partsTop - 8 - top));
-        int const wide = m_area->width() - 20;
-        int const columns = std::max(1, (wide - 10) / 136);
-        int y = 6;
-        for (int group = 0; group < 2; ++group) {
-            m_headings[group]->move(11, y);
-            m_rules[group]->setGeometry(m_headings[group]->geometry().right() + 5, y + 8, wide - m_headings[group]->geometry().right() - 12, 1);
-            y += 24;
-            auto const& buttons = group == 0 ? m_aero : m_basic;
-            for (int i = 0; i < buttons.size(); ++i)
-                buttons[i]->move(11 + i % columns * 136, y + i / columns * 128);
-            y += (int(buttons.size()) + columns - 1) / columns * 128 + 8;
-        }
-        m_list->resize(wide, y);
+        Arrange();
         int const step = (width() - 36) / int(m_parts.size());
         for (int i = 0; i < m_parts.size(); ++i)
             m_parts[i]->move(23 + i * step + (step - m_parts[i]->width()) / 2, partsTop);
@@ -682,11 +1009,10 @@ private:
     QLabel* m_intro;
     QScrollArea* m_area;
     QWidget* m_list;
-    QList<QAbstractButton*> m_aero;
-    QList<QAbstractButton*> m_basic;
-    QList<QLabel*> m_headings;
-    QList<QWidget*> m_rules;
-    QList<QAbstractButton*> m_parts;
+    QList<Group> m_groups;
+    QList<PartButton*> m_parts;
+    QAbstractButton* m_save { nullptr };
+    bool m_hasUnsaved { false };
 };
 
 // The power plans
@@ -1100,6 +1426,12 @@ SettingsPage* SettingsPage::Make(QString const& page, QWidget* parent)
         return new PlanPage(parent);
     if (page == QLatin1String("LoginScreen"))
         return new LoginPage(parent);
+    if (XdgPaths::IsSince("7")) {
+        for (auto* make : { &MakeActionPage, &MakeDisplayPage, &MakeAccessPage, &MakePlacePage }) {
+            if (auto* made = make(page, parent))
+                return made;
+        }
+    }
     return nullptr;
 }
 

@@ -26,6 +26,9 @@ public:
     // Begins watching once the event loop runs. Harmless to call again.
     void Start();
 
+    // Reads both at once, for whoever has just changed them.
+    void Reload();
+
 Q_SIGNALS:
     // The theme or the settings changed.
     void Changed();
@@ -33,7 +36,6 @@ Q_SIGNALS:
 private:
     ThemeWatcher();
     void Watch();
-    void Reload();
     void UpdateWatchedPaths();
 
     Theme m_theme;

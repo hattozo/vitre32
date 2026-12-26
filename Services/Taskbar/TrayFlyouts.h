@@ -38,6 +38,7 @@ protected:
 
 private:
     QRect MuteButton() const;
+    QRect DeviceIcon() const;
     void Update();
 
     Volume& m_volume;

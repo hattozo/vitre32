@@ -28,6 +28,11 @@ static QVariant TimeProperty(char const* name) { return Property("org.freedeskto
 // systemd-timesyncd touches this file every time. Others don't tell.
 static QDateTime LastTime() { return QFileInfo(QStringLiteral("/run/systemd/timesync/synchronized")).lastModified(); }
 
+InternetTab::Now InternetTab::State()
+{
+    return { TimeProperty("CanNTP").toBool(), TimeProperty("NTP").toBool(), Property("org.freedesktop.timesync1", "/org/freedesktop/timesync1", "org.freedesktop.timesync1.Manager", "ServerName").toString(), LastTime() };
+}
+
 InternetTab::InternetTab()
     : m_automatic(new QCheckBox(tr("&Automatically synchronize with an Internet time server"), this))
     , m_server(new QLabel(this))

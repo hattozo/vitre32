@@ -19,6 +19,13 @@ class InternetTab final : public SettingsTab {
     Q_OBJECT
 public:
     InternetTab();
+    struct Now {
+        bool canSynchronize;
+        bool isOn;
+        QString server;
+        QDateTime last;
+    };
+    static Now State();
     void Load(ConfigFile const&) override;
     bool Confirm() override;
     void Save(ConfigFile&) override { }

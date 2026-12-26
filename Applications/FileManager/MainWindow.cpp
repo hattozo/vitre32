@@ -1290,6 +1290,7 @@ void MainWindow::GoInHistory(int step)
 
 void MainWindow::LocationChanged()
 {
+    SetWindowProgram(*this, m_path == ControlPlace && !ControlPages::IsElsewhere(m_category) ? QStringLiteral("org.vitre32.ControlPanel") : QStringLiteral("org.vitre32.FileManager"));
     setWindowTitle(RootFiles::IsWindow() ? tr("%1 (Administrator)").arg(NameOfPlace(m_path)) : NameOfPlace(m_path));
     setWindowIcon(m_path == ControlPlace || m_path == TrashPlace || TaskPane::IsAvailable() || m_isVista ? IconOfPlace(m_path) : QIcon::fromTheme(QStringLiteral("system-file-manager")));
     for (auto* action : m_fileOnly)

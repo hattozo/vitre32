@@ -48,6 +48,7 @@ private:
     void DrawTreeBranch(QStyleOption const&, QPainter&) const;
 
     mutable Fader m_fader;
+    mutable Progress m_progress;
 
     // From [Appearance] in the settings file.
     struct Effects {
