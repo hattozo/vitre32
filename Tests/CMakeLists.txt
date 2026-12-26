@@ -122,9 +122,9 @@ set(system_monitor "${PROJECT_SOURCE_DIR}/Applications/SystemMonitor")
 vitre_add_test(TestSystemMonitor
     SOURCES SystemMonitor/TestSystemMonitor.cpp ${system_monitor}/GraphWidget.cpp ${system_monitor}/MonitorWindow.cpp
         ${system_monitor}/NetworkTab.cpp ${system_monitor}/PerformanceTab.cpp ${system_monitor}/ProcessModel.cpp
-        ${system_monitor}/StorageTab.cpp ${system_monitor}/Tabs.h ${system_monitor}/ApplicationsTab.cpp ${system_monitor}/ProcessTree.cpp ${system_monitor}/ProgramPath.cpp
+        ${system_monitor}/ServicesTab.cpp ${system_monitor}/StorageTab.cpp ${system_monitor}/Tabs.h ${system_monitor}/ApplicationsTab.cpp ${system_monitor}/ProcessTree.cpp ${system_monitor}/ProgramPath.cpp
         "${PROJECT_SOURCE_DIR}/Services/Taskbar/Dialogs.cpp" "${PROJECT_SOURCE_DIR}/Services/Taskbar/EndTask.cpp"
-    LIBRARIES LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::Network Qt6::Widgets Qt6::Test)
+    LIBRARIES LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::DBus Qt6::Network Qt6::Widgets Qt6::Test)
 target_include_directories(TestSystemMonitor PRIVATE "${system_monitor}" "${PROJECT_SOURCE_DIR}/Services")
 set_target_properties(TestSystemMonitor PROPERTIES AUTOMOC ON)
 add_dependencies(TestSystemMonitor VitreStyle VitrePlatformTheme)

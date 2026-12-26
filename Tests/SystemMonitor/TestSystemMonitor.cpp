@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "MonitorWindow.h"
+#include "ServicesTab.h"
 #include "ProgramPath.h"
 
 #include <LibVitreWayland/OnlyOne.h>
@@ -161,6 +162,25 @@ private Q_SLOTS:
         QCOMPARE(describe({}).count('1') + describe({}).count('3') + describe({}).count('9'), 3);
         update({});
         QCOMPARE(tree.rowCount(), 0);
+    }
+
+    void readsServicesAndSessions()
+    {
+        auto const services = ParseServices("Id=cups.service\nDescription=CUPS = Printing\nLoadState=loaded\nActiveState=active\nSubState=running\nMainPID=42\nSlice=system.slice\n\n"
+                                            "Id=old.service\nLoadState=not-found\nActiveState=inactive\n\nMainPID=0\nId=once.service\nLoadState=loaded\nActiveState=active\nSubState=exited\n");
+        QCOMPARE(services.size(), 2);
+        QCOMPARE(services[0].name, "cups");
+        QCOMPARE(services[0].description, "CUPS = Printing");
+        QCOMPARE(services[0].process, 42);
+        QCOMPARE(services[0].group, "system");
+        QVERIFY(services[0].isRunning && !services[1].isRunning);
+        QVERIFY(ParseServices("").isEmpty() && ParseServices("nonsense\n\n=\n").isEmpty());
+        auto const sessions = ParseSessions("Id=3\nName=me\nSeat=seat0\nTTY=tty1\nRemoteHost=\nClass=user\nState=active\n\nId=4\nName=me\nClass=manager\nState=active\n\nId=5\nName=you\nSeat=\nTTY=pts/3\nRemoteHost=10.0.0.2\nClass=user\nState=online\n");
+        QCOMPARE(sessions.size(), 2);
+        QVERIFY(sessions[0].isActive && !sessions[1].isActive);
+        QCOMPARE(sessions[0].terminal, "Console (tty1)");
+        QCOMPARE(sessions[1].terminal, "pts/3");
+        QCOMPARE(sessions[1].client, "10.0.0.2");
     }
 
     void killsOnlyWhatWasSelected_data()

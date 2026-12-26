@@ -9,6 +9,7 @@
 #include <LibVitreShell/Welcome.h>
 #include <LibVitreWayland/ShellClient.h>
 
+#include <QDBusConnection>
 #include <QDialog>
 #include <QGuiApplication>
 #include <QHBoxLayout>
@@ -175,6 +176,14 @@ void SessionEnd::Leave()
     else
         Power::Do(*m_action, nullptr, [this] { GoBack(); });
 }
+
+SessionService::SessionService(ShellClient& shell)
+    : m_shell(shell)
+{
+    QDBusConnection::sessionBus().registerObject(QStringLiteral("/Session"), this, QDBusConnection::ExportAllSlots);
+}
+
+void SessionService::LogOff() { SessionEnd::Start(m_shell, {}); }
 
 void SessionEnd::GoBack()
 {

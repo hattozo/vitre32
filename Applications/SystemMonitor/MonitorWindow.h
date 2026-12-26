@@ -20,14 +20,16 @@ class QTreeView;
 
 namespace Vitre {
 
+class ServicesTab;
 class ShellWindow;
+class UsersTab;
 
 class MonitorWindow final : public QMainWindow {
     Q_OBJECT
 public:
     MonitorWindow();
     void ComeBack(); // in front, wherever it is
-    void OpenTab(QString const& id); // applications, processes, graphs, graphics, fs or network
+    void OpenTab(QString const& id); // applications, processes, graphs, graphics, fs, network, services or users
 
 private:
     void CreateMenus();
@@ -56,6 +58,8 @@ private:
     QStringList m_pages;     // what OpenTab() calls them
     StorageTab* m_storage;
     NetworkTab* m_network;
+    ServicesTab* m_services; // both only since Windows Vista
+    UsersTab* m_users;
     QLabel* m_processCount;
     QLabel* m_cpu;
     QLabel* m_memory;

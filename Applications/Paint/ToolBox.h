@@ -53,7 +53,7 @@ class ColorBox final : public QWidget {
     Q_OBJECT
 public:
     explicit ColorBox(PaintCanvas&);
-    QSize sizeHint() const override { return { 270, 40 }; }
+    QSize sizeHint() const override { return IsAbove() ? QSize(270, 47) : QSize(270, 40); }
     void EditColor();
 
 protected:
@@ -64,6 +64,7 @@ protected:
 private:
     int ColorAt(QPoint) const;
     static QRect Cell(int);
+    static bool IsAbove(); // the picture, since Windows Vista
 
     PaintCanvas& m_canvas;
     QList<QColor> m_colors;

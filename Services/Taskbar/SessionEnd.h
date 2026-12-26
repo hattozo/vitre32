@@ -43,4 +43,19 @@ private:
     QPointer<QDialog> m_question;
 };
 
+// So that other programs of ours can ask for it, such as Task Manager. Only for
+// logging off, which anybody on this bus could do with less care anyway.
+class SessionService final : public QObject {
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.vitre32.Session")
+public:
+    explicit SessionService(ShellClient& shell);
+
+public Q_SLOTS:
+    void LogOff();
+
+private:
+    ShellClient& m_shell;
+};
+
 }

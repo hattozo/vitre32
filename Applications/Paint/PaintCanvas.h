@@ -56,6 +56,7 @@ public:
     QImage Selection() const; // transparent where it is not rectangular
     void SelectAll();
     void DeleteSelection();
+    void Crop(); // to the selection
     void Paste(QImage const&);
     // Ends what is half done: a selection, a text, a curve or a polygon.
     void Finish();

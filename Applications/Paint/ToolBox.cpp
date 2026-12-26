@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "ToolBox.h"
 
+#include <LibVitreCore/XdgPaths.h>
 #include <LibVitreShell/Banner.h>
 
 #include <QButtonGroup>
@@ -11,6 +12,8 @@
 #include <QPainterPath>
 #include <QStyleOptionFrame>
 #include <QToolButton>
+
+#include <array>
 
 namespace Vitre {
 
@@ -148,9 +151,10 @@ ToolBox::ToolBox(PaintCanvas& canvas)
     auto const strip = ImportedBitmap("PaintTools");
     for (int i = 0; i < 16; ++i) {
         auto* button = new QToolButton(this);
-        button->setGeometry(4 + i % 2 * 25, 2 + i / 2 * 25, 25, 25);
+        button->setGeometry(4 + i % 2 * 25, (XdgPaths::IsSince("Vista") ? 4 : 2) + i / 2 * 25, 25, 25);
         button->setIcon(strip.isNull() ? Drawn(Tool(i)) : Keyed(strip.copy(i * 16, 0, 16, 16), 0xffff0000));
         button->setIconSize({ 16, 16 });
+        button->setAutoRaise(XdgPaths::IsSince("Vista"));
         button->setCheckable(true);
         button->setFocusPolicy(Qt::NoFocus);
         button->setToolTip(tr(s_tools[i].name));
@@ -345,15 +349,18 @@ void OptionBox::mousePressEvent(QMouseEvent* event)
 ColorBox::ColorBox(PaintCanvas& canvas)
     : m_canvas(canvas)
 {
-    for (auto const color : { 0x000000, 0x808080, 0x800000, 0x808000, 0x008000, 0x008080, 0x000080, 0x800080, 0x808040, 0x004040, 0x0080ff, 0x004080, 0x4000ff, 0x804000,
+    for (auto const color : IsAbove() ? std::array { 0x000000, 0x464646, 0x787878, 0x990030, 0xed1c24, 0xff7e00, 0xffc20e, 0xfff200, 0xa8e61d, 0x22b14c, 0x00b7ef, 0x4d6df3, 0x2f3699, 0x6f3198,
+             0xffffff, 0xdcdcdc, 0xb4b4b4, 0x9c5a3c, 0xffa3b1, 0xe5aa7a, 0xf5e49c, 0xfff9bd, 0xd3f9bc, 0x9dbb61, 0x99d9ea, 0x709ad1, 0x546d8e, 0xb5a5d5 }
+                                      : std::array { 0x000000, 0x808080, 0x800000, 0x808000, 0x008000, 0x008080, 0x000080, 0x800080, 0x808040, 0x004040, 0x0080ff, 0x004080, 0x4000ff, 0x804000,
              0xffffff, 0xc0c0c0, 0xff0000, 0xffff00, 0x00ff00, 0x00ffff, 0x0000ff, 0xff00ff, 0xffff80, 0x00ff80, 0x80ffff, 0x8080ff, 0xff0080, 0xff8040 })
         m_colors << QColor::fromRgb(QRgb(color));
-    setFixedHeight(40);
+    setFixedHeight(sizeHint().height());
     setAccessibleName(tr("Colors"));
     connect(&canvas, &PaintCanvas::Changed, this, qOverload<>(&QWidget::update));
 }
 
-QRect ColorBox::Cell(int number) { return { 36 + number % 14 * 16, 4 + number / 14 * 16, 16, 16 }; }
+bool ColorBox::IsAbove() { return XdgPaths::IsSince("Vista"); }
+QRect ColorBox::Cell(int number) { return { (IsAbove() ? 31 : 36) + number % 14 * 16, (IsAbove() ? 7 : 4) + number / 14 * 16, 16, 16 }; }
 
 int ColorBox::ColorAt(QPoint point) const
 {
@@ -376,16 +383,23 @@ void ColorBox::paintEvent(QPaintEvent*)
         painter.drawLine(area.bottomLeft(), area.bottomRight());
         painter.drawLine(area.topRight(), area.bottomRight());
     };
-    QRect const both(4, 4, 31, 32);
+    QRect const both(IsAbove() ? QPoint(0, 7) : QPoint(4, 4), QSize(31, 32));
     sunken(both, palette().color(QPalette::Window), false);
     painter.fillRect(both.adjusted(1, 1, -1, -1), QBrush(palette().color(QPalette::Light), Qt::Dense4Pattern));
-    for (auto const& [corner, color] : { std::pair { QPoint(15, 15), m_canvas.Background() }, { QPoint(8, 8), m_canvas.Foreground() } }) {
+    for (auto const& [corner, color] : { std::pair { both.topLeft() + QPoint(11, 11), m_canvas.Background() }, { both.topLeft() + QPoint(4, 4), m_canvas.Foreground() } }) {
         QRect const area(corner, QSize(15, 15));
         sunken(area, palette().color(QPalette::Window), true);
         painter.fillRect(area.adjusted(2, 2, -2, -2), color);
     }
     for (int i = 0; i < m_colors.size(); ++i) {
         auto const cell = Cell(i);
+        if (IsAbove()) {
+            painter.fillRect(cell, Qt::white);
+            painter.fillRect(cell.x(), cell.y(), 16, 1, QColor(0xa0a0a0));
+            painter.fillRect(cell.x(), cell.y(), 1, 16, QColor(0xa0a0a0));
+            painter.fillRect(cell.adjusted(2, 2, -1, -1), m_colors[i]);
+            continue;
+        }
         sunken(cell, m_colors[i], false);
         painter.setPen(palette().color(QPalette::Shadow));
         painter.drawLine(cell.x() + 1, cell.y() + 1, cell.right() - 1, cell.y() + 1);

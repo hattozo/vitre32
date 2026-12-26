@@ -44,10 +44,12 @@ CalculatorWindow::CalculatorWindow()
     setWindowTitle(tr("Calculator"));
     setWindowIcon(QIcon::fromTheme(QStringLiteral("accessories-calculator")));
 
+    // Measured in Windows Vista, which has more space
+    bool const isVista = XdgPaths::IsSince("Vista");
     auto* keypad = new QWidget;
-    keypad->setFixedSize(254, 215);
+    keypad->setFixedSize(isVista ? QSize(256, 209) : QSize(254, 215));
     m_scientific = new QWidget;
-    m_scientific->setFixedSize(166, 215);
+    m_scientific->setFixedSize(166, keypad->height());
     auto* central = new QWidget;
     auto* sides = new QHBoxLayout(central);
     sides->setContentsMargins(0, 0, 0, 0);
@@ -59,23 +61,24 @@ CalculatorWindow::CalculatorWindow()
     AddScientificKeys(*m_scientific);
     m_parent = keypad;
     m_display = new QLineEdit(keypad);
-    m_display->setGeometry(11, 12, 232, 22);
+    m_display->setGeometry(isVista ? QRect(9, 2, 239, 23) : QRect(11, 12, 232, 22));
     m_display->setReadOnly(true);
     m_display->setAlignment(Qt::AlignRight);
     m_display->setFocusPolicy(Qt::NoFocus);
-    m_display->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    if (!isVista)
+        m_display->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     m_display->setAccessibleName(tr("Result"));
     m_error = new QLabel(keypad);
-    m_error->setGeometry(11, 39, 35, 27);
+    m_error->setGeometry(isVista ? QRect(13, 39, 26, 26) : QRect(11, 39, 35, 27));
     m_error->setAlignment(Qt::AlignCenter);
     m_error->setFrameStyle(int(QFrame::Panel) | int(QFrame::Sunken));
 
     auto const operation = [this](O o) { return [this, o] { m_calculator.Perform(o); }; };
     auto const digit = [this](int d) { return [this, d] { m_calculator.Digit(d); }; };
     int const top = 38;
-    AddKey(tr("Backspace"), 56, top, 65, red, QStringLiteral("\b"), [this] { m_calculator.Backspace(); });
-    AddKey(tr("CE"), 124, top, 56, red, {}, [this] { m_calculator.ClearEntry(); });
-    AddKey(tr("C"), 183, top, 60, red, QStringLiteral("\x1b\x7f"), [this] { m_calculator.Clear(); });
+    AddKey(tr("Backspace"), 56, top, isVista ? 61 : 65, red, QStringLiteral("\b"), [this] { m_calculator.Backspace(); });
+    AddKey(tr("CE"), isVista ? 122 : 124, top, isVista ? 60 : 56, red, {}, [this] { m_calculator.ClearEntry(); });
+    AddKey(tr("C"), isVista ? 187 : 183, top, 60, red, QStringLiteral("\x1b\x7f"), [this] { m_calculator.Clear(); });
 
     struct Entry {
         QString text;
@@ -102,7 +105,10 @@ CalculatorWindow::CalculatorWindow()
     for (int y = 0; y < rows.size(); ++y) {
         for (int x = 0; x < rows[y].size(); ++x) {
             auto const& entry = rows[y][x];
-            AddKey(entry.text, x == 0 ? 11 : 56 + (x - 1) * 38, top + 34 + y * 34, 35, entry.color, entry.keys, entry.pressed);
+            if (isVista)
+                AddKey(entry.text, x == 0 ? 10 : 56 + (x - 1) * 39, 74 + y * 98 / 3, 34, entry.color, entry.keys, entry.pressed);
+            else
+                AddKey(entry.text, x == 0 ? 11 : 56 + (x - 1) * 38, top + 34 + y * 34, 35, entry.color, entry.keys, entry.pressed);
         }
     }
     AddMenus();
@@ -129,8 +135,10 @@ void CalculatorWindow::AddKey(QString const& text, int x, int y, int width, Colo
 
 void CalculatorWindow::AddMenus()
 {
-    auto* file = menuBar()->addMenu(tr("&File"));
-    file->addAction(tr("E&xit"), QKeySequence(Qt::ALT | Qt::Key_F4), this, &QWidget::close);
+    if (!XdgPaths::IsSince("Vista")) {
+        auto* file = menuBar()->addMenu(tr("&File"));
+        file->addAction(tr("E&xit"), QKeySequence(Qt::ALT | Qt::Key_F4), this, &QWidget::close);
+    }
     auto* edit = menuBar()->addMenu(tr("&Edit"));
     edit->addAction(QIcon::fromTheme(QStringLiteral("edit-copy")), tr("&Copy"), QKeySequence::Copy, this, [this] { QApplication::clipboard()->setText(m_display->text()); });
     edit->addAction(QIcon::fromTheme(QStringLiteral("edit-paste")), tr("&Paste"), QKeySequence::Paste, this, [this] {
@@ -164,7 +172,7 @@ void CalculatorWindow::AddMenus()
 void CalculatorWindow::SetScientific(bool show)
 {
     m_scientific->setVisible(show);
-    setFixedSize((show ? m_scientific->width() : 0) + 254, 215 + menuBar()->sizeHint().height());
+    setFixedSize((show ? m_scientific->width() : 0) + m_display->parentWidget()->width(), m_scientific->height() + menuBar()->sizeHint().height());
 }
 
 void CalculatorWindow::AddScientificKeys(QWidget& parent)
@@ -224,7 +232,11 @@ void CalculatorWindow::AddScientificKeys(QWidget& parent)
 
 void CalculatorWindow::UpdateDisplay()
 {
-    m_display->setText(QString::fromStdString(m_calculator.Display()));
+    auto text = QString::fromStdString(m_calculator.Display());
+    // There, whole numbers have a point, too.
+    if (XdgPaths::IsSince("Vista") && !m_calculator.HasError() && !text.contains(QLatin1Char('.')) && !text.contains(QLatin1Char('e')))
+        text += QLatin1Char('.');
+    m_display->setText(text);
     m_error->setText(m_calculator.HasError() ? QStringLiteral("E") : QString());
 }
 

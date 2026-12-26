@@ -8,6 +8,7 @@
  */
 #include "MonitorWindow.h"
 #include "ProgramPath.h"
+#include "ServicesTab.h"
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
@@ -26,6 +27,8 @@
 #include <QTabWidget>
 #include <QTreeView>
 #include <QCheckBox>
+#include <QDBusConnection>
+#include <QDBusMessage>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QGridLayout>
@@ -58,6 +61,8 @@ MonitorWindow::MonitorWindow()
     , m_graphics(GpuReader::HasAny() ? new GraphicsTab : nullptr)
     , m_storage(new StorageTab)
     , m_network(new NetworkTab)
+    , m_services(ServicesTab::IsAvailable() ? new ServicesTab : nullptr)
+    , m_users(UsersTab::IsAvailable() ? new UsersTab : nullptr)
     , m_processCount(new QLabel)
     , m_cpu(new QLabel)
     , m_memory(new QLabel)
@@ -66,7 +71,9 @@ MonitorWindow::MonitorWindow()
 {
     setWindowTitle(tr("Windows Task Manager"));
     setWindowIcon(QIcon::fromTheme(QStringLiteral("utilities-system-monitor")));
-    resize(394, 420);
+    // Windows Vista has the same size, but all of our pages are to be seen.
+    bool const isVista = XdgPaths::IsSince("Vista");
+    resize(isVista ? 540 : 394, 420);
 
     m_sorted->setSourceModel(&m_model);
     m_sorted->setSortRole(ProcessModel::SortRole);
@@ -101,11 +108,19 @@ MonitorWindow::MonitorWindow()
     };
     add(m_applications, tr("Applications"), "applications");
     add(processTab, tr("Processes"), "processes");
+    if (m_services)
+        add(m_services, tr("Services"), "services");
     add(m_performance, tr("Performance"), "graphs");
+    if (isVista) {
+        add(m_network, tr("Networking"), "network");
+        if (m_users)
+            add(m_users, tr("Users"), "users");
+    }
     if (m_graphics)
         add(m_graphics, tr("Graphics"), "graphics");
     add(m_storage, tr("Storage"), "fs");
-    add(m_network, tr("Network"), "network");
+    if (!isVista)
+        add(m_network, tr("Network"), "network");
     auto* central = new QWidget;
     auto* around = new QVBoxLayout(central);
     around->setContentsMargins(4, 4, 4, 0);
@@ -122,10 +137,19 @@ MonitorWindow::MonitorWindow()
         if (parent.isValid() && m_sorted->rowCount(parent) == 1)
             m_processes->expand(parent);
     });
-    connect(m_applications, &ApplicationsTab::GoToProcess, this, [this](int pid) {
+    auto const goToProcess = [this](int pid) {
         OpenTab(QStringLiteral("processes"));
         Select(pid);
-    });
+    };
+    connect(m_applications, &ApplicationsTab::GoToProcess, this, goToProcess);
+    if (m_services)
+        connect(m_services, &ServicesTab::GoToProcess, this, goToProcess);
+    if (m_users) {
+        connect(m_users, &UsersTab::LogOffWanted, this, [] {
+            // The taskbar closes all programs first.
+            QDBusConnection::sessionBus().call(QDBusMessage::createMethodCall(QStringLiteral("org.vitre32.Taskbar"), QStringLiteral("/Session"), QStringLiteral("org.vitre32.Session"), QStringLiteral("LogOff")), QDBus::NoBlock);
+        });
+    }
     connect(m_applications, &ApplicationsTab::SwitchedTo, this, [this] {
         if (m_minimizeOnUse->isChecked())
             m_window ? m_window->SetMinimized(true) : showMinimized();
@@ -145,6 +169,8 @@ MonitorWindow::MonitorWindow()
         m_storage->isVisible() ? m_storage->Update() : void();
         m_network->isVisible() ? m_network->Update() : void();
         m_graphics && m_graphics->isVisible() ? m_graphics->Update() : void();
+        m_services && m_services->isVisible() ? m_services->Update() : void();
+        m_users && m_users->isVisible() ? m_users->Update() : void();
         ShowMenusOf(m_tabs->currentIndex());
     });
     connect(m_processes->selectionModel(), &QItemSelectionModel::selectionChanged, this, &MonitorWindow::UpdateActions);
@@ -443,7 +469,11 @@ void MonitorWindow::Refresh()
     if (m_network->isVisible())
         m_network->Update();
     m_cpu->setText(tr("CPU Usage: %1%").arg(m_performance->CpuPercent()));
-    m_memory->setText(tr("Mem Usage: %1").arg(m_performance->MemoryText()));
+    m_memory->setText(XdgPaths::IsSince("Vista") ? tr("Physical Memory: %1%").arg(m_performance->MemoryPercent()) : tr("Mem Usage: %1").arg(m_performance->MemoryText()));
+    if (m_services && m_services->isVisible())
+        m_services->Update();
+    if (m_users && m_users->isVisible())
+        m_users->Update();
     if (m_graphics)
         m_graphics->Update();
     ShowInTray();

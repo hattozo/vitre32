@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "PowerManager.h"
+#include "SessionEnd.h"
 #include "TaskbarWindow.h"
 
 #include <LibVitreCore/Log.h>
@@ -20,6 +21,7 @@ int main(int argc, char** argv)
 
     ShellClient shell;
     PowerManager const power(shell);
+    SessionService const session(shell);
     LayerKeeper const keeper(LayerKeeper::On::MainScreen, [](QScreen& screen, std::function<void()> closed) -> QWidget* {
         auto taskbar = std::make_unique<TaskbarWindow>();
         taskbar->resize(screen.size().width(), TaskbarWindow::WindowHeight());

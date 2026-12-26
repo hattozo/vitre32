@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "PaintCanvas.h"
 
+#include <LibVitreCore/XdgPaths.h>
+
 #include <QBitmap>
 #include <QMouseEvent>
 #include <QPainter>
@@ -268,6 +270,19 @@ void PaintCanvas::Drop()
     m_mask = {};
     m_selection = {};
     m_ants.stop();
+}
+
+void PaintCanvas::Crop()
+{
+    if (!HasSelection())
+        return;
+    auto const part = Selection();
+    Finish();
+    Change({}, [this, part](QImage const&) {
+        auto picture = Drawing::Resized({}, part.size(), m_background); // around a free selection
+        QPainter(&picture).drawImage(0, 0, part);
+        return picture;
+    });
 }
 
 void PaintCanvas::DeleteSelection()
@@ -801,7 +816,8 @@ void PaintCanvas::paintEvent(QPaintEvent* event)
 {
     QPainter painter(this);
     painter.setClipRect(event->rect());
-    painter.fillRect(event->rect(), QColor(0x808080));
+    bool const isVista = XdgPaths::IsSince("Vista");
+    painter.fillRect(event->rect(), isVista ? QColor(0xc0c0c0) : QColor(0x808080));
     auto const area = ToWidget(m_picture.rect());
     painter.drawImage(area, m_preview.isNull() ? m_picture : m_preview);
     if (!m_floating.isNull())
@@ -827,7 +843,7 @@ void PaintCanvas::paintEvent(QPaintEvent* event)
     auto const drawHandles = [&](QRect const& around, bool all) {
         auto const handles = Handles(ToWidget(around), s_handle);
         for (int i = 0; i < 8; ++i)
-            painter.fillRect(handles[i], all || i == 4 || i == 6 || i == 7 ? QColor(0x0a246a) : QColor(Qt::white));
+            painter.fillRect(handles[i], all || i == 4 || i == 6 || i == 7 ? (isVista ? QColor(0x3399ff) : QColor(0x0a246a)) : QColor(Qt::white));
     };
     if (HasSelection()) {
         dashed([&] { painter.drawRect(ToWidget(m_selection).adjusted(-1, -1, 0, 0)); });

@@ -38,6 +38,7 @@ public:
     PerformanceTab();
     void Update();
     int CpuPercent() const { return m_percent; }
+    int MemoryPercent() const { return m_memoryPercent; }
     QString const& MemoryText() const { return m_memoryText; } // "3 GB / 16 GB"
     int ProcessorCount() const { return int(m_cores.size()); }
     void SetCounts(int processes, int threads);
@@ -59,6 +60,7 @@ private:
     InfoBox* m_swap;
     QString m_memoryText;
     int m_percent { 0 };
+    int m_memoryPercent { 0 };
 };
 
 // The same for the graphics cards, which Windows 2000 did not watch.

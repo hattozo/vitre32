@@ -210,6 +210,7 @@ void PerformanceTab::Update()
     if (auto const memory = SysInfo::ReadMemory()) {
         auto const total = double(memory->totalBytes);
         auto const used = double(memory->totalBytes - memory->availableBytes);
+        m_memoryPercent = total > 0 ? int(used * 100 / total) : 0;
         m_memoryText = tr("%1 / %2").arg(Size(used), Size(total));
         m_memory->SetMaximum(total);
         m_memory->Add({ used });
