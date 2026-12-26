@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Windows Mobility Center
+Comment=Adjust display brightness, volume, power options, and other commonly used settings.
+Exec=@VITRE_EXEC@ mobility
+Icon=power-options
+Categories=Utility;
+StartupWMClass=org.vitre32.MobilityCenter
+OnlyShowIn=Vitre32;
+X-Vitre32-Since=7
+X-Vitre32-Icon-Vista=mobility-center

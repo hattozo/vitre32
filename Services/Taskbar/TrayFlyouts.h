@@ -4,6 +4,7 @@
 #include "GlassPopup.h"
 
 #include <LibVitreShell/Battery.h>
+#include <LibVitreShell/Brightness.h>
 
 #include <QIcon>
 
@@ -66,6 +67,8 @@ private:
     int LinkArea() const;
 
     Battery::Status m_status;
+    Brightness* m_brightness { nullptr }; // since Windows 7
+    bool m_hasBrightness { false };
     QList<QRadioButton*> m_plans;
     QList<GlassLink*> m_links;
 };

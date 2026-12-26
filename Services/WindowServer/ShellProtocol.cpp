@@ -151,8 +151,8 @@ static struct vitre_shell_v1_interface const s_implementation = {
         if (!shell)
             return;
         auto& curtain = shell->GetServer().GetCurtain();
-        if (!closed) {
-            curtain.Open();
+        if (closed != 1) {
+            curtain.Open(closed == 2);
             return;
         }
         curtain.Close([shell, resource] {
@@ -174,12 +174,17 @@ static struct vitre_shell_v1_interface const s_implementation = {
         if (auto* shell = From(resource))
             shell->GetServer().GetPeek().Hide();
     },
+    .place_by_tray = [](wl_client*, wl_resource* resource, wl_resource* surface) {
+        auto* shell = From(resource);
+        if (auto* toplevel = shell ? shell->GetServer().ToplevelFor(wlr_surface_from_resource(surface)) : nullptr)
+            toplevel->PlaceByTray();
+    },
 };
 
 ShellProtocol::ShellProtocol(Server& server)
     : m_server(server)
     , m_effects(server)
-    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 15, this, Bind))
+    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 16, this, Bind))
 {
 }
 

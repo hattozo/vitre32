@@ -208,6 +208,13 @@ wlr_texture* SceneRenderer::TextureOf(wlr_scene_buffer& buffer)
     return cached;
 }
 
+void SceneRenderer::AddDamage(wlr_scene_output& output, wlr_box const& box)
+{
+    wlr_damage_ring_add_box(&output.damage_ring, &box);
+    auto& pending = output.WLR_PRIVATE.pending_commit_damage;
+    pixman_region32_union_rect(&pending, &pending, box.x, box.y, unsigned(std::max(0, box.width)), unsigned(std::max(0, box.height)));
+}
+
 void SceneRenderer::SetHidden(wlr_scene_node* node, bool isHidden)
 {
     if (isHidden)
@@ -746,7 +753,7 @@ void PictureNode::Damage() const
     {
         SceneRenderer::Target const target(*output);
         auto const box = Grown(target.ToBuffer({ x - target.x, y - target.y, m_buffer->dst_width, m_buffer->dst_height }), 1);
-        wlr_damage_ring_add_box(&output->damage_ring, &box);
+        SceneRenderer::AddDamage(*output, box);
         wlr_output_schedule_frame(output->output);
     }
 }

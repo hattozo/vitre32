@@ -127,11 +127,13 @@ public:
         : QWidget(&tray)
         , m_tray(tray)
     {
-        setFixedSize(TrayCell());
+        setProperty("vitreRow", QStringLiteral("Own"));
+        SetSize();
         setToolTip(TrayWidget::tr("Show hidden icons"));
         setAccessibleName(toolTip());
     }
     TrayOverflow* Popup() const { return m_popup; }
+    void SetSize() { setFixedSize(HasSevenLook() && IsVerticalBar() ? QSize(14, 24) : TrayCell()); }
 
 protected:
     void enterEvent(QEnterEvent*) override { update(); }
@@ -238,8 +240,7 @@ TrayWidget::TrayWidget(QWidget* parent)
     m_layout->addWidget(m_arrow);
     connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, [this] {
         m_layout->setSpacing(HasSevenLook() ? 0 : 2);
-        for (auto* icon : findChildren<QWidget*>(Qt::FindDirectChildrenOnly))
-            icon->setFixedSize(TrayCell());
+        UpdateSizes();
         UpdateVisibility();
     });
     auto& host = StatusNotifierHost::Instance();
@@ -270,7 +271,10 @@ void TrayWidget::Add(TrayItem* item)
     update();
     connect(item, &TrayItem::Changed, icon, update);
     connect(item, &TrayItem::MenuRequested, icon,
-        [this](QString const& service, QString const& path, QPoint corner) { RemoteMenu::Popup(service, path, corner, window()); });
+        [this, item](QString const& service, QString const& path, QPoint corner) {
+            if (!IsHidden(*item)) // or the popup with the others opens it
+                RemoteMenu::Popup(service, path, corner, window());
+        });
 }
 
 int TrayWidget::PlaceOf(QString const& program, QString const& name, uint process) const
@@ -343,6 +347,13 @@ void TrayWidget::TakeBack(uint notification)
         UpdateVisibility();
         return;
     }
+}
+
+void TrayWidget::UpdateSizes()
+{
+    for (auto* icon : findChildren<QWidget*>(Qt::FindDirectChildrenOnly))
+        icon->setFixedSize(TrayCell());
+    m_arrow->SetSize();
 }
 
 QStringList TrayWidget::Programs() const

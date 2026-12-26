@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
-//   Applets keyboard | accessibility | power [schemes | meter] | regional | fonts [FILE] | users | network | defaults
+//   Applets keyboard | accessibility | power [schemes | meter] | regional | fonts [FILE] | users | network |
+//       mobility | defaults
 #include "Widgets.h"
 
 #include <LibVitreWayland/OnlyOne.h>
@@ -26,6 +27,7 @@ int main(int argc, char** argv)
         { "defaults", "DefaultPrograms", ShowDefaults },
         { "users", "UserAccounts", ShowUsers },
         { "network", "NetworkConnections", ShowNetwork },
+        { "mobility", "MobilityCenter", ShowMobility },
         { "fonts", "Fonts", [] { ShowFonts(QUrl::fromUserInput(QCoreApplication::arguments().value(2), QString(), QUrl::AssumeLocalFile).toLocalFile()); } },
     };
     for (auto const& applet : applets) {
@@ -41,6 +43,6 @@ int main(int argc, char** argv)
         applet.show();
         return app.exec();
     }
-    std::cerr << "usage: Applets keyboard | accessibility | power | regional | fonts [FILE] | users | network | defaults\n";
+    std::cerr << "usage: Applets keyboard | accessibility | power | regional | fonts [FILE] | users | network | mobility | defaults\n";
     return 2;
 }

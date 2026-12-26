@@ -12,6 +12,7 @@ namespace Vitre {
 
 class RowLayout;
 
+class TrayArrow;
 class TrayItem;
 
 // Those that the user doesn't want to see all the time, in Windows 7
@@ -39,6 +40,7 @@ class TrayWidget final : public QWidget {
 public:
     explicit TrayWidget(QWidget* parent = nullptr);
     QList<TrayItem*> HiddenItems() const;
+    void UpdateSizes(); // after the taskbar has moved to another edge
 
 public Q_SLOTS:
     // For notifications: how far the icon of a program is from the right edge of
@@ -60,7 +62,7 @@ private:
     void UpdateVisibility();
 
     RowLayout* m_layout;
-    QWidget* m_arrow { nullptr };
+    TrayArrow* m_arrow { nullptr };
     struct Lent {
         QString program;
         QList<uint> notifications;

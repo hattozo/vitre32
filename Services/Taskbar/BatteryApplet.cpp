@@ -32,6 +32,12 @@ BatteryApplet::BatteryApplet(QWidget* parent)
     connect(&m_battery, &Battery::Changed, this, &BatteryApplet::Update);
     connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, &BatteryApplet::Update);
     Update();
+    // Monitors answer slowly, so they are asked before the window opens.
+    if (XdgPaths::IsSince("7"))
+        QTimer::singleShot(3000, this, [this] {
+            if (!m_flyout && m_battery.Current().isPresent)
+                m_flyout = new BatteryFlyout(this);
+        });
 }
 
 void BatteryApplet::Update()

@@ -90,6 +90,7 @@ void SetPopupChoice(QWidget&, QRect const& item);
 void SetWindowProgram(QWidget&, QString const& id);
 // Above the start button, where Windows has Run. Call it before it is shown.
 void PlaceInCorner(QWidget&);
+void PlaceByTray(QWidget&); // at the lower right, as the volume mixer since Windows Vista
 
 // Glass behind a part of a panel or popup, which has to be translucent there. Not
 // before it is shown. Nothing without CanHaveGlass(), and an empty place takes it
@@ -117,6 +118,7 @@ void SetEnding(Ending);
 // then calls `then`, unless `context` is gone. Without that effect it comes at once.
 void CloseCurtain(QObject* context, std::function<void()> then);
 void OpenCurtain();
+void BeginWithoutCurtain(); // the first picture of this session appears at once
 
 // The compositor's windows and workspaces, for the taskbar.
 class ShellClient final : public QObject {

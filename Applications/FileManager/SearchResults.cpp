@@ -4,6 +4,7 @@
 #include "VistaBars.h"
 #include "VistaViews.h"
 
+#include <LibVitreShell/FileModel.h>
 #include <LibVitreShell/HumanSize.h>
 #include <LibVitreShell/Launcher.h>
 
@@ -109,7 +110,7 @@ void SearchResults::Found(QStringList const& paths)
     QList<QTreeWidgetItem*> items;
     for (auto const& path : paths) {
         QFileInfo const file(path);
-        auto* item = new QTreeWidgetItem({ file.fileName(), file.path(), QLocale().toString(file.lastModified(), QLocale::ShortFormat), file.isDir() ? QString() : HumanSize(file.size()) });
+        auto* item = new QTreeWidgetItem({ file.fileName(), file.path(), ShortDateTime(file.lastModified()), file.isDir() ? QString() : HumanSize(file.size()) });
         item->setIcon(0, Launcher::IconForFile(file));
         item->setTextAlignment(3, Qt::AlignRight | Qt::AlignVCenter);
         item->setData(0, Qt::UserRole, path);

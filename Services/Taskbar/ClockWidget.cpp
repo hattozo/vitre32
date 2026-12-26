@@ -77,6 +77,8 @@ QSize ClockWidget::sizeHint() const
         text = std::max(text, fontMetrics().horizontalAdvance(QDateTime(QDate(2026, 9, 30), QTime(hour, 48)).toString(m_format)));
     if (HasSevenLook() && !IsVerticalBar())
         return HasSmallButtons() ? QSize(text + 16, 30) : QSize(std::max(text, fontMetrics().horizontalAdvance(ShortDate(QDate(2026, 12, 30)))) + 16, 40);
+    if (HasSevenLook() && IsVerticalBar())
+        return { text + 4, 35 };
     if (HasDate())
         return { text + 4, 3 * fontMetrics().height() + 2 };
     return { text + (IsVerticalBar() ? 4 : 25), 20 }; // as measured
@@ -92,6 +94,11 @@ void ClockWidget::paintEvent(QPaintEvent*)
     if (HasSevenLook() && !IsVerticalBar() && height() >= 40) {
         painter.drawText(QRect(0, 3, width(), 17), Qt::AlignCenter, m_time);
         painter.drawText(QRect(0, 20, width(), 17), Qt::AlignCenter, ShortDate(QDate::currentDate()));
+        return;
+    }
+    if (HasSevenLook() && IsVerticalBar()) {
+        painter.drawText(QRect(0, 0, width(), 18), Qt::AlignCenter, m_time);
+        painter.drawText(QRect(0, 18, width(), 17), Qt::AlignCenter, ShortDate(QDate::currentDate()));
         return;
     }
     if (HasDate()) {

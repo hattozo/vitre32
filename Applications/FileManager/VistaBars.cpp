@@ -174,6 +174,8 @@ void BreadcrumbBar::SetPath(QString const& path)
     if (path.startsWith(ControlPlace)) {
         if (!ControlPages::IsElsewhere(path.mid(ControlPlace.size())))
             add(ControlPlace, NameOfPlace(ControlPlace));
+        if (auto const parent = ControlPages::ParentOf(path.mid(ControlPlace.size())); !parent.isEmpty() && XdgPaths::IsSince("7"))
+            add(ControlPlace + parent, ControlPages::NameOf(parent));
         if (path != ControlPlace)
             add(path, ControlPages::NameOf(path.mid(ControlPlace.size())));
     } else if (path == ComputerPlace || path == TrashPlace) {
@@ -256,7 +258,8 @@ void BreadcrumbBar::paintEvent(QPaintEvent*)
     }
     auto const text = isClassic ? ColorOf(ColorRole::ButtonText) : QColor(Qt::black);
     auto const press = [&](QRect const& area, char const* part, int state) { isClassic ? DrawClassicButton(painter, area, state) : DrawPart(painter, area, part, state); };
-    auto const icon = m_path == ControlPlace + QStringLiteral("Libraries") ? QIcon::fromTheme(QStringLiteral("vitre32-libraries")) : m_path == ControlPlace + QStringLiteral("Games") ? QIcon::fromTheme(QStringLiteral("games-explorer")) : m_path.startsWith(ControlPlace) ? IconOfPlace(ControlPlace) : IconOfPlace(m_path);
+    auto const page = m_path.startsWith(ControlPlace) ? m_path.mid(ControlPlace.size()) : QString();
+    auto const icon = !page.isEmpty() && XdgPaths::IsSince("7") ? ControlPages::IconOf(page) : m_path.startsWith(ControlPlace) ? IconOfPlace(ControlPlace) : IconOfPlace(m_path);
     icon.paint(&painter, 4, (height() - 16) / 2, 16, 16);
     int const middle = height() / 2;
     auto const stateOf = [this](Place const& place) { return m_open == place || m_pressed == place ? 2 : m_hovered == place ? 1 : 0; };
@@ -291,7 +294,10 @@ void BreadcrumbBar::paintEvent(QPaintEvent*)
         return;
     }
     DrawPart(painter, RefreshArea(), "go::toolbar.button", stateOf({ Refresh }));
-    QIcon::fromTheme(QStringLiteral("vitre32-refresh"), QIcon::fromTheme(QStringLiteral("view-refresh"))).paint(&painter, RefreshArea().left() + 5, (height() - 16) / 2, 16, 16);
+    if (auto const& icons = ImportedBitmap("AddressIcons"); XdgPaths::IsSince("7") && !IsClassicExplorer() && !icons.isNull())
+        painter.drawPixmap(QPoint(RefreshArea().left() + 5, (height() - 16) / 2), icons, QRect(32, 0, 16, 16));
+    else
+        QIcon::fromTheme(QStringLiteral("vitre32-refresh"), QIcon::fromTheme(QStringLiteral("view-refresh"))).paint(&painter, RefreshArea().left() + 5, (height() - 16) / 2, 16, 16);
 }
 
 void BreadcrumbBar::mouseMoveEvent(QMouseEvent* event)
@@ -466,6 +472,12 @@ void SearchField::Clear()
 }
 
 void SearchField::SetHint(QString const& text) { m_edit->setToolTip(text); }
+
+void SearchField::SetPlace(QString const& name)
+{
+    m_label = name.isEmpty() ? tr("Search") : tr("Search %1").arg(name);
+    update();
+}
 // In the classic look, it is a button of its own beside the field.
 static constexpr int ClassicFind = 21;
 QRect SearchField::Glyph() const { return IsClassicExplorer() ? QRect(width() - ClassicFind, 0, ClassicFind, ClassicFind) : QRect(width() - 21, (height() - 16) / 2, 16, 16); }
@@ -482,7 +494,7 @@ void SearchField::paintEvent(QPaintEvent*)
         StylePainter::DrawFrame(canvas, FromQRect(field), ThemeWatcher::Instance().Current(), FrameStyle::SunkenContainer);
         if (m_edit->text().isEmpty() && !m_edit->hasFocus()) {
             painter.setPen(ColorOf(ColorRole::GrayText));
-            painter.drawText(field.adjusted(4, 0, 0, 0), Qt::AlignLeft | Qt::AlignVCenter, tr("Search"));
+            painter.drawText(field.adjusted(4, 0, 0, 0), Qt::AlignLeft | Qt::AlignVCenter, m_label);
         }
         DrawFindButton(painter, Glyph(), !m_edit->text().isEmpty());
         return;
@@ -493,7 +505,12 @@ void SearchField::paintEvent(QPaintEvent*)
         italic.setItalic(true);
         painter.setFont(italic);
         painter.setPen(QColor(87, 87, 87));
-        painter.drawText(rect().adjusted(6, 0, 0, 0), Qt::AlignLeft | Qt::AlignVCenter, tr("Search"));
+        int const left = XdgPaths::IsSince("7") ? 8 : 6;
+        painter.drawText(rect().adjusted(left, 0, 0, 0), Qt::AlignLeft | Qt::AlignVCenter, painter.fontMetrics().elidedText(m_label, Qt::ElideRight, width() - left - 26));
+    }
+    if (auto const& icons = ImportedBitmap("SearchIcons"); XdgPaths::IsSince("7") && !icons.isNull()) {
+        painter.drawPixmap(Glyph().topLeft(), icons, QRect(m_edit->text().isEmpty() ? 0 : 16, 0, 16, 16));
+        return;
     }
     auto const* icon = m_edit->text().isEmpty() ? "vitre32-find" : "vitre32-clear";
     QIcon::fromTheme(QLatin1String(icon), QIcon::fromTheme(QStringLiteral("system-search"))).paint(&painter, Glyph());
@@ -690,6 +707,7 @@ static constexpr int CommandHeight = 26;
 // That of Windows 7 is light, with text alone, and the views stand at its right.
 static bool IsSeven() { return XdgPaths::IsSince("7"); }
 static constexpr int GlyphWidth = 24;
+static constexpr int SevenPadding = 10; // beside a text
 
 CommandBar::CommandBar()
 {
@@ -704,27 +722,34 @@ void CommandBar::SetCommands(QList<Command> commands)
     Arrange();
 }
 
+void CommandBar::SetPreview(std::function<void()> preview)
+{
+    m_preview = std::move(preview);
+    update();
+}
+
 void CommandBar::SetHelp(std::function<void()> help) { m_help = std::move(help); }
 
 void CommandBar::Arrange()
 {
     m_places.clear();
-    int x = 2;
     bool const isSeven = IsSeven();
+    int x = isSeven ? 8 : 2;
     int const viewsWidth = 28 + GlyphWidth;
-    int const end = width() - 40 - (isSeven ? viewsWidth + 8 : 0);
+    int const viewsAt = width() - 129; // before the preview pane and the help
+    int const end = isSeven ? viewsAt - 8 : width() - 40;
     m_more = {};
     for (auto const& command : m_commands) {
         int const text = fontMetrics().horizontalAdvance(command.text);
         Place place;
-        if (isSeven && m_places.size() == 1) {
-            place.area = { width() - 40 - viewsWidth, 2, viewsWidth, CommandHeight };
+        if (isSeven && m_places.size() == m_withPopup) {
+            place.area = { viewsAt, 2, viewsWidth, CommandHeight };
             place.split = viewsWidth - GlyphWidth;
             m_places << place;
             continue;
         }
-        int const icon = isSeven && command.icon.isNull() ? 5 : 6 + 16 + 6;
-        place.area = { x, 2, icon + text + 7 + (command.menu ? (command.action ? GlyphWidth : 17) : 0), CommandHeight };
+        int const icon = isSeven ? SevenPadding + (command.icon.isNull() ? 0 : 22) : 6 + 16 + 6;
+        place.area = { x, 2, icon + text + (isSeven ? SevenPadding : 7) + (command.menu ? (command.action ? GlyphWidth : isSeven ? 12 : 17) : 0), CommandHeight };
         if (command.menu && command.action)
             place.split = place.area.width() - GlyphWidth;
         // All after the first two may be behind the arrow.
@@ -733,7 +758,7 @@ void CommandBar::Arrange()
             break;
         }
         m_places << place;
-        x += place.area.width() + 3;
+        x += place.area.width() + (isSeven ? 12 : 3);
     }
     update();
 }
@@ -746,7 +771,8 @@ void CommandBar::SetPopup(int command, std::function<QWidget*(QPoint)> popup)
     m_popup = std::move(popup);
 }
 
-static QRect HelpArea(int width) { return { width - 32, 2, 28, CommandHeight }; }
+static QRect HelpArea(int width) { return { width - (IsSeven() ? 38 : 32), 2, 28, CommandHeight }; }
+QRect CommandBar::PreviewArea() const { return m_preview ? QRect(width() - 74, 2, 28, CommandHeight) : QRect(); }
 
 int CommandBar::At(QPoint at, bool* onArrow) const
 {
@@ -757,7 +783,7 @@ int CommandBar::At(QPoint at, bool* onArrow) const
             *onArrow = m_places[i].split > 0 && at.x() >= m_places[i].area.left() + m_places[i].split;
         return i;
     }
-    return m_more.contains(at) ? int(More) : HelpArea(width()).contains(at) ? int(Help) : -1;
+    return PreviewArea().contains(at) ? int(Preview) : m_more.contains(at) ? int(More) : HelpArea(width()).contains(at) ? int(Help) : -1;
 }
 
 void CommandBar::paintEvent(QPaintEvent*)
@@ -807,10 +833,10 @@ void CommandBar::paintEvent(QPaintEvent*)
         } else {
             press(area, "commandmodule.taskbutton", state);
         }
-        command.icon.paint(&painter, area.left() + 6, area.top() + 4, 16, 16);
+        command.icon.paint(&painter, area.left() + (IsSeven() && i != m_withPopup ? SevenPadding : 6), area.top() + 4, 16, 16);
         // The views are only a picture there.
-        if (!IsSeven() || i != 1)
-            write(area.adjusted(IsSeven() && command.icon.isNull() ? 6 : 28, -1, 0, -1), command.text);
+        if (!IsSeven() || i != m_withPopup)
+            write(area.adjusted(IsSeven() ? SevenPadding + (command.icon.isNull() ? 0 : 22) : 28, -1, 0, -1), command.text);
         if (command.menu && (isClassic || isSeven))
             DrawTriangle(painter, { split > 0 ? area.left() + split + 12 : area.right() - 9, area.center().y() }, true, isClassic ? ColorOf(ColorRole::ButtonText) : QColor(30, 57, 91));
         else if (command.menu)
@@ -822,6 +848,17 @@ void CommandBar::paintEvent(QPaintEvent*)
             write(m_more.adjusted(6, -2, 0, -2), QStringLiteral("\u00bb"));
         else
             DrawPart(painter, { m_more.left() + 3, m_more.top() + 5, 16, 16 }, "commandmodule.overflowglyph");
+    }
+    if (auto const preview = PreviewArea(); preview.isValid()) {
+        press(preview, "commandmodule.taskbutton", stateOf(Preview));
+        QRect const pane(preview.left() + 6, preview.top() + 5, 16, 14);
+        painter.setPen(QColor(47, 82, 122));
+        painter.setBrush(Qt::white);
+        painter.drawRect(pane.adjusted(0, 0, -1, -1));
+        painter.fillRect(pane.adjusted(1, 1, -1, 0).intersected(QRect(pane.left() + 1, pane.top() + 1, 14, 1)), QColor(170, 196, 222));
+        painter.fillRect(pane.left() + 10, pane.top() + 1, 1, 12, QColor(47, 82, 122));
+        painter.fillRect(pane.left() + 11, pane.top() + 1, 4, 12, QColor(122, 200, 230));
+        painter.setBrush(Qt::NoBrush);
     }
     auto const help = HelpArea(width());
     press(help, "commandmodule.taskbutton", stateOf(Help));
@@ -835,6 +872,7 @@ void CommandBar::mouseMoveEvent(QMouseEvent* event)
     if (number != m_hovered || onArrow != m_onArrow) {
         m_hovered = number;
         m_onArrow = onArrow;
+        setToolTip(number == Preview ? tr("Show or hide the preview pane") : number == Help ? tr("Get help") : IsSeven() && number >= 0 && number == m_withPopup ? tr("Change your view") : QString());
         update();
     }
 }
@@ -902,6 +940,10 @@ void CommandBar::mouseReleaseEvent(QMouseEvent* event)
         return;
     update();
     int const number = At(event->position().toPoint());
+    if (number == Preview && m_preview) {
+        m_preview();
+        return;
+    }
     if (number == Help && m_help) {
         m_help();
     } else if (number >= 0 && number < m_places.size() && m_commands[number].action) {
@@ -1255,7 +1297,7 @@ static QRect DrawPhoto(QPainter& painter, QRect const& area, QPixmap const& pict
 DetailsPane::DetailsPane()
     : m_thumbnails(nullptr, 256)
 {
-    setFixedHeight(71);
+    setFixedHeight(IsSeven() && !IsClassicExplorer() ? 53 : 71); // Windows 7 begins with the small one
     connect(&m_thumbnails, &Thumbnails::Ready, this, [this] { update(); });
 }
 
@@ -1312,15 +1354,19 @@ void DetailsPane::paintEvent(QPaintEvent*)
     QPixmap picture;
     if (!m_contents.picture.isEmpty())
         picture = m_thumbnails.For(QFileInfo(m_contents.picture));
-    int left = 82;
+    bool const isSmall = height() < 71;
+    int left = isSmall ? 79 : 82;
     if (!picture.isNull()) {
-        auto const place = DrawPhoto(painter, { 5, 3, 90, height() - 5 }, picture);
-        left = place.right() + 20;
+        auto const place = DrawPhoto(painter, { isSmall ? 9 : 5, 3, isSmall ? 66 : 90, height() - 5 }, picture);
+        left = isSmall ? std::max(left, place.right() + 6) : place.right() + 20;
     } else {
         // The theme has no icons of that size.
         painter.setRenderHint(QPainter::SmoothPixmapTransform);
-        auto const large = m_contents.icon.pixmap(QSize(256, 256));
-        painter.drawPixmap(large.width() > 64 ? QRect(4, 4, 64, 64) : QRect(QPoint(4 + (64 - large.width()) / 2, 4 + (64 - large.height()) / 2), large.size()), large);
+        auto const large = m_contents.icon.pixmap(isSmall ? QSize(48, 48) : QSize(256, 256));
+        if (isSmall)
+            painter.drawPixmap(QPoint(17 + (48 - large.width()) / 2, 3 + (48 - large.height()) / 2), large);
+        else
+            painter.drawPixmap(large.width() > 64 ? QRect(4, 4, 64, 64) : QRect(QPoint(4 + (64 - large.width()) / 2, 4 + (64 - large.height()) / 2), large.size()), large);
         painter.setRenderHint(QPainter::SmoothPixmapTransform, false);
     }
 
@@ -1330,10 +1376,11 @@ void DetailsPane::paintEvent(QPaintEvent*)
     painter.setPen(ink);
     painter.drawText(QRect(left, top, titleWidth, rowHeight), Qt::AlignLeft | Qt::AlignVCenter, fontMetrics().elidedText(m_contents.title, Qt::ElideMiddle, titleWidth));
     painter.drawText(QRect(left, top + rowHeight, titleWidth, rowHeight), Qt::AlignLeft | Qt::AlignVCenter, fontMetrics().elidedText(m_contents.subtitle, Qt::ElideRight, titleWidth));
-    // Three below each other, in columns
+    // Three below each other, in columns, or two if the pane is small
+    int const rows = isSmall ? 2 : 3;
     int x = left + titleWidth + 4;
-    for (qsizetype first = 0; first < m_contents.fields.size(); first += 3) {
-        auto const column = m_contents.fields.mid(first, 3);
+    for (qsizetype first = 0; first < m_contents.fields.size(); first += rows) {
+        auto const column = m_contents.fields.mid(first, rows);
         int labels = 0;
         int values = 0;
         for (auto const& field : column) {

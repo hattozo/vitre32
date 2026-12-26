@@ -8,6 +8,7 @@
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreShell/Banner.h>
 #include <LibVitreShell/Battery.h>
+#include <LibVitreShell/Brightness.h>
 #include <LibVitreShell/Launcher.h>
 #include <LibVitreShell/PowerSchemes.h>
 #include <LibVitreShell/RootDialog.h>
@@ -1047,6 +1048,32 @@ private:
     QColor m_color;
 };
 
+// From dark to bright, with a sun at each end
+class BrightnessSlider final : public QWidget {
+public:
+    BrightnessSlider(int width, QWidget* parent)
+        : QWidget(parent)
+        , slider(new QSlider(Qt::Horizontal, this))
+    {
+        setFixedSize(width, 30);
+        slider->setGeometry(19, 1, width - 38, 28);
+        slider->setRange(0, 100);
+        slider->setPageStep(10);
+        slider->setTickInterval(100);
+        slider->setTickPosition(QSlider::TicksBelow);
+        slider->setAccessibleName(QCoreApplication::translate("Vitre::PowerPage", "Change screen brightness"));
+    }
+    QSlider* const slider;
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        QIcon::fromTheme(QStringLiteral("vitre32-dim"), QIcon::fromTheme(QStringLiteral("weather-clear-night"))).paint(&painter, 0, 3, 16, 16);
+        QIcon::fromTheme(QStringLiteral("vitre32-bright"), QIcon::fromTheme(QStringLiteral("weather-clear"))).paint(&painter, width() - 16, 3, 16, 16);
+    }
+};
+
 class PowerPage final : public SettingsPage {
 public:
     explicit PowerPage(QWidget* parent)
@@ -1096,7 +1123,33 @@ public:
         });
         // That of 7 hides the one that needs most.
         m_showsAll = !isSeven || m_plan == 2;
+        if (!isSeven)
+            return;
+        // At the foot, once a screen answers that it can be changed
+        m_light = new Brightness(this);
+        m_lightRule = new Rule(this);
+        m_lightText = AddText(tr("Screen brightness:"), 0, 0, 130);
+        m_lightSlider = new BrightnessSlider(186, this);
+        auto const show = [this] {
+            for (QWidget* widget : { m_lightRule, static_cast<QWidget*>(m_lightText), static_cast<QWidget*>(m_lightSlider) })
+                widget->setVisible(m_light->IsAvailable());
+            QSignalBlocker const blocker(m_lightSlider->slider);
+            if (!m_lightSlider->slider->isSliderDown())
+                m_lightSlider->slider->setValue(m_light->Percent());
+        };
+        show();
+        connect(m_light, &Brightness::Changed, this, show);
+        connect(m_lightSlider->slider, &QSlider::valueChanged, m_light, &Brightness::Set);
+        // It belongs to the plan from then on.
+        auto const keep = [this] {
+            auto settings = Settings();
+            settings.Set("Power", m_battery.Current().isPresent && m_battery.Current().isInUse ? "BrightnessBattery" : "Brightness", std::to_string(m_lightSlider->slider->value()));
+            Save(settings);
+        };
+        connect(m_lightSlider->slider, &QSlider::sliderReleased, this, keep);
+        connect(m_lightSlider->slider, &QSlider::actionTriggered, this, keep, Qt::QueuedConnection);
     }
+    int ContentHeight(int) const override { return XdgPaths::IsSince("7") ? 380 : 0; }
 
 private:
     void resizeEvent(QResizeEvent* event) override
@@ -1141,9 +1194,20 @@ private:
         m_more->setText(m_showsAll ? tr("Hide additional plans") : tr("Show additional plans"));
         m_more->resize(m_more->sizeHint());
         m_more->move(24, y);
+        if (!m_light)
+            return;
+        m_lightRule->setGeometry(0, height() - 50, width(), 1);
+        int const text = m_lightText->fontMetrics().horizontalAdvance(m_lightText->text());
+        int const left = (width() - text - 6 - m_lightSlider->width()) / 2;
+        m_lightText->move(left, height() - 38);
+        m_lightSlider->move(left + text + 6, height() - 41);
     }
 
     Battery m_battery;
+    Brightness* m_light { nullptr };
+    QWidget* m_lightRule { nullptr };
+    QLabel* m_lightText { nullptr };
+    BrightnessSlider* m_lightSlider { nullptr };
     bool m_hasBattery { false };
     bool m_showsAll { true };
     int m_plan { 0 };
@@ -1165,12 +1229,17 @@ public:
         : SettingsPage(parent)
     {
         auto const settings = Settings();
+        int const left = XdgPaths::IsSince("7") ? s_left : 110;
         Battery const battery;
         bool const hasBattery = battery.Current().isPresent;
-        AddTitle(tr("Change settings for the plan: %1").arg(NameOf(PowerPlans[CurrentPowerPlan(settings, battery.Current().isInUse)])), 110, 20);
-        AddText(tr("Choose the sleep and display settings that you want your computer to use."), 110, 46, 480);
-        int const first = 256;
-        int const second = hasBattery ? 422 : first;
+        AddTitle(tr("Change settings for the plan: %1").arg(NameOf(PowerPlans[CurrentPowerPlan(settings, battery.Current().isInUse)])), left, 20);
+        AddText(tr("Choose the sleep and display settings that you want your computer to use."), left, 46, 480);
+        bool const isSeven = XdgPaths::IsSince("7");
+        // Windows 7 has a picture before each row, and more space.
+        int const texts = isSeven ? 24 : 0;
+        int const first = isSeven ? left + 180 : 256;
+        int const second = hasBattery ? first + 166 : first;
+        int const step = isSeven ? 43 : 34;
         auto const head = [&](char const* icon, QString const& text, int x) {
             auto* picture = new QLabel(this);
             picture->setPixmap(QIcon::fromTheme(QLatin1String(icon), QIcon::fromTheme(QStringLiteral("battery"))).pixmap(32, 32));
@@ -1181,25 +1250,104 @@ public:
             head("battery-full", tr("On battery"), first);
             head("power-plug", tr("Plugged in"), second);
         }
-        int y = hasBattery ? 126 : 86;
-        auto const row = [&](QString const& name, char const* key, char const* batteryKey, int fallback) {
-            AddText(name, 110, y + 3, 145);
+        int y = isSeven ? (hasBattery ? 124 : 92) : hasBattery ? 126 : 86;
+        auto const name = [&](QString const& text, char const* icon) {
+            QList<QWidget*> made { AddText(text, left + texts, y + 3, 145) };
+            if (!isSeven)
+                return made;
+            auto* picture = new QLabel(this);
+            picture->setPixmap(QIcon::fromTheme(QLatin1String(icon)).pixmap(16, 16));
+            picture->setGeometry(left, y + 3, 16, 16);
+            made << picture;
+            return made;
+        };
+        auto const row = [&](QString const& text, char const* icon, char const* key, char const* batteryKey, int fallback) {
+            name(text, icon);
             if (hasBattery)
                 m_boxes << AddBox(first, y, batteryKey, settings.GetInt("Power", batteryKey).value_or(settings.GetInt("Power", key).value_or(fallback)));
             m_boxes << AddBox(second, y, key, settings.GetInt("Power", key).value_or(fallback));
-            y += 34;
+            y += step;
         };
-        row(tr("Turn off the display:"), "ScreenOff", "ScreenOffBattery", 20);
-        row(tr("Put the computer to sleep:"), "Suspend", "SuspendBattery", 0);
-        auto* advanced = AddLink(tr("Change advanced power settings"), 110, y + 24);
+        row(tr("Turn off the display:"), "vitre32-display-off", "ScreenOff", "ScreenOffBattery", 20);
+        row(tr("Put the computer to sleep:"), "vitre32-sleep", "Suspend", "SuspendBattery", 0);
+        if (isSeven) {
+            m_light = new Brightness(this);
+            m_lightRow = name(tr("Adjust plan brightness:"), "vitre32-bright");
+            auto const add = [&](int x, char const* key) {
+                auto* slider = new BrightnessSlider(150, this);
+                slider->move(x, y);
+                slider->slider->setProperty("key", QString::fromLatin1(key));
+                if (auto const percent = settings.GetInt("Power", key))
+                    slider->slider->setProperty("known", *percent);
+                connect(slider->slider, &QSlider::valueChanged, this, [this, slider] {
+                    slider->slider->setProperty("known", slider->slider->value());
+                    m_accept->setEnabled(true);
+                });
+                m_lights << slider;
+                m_lightRow << slider;
+            };
+            if (hasBattery)
+                add(first, "BrightnessBattery");
+            add(second, "Brightness");
+            m_below = y;
+            connect(m_light, &Brightness::Changed, this, &PlanPage::ShowLight);
+        }
+        auto* advanced = AddLink(tr("Change advanced power settings"), left, isSeven ? y : y + 24);
         connect(advanced, &QAbstractButton::clicked, this, [] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/Applets"), QStringLiteral("power") }); });
         AddFoot(tr("Save changes"));
         m_accept->setEnabled(false);
+        if (!isSeven)
+            return;
+        m_links << advanced << AddLink(tr("Restore default settings for this plan"), left, y);
+        connect(m_links.last(), &QAbstractButton::clicked, this, [this] {
+            for (auto* box : std::as_const(m_boxes))
+                box->setCurrentIndex(box->findData(box->property("key").toString().startsWith(QLatin1String("Suspend")) ? 0 : 20));
+        });
+        ShowLight();
     }
 
     bool HasPane() const override { return false; }
 
 private:
+    // The row is only there if a screen can be changed.
+    void ShowLight()
+    {
+        bool const isAvailable = m_light->IsAvailable();
+        for (auto* widget : std::as_const(m_lightRow))
+            widget->setVisible(isAvailable);
+        for (auto const* light : std::as_const(m_lights)) {
+            QSignalBlocker const blocker(light->slider);
+            auto const known = light->slider->property("known");
+            light->slider->setValue(known.isValid() ? known.toInt() : m_light->Percent());
+        }
+        int const y = m_below + (isAvailable ? 72 : 17);
+        m_links[0]->move(s_left, y);
+        m_links[1]->move(s_left, y + 29);
+        m_line = y + 61;
+        m_accept->setGeometry(s_left + 396, m_line + 11, 101, 21);
+        m_cancel->setGeometry(s_left + 505, m_line + 11, 74, 21);
+        update();
+    }
+
+    // The buttons of this page follow the content.
+    void resizeEvent(QResizeEvent* event) override
+    {
+        SettingsPage::resizeEvent(event);
+        if (m_light)
+            ShowLight();
+    }
+    void paintEvent(QPaintEvent* event) override
+    {
+        if (!m_light) {
+            SettingsPage::paintEvent(event);
+            return;
+        }
+        QPainter painter(this);
+        painter.fillRect(rect(), IsClassic() ? ToQColor(ThemeWatcher::Instance().Current()[ColorRole::Window]) : QColor(Qt::white));
+        painter.fillRect(0, m_line, width(), 1, QColor(204, 204, 204));
+    }
+    static constexpr int s_left = 102;
+
     QComboBox* AddBox(int x, int y, char const* key, int minutes)
     {
         auto* box = new QComboBox(this);
@@ -1220,11 +1368,27 @@ private:
         auto settings = Settings();
         for (auto const* box : std::as_const(m_boxes))
             settings.Set("Power", box->property("key").toString().toStdString(), std::to_string(box->currentData().toInt()));
+        for (auto const* light : std::as_const(m_lights)) {
+            if (light->slider->property("known").isValid())
+                settings.Set("Power", light->slider->property("key").toString().toStdString(), std::to_string(light->slider->property("known").toInt()));
+        }
+        // The taskbar only changes it as the plug comes or goes.
+        if (Battery const battery; !m_lights.isEmpty() && m_light->IsAvailable()) {
+            auto const* now = battery.Current().isPresent && battery.Current().isInUse ? m_lights.first() : m_lights.last();
+            if (now->slider->property("known").isValid())
+                m_light->Set(now->slider->value());
+        }
         Save(settings);
         SettingsPage::Accept();
     }
 
     QList<QComboBox*> m_boxes;
+    Brightness* m_light { nullptr };
+    QList<BrightnessSlider*> m_lights;
+    QList<QWidget*> m_lightRow;
+    QList<QAbstractButton*> m_links;
+    int m_below { 0 };
+    int m_line { 0 };
 };
 
 // The login screen, which all users share

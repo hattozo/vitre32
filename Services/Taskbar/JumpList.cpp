@@ -64,6 +64,7 @@ static QIcon CloseIcon()
 JumpList::JumpList(Launcher& launcher, QString const& id, QString const& name, QIcon const& icon, QList<ShellWindow*> const& windows, bool isPinned, QWidget* taskbar)
     : GlassPopup(taskbar, Qt::Popup, GlassKind::InactiveWindow, s_border)
 {
+    SetPopupEffect(*this, PopupEffect::Rise);
     setAttribute(Qt::WA_DeleteOnClose);
     setMouseTracking(true);
     int y = 0;

@@ -66,7 +66,7 @@ public:
     explicit SnapPreview(Server&);
     ~SnapPreview();
     // `below` is the window, which stays above the glass. An empty box takes the
-    // sheet back to it.
+    // sheet back to it. The sheet grows from the pointer.
     void MoveTo(wlr_box const& target, Toplevel const& below, int pointerX, int pointerY);
     void Clear();
     void Advance();
@@ -74,16 +74,17 @@ public:
 private:
     Server& m_server;
     std::unique_ptr<GlassSheet> m_sheet;
-    wlr_box m_from {};
-    wlr_box m_target {};
+    wlr_box m_from {}; // where the sheet began to move
+    wlr_box m_now {};
+    wlr_box m_target {}; // half of the screen, or all of it
+    wlr_box Goal() const; // of the sheet
     void DrawRipple(double progress);
 
-    // Rings that spread from the pointer as it touches the edge
+    // A light that spreads from the pointer as it touches the edge
     wlr_scene_buffer* m_ripple { nullptr };
     WlListener m_rippleDestroy;
     int m_pointerX { 0 };
     int m_pointerY { 0 };
-    double m_rippleProgress { 1 };
     double m_progress { 0 };
     bool m_leaves { false };
     std::chrono::steady_clock::time_point m_last {};

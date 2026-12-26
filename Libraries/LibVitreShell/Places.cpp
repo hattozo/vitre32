@@ -82,6 +82,8 @@ QString NameOfPlace(QString const& path)
         return isVista ? Tr("Documents") : Tr("My Documents");
     if (path == QStandardPaths::writableLocation(QStandardPaths::PicturesLocation) && path != QDir::homePath())
         return isVista ? Tr("Pictures") : Tr("My Pictures");
+    if (isVista && path != QDir::homePath() && path == QStandardPaths::writableLocation(QStandardPaths::MoviesLocation))
+        return Tr("Videos");
     for (auto const& volume : Volumes()) {
         if (volume.path == path)
             return volume.name;
@@ -100,10 +102,20 @@ QIcon IconOfPlace(QString const& path)
         : path == QStandardPaths::writableLocation(QStandardPaths::PicturesLocation) ? QStringLiteral("folder-pictures")
         : path == QStandardPaths::writableLocation(QStandardPaths::MusicLocation) && XdgPaths::IsSince("Vista")    ? QStringLiteral("folder-music")
         : path == QStandardPaths::writableLocation(QStandardPaths::DownloadLocation) && XdgPaths::IsSince("Vista") ? QStringLiteral("folder-download")
+        : path == QStandardPaths::writableLocation(QStandardPaths::MoviesLocation) && path != QDir::homePath() && XdgPaths::IsSince("Vista") ? QStringLiteral("folder-videos")
         : path == QDir::homePath() && XdgPaths::IsSince("Vista")                                                    ? QStringLiteral("user-home")
         : path == QLatin1String("/") || (!path.isEmpty() && path == WineDrive())      ? QStringLiteral("drive-harddisk")
                                                                                      : QStringLiteral("folder");
     return QIcon::fromTheme(name);
+}
+
+QIcon IconOfLibrary(QString const& path)
+{
+    for (auto const& [place, name] : { std::pair { QStandardPaths::DocumentsLocation, "documents" }, { QStandardPaths::MusicLocation, "music" }, { QStandardPaths::PicturesLocation, "pictures" }, { QStandardPaths::MoviesLocation, "videos" } }) {
+        if (path == QStandardPaths::writableLocation(place))
+            return QIcon::fromTheme(QStringLiteral("vitre32-library-") + QLatin1String(name), IconOfPlace(path));
+    }
+    return IconOfPlace(path);
 }
 
 // What programs opened lately, which GTK, Qt and many others note down.

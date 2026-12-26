@@ -1119,11 +1119,14 @@ TEST(PutsAPreparedImportIntoPlace)
         std::ofstream(to / text) << text;
     };
     CHECK(!UsePrepared());
-    write("Windows", "1", "old");
-    // One that another version of this program has made is of no use.
+    write("Windows", "2", "old");
+    // One that gives no more is of no use.
     write("NextImport", "2", "strange");
     CHECK(!UsePrepared() && std::filesystem::exists(directory.Path() / "Vitre32/Windows/XP/old"));
     CHECK(!std::filesystem::exists(directory.Path() / "Vitre32/NextImport"));
+    write("NextImport", "3", "better");
+    CHECK(UsePrepared() && std::filesystem::exists(directory.Path() / "Vitre32/Windows/XP/better"));
+    write("Windows", "2", "old");
     write("NextImport", FormatVersion(), "new");
     CHECK(UsePrepared() && std::filesystem::exists(directory.Path() / "Vitre32/Windows/XP/new") && !std::filesystem::exists(directory.Path() / "Vitre32/Windows/XP/old"));
     CHECK(!UsePrepared());

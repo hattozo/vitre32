@@ -28,7 +28,7 @@ namespace Vitre::Import {
 namespace fs = std::filesystem;
 
 // Raise it when an earlier import lacks something that programs rely on.
-static constexpr char const* s_formatVersion = "24"; // raise it when an import gives more than before
+static constexpr char const* s_formatVersion = "25"; // raise it when an import gives more than before
 
 static std::optional<fs::path> FindIn(fs::path const& directory, std::string_view name)
 {
@@ -429,7 +429,8 @@ private:
             auto const name = std::to_string(size) + "x" + std::to_string(size);
             fs::create_directories(theme / name);
             directories += (directories.empty() ? "" : ",") + name;
-            sections += "\n[" + name + "]\nSize=" + std::to_string(size) + "\nType=" + (size == 256 ? "Scalable\nMinSize=65\nMaxSize=512\n" : size == 48 ? "Threshold\nThreshold=16\n" : "Fixed\n");
+            // With 16, Qt takes those of 48 pixels for 32, too. Before Vista that stays as it always was.
+            sections += "\n[" + name + "]\nSize=" + std::to_string(size) + "\nType=" + (size == 256 ? "Scalable\nMinSize=65\nMaxSize=512\n" : size == 48 ? std::string("Threshold\nThreshold=") + (hasLarge ? "15" : "16") + "\n" : "Fixed\n");
         }
         ForEach("Icons", [&](Item const& item) {
             auto const images = ReadGroup(Open(item.file), ResourceName(item.resource), false);
@@ -1004,7 +1005,10 @@ bool UsePrepared()
         auto const manifest = ConfigFile::Load(from / "Manifest.ini");
         // The user may have removed that version since, or imported it anew.
         auto const current = ConfigFile::Load(to / "Manifest.ini");
-        if (!manifest || !current || manifest->Get("Import", "Format") != s_formatVersion || current->Get("Import", "Format") == s_formatVersion)
+        // One that is prepared may be older than what this version makes. It is still
+        // better than the current one, and the newest follows in the background.
+        auto const format = [](ConfigFile const& of) { return std::atoi(of.Get("Import", "Format").value_or("").c_str()); };
+        if (!manifest || !current || format(*manifest) <= format(*current))
             continue;
         auto const old = PreparedDirectory() / (std::string("Old") + edition);
         fs::rename(to, old, ec);

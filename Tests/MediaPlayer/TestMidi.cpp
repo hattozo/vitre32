@@ -86,6 +86,39 @@ private Q_SLOTS:
         QVERIFY(ParseTags("nothing").title.isEmpty());
     }
 
+    void readsCovers()
+    {
+        // The picture of the front counts, not the first one, and a description can
+        // have two bytes for each letter.
+        auto const id3 = Id3(Frame("TIT2", QByteArray("\3Name", 5)) + Frame("APIC", QByteArray("\0image/png\0\4Back\0BACK", 21)) + Frame("APIC", QByteArray("\1image/jpeg\0\3\xff\xfe" "A\0\0\0FRONT", 24)));
+        QCOMPARE(ParseCover(id3), QByteArray("FRONT"));
+        auto const big = [](int number) { return QByteArray(2, 0) + char(number >> 8 & 255) + char(number & 255); };
+        auto const picture = big(3) + big(9) + "image/png" + big(1) + "x" + QByteArray(16, 0) + big(4) + "DATA";
+        auto const flac = "fLaC" + QByteArray("\x86\0\0", 3) + char(picture.size()) + picture;
+        QCOMPARE(ParseCover(flac), QByteArray("DATA"));
+        for (auto const& good : { id3, flac }) {
+            for (int i = 0; i <= good.size(); ++i) {
+                ParseCover(good.left(i));
+                auto broken = good;
+                if (i < broken.size())
+                    broken[i] = char(0xff);
+                ParseCover(broken);
+            }
+        }
+        QVERIFY(ParseCover("nothing").isEmpty());
+    }
+
+    void measuresMp3()
+    {
+        // 128 kbit/s at 44100 Hz in stereo
+        auto const frame = QByteArray("\xff\xfb\x90\x00", 4);
+        QCOMPARE(SecondsOfMp3(frame, 16000 * 10), 10);
+        QCOMPARE(SecondsOfMp3(frame + QByteArray(32, 0) + QByteArray("Xing\0\0\0\1\0\0\x0e\xf5", 12), 1), 100);
+        QCOMPARE(SecondsOfMp3("nothing", 1000), 0);
+        QCOMPARE(SecondsOfMp3(QByteArray(20, char(0xff)), 1000), 0);
+        QCOMPARE(SecondsOfMp3({}, 0), 0);
+    }
+
     void recognizesThem()
     {
         QVERIFY(MidiFile::IsMidi(Write("a.mid", Song())));

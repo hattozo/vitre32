@@ -11,6 +11,7 @@
 #include <LibVitreShell/Banner.h>
 #include <LibVitreTheme/Skin.h>
 
+#include <QHash>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
@@ -150,6 +151,38 @@ bool ControlPages::HasPaneNow() const
     return m_inner ? m_inner->HasPane() : !(IsSeven() && (m_page.isEmpty() || m_page == QLatin1String("AllItems")));
 }
 
+// The page that one belongs to, if any
+QString ControlPages::ParentOf(QString const& page)
+{
+    static QHash<QString, QString> const s_parents {
+        { QStringLiteral("ActionCenterSettings"), QStringLiteral("ActionCenter") },
+        { QStringLiteral("ScreenResolution"), QStringLiteral("Display") },
+        { QStringLiteral("WindowColor"), QStringLiteral("Personalization") },
+        { QStringLiteral("DesktopBackground"), QStringLiteral("Personalization") },
+        { QStringLiteral("PlanSettings"), QStringLiteral("PowerOptions") },
+    };
+    if (page != QLatin1String("EaseOfAccess") && page.startsWith(QLatin1String("EaseOfAccess")))
+        return QStringLiteral("EaseOfAccess");
+    return s_parents.value(page);
+}
+
+// What Windows 7 shows in the address bar
+QIcon ControlPages::IconOf(QString const& page)
+{
+    static QHash<QString, char const*> const s_icons {
+        { QStringLiteral("Libraries"), "vitre32-libraries" }, { QStringLiteral("Games"), "games-explorer" }, { QStringLiteral("PowerOptions"), "power-options" },
+        { QStringLiteral("ActionCenter"), "action-center" }, { QStringLiteral("Display"), "display-settings" }, { QStringLiteral("Personalization"), "preferences-desktop-theme" },
+        { QStringLiteral("EaseOfAccess"), "preferences-desktop-accessibility" }, { QStringLiteral("NetworkCenter"), "network-workgroup" }, { QStringLiteral("SystemInformation"), "my-computer" },
+        { QStringLiteral("DevicesAndPrinters"), "printer" }, { QStringLiteral("NotificationAreaIcons"), "notification-icons" }, { QStringLiteral("SystemIcons"), "notification-icons" },
+    };
+    auto const parent = ParentOf(page);
+    auto const* name = s_icons.value(parent.isEmpty() ? page : parent, "control-panel");
+    char const* fallback = page == QLatin1String("Games") ? "applications-games" : page == QLatin1String("Libraries") ? "folder-documents" : "control-panel";
+    return QIcon::fromTheme(QLatin1String(name), QIcon::fromTheme(QLatin1String(fallback)));
+}
+
+int ControlPages::ItemCount() const { return m_inner ? m_inner->ItemCount() : 0; }
+
 void ControlPages::SetPage(QString const& page)
 {
     bool const hadPane = HasPaneNow();
@@ -171,7 +204,8 @@ void ControlPages::SetPage(QString const& page)
                 window()->close(); // it was opened from the taskbar
                 return;
             }
-            Q_EMIT Chosen(page.startsWith(QLatin1String("EaseOfAccess")) ? QStringLiteral("EaseOfAccess") : page == QLatin1String("ActionCenterSettings") ? QStringLiteral("ActionCenter") : page == QLatin1String("ScreenResolution") ? QStringLiteral("Display") : page == QLatin1String("WindowColor") || page == QLatin1String("DesktopBackground") ? QStringLiteral("Personalization") : page == QLatin1String("PlanSettings") ? QStringLiteral("PowerOptions") : QStringLiteral("appearance"));
+            auto const parent = ParentOf(page);
+            Q_EMIT Chosen(parent.isEmpty() ? QStringLiteral("appearance") : parent);
         }, Qt::QueuedConnection);
         m_inner->show();
     }
@@ -261,6 +295,10 @@ QList<ControlPages::Applet> ControlPages::Applets() const
         { "access", tr("Ease of Access Center"), icon("preferences-desktop-accessibility"), isSeven ? self->Page("EaseOfAccess") : run("Applets", "accessibility"),
             { { tr("Change how your keyboard works"), isSeven ? self->Page("EaseOfAccessKeyboard") : run("Applets", "accessibility") }, { tr("Optimize visual display"), isSeven ? self->Page("EaseOfAccessSee") : run("Applets", "accessibility") } } },
     };
+    if (isSeven) {
+        // Laptops have this there; here, everybody who can change a screen may want it.
+        all << Applet { "hardware", tr("Windows Mobility Center"), QIcon::fromTheme(QStringLiteral("mobility-center"), QIcon::fromTheme(QStringLiteral("power-options"))), run("Applets", "mobility"), { { tr("Adjust commonly used mobility settings"), run("Applets", "mobility") }, { tr("Adjust screen brightness"), self->Page("PowerOptions") } } };
+    }
     if (isSeven) {
         all.prepend({ "security", tr("Action Center"), icon("action-center"), self->Page("ActionCenter"), { { tr("Review your computer's status and resolve issues"), self->Page("ActionCenter") } } });
         all.prepend({ "system", tr("Action Center"), icon("action-center"), self->Page("ActionCenter"), { { tr("Review your computer's status and resolve issues"), self->Page("ActionCenter") } } });
@@ -663,8 +701,10 @@ void ControlPages::ArrangeInner()
         return;
     }
     auto const power = Run({ QStringLiteral("Applets"), QStringLiteral("power") });
-    AddPaneLinks({}, { { tr("Choose what the power buttons do"), power }, { tr("Choose when to turn off the display"), Page("PlanSettings") }, { tr("Change when the computer sleeps"), Page("PlanSettings") } }, tr("See also"),
-        { { tr("Personalization"), Page("Personalization") }, { tr("User Accounts"), Run({ QStringLiteral("Applets"), QStringLiteral("users") }) } });
+    QList<Task> also { { tr("Personalization"), Page("Personalization") }, { tr("User Accounts"), Run({ QStringLiteral("Applets"), QStringLiteral("users") }) } };
+    if (IsSeven())
+        also.prepend({ tr("Windows Mobility Center"), Run({ QStringLiteral("Applets"), QStringLiteral("mobility") }) });
+    AddPaneLinks({}, { { tr("Choose what the power buttons do"), power }, { tr("Choose when to turn off the display"), Page("PlanSettings") }, { tr("Change when the computer sleeps"), Page("PlanSettings") } }, tr("See also"), also);
 }
 
 int ControlPages::PaneSpace() const { return m_inner && !m_inner->HasPane() ? 0 : PaneWidth; }

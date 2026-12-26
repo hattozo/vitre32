@@ -4,6 +4,7 @@
 #include "UndoHistory.h"
 
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreShell/FileModel.h>
 #include <LibVitreShell/ProgramFile.h>
 #include <LibVitreShell/RootFiles.h>
 #include <LibVitreWayland/ShellClient.h>
@@ -103,7 +104,7 @@ static void AddLine(QWidget* page, int y)
 QString PropertiesDialog::TypeOf(QFileInfo const& file)
 {
     if (file.isDir())
-        return tr("File Folder");
+        return FolderType();
     auto const suffix = file.suffix().toLower();
     static constexpr struct {
         char const* suffix;

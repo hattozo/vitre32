@@ -31,5 +31,6 @@ QStringList RecentFiles(int most);
 // "My Documents" instead of the name of its directory, and so on.
 QString NameOfPlace(QString const& path);
 QIcon IconOfPlace(QString const& path);
+QIcon IconOfLibrary(QString const& path); // of the four in Windows 7
 
 }

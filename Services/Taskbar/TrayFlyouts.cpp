@@ -175,6 +175,8 @@ static constexpr int s_batteryWidthOf7 = 261;
 static constexpr int s_firstPlan = 77;
 static constexpr int s_planStep = 22;
 
+static constexpr int s_wornSpace = 62; // for the text about a battery that is worn out
+
 BatteryFlyout::BatteryFlyout(QWidget* parent)
     : GlassPopup(parent, Qt::Popup, GlassKind::Window, 7)
 {
@@ -187,14 +189,23 @@ BatteryFlyout::BatteryFlyout(QWidget* parent)
             settings.Save(XdgPaths::SettingsFile());
         });
     }
+    // Windows 7 has the brightness first, if there is a screen that can be changed.
+    if (XdgPaths::IsSince("7")) {
+        m_brightness = new Brightness(this);
+        m_links << new GlassLink(tr("Adjust screen brightness"), this);
+        m_links.first()->hide();
+        connect(m_brightness, &Brightness::Changed, this, [this] { SetStatus(m_status); });
+    }
     m_links << new GlassLink(tr("More power options"), this);
-    connect(m_links.first(), &GlassLink::Clicked, this, [this] {
-        close();
-        RunOwn("FileManager", { QStringLiteral("control:/PowerOptions") });
-    });
+    for (auto* link : std::as_const(m_links)) {
+        connect(link, &GlassLink::Clicked, this, [this] {
+            close();
+            RunOwn("FileManager", { QStringLiteral("control:/PowerOptions") });
+        });
+    }
 }
 
-int BatteryFlyout::LinkArea() const { return XdgPaths::IsSince("7") ? 43 : 48; }
+int BatteryFlyout::LinkArea() const { return XdgPaths::IsSince("7") ? (m_hasBrightness ? 61 : 43) : 48; }
 
 void BatteryFlyout::SetStatus(Battery::Status const& status)
 {
@@ -203,27 +214,14 @@ void BatteryFlyout::SetStatus(Battery::Status const& status)
     // another one if it is in use.
     bool const isSeven = XdgPaths::IsSince("7");
     int const count = isSeven && CurrentPowerPlan(ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}), status.isInUse) < 2 ? 2 : int(m_plans.size());
-    if (!isVisible())
-        SetContentSize({ isSeven ? s_batteryWidthOf7 : s_batteryWidth, s_firstPlan + count * s_planStep + 11 + LinkArea() });
+    if (!isVisible()) {
+        m_hasBrightness = m_brightness && m_brightness->IsAvailable();
+        SetContentSize({ isSeven ? s_batteryWidthOf7 : s_batteryWidth, s_firstPlan + count * s_planStep + 11 + (isSeven && status.isWorn ? s_wornSpace : 0) + LinkArea() });
+    }
     update();
 }
 
-// Of a row of them: ten in green, seven in yellow, seven in red, and others
-QPixmap BatteryFlyout::LargePicture(Battery::Status const& status)
-{
-    static QPixmap const s_levels = ImportedBitmap("BatteryLevels");
-    int const size = s_levels.height();
-    if (s_levels.isNull())
-        return QIcon::fromTheme(Battery::IconFor(status), QIcon::fromTheme(QStringLiteral("battery"))).pixmap(32, 32);
-    auto const at = [&](int number) { return s_levels.copy(number * size, 0, size, size); };
-    int const percent = std::clamp(status.percent, 0, 100);
-    auto picture = percent > 25 || !status.isInUse ? at(std::min(9, percent / 10)) : percent > 10 ? at(10 + percent / 10) : at(19 + percent / 5);
-    if (!status.isInUse) {
-        QPainter painter(&picture);
-        painter.drawPixmap(0, 0, at(s_levels.width() / size - 1));
-    }
-    return picture;
-}
+QPixmap BatteryFlyout::LargePicture(Battery::Status const& status) { return Battery::LargePicture(status); }
 
 void BatteryFlyout::showEvent(QShowEvent* event)
 {
@@ -241,7 +239,17 @@ void BatteryFlyout::showEvent(QShowEvent* event)
         if (!m_plans[i]->isHidden())
             m_plans[i]->setGeometry(content.left() + 20, content.top() + s_firstPlan + s_planStep * shown++, content.width() - 30, 20);
     }
-    m_links.first()->move(content.left() + (content.width() - m_links.first()->width()) / 2, content.bottom() + 1 - (LinkArea() + m_links.first()->height()) / 2);
+    auto const place = [&](GlassLink* link, int middle) { link->move(content.left() + (content.width() - link->width()) / 2, middle - link->height() / 2); };
+    int const top = content.bottom() + 1 - LinkArea();
+    bool const hasBoth = m_links.size() > 1 && m_hasBrightness;
+    if (m_links.size() > 1)
+        m_links.first()->setVisible(hasBoth);
+    if (hasBoth) {
+        place(m_links.first(), top + 21);
+        place(m_links.last(), top + 39);
+    } else {
+        place(m_links.last(), top + LinkArea() / 2);
+    }
     GlassPopup::showEvent(event);
 }
 
@@ -257,6 +265,11 @@ void BatteryFlyout::PaintContent(QPainter& painter, QRect const& content)
     painter.fillRect(content.left() + margin, content.top() + 52, content.width() - 2 * margin, 1, QColor(214, 214, 214));
     painter.setPen(hasLook ? QColor(87, 87, 87) : TextColor());
     painter.drawText(content.adjusted(18, 58, 0, 0), Qt::AlignTop | Qt::AlignLeft, tr("Select a power plan:"));
+    if (m_status.isWorn && XdgPaths::IsSince("7")) {
+        int const y = content.bottom() + 1 - LinkArea() - s_wornSpace + 4;
+        QIcon::fromTheme(QStringLiteral("dialog-information")).paint(&painter, content.left() + 18, y + 1, 16, 16);
+        painter.drawText(QRect(content.left() + 42, y, content.width() - 50, s_wornSpace - 4), Qt::AlignTop | Qt::AlignLeft | Qt::TextWordWrap, tr("There is a problem with your battery, so your computer might shut down suddenly."));
+    }
 }
 
 TrayCard::TrayCard(QWidget& icon)

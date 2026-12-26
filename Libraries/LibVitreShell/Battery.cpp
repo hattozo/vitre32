@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Battery.h"
 
+#include "Banner.h"
+
 #include <LibVitreCore/XdgPaths.h>
 
 #include <QDBusConnection>
@@ -10,6 +12,8 @@
 #include <QDir>
 #include <QFile>
 #include <QPointer>
+#include <QIcon>
+#include <QPainter>
 #include <QProcess>
 #include <QStandardPaths>
 
@@ -66,7 +70,11 @@ void Battery::Update()
     };
     ask(s_path, s_upower, [this, ask](QVariantMap const& all) {
         bool const isInUse = all.value(QStringLiteral("OnBattery")).toBool();
-        ask(s_display, s_upower + QStringLiteral(".Device"), [this, isInUse](QVariantMap const& device) { Set(FromUPower(device, isInUse)); });
+        ask(s_display, s_upower + QStringLiteral(".Device"), [this, isInUse](QVariantMap const& device) {
+            auto status = FromUPower(device, isInUse);
+            status.isWorn = status.isPresent && !status.isUps && ReadFiles(Directory()).isWorn;
+            Set(status);
+        });
     });
 }
 
@@ -138,6 +146,9 @@ Battery::Status Battery::ReadFiles(QString const& directory, QList<Status>* each
             each->append({ .isPresent = true, .isUps = status.isUps, .isInUse = state == QLatin1String("Discharging"), .isCharging = state == QLatin1String("Charging"), .percent = std::clamp(read("capacity").toInt(), 0, 100) });
         // In energy or in charge, depending on the battery
         bool const inEnergy = !read("energy_full").isEmpty();
+        double const design = read(inEnergy ? "energy_full_design" : "charge_full_design").toDouble();
+        double const left = read(inEnergy ? "energy_full" : "charge_full").toDouble();
+        status.isWorn = status.isWorn || (design > 0 && left > 0 && left < design * 0.4);
         now += read(inEnergy ? "energy_now" : "charge_now").toDouble();
         full += read(inEnergy ? "energy_full" : "charge_full").toDouble();
         rate += read(inEnergy ? "power_now" : "current_now").toDouble();
@@ -179,6 +190,11 @@ Battery::Status Battery::ReadApm()
 
 QString Battery::Describe(Status const& status)
 {
+    if (status.isWorn && XdgPaths::IsSince("7")) {
+        auto better = status;
+        better.isWorn = false;
+        return Describe(better) + QLatin1Char('\n') + tr("Consider replacing your battery.");
+    }
     if (XdgPaths::IsSince("Vista")) {
         int const left = status.secondsLeft / 60;
         if (!status.isInUse && status.percent >= 100)
@@ -204,6 +220,23 @@ QString Battery::IconFor(Status const& status)
     if (!status.isInUse)
         return status.isCharging ? QStringLiteral("battery-charging") : QStringLiteral("power-plug");
     return status.percent > 66 ? QStringLiteral("battery-full") : status.percent > 33 ? QStringLiteral("battery-good") : status.percent > 5 ? QStringLiteral("battery-low") : QStringLiteral("battery-caution");
+}
+
+// Of a row of them: ten in green, seven in yellow, seven in red, and others
+QPixmap Battery::LargePicture(Battery::Status const& status)
+{
+    static QPixmap const s_levels = ImportedBitmap("BatteryLevels");
+    int const size = s_levels.height();
+    if (s_levels.isNull())
+        return QIcon::fromTheme(Battery::IconFor(status), QIcon::fromTheme(QStringLiteral("battery"))).pixmap(32, 32);
+    auto const at = [&](int number) { return s_levels.copy(number * size, 0, size, size); };
+    int const percent = std::clamp(status.percent, 0, 100);
+    auto picture = percent > 25 || !status.isInUse ? at(std::min(9, percent / 10)) : percent > 10 ? at(10 + percent / 10) : at(19 + percent / 5);
+    if (!status.isInUse) {
+        QPainter painter(&picture);
+        painter.drawPixmap(0, 0, at(s_levels.width() / size - 1));
+    }
+    return picture;
 }
 
 }

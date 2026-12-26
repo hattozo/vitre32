@@ -23,7 +23,6 @@ namespace Vitre {
 
 // All measures are those of the original.
 static constexpr int s_width = 60;
-static constexpr int s_height = 40;
 static constexpr int s_icon = 32;
 static constexpr int s_smallWidth = 44;
 static constexpr int s_smallHeight = 30;
@@ -33,8 +32,15 @@ static constexpr int s_gap = 2;
 static constexpr int s_leastWidth = 40; // once there is no more room
 static constexpr int s_step = 15; // milliseconds
 static constexpr double s_glowTime = 170;
-static constexpr double s_showTime = 150;
-static constexpr double s_flashTime = 800;
+static constexpr double s_showTime = 170;
+static constexpr int s_slide = 45; // new buttons come from the right
+// The light of a program that was started spreads from the pointer, stays for a moment
+// and fades, all of it as filmed.
+static constexpr double s_spread = 160;
+static constexpr double s_stay = 250;
+static constexpr double s_launchTime = 900;
+static constexpr int s_sideHeight = 46; // at the side of the screen
+static constexpr int s_sideGap = 2;
 static constexpr int s_dragDistance = 8;
 static constexpr int s_pullDistance = 12; // up, for the jump list
 
@@ -93,7 +99,10 @@ void SuperBar::Animate()
         auto& item = m_items[i];
         move(item.glow, i == m_hovered ? 1 : 0, s_glowTime);
         move(item.shown, item.isLeaving ? 0 : 1, s_showTime);
-        move(item.flash, 0, s_flashTime);
+        if (item.launch >= 0) {
+            item.launch = item.launch + s_step >= s_launchTime ? -1 : item.launch + s_step;
+            isDone = false;
+        }
         isGone = isGone || (item.isLeaving && item.shown <= 0);
     }
     if (isDone)
@@ -207,8 +216,9 @@ void SuperBar::Rebuild()
         Item item;
         if (known != before.end()) {
             item = *known;
-            if (item.windows.isEmpty() && !own.isEmpty() && !hasLabel)
-                item.flash = 1;
+            // One that was started elsewhere lights up now.
+            if (item.windows.isEmpty() && !own.isEmpty() && !hasLabel && item.launch < 0)
+                item.launch = s_spread;
         } else {
             item.key = key;
             item.slot = slot;
@@ -286,8 +296,8 @@ int SuperBar::LabelWidth() const
 QRect SuperBar::AreaOf(int number) const
 {
     if (IsVerticalBar()) {
-        int const high = m_isSmall ? s_smallHeight : s_height;
-        return { 1, number * (high + 1), std::max(0, width() - 2), high };
+        int const high = m_isSmall ? s_smallHeight : s_sideHeight;
+        return { 1, number * (high + s_sideGap), std::max(0, width() - 2), high };
     }
     int const wide = m_isSmall ? s_smallWidth : s_width;
     int const label = LabelWidth();
@@ -304,7 +314,7 @@ int SuperBar::ItemAt(QPoint point) const
     if (!rect().contains(point))
         return -1;
     for (int i = 0; i < m_items.size(); ++i) {
-        auto const area = AreaOf(i).adjusted(0, 0, IsVerticalBar() ? 0 : s_gap, IsVerticalBar() ? 1 : 0);
+        auto const area = AreaOf(i).adjusted(0, 0, IsVerticalBar() ? 0 : s_gap, IsVerticalBar() ? s_sideGap : 0);
         if (!m_items[i].isLeaving && (IsVerticalBar() ? point.y() >= area.top() && point.y() <= area.bottom() : area.contains(point)))
             return i;
     }
@@ -341,8 +351,17 @@ void SuperBar::PaintButton(QPainter& painter, Item const& item, QRect const& are
     int const count = int(item.windows.size());
     int const icon = m_isSmall ? 16 : s_icon;
     auto button = area;
+    if (item.shown < 1 && !item.isLeaving && !IsVerticalBar()) {
+        double const rest = 1 - item.shown;
+        button.translate(qRound(s_slide * rest * rest * rest), 0);
+    }
     painter.setOpacity(item.shown);
-    if (count == 0 && !item.isLeaving) {
+    if (count == 0 && !item.isLeaving && item.launch >= 0) {
+        // Its window is still to come.
+        painter.setOpacity(std::min(1.0, item.launch / s_spread) * std::min(1.0, (s_launchTime - item.launch) / (s_launchTime - s_stay)));
+        skin.Draw(canvas, FromQRect(area), part, 1);
+        painter.setOpacity(1);
+    } else if (count == 0 && !item.isLeaving) {
         // Only a light at the lower edge, which comes and goes slowly
         if (isPressed) {
             skin.Draw(canvas, FromQRect(area), part, 9);
@@ -370,20 +389,7 @@ void SuperBar::PaintButton(QPainter& painter, Item const& item, QRect const& are
             skin.Draw(canvas, FromQRect(button.adjusted(1, 1, -1, -1)), "taskband2.progress");
             painter.restore();
         }
-        if (item.flash > 0) {
-            // All of the button is bright for a moment, and its edge longer.
-            auto color = item.light;
-            painter.save();
-            painter.setClipRect(button.adjusted(2, 2, -2, -2));
-            color.setAlphaF(float(0.85 * std::max(0.0, item.flash * 1.6 - 0.6)));
-            painter.fillRect(button, color);
-            color.setAlphaF(float(0.6 * item.flash));
-            painter.setPen(QPen(color, 2));
-            painter.setBrush(Qt::NoBrush);
-            painter.drawRect(button.adjusted(3, 3, -4, -4));
-            painter.restore();
-        }
-        if (item.glow > 0) {
+        if (item.glow > 0 && item.launch < 0) {
             // In the color of the icon, and it follows the pointer
             painter.save();
             painter.setClipRect(button.adjusted(2, 2, -2, -2));
@@ -403,6 +409,34 @@ void SuperBar::PaintButton(QPainter& painter, Item const& item, QRect const& are
             painter.fillRect(button, middle);
             painter.restore();
         }
+    }
+    if (item.launch >= 0) {
+        double const fade = std::clamp((s_launchTime - item.launch) / (s_launchTime - s_stay), 0.0, 1.0);
+        double const edge = std::clamp((s_launchTime - item.launch) / (s_launchTime - 2 * s_stay), 0.0, 1.0);
+        double const spread = std::min(1.0, item.launch / s_spread);
+        auto const with = [&item](double alpha) {
+            auto color = item.light;
+            color.setAlphaF(float(std::clamp(alpha, 0.0, 1.0)));
+            return color;
+        };
+        painter.save();
+        painter.setClipRect(button.adjusted(2, 2, -2, -2));
+        double const x = m_hovered >= 0 && button.contains(m_pointer) ? m_pointer.x() : button.center().x();
+        QRadialGradient light(QPointF(x, button.bottom()), 16 + (spread >= 1 ? 1000 : 74 * spread));
+        light.setColorAt(0, with(0.86 * fade));
+        light.setColorAt(0.55, with((spread >= 1 ? 0.86 : 0.7) * fade));
+        light.setColorAt(1, with(spread >= 1 ? 0.86 * fade : 0));
+        painter.fillRect(button, light);
+        QRadialGradient middle(QPointF(x, button.bottom() + 1), 30);
+        middle.setColorAt(0, QColor(255, 255, 255, int(130 * fade * spread)));
+        middle.setColorAt(1, QColor(255, 255, 255, 0));
+        painter.fillRect(button, middle);
+        if (spread >= 1) {
+            painter.setPen(QPen(with(0.75 * edge), 2));
+            painter.setBrush(Qt::NoBrush);
+            painter.drawRect(button.adjusted(3, 3, -3, -3));
+        }
+        painter.restore();
     }
     int const shift = isPressed ? 1 : 0;
     QRect const place(item.hasLabel ? button.x() + 8 + shift : button.x() + (button.width() - icon) / 2 + shift, button.y() + (button.height() - icon) / 2 + shift, icon, icon);
@@ -551,16 +585,21 @@ void SuperBar::mouseReleaseEvent(QMouseEvent* event)
         Click(item);
 }
 
-void SuperBar::StartAgain(Item const& program)
+void SuperBar::StartAgain(Item& program)
 {
     m_thumbnails->Leave();
-    if (auto const* entry = m_launcher.Find(program.id))
-        m_launcher.Launch(*entry);
+    auto const* entry = m_launcher.Find(program.id);
+    if (!entry)
+        return;
+    // At once, and not only when its window is there
+    program.launch = 0;
+    m_animation.start(s_step);
+    m_launcher.Launch(*entry);
 }
 
 void SuperBar::Click(int item)
 {
-    auto const& program = m_items[item];
+    auto& program = m_items[item];
     if (program.windows.isEmpty()) {
         StartAgain(program);
     } else if (program.windows.size() == 1) {

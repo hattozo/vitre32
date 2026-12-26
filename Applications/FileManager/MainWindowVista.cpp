@@ -20,6 +20,7 @@
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
+#include <LibVitreShell/FileModel.h>
 #include <LibVitreShell/About.h>
 #include <LibVitreShell/Places.h>
 #include <LibVitreShell/ProgramFile.h>
@@ -203,7 +204,7 @@ void MainWindow::LayOutLikeVista()
     connect(m_pages, &ControlPages::Chosen, this, [this](QString const& page) {
         if (page.isEmpty() && HasClassicControl())
             SetClassicControl(false);
-        Navigate(ControlPlace + page);
+        Navigate(page.startsWith(QLatin1Char('/')) ? page : ControlPlace + page); // a folder of a library
     });
     connect(m_pages, &ControlPages::ClassicViewWanted, this, [this] {
         SetClassicControl(true);
@@ -316,9 +317,12 @@ void MainWindow::FitVista()
 {
     if (!m_navigation || !m_details)
         return;
-    bool const isControl = m_path == ControlPlace;
+    // The libraries and Games are places of Explorer, but Games has no tree.
+    bool const isControl = m_path == ControlPlace && !ControlPages::IsElsewhere(m_category);
     m_commands->setVisible(!isControl);
-    m_pane->setVisible(!isControl && m_showsPane);
+    m_pane->setVisible(!isControl && m_showsPane && m_category != QLatin1String("Games"));
+    if (XdgPaths::IsSince("7"))
+        UpdateLinks(); // which one is here
     m_details->setVisible(!isControl && m_showDetails->isChecked());
     m_preview->setVisible(!isControl && m_showPreview->isChecked());
 }
@@ -330,6 +334,11 @@ void MainWindow::UpdateLinks()
         bool const isPlace = !path.startsWith(QLatin1Char('/'));
         if (!path.isEmpty() && (isPlace || QFileInfo(path).isDir()) && std::none_of(links.begin(), links.end(), [&](auto const& link) { return link.path == path; }))
             links << LinksPane::Link { IconOfPlace(path), NameOfPlace(path), path, false, path == m_path };
+    };
+    auto const addLibrary = [&](QString const& path) {
+        add(path);
+        if (!links.isEmpty() && links.last().path == path)
+            links.last().icon = IconOfLibrary(path);
     };
     if (XdgPaths::IsSince("7")) {
         auto const heading = [&](char const* icon, char const* fallback, QString const& name, QString const& path = {}) {
@@ -346,7 +355,7 @@ void MainWindow::UpdateLinks()
             add(QString::fromStdString(own.Get("Favorites", "Place" + std::to_string(i)).value_or("")));
         heading("vitre32-libraries", "folder-documents", tr("Libraries"), ControlPlace + QStringLiteral("Libraries"));
         for (auto const place : { QStandardPaths::DocumentsLocation, QStandardPaths::MusicLocation, QStandardPaths::PicturesLocation, QStandardPaths::MoviesLocation })
-            add(QStandardPaths::writableLocation(place));
+            addLibrary(QStandardPaths::writableLocation(place));
         heading("computer", "my-computer", tr("Computer"), ComputerPlace);
         for (auto const& volume : Volumes())
             links << LinksPane::Link { volume.icon, volume.name, volume.path, false, volume.path == m_path };
@@ -424,6 +433,24 @@ void MainWindow::UpdateCommands()
         menu.addAction(tr("&Close"), this, &QWidget::close);
         connect(&menu, &QObject::destroyed, m_newFolder, [action = m_newFolder] { action->setText(tr("&Folder")); });
     } };
+    bool const isSeven = XdgPaths::IsSince("7");
+    if (isSeven && !IsClassicExplorer())
+        commands.first().icon = {};
+    m_commands->SetPreview(isSeven && m_path != ControlPlace ? std::function<void()>([this] { m_showPreview->trigger(); }) : nullptr);
+    if (m_path == ControlPlace) {
+        if (m_category == QLatin1String("Games"))
+            commands << Command { {}, tr("Tools"), {}, [this, run](QMenu& menu) {
+                menu.addAction(tr("&Hardware"), this, run("DeviceManager"));
+                menu.addAction(tr("&Display Devices"), this, [this] { Navigate(ControlPlace + QStringLiteral("ScreenResolution")); });
+                menu.addAction(tr("&Input Devices"), this, run("MouseSettings"));
+                menu.addAction(tr("&Audio Devices"), this, run("SoundSettings"));
+                menu.addSeparator();
+                menu.addAction(tr("&Programs and Features"), this, run("PackageManager"));
+            } };
+        m_commands->SetPopup(-1, {});
+        m_commands->SetCommands(commands);
+        return;
+    }
     int const number = int(m_viewActions->actions().indexOf(m_viewActions->checkedAction()));
     commands << Command { XdgPaths::IsSince("7") ? icon(number == ViewsPopup::Details ? "view-list-details" : number == ViewsPopup::List || number == ViewsPopup::Small ? "view-list-compact" : "view-list-icons") : ViewsPopup::IconOf(ViewsPopup::View(std::max(0, number)), true), tr("Views"), [this, number] {
         // One after another, as in the original
@@ -536,7 +563,11 @@ void MainWindow::UpdateDetails()
     auto const count = [](qsizetype number) { return number == 1 ? tr("1 item") : tr("%1 items").arg(number); };
     auto const selected = m_path == ComputerPlace || m_path == TrashPlace ? QStringList {} : Selection();
     contents.icon = IconOfPlace(m_path);
-    if (m_isSearching && selected.isEmpty()) {
+    if (m_path == ControlPlace && ControlPages::IsElsewhere(m_category)) {
+        bool const isGames = m_category == QLatin1String("Games");
+        contents.icon = QIcon::fromTheme(isGames ? QStringLiteral("games-explorer") : QStringLiteral("vitre32-libraries"), QIcon::fromTheme(isGames ? QStringLiteral("applications-games") : QStringLiteral("folder-documents")));
+        contents.title = count(m_pages->ItemCount());
+    } else if (m_isSearching && selected.isEmpty()) {
         contents.icon = QIcon::fromTheme(QStringLiteral("system-search-files"), QIcon::fromTheme(QStringLiteral("system-search")));
         contents.title = count(m_results->topLevelItemCount());
         contents.subtitle = m_results->IsRunning() ? tr("Searching...") : QString();
@@ -567,14 +598,14 @@ void MainWindow::UpdateDetails()
         contents.title = items.isEmpty() ? count(m_trashView->Items().size()) : items.size() == 1 ? QFileInfo(items.first().original).fileName() : tr("%1 items selected").arg(items.size());
         if (items.size() == 1) {
             contents.fields << DetailsPane::Contents::Field { tr("Original location:"), QFileInfo(items.first().original).path() }
-                            << DetailsPane::Contents::Field { tr("Date deleted:"), QLocale().toString(items.first().deleted, QLocale::ShortFormat) };
+                            << DetailsPane::Contents::Field { tr("Date deleted:"), ShortDateTime(items.first().deleted) };
         }
     } else if (selected.size() == 1) {
         QFileInfo const file(selected.first());
         contents.icon = Launcher::IconForFile(file);
         contents.title = file.fileName();
-        contents.subtitle = file.isDir() ? tr("File Folder") : m_model->index(selected.first()).siblingAtColumn(FileModel::Type).data().toString();
-        contents.fields << DetailsPane::Contents::Field { tr("Date modified:"), QLocale().toString(file.lastModified(), QLocale::ShortFormat) };
+        contents.subtitle = file.isDir() ? FolderType() : m_model->index(selected.first()).siblingAtColumn(FileModel::Type).data().toString();
+        contents.fields << DetailsPane::Contents::Field { tr("Date modified:"), ShortDateTime(file.lastModified()) };
         if (!file.isDir())
             contents.fields << DetailsPane::Contents::Field { tr("Size:"), InfoPanel::ThreeDigits(file.size()) };
         if (Thumbnails::IsPicture(file)) {
@@ -583,7 +614,7 @@ void MainWindow::UpdateDetails()
                 contents.fields.insert(1, { tr("Dimensions:"), QStringLiteral("%1 x %2").arg(size.width()).arg(size.height()) });
         }
         if (file.birthTime().isValid())
-            contents.fields << DetailsPane::Contents::Field { tr("Date created:"), QLocale().toString(file.birthTime(), QLocale::ShortFormat) };
+            contents.fields << DetailsPane::Contents::Field { tr("Date created:"), ShortDateTime(file.birthTime()) };
     } else if (selected.size() > 1) {
         qint64 bytes = 0;
         for (auto const& path : selected)

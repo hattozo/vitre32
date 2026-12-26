@@ -17,11 +17,11 @@ namespace Vitre {
 using Clock = std::chrono::steady_clock;
 
 static constexpr double s_peekTime = 250; // milliseconds, as filmed
-static constexpr double s_snapTime = 200;
-static constexpr double s_rippleTime = 450; // from memory, as it was not to be filmed
+static constexpr double s_snapTime = 250; // of the sheet and of the light at the pointer, filmed in slow motion
+static constexpr double s_snapBackTime = 200;
 static constexpr int s_refresh = 33;
 static constexpr int s_corner = 16; // of the outline that isn't stretched
-static constexpr int s_margin = 7;  // of the sheet that shows where a window goes
+static constexpr int s_first = 40;  // the sheet begins as a square of this size around the pointer
 
 static double Since(Clock::time_point& last)
 {
@@ -306,9 +306,10 @@ SnapPreview::~SnapPreview()
     wl_event_source_remove(m_timer);
 }
 
+// A soft disc with a bright rim, which grows evenly
 void SnapPreview::DrawRipple(double progress)
 {
-    static constexpr int radius = 40;
+    static constexpr int radius = 36;
     static constexpr int size = 2 * radius + 1;
     if (progress >= 1) {
         if (m_ripple)
@@ -324,25 +325,33 @@ void SnapPreview::DrawRipple(double progress)
         });
     }
     wlr_scene_node_set_position(&m_ripple->node, m_pointerX - radius, m_pointerY - radius);
+    double const rim = 6 + 23 * progress;
+    double const strength = progress < 0.45 ? progress / 0.45 : (1 - progress) / 0.55;
     SetPixels(m_ripple, size, size, [&](std::uint32_t* pixels) {
         for (int y = 0; y < size; ++y) {
             for (int x = 0; x < size; ++x) {
-                double const distance = std::hypot(x - radius, y - radius);
-                // The second ring follows the first.
-                double strength = 0;
-                for (double const late : { 0.0, 0.3 }) {
-                    double const part = std::clamp((progress - late) / (1 - late), 0.0, 1.0);
-                    if (part <= 0)
-                        continue;
-                    double const at = (radius - 4) * (1 - (1 - part) * (1 - part));
-                    double const away = (distance - at) / 2.6;
-                    strength = std::max(strength, std::exp(-away * away) * (1 - part));
-                }
-                auto const alpha = std::uint32_t(std::lround(255 * std::clamp(strength, 0.0, 1.0)));
-                pixels[y * size + x] = alpha << 24 | alpha * 225 / 255 << 16 | alpha * 243 / 255 << 8 | alpha;
+                double const away = std::hypot(x - radius, y - radius) - rim;
+                double const line = std::clamp(1.5 - std::abs(away), 0.0, 1.0);
+                double const inside = std::clamp(0.5 - away, 0.0, 1.0) * 0.35;
+                double const glow = away > 0 ? 0.45 * std::exp(-away / 2) : 0;
+                double const white = std::max(line, inside);
+                double const all = strength * std::max(white, glow);
+                double const light = strength * white;
+                auto const channel = [&](double of) { return std::uint32_t(std::lround(255 * std::clamp(light + (all - light) * of, 0.0, 1.0))); };
+                pixels[y * size + x] = channel(1) << 24 | channel(0.45) << 16 | channel(0.75) << 8 | channel(1);
             }
         }
     });
+}
+
+// The sheet ends before the edges of the screen, and close to its middle.
+wlr_box SnapPreview::Goal() const
+{
+    auto const* output = m_server.OutputUnderCursor();
+    auto const screen = output ? output->Area() : m_target;
+    int const left = m_target.x <= screen.x ? 9 : 1;
+    int const right = m_target.x + m_target.width >= screen.x + screen.width ? 9 : 2;
+    return { m_target.x + left, m_target.y + 9, m_target.width - left - right, m_target.height - 19 };
 }
 
 void SnapPreview::MoveTo(wlr_box const& target, Toplevel const& below, int pointerX, int pointerY)
@@ -352,18 +361,20 @@ void SnapPreview::MoveTo(wlr_box const& target, Toplevel const& below, int point
         return;
     m_last = Clock::now();
     m_leaves = !isNew;
-    m_from = below.FrameBox();
+    m_progress = 0;
     if (isNew) {
         m_target = target;
         if (!m_sheet) {
             m_sheet = std::make_unique<GlassSheet>(m_server, below.Tree()->node.parent);
-            m_progress = 0;
+            m_now = { pointerX - s_first / 2, pointerY - s_first / 2, s_first, s_first };
         }
         wlr_scene_node_place_below(m_sheet->Node(), &below.Tree()->node);
         m_pointerX = pointerX;
         m_pointerY = pointerY;
-        m_rippleProgress = 0;
+    } else {
+        m_target = below.FrameBox();
     }
+    m_from = m_now;
     Advance();
 }
 
@@ -371,32 +382,27 @@ void SnapPreview::Clear()
 {
     m_sheet.reset();
     DrawRipple(1);
-    m_rippleProgress = 1;
 }
 
 void SnapPreview::Advance()
 {
     if (!m_sheet)
         return;
-    double const passed = Since(m_last);
-    double const step = passed / s_snapTime;
     double const before = m_progress;
-    if (m_rippleProgress < 1) {
-        m_rippleProgress = std::min(1.0, m_rippleProgress + passed / s_rippleTime);
-        DrawRipple(m_rippleProgress);
-    }
-    m_progress = std::clamp(m_progress + (m_leaves ? -step : step), 0.0, 1.0);
-    if (m_leaves && m_progress <= 0) {
+    m_progress = std::min(1.0, m_progress + Since(m_last) / (m_leaves ? s_snapBackTime : s_snapTime));
+    if (m_leaves && m_progress >= 1) {
         Clear();
         return;
     }
-    double const part = 1 - (1 - m_progress) * (1 - m_progress);
-    auto const between = [&](int from, int to) { return int(std::lround(from + (to - from) * part)); };
-    wlr_box const goal { m_target.x + s_margin, m_target.y + s_margin, m_target.width - 2 * s_margin, m_target.height - 2 * s_margin };
-    int const left = between(m_from.x, goal.x);
-    int const top = between(m_from.y, goal.y);
-    m_sheet->Update({ left, top, between(m_from.x + m_from.width, goal.x + goal.width) - left, between(m_from.y + m_from.height, goal.y + goal.height) - top }, part);
-    if (m_progress != before || m_progress < 1 || m_rippleProgress < 1)
+    DrawRipple(m_leaves ? 1 : m_progress);
+    auto const goal = m_leaves ? m_target : Goal();
+    auto const between = [&](int from, int to) { return int(std::lround(from + (to - from) * m_progress)); };
+    m_now.x = between(m_from.x, goal.x);
+    m_now.y = between(m_from.y, goal.y);
+    m_now.width = between(m_from.x + m_from.width, goal.x + goal.width) - m_now.x;
+    m_now.height = between(m_from.y + m_from.height, goal.y + goal.height) - m_now.y;
+    m_sheet->Update(m_now, m_leaves ? 1 - m_progress : 1);
+    if (m_progress != before || m_progress < 1)
         wl_event_source_timer_update(m_timer, 16);
 }
 

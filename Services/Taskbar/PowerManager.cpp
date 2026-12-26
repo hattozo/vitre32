@@ -14,8 +14,6 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDBusVariant>
-#include <QDir>
-#include <QFile>
 #include <QGuiApplication>
 #include <QScreen>
 
@@ -125,6 +123,9 @@ void PowerManager::PowerChanged()
         // At the start only what differs from the usual
         if (!m_isFirst || isInUse || !options.profile.empty())
             SetProfile(isInUse ? options.profileOnBattery : options.profile);
+        // That of the plan, if one was chosen
+        if (auto const percent = Settings().GetInt("Power", isInUse ? "BrightnessBattery" : "Brightness"); percent && (!m_isFirst || isInUse))
+            Lights().Set(*percent);
         m_wasInUse = isInUse;
         m_isFirst = false;
     }
@@ -163,33 +164,21 @@ void PowerManager::Alarm(QString const& title, QString const& text)
     Sound::Play("SystemExclamation");
 }
 
+// Only asks the monitors once that is needed.
+Brightness& PowerManager::Lights()
+{
+    if (!m_lights)
+        m_lights = new Brightness(this);
+    return *m_lights;
+}
+
 void PowerManager::ChangeBrightness(int step)
 {
-    // The one that the firmware controls is right if there are several.
-    QDir const lights(qEnvironmentVariable("VITRE_TEST_BACKLIGHT", QStringLiteral("/sys/class/backlight")));
-    QString best;
-    int bestRank = -1;
-    auto const read = [&](QString const& light, char const* name) {
-        QFile file(lights.filePath(light) + QLatin1Char('/') + QLatin1String(name));
-        return file.open(QIODevice::ReadOnly) ? file.readAll().trimmed() : QByteArray();
-    };
-    for (auto const& light : lights.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-        auto const type = read(light, "type");
-        if (int const rank = type == "firmware" ? 2 : type == "platform" ? 1 : 0; rank > bestRank) {
-            bestRank = rank;
-            best = light;
-        }
-    }
-    int const most = best.isEmpty() ? 0 : read(best, "max_brightness").toInt();
-    if (most <= 0)
+    auto& lights = Lights();
+    lights.Step(10 * step);
+    if (!lights.IsAvailable())
         return;
-    // Never quite dark
-    int const percent = std::clamp(int(std::lround(read(best, "brightness").toInt() * 100.0 / most / 10)) * 10 + 10 * step, 0, 100);
-    int const value = std::max(percent == 0 ? std::max(1, most / 100) : percent * most / 100, 1);
-    auto message = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.login1"), QStringLiteral("/org/freedesktop/login1/session/auto"), QStringLiteral("org.freedesktop.login1.Session"), QStringLiteral("SetBrightness"));
-    message << QStringLiteral("backlight") << best << uint(value);
-    QDBusConnection::systemBus().call(message, QDBus::NoBlock);
-    auto* watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(Notification(m_shown, QStringLiteral("preferences-desktop-display"), tr("Brightness"), tr("%1%").arg(percent), 0, 1500)), this);
+    auto* watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(Notification(m_shown, QStringLiteral("preferences-desktop-display"), tr("Brightness"), tr("%1%").arg(lights.Percent()), 0, 1500)), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher] {
         watcher->deleteLater();
         if (QDBusPendingReply<uint> const reply = *watcher; !reply.isError())

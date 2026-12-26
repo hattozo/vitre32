@@ -91,6 +91,7 @@ public:
     QString Text() const;
     void Clear(); // without telling anyone
     void SetHint(QString const&);
+    void SetPlace(QString const& name); // where it searches, which only Windows 7 says
 
 Q_SIGNALS:
     void Changed(QString const& text);
@@ -107,6 +108,7 @@ protected:
 private:
     QRect Glyph() const;
     QLineEdit* m_edit;
+    QString m_label { tr("Search") };
 };
 
 // The strip of glass below the title, with all of that in it. The compositor
@@ -163,6 +165,7 @@ public:
     // The first ones always stay, and those that don't fit are behind an arrow.
     void SetCommands(QList<Command>);
     void SetHelp(std::function<void()>);
+    void SetPreview(std::function<void()>); // shows and hides the preview, in Windows 7
     // Instead of a menu
     void SetPopup(int command, std::function<QWidget*(QPoint)>);
 
@@ -180,7 +183,9 @@ private:
         QRect area;
         int split { 0 }; // where the arrow begins, or 0
     };
-    enum { More = 1000, Help = 1001 };
+    enum { More = 1000, Help = 1001, Preview = 1002 };
+    QRect PreviewArea() const;
+    std::function<void()> m_preview;
     int At(QPoint, bool* onArrow = nullptr) const;
     void Open(int, bool onArrow);
     void Arrange();

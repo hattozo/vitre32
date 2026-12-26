@@ -2,6 +2,7 @@
 #pragma once
 
 #include <QObject>
+#include <QPixmap>
 #include <QString>
 #include <QTimer>
 #include <QVariantMap>
@@ -19,6 +20,7 @@ public:
         bool isUps { false };
         bool isInUse { false };    // there is no other power
         bool isCharging { false };
+        bool isWorn { false };     // it holds less than two fifths of what it once did
         int percent { 0 };
         int secondsLeft { -1 };    // while in use, if that is known
         bool operator==(Status const&) const = default;
@@ -32,6 +34,8 @@ public:
     static QString Describe(Status const&);
     // The icon for the tray
     static QString IconFor(Status const&);
+    // Since Windows Vista, the picture for how full it is, of 32 pixels
+    static QPixmap LargePicture(Status const&);
     // /sys/class/power_supply, or another directory like it
     static Status ReadFiles(QString const& directory, QList<Status>* each = nullptr);
     static Status FromUPower(QVariantMap const& device, bool isInUse);

@@ -20,6 +20,8 @@
 #include <LibVitreShell/Usage.h>
 #include <LibVitreTheme/StylePainter.h>
 
+#include <QStyle>
+#include <QStyleOptionSlider>
 #include <QApplication>
 #include <QContextMenuEvent>
 #include <QDir>
@@ -68,7 +70,11 @@ static constexpr Measures s_aero { 406, 506, 28, 261, { 9, 9, 250, 458 }, 437, {
 // With "Windows Standard" or "Windows Classic"
 static constexpr Measures s_classic { 400, 502, 0, 254, { 3, 3, 250, 462 }, 433, { 7, 469, 213, 24 }, { 298, 8, 64, 63 }, 9, 239, 8, 37, 18, 3, { 9, 0, 240, 2 }, 2, 7, { 7, 435, 242, 30 }, { 259, 78, 138, 32 }, 34, { 257, 469, 52, 24 }, { 309, 469, 52, 24 }, { 361, 469, 26, 24 } };
 // That of Windows 7
-static constexpr Measures s_seven { 411, 476, 28, 260, { 9, 9, 250, 458 }, 391, { 21, 434, 222, 22 }, { 304, -28, 64, 63 }, 13, 242, 10, 38, 19, 8, { 15, 0, 232, 1 }, 3, 8, { 11, 394, 242, 25 }, { 267, 45, 136, 31 }, 35, { 267, 434, 72, 22 }, {}, { 338, 434, 23, 22 } };
+// White letters on glass are bolder in Windows 7 than Qt makes them, so they are drawn
+// twice there.
+static int Strokes() { return HasSevenLook() && HasGlassLook() ? 2 : 1; }
+
+static constexpr Measures s_seven { 411, 476, 28, 261, { 9, 9, 250, 458 }, 391, { 21, 434, 222, 22 }, { 304, -28, 64, 63 }, 13, 242, 10, 38, 19, 8, { 15, 0, 232, 1 }, 3, 8, { 11, 394, 242, 25 }, { 267, 45, 136, 31 }, 35, { 266, 433, 73, 24 }, {}, { 338, 433, 24, 24 } };
 static constexpr int s_moreHeight = 31; // of the part with "All Programs"
 static bool IsClassic() { return !HasVistaLook(); }
 static Measures const& Now() { return IsClassic() ? s_classic : HasSevenLook() ? s_seven : s_aero; }
@@ -117,7 +123,7 @@ OrbMenu::OrbMenu(Launcher& launcher, ShellClient& shell, StartMenu& other, QWidg
     , m_other(other)
     , m_files(new FileSearch(this))
     , m_search(new QLineEdit(this))
-    , m_scrollBar(new QScrollBar(Qt::Vertical, this))
+    , m_scrollBar(new FadingScrollBar(this))
 {
     // Tells VitreStyle to leave it alone.
     setProperty("vitreStartPanel", true);
@@ -164,14 +170,31 @@ OrbMenu::OrbMenu(Launcher& launcher, ShellClient& shell, StartMenu& other, QWidg
     m_viewFade.setStartValue(0.0);
     m_viewFade.setEndValue(1.0);
     m_viewFade.setDuration(s_viewFade);
-    connect(&m_viewFade, &QVariantAnimation::valueChanged, this, qOverload<>(&QWidget::update));
+    connect(&m_viewFade, &QVariantAnimation::valueChanged, this, [this](QVariant const& value) {
+        m_scrollBar->SetFade(std::max(m_scrollBar->Fade(), value.toDouble()));
+        update();
+    });
     connect(&m_viewFade, &QVariantAnimation::finished, this, [this] {
         m_viewBefore = {};
+        m_scrollBar->SetFade(1);
         update();
     });
     connect(&other, &StartMenu::Rebuilt, this, &OrbMenu::Refresh);
     TakeMeasures();
     Fill();
+}
+
+void FadingScrollBar::paintEvent(QPaintEvent* event)
+{
+    if (m_fade >= 1) {
+        QScrollBar::paintEvent(event);
+        return;
+    }
+    QStyleOptionSlider option;
+    initStyleOption(&option);
+    QPainter painter(this);
+    painter.setOpacity(m_fade);
+    style()->drawComplexControl(QStyle::CC_ScrollBar, &option, &painter, this);
 }
 
 QSize OrbMenu::sizeHint() const { return { Now().width, Now().height + Overhang() }; }
@@ -494,9 +517,29 @@ void OrbMenu::AddResults()
     std::ranges::stable_sort(programs, [](auto const& a, auto const& b) { return a.rank != b.rank ? a.rank < b.rank : a.name.localeAwareCompare(b.name) < 0; });
     if (!programs.isEmpty() || !settings.isEmpty())
         heading(!isSeven || programs.isEmpty() ? isSeven ? tr("Control Panel (%1)").arg(settings.size()) : tr("Programs") : tr("Programs (%1)").arg(programs.size()));
-    for (auto const& found : std::as_const(programs)) {
-        if (count >= s_mostResults)
-            break;
+    auto files = m_files->Find(text, s_mostFiles);
+    for (auto const& path : KeepsItems() ? RecentFiles(50) : QStringList {}) {
+        if (!files.contains(path) && std::ranges::all_of(words, [&](auto const& word) { return QFileInfo(path).fileName().contains(word, Qt::CaseInsensitive); }))
+            files << path;
+    }
+    // Windows 7 only shows as many as there is room for, of each kind the same number.
+    std::array<qsizetype, 3> shown { std::min<qsizetype>(programs.size(), s_mostResults), settings.size(), files.size() };
+    if (isSeven) {
+        auto const wanted = std::exchange(shown, {});
+        int const headings = int(std::ranges::count_if(wanted, [](auto number) { return number > 0; }));
+        for (int room = (ResultsEnd() - 29 - begin - headings * headingHeight) / rowHeight; room > 0;) {
+            int const before = room;
+            for (std::size_t kind = 0; kind < 3 && room > 0; ++kind) {
+                if (shown[kind] < wanted[kind]) {
+                    ++shown[kind];
+                    --room;
+                }
+            }
+            if (room == before)
+                break;
+        }
+    }
+    for (auto const& found : programs.first(shown[0])) {
         add(found.action->icon(), found.name, {}, {}, [action = QPointer<QAction>(found.action)] {
             if (action)
                 action->trigger();
@@ -504,17 +547,12 @@ void OrbMenu::AddResults()
     }
     if (isSeven && !programs.isEmpty() && !settings.isEmpty())
         heading(tr("Control Panel (%1)").arg(settings.size()));
-    for (auto const& entry : std::as_const(settings))
+    for (auto const& entry : settings.first(shown[1]))
         add(Launcher::IconFor(&entry), QString::fromStdString(entry.name), QString::fromStdString(entry.comment), QString::fromStdString(entry.id), [this, entry] { m_launcher.Launch(entry); });
 
-    auto files = m_files->Find(text, s_mostFiles);
-    for (auto const& path : KeepsItems() ? RecentFiles(50) : QStringList {}) {
-        if (!files.contains(path) && std::ranges::all_of(words, [&](auto const& word) { return QFileInfo(path).fileName().contains(word, Qt::CaseInsensitive); }))
-            files << path;
-    }
     if (!files.isEmpty())
         heading(isSeven ? tr("Files (%1)").arg(files.size()) : tr("Files"));
-    for (auto const& path : std::as_const(files)) {
+    for (auto const& path : files.first(shown[2])) {
         QFileInfo const file(path);
         add(file.isDir() ? QIcon::fromTheme(QStringLiteral("folder")) : Launcher::IconForFile(file), file.fileName(), QDir::toNativeSeparators(path), {}, [this, file] { m_launcher.OpenFile(file); });
     }
@@ -545,6 +583,9 @@ void OrbMenu::SetView(View view)
     // In Windows 7, the last one fades into the next.
     bool const fades = HasSevenLook() && isVisible() && m_view != view;
     auto const before = fades ? Rendered() : QPixmap();
+    bool const hadScrollBar = !m_scrollBar->isHidden();
+    // Only the list of programs changes between those two, and nothing around it.
+    m_fades = m_view == View::Results || view == View::Results ? QRect() : QRect(8, 9 + Overhang(), 252, Now().more.bottom() - 9);
     if (m_view != view)
         m_scrollBar->setValue(0);
     m_view = view;
@@ -553,6 +594,8 @@ void OrbMenu::SetView(View view)
         m_viewBefore = before;
         m_viewFade.stop();
         m_viewFade.start();
+        // One that is new comes with the rest.
+        m_scrollBar->SetFade(hadScrollBar ? 1 : 0);
     }
 }
 
@@ -563,6 +606,10 @@ QPixmap OrbMenu::Rendered()
     picture.fill(Qt::transparent);
     QPainter painter(&picture);
     Paint(painter);
+    if (!m_scrollBar->isHidden()) {
+        painter.setClipping(false);
+        m_scrollBar->render(&painter, m_scrollBar->pos());
+    }
     return picture;
 }
 
@@ -807,7 +854,8 @@ void OrbMenu::PaintItem(QPainter& painter, Item const& item, bool isSelected)
         if (isSelected)
             skin.Draw(canvas, FromQRect(area), HasSevenLook() ? "startpanelpriv.36" : "startmenuplacelistcomposited::listview.listitem(selected)");
         painter.setPen(Qt::white);
-        painter.drawText(area.adjusted(9, 0, item.menu ? -16 : -4, 0), left, painter.fontMetrics().elidedText(item.text, Qt::ElideRight, area.width() - (item.menu ? 23 : 11)));
+        for (int i = 0; i < Strokes(); ++i)
+            painter.drawText(area.adjusted(9, 0, item.menu ? -16 : -4, 0), left, painter.fontMetrics().elidedText(item.text, Qt::ElideRight, area.width() - (item.menu ? 23 : 11)));
         for (int row = 0; item.menu && row < 4; ++row)
             painter.fillRect(area.right() - 9 + row, area.y() + 11 + row, 1, 7 - 2 * row, Qt::white);
         return;
@@ -817,7 +865,8 @@ void OrbMenu::PaintItem(QPainter& painter, Item const& item, bool isSelected)
             bool const isOnWhite = m_view == View::Results || !HasGlassLook();
             skin.Draw(canvas, FromQRect(area), isOnWhite ? "startpanelpriv.logoffbuttonbasic" : "startpanelpriv.logoffbutton", !isSelected ? 0 : m_isPressed ? 2 : 1);
             painter.setPen(isOnWhite ? Qt::black : Qt::white);
-            painter.drawText(area, Qt::AlignCenter, item.text);
+            for (int i = 0; i < (isOnWhite ? 1 : Strokes()); ++i)
+                painter.drawText(isOnWhite ? area : area.adjusted(0, -1, 0, -1), Qt::AlignCenter, item.text);
             return;
         }
         // Six buttons in a row; those for updates are not in use.
@@ -832,19 +881,10 @@ void OrbMenu::PaintItem(QPainter& painter, Item const& item, bool isSelected)
     {
         bool const isOnWhite = HasSevenLook() && (m_view == View::Results || !HasGlassLook());
         skin.Draw(canvas, FromQRect(area), !HasSevenLook() ? "startpanel.logoffsplitbuttondropdown" : isOnWhite ? "startpanelpriv.logoffsplitbuttondropdownbasic" : "startpanelpriv.logoffsplitbuttondropdown", !isSelected ? 0 : m_isPressed ? 2 : 1);
-        if (HasSevenLook() && !isOnWhite) {
-            // White with a dark edge
-            static constexpr int inside[] = { 7, 5, 3, 1 };
-            for (int column = 0; column < 6; ++column)
-                painter.fillRect(area.x() + 8 + column, area.y() + 6 + std::max(0, column - 1), 1, 9 - 2 * std::max(0, column - 1), QColor(52, 64, 78));
-            for (int column = 0; column < 4; ++column) {
-                painter.fillRect(area.x() + 9 + column, area.y() + 7 + column, 1, inside[column], Qt::white);
-                painter.fillRect(area.x() + 9 + column, area.y() + 11, 1, 3 - column, QColor(226, 232, 238));
-            }
-            return;
-        }
+        if (HasSevenLook())
+            return; // whose picture has the arrow
         for (int row = 0; row < 4; ++row)
-            painter.fillRect(area.x() + 10 + row, area.y() + (HasSevenLook() ? 7 : 8) + row, 1, 7 - 2 * row, isOnWhite ? QColor(62, 62, 62) : QColor(Qt::white));
+            painter.fillRect(area.x() + 10 + row, area.y() + 8 + row, 1, 7 - 2 * row, Qt::white);
     }
         return;
     case Kind::User:
@@ -1009,9 +1049,22 @@ void OrbMenu::paintEvent(QPaintEvent*)
         Paint(painter);
         return;
     }
-    // Both together are never more than one of them.
     double const part = m_viewFade.currentValue().toDouble();
-    auto const next = Rendered();
+    if (!m_fades.isEmpty()) {
+        Paint(painter);
+        painter.setClipRect(m_fades);
+        painter.setOpacity(1 - part);
+        painter.drawPixmap(0, 0, m_viewBefore);
+        return;
+    }
+    // Both together are never more than one of them.
+    QPixmap next(size() * devicePixelRatioF());
+    next.setDevicePixelRatio(devicePixelRatioF());
+    next.fill(Qt::transparent);
+    {
+        QPainter below(&next);
+        Paint(below);
+    }
     painter.setOpacity(1 - part);
     painter.drawPixmap(0, 0, m_viewBefore);
     painter.setCompositionMode(QPainter::CompositionMode_Plus);

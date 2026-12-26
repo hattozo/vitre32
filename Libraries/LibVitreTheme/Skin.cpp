@@ -340,9 +340,11 @@ void Skin::DrawGlyph(Canvas& canvas, Rect const& rect, std::string const& name, 
     // Those of titlebars come in several sizes, for the size of the button.
     if (!glyph && !Get(name, "glyphtype").empty()) {
         int const room = std::min(rect.width, rect.height) - 4;
+        // Others have some for higher resolutions, of which the first is for 96 dpi.
+        bool const isByResolution = Get(name, "imageselecttype") == "dpi";
         for (auto const* key : { "imagefile1", "imagefile2", "imagefile3", "imagefile4", "imagefile5" }) {
             auto const* candidate = Read(Get(name, key));
-            if (candidate && (!glyph || candidate->width <= room))
+            if (candidate && (!glyph || (!isByResolution && candidate->width <= room)))
                 glyph = candidate;
         }
     }

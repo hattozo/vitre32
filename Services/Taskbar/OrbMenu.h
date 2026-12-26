@@ -4,16 +4,38 @@
 #include "StartMenu.h"
 
 #include <QMenu>
+#include <QPixmap>
+#include <QScrollBar>
 #include <QSet>
 #include <QTimer>
 #include <QVariantAnimation>
 
 class QLineEdit;
-class QScrollBar;
 
 namespace Vitre {
 
 class FileSearch;
+
+// One that can come slowly
+class FadingScrollBar final : public QScrollBar {
+public:
+    explicit FadingScrollBar(QWidget* parent)
+        : QScrollBar(Qt::Vertical, parent)
+    {
+    }
+    void SetFade(double fade)
+    {
+        m_fade = fade;
+        update();
+    }
+    double Fade() const { return m_fade; }
+
+protected:
+    void paintEvent(QPaintEvent* event) override;
+
+private:
+    double m_fade { 1 };
+};
 
 // The start menu of Windows Vista: programs at the left, which "All Programs" and
 // the search replace in their place, and folders at the right on dark glass, with a
@@ -94,7 +116,7 @@ private:
     StartMenu& m_other;
     FileSearch* m_files;
     QLineEdit* m_search;
-    QScrollBar* m_scrollBar;
+    FadingScrollBar* m_scrollBar;
     View m_view { View::Main };
     QList<Item> m_items;
     int m_selected { -1 };
@@ -105,6 +127,7 @@ private:
     QVariantAnimation m_fade;
     QVariantAnimation m_viewFade; // from one list to another
     QPixmap m_viewBefore;
+    QRect m_fades; // where it does so, or everywhere
     QPixmap m_picture; // null for that of the user
     QPixmap m_pictureBefore;
     QIcon m_nextPicture;

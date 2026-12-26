@@ -302,7 +302,7 @@ void PlayerWindow::CreateActions()
     }
     auto* visualization = view->addMenu(tr("&Visualization"));
     auto* kinds = new QActionGroup(this);
-    auto const chosen = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).Get(s_section, "Visualization").value_or("Bars");
+    auto const chosen = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).Get(s_section, "Visualization").value_or(XdgPaths::IsSince("7") ? "AlbumCover" : "Bars");
     for (auto const& [text, name, kind] : { std::tuple { tr("&Bars"), "Bars", Visualization::Kind::Bars }, { tr("&Samples"), "Samples", Visualization::Kind::Samples },
              { tr("&Album Cover"), "AlbumCover", Visualization::Kind::AlbumCover } }) {
         auto* action = make(text, {}, {}, [this, name, kind] {
@@ -436,6 +436,10 @@ QWidget* PlayerWindow::MakeVistaWindow()
 
 void PlayerWindow::MakeSevenLibrary()
 {
+    m_list->setHeaderHidden(true);
+    m_list->header()->setStretchLastSection(false);
+    m_list->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    m_list->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
     auto* organize = new QMenu(this);
     organize->addActions(menuBar()->actions()); // the menus of before
     m_seven = new SevenLibrary(*m_list, { organize, [this] { ChooseFiles(); }, [this] { SavePlaylist(); }, [this] {
@@ -643,7 +647,16 @@ void PlayerWindow::Open(QStringList const& files)
     m_list->clear();
     for (auto const& file : m_playlist) {
         QFileInfo const info(file);
-        new QTreeWidgetItem(m_list, { info.completeBaseName(), info.path() });
+        if (!m_seven) {
+            new QTreeWidgetItem(m_list, { info.completeBaseName(), info.path() });
+            continue;
+        }
+        // Windows 7 names the artist and the length. More than that would take long.
+        auto const tags = m_list->topLevelItemCount() < 1000 ? ReadTags(file) : Tags {};
+        auto const title = tags.title.isEmpty() ? info.completeBaseName() : tags.title;
+        auto* item = new QTreeWidgetItem(m_list, { tags.artist.isEmpty() ? title : QStringLiteral("%1 - %2").arg(title, tags.artist), tags.seconds > 0 ? QStringLiteral("%1:%2").arg(tags.seconds / 60).arg(tags.seconds % 60, 2, 10, QLatin1Char('0')) : QString() });
+        item->setTextAlignment(1, Qt::AlignRight | Qt::AlignVCenter);
+        item->setToolTip(0, info.filePath());
     }
     m_current = -1;
     m_failures = 0;
@@ -809,7 +822,9 @@ void PlayerWindow::UpdateTime()
     auto const elapsed = MediaFiles::FormatTime(m_player.position());
     m_time->setText(m_player.source().isEmpty() ? QString() : m_player.duration() > 0 ? QStringLiteral("%1 / %2").arg(elapsed, MediaFiles::FormatTime(m_player.duration())) : elapsed);
     if (m_seven)
-        m_seven->SetPlaying(m_current < 0 ? QStringLiteral("") : m_title);
+        m_seven->SetPlaying(m_current < 0 ? SevenLibrary::Played {} : SevenLibrary::Played { m_playlist[m_current], m_title, m_show->text(), m_author->text() });
+    if (m_seven && m_foot)
+        m_foot->SetCover(m_current < 0 ? QString() : m_playlist[m_current], m_seven->GetCovers());
     if (m_foot)
         m_foot->SetTexts(m_current < 0 ? QString() : m_title, m_isPreparing ? tr("Preparing...") : m_time->text());
 }

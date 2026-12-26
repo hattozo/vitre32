@@ -6,6 +6,7 @@
 //   Screenshot file.ppm --right X Y          a right click
 //   Screenshot file.ppm --hover X Y          long enough for a tooltip
 //   Screenshot file.ppm --drag X Y DX DY     by so many pixels
+//   Screenshot file.ppm --hold X Y DX DY     the same, with eight pictures before it lets go
 //   Screenshot file.ppm --press CODE...      keys of input-event-codes.h, together
 //   Screenshot file.ppm --frames [X Y]... X Y       eight pictures below each other, with
 //                                            the cursor, during the 200 ms after a click
@@ -18,17 +19,12 @@
 
 int main(int argc, char** argv)
 {
-    if (argc < 2 || (argc % 2 && std::string_view(argv[2]) != "--press" && std::string_view(argv[2]) != "--right" && std::string_view(argv[2]) != "--hover" && std::string_view(argv[2]) != "--frames" && std::string_view(argv[2]) != "--drag"))
+    if (argc < 2 || (argc % 2 && std::string_view(argv[2]) != "--press" && std::string_view(argv[2]) != "--right" && std::string_view(argv[2]) != "--hover" && std::string_view(argv[2]) != "--frames" && std::string_view(argv[2]) != "--drag" && std::string_view(argv[2]) != "--hold"))
         return 2;
     Vitre::Test::Client client;
     if (argc > 2)
         client.StartInput();
-    if (argc >= 5 && std::string_view(argv[2]) == "--frames") {
-        for (int i = 3; i + 1 < argc; i += 2) {
-            client.Click(std::atoi(argv[i]), std::atoi(argv[i + 1]), BTN_LEFT);
-            if (i + 3 < argc)
-                ::usleep(700000);
-        }
+    auto const save = [&] {
         std::ofstream out(argv[1], std::ios::binary);
         out << "P6\n1280 5760\n255\n";
         for (int i = 0; i < 8; ++i) {
@@ -37,9 +33,18 @@ int main(int argc, char** argv)
                 out.put(char(pixel >> 16)).put(char(pixel >> 8)).put(char(pixel));
             ::usleep(25000);
         }
-        return out ? 0 : 1;
+        return bool(out);
+    };
+    if (argc >= 5 && std::string_view(argv[2]) == "--frames") {
+        for (int i = 3; i + 1 < argc; i += 2) {
+            client.Click(std::atoi(argv[i]), std::atoi(argv[i + 1]), BTN_LEFT);
+            if (i + 3 < argc)
+                ::usleep(700000);
+        }
+        return save() ? 0 : 1;
     }
-    bool const drag = argc == 7 && std::string_view(argv[2]) == "--drag";
+    bool const hold = argc == 7 && std::string_view(argv[2]) == "--hold";
+    bool const drag = hold || (argc == 7 && std::string_view(argv[2]) == "--drag");
     if (drag) {
         client.MovePointer(std::atoi(argv[3]), std::atoi(argv[4]));
         client.Button(BTN_LEFT, true);
@@ -51,8 +56,14 @@ int main(int argc, char** argv)
             client.Sync();
             ::usleep(i == 0 ? 200000 : 20000);
         }
+        if (hold) {
+            ::usleep(20000);
+            save();
+        }
         client.Button(BTN_LEFT, false);
         client.Sync();
+        if (hold)
+            return 0;
         ::usleep(300000);
     }
     bool const altTab = argc == 4 && std::string_view(argv[2]) == "--alt-tab";

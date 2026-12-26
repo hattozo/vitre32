@@ -48,7 +48,9 @@ std::uint64_t PixelChanges() { return s_changes; }
 
 wlr_buffer* CreatePixels(int width, int height, std::function<void(std::uint32_t*)> const& draw)
 {
-    ++s_changes;
+    // A single one only makes the scene draw a place again.
+    if (width > 1 || height > 1)
+        ++s_changes;
     auto* buffer = new Buffer {};
     buffer->pixels = new std::uint32_t[std::size_t(width) * std::size_t(height)] {};
     wlr_buffer_init(&buffer->base, &s_impl, width, height);

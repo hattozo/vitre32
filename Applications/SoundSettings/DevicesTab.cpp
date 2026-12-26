@@ -3,6 +3,7 @@
 
 #include "TightText.h"
 
+#include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreShell/Launcher.h>
@@ -112,7 +113,7 @@ public:
         painter->setFont(option.font);
         line(6, device->name, device->isPluggedIn ? text : gray);
         line(19, device->controller, gray);
-        line(32, device->isPluggedIn ? Tr("Working") : Tr("Not plugged in"), gray);
+        line(32, !device->isPluggedIn ? Tr("Not plugged in") : !XdgPaths::IsSince("7") ? Tr("Working") : device->isDefault ? Tr("Default Device") : Tr("Ready"), gray);
         // How loud it is
         int const lit = int(std::lround(index.data(LevelRole).toDouble() * 10));
         for (int i = 0; i < 10; ++i)

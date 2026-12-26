@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "PlayerFoot.h"
 
+#include "MusicView.h"
+
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreShell/Banner.h>
 
@@ -154,6 +156,14 @@ void PlayerFoot::SetTexts(QString const& title, QString const& time)
     update(0, 14, width() / 2 - 205, height() - 14);
 }
 
+void PlayerFoot::SetCover(QString const& file, Covers& covers)
+{
+    if (!std::exchange(m_covers, &covers))
+        connect(&covers, &Covers::Ready, this, qOverload<>(&QWidget::update));
+    if (std::exchange(m_file, file) != file)
+        update();
+}
+
 void PlayerFoot::PaintBelow(QPainter& painter)
 {
     if (XdgPaths::IsSince("7") && !window()->isFullScreen()) {
@@ -165,7 +175,11 @@ void PlayerFoot::PaintBelow(QPainter& painter)
     static QPixmap const s_pane = Picture(2164);
     painter.drawPixmap(width() / 2 - 279, -1, s_pane);
     // What is played, if there is room for it
-    QRect const space(12, 17, width() / 2 - 205 - 20, 34);
+    QRect space(12, 17, width() / 2 - 205 - 20, 34);
+    if (m_covers && !m_file.isEmpty() && space.width() >= 60) {
+        MusicView::DrawCover(painter, { 12, 18, 33, 33 }, m_covers->Of(m_file));
+        space.setLeft(55);
+    }
     if (space.width() < 60)
         return;
     auto const text = [&](int y, QString const& shown) {

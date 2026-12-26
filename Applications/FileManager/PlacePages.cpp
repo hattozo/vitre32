@@ -80,19 +80,40 @@ public:
         auto palette = title->palette();
         palette.setColor(QPalette::Link, QColor(0, 110, 18));
         title->setPalette(palette);
-        AddText(tr("Open a library to see your files and arrange them by folder, date, and other properties."), 20, 30, 620);
+        auto* text = AddText(tr("Open a library to see your files and arrange them by folder, date, and other properties."), 20, 30, 620);
+        palette = text->palette();
+        palette.setColor(QPalette::Link, QColor(95, 95, 95));
+        text->setForegroundRole(QPalette::Link); // the other one is that of the theme
+        text->setPalette(palette);
         int number = 0;
         for (auto const place : { QStandardPaths::DocumentsLocation, QStandardPaths::MusicLocation, QStandardPaths::PicturesLocation, QStandardPaths::MoviesLocation }) {
             auto const path = QStandardPaths::writableLocation(place);
             if (!QDir(path).exists() || path == QDir::homePath())
                 continue;
-            auto* tile = new Tile(IconOfPlace(path), NameOfPlace(path), tr("Library"), this);
-            tile->move(16 + number % 2 * 254, 60 + number / 2 * 58);
-            tile->open = [path] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager"), path }); };
+            auto* tile = new Tile(IconOfLibrary(path), NameOfPlace(path), tr("Library"), this);
+            tile->move(16 + number % 2 * 254, 61 + number / 2 * 56);
+            tile->open = [this, path] { Q_EMIT Chosen(path); }; // in this window
             ++number;
         }
+        m_count = number;
     }
     bool HasPane() const override { return false; }
+    int ItemCount() const override { return m_count; }
+
+private:
+    void paintEvent(QPaintEvent* event) override
+    {
+        SettingsPage::paintEvent(event);
+        if (!ThemeWatcher::Instance().Current().GetSkin())
+            return;
+        QLinearGradient line(0, 0, width() - 14, 0);
+        line.setColorAt(0, QColor(213, 232, 247));
+        line.setColorAt(0.8, QColor(213, 232, 247));
+        line.setColorAt(1, QColor(213, 232, 247, 0));
+        QPainter(this).fillRect(QRect(2, 55, width() - 16, 1), line);
+    }
+
+    int m_count { 0 };
 };
 
 class GamesPage final : public SettingsPage {
@@ -123,9 +144,16 @@ public:
         std::ranges::sort(m_tiles, [](auto const* a, auto const* b) { return a->text().localeAwareCompare(b->text()) < 0; });
         m_heading = new QLabel(tr("Games (%1)").arg(m_tiles.size()), this);
         auto palette = m_heading->palette();
-        palette.setColor(QPalette::WindowText, QColor(30, 57, 145));
+        palette.setColor(QPalette::Link, QColor(30, 57, 145));
+        m_heading->setForegroundRole(QPalette::Link);
         m_heading->setPalette(palette);
-        m_heading->move(26, 10);
+        if (ThemeWatcher::Instance().Current().GetSkin()) {
+            // Larger, and behind a small triangle
+            auto used = font();
+            used.setPixelSize(15);
+            m_heading->setFont(used);
+        }
+        m_heading->move(21, 9);
         m_heading->adjustSize();
         m_picture->setPixmap(QIcon::fromTheme(QStringLiteral("games-explorer"), QIcon::fromTheme(QStringLiteral("applications-games"))).pixmap(128, 128));
         m_picture->setAlignment(Qt::AlignCenter);
@@ -142,6 +170,7 @@ public:
             m_text->setText(tr("No games were found on this computer."));
     }
     bool HasPane() const override { return false; }
+    int ItemCount() const override { return int(m_tiles.size()); }
     int ContentHeight(int width) const override { return 40 + (int(m_tiles.size()) + Columns(width) - 1) / Columns(width) * 60 + 10; }
 
 private:
@@ -170,6 +199,8 @@ private:
         QRect const side(width() - s_side, 0, s_side, height());
         painter.fillRect(side, QColor(241, 245, 251));
         painter.fillRect(side.x(), 0, 1, height(), QColor(214, 229, 245));
+        for (int row = 0; row < 6; ++row)
+            painter.fillRect(8 + 5 - row, m_heading->geometry().center().y() - 3 + row, row + 1, 1, QColor(60, 60, 60));
         int const from = m_heading->geometry().right() + 8;
         painter.fillRect(from, m_heading->geometry().center().y(), std::max(0, side.x() - 14 - from), 1, QColor(210, 224, 239));
     }

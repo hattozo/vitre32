@@ -152,8 +152,9 @@ private:
 class PopupEffects::Rising {
 public:
     static constexpr double RiseTime = 170; // as filmed
-    static constexpr double SinkTime = 120;
+    static constexpr double SinkTime = 150;
     static constexpr double Way = 16;
+    static constexpr double WayDown = 24; // faster and faster
 
     Rising(Server& server, wlr_scene_tree* tree, wlr_box const& area, bool sinks)
         : m_server(server)
@@ -195,8 +196,9 @@ public:
             Show();
             return false;
         }
-        double const shown = m_sinks ? 1 - progress : progress;
-        double const down = m_sinks ? 0 : Way * (1 - shown) * (1 - shown);
+        double const rest = (1 - progress) * (1 - progress);
+        double const shown = m_sinks ? 1 - std::pow(progress, 1.5) : 1 - rest;
+        double const down = m_sinks ? WayDown * progress * progress : Way * rest;
         m_node->Update(Motion::Flat({ double(m_area.x), m_area.y + down, double(m_area.width), double(m_area.height) }), shown);
         return true;
     }

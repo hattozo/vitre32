@@ -42,6 +42,8 @@ private:
     static void Show(Column const&, int percent, bool muted);
     void UpdateDevice();
     void UpdateStreams();
+    void NameDevice();
+    bool m_isSeven { false };
     void paintEvent(QPaintEvent*) override;
 
     Volume m_volume;

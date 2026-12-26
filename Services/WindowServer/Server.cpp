@@ -87,6 +87,11 @@ Server::~Server()
         wlr_allocator_destroy(m_allocator);
     if (m_renderer)
         wlr_renderer_destroy(m_renderer);
+    // Whatever has a timer must be gone before the event loop, or it writes to memory
+    // that others have by then. No sanitizer sees that, as libwayland does it.
+    m_curtain.reset();
+    m_power.reset();
+    m_monitors.reset();
     wl_display_destroy(m_display);
 }
 
@@ -392,7 +397,7 @@ void Server::LoadAppearance()
     bool const shadows = settings.GetBool("Appearance", "Shadows").value_or(false);
     m_hasShadow[std::size_t(ShadowOf::Window)] = settings.GetBool("Appearance", "WindowShadows").value_or(shadows) || HasGlass(); // which always has one
     m_hasShadow[std::size_t(ShadowOf::Menu)] = settings.GetBool("Appearance", "MenuShadows").value_or(shadows || XdgPaths::IsSince("XP"));
-    m_hasShadow[std::size_t(ShadowOf::Tooltip)] = settings.GetBool("Appearance", "TooltipShadows").value_or(shadows || XdgPaths::Edition() == "XP"); // Windows Vista has none again
+    m_hasShadow[std::size_t(ShadowOf::Tooltip)] = settings.GetBool("Appearance", "TooltipShadows").value_or(shadows || XdgPaths::Edition() == "XP" || XdgPaths::IsSince("7")); // Windows Vista has none
     auto const geometry = settings.Get("Appearance", "ShowGeometry").value_or("");
     m_showGeometry = geometry == "OnMoveAndResize" ? ShowGeometry::MoveAndResize
         : geometry == "OnMoveOnly"                 ? ShowGeometry::Move
@@ -826,7 +831,7 @@ void Server::DamageScreens()
 {
     for (auto const& output : m_outputs) {
         if (auto* scene = wlr_scene_get_scene_output(m_scene, output->Handle()))
-            wlr_damage_ring_add_whole(&scene->damage_ring);
+            SceneRenderer::AddDamage(*scene, { 0, 0, output->Handle()->width, output->Handle()->height });
         wlr_output_schedule_frame(output->Handle());
     }
 }

@@ -3,6 +3,7 @@
 
 #include "LevelMeter.h"
 
+#include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreTheme/Skin.h>
@@ -159,11 +160,13 @@ void VolumeSlider::mouseReleaseEvent(QMouseEvent* event)
 void DrawMuteButton(QPainter& painter, QRect const& rect, bool isMuted, bool isHovered, bool isPressed)
 {
     QtCanvas canvas(painter);
-    if (auto const* skin = ThemeWatcher::Instance().Current().GetSkin())
+    // Windows 7 shows nothing but the small picture until the pointer is there.
+    bool const isSeven = XdgPaths::IsSince("7");
+    if (auto const* skin = ThemeWatcher::Instance().Current().GetSkin(); skin && (!isSeven || isHovered || isPressed))
         skin->Draw(canvas, FromQRect(rect), "button.pushbutton", isPressed ? 2 : isHovered ? 1 : 0);
-    // Its picture lies in the middle of one of 32 pixels.
+    // The picture of Windows Vista lies in the middle of one of 32 pixels.
     auto const icon = QIcon::fromTheme(isMuted ? QStringLiteral("vitre32-mixer-muted") : QStringLiteral("vitre32-mixer-sound"));
-    QRect place({}, icon.isNull() ? QSize(16, 16) : QSize(32, 32));
+    QRect place({}, icon.isNull() || isSeven ? QSize(16, 16) : QSize(32, 32));
     place.moveCenter(rect.center());
     if (icon.isNull())
         QIcon::fromTheme(isMuted ? QStringLiteral("audio-volume-muted") : QStringLiteral("audio-volume-high")).paint(&painter, place);

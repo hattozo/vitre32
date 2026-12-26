@@ -59,7 +59,7 @@ private:
         bool hasLabel { false }; // it is for one window, with the title
         double glow { 0 };       // how far the pointer has lit it up, from 0 to 1
         double shown { 0 };      // new ones fade in, and those that go out
-        double flash { 0 };      // the light of a program that has just started
+        double launch { -1 };    // milliseconds since the user started it, or less than 0
         bool isLeaving { false };
     };
 
@@ -73,7 +73,7 @@ private:
     int ItemAt(QPoint) const;
     void SetHovered(int);
     void Click(int);
-    void StartAgain(Item const&);
+    void StartAgain(Item&);
     void ShowWindows(int, bool atOnce);
     void OpenJumpList(int);
     void PaintButton(QPainter&, Item const&, QRect const&, bool isHot, bool isPressed);

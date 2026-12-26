@@ -26,7 +26,7 @@ GlassPopup::GlassPopup(QWidget* parent, Qt::WindowType type, GlassKind kind, int
     , m_border(border)
 {
     setAttribute(Qt::WA_TranslucentBackground);
-    SetPopupEffect(*this, XdgPaths::IsSince("7") ? PopupEffect::Rise : PopupEffect::None);
+    SetPopupEffect(*this, PopupEffect::None); // those of the tray are there at once
     WhenItHasASurface(*this, [this] {
         SetGlass(*this, m_kind, Frame(), GlassFrame::CornerRadius, true);
         UpdateMask();

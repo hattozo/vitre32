@@ -7,6 +7,10 @@
 
 namespace Vitre {
 
+// For lists, with all of the year since Vista
+QString ShortDateTime(QDateTime const&);
+QString FolderType(); // "File Folder", which Windows 7 writes otherwise
+
 // The file system with Vitre32's icons. Dropped files are not copied here but
 // announced, as that may take long and need the user's decisions.
 class FileModel final : public QFileSystemModel {

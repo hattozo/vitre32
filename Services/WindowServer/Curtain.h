@@ -31,7 +31,8 @@ public:
     void Begin();
     // `then` comes once everything is dark, or at once without this effect.
     void Close(std::function<void()> then);
-    void Open();
+    // `atOnce` is for the login screen, which only fades in after the pearl.
+    void Open(bool atOnce = false);
     bool IsOpen() const { return m_goal == 0 && m_level == 0; }
 
     void OutputsChanged();
@@ -61,6 +62,7 @@ private:
     bool m_hadDesktop { false };
     std::int64_t m_readySince { 0 };
     bool m_isDrawn { false };
+    bool m_opensAtOnce { false };
     std::vector<std::function<void()>> m_then;
 };
 

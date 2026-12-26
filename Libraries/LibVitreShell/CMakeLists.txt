@@ -5,7 +5,7 @@ add_library(LibVitreShell STATIC
     Welcome.cpp
     About.cpp
     Banner.cpp
-    Battery.cpp
+    Battery.cpp Brightness.cpp
     FileDialog.cpp
     FileModel.cpp
     HelpMenu.cpp

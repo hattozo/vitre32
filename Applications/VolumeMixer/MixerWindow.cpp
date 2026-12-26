@@ -12,8 +12,12 @@
 #include <QBoxLayout>
 #include <QGroupBox>
 #include <QIcon>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QPainter>
+#include <QProcess>
 #include <QSlider>
 #include <QStyle>
 #include <QToolButton>
@@ -123,10 +127,14 @@ MixerWindow::MixerWindow()
         setPalette(colors);
     }
 
+    m_isSeven = HasVistaLook() && XdgPaths::IsSince("7");
+    if (m_isSeven)
+        layout->setSpacing(2);
     auto* device = new QGroupBox(tr("&Device"));
     auto* deviceRow = new QHBoxLayout(device);
     m_device = AddColumn(*deviceRow, tr("Speakers"), QIcon::fromTheme(HasVistaLook() ? QStringLiteral("audio-speakers") : QStringLiteral("audio-card")));
-    device->setFocusProxy(m_device.slider);
+    if (!m_isSeven)
+        device->setFocusProxy(m_device.slider);
     layout->addWidget(device);
     connect(m_device.slider, &QAbstractSlider::valueChanged, &m_volume, &Volume::Set);
     DingAfterChanges(*m_device.slider);
@@ -136,10 +144,20 @@ MixerWindow::MixerWindow()
     auto* programs = new QGroupBox(tr("Applications"));
     m_programs = new QHBoxLayout(programs);
     m_programs->setSpacing(4);
+    if (m_isSeven) {
+        deviceRow->setContentsMargins(0, 0, 0, 0);
+        deviceRow->setAlignment(Qt::AlignLeft);
+        m_programs->setContentsMargins(0, 0, 0, 0);
+        m_programs->setSpacing(1);
+        m_programs->setAlignment(Qt::AlignLeft);
+        device->setFixedSize(112, 288);
+        programs->setMinimumWidth(338);
+        programs->setFixedHeight(288);
+    }
     layout->addWidget(programs);
     m_applications = programs;
-    auto const flag = HasVistaLook() ? FlagIcon() : QIcon();
-    m_system = AddColumn(*m_programs, flag.isNull() ? tr("System Sounds") : tr("Windows Sounds"), flag.isNull() ? QIcon::fromTheme(QStringLiteral("preferences-desktop-sound")) : flag);
+    auto const flag = m_isSeven ? QIcon::fromTheme(QStringLiteral("vitre32-system-sounds")) : HasVistaLook() ? FlagIcon() : QIcon();
+    m_system = AddColumn(*m_programs, flag.isNull() || XdgPaths::IsSince("7") ? tr("System Sounds") : tr("Windows Sounds"), flag.isNull() ? QIcon::fromTheme(QStringLiteral("preferences-desktop-sound")) : flag);
     Show(m_system, Sound::VolumePercent(), Sound::VolumePercent() == 0);
     auto const set = [this](int percent) {
         auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
@@ -155,6 +173,27 @@ MixerWindow::MixerWindow()
     connect(&m_streams, &Streams::Changed, this, &MixerWindow::UpdateStreams);
     UpdateDevice();
     UpdateStreams();
+    if (XdgPaths::IsSince("7"))
+        NameDevice();
+    m_device.slider->setFocus();
+}
+
+// The title of Windows 7 says which device it is.
+void MixerWindow::NameDevice()
+{
+    auto* process = new QProcess(this);
+    connect(process, &QProcess::finished, this, [this, process] {
+        process->deleteLater();
+        auto const answers = process->readAllStandardOutput().split('\036');
+        auto const name = QJsonDocument::fromJson(answers.value(0)).object().value(QLatin1String("default_sink_name")).toString();
+        auto const sinks = QJsonDocument::fromJson(answers.value(1)).array();
+        for (auto const& sink : sinks) {
+            auto const description = sink.toObject().value(QLatin1String("description")).toString().simplified();
+            if (sink.toObject().value(QLatin1String("name")).toString() == name && !description.isEmpty())
+                setWindowTitle(tr("Volume Mixer - Speakers (%1)").arg(description));
+        }
+    });
+    process->start(QStringLiteral("sh"), { QStringLiteral("-c"), QStringLiteral("pactl -f json info; printf '\\036'; pactl -f json list sinks") });
 }
 
 MixerWindow::Column MixerWindow::AddColumn(QHBoxLayout& row, QString const& name, QIcon const& icon)
@@ -171,10 +210,12 @@ MixerWindow::Column MixerWindow::AddColumn(QHBoxLayout& row, QString const& name
         button->setAutoRaise(true);
         column.mute = button;
     }
-    column.widget->setFixedWidth(96);
-    auto* layout = new QVBoxLayout(column.widget);
-    layout->setContentsMargins(0, 4, 0, 0);
-    layout->setSpacing(4);
+    column.widget->setFixedWidth(m_isSeven ? 112 : 96);
+    auto* layout = m_isSeven ? nullptr : new QVBoxLayout(column.widget);
+    if (layout) {
+        layout->setContentsMargins(0, 4, 0, 0);
+        layout->setSpacing(4);
+    }
     column.icon->setPixmap(icon.pixmap(32, 32));
     column.name->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
     column.name->setTextFormat(Qt::PlainText);
@@ -192,8 +233,20 @@ MixerWindow::Column MixerWindow::AddColumn(QHBoxLayout& row, QString const& name
     if (column.classic)
         column.mute->setFixedSize(24, 23);
     column.mute->setAccessibleName(tr("Mute %1").arg(name));
-    for (auto* widget : { static_cast<QWidget*>(column.icon), static_cast<QWidget*>(column.name), slider, static_cast<QWidget*>(column.mute) })
-        layout->addWidget(widget, 0, Qt::AlignHCenter);
+    if (m_isSeven) {
+        // As measured in the real one
+        column.widget->setFixedHeight(270);
+        for (auto* widget : { static_cast<QWidget*>(column.icon), static_cast<QWidget*>(column.name), slider, static_cast<QWidget*>(column.mute) })
+            widget->setParent(column.widget);
+        column.icon->setGeometry(35, 6, 32, 32);
+        column.name->setGeometry(5, 44, 102, 34);
+        column.name->setText(metrics.elidedText(name, Qt::ElideRight, 100));
+        slider->move(38, 86);
+        column.mute->move(37, 218);
+    } else {
+        for (auto* widget : { static_cast<QWidget*>(column.icon), static_cast<QWidget*>(column.name), slider, static_cast<QWidget*>(column.mute) })
+            layout->addWidget(widget, 0, Qt::AlignHCenter);
+    }
     row.addWidget(column.widget);
     return column;
 }
@@ -281,7 +334,17 @@ void MixerWindow::paintEvent(QPaintEvent* event)
     QPainter painter(this);
     int const y = m_device.vista->mapTo(this, QPoint(0, m_device.vista->HandleY())).y();
     int const left = m_device.vista->mapTo(this, QPoint(0, 0)).x();
-    painter.fillRect(left, y, m_applications->geometry().right() - left - 1, 1, QColor(213, 223, 229));
+    int end = m_applications->geometry().right() - 1;
+    if (m_isSeven) {
+        // Until the last one, and a line behind each
+        auto const& last = m_columns.isEmpty() ? m_system : m_columns.last().second;
+        end = last.widget->mapTo(this, QPoint(48, 0)).x();
+        auto const behind = [&](Column const& column) { painter.fillRect(QRect(column.widget->mapTo(this, QPoint(column.widget->width(), 7)), QSize(1, 246)), QColor(213, 223, 229)); };
+        behind(m_system);
+        for (auto const& entry : m_columns)
+            behind(entry.second);
+    }
+    painter.fillRect(left, y, end - left, 1, QColor(213, 223, 229));
 }
 
 }

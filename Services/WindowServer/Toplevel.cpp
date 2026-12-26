@@ -281,7 +281,7 @@ void Toplevel::CenterOnOutput()
     auto const insets = Insets();
     auto const box = Geometry();
     auto area = output->UsableArea();
-    if (auto const place = OwnPlace(); place && !m_inCorner && (m_server.OutputAt(place->first, place->second) || m_server.OutputAt(place->first + box.width - 1, place->second + box.height - 1))) {
+    if (auto const place = OwnPlace(); place && !m_inCorner && !m_byTray && (m_server.OutputAt(place->first, place->second) || m_server.OutputAt(place->first + box.width - 1, place->second + box.height - 1))) {
         MoveTo(place->first, place->second);
         return;
     }
@@ -297,6 +297,11 @@ void Toplevel::CenterOnOutput()
     if (m_inCorner) {
         static constexpr int gap = 5; // as Windows 2000 has it
         MoveTo(area.x + gap + insets.left, area.y + area.height - gap - height + insets.top);
+        return;
+    }
+    if (m_byTray) {
+        static constexpr int gap = 9; // of Windows 7
+        MoveTo(area.x + area.width - gap - width + insets.left, area.y + area.height - gap - height + insets.top);
         return;
     }
     // Don't cover another window's titlebar completely.
@@ -606,6 +611,7 @@ void Toplevel::RefreshFrame(bool force)
     look.maximized = m_placement == Placement::Maximized;
     look.canMinimize = CanMinimize();
     look.canMaximize = CanMaximize();
+    look.keepsIcon = m_byTray;
     look.resizable = IsResizable();
     look.hovered = m_hoveredButton;
     look.pressed = m_pressedButton;

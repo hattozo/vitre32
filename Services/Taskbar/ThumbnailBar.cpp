@@ -33,6 +33,7 @@ ThumbnailBar::ThumbnailBar(ShellClient& shell, QWidget& taskbar)
     , m_shell(shell)
     , m_taskbar(taskbar)
 {
+    SetPopupEffect(*this, PopupEffect::Rise);
     setAttribute(Qt::WA_ShowWithoutActivating);
     setMouseTracking(true);
     m_appears.setSingleShot(true);

@@ -25,5 +25,6 @@ void ShowDefaults();
 void ShowFonts(QString const& file);
 void ShowUsers();
 void ShowNetwork();
+void ShowMobility(); // since Windows 7
 
 }

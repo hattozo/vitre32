@@ -44,7 +44,7 @@ static void IsDark()
 static vitre_shell_v1* Shell()
 {
     static auto* const shell = [] {
-        auto* bound = static_cast<vitre_shell_v1*>(BindGlobal(&vitre_shell_v1_interface, 15, [](void* object) {
+        auto* bound = static_cast<vitre_shell_v1*>(BindGlobal(&vitre_shell_v1_interface, 16, [](void* object) {
             static auto const listener = [] {
                 auto l = EmptyShellListener();
                 l.effects = [](void*, vitre_shell_v1*, std::uint32_t effects) { s_effects = effects; };
@@ -128,6 +128,14 @@ void SetWindowProgram(QWidget& window, QString const& id)
 }
 
 void PlaceInCorner(QWidget& window) { new SurfaceMarker(window, vitre_shell_v1_place_in_corner); }
+
+void PlaceByTray(QWidget& window)
+{
+    new SurfaceMarker(window, [](vitre_shell_v1* shell, wl_surface* surface) {
+        if (vitre_shell_v1_get_version(shell) >= VITRE_SHELL_V1_PLACE_BY_TRAY_SINCE_VERSION)
+            vitre_shell_v1_place_by_tray(shell, surface);
+    });
+}
 
 void SetPopupChoice(QWidget& popup, QRect const& item)
 {
@@ -359,6 +367,13 @@ void OpenCurtain()
     Flush();
 }
 
+void BeginWithoutCurtain()
+{
+    if (auto* shell = Shell(); shell && vitre_shell_v1_get_version(shell) >= VITRE_SHELL_V1_PLACE_BY_TRAY_SINCE_VERSION)
+        vitre_shell_v1_set_curtain(shell, 2);
+    Flush();
+}
+
 ShellClient::ShellClient(QObject* parent)
     : QObject(parent)
 {
@@ -372,7 +387,7 @@ ShellClient::ShellClient(QObject* parent)
             auto* self = static_cast<ShellClient*>(data);
             std::string_view const interface(type);
             if (interface == vitre_shell_v1_interface.name) {
-                self->m_shell = static_cast<vitre_shell_v1*>(wl_registry_bind(registry, name, &vitre_shell_v1_interface, std::min(version, 15u)));
+                self->m_shell = static_cast<vitre_shell_v1*>(wl_registry_bind(registry, name, &vitre_shell_v1_interface, std::min(version, 16u)));
                 static auto const shellListener = [] {
                     auto l = EmptyShellListener();
                     l.workspace_count = [](void* d, vitre_shell_v1*, std::uint32_t count) {

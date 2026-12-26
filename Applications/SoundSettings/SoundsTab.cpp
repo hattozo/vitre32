@@ -136,6 +136,9 @@ SoundsTab::SoundsTab()
         if (auto const file = Sound::Find(m_files.value(Event()).toStdString()))
             Sound::PlayFile(*file);
     });
+    // Tried in the originals: XP and 2000 stay silent.
+    if (XdgPaths::IsSince("Vista"))
+        connect(m_events, &QTreeWidget::itemDoubleClicked, this, [this] { m_play->click(); });
     connect(m_browse, &QPushButton::clicked, this, [this] {
         auto const file = QFileDialog::getOpenFileName(this, tr("Browse for a Sound"), QDir::homePath(), tr("Sounds (*.wav *.flac *.ogg *.oga)"));
         if (!file.isEmpty())

@@ -25,6 +25,7 @@ public:
     virtual bool HasPane() const { return true; }
     // For that width. What the window has no room for is scrolled.
     virtual int ContentHeight(int) const { return 0; }
+    virtual int ItemCount() const { return 0; } // of a page that looks like a folder
 
 Q_SIGNALS:
     void Left(); // with "Save changes" or "Cancel"

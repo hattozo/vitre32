@@ -247,7 +247,7 @@ void TaskbarWindow::ApplySkin()
     // There, the Start button lies on the taskbar and is higher.
     if (isVista) {
         auto const orb = OrbMargins();
-        row->setContentsMargins(isVertical ? QMargins(0, 48, 0, 0) : QMargins(HasSevenLook() ? 60 : 58, orb.top(), 0, orb.bottom()));
+        row->setContentsMargins(isVertical ? QMargins(0, HasSevenLook() ? 53 : 48, 0, 0) : QMargins(HasSevenLook() ? 51 : 58, orb.top(), 0, orb.bottom()));
     } else if (hasSkin) {
         row->setContentsMargins(0, 0, 0, 0);
     } else {
@@ -261,23 +261,36 @@ void TaskbarWindow::ApplySkin()
         row->insertWidget(0, m_startButton);
     }
     if (isVista)
-        m_startButton->move(isVertical ? (HasSevenLook() ? 4 : 1) : 0, 0);
+        m_startButton->move(isVertical ? (HasSevenLook() ? 4 : 1) : 0, isVertical && HasSevenLook() ? 7 : 0);
     int const inside = Thickness() - row->contentsMargins().left() - row->contentsMargins().right();
     m_tray->setMinimumSize(0, 0);
     m_tray->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
     if (isVertical) {
         m_tray->setFixedWidth(inside);
-        m_trayRow->setContentsMargins(isVista ? QMargins(2, 19, 2, 5) : hasSkin ? QMargins(2, 19, 2, 4) : QMargins(1, 3, 1, 3));
+        m_trayRow->setSpacing(HasSevenLook() ? 1 : 2);
+        m_trayRow->setContentsMargins(HasSevenLook() ? QMargins(7, 10, 2, 0) : isVista ? QMargins(2, 19, 2, 5) : hasSkin ? QMargins(2, 19, 2, 4) : QMargins(1, 3, 1, 3));
     } else {
         m_tray->setFixedHeight(hasSkin ? Height() : 22);
         m_trayRow->setSpacing(HasSevenLook() ? 0 : 2);
         m_trayRow->setContentsMargins(isVista ? QMargins(HasSevenLook() ? 15 : 19, 0, HasSevenLook() ? 0 : 2, 0) : hasSkin ? QMargins(19, 2, 4, 0) : QMargins(IsSetOff() ? 8 : 4, 1, 1, 1));
     }
     m_trayRow->SetWrapWidth(isVertical ? inside : 0);
+    m_trayRow->SetLeft(isVertical && HasSevenLook());
     for (auto* child : { static_cast<QWidget*>(findChild<TrayWidget*>()), static_cast<QWidget*>(m_quickLaunch) }) {
-        if (auto* wrapping = dynamic_cast<RowLayout*>(child->layout()))
-            wrapping->SetWrapWidth(isVertical ? inside - 4 : 0);
+        if (auto* wrapping = dynamic_cast<RowLayout*>(child->layout())) {
+            wrapping->SetWrapWidth(isVertical ? inside - (HasSevenLook() ? 9 : 4) : 0);
+            wrapping->SetLeft(isVertical && HasSevenLook());
+            if (HasSevenLook())
+                wrapping->setSpacing(isVertical ? 1 : 0);
+        }
     }
+    // The place of an icon has another size at the side of the screen.
+    for (auto* cell : { static_cast<QWidget*>(findChild<HardwareApplet*>()), static_cast<QWidget*>(findChild<ActionApplet*>()), static_cast<QWidget*>(findChild<NetworkApplet*>()), static_cast<QWidget*>(findChild<BatteryApplet*>()) }) {
+        if (HasSevenLook() && cell)
+            cell->setFixedSize(TrayCell());
+    }
+    if (auto* icons = findChild<TrayWidget*>())
+        icons->UpdateSizes();
     m_quickLaunch->setMinimumSize(0, 0);
     m_quickLaunch->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
     if (isVertical)
@@ -367,7 +380,9 @@ void TaskbarWindow::AddTray(QBoxLayout& layout)
     if (!XdgPaths::IsSince("7"))
         row->addWidget(new BatteryApplet);
     row->addWidget(volume);
-    row->addWidget(new ClockWidget);
+    auto* clock = new ClockWidget;
+    clock->setProperty("vitreRow", QStringLiteral("Whole"));
+    row->addWidget(clock);
     layout.addSpacing(2);
     layout.addWidget(tray);
     m_showDesktop = new ShowDesktopButton(m_shell);

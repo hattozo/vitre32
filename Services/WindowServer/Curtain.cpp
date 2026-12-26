@@ -116,8 +116,13 @@ void Curtain::Close(std::function<void()> then)
     wl_event_source_timer_update(m_timer, 1);
 }
 
-void Curtain::Open()
+void Curtain::Open(bool atOnce)
 {
+    // Until there is something to be seen, it stays closed.
+    if (atOnce && m_isBeginning) {
+        m_opensAtOnce = true;
+        return;
+    }
     if (m_goal == 0)
         return;
     m_isBeginning = false;
@@ -143,6 +148,8 @@ void Curtain::Tick()
             m_readySince = 0;
             m_hadDesktop = m_hadDesktop || HasDesktop();
             Open();
+            if (std::exchange(m_opensAtOnce, false))
+                m_level = Step / double(OpenTime); // the next tick takes the rest
         } else {
             wl_event_source_timer_update(m_timer, LookAgain);
         }

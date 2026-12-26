@@ -103,6 +103,9 @@ target_include_directories(TestPaint PRIVATE "${paint}")
 set_target_properties(TestPaint PROPERTIES AUTOMOC ON)
 set_property(TEST TestPaint APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+vitre_add_test(TestBrightness SOURCES Power/TestBrightness.cpp LIBRARIES LibVitreShell Qt6::Test)
+set_target_properties(TestBrightness PROPERTIES AUTOMOC ON)
+
 set(media_player "${PROJECT_SOURCE_DIR}/Applications/MediaPlayer")
 vitre_add_test(TestMidi SOURCES MediaPlayer/TestMidi.cpp ${media_player}/MidiFile.cpp ${media_player}/Tags.cpp LIBRARIES LibVitreShell Qt6::Test)
 target_include_directories(TestMidi PRIVATE "${media_player}")

@@ -31,6 +31,8 @@ public:
     };
     static QList<Category> Categories();
     static QString NameOf(QString const& page);
+    static QString ParentOf(QString const& page);
+    static QIcon IconOf(QString const& page);
     static bool Exists(QString const& page);
     // Pages that belong to Explorer itself, such as its libraries
     static bool IsElsewhere(QString const& page);
@@ -40,6 +42,7 @@ public:
     void SetFilter(QString const&);
     // For the classic view, which has other icons beside it
     void ShowOnlyPane();
+    int ItemCount() const; // of a page that looks like a folder
 
 Q_SIGNALS:
     void Chosen(QString const& page);

@@ -2,6 +2,7 @@
 #include "TrashView.h"
 
 #include <LibVitreCore/Sound.h>
+#include <LibVitreShell/FileModel.h>
 #include <LibVitreShell/RootFiles.h>
 #include <LibVitreShell/HumanSize.h>
 #include <LibVitreShell/Launcher.h>
@@ -111,7 +112,7 @@ void TrashView::Load()
 QString TrashView::TypeOf(TrashCan::Item const& item)
 {
     QFileInfo const file(item.path);
-    return file.isDir() && !file.isSymLink() ? tr("File Folder") : QMimeDatabase().mimeTypeForFile(item.original.isEmpty() ? item.path : item.original, QMimeDatabase::MatchExtension).comment();
+    return file.isDir() && !file.isSymLink() ? FolderType() : QMimeDatabase().mimeTypeForFile(item.original.isEmpty() ? item.path : item.original, QMimeDatabase::MatchExtension).comment();
 }
 
 QList<TrashCan::Item> TrashView::Selection() const

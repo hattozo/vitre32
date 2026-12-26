@@ -2,6 +2,7 @@
 #pragma once
 
 #include <LibVitreShell/Battery.h>
+#include <LibVitreShell/Brightness.h>
 #include <LibVitreShell/PowerOptions.h>
 #include <LibVitreWayland/ShellClient.h>
 
@@ -25,6 +26,7 @@ private:
     void PowerChanged();
     void Alarm(QString const& title, QString const& text);
     void ChangeBrightness(int step);
+    Brightness& Lights();
     void SetProfile(std::string const&);
     void KeepButtons();
 
@@ -35,6 +37,7 @@ private:
     bool m_wasInUse { false };
     bool m_isFirst { true };
     QDBusUnixFileDescriptor m_buttons; // while it is open, logind leaves them to us
+    Brightness* m_lights { nullptr };
     uint m_shown { 0 }; // the notification with the brightness
 };
 

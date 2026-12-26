@@ -28,6 +28,7 @@ public:
         WindowIcons::Pixels const* icon { nullptr }; // null for a generic one
         WindowState state { WindowState::Inactive };
         bool canMinimize { true };
+        bool keepsIcon { false }; // although it can only be closed
         bool canMaximize { true };
         bool resizable { true }; // fixed sizes have a thinner border
         bool maximized { false }; // no borders, and a Restore button
@@ -69,7 +70,7 @@ private:
     bool IsEnabled(Button) const;
     // Dialogs have none.
     // On glass, a window whose icon nobody knows has its title further to the left.
-    bool HasIcon() const { return (m_look.canMinimize || m_look.canMaximize) && m_look.glassTop == 0 && (m_look.icon || !m_look.glass); }
+    bool HasIcon() const { return (m_look.canMinimize || m_look.canMaximize || m_look.keepsIcon) && m_look.glassTop == 0 && (m_look.icon || !m_look.glass); }
     void DrawAll(Canvas&, Theme const&) const;
     void DrawTop(Theme const&, TextRenderer const&);
     void DrawGlassButtons(Canvas&, Theme const&) const;

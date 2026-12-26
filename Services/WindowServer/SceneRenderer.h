@@ -56,6 +56,9 @@ public:
     // Such a part of the scene is not drawn where it is, as something else shows
     // it. Programs and the pointer don't notice. Its PictureNodes are drawn.
     void SetHidden(wlr_scene_node*, bool);
+    // A part of the screen looks different, and the scene doesn't know. The graphics card
+    // has to be told as well, or real screens keep what they show there.
+    static void AddDamage(wlr_scene_output&, wlr_box const& inBuffer);
     // The picture for Glass::stripes, premultiplied
     void SetStripes(int width, int height, std::vector<std::uint32_t> const&);
     // The output has to be damaged for that, like wlr_scene_output_commit().

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
+#include "Covers.h"
 #include "Tags.h"
 
 #include <QDirIterator>
@@ -19,6 +20,8 @@ class QTreeWidgetItem;
 
 namespace Vitre {
 
+class MusicView;
+
 // The library of Media Player 12 in Windows 7: the places and commands above, the tree
 // at the left, the list, and the pane "Play" at the right.
 class SevenLibrary final : public QWidget {
@@ -34,7 +37,14 @@ public:
     // Takes over the list of what is played.
     SevenLibrary(QWidget& playlist, Commands);
     void ShowPane(int); // Play, Burn or Sync, or -1 for none
-    void SetPlaying(QString const& title);
+    struct Played {
+        QString path; // empty for nothing
+        QString title;
+        QString album;
+        QString artist;
+    };
+    void SetPlaying(Played const&);
+    Covers& GetCovers() { return m_covers; }
 
 Q_SIGNALS:
     void Wanted(QStringList const& files, int first);
@@ -54,10 +64,7 @@ private:
         QString only; // of one artist, album or genre
         bool operator==(View const&) const = default;
     };
-    struct Track {
-        QString path;
-        Tags tags;
-    };
+    using Track = MusicTrack;
     struct Hot {
         QRect area;
         QString text;
@@ -78,6 +85,11 @@ private:
     QLineEdit* m_search;
     QTreeWidget* m_places;
     QTreeWidget* m_files;
+    Covers m_covers;
+    MusicView* m_tracks;
+    Played m_played;
+    void PaintPane(QPainter&);
+    bool eventFilter(QObject*, QEvent*) override;
     QWidget* m_pane;
     QLabel* m_paneText;
     QLabel* m_empty;

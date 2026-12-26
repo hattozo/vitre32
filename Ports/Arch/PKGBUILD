@@ -24,6 +24,7 @@ optdepends=('greetd: the login screen'
     'hwdata: names in the Device Manager'
     'udisks2: removing drives safely, and ISOs'
     'networkmanager: wireless networks'
+    'ddcutil: the brightness of monitors'
     'fluidsynth: MIDI files')
 provides=(vitre32)
 install=vitre32.install

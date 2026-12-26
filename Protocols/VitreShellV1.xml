@@ -5,7 +5,7 @@
     SPDX-License-Identifier: BSD-2-Clause
   </copyright>
 
-  <interface name="vitre_shell_v1" version="15">
+  <interface name="vitre_shell_v1" version="16">
     <description summary="workspaces and theme of the Vitre32 desktop">
       For Vitre32's own shell components, such as the taskbar's workspace
       picker. On binding, the compositor sends workspace_count and
@@ -416,7 +416,8 @@
         curtain_closed follows once everything is dark, or at once if the version
         of Windows has no such effect. It opens by itself after some seconds, and
         when the screen is locked or unlocked, but stays closed at the end of a
-        session, until the next one has something to show.
+        session, until the next one has something to show. Since version 16, a 2
+        lets the first picture of a session appear without the effect.
       </description>
       <arg name="closed" type="uint"/>
     </request>
@@ -445,6 +446,13 @@
     </request>
 
     <request name="stop_peek" since="15"/>
+
+    <request name="place_by_tray" since="16">
+      <description summary="put a window at the lower right">
+        Must come before the window is mapped. It lies above the tray of the taskbar.
+      </description>
+      <arg name="surface" type="object" interface="wl_surface"/>
+    </request>
 
     <enum name="modifiers" bitfield="true">
       <entry name="shift" value="1"/>

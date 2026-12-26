@@ -144,19 +144,29 @@ void DrawBorder(Canvas& canvas, Rect const& f, Theme const& theme, WindowState s
 
     // The picture of the top is the left border, a column to repeat, and the right
     // border. Each has nine columns, of which the seventh stands for the glass.
-    auto const outline = [&](char const* part, int y, int height, Skin::Margins margins) {
-        auto const size = skin->SizeOf(part);
+    int const bottom = border + extendedBelow;
+    // If the whole window is glass, the lines around the content are left out: two rows
+    // of each picture.
+    bool const isWhole = extendedBelow > 0 && f.height - top - bottom <= 0;
+    auto const outline = [&](char const* part, int y, int height, Skin::Margins margins, bool isTop) {
+        auto size = skin->SizeOf(part);
+        int const first = isWhole && !isTop ? 2 : 0;
+        if (isWhole) {
+            size.height -= 2;
+            (isTop ? margins.bottom : margins.top) = 0;
+        }
         int const half = size.width / 2;
         margins.left = border - 2;
         margins.right = 2;
-        skin->DrawPiece(canvas, { f.x, y, border, height }, part, number, { 0, 0, half, size.height }, margins);
-        skin->DrawPiece(canvas, { f.x + border, y, f.width - 2 * border, height }, part, number, { half, 0, 1, size.height }, { 0, 0, margins.top, margins.bottom });
+        skin->DrawPiece(canvas, { f.x, y, border, height }, part, number, { 0, first, half, size.height }, margins);
+        skin->DrawPiece(canvas, { f.x + border, y, f.width - 2 * border, height }, part, number, { half, first, 1, size.height }, { 0, 0, margins.top, margins.bottom });
         std::swap(margins.left, margins.right);
-        skin->DrawPiece(canvas, { f.Right() - border, y, border, height }, part, number, { size.width - half, 0, half, size.height }, margins);
+        skin->DrawPiece(canvas, { f.Right() - border, y, border, height }, part, number, { size.width - half, first, half, size.height }, margins);
     };
-    outline("dwmwindow.topframe", f.y, top, { 0, 0, 6, 2 });
-    int const bottom = border + extendedBelow;
-    outline("dwmwindow.bottomframe", f.Bottom() - bottom, bottom, { 0, 0, 2, 6 });
+    outline("dwmwindow.topframe", f.y, top, { 0, 0, 6, 2 }, true);
+    outline("dwmwindow.bottomframe", f.Bottom() - bottom, bottom, { 0, 0, 2, 6 }, false);
+    if (isWhole)
+        return;
     skin->Draw(canvas, { f.x, f.y + top, border, f.height - top - bottom }, "dwmwindow.leftframe", number);
     skin->Draw(canvas, { f.Right() - border, f.y + top, border, f.height - top - bottom }, "dwmwindow.rightframe", number);
 }
