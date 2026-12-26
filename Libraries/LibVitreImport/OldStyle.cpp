@@ -2,6 +2,7 @@
 #include "OldStyle.h"
 
 #include "Image.h"
+#include "ResourceWriter.h"
 
 #include <LibVitreCore/ConfigFile.h>
 
@@ -84,145 +85,56 @@ Data Bitmap(Image const& image)
     return data;
 }
 
-// A library with nothing but resources, all of which have the types and names given.
-class Library {
-public:
-    void Add(std::string const& type, std::string const& name, Data data) { m_types[Type(type)][name] = std::move(data); }
-    Data Finish() const
-    {
-        // The tables first, then the names, and then what they point to
-        std::size_t tables = 16 + 8 * m_types.size();
-        std::size_t count = 0;
-        for (auto const& [type, names] : m_types) {
-            tables += 16 + 8 * names.size() + names.size() * (16 + 8);
-            count += names.size();
-        }
-        std::size_t const entries = tables;
-        std::size_t at = entries + 16 * count;
-        Data tail;
-        auto const text = [&](std::string const& name) {
-            auto const place = std::uint32_t(at + tail.size());
-            Put16(tail, std::uint32_t(name.size()));
-            auto const wide = Wide(name);
-            tail.insert(tail.end(), wide.begin(), wide.end());
-            return place;
-        };
-        std::vector<std::uint32_t> typeNames;
-        std::vector<std::uint32_t> names;
-        for (auto const& [type, all] : m_types) {
-            typeNames.push_back(IsNumber(type) ? std::uint32_t(std::stoul(type.substr(1))) : text(type) | s_isName);
-            for (auto const& [name, data] : all)
-                names.push_back(IsNumber(name) ? std::uint32_t(std::stoul(name.substr(1))) : text(name) | s_isName);
-        }
-        std::vector<std::pair<std::uint32_t, std::uint32_t>> places;
-        for (auto const& [type, all] : m_types) {
-            for (auto const& [name, data] : all) {
-                Fill(tail, (tail.size() + 7) / 8 * 8);
-                while ((at + tail.size()) % 8)
-                    tail.push_back(0);
-                places.emplace_back(std::uint32_t(s_address + at + tail.size()), std::uint32_t(data.size()));
-                tail.insert(tail.end(), data.begin(), data.end());
-            }
-        }
-
-        Data section;
-        auto const directory = [&](std::size_t named, std::size_t numbered) {
-            Fill(section, section.size() + 12);
-            Put16(section, std::uint32_t(named));
-            Put16(section, std::uint32_t(numbered));
-        };
-        auto const countNamed = [](auto const& all) { return std::size_t(std::count_if(all.begin(), all.end(), [](auto const& entry) { return !IsNumber(entry.first); })); };
-        directory(countNamed(m_types), m_types.size() - countNamed(m_types));
-        std::size_t next = 16 + 8 * m_types.size();
-        std::size_t index = 0;
-        for (auto const& [type, all] : m_types) {
-            Put32(section, typeNames[index++]);
-            Put32(section, std::uint32_t(next) | s_isName);
-            next += 16 + 8 * all.size();
-        }
-        std::size_t language = next;
-        index = 0;
-        for (auto const& [type, all] : m_types) {
-            directory(countNamed(all), all.size() - countNamed(all));
-            for (std::size_t i = 0; i < all.size(); ++i) {
-                Put32(section, names[index++]);
-                Put32(section, std::uint32_t(language) | s_isName);
-                language += 24;
-            }
-        }
-        for (std::size_t i = 0; i < count; ++i) {
-            directory(0, 1);
-            Put32(section, 1033);
-            Put32(section, std::uint32_t(entries + 16 * i));
-        }
-        for (auto const& [address, size] : places) {
-            Put32(section, address);
-            Put32(section, size);
-            Put32(section, 0);
-            Put32(section, 0);
-        }
-        section.insert(section.end(), tail.begin(), tail.end());
-        return Wrap(section);
-    }
-
-private:
-    static constexpr std::uint32_t s_isName = 0x80000000;
-    static constexpr std::uint32_t s_address = 0x1000;
-
-    // Names come before numbers, as those begin with a sign that no name has.
-    static bool IsNumber(std::string const& name) { return name.starts_with('~'); }
-    static std::string Type(std::string const& type) { return type == "BITMAP" ? "~2" : type; }
-
-    static Data Wrap(Data const& section)
-    {
-        auto const align = [](std::size_t value, std::size_t to) { return std::uint32_t((value + to - 1) / to * to); };
-        static constexpr std::uint32_t headers = 0x200;
-        Data file { 'M', 'Z' };
-        Fill(file, 60);
-        Put32(file, 64);
-        for (char const c : { 'P', 'E', '\0', '\0' })
-            file.push_back(std::uint8_t(c));
-        Put16(file, 0x14c); // for the 386, which any other reads, too
-        Put16(file, 1);     // section
-        Fill(file, file.size() + 12);
-        Put16(file, 224);
-        Put16(file, 0x2102); // a library
-        std::size_t const optional = file.size();
-        Put16(file, 0x10b);
-        Fill(file, optional + 28);
-        Put32(file, 0x10000000); // where it would like to be
-        Put32(file, 0x1000);
-        Put32(file, 0x200);
-        Put16(file, 5);
-        Fill(file, optional + 48);
-        Put16(file, 5);
-        Fill(file, optional + 56);
-        Put32(file, s_address + align(section.size(), 0x1000));
-        Put32(file, headers);
-        Fill(file, optional + 68);
-        Put16(file, 2);
-        Fill(file, optional + 92);
-        Put32(file, 16);
-        Fill(file, optional + 96 + 2 * 8);
-        Put32(file, s_address);
-        Put32(file, std::uint32_t(section.size()));
-        Fill(file, optional + 224);
-        for (char const c : { '.', 'r', 's', 'r', 'c', '\0', '\0', '\0' })
-            file.push_back(std::uint8_t(c));
-        Put32(file, std::uint32_t(section.size()));
-        Put32(file, s_address);
-        Put32(file, align(section.size(), 0x200));
-        Put32(file, headers);
-        Fill(file, file.size() + 12);
-        Put32(file, 0x40000040); // data to read
-        Fill(file, headers);
-        file.insert(file.end(), section.begin(), section.end());
-        Fill(file, headers + align(section.size(), 0x200));
-        return file;
-    }
-
-    std::map<std::string, std::map<std::string, Data>> m_types;
-};
+// A library with nothing but resources
+Data Library(ResourceWriter const& resources)
+{
+    static constexpr std::uint32_t address = 0x1000;
+    auto const section = resources.Finish(address);
+    auto const align = [](std::size_t value, std::size_t to) { return std::uint32_t((value + to - 1) / to * to); };
+    static constexpr std::uint32_t headers = 0x200;
+    Data file { 'M', 'Z' };
+    Fill(file, 60);
+    Put32(file, 64);
+    for (char const c : { 'P', 'E', '\0', '\0' })
+        file.push_back(std::uint8_t(c));
+    Put16(file, 0x14c); // for the 386, which any other reads, too
+    Put16(file, 1);     // section
+    Fill(file, file.size() + 12);
+    Put16(file, 224);
+    Put16(file, 0x2102); // a library
+    std::size_t const optional = file.size();
+    Put16(file, 0x10b);
+    Fill(file, optional + 28);
+    Put32(file, 0x10000000); // where it would like to be
+    Put32(file, 0x1000);
+    Put32(file, 0x200);
+    Put16(file, 5);
+    Fill(file, optional + 48);
+    Put16(file, 5);
+    Fill(file, optional + 56);
+    Put32(file, address + align(section.size(), 0x1000));
+    Put32(file, headers);
+    Fill(file, optional + 68);
+    Put16(file, 2);
+    Fill(file, optional + 92);
+    Put32(file, 16);
+    Fill(file, optional + 96 + 2 * 8);
+    Put32(file, address);
+    Put32(file, std::uint32_t(section.size()));
+    Fill(file, optional + 224);
+    for (char const c : { '.', 'r', 's', 'r', 'c', '\0', '\0', '\0' })
+        file.push_back(std::uint8_t(c));
+    Put32(file, std::uint32_t(section.size()));
+    Put32(file, address);
+    Put32(file, align(section.size(), 0x200));
+    Put32(file, headers);
+    Fill(file, file.size() + 12);
+    Put32(file, 0x40000040); // data to read
+    Fill(file, headers);
+    file.insert(file.end(), section.begin(), section.end());
+    Fill(file, headers + align(section.size(), 0x200));
+    return file;
+}
 
 bool IsPicture(std::string const& key) { return key.starts_with("imagefile") || key == "glyphimagefile"; }
 
@@ -303,20 +215,21 @@ std::vector<std::uint8_t> MakeOldStyle(std::filesystem::path const& directory)
         }
     }
 
-    Library library;
-    library.Add("PACKTHEM_VERSION", "~1", { 3, 0 });
+    ResourceWriter resources;
+    auto const add = [&resources](char const* type, Data data) { resources.Add({ 0, type }, { 1, {} }, 1033, std::move(data)); };
+    add("PACKTHEM_VERSION", { 3, 0 });
     std::string const end(2, '\0');
-    library.Add("COLORNAMES", "~1", Wide("NormalColor" + end));
-    library.Add("SIZENAMES", "~1", Wide("NormalSize" + end));
-    library.Add("FILERESNAMES", "~1", Wide("NORMAL_INI" + end));
-    library.Add("TEXTFILE", "NORMAL_INI", Wide(text));
+    add("COLORNAMES", Wide("NormalColor" + end));
+    add("SIZENAMES", Wide("NormalSize" + end));
+    add("FILERESNAMES", Wide("NORMAL_INI" + end));
+    resources.Add({ 0, "TEXTFILE" }, { 0, "NORMAL_INI" }, 1033, Wide(text));
     for (auto const& [name, source] : pictures) {
         std::ifstream in(directory / source, std::ios::binary);
         std::vector<std::uint8_t> const data { std::istreambuf_iterator<char>(in), {} };
         if (!data.empty())
-            library.Add("BITMAP", name, Bitmap(ReadPng(Bytes(data))));
+            resources.Add({ PortableExecutable::Bitmap, {} }, { 0, name }, 1033, Bitmap(ReadPng(Bytes(data))));
     }
-    return library.Finish();
+    return Library(resources);
 }
 
 }

@@ -18,6 +18,6 @@ add_executable(Games
 set_target_properties(Games PROPERTIES AUTOMOC ON)
 target_link_libraries(Games PRIVATE LibVitreShell LibVitreQtTheme Qt6::Widgets)
 install(TARGETS Games RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
-foreach(name Minesweeper Solitaire FreeCell Spider Hearts Mahjong)
+foreach(name Minesweeper Solitaire FreeCell Spider Hearts Mahjong PurblePlace ChessTitans)
     vitre_add_desktop_entry(${name} Games)
 endforeach()

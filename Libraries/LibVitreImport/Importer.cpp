@@ -5,6 +5,7 @@
 #include "FontWidths.h"
 #include "Image.h"
 #include "RegistryHive.h"
+#include "ResourcePatcher.h"
 #include "Scheme.h"
 #include "SevenZip.h"
 #include "VisualStyle.h"
@@ -114,6 +115,7 @@ public:
         Bitmaps();
         Resources();
         Games();
+        WineGames();
         Gadgets();
         Report("Reading color schemes", 90);
         Schemes();
@@ -251,7 +253,8 @@ private:
             places[ToLower(item.names[0])] = item.file;
         std::set<std::string> names { "Users/Default/NTUSER.DAT", "Windows/System32/config/DEFAULT", "Windows/Resources/Themes/aero.theme",
             // Texts are in a directory called like the language.
-            "Windows/System32/*/themeui.dll.mui", "Windows/Resources/Themes/Aero/*/aero.msstyles.mui" };
+            "Windows/System32/*/themeui.dll.mui", "Windows/Resources/Themes/Aero/*/aero.msstyles.mui",
+            "Program Files/Microsoft Games/*/*/*.exe.mui" };
         for (auto const& [section, items] : m_items) {
             if (section == "Places")
                 continue;
@@ -601,6 +604,24 @@ private:
                 WritePng(ReadPng(*data), to);
             else
                 Write(to, { reinterpret_cast<char const*>(data->Data()), data->Size() });
+        });
+    }
+
+    // Those that Wine runs, with their texts put into them
+    void WineGames()
+    {
+        ForEach("WineGames", [&](Item const& item) {
+            auto const to = m_out / "WineGames" / item.names[0];
+            auto const* texts = Texts(item.file);
+            if (!texts) {
+                Copy(item.file, to);
+                return;
+            }
+            ResourcePatcher patcher(Read(item.file));
+            patcher.AddTexts(*texts);
+            auto const data = patcher.Finish();
+            fs::create_directories(to.parent_path());
+            Write(to, { reinterpret_cast<char const*>(data.data()), data.size() });
         });
     }
 

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purble Place
+Comment=Begins the Purble Place games for children
+Exec=@VITRE_EXEC@ purble
+Icon=purble-place
+Categories=Game;KidsGame;
+OnlyShowIn=Vitre32;
+X-Vitre32-Since=Vista
+X-Vitre32-Needs=WineGames/PurblePlace/PurblePlace.exe
+StartupWMClass=purbleplace.exe

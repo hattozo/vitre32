@@ -6,9 +6,11 @@
 #include <LibVitreImport/FontWidths.h>
 #include <LibVitreImport/Image.h>
 #include <LibVitreImport/Importer.h>
+#include <LibVitreImport/OldStyle.h>
 #include <LibVitreImport/ProgramDetails.h>
 #include <LibVitreImport/RegistryHive.h>
 #include <LibVitreImport/ResourcePatcher.h>
+#include <LibVitreImport/ResourceWriter.h>
 #include <LibVitreImport/Scheme.h>
 #include <LibVitreImport/SevenZip.h>
 #include <LibVitreImport/Share.h>
@@ -784,6 +786,65 @@ TEST(PatchesIcons)
         ResourcePatcher bad({ bytes.Data(), bytes.Data() + bytes.Size() });
         bad.ReplaceIcon(7, source, 7);
         bad.Finish();
+    });
+}
+
+// The older format, which Wine can read, and texts that are put into a program
+TEST(WritesOldStylesAndTexts)
+{
+    TemporaryDirectory const directory(std::filesystem::temp_directory_path());
+    auto const root = directory.Path();
+    std::ofstream(root / "Style.ini") << "[format]\nversion=2\n[sysmetrics]\ncaptionfont=Segoe UI, 9, Quality:ClearType\n"
+                                         "[button]\nfont=Segoe UI, 9\n[button.pushbutton]\nimagefile=image-1.png\n[button.pushbutton(hot)]\ntextcolor=1 2 3\n"
+                                         "[explorer::button]\ninherits=button\n[explorer::button.pushbutton(hot)]\ntextcolor=4 5 6\n[start::button]\nbgtype=none\n[dwmwindow]\nbgtype=none\n";
+    Image image(2, 1);
+    image.At(0, 0) = 0x80402000; // premultiplied
+    image.At(1, 0) = 0xff102030;
+    WritePng(image, root / "image-1.png");
+    auto const style = MakeOldStyle(root);
+    PE const made((Bytes(style)));
+    CHECK(made.Find({ 0, "PACKTHEM_VERSION" }, { 1, {} })->U16(0) == 3);
+    CHECK(made.Find({ 0, "SIZENAMES" }, { 1, {} }) && made.Find({ 0, "COLORNAMES" }, { 1, {} }) && made.Find({ 0, "FILERESNAMES" }, { 1, {} }));
+    auto const text = *made.Find({ 0, "TEXTFILE" }, { 0, "NORMAL_INI" });
+    std::string plain;
+    for (std::size_t i = 0; i < text.Size(); i += 2)
+        plain += char(text.U8(i));
+    auto const has = [&](char const* what) { return plain.find(what) != std::string::npos; };
+    CHECK(has("[sysmetrics]\r\ncaptionfont=Segoe UI, -12\r\n"));
+    CHECK(has("[button.pushbutton]\r\nimagefile=IMAGE_1_PNG\r\n"));
+    CHECK(has("[explorer::button.pushbutton]\r\nimagefile=IMAGE_1_PNG\r\n")); // as those can't inherit
+    CHECK(has("[explorer::button.pushbutton(hot)]\r\ntextcolor=4 5 6\r\n"));
+    CHECK(!has("start::") && !has("dwm") && !has("inherits") && !has("Quality"));
+    auto const picture = ReadDib(*made.Find({ PE::Bitmap, {} }, { 0, "IMAGE_1_PNG" }));
+    CHECK(picture.width == 2 && picture.At(0, 0) == 0x80804000 && picture.At(1, 0) == 0xff102030);
+    CHECK(Throws([&] { MakeOldStyle(root / "nowhere"); }));
+
+    // A block of texts, of which the second is "Hi"
+    Writer strings;
+    strings.U16(0).U16(2).U16('H').U16('i');
+    for (int i = 2; i < 16; ++i)
+        strings.U16(0);
+    ResourceWriter writer;
+    writer.Add({ PE::String, {} }, { 1, {} }, 1033, strings.data);
+    writer.Add({ 0, "MUI" }, { 1, {} }, 1033, { 1 });
+    // Any program will do, so it goes into the place of the other's resources.
+    auto other = style;
+    auto const section = writer.Finish(0x1000);
+    std::copy(section.begin(), section.end(), other.begin() + 0x200);
+    PE const texts((Bytes(other)));
+    CHECK(texts.Text(1) == "Hi");
+    ResourcePatcher patcher(style);
+    patcher.AddTexts(texts);
+    auto const result = patcher.Finish();
+    PE const both((Bytes(result)));
+    CHECK(both.Text(1).substr(0, 2) == "Hi" && both.Text(0).empty() && both.Text(2).empty());
+    CHECK(both.Find({ PE::String, {} }, { 1, {} })->U16(2) == 3); // with its zero
+    CHECK(both.Find({ PE::Bitmap, {} }, { 0, "IMAGE_1_PNG" }) && !both.Find({ 0, "MUI" }, { 1, {} }));
+    Mistreat(other, [&](Bytes bytes) {
+        PE const bad(bytes);
+        ResourcePatcher another(style);
+        another.AddTexts(bad);
+        another.Finish();
     });
 }
 

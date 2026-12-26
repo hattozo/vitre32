@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "ResourcePatcher.h"
 
+#include "ResourceWriter.h"
+
 #include "Image.h"
 
 #include <algorithm>
@@ -28,6 +30,13 @@ ResourcePatcher::ResourcePatcher(std::vector<std::uint8_t> data)
     m_newHeader = optional + file.U16(m_header + 20) + 40 * std::size_t(sections);
     if (m_newHeader + 40 > file.U32(optional + 60))
         throw Error("there is no room for another section");
+    // What older programs have there only makes them start faster, with the very
+    // libraries that they were made with ("bound imports").
+    std::size_t const bound = optional + (program.Is64Bit() ? 112 : 96) + 8 * 11;
+    if (bound + 8 <= optional + file.U16(m_header + 20) && file.U32(bound) >= m_newHeader && file.U32(bound) < m_newHeader + 40 && file.U32(bound + 4) <= file.U32(optional + 60) - file.U32(bound)) {
+        std::fill_n(m_file.begin() + file.U32(bound), file.U32(bound + 4), std::uint8_t(0));
+        std::fill_n(m_file.begin() + std::ptrdiff_t(bound), 8, std::uint8_t(0));
+    }
     for (std::size_t i = 0; i < 40; ++i) {
         if (file.U8(m_newHeader + i))
             throw Error("something lies behind the sections");
@@ -184,6 +193,44 @@ void ResourcePatcher::ReplaceBitmap(std::uint32_t id, Image const& image)
             u32(image.At(x, y));
     }
     Put(PE::Bitmap, id, data);
+}
+
+// Each text ends with a zero, which it doesn't need to, but some of Wine relies on it.
+static std::vector<std::uint8_t> WithZeros(Bytes strings)
+{
+    std::vector<std::uint8_t> result;
+    std::size_t at = 0;
+    for (int i = 0; i < 16; ++i) {
+        std::size_t const length = strings.U16(at);
+        auto const text = strings.Slice(at + 2, 2 * length);
+        std::size_t const more = length > 0 && length < 0xffff ? length + 1 : length;
+        result.push_back(std::uint8_t(more));
+        result.push_back(std::uint8_t(more >> 8));
+        result.insert(result.end(), text.Data(), text.Data() + text.Size());
+        result.resize(result.size() + 2 * (more - length));
+        at += 2 + 2 * length;
+    }
+    return result;
+}
+
+void ResourcePatcher::AddTexts(PE const& texts)
+{
+    ResourceWriter writer;
+    Bytes const file(m_file);
+    PE const program(file);
+    for (auto const* source : { &program, &texts }) {
+        for (auto const& resource : source->Resources()) {
+            // What says where the texts are, and the version, of which the program has one
+            if (resource.type.text == "MUI" || (source == &texts && resource.type.id == PE::Version))
+                continue;
+            writer.Add(resource.type, resource.name, resource.language,
+                resource.type == PE::Name { PE::String, {} } ? WithZeros(resource.data) : std::vector<std::uint8_t>(resource.data.Data(), resource.data.Data() + resource.data.Size()));
+        }
+    }
+    m_section = writer.Finish(m_address);
+    std::size_t const directory = m_header + 24 + (program.Is64Bit() ? 112 : 96) + 8 * std::size_t(PE::Directory::Resources);
+    Write32(directory, m_address);
+    Write32(directory + 4, std::uint32_t(m_section.size()));
 }
 
 std::vector<std::uint8_t> ResourcePatcher::Finish()

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Chess Titans
+Comment=Begins the Chess Titans board game
+Exec=@VITRE_EXEC@ chess
+Icon=chess
+Categories=Game;BoardGame;
+OnlyShowIn=Vitre32;
+X-Vitre32-Since=Vista
+X-Vitre32-Needs=WineGames/Chess/Chess.exe
+StartupWMClass=chess.exe

@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: BSD-2-Clause
-//   Games minesweeper | solitaire | freecell | spider | hearts | mahjong
+//   Games minesweeper | solitaire | freecell | spider | hearts | mahjong | purble | chess
 #include "Cards.h"
 #include "Common.h"
 
+#include <LibVitreCore/XdgPaths.h>
+#include <LibVitreShell/Launcher.h>
+
 #include <QApplication>
+#include <QFileInfo>
 
 #include <iostream>
 
@@ -37,6 +41,13 @@ int main(int argc, char** argv)
         window->show();
         return app.exec();
     }
-    std::cerr << "usage: Games minesweeper | solitaire | freecell | spider | hearts | mahjong\n";
+    // These are the originals, which Wine runs.
+    for (auto const& [argument, file] : { std::pair { "purble", "PurblePlace/PurblePlace.exe" }, { "chess", "Chess/Chess.exe" } }) {
+        if (name != QLatin1String(argument))
+            continue;
+        auto const path = XdgPaths::FindResource(std::string("WineGames/") + file);
+        return path && Launcher().RunProgram(QFileInfo(QString::fromStdString(path->string()))) ? 0 : 1;
+    }
+    std::cerr << "usage: Games minesweeper | solitaire | freecell | spider | hearts | mahjong | purble | chess\n";
     return 2;
 }

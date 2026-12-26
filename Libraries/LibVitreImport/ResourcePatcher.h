@@ -20,6 +20,11 @@ public:
     // The same from any picture, with its transparency
     void ReplaceBitmap(std::uint32_t id, Image const&);
 
+    // All resources of a program and those of the file with its texts (.mui), where
+    // programs since Windows Vista have them, as Wine doesn't look there. For nothing
+    // else at the same time.
+    void AddTexts(PortableExecutable const& texts);
+
     std::vector<std::uint8_t> Finish();
 
 private:

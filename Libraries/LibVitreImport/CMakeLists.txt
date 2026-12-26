@@ -11,6 +11,7 @@ add_library(LibVitreImport STATIC
     ProgramDetails.cpp
     RegistryHive.cpp
     ResourcePatcher.cpp
+    ResourceWriter.cpp
     Scheme.cpp
     SetupInf.cpp
     SevenZip.cpp
