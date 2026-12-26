@@ -782,6 +782,24 @@ TEST(PatchesIcons)
     CHECK(ReadGroup(patched, { 7, {} }, false).front().pixels != ReadGroup(PE(Bytes(file.data)), { 7, {} }, false).front().pixels);
     CHECK(patched.Resources().size() == 3); // the bitmap is still there
     CHECK(Bytes(result).U16(0x40 + 6) == 2 && Bytes(result).U32(optional + 56) == 0x3000);
+
+    // Other resources instead of the old ones, in the only section that there is
+    auto const swap = [](PE::Resource const& resource) -> std::optional<std::vector<std::uint8_t>> {
+        return resource.type == PE::Name { PE::Bitmap, {} } ? std::optional(std::vector<std::uint8_t>(5000, 7)) : std::nullopt;
+    };
+    ResourcePatcher all(file.data);
+    all.ReplaceAll(swap);
+    auto const swapped = all.Finish();
+    PE const replaced((Bytes(swapped)));
+    CHECK(Bytes(swapped).U16(0x40 + 6) == 1 && replaced.Resources().size() == PE(Bytes(file.data)).Resources().size());
+    CHECK(ReadGroup(replaced, { 7, {} }, false).front().pixels == ReadGroup(PE(Bytes(file.data)), { 7, {} }, false).front().pixels);
+    for (auto const& resource : replaced.Resources())
+        CHECK((resource.type == PE::Name { PE::Bitmap, {} }) == (resource.data.Size() == 5000));
+    Mistreat(file.data, [&](Bytes bytes) {
+        ResourcePatcher bad({ bytes.Data(), bytes.Data() + bytes.Size() });
+        bad.ReplaceAll(swap);
+        bad.Finish();
+    });
     Mistreat(file.data, [&](Bytes bytes) {
         ResourcePatcher bad({ bytes.Data(), bytes.Data() + bytes.Size() });
         bad.ReplaceIcon(7, source, 7);

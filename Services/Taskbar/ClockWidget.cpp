@@ -79,7 +79,7 @@ void ClockWidget::paintEvent(QPaintEvent*)
 
 void ClockWidget::mousePressEvent(QMouseEvent* event)
 {
-    if (event->button() != Qt::LeftButton || !HasVistaLook()) {
+    if (event->button() != Qt::LeftButton || !XdgPaths::IsSince("Vista")) {
         QWidget::mousePressEvent(event);
         return;
     }
@@ -90,7 +90,7 @@ void ClockWidget::mousePressEvent(QMouseEvent* event)
 
 void ClockWidget::mouseDoubleClickEvent(QMouseEvent* event)
 {
-    if (!HasVistaLook() && event->button() == Qt::LeftButton)
+    if (!XdgPaths::IsSince("Vista") && event->button() == Qt::LeftButton)
         Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/ClockSettings") });
 }
 

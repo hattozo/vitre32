@@ -132,7 +132,7 @@ void VolumeApplet::paintEvent(QPaintEvent*)
 
 void VolumeApplet::mousePressEvent(QMouseEvent* event)
 {
-    if (event->button() == Qt::LeftButton && HasVistaLook()) {
+    if (event->button() == Qt::LeftButton && XdgPaths::IsSince("Vista")) {
         if (!m_flyout)
             m_flyout = new VolumeFlyout(m_volume, this);
         m_flyout->ShowAbove(*this);
@@ -146,7 +146,7 @@ static void RunOwn(QString const& program) { Launcher::Run({ QCoreApplication::a
 
 void VolumeApplet::mouseDoubleClickEvent(QMouseEvent* event)
 {
-    if (event->button() != Qt::LeftButton || HasVistaLook())
+    if (event->button() != Qt::LeftButton || XdgPaths::IsSince("Vista"))
         return;
     m_popup->hide();
     RunOwn(QStringLiteral("VolumeMixer"));

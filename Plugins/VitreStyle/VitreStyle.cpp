@@ -174,6 +174,9 @@ void VitreStyle::polish(QWidget* widget)
     QProxyStyle::polish(widget);
     if (WantsHover(widget))
         widget->setAttribute(Qt::WA_Hover);
+    // Its rows light up below the pointer (vitreExplorer).
+    if (auto* view = qobject_cast<QAbstractItemView*>(widget); view && HasVistaControls(CurrentTheme()))
+        view->viewport()->setAttribute(Qt::WA_Hover);
     if (widget->inherits("QTipLabel")) {
         bool const isVista = HasVistaControls(CurrentTheme());
         widget->setContentsMargins(isVista ? QMargins(5, 1, 5, 2) : QMargins(2, 1, 2, 1));
@@ -569,9 +572,9 @@ void VitreStyle::drawControl(ControlElement element, QStyleOption const* option,
                 // The name is beside the icon and not in the middle.
                 auto const text = subElementRect(SE_TabBarTabText, &copy, widget);
                 int const shift = tab->state & State_Selected ? 0 : pixelMetric(PM_TabBarTabShiftVertical, tab, widget);
-                QRect const icon(tab->rect.left() + 12, tab->rect.center().y() - 8 + shift, 16, 16);
+                QRect const icon(tab->rect.left() + 7, tab->rect.center().y() - 8 + shift, 16, 16);
                 tab->icon.paint(painter, visualRect(tab->direction, tab->rect, icon));
-                drawItemText(painter, visualRect(tab->direction, tab->rect, QRect(QPoint(icon.right() + 7, tab->rect.top() + shift), QPoint(text.right(), tab->rect.bottom() + shift))),
+                drawItemText(painter, visualRect(tab->direction, tab->rect, QRect(QPoint(icon.right() + 4, tab->rect.top() + shift), QPoint(std::max(text.right(), tab->rect.right() - (tab->rightButtonSize.isEmpty() ? 6 : 18)), tab->rect.bottom() + shift))),
                     int(Qt::AlignLeft | Qt::AlignVCenter | Qt::TextShowMnemonic), tab->palette, true, tab->text, QPalette::WindowText);
                 return;
             }
@@ -1081,10 +1084,8 @@ int VitreStyle::pixelMetric(PixelMetric metric, QStyleOption const* option, QWid
         // Where all tabs shall be seen (Task Manager)
         if (widget && widget->property("vitreTight").toBool())
             return 7;
-        return IsRoomy(widget) ? 24 : 13;
+        return IsRoomy(widget) ? 8 : 13;
     case PM_TabBarTabVSpace:
-        if (IsRoomy(widget))
-            return 12;
         return HasVistaControls(CurrentTheme()) ? 6 : 9;
     case PM_TabBarTabOverlap:
         return 0;
@@ -1159,7 +1160,8 @@ QSize VitreStyle::sizeFromContents(ContentsType type, QStyleOption const* option
     if (type == CT_MenuBarItem && IsMenuBand(widget))
         size = { size.width() + 4, 19 };
     if (type == CT_TabBarTab && IsRoomy(widget))
-        size.setWidth(std::max(size.width(), 150));
+        if (auto const* tab = qstyleoption_cast<QStyleOptionTab const*>(option)) // space for the icon, and for the button to close it
+            size = { std::min(26 + tab->fontMetrics.size(Qt::TextShowMnemonic, tab->text).width() + (tab->rightButtonSize.isEmpty() ? 11 : 25), 220), 25 };
     // Rows of lists and trees are a pixel higher than their icons.
     if (type == CT_ItemViewItem && size.height() == 18 && qobject_cast<QAbstractItemView const*>(widget))
         size.setHeight(17);

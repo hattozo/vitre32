@@ -85,7 +85,8 @@ private:
     void CreateVistaBars();
     void CreateVistaPane();
     void LayOutLikeVista();
-    void FitVista(); // what is shown around the files at this place
+    void FitVista();
+    void PaintVista(); // in the colors of the visual style // what is shown around the files at this place
     void UpdateCommands();
     void UpdateDetails();
     void UpdateLinks();

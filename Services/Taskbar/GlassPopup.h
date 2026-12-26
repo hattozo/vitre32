@@ -24,7 +24,7 @@ public:
     void ShowInCorner(QWidget& icon);
     // The same, but in the middle above the icon.
     void ShowAbove(QWidget& icon);
-    int Border() const { return m_border; }
+    int Border() const { return Edge(); }
 
 protected:
     QRect ContentArea() const; // within the widget
@@ -39,6 +39,7 @@ private:
     void ShowFrom(QWidget& icon, bool centered);
     void UpdateMask();
     QMargins Shadow() const;
+    int Edge() const; // the border, or one line in the classic look
     QRect Frame() const;
 
     GlassKind m_kind;

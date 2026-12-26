@@ -122,6 +122,16 @@ void FileTable::drawRow(QPainter* painter, QStyleOptionViewItem const& option, Q
     bool const selected = selectionModel()->isSelected(index);
     if (m_isVista) {
         painter->fillRect(option.rect, palette().base());
+        if (IsClassicExplorer()) {
+            // The whole row
+            if (selected)
+                painter->fillRect(QRect(-horizontalOffset(), option.rect.y(), header()->length(), option.rect.height()), palette().color(hasFocus() ? QPalette::Active : QPalette::Inactive, QPalette::Highlight));
+            auto cells = option;
+            cells.palette.setColor(QPalette::Highlight, Qt::transparent);
+            cells.palette.setColor(QPalette::HighlightedText, ToQColor(theme[hasFocus() ? ColorRole::HilightText : ColorRole::WindowText]));
+            QTreeView::drawRow(painter, cells, index);
+            return;
+        }
         // Light lines between the columns, and the light over all of them
         for (int column = 0, x = -horizontalOffset(); column < header()->count(); ++column) {
             x += header()->sectionSize(header()->logicalIndex(column));

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "TrayFlyouts.h"
 
+#include "Look.h"
+
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreShell/Launcher.h>
@@ -21,6 +23,9 @@ static void RunOwn(char const* program, QStringList arguments = {})
     arguments.prepend(QCoreApplication::applicationDirPath() + QLatin1Char('/') + QLatin1String(program));
     Launcher::Run(arguments);
 }
+
+static QColor ContentColor() { return HasVistaLook() ? QColor(Qt::white) : ToQColor(ThemeWatcher::Instance().Current()[ColorRole::Window]); }
+static QColor TextColor() { return ToQColor(ThemeWatcher::Instance().Current()[ColorRole::WindowText]); }
 
 // Measured in Windows Vista, within the content
 static constexpr QSize VolumeSize(74, 255);
@@ -93,9 +98,10 @@ QRect VolumeFlyout::MuteButton() const { return VolumeButton.translated(ContentA
 
 void VolumeFlyout::PaintContent(QPainter& painter, QRect const& content)
 {
-    painter.fillRect(content, Qt::white);
-    painter.fillRect(content.left(), content.bottom() - VolumeLinkArea - 1, content.width(), 1, QColor(160, 160, 160));
-    painter.fillRect(content.left(), content.bottom() + 1 - VolumeLinkArea, content.width(), VolumeLinkArea, QColor(240, 240, 240));
+    painter.fillRect(content, ContentColor());
+    if (HasVistaLook())
+        painter.fillRect(content.left(), content.bottom() - VolumeLinkArea - 1, content.width(), 1, QColor(160, 160, 160));
+    painter.fillRect(content.left(), content.bottom() + 1 - VolumeLinkArea, content.width(), VolumeLinkArea, HasVistaLook() ? QColor(240, 240, 240) : ToQColor(ThemeWatcher::Instance().Current()[ColorRole::ButtonFace]));
     QIcon::fromTheme(QStringLiteral("audio-speakers"), QIcon::fromTheme(QStringLiteral("multimedia-volume-control"))).paint(&painter, QRect(content.topLeft() + VolumeIcon, QSize(32, 32)));
     auto const button = MuteButton();
     DrawMuteButton(painter, button, m_volume.IsMuted(), button.contains(mapFromGlobal(QCursor::pos())), m_isPressed);
@@ -164,9 +170,9 @@ void NetworkFlyout::showEvent(QShowEvent* event)
 
 void NetworkFlyout::PaintContent(QPainter& painter, QRect const& content)
 {
-    painter.fillRect(content, Qt::white);
+    painter.fillRect(content, ContentColor());
     DrawLinkArea(painter, content, 48);
-    painter.setPen(QColor(87, 87, 87)); // "flyoutstyle.body"
+    painter.setPen(HasVistaLook() ? QColor(87, 87, 87) : TextColor()); // "flyoutstyle.body"
     painter.drawText(content.adjusted(13, 8, -8, 0), Qt::AlignTop | Qt::AlignLeft, m_contents.title);
     m_contents.icon.paint(&painter, content.left() + 10, content.top() + 34, 32, 32);
     QRect const text(content.left() + 53, content.top() + 33, content.width() - 61, 34);
@@ -174,9 +180,9 @@ void NetworkFlyout::PaintContent(QPainter& painter, QRect const& content)
         painter.drawText(text, Qt::AlignTop | Qt::AlignLeft | Qt::TextWordWrap, m_contents.name);
         return;
     }
-    painter.setPen(Qt::black);
+    painter.setPen(HasVistaLook() ? QColor(Qt::black) : TextColor());
     painter.drawText(text, Qt::AlignTop | Qt::AlignLeft, painter.fontMetrics().elidedText(m_contents.name, Qt::ElideRight, text.width()));
-    painter.setPen(QColor(87, 87, 87));
+    painter.setPen(HasVistaLook() ? QColor(87, 87, 87) : TextColor());
     painter.drawText(text.adjusted(0, 15, 0, 0), Qt::AlignTop | Qt::AlignLeft, painter.fontMetrics().elidedText(m_contents.access, Qt::ElideRight, text.width()));
 }
 

@@ -11,6 +11,10 @@ namespace Vitre {
 
 // Selected and hovered rows and tiles, as the style of Windows Vista has them
 void DrawVistaSelection(QPainter&, QRect const&, bool isSelected, bool isHovered, bool isActive);
+// In the classic look, only the text is marked. Returns the color for it.
+QColor DrawClassicSelection(QPainter&, QRect const& text, bool isSelected, bool isActive);
+void DrawClassicMeter(QPainter&, QRect const&, double part); // how full a drive is
+QColor VistaViewColor(); // below the files and the panes
 
 // Files with icons of any size, with pictures of the pictures
 class VistaIcons final : public QListView {

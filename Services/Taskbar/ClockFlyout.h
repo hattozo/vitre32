@@ -26,6 +26,7 @@ protected:
 private:
     void Turn(int by);
     int CellAt(QPoint) const;
+    void PaintClassic(QPainter&);
 
     QDate m_shown; // the first of the month
     bool m_isYear { false };

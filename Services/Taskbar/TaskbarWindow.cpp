@@ -53,6 +53,9 @@ static constexpr int s_leastWidth = 120;
 
 namespace {
 
+// Whether a line stands before the tray, as in the classic look since Windows Vista
+bool IsSetOff() { return XdgPaths::IsSince("Vista") && !HasVistaLook() && !IsVerticalBar(); }
+
 // Around the clock and the icons beside it
 class TrayFrame final : public QWidget {
 protected:
@@ -63,6 +66,12 @@ protected:
         auto const& theme = ThemeWatcher::Instance().Current();
         if (HasVistaLook() && HasGlassLook())
             return; // nothing there
+        if (IsSetOff()) {
+            painter.fillRect(0, 0, 1, height(), ToQColor(theme[ColorRole::ButtonShadow]));
+            painter.fillRect(1, 0, 1, height(), ToQColor(theme[ColorRole::ButtonHilight]));
+            StylePainter::DrawFrame(canvas, FromQRect(rect().adjusted(4, 0, 0, 0)), theme, FrameStyle::SunkenPanel);
+            return;
+        }
         if (auto const* skin = theme.GetSkin(); !skin || !skin->Draw(canvas, FromQRect(rect()), IsVerticalBar() ? "traynotifyvert::traynotify.background" : "traynotifyhoriz::traynotify.background"))
             StylePainter::DrawFrame(canvas, FromQRect(rect()), theme, FrameStyle::SunkenPanel);
     }
@@ -112,7 +121,7 @@ bool TaskbarWindow::IsLocked() { return XdgPaths::Edition() != "2000" && ConfigF
 
 QMenu* TaskbarWindow::CurrentMenu() const
 {
-    if (HasVistaLook() && m_orbMenu)
+    if (m_orbMenu)
         return m_orbMenu;
     auto const* skin = ThemeWatcher::Instance().Current().GetSkin();
     return skin && skin->Has("startpanel.userpane") ? static_cast<QMenu*>(m_panel) : m_menu;
@@ -249,7 +258,7 @@ void TaskbarWindow::ApplySkin()
         m_trayRow->setContentsMargins(isVista ? QMargins(2, 19, 2, 5) : hasSkin ? QMargins(2, 19, 2, 4) : QMargins(1, 3, 1, 3));
     } else {
         m_tray->setFixedHeight(hasSkin ? Height() : 22);
-        m_trayRow->setContentsMargins(isVista ? QMargins(19, 0, 2, 0) : hasSkin ? QMargins(19, 2, 4, 0) : QMargins(4, 1, 1, 1));
+        m_trayRow->setContentsMargins(isVista ? QMargins(19, 0, 2, 0) : hasSkin ? QMargins(19, 2, 4, 0) : QMargins(IsSetOff() ? 8 : 4, 1, 1, 1));
     }
     m_trayRow->SetWrapWidth(isVertical ? inside : 0);
     for (auto* child : { static_cast<QWidget*>(findChild<TrayWidget*>()), static_cast<QWidget*>(m_quickLaunch) }) {
@@ -263,9 +272,11 @@ void TaskbarWindow::ApplySkin()
     else
         m_quickLaunch->setFixedHeight(22);
     m_windowLayout->setSpacing(hasSkin ? 0 : 3);
-    bool const hasGrippers = !isVertical && (!hasSkin || !IsLocked());
+    bool const hasGrippers = !isVertical && !IsLocked();
     m_secondGripper->setVisible(hasGrippers);
     m_quickLaunchGripper->setVisible(hasGrippers && !m_quickLaunch->isHidden());
+    // Without them there is some space instead.
+    m_quickLaunch->layout()->setContentsMargins(hasSkin || hasGrippers || isVertical ? QMargins() : QMargins(3, 0, 5, 0));
     for (auto* button : std::as_const(m_buttons))
         Shape(*button);
     for (auto* button : std::as_const(m_groups))
@@ -797,7 +808,7 @@ void TaskbarWindow::OpenSystemMenu()
     // The menu fills itself when shown; its size is needed before that.
     menu->ensurePolished();
     auto const corner = m_startButton->mapToGlobal(QPoint(0, 0));
-    menu->popup(BesideTaskbar(*this, corner, menu->sizeHint()) + QPoint(0, menu == m_menu && BarEdge == Qt::BottomEdge ? 2 : menu == m_orbMenu && BarEdge == Qt::TopEdge ? -OrbMenu::Overhang : 0)); // whose picture is above it
+    menu->popup(BesideTaskbar(*this, corner, menu->sizeHint()) + QPoint(0, menu == m_menu && BarEdge == Qt::BottomEdge ? 2 : menu == m_orbMenu && BarEdge == Qt::TopEdge ? -OrbMenu::Overhang() : 0)); // whose picture is above it
 }
 
 void TaskbarWindow::paintEvent(QPaintEvent*)

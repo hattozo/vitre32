@@ -693,7 +693,7 @@ void ControlPages::paintEvent(QPaintEvent*)
     QtCanvas canvas(painter);
     auto const all = viewport()->rect();
     int const offset = verticalScrollBar()->value();
-    painter.fillRect(all, Qt::white);
+    painter.fillRect(all, skin ? QColor(Qt::white) : ToQColor(ThemeWatcher::Instance().Current()[ColorRole::Window]));
     if (m_section >= 0 && m_section < m_sections.size() && skin)
         skin->Draw(canvas, FromQRect(m_sections[m_section].translated(0, -offset)), "explorer::listview.listitem(hot)");
     auto const paint = [&](Item const& item, int number) {
@@ -717,9 +717,12 @@ void ControlPages::paintEvent(QPaintEvent*)
             used.setUnderline(isHot);
             painter.setFont(used);
             painter.setPen(isHot ? item.hot : item.color);
+            // Without the visual style there are only two colors.
+            if (!skin)
+                painter.setPen(ToQColor(ThemeWatcher::Instance().Current()[item.action ? ColorRole::HotTrackingColor : ColorRole::WindowText]));
             painter.drawText(area.adjusted(0, 0, 4, 2), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, item.text);
             if (number == m_focused && hasFocus()) {
-                painter.setPen(QPen(item.isInPane ? Qt::white : Qt::black, 1, Qt::DotLine));
+                painter.setPen(QPen(item.isInPane && skin ? Qt::white : Qt::black, 1, Qt::DotLine));
                 painter.drawRect(area.adjusted(-1, -1, 0, 0));
             }
         }
@@ -733,8 +736,11 @@ void ControlPages::paintEvent(QPaintEvent*)
     QLinearGradient back(0, 0, 0, all.height());
     back.setColorAt(0, QColor(65, 111, 166)); // "controlpanel.navigationpane"
     back.setColorAt(1, QColor(108, 185, 110));
-    painter.fillRect(pane, back);
-    if (auto const streaks = ImportedBitmap("ControlPanelBackground"); !streaks.isNull())
+    if (skin)
+        painter.fillRect(pane, back);
+    else
+        painter.fillRect(pane, ToQColor(ThemeWatcher::Instance().Current()[ColorRole::Window]));
+    if (auto const streaks = skin ? ImportedBitmap("ControlPanelBackground") : QPixmap(); !streaks.isNull())
         painter.drawPixmap(0, all.height() - streaks.height(), streaks);
     for (int i = 0; i < m_items.size(); ++i) {
         if (m_items[i].isInPane)

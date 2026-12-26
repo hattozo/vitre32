@@ -2,20 +2,24 @@
 #include "VistaBars.h"
 
 #include "ControlPages.h"
+#include "VistaViews.h"
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreQtTheme/SmallButtons.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreShell/Banner.h>
 #include <LibVitreShell/Places.h>
 #include <LibVitreTheme/GlassFrame.h>
 #include <LibVitreTheme/Skin.h>
+#include <LibVitreTheme/StylePainter.h>
 #include <LibVitreWayland/ShellClient.h>
 
 #include <QDir>
 #include <QDropEvent>
 #include <QFile>
+#include <QHBoxLayout>
 #include <QHelpEvent>
 #include <QLineEdit>
 #include <QMenu>
@@ -25,6 +29,7 @@
 #include <QPainterPath>
 #include <QStorageInfo>
 #include <QToolTip>
+#include <QTabBar>
 #include <QUrl>
 #include <QWindow>
 
@@ -38,8 +43,12 @@ static Skin const* CurrentSkin() { return ThemeWatcher::Instance().Current().Get
 bool HasVistaExplorer()
 {
     auto const* skin = CurrentSkin();
-    return skin && skin->Has("commandmodule.modulebackground") && skin->Has("navigation.backbutton");
+    return XdgPaths::IsSince("Vista") && (!skin || (skin->Has("commandmodule.modulebackground") && skin->Has("navigation.backbutton")));
 }
+
+bool IsClassicExplorer() { return !CurrentSkin(); }
+
+static QColor ColorOf(ColorRole role) { return ToQColor(ThemeWatcher::Instance().Current()[role]); }
 
 static bool HasGlass() { return ThemeWatcher::Instance().Current().HasGlass() && CanExtendGlass(); }
 
@@ -49,6 +58,70 @@ static void DrawPart(QPainter& painter, QRect const& rect, char const* part, int
     if (auto const* skin = CurrentSkin())
         skin->Draw(canvas, FromQRect(rect), part, state);
 }
+
+// Without the visual style: flat until the pointer is over it
+static void DrawClassicButton(QPainter& painter, QRect const& rect, int state)
+{
+    if (state != 1 && state != 2)
+        return;
+    QtCanvas canvas(painter);
+    StylePainter::DrawFrame(canvas, FromQRect(rect), ThemeWatcher::Instance().Current(), state == 2 ? FrameStyle::SunkenPanel : FrameStyle::RaisedPanel);
+}
+
+// The round buttons keep their pictures even there.
+static void DrawTravelButton(QPainter& painter, QRect const& rect, char const* part, int state)
+{
+    static auto const s_colorful = Skin::Load("aero-normalcolor");
+    QtCanvas canvas(painter);
+    if (auto const* skin = CurrentSkin() ? CurrentSkin() : s_colorful.get())
+        skin->Draw(canvas, FromQRect(rect), part, state);
+}
+
+namespace {
+
+class TabBand final : public QWidget {
+public:
+    explicit TabBand(QTabBar& tabs)
+    {
+        auto* row = new QHBoxLayout(this);
+        row->setContentsMargins(2, 3, 2, 1);
+        row->setSpacing(0);
+        row->addWidget(&tabs);
+        tabs.setDrawBase(false);
+        tabs.installEventFilter(this);
+        setVisible(!tabs.isHidden());
+    }
+
+protected:
+    bool eventFilter(QObject* object, QEvent* event) override
+    {
+        if (event->type() == QEvent::ShowToParent || event->type() == QEvent::HideToParent)
+            setVisible(event->type() == QEvent::ShowToParent);
+        return QWidget::eventFilter(object, event);
+    }
+
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        if (IsClassicExplorer()) {
+            painter.fillRect(rect(), ColorOf(ColorRole::ButtonFace));
+            painter.fillRect(0, height() - 1, width(), 1, ColorOf(ColorRole::ButtonHilight));
+            return;
+        }
+        // The colors of the menu bar in Explorer of Windows 7
+        QLinearGradient back(0, 0, 0, height());
+        back.setColorAt(0, QColor(236, 240, 248));
+        back.setColorAt(0.3, QColor(211, 218, 237));
+        back.setColorAt(0.5, QColor(211, 218, 237));
+        back.setColorAt(1, QColor(225, 230, 246));
+        painter.fillRect(rect(), back);
+        painter.fillRect(0, height() - 1, width(), 1, QColor(182, 188, 204));
+    }
+};
+
+}
+
+QWidget* CreateTabBand(QTabBar& tabs) { return new TabBand(tabs); }
 
 static void DrawTriangle(QPainter& painter, QPoint middle, bool isDown, QColor const& color)
 {
@@ -125,8 +198,8 @@ void BreadcrumbBar::SetPath(QString const& path)
     Arrange();
 }
 
-QRect BreadcrumbBar::RefreshArea() const { return { width() - 25, 1, 24, height() - 2 }; }
-QRect BreadcrumbBar::HistoryArea() const { return { width() - 42, 2, 16, height() - 4 }; }
+QRect BreadcrumbBar::RefreshArea() const { return IsClassicExplorer() ? QRect(width() - 22, 1, 21, 20) : QRect(width() - 25, 1, 24, height() - 2); }
+QRect BreadcrumbBar::HistoryArea() const { return { RefreshArea().left() - 17, 2, 16, height() - 4 }; }
 
 void BreadcrumbBar::Arrange()
 {
@@ -172,7 +245,16 @@ void BreadcrumbBar::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
     bool const isEditing = m_edit->isVisibleTo(this);
-    DrawPart(painter, rect(), "ab::addressband.background", isEditing ? 3 : underMouse() ? 1 : 0);
+    bool const isClassic = IsClassicExplorer();
+    if (isClassic) {
+        QtCanvas canvas(painter);
+        painter.fillRect(rect(), ColorOf(isEditing ? ColorRole::Window : ColorRole::ButtonFace));
+        StylePainter::DrawFrame(canvas, FromQRect(rect()), ThemeWatcher::Instance().Current(), FrameStyle::SunkenPanel);
+    } else {
+        DrawPart(painter, rect(), "ab::addressband.background", isEditing ? 3 : underMouse() ? 1 : 0);
+    }
+    auto const text = isClassic ? ColorOf(ColorRole::ButtonText) : QColor(Qt::black);
+    auto const press = [&](QRect const& area, char const* part, int state) { isClassic ? DrawClassicButton(painter, area, state) : DrawPart(painter, area, part, state); };
     auto const icon = m_path.startsWith(ControlPlace) ? IconOfPlace(ControlPlace) : IconOfPlace(m_path);
     icon.paint(&painter, 4, (height() - 16) / 2, 16, 16);
     int const middle = height() / 2;
@@ -184,8 +266,8 @@ void BreadcrumbBar::paintEvent(QPaintEvent*)
             bool const isNameLit = crumb >= 0 && (m_hovered == Place { Name, crumb } || m_pressed == Place { Name, crumb });
             QRect const area(x, 2, ArrowWidth, height() - 4);
             if (state > 0 || isNameLit)
-                DrawPart(painter, area, "bb::toolbar.splitbuttondropdown", std::max(state, 1));
-            DrawTriangle(painter, area.center() + QPoint(0, 0), m_open == place, Qt::black);
+                press(area, "bb::toolbar.splitbuttondropdown", std::max(state, 1));
+            DrawTriangle(painter, area.center() + QPoint(0, 0), m_open == place || isClassic, text);
         };
         arrow(CrumbLeft, -1);
         for (int i = m_first; i < m_crumbs.size(); ++i) {
@@ -194,15 +276,19 @@ void BreadcrumbBar::paintEvent(QPaintEvent*)
             bool const isArrowLit = m_hovered == Place { Arrow, i } || m_open == Place { Arrow, i };
             QRect const area(crumb.x, 2, crumb.nameWidth, height() - 4);
             if (state > 0 || isArrowLit)
-                DrawPart(painter, area, "bb::toolbar.splitbutton", std::max(state, 1));
-            painter.setPen(Qt::black);
+                press(area, "bb::toolbar.splitbutton", std::max(state, 1));
+            painter.setPen(text);
             painter.drawText(area.adjusted(CrumbMargin, 0, 0, 0), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, crumb.name);
             arrow(crumb.x + crumb.nameWidth, i);
         }
     }
     if (stateOf({ History }) > 0)
-        DrawPart(painter, HistoryArea(), "bb::toolbar.button", stateOf({ History }));
-    DrawTriangle(painter, { HistoryArea().center().x(), middle }, true, QColor(0, 0, 60));
+        press(HistoryArea(), "bb::toolbar.button", stateOf({ History }));
+    DrawTriangle(painter, { HistoryArea().center().x(), middle }, true, isClassic ? text : QColor(0, 0, 60));
+    if (isClassic) {
+        DrawReloadButton(painter, RefreshArea().translated(stateOf({ Refresh }) == 2, stateOf({ Refresh }) == 2));
+        return;
+    }
     DrawPart(painter, RefreshArea(), "go::toolbar.button", stateOf({ Refresh }));
     QIcon::fromTheme(QStringLiteral("vitre32-refresh"), QIcon::fromTheme(QStringLiteral("view-refresh"))).paint(&painter, RefreshArea().left() + 5, (height() - 16) / 2, 16, 16);
 }
@@ -379,12 +465,27 @@ void SearchField::Clear()
 }
 
 void SearchField::SetHint(QString const& text) { m_edit->setToolTip(text); }
-QRect SearchField::Glyph() const { return { width() - 21, (height() - 16) / 2, 16, 16 }; }
-void SearchField::resizeEvent(QResizeEvent*) { m_edit->setGeometry(4, 3, std::max(0, width() - 28), height() - 6); }
+// In the classic look, it is a button of its own beside the field.
+static constexpr int ClassicFind = 21;
+QRect SearchField::Glyph() const { return IsClassicExplorer() ? QRect(width() - ClassicFind, 0, ClassicFind, ClassicFind) : QRect(width() - 21, (height() - 16) / 2, 16, 16); }
+void SearchField::resizeEvent(QResizeEvent*) { m_edit->setGeometry(4, 3, std::max(0, width() - (IsClassicExplorer() ? ClassicFind + 10 : 28)), height() - 6); }
 
 void SearchField::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
+    if (IsClassicExplorer()) {
+        QtCanvas canvas(painter);
+        auto const field = rect().adjusted(0, 0, -ClassicFind - 4, 0);
+        painter.fillRect(rect(), ColorOf(ColorRole::ButtonFace));
+        painter.fillRect(field, ColorOf(ColorRole::Window));
+        StylePainter::DrawFrame(canvas, FromQRect(field), ThemeWatcher::Instance().Current(), FrameStyle::SunkenContainer);
+        if (m_edit->text().isEmpty() && !m_edit->hasFocus()) {
+            painter.setPen(ColorOf(ColorRole::GrayText));
+            painter.drawText(field.adjusted(4, 0, 0, 0), Qt::AlignLeft | Qt::AlignVCenter, tr("Search"));
+        }
+        DrawFindButton(painter, Glyph(), !m_edit->text().isEmpty());
+        return;
+    }
     DrawPart(painter, rect(), "searchbox.background", m_edit->hasFocus() ? 3 : underMouse() ? 1 : 0);
     if (m_edit->text().isEmpty() && !m_edit->hasFocus()) {
         auto italic = font();
@@ -426,25 +527,44 @@ NavigationBar::NavigationBar(QAction* back, QAction* forward, std::function<void
     , m_address(new BreadcrumbBar)
     , m_search(new SearchField)
 {
-    setFixedHeight(Height);
     setMouseTracking(true);
     m_address->setParent(this);
     m_search->setParent(this);
+    connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, &NavigationBar::Fit);
+    Fit();
     for (auto* action : { back, forward })
         connect(action, &QAction::changed, this, [this] { update(); });
 }
 
 void NavigationBar::resizeEvent(QResizeEvent*)
 {
+    if (IsClassicExplorer()) {
+        static constexpr int begin = 76;
+        int const field = std::clamp((width() - begin) / 3, 80, 400);
+        m_search->setGeometry(width() - 6 - field, 7, field, 22);
+        m_address->setGeometry(begin, 7, width() - 6 - field - 4 - begin, 22);
+        return;
+    }
     static constexpr int left = 71;
     int const search = std::clamp((width() - left) / 3, 80, 400);
     m_search->setGeometry(width() - 1 - search, 2, search, 24);
     m_address->setGeometry(left, 2, width() - 1 - search - 5 - left, 24);
 }
 
+// How much farther everything is from the corner in the classic look
+static constexpr QPoint Classic(4, 4);
+
 QRect NavigationBar::AreaOf(Button button)
 {
-    return button == Back ? QRect(1, 1, 29, 27) : button == Forward ? QRect(29, 1, 29, 27) : button == Menu ? QRect(57, 1, 13, 27) : QRect();
+    auto const area = button == Back ? QRect(1, 1, 29, 27) : button == Forward ? QRect(29, 1, 29, 27) : button == Menu ? QRect(57, 1, 13, 27) : QRect();
+    return IsClassicExplorer() && button != None ? area.translated(Classic) : area;
+}
+
+void NavigationBar::Fit()
+{
+    setFixedHeight(IsClassicExplorer() ? ClassicHeight : Height);
+    resizeEvent(nullptr);
+    update();
 }
 
 NavigationBar::Button NavigationBar::ButtonAt(QPoint at) const
@@ -462,7 +582,14 @@ void NavigationBar::paintEvent(QPaintEvent*)
     auto const& theme = ThemeWatcher::Instance().Current();
     QtCanvas canvas(painter);
     bool const isMaximized = window()->isMaximized();
-    if (HasGlass()) {
+    if (IsClassicExplorer()) {
+        // A band with a line around it
+        painter.fillRect(rect(), ColorOf(ColorRole::ButtonFace));
+        painter.setPen(ColorOf(ColorRole::ButtonHilight));
+        painter.drawRect(1, 1, width() - 2, height() - 2);
+        painter.setPen(ColorOf(ColorRole::ButtonShadow));
+        painter.drawRect(0, 0, width() - 2, height() - 2);
+    } else if (HasGlass()) {
         painter.setCompositionMode(QPainter::CompositionMode_Source);
         painter.fillRect(rect(), Qt::transparent);
         painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
@@ -477,10 +604,11 @@ void NavigationBar::paintEvent(QPaintEvent*)
     }
     auto const stateOf = [this](Button button, bool isEnabled) { return !isEnabled ? 3 : m_pressed == button ? 2 : m_hovered == button ? 1 : 0; };
     // The two lie in a hollow, whose picture also has an arrow at the right.
-    painter.drawPixmap(QPoint(1, 0), ImportedBitmap("TravelBackground"), QRect(0, 0, 59, 29));
-    DrawPart(painter, AreaOf(Back), "navigation.backbutton", stateOf(Back, m_back->isEnabled()));
-    DrawPart(painter, AreaOf(Forward), "navigation.forwardbutton", stateOf(Forward, m_forward->isEnabled()));
-    DrawPart(painter, AreaOf(Menu), "navigation.menubutton", stateOf(Menu, m_back->isEnabled() || m_forward->isEnabled()));
+    painter.drawPixmap(QPoint(1, 0) + (IsClassicExplorer() ? Classic : QPoint()), ImportedBitmap("TravelBackground"), QRect(0, 0, 59, 29));
+    DrawTravelButton(painter, AreaOf(Back), "navigation.backbutton", stateOf(Back, m_back->isEnabled()));
+    DrawTravelButton(painter, AreaOf(Forward), "navigation.forwardbutton", stateOf(Forward, m_forward->isEnabled()));
+    if (!IsClassicExplorer() || m_back->isEnabled() || m_forward->isEnabled())
+        DrawTravelButton(painter, AreaOf(Menu), "navigation.menubutton", stateOf(Menu, m_back->isEnabled() || m_forward->isEnabled()));
 }
 
 void NavigationBar::mouseMoveEvent(QMouseEvent* event)
@@ -503,6 +631,8 @@ void NavigationBar::mousePressEvent(QMouseEvent* event)
         return;
     m_pressed = ButtonAt(event->position().toPoint());
     update();
+    if (m_pressed == None && IsClassicExplorer())
+        return;
     if (m_pressed == None) {
         // The glass belongs to the title.
         if (auto* handle = window()->windowHandle())
@@ -536,7 +666,7 @@ void NavigationBar::mouseDoubleClickEvent(QMouseEvent* event)
 {
     if (ButtonAt(event->position().toPoint()) != None)
         mousePressEvent(event);
-    else if (event->button() == Qt::LeftButton)
+    else if (event->button() == Qt::LeftButton && !IsClassicExplorer())
         window()->isMaximized() ? window()->showNormal() : window()->showMaximized();
 }
 
@@ -621,13 +751,24 @@ int CommandBar::At(QPoint at, bool* onArrow) const
 void CommandBar::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
-    QLinearGradient back(0, 0, width(), 0);
-    back.setColorAt(0, QColor(4, 80, 130));
-    back.setColorAt(0.5, QColor(17, 101, 132));
-    back.setColorAt(1, QColor(29, 121, 134));
-    painter.fillRect(rect(), back);
-    DrawPart(painter, rect(), "commandmodule.modulebackground");
-    auto const write = [&painter](QRect const& area, QString const& text) {
+    bool const isClassic = IsClassicExplorer();
+    if (isClassic) {
+        painter.fillRect(rect(), ColorOf(ColorRole::ButtonFace));
+    } else {
+        QLinearGradient back(0, 0, width(), 0);
+        back.setColorAt(0, QColor(4, 80, 130));
+        back.setColorAt(0.5, QColor(17, 101, 132));
+        back.setColorAt(1, QColor(29, 121, 134));
+        painter.fillRect(rect(), back);
+        DrawPart(painter, rect(), "commandmodule.modulebackground");
+    }
+    auto const press = [&](QRect const& area, char const* part, int state) { isClassic ? DrawClassicButton(painter, area, state) : DrawPart(painter, area, part, state); };
+    auto const write = [&painter, isClassic](QRect const& area, QString const& text) {
+        if (isClassic) {
+            painter.setPen(ColorOf(ColorRole::ButtonText));
+            painter.drawText(area, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, text);
+            return;
+        }
         painter.setPen(QColor(0, 0, 0, 130));
         painter.drawText(area.translated(1, 1), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, text);
         painter.setPen(Qt::white);
@@ -640,22 +781,27 @@ void CommandBar::paintEvent(QPaintEvent*)
         int const state = stateOf(i);
         if (split > 0) {
             bool const isOpen = m_open == i;
-            DrawPart(painter, { area.left(), area.top(), split, area.height() }, "commandmodule.splitbuttonleft", isOpen ? 1 : m_onArrow ? std::min(state, 1) : state);
-            DrawPart(painter, { area.left() + split, area.top(), area.width() - split, area.height() }, "commandmodule.splitbuttonright", isOpen ? 2 : m_onArrow ? state : std::min(state, 1));
+            press({ area.left(), area.top(), split, area.height() }, "commandmodule.splitbuttonleft", isOpen ? 1 : m_onArrow ? std::min(state, 1) : state);
+            press({ area.left() + split, area.top(), area.width() - split, area.height() }, "commandmodule.splitbuttonright", isOpen ? 2 : m_onArrow ? state : std::min(state, 1));
         } else {
-            DrawPart(painter, area, "commandmodule.taskbutton", state);
+            press(area, "commandmodule.taskbutton", state);
         }
         command.icon.paint(&painter, area.left() + 6, area.top() + 4, 16, 16);
         write(area.adjusted(28, -1, 0, -1), command.text);
-        if (command.menu)
+        if (command.menu && isClassic)
+            DrawTriangle(painter, { split > 0 ? area.left() + split + 12 : area.right() - 9, area.center().y() }, true, ColorOf(ColorRole::ButtonText));
+        else if (command.menu)
             DrawPart(painter, { split > 0 ? area.left() + split + 6 : area.right() - 15, area.top() + 8, 13, 10 }, "commandmodule.menuglyph");
     }
     if (m_more.isValid()) {
-        DrawPart(painter, m_more, "commandmodule.taskbutton", stateOf(More));
-        DrawPart(painter, { m_more.left() + 3, m_more.top() + 5, 16, 16 }, "commandmodule.overflowglyph");
+        press(m_more, "commandmodule.taskbutton", stateOf(More));
+        if (isClassic)
+            write(m_more.adjusted(6, -2, 0, -2), QStringLiteral("\u00bb"));
+        else
+            DrawPart(painter, { m_more.left() + 3, m_more.top() + 5, 16, 16 }, "commandmodule.overflowglyph");
     }
     auto const help = HelpArea(width());
-    DrawPart(painter, help, "commandmodule.taskbutton", stateOf(Help));
+    press(help, "commandmodule.taskbutton", stateOf(Help));
     QIcon::fromTheme(QStringLiteral("vitre32-help"), QIcon::fromTheme(QStringLiteral("help-about"))).paint(&painter, help.left() + 6, help.top() + 5, 16, 16);
 }
 
@@ -912,8 +1058,9 @@ int LinksPane::At(QPoint at) const
 void LinksPane::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
-    painter.fillRect(rect(), QColor(252, 252, 252));
-    painter.setPen(QColor(115, 115, 115));
+    bool const isClassic = IsClassicExplorer();
+    painter.fillRect(rect(), VistaViewColor());
+    painter.setPen(isClassic ? ColorOf(ColorRole::WindowText) : QColor(115, 115, 115));
     painter.drawText(QRect(11, 8, width() - 12, 18), Qt::AlignLeft | Qt::AlignVCenter, tr("Favorite Links"));
     for (int i = 0; i < m_links.size(); ++i) {
         QRect const row(0, LinkTop + i * LinkHeight, width(), LinkHeight);
@@ -921,7 +1068,7 @@ void LinksPane::paintEvent(QPaintEvent*)
         auto used = font();
         used.setUnderline(i == m_hovered);
         painter.setFont(used);
-        painter.setPen(i == m_hovered ? QColor(51, 153, 255) : QColor(0, 102, 204));
+        painter.setPen(isClassic ? ColorOf(ColorRole::HotTrackingColor) : i == m_hovered ? QColor(51, 153, 255) : QColor(0, 102, 204));
         painter.drawText(row.adjusted(33, 0, -4, 0), Qt::AlignLeft | Qt::AlignVCenter, painter.fontMetrics().elidedText(m_links[i].name, Qt::ElideRight, width() - 37));
     }
 }
@@ -994,13 +1141,18 @@ void FoldersTitle::SetOpen(bool isOpen)
 void FoldersTitle::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
-    painter.fillRect(rect(), QColor(252, 252, 252));
-    painter.fillRect(0, 0, width(), 1, QColor(233, 236, 238));
-    if (m_isOpen)
-        painter.fillRect(0, height() - 1, width(), 1, QColor(233, 236, 238));
-    if (underMouse())
-        painter.fillRect(rect().adjusted(0, 1, 0, -1), QColor(230, 243, 251));
-    painter.setPen(QColor(0, 51, 153));
+    painter.fillRect(rect(), VistaViewColor());
+    if (IsClassicExplorer()) {
+        painter.fillRect(0, 0, width(), 2, ColorOf(ColorRole::ButtonFace));
+        painter.setPen(ColorOf(ColorRole::WindowText));
+    } else {
+        painter.fillRect(0, 0, width(), 1, QColor(233, 236, 238));
+        if (m_isOpen)
+            painter.fillRect(0, height() - 1, width(), 1, QColor(233, 236, 238));
+        if (underMouse())
+            painter.fillRect(rect().adjusted(0, 1, 0, -1), QColor(230, 243, 251));
+        painter.setPen(QColor(0, 51, 153));
+    }
     painter.drawText(QRect(11, 0, width() - 30, height() - 1), Qt::AlignLeft | Qt::AlignVCenter, tr("Folders"));
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setPen(QPen(QColor(0, 51, 153), 2));
@@ -1046,9 +1198,8 @@ void DetailsPane::Set(Contents contents)
     update();
 }
 
-void DetailsPane::paintEvent(QPaintEvent*)
+void DetailsPane::PaintVistaBack(QPainter& painter)
 {
-    QPainter painter(this);
     QLinearGradient back(0, 0, width(), 0);
     back.setColorAt(0, QColor(244, 252, 255));
     back.setColorAt(0.5, QColor(236, 251, 254));
@@ -1072,6 +1223,19 @@ void DetailsPane::paintEvent(QPaintEvent*)
         painter.fillPath(ray, QColor(255, 255, 255, 130));
     }
     painter.setRenderHint(QPainter::Antialiasing, false);
+}
+
+void DetailsPane::paintEvent(QPaintEvent*)
+{
+    QPainter painter(this);
+    bool const isClassic = IsClassicExplorer();
+    auto const ink = isClassic ? ColorOf(ColorRole::WindowText) : QColor(Qt::black);
+    if (isClassic) {
+        painter.fillRect(rect(), ColorOf(ColorRole::Window));
+        painter.fillRect(0, 0, width(), 5, ColorOf(ColorRole::ButtonFace));
+    } else {
+        PaintVistaBack(painter);
+    }
 
     QPixmap picture;
     if (!m_contents.picture.isEmpty())
@@ -1091,7 +1255,7 @@ void DetailsPane::paintEvent(QPaintEvent*)
     static constexpr int rowHeight = 18;
     static constexpr int top = 7;
     int const titleWidth = std::min(std::max(fontMetrics().horizontalAdvance(m_contents.title), fontMetrics().horizontalAdvance(m_contents.subtitle)) + 4, 230);
-    painter.setPen(Qt::black);
+    painter.setPen(ink);
     painter.drawText(QRect(left, top, titleWidth, rowHeight), Qt::AlignLeft | Qt::AlignVCenter, fontMetrics().elidedText(m_contents.title, Qt::ElideMiddle, titleWidth));
     painter.drawText(QRect(left, top + rowHeight, titleWidth, rowHeight), Qt::AlignLeft | Qt::AlignVCenter, fontMetrics().elidedText(m_contents.subtitle, Qt::ElideRight, titleWidth));
     // Three below each other, in columns
@@ -1108,11 +1272,15 @@ void DetailsPane::paintEvent(QPaintEvent*)
             break;
         for (qsizetype i = 0; i < column.size(); ++i) {
             QRect const row(x, top + int(i) * rowHeight, labels, rowHeight);
-            painter.setPen(QColor(115, 115, 115));
+            painter.setPen(isClassic ? ink : QColor(115, 115, 115));
             painter.drawText(row, Qt::AlignRight | Qt::AlignVCenter, column[i].label);
             QRect const value(x + labels + 5, row.top(), std::min(values + 4, width() - x - labels - 8), rowHeight);
             if (column[i].part >= 0) {
                 QRect const bar(value.left(), row.top() + 3, 133, 12);
+                if (isClassic) {
+                    DrawClassicMeter(painter, bar, column[i].part);
+                    continue;
+                }
                 DrawPart(painter, bar, "progress.bar");
                 QtCanvas canvas(painter);
                 painter.save();
@@ -1121,7 +1289,7 @@ void DetailsPane::paintEvent(QPaintEvent*)
                 painter.restore();
                 continue;
             }
-            painter.setPen(Qt::black);
+            painter.setPen(ink);
             painter.drawText(value, Qt::AlignLeft | Qt::AlignVCenter, fontMetrics().elidedText(column[i].value, Qt::ElideRight, value.width()));
         }
         x += labels + values + 14;
@@ -1154,8 +1322,8 @@ void PreviewPane::Set(QString const& path)
 void PreviewPane::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
-    painter.fillRect(rect(), QColor(252, 252, 252));
-    painter.fillRect(0, 0, 1, height(), QColor(167, 186, 197));
+    painter.fillRect(rect(), VistaViewColor());
+    painter.fillRect(0, 0, 1, height(), IsClassicExplorer() ? ColorOf(ColorRole::ButtonFace) : QColor(167, 186, 197));
     auto const inside = rect().adjusted(9, 8, -8, -8);
     if (!m_text.isEmpty()) {
         painter.setPen(Qt::black);

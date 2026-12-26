@@ -44,7 +44,7 @@ A package that you have built once works on your other computers too, as long as
 - If your computer has a login screen, log out and choose **Vitre32** there. The choice is often in a corner or behind a gear.
 - If it starts with a text console, log on there as yourself and type `vitre32`.
 
-**3. Follow the wizard.** It opens at the first start and asks which version of Windows you want. Windows 2000 works without anything else. For its original artwork, and for Windows XP and Vista, have the ISO on the disk; the wizard looks for it. Reading that of Vista needs 6 GB of free space for a moment, and `ffmpeg` for the sounds of its games. Purble Place and Chess Titans need Wine.
+**3. Follow the wizard.** It opens at the first start and asks which version of Windows you want. Windows 2000 works without anything else. For its original artwork, and for Windows XP and Vista, have the ISO on the disk; the wizard looks for it. Reading that of Vista needs 6 GB of free space for a moment, and `ffmpeg` for the sounds of its games. Its games (Solitaire, FreeCell, Spider Solitaire, Hearts, Minesweeper, Purble Place and Chess Titans) are the originals and run in Wine; without it you get simpler ones, except for the last two.
 
 **4. The login screen, if you want it.** The wizard offers to replace the login screen of your computer with the one of Vitre32. You can do that later, too:
 ```sh

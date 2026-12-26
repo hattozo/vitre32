@@ -115,9 +115,9 @@ protected:
 
 class CloseButton final : public QAbstractButton {
 public:
-    CloseButton()
+    explicit CloseButton(QSize size)
     {
-        setFixedSize(16, 15);
+        setFixedSize(size);
         setFocusPolicy(Qt::NoFocus);
         setAttribute(Qt::WA_Hover);
     }
@@ -175,7 +175,7 @@ MainWindow::MainWindow(QString const& path, bool withFolders)
     setAttribute(Qt::WA_DeleteOnClose);
     if (m_isVista) {
         setAttribute(Qt::WA_TranslucentBackground); // for the glass
-        WhenItHasASurface(*this, [this] { SetGlass(*this, GlassKind::Window, { 0, 0, 1, NavigationBar::Height }); });
+        WhenItHasASurface(*this, [this] { SetGlass(*this, GlassKind::Window, IsClassicExplorer() ? QRect() : QRect(0, 0, 1, NavigationBar::Height)); });
     }
     m_model->setFilter(s_filter);
     m_model->OfferProtected();
@@ -320,7 +320,7 @@ void MainWindow::OpenTab(QString const& path, bool inBackground)
     for (int i = 0; i < m_tabBar->count(); ++i) {
         if (m_tabBar->tabButton(i, QTabBar::RightSide))
             continue;
-        auto* button = new CloseButton;
+        auto* button = new CloseButton(m_isVista ? QSize(14, 13) : QSize(16, 15));
         button->setToolTip(tr("Close"));
         connect(button, &QAbstractButton::clicked, this, [this, button] {
             for (int tab = 0; tab < m_tabBar->count(); ++tab) {
@@ -458,7 +458,7 @@ void MainWindow::CreateViews()
     auto* name = new QLabel(tr("Folders"));
     name->setFixedHeight(FolderPane::TitleHeight - 1);
     title->addWidget(name, 1);
-    auto* close = new CloseButton;
+    auto* close = new CloseButton({ 16, 15 });
     close->setToolTip(tr("Close"));
     connect(close, &QAbstractButton::clicked, this, [this] { m_showFolders->trigger(); });
     title->addWidget(close);
@@ -1383,7 +1383,7 @@ void MainWindow::ApplyOptions()
         UpdateLinks();
         // Another visual style may have no glass, and then the title comes back.
         if (windowHandle())
-            SetGlass(*this, GlassKind::Window, HasVistaExplorer() ? QRect(0, 0, 1, NavigationBar::Height) : QRect());
+            SetGlass(*this, GlassKind::Window, HasVistaExplorer() && !IsClassicExplorer() ? QRect(0, 0, 1, NavigationBar::Height) : QRect());
     }
 }
 

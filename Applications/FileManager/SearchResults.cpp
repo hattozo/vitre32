@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "SearchResults.h"
 
+#include "VistaBars.h"
 #include "VistaViews.h"
 
 #include <LibVitreShell/HumanSize.h>
@@ -121,10 +122,15 @@ void SearchResults::Found(QStringList const& paths)
 void SearchResults::drawRow(QPainter* painter, QStyleOptionViewItem const& option, QModelIndex const& index) const
 {
     bool const isHovered = option.rect.contains(viewport()->mapFromGlobal(QCursor::pos())) && underMouse();
-    DrawVistaSelection(*painter, option.rect.adjusted(1, 0, -1, 0), selectionModel()->isSelected(index), isHovered, hasFocus());
+    bool const isClassic = IsClassicExplorer();
+    auto text = QColor(Qt::black);
+    if (isClassic)
+        text = DrawClassicSelection(*painter, option.rect, selectionModel()->isSelected(index), hasFocus());
+    else
+        DrawVistaSelection(*painter, option.rect.adjusted(1, 0, -1, 0), selectionModel()->isSelected(index), isHovered, hasFocus());
     auto cells = option;
     cells.palette.setColor(QPalette::Highlight, Qt::transparent); // painted already
-    cells.palette.setColor(QPalette::HighlightedText, cells.palette.color(QPalette::Text));
+    cells.palette.setColor(QPalette::HighlightedText, isClassic ? text : cells.palette.color(QPalette::Text));
     QTreeWidget::drawRow(painter, cells, index);
 }
 

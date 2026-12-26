@@ -17,7 +17,8 @@ class FileSearch;
 
 // The start menu of Windows Vista: programs at the left, which "All Programs" and
 // the search replace in their place, and folders at the right on dark glass, with a
-// picture above them that changes. What there is comes from StartMenu.
+// picture above them that changes. What there is comes from StartMenu. With a classic
+// scheme it is gray, with other measures.
 class OrbMenu final : public QMenu {
     Q_OBJECT
 public:
@@ -26,7 +27,7 @@ public:
     QSize sizeHint() const override;
     void Refresh(); // before it opens
     // How much of it is above the panel, for the picture
-    static constexpr int Overhang = 28;
+    static int Overhang();
 
 protected:
     void showEvent(QShowEvent*) override;
@@ -80,6 +81,9 @@ private:
     void SwitchPicture(QIcon const&);
     void PaintItem(QPainter&, Item const&, bool isSelected);
     void PaintPicture(QPainter&);
+    void PaintClassic();
+    void PaintClassicItem(QPainter&, Item const&, bool isSelected);
+    void TakeMeasures(); // of the visual style
     QStringList Pinned() const;
     void SetPinned(QStringList const&);
 

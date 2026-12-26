@@ -18,6 +18,8 @@
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/SysInfo.h>
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreShell/About.h>
 #include <LibVitreShell/Places.h>
 #include <LibVitreShell/ProgramFile.h>
@@ -50,14 +52,15 @@
 
 namespace Vitre {
 
-static QColor const ViewColor(252, 252, 252);
-
+// Again with each visual style
 static void Paint(QWidget& widget, QColor const& color)
 {
+    widget.setPalette({});
     auto colors = widget.palette();
     colors.setColor(QPalette::Window, color);
     colors.setColor(QPalette::Base, color);
-    colors.setColor(QPalette::HighlightedText, Qt::black); // on the light blue
+    if (!IsClassicExplorer())
+        colors.setColor(QPalette::HighlightedText, Qt::black); // on the light blue
     widget.setPalette(colors);
     widget.setAutoFillBackground(true);
 }
@@ -84,9 +87,9 @@ void MainWindow::CreateVistaBars()
     // Or the window would throw it away.
     m_menuBar->setParent(header);
     m_menuBar->hide();
-    Paint(*m_menuBar, QColor(240, 240, 240));
     column->addWidget(m_navigation);
     column->addWidget(m_menuBar);
+    column->addWidget(CreateTabBand(*m_tabBar));
     column->addWidget(m_commands);
     setMenuWidget(header);
     setContextMenuPolicy(Qt::NoContextMenu);
@@ -108,12 +111,13 @@ void MainWindow::CreateVistaBars()
     connect(&m_navigation->Search(), &SearchField::Entered, this, search);
     m_navigation->Search().SetHint(tr("Type to search the current view"));
     m_commands->SetHelp([this] { CreateAboutDialog(this)->open(); });
+    PaintVista();
+    connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, &MainWindow::PaintVista);
 }
 
 void MainWindow::CreateVistaPane()
 {
     m_pane = new QWidget;
-    Paint(*m_pane, ViewColor);
     auto* column = new QVBoxLayout(m_pane);
     column->setContentsMargins(0, 0, 0, 0);
     column->setSpacing(0);
@@ -122,7 +126,6 @@ void MainWindow::CreateVistaPane()
     connect(m_links, &LinksPane::Chosen, this, [this](QString const& path) { Navigate(path); });
     connect(m_links, &LinksPane::Dropped, m_folders, &FolderTree::Dropped);
     m_tree->setFrameStyle(QFrame::NoFrame);
-    Paint(*m_tree, ViewColor);
     column->addWidget(m_links);
     column->addWidget(m_foldersTitle);
     column->addWidget(m_tree, 1);
@@ -158,7 +161,11 @@ private:
         void paintEvent(QPaintEvent*) override
         {
             QPainter painter(this);
-            painter.fillRect(rect(), ViewColor);
+            if (IsClassicExplorer()) {
+                painter.fillRect(rect(), ToQColor(ThemeWatcher::Instance().Current()[ColorRole::ButtonFace]));
+                return;
+            }
+            painter.fillRect(rect(), VistaViewColor());
             painter.fillRect(0, 0, 1, height(), QColor(167, 186, 197));
             painter.fillRect(1, 0, 1, height(), Qt::white);
         }
@@ -230,7 +237,6 @@ void MainWindow::LayOutLikeVista()
     for (auto* view : m_views->findChildren<QAbstractItemView*>()) {
         view->setFrameStyle(QFrame::NoFrame);
         view->setProperty("vitreExplorer", true); // see VitreStyle
-        Paint(*view, ViewColor);
     }
     auto* splitter = new ThinSplitter;
     splitter->addWidget(m_pane);
@@ -243,14 +249,9 @@ void MainWindow::LayOutLikeVista()
     splitter->setChildrenCollapsible(false);
     m_details = new DetailsPane;
     auto* central = new QWidget;
-    Paint(*central, ViewColor);
     auto* column = new QVBoxLayout(central);
     column->setContentsMargins(0, 0, 0, 0);
     column->setSpacing(0);
-    auto* tabs = new QVBoxLayout; // takes no space without tabs
-    tabs->setContentsMargins(0, 5, 0, 0);
-    tabs->addWidget(m_tabBar);
-    column->addLayout(tabs);
     column->addWidget(splitter, 1);
     column->addWidget(m_details);
     setCentralWidget(central);
@@ -261,6 +262,16 @@ void MainWindow::LayOutLikeVista()
     statusBar()->addWidget(m_status, 1);
     statusBar()->addWidget(m_sizes);
     statusBar()->setAutoFillBackground(true);
+}
+
+void MainWindow::PaintVista()
+{
+    auto const color = VistaViewColor();
+    Paint(*m_menuBar, IsClassicExplorer() ? ToQColor(ThemeWatcher::Instance().Current()[ColorRole::ButtonFace]) : QColor(240, 240, 240));
+    for (auto* widget : { m_pane, static_cast<QWidget*>(m_tree), centralWidget() })
+        Paint(*widget, color);
+    for (auto* view : m_views->findChildren<QAbstractItemView*>())
+        Paint(*view, color);
 }
 
 bool MainWindow::HasClassicControl() { return ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).GetBool("FileManager", "ClassicControlPanel").value_or(false); }

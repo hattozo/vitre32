@@ -36,9 +36,10 @@ QMargins GlassPopup::Shadow() const
     return m_hasGlass ? QMargins(GlassFrame::ShadowLeft, GlassFrame::ShadowTop, GlassFrame::ShadowRight, GlassFrame::ShadowBottom) : QMargins();
 }
 
-QSize GlassPopup::FrameSize() const { return m_content + QSize(2 * m_border, 2 * m_border); }
+int GlassPopup::Edge() const { return HasVistaLook() ? m_border : 1; }
+QSize GlassPopup::FrameSize() const { return m_content + QSize(2 * Edge(), 2 * Edge()); }
 QRect GlassPopup::Frame() const { return rect().marginsRemoved(Shadow()); }
-QRect GlassPopup::ContentArea() const { return Frame().adjusted(m_border, m_border, -m_border, -m_border); }
+QRect GlassPopup::ContentArea() const { return Frame().adjusted(Edge(), Edge(), -Edge(), -Edge()); }
 
 void GlassPopup::SetContentSize(QSize size)
 {
@@ -119,7 +120,7 @@ void GlassPopup::paintEvent(QPaintEvent*)
         GlassFrame::DrawShadow(canvas, FromQRect(frame), theme, state);
         GlassFrame::DrawPane(canvas, FromQRect(frame), theme, state, m_border);
     } else {
-        painter.fillRect(frame, ToQColor(theme[ColorRole::GradientActiveTitle]));
+        painter.fillRect(frame, ToQColor(theme[HasVistaLook() ? ColorRole::GradientActiveTitle : ColorRole::Window]));
         painter.setPen(ToQColor(theme[ColorRole::WindowFrame]));
         painter.drawRect(frame.adjusted(0, 0, -1, -1));
     }
@@ -147,7 +148,7 @@ void GlassLink::paintEvent(QPaintEvent*)
     auto shown = font();
     shown.setUnderline(underMouse());
     painter.setFont(shown);
-    painter.setPen(m_color);
+    painter.setPen(HasVistaLook() ? m_color : ToQColor(ThemeWatcher::Instance().Current()[ColorRole::HotTrackingColor]));
     painter.drawText(rect(), Qt::AlignCenter | Qt::TextShowMnemonic, m_text);
 }
 
@@ -160,6 +161,10 @@ void GlassLink::mouseReleaseEvent(QMouseEvent* event)
 void DrawLinkArea(QPainter& painter, QRect const& content, int height)
 {
     QRect const area(content.left(), content.bottom() + 1 - height, content.width(), height);
+    if (!HasVistaLook()) {
+        painter.fillRect(area, ToQColor(ThemeWatcher::Instance().Current()[ColorRole::ButtonFace]));
+        return;
+    }
     painter.fillRect(area, QColor(240, 240, 240));
     painter.fillRect(area.left(), area.top() - 2, area.width(), 1, QColor(221, 224, 226));
     painter.fillRect(area.left(), area.top() - 1, area.width(), 1, Qt::white);

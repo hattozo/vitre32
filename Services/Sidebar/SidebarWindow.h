@@ -30,6 +30,7 @@ public:
 
 protected:
     void paintEvent(QPaintEvent*) override;
+    void PaintClassic(QPainter&);
     void resizeEvent(QResizeEvent*) override;
     void showEvent(QShowEvent*) override;
     void enterEvent(QEnterEvent*) override;

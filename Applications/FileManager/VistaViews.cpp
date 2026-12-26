@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "VistaViews.h"
 
+#include "VistaBars.h"
+
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreShell/FileModel.h>
@@ -26,6 +28,29 @@ void DrawVistaSelection(QPainter& painter, QRect const& rect, bool isSelected, b
         return;
     QtCanvas canvas(painter);
     skin->Draw(canvas, FromQRect(rect), isSelected && isHovered ? "explorer::listview.listitem(hotselected)" : isHovered ? "explorer::listview.listitem(hot)" : isActive ? "explorer::listview.listitem(selected)" : "explorer::listview.listitem(selectednotfocus)");
+}
+
+QColor VistaViewColor()
+{
+    auto const& theme = ThemeWatcher::Instance().Current();
+    return theme.GetSkin() ? QColor(252, 252, 252) : ToQColor(theme[ColorRole::Window]);
+}
+
+QColor DrawClassicSelection(QPainter& painter, QRect const& text, bool isSelected, bool isActive)
+{
+    auto const& theme = ThemeWatcher::Instance().Current();
+    if (isSelected)
+        painter.fillRect(text, ToQColor(theme[isActive ? ColorRole::Hilight : ColorRole::ButtonFace]));
+    return ToQColor(theme[isSelected && isActive ? ColorRole::HilightText : ColorRole::WindowText]);
+}
+
+void DrawClassicMeter(QPainter& painter, QRect const& rect, double part)
+{
+    auto const& theme = ThemeWatcher::Instance().Current();
+    auto const color = ToQColor(theme[ColorRole::Hilight]);
+    painter.fillRect(rect, color);
+    painter.fillRect(rect.adjusted(1, 1, -1, -1), ToQColor(theme[ColorRole::Window]));
+    painter.fillRect(rect.x(), rect.y(), int(rect.width() * std::clamp(part, 0.0, 1.0)), rect.height(), color);
 }
 
 // VistaIcons
@@ -96,8 +121,14 @@ public:
         PaintIcon(*painter, icon, index);
         painter->setFont(option.font);
         painter->setPen(Qt::black);
+        bool const isClassic = IsClassicExplorer();
+        bool const isActive = option.state & QStyle::State_Active;
         if (now.isBeside) {
             QRect const beside(icon.right() + 6, cell.y(), cell.right() - icon.right() - 8, cell.height());
+            if (isClassic) {
+                int const high = m_size == Size::Small ? lineHeight + 2 : beside.height() - 10;
+                painter->setPen(DrawClassicSelection(*painter, QRect(beside.x() - 2, beside.y() + (beside.height() - high) / 2, std::min(beside.width(), metrics.horizontalAdvance(lines.first()) + 5), high), isSelected, isActive));
+            }
             if (m_size == Size::Small) {
                 painter->drawText(beside, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, lines.first());
                 return;
@@ -109,12 +140,19 @@ public:
                 below << index.siblingAtColumn(FileModel::Size).data().toString();
             int y = cell.y() + (cell.height() - (1 + int(below.size())) * lineHeight) / 2;
             painter->drawText(QRect(beside.x(), y, beside.width(), lineHeight), Qt::AlignLeft | Qt::AlignVCenter, lines.first());
-            painter->setPen(QColor(109, 109, 109));
+            if (!isClassic)
+                painter->setPen(QColor(109, 109, 109));
             for (auto const& line : below)
                 painter->drawText(QRect(beside.x(), y += lineHeight, beside.width(), lineHeight), Qt::AlignLeft | Qt::AlignVCenter, metrics.elidedText(line, Qt::ElideRight, beside.width()));
             return;
         }
         int y = icon.bottom() + 5;
+        if (isClassic) {
+            int widest = 0;
+            for (auto const& line : lines)
+                widest = std::max(widest, metrics.horizontalAdvance(line));
+            painter->setPen(DrawClassicSelection(*painter, QRect(cell.x() + (cell.width() - widest) / 2 - 2, y, widest + 4, int(lines.size()) * lineHeight), isSelected, isActive));
+        }
         for (auto const& line : lines) {
             painter->drawText(QRect(cell.x(), y, cell.width(), lineHeight), Qt::AlignHCenter | Qt::AlignVCenter | Qt::TextSingleLine, line);
             y += lineHeight;
@@ -241,17 +279,31 @@ void VistaTree::drawRow(QPainter* painter, QStyleOptionViewItem const& option, Q
     int const left = arrow.right() - 1;
     int const width = fontMetrics().horizontalAdvance(text);
     QRect const area(left, option.rect.y(), 24 + width + 6, option.rect.height());
-    if (isSelected || isHovered)
+    bool const isClassic = IsClassicExplorer();
+    painter->setPen(Qt::black);
+    if (isClassic)
+        painter->setPen(DrawClassicSelection(*painter, area.adjusted(20, 0, 0, 0), isSelected, hasFocus()));
+    else if (isSelected || isHovered)
         DrawVistaSelection(*painter, area, isSelected, isHovered, hasFocus());
     QtCanvas canvas(*painter);
     auto const* skin = ThemeWatcher::Instance().Current().GetSkin();
+    if (!skin && m_isOver && model()->hasChildren(index)) {
+        // A small triangle, which points down while it is open
+        QPointF const middle = QRectF(arrow).center();
+        QPolygonF const triangle = isExpanded(index) ? QPolygonF { middle + QPointF(-3, 3), middle + QPointF(3, 3), middle + QPointF(3, -3) } : QPolygonF { middle + QPointF(-2, -4), middle + QPointF(2, 0), middle + QPointF(-2, 4) };
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
+        painter->setBrush(isExpanded(index) ? painter->pen().color() : QColor(Qt::transparent));
+        painter->setPen(ToQColor(ThemeWatcher::Instance().Current()[ColorRole::WindowText]));
+        painter->drawPolygon(triangle);
+        painter->restore();
+    }
     if (skin && m_isOver && model()->hasChildren(index)) {
         auto const at = mapFromGlobal(QCursor::pos());
         bool const isHot = arrow.contains(at);
         skin->Draw(canvas, FromQRect(arrow), isHot ? "explorer::treeview.hotglyph" : "explorer::treeview.glyph", isExpanded(index) ? 1 : 0);
     }
     index.data(Qt::DecorationRole).value<QIcon>().paint(painter, left + 3, option.rect.y() + (option.rect.height() - 16) / 2, 16, 16);
-    painter->setPen(Qt::black);
     painter->drawText(QRect(left + 23, option.rect.y(), width + 8, option.rect.height()), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, text);
 }
 

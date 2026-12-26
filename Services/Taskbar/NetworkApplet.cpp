@@ -199,7 +199,7 @@ void NetworkApplet::OpenFlyout()
 
 void NetworkApplet::mousePressEvent(QMouseEvent* event)
 {
-    if (event->button() == Qt::LeftButton && HasVistaLook())
+    if (event->button() == Qt::LeftButton && XdgPaths::IsSince("Vista"))
         OpenFlyout();
     else
         QWidget::mousePressEvent(event);
@@ -207,7 +207,7 @@ void NetworkApplet::mousePressEvent(QMouseEvent* event)
 
 void NetworkApplet::mouseDoubleClickEvent(QMouseEvent* event)
 {
-    if (!HasVistaLook() && event->button() == Qt::LeftButton)
+    if (!XdgPaths::IsSince("Vista") && event->button() == Qt::LeftButton)
         OpenStatus();
 }
 

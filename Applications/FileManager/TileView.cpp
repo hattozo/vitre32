@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "TileView.h"
 
+#include "VistaBars.h"
 #include "VistaViews.h"
 
 #include <LibVitreQtTheme/QtCanvas.h>
@@ -205,11 +206,26 @@ void TileView::PaintDrives(QPainter& painter)
 {
     painter.fillRect(viewport()->rect(), palette().base());
     int const offset = verticalOffset();
+    bool const isClassic = IsClassicExplorer();
     for (auto const& title : m_titles) {
         int count = 0;
         for (int row = 0; row < m_places.size(); ++row)
             count += model()->index(row, 0, rootIndex()).data(GroupRole).toString() == title.text;
         auto const text = QStringLiteral("%1 (%2)").arg(title.text).arg(count);
+        if (isClassic) {
+            // Black and bold, with a line below that fades away
+            auto bold = font();
+            bold.setBold(true);
+            painter.setFont(bold);
+            painter.setPen(palette().color(QPalette::Text));
+            painter.drawText(QRect(12, title.y - offset, viewport()->width() - 24, 20), Qt::AlignLeft | Qt::AlignVCenter, text);
+            painter.setFont(font());
+            QLinearGradient line(4, 0, 304, 0);
+            line.setColorAt(0, QColor(150, 185, 225));
+            line.setColorAt(1, Qt::transparent);
+            painter.fillRect(4, title.y - offset + 20, 300, 1, line);
+            continue;
+        }
         painter.setPen(QColor(0, 51, 153));
         QRect const line(12, title.y - offset, viewport()->width() - 24, 20);
         painter.drawText(line, Qt::AlignLeft | Qt::AlignVCenter, text);
@@ -225,9 +241,25 @@ void TileView::PaintDrives(QPainter& painter)
         DrawVistaSelection(painter, area, selectionModel()->isSelected(index), index == m_hovered, hasFocus());
         index.data(Qt::DecorationRole).value<QIcon>().paint(&painter, QRect(area.x() + 2, area.y(), 48, 48));
         QRect const text(area.x() + 55, area.y() + 1, area.width() - 58, 15);
+        double const used = index.data(UsedRole).toDouble();
+        if (isClassic) {
+            auto const name = fontMetrics().elidedText(index.data().toString(), Qt::ElideMiddle, text.width());
+            auto const detail = index.data(DetailRole).toString();
+            int const wide = std::min(text.width(), std::max({ used >= 0 ? 116 : 0, fontMetrics().horizontalAdvance(name), fontMetrics().horizontalAdvance(detail) }) + 2);
+            bool const isSelected = selectionModel()->isSelected(index);
+            painter.setPen(DrawClassicSelection(painter, QRect(text.x() - 1, area.y() + 3, wide, 40), isSelected, hasFocus()));
+            painter.drawText(text.translated(0, 1), Qt::AlignLeft | Qt::AlignVCenter, name);
+            if (used >= 0) {
+                QRect const bar(text.x() - 1, area.y() + 17, 116, 13);
+                if (isSelected)
+                    painter.fillRect(bar.adjusted(-1, -1, 1, 1), palette().color(QPalette::Base));
+                DrawClassicMeter(painter, bar, used);
+            }
+            painter.drawText(QRect(text.x(), area.y() + 29, text.width(), 15), Qt::AlignLeft | Qt::AlignVCenter, detail);
+            continue;
+        }
         painter.setPen(Qt::black);
         painter.drawText(text, Qt::AlignLeft | Qt::AlignVCenter, fontMetrics().elidedText(index.data().toString(), Qt::ElideMiddle, text.width()));
-        double const used = index.data(UsedRole).toDouble();
         if (skin && used >= 0) {
             QRect const bar(text.x(), area.y() + 17, 157, 14);
             QtCanvas canvas(painter);

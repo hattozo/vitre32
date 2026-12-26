@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "ClockFlyout.h"
 
+#include "Look.h"
+
+#include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreShell/Banner.h>
 #include <LibVitreShell/Launcher.h>
+#include <LibVitreTheme/StylePainter.h>
 
-#include <QCoreApplication>
+#include <QApplication>
 #include <QLocale>
 #include <QMouseEvent>
 #include <QPainter>
@@ -22,11 +26,19 @@ static constexpr int s_firstRow = 40; // within the calendar
 static constexpr QPoint s_clock(192, 43);
 static constexpr QPointF s_middle(256.6, 107.6);
 
+// Without the visual style, it is an ordinary calendar with a dark title. There, too,
+// all is measured: the title is 27 high, and a row 15.
+static constexpr int s_classicColumn = 23;
+static constexpr int s_title = 27;
+static constexpr int s_classicFirst = 47;
+static constexpr QPoint s_classicCalendar(14, 39);
+static bool IsClassic() { return !HasVistaLook(); }
+static QRect ArrowButton(bool isRight) { return { isRight ? 135 : 6, 5, 20, 16 }; }
+
 MonthCalendar::MonthCalendar(QWidget* parent)
     : QWidget(parent)
 {
     setMouseTracking(true);
-    setFixedSize(7 * s_column + 4, s_firstRow + 6 * s_row);
     ShowToday();
 }
 
@@ -35,6 +47,11 @@ void MonthCalendar::ShowToday()
     auto const today = QDate::currentDate();
     m_shown = QDate(today.year(), today.month(), 1);
     m_isYear = false;
+    // The visual style may have changed.
+    if (IsClassic())
+        setFixedSize(7 * s_classicColumn, s_classicFirst + 6 * s_row);
+    else
+        setFixedSize(7 * s_column + 4, s_firstRow + 6 * s_row);
     update();
 }
 
@@ -48,15 +65,55 @@ void MonthCalendar::Turn(int by)
 
 int MonthCalendar::CellAt(QPoint point) const
 {
-    if (!m_isYear || point.y() < 26 || point.x() < 0 || point.x() >= 4 * 42)
+    if (!m_isYear || IsClassic() || point.y() < 26 || point.x() < 0 || point.x() >= 4 * 42)
         return -1;
     int const cell = (point.y() - 26) / 33 * 4 + point.x() / 42;
     return cell < 12 ? cell : -1;
 }
 
+void MonthCalendar::PaintClassic(QPainter& painter)
+{
+    auto const& theme = ThemeWatcher::Instance().Current();
+    auto const color = [&theme](ColorRole role) { return ToQColor(theme[role]); };
+    QLocale const locale;
+    QtCanvas canvas(painter);
+    painter.fillRect(0, 0, width(), s_title, color(ColorRole::ActiveTitle));
+    for (bool const isRight : { false, true }) {
+        auto const button = ArrowButton(isRight);
+        ButtonState state;
+        state.pressed = (QApplication::mouseButtons() & Qt::LeftButton) && button.contains(m_pointer);
+        StylePainter::DrawButton(canvas, FromQRect(button), theme, ButtonStyle::Scroll, state);
+        StylePainter::DrawArrow(canvas, FromQRect(button), theme, isRight ? Arrow::Right : Arrow::Left, 4, state);
+    }
+    auto bold = font();
+    bold.setBold(true);
+    painter.setFont(bold);
+    painter.setPen(color(ColorRole::TitleText));
+    painter.drawText(QRect(26, 0, width() - 52, s_title), Qt::AlignCenter, QStringLiteral("%1, %2").arg(locale.standaloneMonthName(m_shown.month())).arg(m_shown.year()));
+    painter.setFont(font());
+    int const first = locale.firstDayOfWeek();
+    painter.setPen(color(ColorRole::ActiveTitle));
+    for (int i = 0; i < 7; ++i)
+        painter.drawText(QRect(i * s_classicColumn, s_title + 1, s_classicColumn - 2, 16), Qt::AlignCenter, locale.standaloneDayName((first - 1 + i) % 7 + 1, QLocale::ShortFormat).left(2));
+    painter.fillRect(4, s_classicFirst - 2, width() - 7, 1, color(ColorRole::WindowText));
+    auto const today = QDate::currentDate();
+    auto day = m_shown.addDays(-((m_shown.dayOfWeek() - first + 7) % 7));
+    for (int i = 0; i < 42; ++i, day = day.addDays(1)) {
+        QRect const cell(i % 7 * s_classicColumn, s_classicFirst + i / 7 * s_row, s_classicColumn, s_row);
+        if (day == today)
+            painter.fillRect(cell, color(ColorRole::Hilight));
+        painter.setPen(color(day == today ? ColorRole::HilightText : day.month() == m_shown.month() ? ColorRole::WindowText : ColorRole::GrayText));
+        painter.drawText(cell.adjusted(0, 0, -4, 0), Qt::AlignRight | Qt::AlignVCenter, QString::number(day.day()));
+    }
+}
+
 void MonthCalendar::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
+    if (IsClassic()) {
+        PaintClassic(painter);
+        return;
+    }
     QLocale const locale;
     // The arrows, and the name between them
     bool const isOnTitle = m_pointer.y() >= 0 && m_pointer.y() < 20;
@@ -107,7 +164,10 @@ void MonthCalendar::mousePressEvent(QMouseEvent* event)
     if (event->button() != Qt::LeftButton)
         return;
     auto const point = event->position().toPoint();
-    if (point.y() < 20) {
+    if (IsClassic()) {
+        if (ArrowButton(false).contains(point) || ArrowButton(true).contains(point))
+            Turn(point.x() < 80 ? -1 : 1);
+    } else if (point.y() < 20) {
         if (point.x() < 20 || point.x() > 152)
             Turn(point.x() < 20 ? -1 : 1);
         else
@@ -159,7 +219,7 @@ void ClockFlyout::showEvent(QShowEvent* event)
     auto const content = ContentArea();
     m_date->move(content.left() + (content.width() - m_date->width()) / 2, content.top() + 14);
     m_date->show();
-    m_calendar->move(content.topLeft() + s_calendar);
+    m_calendar->move(content.topLeft() + (IsClassic() ? s_classicCalendar : s_calendar));
     m_settings->move(content.left() + (content.width() - m_settings->width()) / 2, content.bottom() + 1 - (LinkAreaHeight + m_settings->height()) / 2);
     m_calendar->ShowToday();
     m_timer.start(200); // to be on time without asking often
@@ -174,7 +234,7 @@ void ClockFlyout::hideEvent(QHideEvent* event)
 
 void ClockFlyout::PaintContent(QPainter& painter, QRect const& content)
 {
-    painter.fillRect(content, Qt::white);
+    painter.fillRect(content, IsClassic() ? ToQColor(ThemeWatcher::Instance().Current()[ColorRole::Window]) : QColor(Qt::white));
     DrawLinkArea(painter, content);
     static QPixmap const s_face = ImportedBitmap("Clock128");
     static QPixmap const s_glass = ImportedBitmap("Clock128Glass");
@@ -199,7 +259,7 @@ void ClockFlyout::PaintContent(QPainter& painter, QRect const& content)
     painter.drawPixmap(content.topLeft() + s_clock, s_glass);
     // Without the time zone
     auto const format = QLocale().timeFormat(QLocale::LongFormat).remove(QLatin1Char('t')).trimmed();
-    painter.setPen(Qt::black);
+    painter.setPen(IsClassic() ? ToQColor(ThemeWatcher::Instance().Current()[ColorRole::WindowText]) : QColor(Qt::black));
     painter.drawText(QRect(content.left() + s_clock.x(), content.top() + 174, 124, 18), Qt::AlignCenter, QLocale().toString(now, format));
 }
 

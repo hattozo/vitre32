@@ -12,6 +12,7 @@
 
 class QLineEdit;
 class QMenu;
+class QTabBar;
 class QSlider;
 class QVBoxLayout;
 
@@ -22,6 +23,10 @@ namespace Vitre {
 
 // Whether Explorer looks like that, by the visual style
 bool HasVistaExplorer();
+// Whether it is drawn as with "Windows Standard" and "Windows Classic"
+bool IsClassicExplorer();
+// The band below the address with the tabs, which is only there with more than one
+QWidget* CreateTabBand(QTabBar&);
 
 // The places from the root to here, each with a list of what else is there. A
 // click on the free space lets the user type.
@@ -110,6 +115,7 @@ class NavigationBar final : public QWidget {
     Q_OBJECT
 public:
     static constexpr int Height = 33;
+    static constexpr int ClassicHeight = 36;
 
     // `fillHistory` fills the menu of the arrow beside the round buttons.
     NavigationBar(QAction* back, QAction* forward, std::function<void(QMenu&)> fillHistory);
@@ -130,6 +136,7 @@ private:
     enum Button { None = -1, Back, Forward, Menu };
     static QRect AreaOf(Button);
     Button ButtonAt(QPoint) const;
+    void Fit(); // to the visual style
 
     QAction* m_back;
     QAction* m_forward;
@@ -292,6 +299,7 @@ protected:
     void paintEvent(QPaintEvent*) override;
 
 private:
+    void PaintVistaBack(QPainter&);
     Contents m_contents;
     Thumbnails m_thumbnails;
 };

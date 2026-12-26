@@ -128,6 +128,53 @@ void Flip::Arrange()
     Refresh();
 }
 
+// The light behind the title follows the letters here and is much weaker than that of
+// titlebars: at most 0.64 of white in a picture of the original.
+static void DrawSoftLight(std::uint32_t* pixels, int width, int height, Rect const& area, std::string const& title, TextRenderer const& text)
+{
+    static constexpr int reach = 9;
+    static constexpr float most = 0.64f;
+    int const wide = area.width + 2 * reach;
+    int const high = area.height + 2 * reach;
+    std::vector<std::uint32_t> letters(std::size_t(wide) * std::size_t(high));
+    text.Draw(letters.data(), wide, high, { reach, reach, area.width, area.height }, title, Color::FromRgb(0xffffff));
+    std::vector<float> light(letters.size());
+    for (std::size_t i = 0; i < letters.size(); ++i)
+        light[i] = float(letters[i] >> 24) / 255;
+    // Three times the mean of 7 pixels, in both directions
+    auto const blur = [&](int count, int length, int step, int next) {
+        std::vector<float> line(static_cast<std::size_t>(length));
+        for (int i = 0; i < count; ++i) {
+            for (int j = 0; j < length; ++j)
+                line[std::size_t(j)] = light[std::size_t(i * next + j * step)];
+            for (int j = 0; j < length; ++j) {
+                float sum = 0;
+                for (int k = std::max(0, j - reach / 3); k <= std::min(length - 1, j + reach / 3); ++k)
+                    sum += line[std::size_t(k)];
+                light[std::size_t(i * next + j * step)] = sum / 7;
+            }
+        }
+    };
+    for (int i = 0; i < 3; ++i) {
+        blur(high, wide, 1, wide);
+        blur(wide, high, wide, 1);
+    }
+    for (int y = 0; y < high; ++y) {
+        for (int x = 0; x < wide; ++x) {
+            int const toX = area.x - reach + x;
+            int const toY = area.y - reach + y;
+            if (toX < 0 || toY < 0 || toX >= width || toY >= height)
+                continue;
+            float const strength = std::min(most, light[std::size_t(y * wide + x)] * 4);
+            auto& pixel = pixels[std::size_t(toY * width + toX)];
+            std::uint32_t result = 0;
+            for (int shift = 0; shift < 32; shift += 8)
+                result |= std::uint32_t(float((pixel >> shift) & 0xff) * (1 - strength) + 255 * strength + 0.5f) << shift;
+            pixel = result;
+        }
+    }
+}
+
 void Flip::Draw()
 {
     using namespace GlassFrame;
@@ -156,8 +203,7 @@ void Flip::Draw()
         int const needed = std::min(area.width, text.Measure(title));
         area.x += (area.width - needed) / 2;
         area.width = needed;
-        int const line = text.Height();
-        DrawTitleLight(canvas, { area.x, area.y + (area.height - line) / 2, area.width, line }, theme, WindowState::Active);
+        DrawSoftLight(pixels, width, height, area, title, text);
         text.Draw(pixels, width, height, area, title, Color::FromRgb(0));
     });
 }

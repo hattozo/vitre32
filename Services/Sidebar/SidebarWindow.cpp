@@ -5,6 +5,7 @@
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreWayland/LayerShell.h>
 
@@ -374,9 +375,53 @@ void SidebarWindow::wheelEvent(QWheelEvent* event)
         Turn(event->angleDelta().y() > 0 ? -1 : 1);
 }
 
+static bool IsClassic() { return !ThemeWatcher::Instance().Current().GetSkin(); }
+
+// Gray and opaque, with a bright edge
+void SidebarWindow::PaintClassic(QPainter& painter)
+{
+    auto const& theme = ThemeWatcher::Instance().Current();
+    painter.fillRect(rect(), ToQColor(theme[ColorRole::ButtonFace]));
+    painter.fillRect(0, 0, 2, height(), ToQColor(theme[ColorRole::ButtonHilight]));
+    auto const text = ToQColor(theme[ColorRole::ButtonText]);
+    int const middle = s_controls.center().y();
+    if (m_part == Part::Add) {
+        painter.setPen(text);
+        painter.drawText(QRect(8, 10, 52, 22), Qt::AlignCenter, tr("Gadgets"));
+    }
+    auto const plus = [&](int more, QColor const& color) {
+        painter.fillRect(QRect(71, middle, 8, 2).adjusted(-more, -more, more, more), color);
+        painter.fillRect(QRect(74, middle - 3, 2, 8).adjusted(-more, -more, more, more), color);
+    };
+    plus(1, ToQColor(theme[ColorRole::ButtonHilight]));
+    plus(0, text);
+    painter.fillRect(s_divider, 14, 1, 14, ToQColor(theme[ColorRole::ButtonShadow]));
+    painter.setRenderHint(QPainter::Antialiasing);
+    for (bool const isNext : { false, true }) {
+        bool const isPossible = isNext ? m_page + 1 < m_pages : m_page > 0;
+        double const x = isNext ? 126 : 106;
+        double const tip = isNext ? 3 : -3;
+        QPainterPath arrow({ x + tip, middle + 0.5 });
+        arrow.lineTo(x - tip, middle - 4);
+        arrow.lineTo(x - tip, middle + 5);
+        arrow.closeSubpath();
+        if (isPossible) {
+            painter.fillPath(arrow, text);
+            continue;
+        }
+        // Only an outline that looks engraved
+        painter.strokePath(arrow.translated(1, 1), QPen(ToQColor(theme[ColorRole::ButtonHilight]), 1));
+        painter.strokePath(arrow, QPen(ToQColor(theme[ColorRole::ButtonShadow]), 1));
+    }
+}
+
 void SidebarWindow::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
+    if (IsClassic()) {
+        PaintClassic(painter);
+        return;
+    }
     // Darker to the right
     QLinearGradient shade(0, 0, width(), 0);
     static constexpr std::pair<double, double> steps[] = { { 0, 0 }, { 0.07, 0 }, { 0.2, 0.06 }, { 0.33, 0.18 }, { 0.47, 0.33 }, { 0.6, 0.46 }, { 0.73, 0.6 }, { 0.87, 0.71 }, { 1, 0.78 } };
