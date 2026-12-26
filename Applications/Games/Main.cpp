@@ -35,7 +35,7 @@ int main(int argc, char** argv)
         { "freecell", "FreeCell", MakeFreeCell, "Cards/FreeCell.exe" },
         { "spider", "Spider", MakeSpider, "Cards/SpiderSolitaire.exe" },
         { "hearts", "Hearts", MakeHearts, "Cards/Hearts.exe" },
-        { "mahjong", "Mahjong", MakeMahjong },
+        { "mahjong", "Mahjong", MakeMahjong, "Mahjong/Mahjong.exe" },
     };
     for (auto const& game : games) {
         if (name != QLatin1String(game.argument))

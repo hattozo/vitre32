@@ -33,6 +33,8 @@ std::string EditionName();
 std::string IconTheme();
 // The same, or one with cursors that have no shadow: [Appearance] CursorShadow.
 // The user may also choose another: [Mouse] Pointers.
+// "Classic" stands for those that Windows has without any scheme.
+inline constexpr char const* ClassicPointers = "Classic";
 std::string CursorTheme();
 
 // [Desktop] Wallpaper, or that of the version of Windows if the user has never

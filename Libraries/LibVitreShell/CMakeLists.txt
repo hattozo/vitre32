@@ -28,6 +28,7 @@ add_library(LibVitreShell STATIC
     RootCommand.cpp
     RootDialog.cpp
     RootFiles.cpp
+    SaveQuestion.cpp
     SecureScreen.cpp
     Thumbnails.cpp
     TrashCan.cpp

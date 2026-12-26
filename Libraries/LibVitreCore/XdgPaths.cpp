@@ -131,9 +131,15 @@ std::optional<fs::path> FindResource(fs::path const& relative)
 std::string CursorTheme()
 {
     auto const settings = ConfigFile::Load(SettingsFile());
-    if (auto const chosen = settings ? settings->Get("Mouse", "Pointers").value_or("") : ""; !chosen.empty())
+    auto const chosen = settings ? settings->Get("Mouse", "Pointers").value_or("") : "";
+    auto theme = IconTheme();
+    if (chosen == ClassicPointers) {
+        // Those from before Windows Vista. The versions before have no others.
+        if (FindResource("Icons/" + theme + "-Classic"))
+            theme += "-Classic";
+    } else if (!chosen.empty()) {
         return chosen;
-    auto const theme = IconTheme();
+    }
     auto const plain = theme + "-NoShadow";
     bool const shadow = !settings || settings->GetBool("Appearance", "CursorShadow").value_or(true);
     return !shadow && FindResource("Icons/" + plain) ? plain : theme;

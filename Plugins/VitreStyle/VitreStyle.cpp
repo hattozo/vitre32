@@ -21,10 +21,14 @@
 #include <QAbstractItemView>
 #include <QAbstractSpinBox>
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
+#include <QDialogButtonBox>
 #include <QEvent>
 #include <QHeaderView>
 #include <QKeyEvent>
+#include <QLabel>
+#include <QLayout>
 #include <QLineEdit>
 #include <QMenu>
 #include <QMenuBar>
@@ -32,6 +36,8 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPixmapCache>
+#include <QPushButton>
+#include <QScreen>
 #include <QScrollBar>
 #include <QSlider>
 #include <QStyleOption>
@@ -102,6 +108,77 @@ void VitreStyle::unpolish(QApplication* application)
     QProxyStyle::unpolish(application);
 }
 
+// Message boxes since Windows Vista: the text on white, and the buttons at the right of a
+// gray strip. All measures are those of MessageBox() there. Qt has a layout of its own,
+// which is put aside.
+static constexpr int s_boxStrip = 49;
+
+static void ArrangeMessageBox(QMessageBox& box)
+{
+    auto* text = box.findChild<QLabel*>(QStringLiteral("qt_msgbox_label"));
+    auto* icon = box.findChild<QLabel*>(QStringLiteral("qt_msgboxex_icon_label"));
+    auto* more = box.findChild<QLabel*>(QStringLiteral("qt_msgbox_informativelabel"));
+    auto* buttons = box.findChild<QDialogButtonBox*>(QStringLiteral("qt_msgbox_buttonbox"));
+    if (!text || !buttons || !box.layout() || !box.detailedText().isEmpty())
+        return;
+    box.layout()->setEnabled(false);
+    static constexpr int above = 26;
+    bool const hasIcon = icon && !icon->isHidden() && !icon->pixmap().isNull();
+    int const left = hasIcon ? 65 : 12;
+    auto const* screen = box.screen();
+    int const widest = std::max(300, std::min(560, (screen ? screen->geometry().width() : 1024) * 6 / 10 - left - 38));
+
+    auto* row = buttons->layout();
+    row->setContentsMargins(0, 0, 0, 0);
+    row->setSpacing(9);
+    int buttonsWidth = -9;
+    for (auto* button : buttons->buttons()) {
+        button->setFixedSize(std::max(88, button->sizeHint().width()), 26);
+        buttonsWidth += button->width() + 9;
+    }
+
+    int width = 0;
+    for (auto* label : { text, more }) {
+        if (!label || label->text().isEmpty())
+            continue;
+        label->setWordWrap(false);
+        label->setMinimumSize(0, 0);
+        width = std::max(width, label->sizeHint().width());
+        label->setWordWrap(true);
+    }
+    width = std::min(width, widest);
+    auto const heightOf = [&](QLabel* label) { return !label || label->text().isEmpty() ? 0 : label->heightForWidth(width); };
+    int const textHeight = heightOf(text);
+    int const moreHeight = heightOf(more);
+    int const all = textHeight + (moreHeight > 0 ? 8 + moreHeight : 0);
+    int const high = std::max(all, hasIcon ? 32 : 0);
+    int const top = above + (high - all) / 2;
+    int const strip = above + high + above;
+    auto* check = box.checkBox();
+    QSize const size(std::max(left + width + 38, buttonsWidth + 10 + (check ? check->sizeHint().width() + 24 : 43)), strip + s_boxStrip);
+
+    if (hasIcon)
+        icon->setGeometry(25, above, 32, 32);
+    text->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+    text->setGeometry(left, top, width, textHeight);
+    if (moreHeight > 0)
+        more->setGeometry(left, top + textHeight + 8, width, moreHeight);
+    if (check)
+        check->setGeometry(12, strip + 12, check->sizeHint().width(), 26);
+    buttons->setGeometry(size.width() - 10 - buttonsWidth, strip + 12, buttonsWidth, 26);
+    if (box.size() != size || box.minimumSize() != size)
+        box.setFixedSize(size);
+}
+
+static void PaintMessageBox(QMessageBox& box)
+{
+    auto const& theme = CurrentTheme();
+    QPainter painter(&box);
+    int const strip = box.height() - s_boxStrip;
+    painter.fillRect(0, 0, box.width(), strip, ToQColor(theme[ColorRole::Window]));
+    painter.fillRect(0, strip, box.width(), s_boxStrip, ToQColor(theme[ColorRole::ButtonFace]));
+}
+
 bool VitreStyle::eventFilter(QObject* object, QEvent* event)
 {
     if (event->type() == QEvent::ToolTip && !m_effects.tooltips)
@@ -132,6 +209,18 @@ bool VitreStyle::eventFilter(QObject* object, QEvent* event)
                 Sound::Play(events[icon]);
         } else if (qobject_cast<QMenu*>(object)) {
             Sound::Play("MenuPopup");
+        }
+    }
+    // Qt arranges it each time that something changes, and sets its size then.
+    if (auto* box = XdgPaths::IsSince("Vista") ? qobject_cast<QMessageBox*>(object) : nullptr) {
+        if (event->type() == QEvent::Show || event->type() == QEvent::Resize) {
+            ArrangeMessageBox(*box);
+        } else if (event->type() == QEvent::LayoutRequest && box->isVisible() && box->layout() && !box->layout()->isEnabled()) {
+            ArrangeMessageBox(*box);
+            return true;
+        } else if (event->type() == QEvent::Paint && box->layout() && !box->layout()->isEnabled()) {
+            PaintMessageBox(*box);
+            return true;
         }
     }
     return QProxyStyle::eventFilter(object, event);

@@ -80,7 +80,7 @@ public:
             m_batteryStandby->setCurrentIndex(m_batteryStandby->findData(PowerSchemes[index].standbyBattery));
             Q_EMIT Modified();
         });
-        Text(this, tr("Videos and presentations keep the monitor on. When the screen locks is in Display Properties."), 15, 250, 350, 30);
+        Text(this, XdgPaths::IsSince("Vista") ? tr("Videos and presentations keep the monitor on. When the screen locks is in Display Settings.") : tr("Videos and presentations keep the monitor on. When the screen locks is in Display Properties."), 15, 250, 350, 30);
     }
     void Load(ConfigFile const& settings) override
     {
@@ -399,10 +399,9 @@ void ShowPower(QString const& page)
         ShowMeter();
         return;
     }
-    UseLetters(Letters::Old);
-    auto* window = new SettingsWindow(SchemesTab::tr("Power Options Properties"));
+    auto* window = new SettingsWindow(XdgPaths::IsSince("Vista") ? SchemesTab::tr("Power Options") : SchemesTab::tr("Power Options Properties"));
     window->setAttribute(Qt::WA_DeleteOnClose);
-    window->setFixedSize(398, 423);
+    window->SetSize(398, 423);
     // It takes a moment until it is known whether there is one.
     auto* battery = new Battery(window);
     window->AddTab(new SchemesTab(*battery), SchemesTab::tr("Power Schemes"), QStringLiteral("schemes"));

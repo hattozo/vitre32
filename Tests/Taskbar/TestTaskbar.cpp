@@ -6,6 +6,7 @@
 
 #include "WindowServer/TestClient.h"
 
+#include <unistd.h>
 #include <csignal>
 #include <filesystem>
 #include <fstream>
@@ -433,6 +434,7 @@ TEST(QuickLaunchCanBeRearranged)
         return false;
     };
     CHECK(client.WaitFor([&] { return hasIcon(first) && hasIcon(second); }));
+    ::usleep(500000); // as the usual ones may still be there, which look the same
     client.Drag(first, 706, second + 8, 706, BTN_LEFT);
     CHECK(client.WaitFor([&] { return read().find("QuickLaunch=second.desktop,missing.desktop,test.desktop\n") != std::string::npos; }));
     client.Drag(second, 706, first - 10, 706, BTN_LEFT);

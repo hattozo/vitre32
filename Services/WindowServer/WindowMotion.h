@@ -33,6 +33,8 @@ public:
     // Other windows have come to the front. Those that close or are minimized stay
     // above them, if they were before.
     void ToFront(Toplevel const& former);
+    // Also if another one asks for that later, as Wine does for the window of a dialog.
+    void KeepInFront();
     // No picture may outlive its window, except of one that closes.
     void Forget(Toplevel const&);
     void Clear();

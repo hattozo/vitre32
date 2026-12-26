@@ -206,10 +206,9 @@ private:
 
 void ShowUsers()
 {
-    UseLetters(Letters::Old);
     auto* window = new SettingsWindow(ForEdition(UsersTab::tr("Users and Passwords"), UsersTab::tr("User Accounts"), UsersTab::tr("User Accounts")));
     window->setAttribute(Qt::WA_DeleteOnClose);
-    window->setFixedSize(398, 443);
+    window->SetSize(398, 443);
     window->AddTab(new UsersTab, UsersTab::tr("Users"), QStringLiteral("users"));
     if (XdgPaths::Edition() == "XP")
         window->AddTab(new LogonTab, LogonTab::tr("Logon"), QStringLiteral("logon"));

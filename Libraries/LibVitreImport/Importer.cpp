@@ -28,7 +28,7 @@ namespace Vitre::Import {
 namespace fs = std::filesystem;
 
 // Raise it when an earlier import lacks something that programs rely on.
-static constexpr char const* FormatVersion = "21"; // raise it when an import gives more than before
+static constexpr char const* FormatVersion = "22"; // raise it when an import gives more than before
 
 static std::optional<fs::path> FindIn(fs::path const& directory, std::string_view name)
 {
@@ -425,15 +425,26 @@ private:
         Write(theme / "index.theme", "[Icon Theme]\nName=Windows " + m_result.edition + "\nInherits=Vitre32,Adwaita,hicolor\nDirectories=" + directories + "\n" + sections);
     }
 
+    // Those of the version, and since Windows Vista also those that it had before
     void Cursors()
     {
-        auto const directory = IconTheme() / "cursors";
+        Cursors("Cursors", "");
+        if (m_result.edition != "2000" && m_result.edition != "XP")
+            Cursors("ClassicCursors", "-Classic");
+    }
+
+    void Cursors(char const* section, std::string const& suffix)
+    {
+        auto const theme = IconTheme().string() + suffix;
+        auto const directory = fs::path(theme) / "cursors";
         fs::create_directories(directory);
         // For those who want no shadows: see XdgPaths::CursorTheme().
-        auto const plain = fs::path(IconTheme().string() + "-NoShadow") / "cursors";
+        auto const plain = fs::path(theme + "-NoShadow") / "cursors";
         fs::create_directories(plain);
         Write(plain.parent_path() / "index.theme", "[Icon Theme]\nName=Windows " + m_result.edition + " (no shadow)\nInherits=Vitre32-" + m_result.edition + "\n");
-        ForEach("Cursors", [&](Item const& item) {
+        if (!suffix.empty())
+            Write(directory.parent_path() / "index.theme", "[Icon Theme]\nName=Windows " + m_result.edition + " (classic)\nInherits=Vitre32-" + m_result.edition + "\n");
+        ForEach(section, [&](Item const& item) {
             Animation animation;
             if (!item.resource.empty()) {
                 animation.frames.push_back({ ReadGroup(Open(item.file), ResourceName(item.resource), true), 0 });

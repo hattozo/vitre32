@@ -9,6 +9,7 @@
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreShell/FileDialog.h>
 #include <LibVitreShell/HelpMenu.h>
+#include <LibVitreShell/SaveQuestion.h>
 
 #include <QApplication>
 #include <QClipboard>
@@ -391,8 +392,8 @@ bool PaintWindow::MayDiscard()
 {
     if (!m_canvas->IsModified())
         return true;
-    auto const answer = QMessageBox::warning(this, tr("Paint"), tr("Save changes to %1?").arg(m_path.isEmpty() ? NameOfNew() : QFileInfo(m_path).fileName()),
-        QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel, QMessageBox::Yes);
+    auto const name = m_path.isEmpty() ? NameOfNew() : QFileInfo(m_path).fileName();
+    auto const answer = AskToSave(this, tr("Paint"), name, tr("Save changes to %1?").arg(name));
     return answer == QMessageBox::No || (answer == QMessageBox::Yes && Save());
 }
 

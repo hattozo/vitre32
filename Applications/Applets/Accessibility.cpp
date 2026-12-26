@@ -205,10 +205,9 @@ private:
 
 void ShowAccessibility()
 {
-    UseLetters(Letters::Old);
     auto* window = new SettingsWindow(KeysTab::tr("Accessibility Options"));
     window->setAttribute(Qt::WA_DeleteOnClose);
-    window->setFixedSize(359, 415);
+    window->SetSize(359, 415);
     window->AddTab(new KeysTab, KeysTab::tr("Keyboard"), QStringLiteral("keyboard"));
     window->AddTab(new DisplayTab, KeysTab::tr("Display"), QStringLiteral("display"));
     window->AddTab(new PointerTab, KeysTab::tr("Mouse"), QStringLiteral("mouse"));

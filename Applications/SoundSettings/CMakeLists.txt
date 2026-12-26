@@ -1,4 +1,4 @@
-add_executable(SoundSettings Main.cpp SoundsTab.cpp)
+add_executable(SoundSettings Main.cpp AudioDevices.cpp DevicesTab.cpp SoundsTab.cpp)
 set_target_properties(SoundSettings PROPERTIES AUTOMOC ON)
 target_link_libraries(SoundSettings PRIVATE LibVitreShell LibVitreWayland LibVitreSettings Qt6::Widgets)
 install(TARGETS SoundSettings RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")

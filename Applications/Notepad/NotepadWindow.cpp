@@ -8,6 +8,7 @@
 #include <LibVitreShell/FileDialog.h>
 #include <LibVitreShell/HelpMenu.h>
 #include <LibVitreShell/RootFiles.h>
+#include <LibVitreShell/SaveQuestion.h>
 
 #include <QApplication>
 #include <QClipboard>
@@ -315,8 +316,7 @@ bool NotepadWindow::MayDiscard()
     if (!m_edit->document()->isModified())
         return true;
     auto const name = m_path.isEmpty() ? tr("Untitled") : m_path;
-    auto const answer = QMessageBox::warning(this, tr("Notepad"), tr("The text in the %1 file has changed.\n\nDo you want to save the changes?").arg(name),
-        QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel, QMessageBox::Yes);
+    auto const answer = AskToSave(this, tr("Notepad"), name, tr("The text in the %1 file has changed.\n\nDo you want to save the changes?").arg(name));
     return answer == QMessageBox::No || (answer == QMessageBox::Yes && Save());
 }
 

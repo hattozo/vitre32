@@ -8,3 +8,4 @@ Categories=Game;BoardGame;
 StartupWMClass=org.vitre32.Mahjong
 OnlyShowIn=Vitre32;
 X-Vitre32-Since=Vista
+X-Vitre32-WMClass-Vista=mahjong.exe

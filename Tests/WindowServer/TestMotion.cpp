@@ -108,13 +108,15 @@ TEST(WindowsFadeInAndOut)
 TEST(ClosingWindowsStayInFront)
 {
     Client client;
+    client.StartInput();
     TestWindow below(client, "Below", Green, 800, 570);
     CHECK(client.WaitFor([&] { return client.Screenshot()->At(640, 360) == Green; }));
     {
         TestWindow window(client, "Window", Red, 300, 200);
         CHECK(client.WaitFor([&] { return client.Screenshot()->At(640, 360) == Red; }));
     }
-    // The other one is active by now.
+    // The other one is active by now, and even if it comes to the front again.
+    client.Click(640 - 390, 360, BTN_LEFT);
     CHECK(client.WaitFor([&] { auto const color = client.Screenshot()->At(640, 360); return RedOf(color) > 60 && GreenOf(color) > 5; }));
     CHECK(client.WaitFor([&] { return client.Screenshot()->At(640, 360) == Green; }));
 }

@@ -559,6 +559,7 @@ void Toplevel::Raise()
         if (other->Parent() == this)
             other->Raise();
     }
+    m_server.Motions().KeepInFront();
 }
 
 void Toplevel::SetActivated(bool activated)

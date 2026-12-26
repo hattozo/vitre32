@@ -7,6 +7,7 @@
 #include <QMap>
 
 class QCheckBox;
+class QLabel;
 class QComboBox;
 class QPushButton;
 class QSlider;
@@ -29,17 +30,24 @@ private:
     void ShowEvent();
     void SetFile(QString const&);
     void SaveAs();
+    void LayOutLikeVista();
+    QList<QWidget*> m_classic; // what Windows Vista has not
+    QPushButton* m_saveAs;
+    QLabel* m_schemeLabel;
+    QLabel* m_fileLabel;
     void DeleteScheme();
     bool WriteScheme(QString const& name) const;
 
     QTreeWidget* m_events;
     QComboBox* m_file;
     QToolButton* m_play;
+    QPushButton* m_test { nullptr }; // the same since Windows Vista
     QPushButton* m_browse;
     QComboBox* m_schemes;
     QPushButton* m_delete;
     QSlider* m_slider;
     QCheckBox* m_inTaskbar;
+    QCheckBox* m_startSound { nullptr }; // since Windows Vista
     Volume m_volume;
     QMap<QString, QString> m_files; // by event, as in a scheme
 };

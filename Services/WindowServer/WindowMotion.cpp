@@ -31,6 +31,7 @@ struct WindowMotions::Moving {
     Toplevel* window; // null once only the picture is left
     Toplevel const* former { nullptr }; // whose it was, only to compare
     bool wasInFront { false };
+    bool isInFront { false };
     wlr_scene_node* hidden { nullptr };
     std::shared_ptr<Picture> picture;
     std::unique_ptr<PictureNode> node;
@@ -140,7 +141,16 @@ bool WindowMotions::Restore(Toplevel& window, wlr_box const& button)
 void WindowMotions::ToFront(Toplevel const& former)
 {
     for (auto const& moving : m_moving) {
-        if (moving->former == &former && moving->wasInFront && moving->node->Node())
+        if (moving->former == &former)
+            moving->isInFront = moving->wasInFront;
+    }
+    KeepInFront();
+}
+
+void WindowMotions::KeepInFront()
+{
+    for (auto const& moving : m_moving) {
+        if (moving->isInFront && moving->node->Node())
             wlr_scene_node_raise_to_top(moving->node->Node());
     }
 }

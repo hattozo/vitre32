@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "SoundsTab.h"
 
+#include "TightText.h"
+
 #include <LibVitreCore/Sound.h>
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreShell/Banner.h>
+#include <LibVitreShell/StartSound.h>
 
+#include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDir>
@@ -13,8 +18,10 @@
 #include <QInputDialog>
 #include <QLabel>
 #include <QMessageBox>
+#include <QPainter>
 #include <QPushButton>
 #include <QSlider>
+#include <QTimer>
 #include <QToolButton>
 #include <QTreeWidget>
 
@@ -77,7 +84,7 @@ SoundsTab::SoundsTab()
     m_events->expandAll();
     m_events->setCurrentItem(windows);
 
-    auto* fileLabel = new QLabel(tr("&Name:"), this);
+    auto* fileLabel = m_fileLabel = new QLabel(tr("&Name:"), this);
     fileLabel->setGeometry(22, 152, 200, 15);
     m_file = new QComboBox(this);
     m_file->setGeometry(22, 170, 193, 22);
@@ -89,21 +96,23 @@ SoundsTab::SoundsTab()
     m_browse = new QPushButton(tr("&Browse..."), this);
     m_browse->setGeometry(247, 170, 75, 23);
 
-    auto* schemeLabel = new QLabel(tr("S&cheme:"), this);
+    auto* schemeLabel = m_schemeLabel = new QLabel(tr("S&cheme:"), this);
     schemeLabel->setGeometry(22, 197, 200, 15);
     m_schemes = new QComboBox(this);
     m_schemes->setGeometry(22, 216, 299, 22);
     m_schemes->setAccessibleName(tr("Sound scheme"));
     schemeLabel->setBuddy(m_schemes);
-    auto* saveAs = new QPushButton(tr("&Save As..."), this);
+    auto* saveAs = m_saveAs = new QPushButton(tr("&Save As..."), this);
     saveAs->setGeometry(166, 242, 75, 23);
     m_delete = new QPushButton(tr("&Delete"), this);
     m_delete->setGeometry(247, 242, 75, 23);
 
     auto* volume = new QGroupBox(tr("Sound &Volume"), this);
     volume->setGeometry(13, 278, 320, 72);
-    (new QLabel(tr("Low"), this))->setGeometry(22, 302, 28, 15);
-    (new QLabel(tr("High"), this))->setGeometry(304, 302, 26, 15);
+    auto* low = new QLabel(tr("Low"), this);
+    low->setGeometry(22, 302, 28, 15);
+    auto* high = new QLabel(tr("High"), this);
+    high->setGeometry(304, 302, 26, 15);
     m_slider = new QSlider(Qt::Horizontal, this);
     m_slider->setGeometry(50, 294, 250, 30);
     m_slider->setRange(0, 100);
@@ -116,6 +125,10 @@ SoundsTab::SoundsTab()
     auto* speaker = new QLabel(this);
     speaker->setPixmap(QIcon::fromTheme(QStringLiteral("audio-volume-high")).pixmap(16, 16));
     speaker->setGeometry(306, 326, 16, 16);
+    if (XdgPaths::IsSince("Vista")) {
+        m_classic = { sounds, volume, low, high, m_slider, m_inTaskbar, speaker };
+        LayOutLikeVista();
+    }
 
     connect(m_events, &QTreeWidget::currentItemChanged, this, &SoundsTab::ShowEvent);
     connect(m_file, &QComboBox::activated, this, [this](int index) { SetFile(m_file->itemData(index).toString()); });
@@ -146,6 +159,57 @@ SoundsTab::SoundsTab()
     connect(m_inTaskbar, &QCheckBox::clicked, this, &SettingsTab::Modified);
 }
 
+// The same with other places, those of the resource 112 in mmsys.cpl
+void SoundsTab::LayOutLikeVista()
+{
+    for (auto* widget : std::as_const(m_classic))
+        widget->hide();
+    auto const text = [this](QString const& words, QRect const& place) {
+        (new TightText(words, this))->setGeometry(place);
+    };
+    text(tr("A sound theme is a set of sounds applied to events in Windows and programs.  You can select an existing scheme or save one you have modified."), { 15, 11, 348, 42 });
+    m_schemeLabel->setText(tr("Sound Sc&heme:"));
+    m_schemeLabel->setGeometry(15, 56, 150, 16);
+    m_schemes->setGeometry(15, 76, 188, 22);
+    m_saveAs->setText(tr("Sa&ve As..."));
+    m_saveAs->setGeometry(210, 75, 75, 23);
+    m_delete->setGeometry(288, 75, 75, 23);
+    text(tr("To change sounds, click a program event in the following list and then select a sound to apply.  You can save the changes as a new sound scheme."), { 15, 104, 348, 42 });
+    auto* events = new QLabel(tr("Program &Events:"), this);
+    events->setGeometry(15, 147, 200, 16);
+    events->setBuddy(m_events);
+    m_events->setGeometry(15, 167, 348, 97);
+    m_startSound = new QCheckBox(tr("&Play Windows Startup sound"), this);
+    m_startSound->setGeometry(15, 273, 340, 17);
+    connect(m_startSound, &QCheckBox::clicked, this, &SettingsTab::Modified);
+    m_fileLabel->setText(tr("&Sounds:"));
+    m_fileLabel->setGeometry(15, 296, 150, 16);
+    m_file->setGeometry(15, 315, 188, 22);
+    m_play->hide();
+    auto* test = new QPushButton(tr("&Test"), this);
+    test->setGeometry(210, 315, 75, 23);
+    QPixmap arrow(16, 16);
+    arrow.fill(Qt::transparent);
+    QPainter painter(&arrow);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(QPen(QColor(20, 110, 30), 1));
+    painter.setBrush(QColor(50, 160, 60));
+    painter.drawPolygon(QPolygonF({ { 4.5, 3 }, { 12.5, 8 }, { 4.5, 13 } }));
+    painter.end();
+    test->setIcon(QIcon(arrow));
+    test->setEnabled(false);
+    connect(test, &QPushButton::clicked, m_play, &QToolButton::click);
+    m_test = test;
+    m_browse->setGeometry(288, 315, 75, 23);
+    setTabOrder(m_schemes, m_saveAs);
+    setTabOrder(m_saveAs, m_delete);
+    setTabOrder(m_delete, m_events);
+    setTabOrder(m_events, m_startSound);
+    setTabOrder(m_startSound, m_file);
+    setTabOrder(m_file, test);
+    setTabOrder(test, m_browse);
+}
+
 QString SoundsTab::Event() const
 {
     auto const* item = m_events->currentItem();
@@ -164,6 +228,8 @@ void SoundsTab::ListSchemes()
 void SoundsTab::Load(ConfigFile const& settings)
 {
     m_inTaskbar->setChecked(settings.GetBool("Taskbar", "ShowVolume").value_or(true));
+    if (m_startSound)
+        m_startSound->setChecked(settings.GetBool("Sounds", "StartSound").value_or(true));
     ListSchemes();
     ShowScheme(QString::fromStdString(settings.Get("Sounds", "Scheme").value_or(Sound::DefaultScheme)));
 }
@@ -182,7 +248,18 @@ void SoundsTab::ShowScheme(QString const& name)
 
 void SoundsTab::ShowEvent()
 {
-    auto const speaker = QIcon::fromTheme(QStringLiteral("audio-volume-high"));
+    auto speaker = QIcon::fromTheme(QStringLiteral("audio-volume-high"));
+    // Windows Vista still has the small one of before for that.
+    if (auto const strip = XdgPaths::IsSince("Vista") ? ImportedBitmap("SoundEvents") : QPixmap(); strip.width() == 80) {
+        auto picture = strip.copy(32, 0, 16, 16).toImage().convertToFormat(QImage::Format_ARGB32);
+        for (int y = 0; y < picture.height(); ++y) {
+            for (int x = 0; x < picture.width(); ++x) {
+                if (picture.pixel(x, y) == 0xffff00ff)
+                    picture.setPixel(x, y, 0);
+            }
+        }
+        speaker = QIcon(QPixmap::fromImage(picture));
+    }
     QPixmap nothing(16, 16);
     nothing.fill(Qt::transparent);
     for (auto* item : m_events->findItems(QStringLiteral("*"), Qt::MatchWildcard | Qt::MatchRecursive)) {
@@ -207,6 +284,8 @@ void SoundsTab::ShowEvent()
     m_file->setEnabled(isEvent);
     m_browse->setEnabled(isEvent);
     m_play->setEnabled(isEvent && !file.isEmpty());
+    if (m_test)
+        m_test->setEnabled(m_play->isEnabled());
 }
 
 void SoundsTab::SetFile(QString const& file)
@@ -265,6 +344,14 @@ void SoundsTab::Save(ConfigFile& settings)
         settings.Remove("Sounds", "Scheme");
     else
         settings.Set("Sounds", "Scheme", name.toStdString());
+    if (m_startSound) {
+        if (m_startSound->isChecked())
+            settings.Remove("Sounds", "StartSound");
+        else
+            settings.Set("Sounds", "StartSound", "false");
+        // Later, as it reads the settings that are being saved
+        QTimer::singleShot(500, qApp, &StartSound::Remember);
+    }
     if (m_inTaskbar->isChecked())
         settings.Remove("Taskbar", "ShowVolume");
     else

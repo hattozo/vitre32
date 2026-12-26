@@ -14,9 +14,11 @@
 #include <QLabel>
 #include <QListWidget>
 #include <QMouseEvent>
+#include <QPainter>
 #include <QRadioButton>
 #include <QSignalBlocker>
 #include <QSlider>
+#include <QStyledItemDelegate>
 
 namespace Vitre {
 
@@ -179,15 +181,34 @@ static constexpr struct {
     { "pointer", QT_TRANSLATE_NOOP("Vitre::PointersTab", "Link Select") },
 };
 
+// Its picture is at the right in Windows Vista.
+class PointerDelegate final : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+    void paint(QPainter* painter, QStyleOptionViewItem const& option, QModelIndex const& index) const override
+    {
+        bool const isSelected = option.state & QStyle::State_Selected;
+        if (isSelected)
+            painter->fillRect(option.rect, option.palette.brush(QPalette::Active, QPalette::Highlight));
+        painter->setPen(option.palette.color(QPalette::Active, isSelected ? QPalette::HighlightedText : QPalette::Text));
+        painter->drawText(option.rect.adjusted(6, 0, -48, 0), Qt::AlignLeft | Qt::AlignVCenter, index.data().toString());
+        auto const picture = index.data(Qt::UserRole).value<QPixmap>();
+        painter->drawPixmap(option.rect.right() - 40, option.rect.y() + (option.rect.height() - picture.height()) / 2, picture);
+    }
+};
+
 PointersTab::PointersTab()
 {
     (new QGroupBox(tr("&Scheme"), this))->setGeometry(13, 14, 266, 53);
     m_schemes = new QComboBox(this);
     m_schemes->setGeometry(23, 35, 246, 21);
     m_schemes->setAccessibleName(tr("Scheme"));
-    m_schemes->addItem(tr("(None)"), QString());
+    auto const own = XdgPaths::IconTheme();
+    if (XdgPaths::FindResource("Icons/" + own + "-Classic"))
+        m_schemes->addItem(tr("(None)"), QString::fromLatin1(XdgPaths::ClassicPointers));
+    m_schemes->addItem(XdgPaths::IsSince("Vista") ? tr("Windows Aero (system scheme)") : tr("(None)"), QString());
     for (auto const& theme : PointerThemes()) {
-        // These belong to the version of Windows, which "(None)" stands for.
+        // These belong to the version of Windows, which are there already.
         if (!theme.startsWith(QLatin1String("Vitre32")))
             m_schemes->addItem(theme, theme);
     }
@@ -195,10 +216,17 @@ PointersTab::PointersTab()
     m_preview->setFrameStyle(QFrame::Panel | QFrame::Sunken);
     m_preview->setAlignment(Qt::AlignCenter);
     m_shadow = new QCheckBox(tr("&Enable pointer shadow"), this);
-    m_shadow->setGeometry(14, 76, 260, 17);
-    Text(this, tr("Pointers:"), 13, 103, 200);
     m_pointers = new QListWidget(this);
-    m_pointers->setGeometry(13, 122, 355, 220);
+    if (XdgPaths::IsSince("Vista")) {
+        Text(this, tr("Customize:"), 13, 80, 200);
+        m_pointers->setGeometry(13, 98, 355, 222);
+        m_pointers->setItemDelegate(new PointerDelegate(m_pointers));
+        m_shadow->setGeometry(14, 327, 260, 17);
+    } else {
+        m_shadow->setGeometry(14, 76, 260, 17);
+        Text(this, tr("Pointers:"), 13, 103, 200);
+        m_pointers->setGeometry(13, 122, 355, 220);
+    }
     m_pointers->setAccessibleName(tr("Pointers"));
     m_pointers->setIconSize({ 32, 32 });
     m_pointers->setLayoutDirection(Qt::LeftToRight);
@@ -220,12 +248,13 @@ void PointersTab::ShowScheme()
 {
     auto const chosen = m_schemes->currentData().toString();
     // Only Windows' own come without a shadow, too.
-    m_shadow->setEnabled(chosen.isEmpty());
-    auto const own = QString::fromStdString(XdgPaths::IconTheme());
+    bool const isClassic = chosen == QLatin1String(XdgPaths::ClassicPointers);
+    m_shadow->setEnabled(chosen.isEmpty() || isClassic);
+    auto const own = QString::fromStdString(XdgPaths::IconTheme()) + (isClassic ? QStringLiteral("-Classic") : QString());
     for (int i = 0; i < m_pointers->count(); ++i) {
         auto const file = QString::fromLatin1(s_pointers[i].file);
         QImage image;
-        if (!chosen.isEmpty())
+        if (!chosen.isEmpty() && !isClassic)
             image = LoadPointer(chosen, file);
         else if (!m_shadow->isChecked())
             image = LoadPointer(own + QStringLiteral("-NoShadow"), file);
@@ -248,7 +277,8 @@ void PointersTab::ShowPointer()
 
 void PointersTab::Load(ConfigFile const& settings)
 {
-    m_schemes->setCurrentIndex(std::max(0, m_schemes->findData(QString::fromStdString(settings.Get(s_section, "Pointers").value_or("")))));
+    int const chosen = m_schemes->findData(QString::fromStdString(settings.Get(s_section, "Pointers").value_or("")));
+    m_schemes->setCurrentIndex(chosen >= 0 ? chosen : m_schemes->findData(QString()));
     m_shadow->setChecked(settings.GetBool("Appearance", "CursorShadow").value_or(true));
     ShowScheme();
 }

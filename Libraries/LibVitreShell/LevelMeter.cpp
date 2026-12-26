@@ -13,6 +13,17 @@ namespace Vitre {
 LevelMeter::LevelMeter(int stream, QObject* parent)
     : QObject(parent)
 {
+    Listen(stream < 0 ? QStringLiteral("--device=@DEFAULT_MONITOR@") : QStringLiteral("--monitor-stream=%1").arg(stream));
+}
+
+LevelMeter::LevelMeter(QString const& source, QObject* parent)
+    : QObject(parent)
+{
+    Listen(QStringLiteral("--device=") + source);
+}
+
+void LevelMeter::Listen(QString const& what)
+{
     connect(&m_recorder, &QProcess::readyReadStandardOutput, this, [this] {
         auto const data = m_recorder.readAllStandardOutput();
         for (qsizetype i = 0; i + 1 < data.size(); i += 2) {
@@ -33,7 +44,7 @@ LevelMeter::LevelMeter(int stream, QObject* parent)
     if (QStandardPaths::findExecutable(QStringLiteral("parec")).isEmpty())
         return;
     QStringList arguments { QStringLiteral("--raw"), QStringLiteral("--format=s16"), QStringLiteral("--rate=8000"), QStringLiteral("--channels=1"), QStringLiteral("--latency-msec=50") };
-    arguments << (stream < 0 ? QStringLiteral("--device=@DEFAULT_MONITOR@") : QStringLiteral("--monitor-stream=%1").arg(stream));
+    arguments << what;
     m_recorder.start(QStringLiteral("parec"), arguments);
     m_timer.start(50);
 }

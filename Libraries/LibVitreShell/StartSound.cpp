@@ -3,6 +3,7 @@
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/Sound.h>
+#include <LibVitreCore/XdgPaths.h>
 
 #include <QCoreApplication>
 #include <QDir>
@@ -144,7 +145,9 @@ void Remember()
         auto output = code == 0 ? FromDump(dump->readAllStandardOutput()) : std::nullopt;
         if (!output)
             return;
-        double const own = Sound::FileFor(Event, Sound::CurrentScheme()) ? Sound::VolumePercent() / 100.0 : 0;
+        auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+        bool const isWanted = settings.GetBool("Sounds", "StartSound").value_or(true);
+        double const own = isWanted && Sound::FileFor(Event, Sound::CurrentScheme()) ? Sound::VolumePercent() / 100.0 : 0;
         output->volume *= own * own * own; // as in Sound.cpp
         Save(*output, directory);
     });
