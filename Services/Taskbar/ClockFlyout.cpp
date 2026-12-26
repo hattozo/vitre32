@@ -204,8 +204,9 @@ QList<OtherClock> OtherClocks()
         return clocks;
     auto const settings = ReadSettings();
     for (auto const* number : { "1", "2" }) {
-        QTimeZone const zone(QByteArray::fromStdString(settings.Get("Clock", std::string("Zone") + number).value_or("")));
-        if (zone.isValid())
+        auto const id = settings.Get("Clock", std::string("Zone") + number).value_or("");
+        QTimeZone const zone(QByteArray::fromStdString(id));
+        if (!id.empty() && zone.isValid()) // Without a name, it would be that of the system.
             clocks << OtherClock { QString::fromStdString(settings.Get("Clock", std::string("Name") + number).value_or("")), zone };
     }
     return clocks;

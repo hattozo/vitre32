@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "PowerManager.h"
 #include "SessionEnd.h"
+#include "Look.h"
 #include "TaskbarWindow.h"
 
 #include <LibVitreCore/Log.h>
@@ -8,8 +9,32 @@
 #include <LibVitreWayland/LayerShell.h>
 
 #include <QApplication>
+#include <QHelpEvent>
+#include <QToolTip>
+#include <QWidget>
 #include <QScreen>
 #include <QTimer>
+
+namespace {
+
+// In Windows 7, the tooltips of the taskbar lie directly above it.
+class TipPlacer final : public QObject {
+public:
+    using QObject::QObject;
+    bool eventFilter(QObject* object, QEvent* event) override
+    {
+        if (event->type() != QEvent::ToolTip || !object->isWidgetType())
+            return false;
+        auto* widget = static_cast<QWidget*>(object);
+        // Some have their own way to find the text.
+        if (widget->toolTip().isEmpty() || !qobject_cast<Vitre::TaskbarWindow const*>(widget->window()) || !Vitre::HasSevenLook())
+            return false;
+        QToolTip::showText(Vitre::TipPoint(*widget, static_cast<QHelpEvent*>(event)->globalPos(), widget->toolTip()), widget->toolTip(), widget);
+        return true;
+    }
+};
+
+}
 
 int main(int argc, char** argv)
 {
@@ -18,6 +43,7 @@ int main(int argc, char** argv)
     app.setApplicationName(QStringLiteral("Taskbar"));
     app.setDesktopFileName(QStringLiteral("org.vitre32.Taskbar"));
     app.setQuitOnLastWindowClosed(false);
+    app.installEventFilter(new TipPlacer(&app));
 
     ShellClient shell;
     PowerManager const power(shell);

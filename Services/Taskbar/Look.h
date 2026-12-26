@@ -8,7 +8,9 @@
 #include <LibVitreWayland/ShellClient.h>
 
 #include <QMargins>
+#include <QFontMetrics>
 #include <QPainter>
+#include <QToolTip>
 #include <QScreen>
 #include <QWidget>
 
@@ -68,6 +70,17 @@ inline QRect BarOnScreen(QWidget const& widget)
 {
     auto const* window = widget.window();
     return QRect(window->mapToGlobal(QPoint(0, 0)), window->size()).marginsRemoved(OrbMargins());
+}
+
+// What QToolTip has to be told for a tooltip of the taskbar, which lies directly above
+// it in Windows 7. Qt adds 16 to it.
+inline QPoint TipPoint(QWidget const& widget, QPoint pointer, QString const& text)
+{
+    if (BarEdge != Qt::BottomEdge || !HasSevenLook())
+        return pointer;
+    QFontMetrics const metrics(QToolTip::font());
+    int const height = metrics.size(0, text).height() - metrics.height() + 20;
+    return { pointer.x(), BarOnScreen(widget).top() - height - 16 };
 }
 
 // Where something of that size opens from the taskbar: at the point along it, or

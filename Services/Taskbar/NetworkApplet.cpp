@@ -170,7 +170,7 @@ bool NetworkApplet::event(QEvent* event)
     if (event->type() == QEvent::ToolTip && XdgPaths::IsSince("7")) {
         auto const text = !m_state.isConnected ? tr("Not connected\nNo connections are available")
                                                : (m_network.isEmpty() ? tr("Network") : m_network) + QLatin1Char('\n') + (m_state.leadsOut ? tr("Internet access") : tr("No Internet access"));
-        QToolTip::showText(static_cast<QHelpEvent*>(event)->globalPos(), text, this);
+        QToolTip::showText(TipPoint(*this, static_cast<QHelpEvent*>(event)->globalPos(), text), text, this);
         return true;
     }
     if (event->type() == QEvent::ToolTip) {
