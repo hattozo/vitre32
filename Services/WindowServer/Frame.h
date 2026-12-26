@@ -37,6 +37,7 @@ public:
         // How far the glass goes on into the content. Without a title and an icon
         // then, as that is also seen there.
         int glassTop { 0 };
+        int glassBottom { 0 }; // the same from below, which changes nothing at the title
         bool operator==(Look const&) const = default;
     };
 

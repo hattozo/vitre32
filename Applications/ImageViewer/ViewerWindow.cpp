@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "ViewerWindow.h"
 
+#include "PhotoFoot.h"
+
 #include <LibVitreShell/NaturalOrder.h>
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreGlass/GlassBars.h>
+#include <LibVitreShell/Banner.h>
 #include <LibVitreShell/HelpMenu.h>
+#include <LibVitreShell/Launcher.h>
 
 #include <QActionGroup>
 #include <QApplication>
@@ -17,10 +22,14 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QPainter>
+#include <QPrintDialog>
+#include <QPrinter>
 #include <QProcess>
 #include <QScreen>
 #include <QTimer>
 #include <QToolBar>
+#include <QVBoxLayout>
 
 namespace Vitre {
 
@@ -43,7 +52,10 @@ ViewerWindow::ViewerWindow()
     CreateActions();
     connect(m_view, &ImageView::Changed, this, &ViewerWindow::Update);
     connect(m_view, &ImageView::DoubleClicked, this, &ViewerWindow::ToggleFullScreen);
-    resize(300, 250);
+    if (HasGlassBars())
+        resize(664, 520);
+    else
+        resize(300, 250);
     Update();
 }
 
@@ -126,6 +138,75 @@ void ViewerWindow::CreateActions()
         m_tools->addActions(actions);
     }
     setContextMenuPolicy(Qt::NoContextMenu);
+    if (HasGlassBars()) {
+        auto* line = new QAction(this);
+        line->setSeparator(true);
+        BuildGallery({ open, line, trash, copy, line, wallpaper, line, vertical, horizontal, line, full, line, quit });
+        m_foot->Connect({ in, out, original, fit, previous, next, left, right, trash });
+    }
+}
+
+// The window of the Photo Gallery for one picture
+void ViewerWindow::BuildGallery(QList<QAction*> const& file)
+{
+    menuBar()->hide();
+    m_tools->hide();
+    m_view->setFrameShape(QFrame::NoFrame);
+    auto back = m_view->palette();
+    back.setColor(QPalette::Base, GlassContentColor);
+    m_view->setPalette(back);
+    m_view->SetPlain();
+    takeCentralWidget();
+    auto* center = new QWidget;
+    auto* column = new QVBoxLayout(center);
+    column->setContentsMargins(0, 0, 0, 0);
+    column->setSpacing(0);
+    m_bar = new DarkBar;
+    auto* files = new QMenu(this);
+    files->addActions(file);
+    m_bar->AddButton(tr("&File"), ImportedBitmap("PhotoFile"), files);
+    auto const add = [this](QString const& text, char const* picture, QString const& hint, auto&& act) {
+        auto* button = m_bar->AddButton(text, ImportedBitmap(picture));
+        button->setToolTip(hint);
+        connect(button, &QAbstractButton::clicked, this, act);
+        auto* follows = new QAction(this); // enabled as all that need a picture
+        connect(follows, &QAction::changed, button, [button, follows] { button->setEnabled(follows->isEnabled()); });
+        m_needImage << follows;
+    };
+    add(tr("F&ix"), "PhotoFix", tr("Change this picture in Paint"), [this] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/Paint"), m_path }); });
+    add(tr("&Info"), "PhotoInfo", tr("Show the properties of this file"), [this] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager"), QStringLiteral("--properties"), m_path }); });
+    add(tr("&Print"), "PhotoPrint", {}, [this] { Print(); });
+    add(tr("&E-mail"), "PhotoMail", {}, [this] { Send(); });
+    add(tr("&Open"), "PhotoOpen", tr("Open this picture with another program"), [this] {
+        Launcher launcher;
+        launcher.AskAndOpen(QFileInfo(m_path), this);
+    });
+    m_bar->AddStretch();
+    column->addWidget(m_bar);
+    column->addWidget(m_view, 1);
+    column->addWidget(m_foot = new PhotoFoot(*this));
+    connect(m_foot, &PhotoFoot::SlideShowWanted, this, &ViewerWindow::StartSlideShow);
+    connect(m_foot, &PhotoFoot::Zoomed, m_view, &ImageView::SetScale);
+    setCentralWidget(center);
+}
+
+void ViewerWindow::Print()
+{
+    QPrinter printer(QPrinter::HighResolution);
+    if (QPrintDialog(&printer, this).exec() != QDialog::Accepted)
+        return;
+    QPainter painter(&printer);
+    auto const page = printer.pageRect(QPrinter::DevicePixel);
+    QRectF area({}, QSizeF(m_view->Image().size()).scaled(page.size(), Qt::KeepAspectRatio));
+    area.moveCenter(QRectF({}, page.size()).center());
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    painter.drawImage(area, m_view->Image());
+}
+
+void ViewerWindow::Send()
+{
+    if (!Launcher::Run({ QStringLiteral("xdg-email"), QStringLiteral("--attach"), m_path }))
+        QMessageBox::warning(this, tr("Windows Photo Gallery"), tr("No e-mail program could be started."));
 }
 
 void ViewerWindow::Open(QString const& path)
@@ -226,6 +307,14 @@ void ViewerWindow::ToggleFullScreen()
         showFullScreen();
     }
     bool const full = isFullScreen();
+    if (m_foot) {
+        m_bar->setVisible(!full);
+        m_foot->Show(!full);
+        auto back = m_view->palette();
+        back.setColor(QPalette::Base, full ? QColor(Qt::black) : GlassContentColor);
+        m_view->setPalette(back);
+        return;
+    }
     menuBar()->setVisible(!full);
     m_tools->setVisible(!full && m_showTools->isChecked());
     m_view->setFrameShape(full ? QFrame::NoFrame : QFrame::StyledPanel);
@@ -242,6 +331,11 @@ void ViewerWindow::Update()
         action->setEnabled(index > 0);
     for (auto* action : m_forward)
         action->setEnabled(index >= 0 && index + 1 < files.size());
+    if (m_foot) {
+        m_foot->SetScale(m_view->Scale(), shown);
+        setWindowTitle(shown ? tr("%1 - Windows Photo Gallery").arg(QFileInfo(m_path).completeBaseName()) : tr("Windows Photo Gallery"));
+        return;
+    }
     setWindowTitle(shown ? tr("%1 [%2x%3] %4% - Picture Viewer").arg(m_path).arg(m_view->Image().width()).arg(m_view->Image().height()).arg(qRound(m_view->Scale() * 100))
                          : tr("Image Viewer"));
 }

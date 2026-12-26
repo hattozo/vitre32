@@ -24,6 +24,7 @@ public:
     void SetScale(double);
     void Fit(bool enlarge);
     void SetScaling(Scaling);
+    void SetPlain() { m_isPlain = true; } // no squares below translucent pictures
     void Transform(QTransform const&);
 
     QSize sizeHint() const override { return { 300, 200 }; }
@@ -55,6 +56,7 @@ private:
     int m_frame { 0 };
     QTimer m_timer;
     double m_scale { 1 };
+    bool m_isPlain { false };
     bool m_fitted { true }; // follows the size of the window
     QPointF m_offset;       // of the center
     QPointF m_grabbedAt;

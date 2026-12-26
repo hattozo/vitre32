@@ -11,6 +11,8 @@
 #include "PlayerWindow.h"
 
 #include "Controls.h"
+#include "MediaLibrary.h"
+#include "PlayerFoot.h"
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
@@ -69,8 +71,8 @@ PlayerWindow::PlayerWindow()
     , m_area(new QWidget)
     , m_video(new QVideoWidget(m_area))
     , m_list(new QTreeWidget)
-    , m_position(new SeekBar)
-    , m_volume(new VolumeWedge)
+    , m_position(HasGlassBars() ? static_cast<JumpSlider*>(new GlassSlider(GlassSlider::Kind::Position)) : new SeekBar)
+    , m_volume(HasGlassBars() ? static_cast<JumpSlider*>(new GlassSlider(GlassSlider::Kind::Volume)) : new VolumeWedge)
     , m_time(new QLabel)
 {
     setWindowTitle(tr("Windows Media Player"));
@@ -109,12 +111,16 @@ PlayerWindow::PlayerWindow()
     connect(m_list, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem* item) { Play(m_list->indexOfTopLevelItem(item)); });
 
     CreateActions();
+    m_position->setAccessibleName(tr("Position"));
+    m_position->setPageStep(10000);
+    if (HasGlassBars()) {
+        setCentralWidget(MakeVistaWindow());
+        resize(784, 540);
+    } else {
     auto* player = new QWidget;
     auto* column = new QVBoxLayout(player);
     column->setContentsMargins(0, 0, 0, 0);
     column->setSpacing(0);
-    m_position->setAccessibleName(tr("Position"));
-    m_position->setPageStep(10000);
     column->addWidget(m_pages = MakePages());
     column->addWidget(m_screen, 1);
     column->addSpacing(4);
@@ -129,6 +135,7 @@ PlayerWindow::PlayerWindow()
     splitter->setChildrenCollapsible(false);
     setCentralWidget(splitter);
     resize(330, 400);
+    }
 
     m_previewTimer.setSingleShot(true);
     m_previewTimer.setInterval(s_previewTime);
@@ -224,7 +231,7 @@ void PlayerWindow::CreateActions()
     using M = MediaPicture;
     m_play = make(tr("&Play"), IconOf(M::Play), {}, [this] { m_player.play(); });
     m_pause = make(tr("P&ause"), IconOf(M::Pause), {}, [this] { m_player.pause(); });
-    auto* toggle = make(tr("&Play/Pause"), {}, { QKeySequence(Qt::Key_Space), QKeySequence(Qt::Key_MediaTogglePlayPause) }, [this] { TogglePause(); });
+    auto* toggle = m_toggle = make(tr("&Play/Pause"), {}, { QKeySequence(Qt::Key_Space), QKeySequence(Qt::Key_MediaTogglePlayPause) }, [this] { TogglePause(); });
     m_stop = make(tr("&Stop"), IconOf(M::Stop), { QKeySequence(Qt::Key_Period), QKeySequence(Qt::Key_MediaStop) }, [this] {
         m_player.stop();
         m_visualization->Reset();
@@ -333,6 +340,8 @@ void PlayerWindow::CreateActions()
     }
     auto* shuffle = make(tr("S&huffle"), {}, { QKeySequence(Qt::CTRL | Qt::Key_H) }, [this](bool on) { SetShuffle(on); });
     shuffle->setCheckable(true);
+    m_shuffleAction = shuffle;
+    m_repeatAll = loops->actions().last();
     play->addAction(shuffle);
     auto* volume = play->addMenu(tr("Vo&lume"));
     volume->addAction(make(tr("&Up"), {}, { QKeySequence(Qt::CTRL | Qt::Key_Up) }, [this] { m_volume->setValue(m_volume->value() + 5); }));
@@ -340,6 +349,79 @@ void PlayerWindow::CreateActions()
     volume->addAction(m_mute);
     AddHelpMenu(*this, tr("Windows Media Player"));
     setContextMenuPolicy(Qt::NoContextMenu);
+}
+
+// Media Player 11: pages at the top, and the controls on the glass at the bottom
+QWidget* PlayerWindow::MakeVistaWindow()
+{
+    menuBar()->hide();
+    MakeInfo()->setParent(this); // only what the labels say is of use
+    m_info = m_show->parentWidget()->parentWidget();
+    m_info->hide();
+    auto* bar = new DarkBar;
+    m_pages = bar;
+    bar->AddTravel(*m_previous, *m_next);
+    m_nowPlayingTab = bar->AddTab(tr("Now Playing"));
+    m_libraryTab = bar->AddTab(tr("Library"));
+    bar->AddStretch();
+    // The menus of before, which Alt shows, too
+    auto* menus = new QMenu(this);
+    menus->addActions(menuBar()->actions());
+    bar->AddButton(tr("&Menu"), {}, menus);
+
+    m_library = new MediaLibrary;
+    auto* now = new QSplitter;
+    m_screen->setFrameShape(QFrame::NoFrame);
+    m_list->setFrameShape(QFrame::NoFrame);
+    m_list->setProperty("vitreExplorer", true);
+    now->addWidget(m_screen);
+    now->addWidget(m_list);
+    now->setStretchFactor(0, 1);
+    now->setSizes({ 560, 220 });
+    now->setChildrenCollapsible(false);
+    now->setHandleWidth(1);
+    m_page = new QStackedWidget;
+    m_page->addWidget(now);
+    m_page->addWidget(m_library);
+    connect(m_nowPlayingTab, &QAbstractButton::clicked, this, [this] { ShowPage(false); });
+    connect(m_libraryTab, &QAbstractButton::clicked, this, [this] { ShowPage(true); });
+    connect(m_library, &MediaLibrary::Wanted, this, [this](QStringList const& files, int first) {
+        Open(files);
+        if (first > 0)
+            Play(first);
+    });
+
+    auto* repeat = new QAction(tr("Turn repeat on"), this);
+    repeat->setCheckable(true);
+    connect(repeat, &QAction::toggled, this, [this, repeat](bool on) {
+        repeat->setText(on ? tr("Turn repeat off") : tr("Turn repeat on"));
+        if (on != m_repeatAll->isChecked())
+            on ? m_repeatAll->trigger() : static_cast<QActionGroup*>(m_repeatAll->actionGroup())->actions().first()->trigger();
+    });
+    connect(m_repeatAll, &QAction::toggled, repeat, &QAction::setChecked);
+    auto* full = new QAction(tr("View full screen"), this);
+    connect(full, &QAction::triggered, this, [this] { ToggleFullScreen(); });
+    auto* compact = new QAction(tr("Switch to compact mode"), this);
+    connect(compact, &QAction::triggered, this, [this] { SetSize(m_size == Size::Standard ? Size::Compact : Size::Standard); });
+    m_volume->setAccessibleName(tr("Volume"));
+    m_foot = new PlayerFoot(*this, *m_position, *m_volume, { m_shuffleAction, repeat, m_stop, m_previous, m_toggle, m_next, m_mute, full, compact });
+    m_tools = m_foot;
+
+    auto* window = new QWidget;
+    auto* column = new QVBoxLayout(window);
+    column->setContentsMargins(0, 0, 0, 0);
+    column->setSpacing(0);
+    column->addWidget(bar);
+    column->addWidget(m_page, 1);
+    column->addWidget(m_foot);
+    ShowPage(true);
+    return window;
+}
+
+void PlayerWindow::ShowPage(bool library)
+{
+    (library ? m_libraryTab : m_nowPlayingTab)->setChecked(true);
+    m_page->setCurrentIndex(library ? 1 : 0);
 }
 
 static QToolButton* FlatButton(QAction* action, QSize icon, QSize size)
@@ -478,6 +560,14 @@ void PlayerWindow::SetSize(Size size)
     m_size = size;
     auto const picture = m_screen->size();
     m_pages->setVisible(size == Size::Standard);
+    if (m_foot) {
+        // The smaller ones only show what is played.
+        if (size != Size::Standard)
+            ShowPage(false);
+        if (!isMaximized() && !isFullScreen())
+            size == Size::Standard ? resize(784, 540) : resize(430, size == Size::Compact ? 330 : 200);
+        return;
+    }
     m_info->setVisible(size == Size::Standard);
     menuBar()->setVisible(size != Size::Minimal && !isFullScreen());
     if (isMaximized() || isFullScreen())
@@ -512,6 +602,8 @@ void PlayerWindow::Open(QStringList const& files)
     }
     if (m_playlist.size() > 1)
         ShowPlaylist(true);
+    if (m_foot)
+        ShowPage(false);
     Play(m_shuffle ? m_order.first() : 0);
 }
 
@@ -648,6 +740,11 @@ void PlayerWindow::UpdateState()
         PlaceVideo();
     // Music does not need the screen.
     m_inhibitor.Set(playing && HasVideo());
+    if (m_foot) {
+        m_foot->SetPlaying(playing);
+        m_toggle->setEnabled(loaded);
+        UpdateTime();
+    }
     ShowControls(true);
 }
 
@@ -657,11 +754,14 @@ void PlayerWindow::UpdateTime()
         m_position->setValue(int(m_player.position()));
     auto const elapsed = MediaFiles::FormatTime(m_player.position());
     m_time->setText(m_player.source().isEmpty() ? QString() : m_player.duration() > 0 ? QStringLiteral("%1 / %2").arg(elapsed, MediaFiles::FormatTime(m_player.duration())) : elapsed);
+    if (m_foot)
+        m_foot->SetTexts(m_current < 0 ? QString() : m_title, m_isPreparing ? tr("Preparing...") : m_time->text());
 }
 
 void PlayerWindow::UpdateTitle()
 {
     if (m_current < 0) {
+        m_title.clear();
         for (auto* label : { m_show, m_clip, m_author })
             label->clear();
         return;
@@ -673,12 +773,16 @@ void PlayerWindow::UpdateTitle()
         artist = data.stringValue(QMediaMetaData::AlbumArtist);
     if (title.isEmpty())
         title = QFileInfo(m_playlist[m_current]).fileName();
+    m_title = title == QFileInfo(m_playlist[m_current]).fileName() ? QFileInfo(m_playlist[m_current]).completeBaseName() : title;
     m_show->setText(data.stringValue(QMediaMetaData::AlbumTitle));
     m_clip->setText(title);
     m_author->setText(artist);
     if (title != QFileInfo(m_playlist[m_current]).fileName() && !artist.isEmpty())
         title += QStringLiteral(" - ") + artist;
-    setWindowTitle(tr("%1 - Windows Media Player").arg(title));
+    if (m_foot)
+        UpdateTime(); // whose title is always the same
+    else
+        setWindowTitle(tr("%1 - Windows Media Player").arg(title));
 
     auto cover = data.value(QMediaMetaData::CoverArtImage).value<QImage>();
     for (auto const* name : { "cover.png", "cover.jpg", "folder.jpg" }) {
@@ -720,9 +824,15 @@ void PlayerWindow::ToggleFullScreen()
         m_maximized = isMaximized();
         showFullScreen();
     }
-    menuBar()->setVisible(!isFullScreen() && m_size != Size::Minimal);
+    if (m_foot) {
+        menuBar()->hide();
+        if (isFullScreen())
+            ShowPage(false);
+    } else {
+        menuBar()->setVisible(!isFullScreen() && m_size != Size::Minimal);
+        m_info->setVisible(!isFullScreen() && m_size == Size::Standard);
+    }
     m_pages->setVisible(!isFullScreen() && m_size == Size::Standard);
-    m_info->setVisible(!isFullScreen() && m_size == Size::Standard);
     if (isFullScreen())
         m_list->hide();
     else
@@ -732,8 +842,13 @@ void PlayerWindow::ToggleFullScreen()
 
 void PlayerWindow::ShowControls(bool show)
 {
-    m_position->setVisible(show);
-    m_tools->setVisible(show);
+    if (m_foot) {
+        if (m_foot->isHidden() == show)
+            m_foot->Show(show);
+    } else {
+        m_position->setVisible(show);
+        m_tools->setVisible(show);
+    }
     for (auto* widget : { m_area, static_cast<QWidget*>(m_video) })
         show ? widget->unsetCursor() : widget->setCursor(Qt::BlankCursor);
     if (show && isFullScreen())
@@ -769,6 +884,8 @@ void PlayerWindow::keyPressEvent(QKeyEvent* event)
 {
     if (event->key() == Qt::Key_Escape && isFullScreen())
         ToggleFullScreen();
+    else if (event->key() == Qt::Key_Alt && m_foot && !isFullScreen())
+        menuBar()->setVisible(menuBar()->isHidden());
     else if (event->key() == Qt::Key_Up)
         m_volume->setValue(m_volume->value() + 5);
     else if (event->key() == Qt::Key_Down)

@@ -31,7 +31,7 @@ void DrawShadow(Canvas&, Rect const& frame, Theme const&, WindowState);
 // The outline and the light in the corners. The place of the content stays empty.
 // It begins `extended` pixels lower if the glass goes on into the window, as in
 // Explorer, which draws that part with the same function.
-void DrawBorder(Canvas&, Rect const& frame, Theme const&, WindowState, bool maximized, int extended = 0);
+void DrawBorder(Canvas&, Rect const& frame, Theme const&, WindowState, bool maximized, int extended = 0, int extendedBelow = 0);
 // Only the outline, for a sheet of glass with nothing in it
 void DrawOutline(Canvas&, Rect const& sheet, Theme const&);
 // The border of a small window without a title, such as those of the tray. It is

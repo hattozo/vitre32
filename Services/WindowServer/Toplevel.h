@@ -61,7 +61,7 @@ public:
     bool CanMinimize() const { return !m_dialog && !HasParent(); }
     void MarkAsDialog();
     // Joins the upper part of the content with the title.
-    void ExtendGlass(int height);
+    void ExtendGlass(int top, int bottom);
     // Above the start button and without one in the taskbar, before it is mapped.
     void PlaceInCorner() { m_inCorner = true; }
     bool CanMaximize() const;
@@ -169,6 +169,7 @@ private:
     wlr_ext_image_capture_source_v1* m_captureSource { nullptr };
     std::unique_ptr<Frame> m_frame;
     int m_glassTop { 0 };
+    int m_glassBottom { 0 };
     std::unique_ptr<Shadow> m_shadow;
     std::unique_ptr<GlassNode> m_testGlass; // around the frame, with VITRE_TEST_GLASS
     std::unique_ptr<GeometryLabel> m_geometryLabel; // while grabbed

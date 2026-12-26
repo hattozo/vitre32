@@ -123,7 +123,7 @@ void SurfaceEffects::Apply(Entry& entry)
 {
     if (auto* window = m_server.ToplevelFor(entry.surface)) {
         if (std::exchange(entry.isGlassNew, false))
-            window->ExtendGlass(entry.glassArea.height);
+            window->ExtendGlass(entry.glassArea.y > 0 ? 0 : entry.glassArea.height, entry.glassArea.y > 0 ? entry.glassArea.height : 0);
         return;
     }
     auto* tree = TreeOf(entry.surface);

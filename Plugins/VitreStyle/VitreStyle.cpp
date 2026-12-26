@@ -471,6 +471,16 @@ void VitreStyle::drawControl(ControlElement element, QStyleOption const* option,
     auto const rect = FromQRect(option->rect);
 
     switch (element) {
+    case CE_ItemViewItem:
+        // On the light rows of Explorer in Windows Vista, letters stay black.
+        if (auto const* item = qstyleoption_cast<QStyleOptionViewItem const*>(option); item && widget && widget->property("vitreExplorer").toBool() && HasVistaControls(theme)) {
+            auto dark = *item;
+            for (auto const group : { QPalette::Active, QPalette::Inactive })
+                dark.palette.setColor(group, QPalette::HighlightedText, item->palette.color(group, QPalette::Text));
+            QProxyStyle::drawControl(element, &dark, painter, widget);
+            return;
+        }
+        break;
     case CE_MenuItem:
         if (auto const* item = qstyleoption_cast<QStyleOptionMenuItem const*>(option)) {
             DrawMenuItem(*item, *painter, widget);

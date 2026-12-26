@@ -48,6 +48,7 @@ foreach(component
         Plugins/VitrePlatformTheme
         Libraries/LibVitreShell
         Libraries/LibVitreWayland
+        Libraries/LibVitreGlass
         Libraries/LibVitreSettings
         Libraries/LibVitreCapture
         Libraries/LibVitreMedia

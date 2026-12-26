@@ -136,9 +136,9 @@ void ImageView::paintEvent(QPaintEvent* event)
     {
         QPainter painter(this);
         painter.setClipRect(contentsRect());
-        if (IsEmpty()) {
+        if (IsEmpty() || m_isPlain)
             painter.fillRect(contentsRect(), palette().color(QPalette::Base));
-        } else {
+        if (!IsEmpty()) {
             auto const light = palette().color(QPalette::Base);
             auto const dark = QColor::fromRgbF(light.redF() * 0.9f, light.greenF() * 0.9f, light.blueF() * 0.9f);
             QPixmap pattern(2 * s_cell, 2 * s_cell);
@@ -147,7 +147,8 @@ void ImageView::paintEvent(QPaintEvent* event)
             cells.fillRect(0, 0, s_cell, s_cell, dark);
             cells.fillRect(s_cell, s_cell, s_cell, s_cell, dark);
             cells.end();
-            painter.drawTiledPixmap(contentsRect(), pattern);
+            if (!m_isPlain)
+                painter.drawTiledPixmap(contentsRect(), pattern);
 
             QSizeF const size = QSizeF(m_image.size()) * m_scale;
             QRectF target(QPointF(), size);

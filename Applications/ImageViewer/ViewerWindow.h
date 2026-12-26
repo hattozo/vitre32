@@ -9,6 +9,9 @@ class QToolBar;
 
 namespace Vitre {
 
+class DarkBar;
+class PhotoFoot;
+
 class ViewerWindow final : public QMainWindow {
     Q_OBJECT
 public:
@@ -27,6 +30,9 @@ protected:
 private:
     enum class Direction { First, Previous, Next, Last };
     void CreateActions();
+    void BuildGallery(QList<QAction*> const& file); // the look of Windows Vista
+    void Print();
+    void Send();
     void Go(Direction);
     QStringList Neighbors() const; // the pictures in the same directory, sorted
     void MoveToTrash();
@@ -36,6 +42,8 @@ private:
 
     ImageView* m_view;
     QToolBar* m_tools;
+    DarkBar* m_bar { nullptr }; // both only there
+    PhotoFoot* m_foot { nullptr };
     QString m_path;
     bool m_sized { false };
     bool m_maximized { false }; // before it filled the screen

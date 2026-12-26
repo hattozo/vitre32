@@ -76,7 +76,7 @@ void DrawShadow(Canvas& canvas, Rect const& f, Theme const& theme, WindowState s
     DrawSoft(canvas, { f.Right(), f.y, ShadowRight, f.height }, *skin, "dwmwindow.rightshadow", number, false);
 }
 
-void DrawBorder(Canvas& canvas, Rect const& f, Theme const& theme, WindowState state, bool maximized, int extended)
+void DrawBorder(Canvas& canvas, Rect const& f, Theme const& theme, WindowState state, bool maximized, int extended, int extendedBelow)
 {
     auto const* skin = theme.GetSkin();
     if (!skin)
@@ -114,7 +114,7 @@ void DrawBorder(Canvas& canvas, Rect const& f, Theme const& theme, WindowState s
         light("dwmwindow.rightreflection", true);
         double const opacity = PercentOf(*skin, std::string("dwmwindow.sidehighlight") + name, "opacity", 0);
         // It ends at a quarter of the content.
-        int const height = (f.height - top - border) / 4 + 6;
+        int const height = (f.height - top - border - extendedBelow) / 4 + 6;
         for (int const x : { f.x + 2, f.Right() - border + 2 })
             skin->DrawFaded(canvas, { x, f.y + top - 6, border - 4, height }, "dwmwindow.sidehighlight", number, opacity);
     }
@@ -132,9 +132,10 @@ void DrawBorder(Canvas& canvas, Rect const& f, Theme const& theme, WindowState s
         skin->DrawPiece(canvas, { f.Right() - border, y, border, height }, part, number, { size.width - half, 0, half, size.height }, margins);
     };
     outline("dwmwindow.topframe", f.y, top, { 0, 0, 6, 2 });
-    outline("dwmwindow.bottomframe", f.Bottom() - border, border, { 0, 0, 2, 6 });
-    skin->Draw(canvas, { f.x, f.y + top, border, f.height - top - border }, "dwmwindow.leftframe", number);
-    skin->Draw(canvas, { f.Right() - border, f.y + top, border, f.height - top - border }, "dwmwindow.rightframe", number);
+    int const bottom = border + extendedBelow;
+    outline("dwmwindow.bottomframe", f.Bottom() - bottom, bottom, { 0, 0, 2, 6 });
+    skin->Draw(canvas, { f.x, f.y + top, border, f.height - top - bottom }, "dwmwindow.leftframe", number);
+    skin->Draw(canvas, { f.Right() - border, f.y + top, border, f.height - top - bottom }, "dwmwindow.rightframe", number);
 }
 
 void DrawOutline(Canvas& canvas, Rect const& sheet, Theme const& theme)

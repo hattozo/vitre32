@@ -107,8 +107,8 @@ set_target_properties(TestMidi PROPERTIES AUTOMOC ON)
 
 set(image_viewer "${PROJECT_SOURCE_DIR}/Applications/ImageViewer")
 vitre_add_test(TestImageViewer
-    SOURCES ImageViewer/TestImageViewer.cpp ${image_viewer}/ImageView.cpp ${image_viewer}/ViewerWindow.cpp
-    LIBRARIES LibVitreShell LibVitreCore Qt6::Widgets Qt6::Test)
+    SOURCES ImageViewer/TestImageViewer.cpp ${image_viewer}/ImageView.cpp ${image_viewer}/PhotoFoot.cpp ${image_viewer}/ViewerWindow.cpp
+    LIBRARIES LibVitreGlass LibVitreShell LibVitreCore Qt6::PrintSupport Qt6::Widgets Qt6::Test)
 target_include_directories(TestImageViewer PRIVATE "${image_viewer}")
 set_target_properties(TestImageViewer PROPERTIES AUTOMOC ON)
 add_dependencies(TestImageViewer VitreStyle VitrePlatformTheme)

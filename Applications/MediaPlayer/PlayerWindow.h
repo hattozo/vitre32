@@ -15,6 +15,7 @@
 #include <QMediaPlayer>
 #include <QTimer>
 
+class QAbstractButton;
 class QActionGroup;
 class QGridLayout;
 class QLabel;
@@ -25,8 +26,12 @@ class QVideoWidget;
 
 namespace Vitre {
 
+class MediaLibrary;
+class PlayerFoot;
+
 // Plays music, videos and MIDI files, one after the other. It looks like the
-// Windows Media Player 6.4 of Windows 2000. Music has a visualization.
+// Windows Media Player 6.4 of Windows 2000, or like version 11 in Windows Vista. Music
+// has a visualization.
 class PlayerWindow final : public QMainWindow {
     Q_OBJECT
 public:
@@ -57,6 +62,8 @@ protected:
 
 private:
     void CreateActions();
+    QWidget* MakeVistaWindow();
+    void ShowPage(bool library);
     QWidget* MakePages();
     QWidget* MakeButtons();
     QWidget* MakeInfo();
@@ -98,6 +105,14 @@ private:
     bool m_isPreparing { false };
     Size m_size { Size::Standard };
 
+    // Only in Windows Vista
+    PlayerFoot* m_foot { nullptr };
+    MediaLibrary* m_library { nullptr };
+    QStackedWidget* m_page { nullptr };
+    QAbstractButton* m_nowPlayingTab { nullptr };
+    QAbstractButton* m_libraryTab { nullptr };
+    QString m_title;
+
     QStackedWidget* m_screen; // one of the next three
     QLabel* m_logo;
     Visualization* m_visualization;
@@ -115,6 +130,9 @@ private:
     JumpSlider* m_position;
     JumpSlider* m_volume;
     QLabel* m_time;
+    QAction* m_toggle;
+    QAction* m_shuffleAction;
+    QAction* m_repeatAll;
     QAction* m_play;
     QAction* m_pause;
     QAction* m_stop;

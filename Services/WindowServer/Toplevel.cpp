@@ -610,6 +610,7 @@ void Toplevel::RefreshFrame(bool force)
     look.pressed = m_pressedButton;
     look.glass = m_server.HasGlass();
     look.glassTop = std::clamp(m_glassTop, 0, box.height);
+    look.glassBottom = std::clamp(m_glassBottom, 0, box.height - look.glassTop);
     if (look.glassTop > 0)
         look.title.clear();
     m_frame->Update(look, m_server.CurrentTheme(), m_server.TitleText(), force);
@@ -630,9 +631,10 @@ void Toplevel::RefreshFrame(bool force)
     m_testGlass->Update(glass);
 }
 
-void Toplevel::ExtendGlass(int height)
+void Toplevel::ExtendGlass(int top, int bottom)
 {
-    if (std::exchange(m_glassTop, height) != height)
+    bool const isNew = std::exchange(m_glassTop, top) != top;
+    if (std::exchange(m_glassBottom, bottom) != bottom || isNew)
         RefreshFrame();
 }
 
