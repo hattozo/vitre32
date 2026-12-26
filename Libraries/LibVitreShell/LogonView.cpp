@@ -48,24 +48,6 @@ static QFont LogonFont(int points)
 static QPixmap Bitmap(QString const& name) { return ImportedBitmap(name.toLatin1().constData()); }
 
 // The corners keep their size.
-static void DrawStretched(QPainter& painter, QRect const& to, QPixmap const& picture, QMargins const& m)
-{
-    if (picture.isNull())
-        return;
-    int const fromX[] { 0, m.left(), picture.width() - m.right(), picture.width() };
-    int const fromY[] { 0, m.top(), picture.height() - m.bottom(), picture.height() };
-    int const toX[] { to.left(), to.left() + m.left(), to.right() + 1 - m.right(), to.right() + 1 };
-    int const toY[] { to.top(), to.top() + m.top(), to.bottom() + 1 - m.bottom(), to.bottom() + 1 };
-    for (int row = 0; row < 3; ++row) {
-        for (int column = 0; column < 3; ++column) {
-            QRect const source(QPoint(fromX[column], fromY[row]), QPoint(fromX[column + 1] - 1, fromY[row + 1] - 1));
-            QRect const target(QPoint(toX[column], toY[row]), QPoint(toX[column + 1] - 1, toY[row + 1] - 1));
-            if (source.isValid() && target.isValid())
-                painter.drawPixmap(target, picture, source);
-        }
-    }
-}
-
 class LogonButton final : public QAbstractButton {
 public:
     enum class Kind { Generic, Icon, Power, PowerMore, Go, Link };

@@ -360,6 +360,8 @@ int RunComponents(char const* self)
     // In a nested session, the desktop around it shows them.
     if (!std::getenv("VITRE_NESTED"))
         components.push_back({ .program = "Notifications", .isSession = false });
+    if (!std::getenv("VITRE_NESTED") && IsInstalled("pkaction"))
+        components.push_back({ .program = "PolkitAgent", .isSession = false });
     // It is only built where there is PipeWire. In a nested session, programs
     // ask the desktop around it.
     if (std::error_code ec; !std::getenv("VITRE_NESTED") && fs::exists(programs / "Portal", ec))

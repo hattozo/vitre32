@@ -62,6 +62,7 @@ foreach(component
         Services/Login
         Services/KeepScreen
         Services/Notifications
+        Services/PolkitAgent
         Services/Portal
         Services/WineStyle
         Applications/Applets

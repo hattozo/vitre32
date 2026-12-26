@@ -312,8 +312,16 @@ add_test(NAME TestXwayland
 set_tests_properties(TestXwayland PROPERTIES TIMEOUT 90 SKIP_RETURN_CODE 77
     ENVIRONMENT "VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res")
 
-# The portal is not built without PipeWire.
 find_program(PYTHON3 python3)
+if(PYTHON3)
+    add_test(NAME TestPolkitAgent
+        COMMAND "${PYTHON3}" "${CMAKE_CURRENT_SOURCE_DIR}/PolkitAgent/TestPolkitAgent.py" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/WindowServer/RunHeadless.sh")
+    set_tests_properties(TestPolkitAgent PROPERTIES TIMEOUT 90 SKIP_RETURN_CODE 77
+        ENVIRONMENT "VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins;QT_QPA_PLATFORMTHEME=vitre32")
+endif()
+
+# The portal is not built without PipeWire.
 if(TARGET Portal AND PYTHON3)
     add_test(NAME TestPortal
         COMMAND "${PYTHON3}" "${CMAKE_CURRENT_SOURCE_DIR}/Portal/TestPortal.py" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"

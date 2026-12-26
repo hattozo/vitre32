@@ -22,5 +22,7 @@ private:
 
 // A bitmap from the user's ISO. Null without one.
 QPixmap ImportedBitmap(char const* name);
+// In nine pieces, of which those at the corners keep their size
+void DrawStretched(QPainter&, QRect const& to, QPixmap const&, QMargins const&);
 
 }

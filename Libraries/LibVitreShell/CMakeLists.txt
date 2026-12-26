@@ -14,8 +14,10 @@ add_library(LibVitreShell STATIC
     Launcher.cpp
     LevelMeter.cpp
     LogonView.cpp
+    ConsentPanel.cpp
     MissingParts.cpp
     OpenWithDialog.cpp
+    PasswordDialog.cpp
     PathBar.cpp
     Places.cpp
     Power.cpp
@@ -25,6 +27,7 @@ add_library(LibVitreShell STATIC
     RootCommand.cpp
     RootDialog.cpp
     RootFiles.cpp
+    SecureScreen.cpp
     Thumbnails.cpp
     TrashCan.cpp
     Usage.cpp
@@ -32,4 +35,4 @@ add_library(LibVitreShell STATIC
     VolumeSlider.cpp
     WinePrograms.cpp)
 set_target_properties(LibVitreShell PROPERTIES OUTPUT_NAME Vitre32Shell AUTOMOC ON)
-target_link_libraries(LibVitreShell PUBLIC LibVitreCore LibVitreImport Qt6::Widgets PRIVATE Qt6::DBus Qt6::Network LibVitreQtTheme)
+target_link_libraries(LibVitreShell PUBLIC LibVitreCore LibVitreImport Qt6::Widgets PRIVATE Qt6::DBus Qt6::Network LibVitreQtTheme LibVitreWayland)
