@@ -27,15 +27,15 @@ A test that exits with 77 is skipped, for example without a graphics card (`...G
 
 The Qt-free test programs always run all their `TEST()` cases. `TestStyle` is a Qt Test and takes a case name, but needs the environment that `Tests/CMakeLists.txt` sets.
 
-Sanitizers (plugins and system libraries leak by design, hence no leak check):
+Sanitizers (plugins and system libraries leak by design, hence no leak check, and `TestTaskbar` crashes Task Manager on purpose):
 
 ```sh
 cmake -B BuildSan -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
     -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all"
-cmake --build BuildSan && ASAN_OPTIONS=detect_leaks=0 ctest --test-dir BuildSan --output-on-failure
+cmake --build BuildSan && ASAN_OPTIONS=detect_leaks=0:handle_segv=0 ctest --test-dir BuildSan --output-on-failure
 ```
 
-To see something without a screen, run any command as the session of a headless compositor, usually a script that starts programs, waits and takes a picture. `Build/Bin/Screenshot file.ppm [x y]...` clicks at the points, then captures (the points are those of a screen of 1280x720, whatever its size); it can also hover, right-click, press keys hold Alt+Tab, and record an effect in several frames (options at the top of `Tests/WindowServer/Screenshot.cpp`).
+To see something without a screen, run any command as the session of a headless compositor, usually a script that starts programs, waits and takes a picture. `Build/Bin/Screenshot file.ppm [x y]...` clicks at the points, then captures (the points are those of a screen of 1280x720, whatever its size); it can also hover, right-click, press keys hold Alt+Tab, and record an effect in several frames (options at the top of `Tests/WindowServer/Screenshot.cpp`). `--script` reads steps from its input (`move`, `down`, `up`, `right`, `key`, `wait`, `shot`, `film`), so that a menu stays open between them.
 
 ```sh
 VITRE_RES_DIR=$PWD/Base/Res QT_PLUGIN_PATH=$PWD/Build/QtPlugins XDG_DATA_DIRS=$PWD/Build/Share:/usr/share \
@@ -68,6 +68,22 @@ A real session has a scheme from its first moment on, and a script that writes t
 **Windows 7.** `7.ini` continues `Vista.ini` (`[Same] As`): it has only what is new or elsewhere, and `name = -` for what is gone. Its style has other numbers for some parts (`dwmwindow7`, `commandmodule7` in `StyleNames.ini`), and its Start button comes from `explorer.exe` (`AddStartButton`). `HasSevenLook()` tells its taskbar from that of Vista. `SuperBar` has its buttons, one for each program, pinned or not (`[Taskbar] Pinned`), with the light in the color of the icon; `ThumbnailBar` the live pictures of all windows of a program (`add_thumbnail`), and `JumpList` the menu above a button. `OrbMenu` has a third set of `Measures`. In Explorer, the bars and `LinksPane` ask `IsSince("7")`; `ControlPages` has a light pane then, and none on its home. The measures are from the real one (`~/Documents/win7/Run.sh --try`, in VMware; `~/Documents/win7/Captures`). `DrawLetters` in `LogonView` has the shadow below the letters. The sound of the start is heard even without the animation, by the user's wish (`OrbWindow::IsFirst`). What starts the login screen there is the animation of its boot screen (`BootFlag`, 105 pictures), only if the user turns it on.
 
 **Motion of Windows 7.** Filmed in the real one (`Captures/Motion`): Peek waits half a second and fades for 0.25 s, jump lists and thumbnails rise 16 pixels in 0.17 s and sink 24 in 0.15 s (`PopupEffect::Rise`), while the windows of the tray come and go at once. "All Programs" only fades the list (`m_fades` in `OrbMenu`), a search all of the menu. The wallpaper fades in 1 s after the glass changed at once. `GlassSheet.cpp` in the compositor has the sheets of glass that `Peek` leaves of the windows and the preview of Snap (`SnapPreview`): a square of 40 pixels at the pointer that grows evenly in 0.25 s, with a disc of light. `Screenshot --hold` films it, but only of a window that can be resized. `peek` in the protocol asks for it. Snap, Shake and Super+Home only work since 7, or with `[Appearance] SnapWindows`. Programs tell their progress as for Unity's launcher (`com.canonical.Unity.LauncherEntry`), which `SuperBar` shows.
+
+**Glass of Windows 7.** Its DWM mixes color, afterglow (by how bright what lies behind is) and blur, which `GlassFrame::TintOf` does for 7 and the shader of `Backdrop` draws (`Tint::glow`, `behind`): within 1 to 6 of 255 of the original. Maximized windows stay glass there. Behind the buttons of programs the taskbar is lighter (`TaskbarWindow::BandArea`). Text on glass is mixed with a gamma of its own (`DrawTextOnGlass`).
+
+**Thumbnails of Windows 7.** The popup glides from one program to the next, and its frame grows with it. Live pictures belong to the picture of their popup (`PictureNode::SetIsPart`), or they would be there before the popup has faded in. `add_faint_thumbnail` shows one with less opacity.
+
+**Dragging in the taskbar of Windows 7.** Filmed (`Captures/Motion/dr1.pkl`, `dr2`, `dr5`): it starts after 9 pixels, and the button keeps its distance to the pointer. A neighbor changes places with it once it is 35 of the 62 pixels away from its own place, in both directions, and glides there in 0.19 s, slow at both ends, as does the button itself when it is let go (`SuperBar::Drag`, `SlideOf`).
+
+**Attention.** A program that asks for it (X11's urgency, or an activation without the user) makes its button in the taskbar flash seven times and then stay lit (`toplevel_attention`, `FlashStrength` in `Look.h`), in all versions, until its window is active.
+
+**Not responding.** What the user clicks or types is followed by a ping (`Toplevel::Touched`). After five seconds without an answer the title says "(Not Responding)", and since Vista the content fades to white, as filmed (`Captures/Motion/hang.pkl`), but never in full screen, where games load. Closing it then asks through the taskbar (`toplevel_hangs`, `AskAboutHanging` in `EndTask.cpp`): the window with the green arrows since Vista, "End Process" before, by the user's wish. That window has the app id `org.vitre32.NotResponding`, by which the compositor knows its place.
+
+**User Accounts since Vista.** `AccountPages.cpp` has the pages, with the measures of the real ones. One's own picture is `~/.face`, those of others are in `/var/lib/AccountsService/icons/`. All else goes through `useradd`, `usermod`, `gpasswd`, `userdel` and `chpasswd` as root. Never try that with real accounts.
+
+**Groups in Explorer.** `GroupedFiles` is one more view, for "Group by" since 7 (`GroupOf` has the names of the groups). What was chosen for a folder is in `Folders.ini`.
+
+**Toolbars of the taskbar.** `Toolbars.cpp` has Address, Links, Desktop and folders of one's choice, only in 7.
 
 **Bars of Explorer in Windows 7.** Only what opens something has a picture in the command bar (`CommandBar`), the details pane begins small (53 pixels, two rows), and the libraries and Games keep all bars (`ControlPages::IsElsewhere`), while the rest of the Control Panel has none of them.
 
@@ -161,7 +177,7 @@ A real session has a scheme from its first moment on, and a script that writes t
 | `[Monitor DP-2]` | `Mode` (`1920x1080@200000`, in mHz), `Scale`, `Position` (`0,0`) |
 | `[Terminal]` | see `Applications/Terminal/TerminalSettings.h` |
 | `[Login]` | `Edition`, `ShowOrb`, `Background`, only in those of the login screen |
-| `[Taskbar]` | `QuickLaunch` (.desktop ids), `Pinned` (the same for 7), `ClockFormat`, `ShowVolumePercent`, `StartText`, `StartIcon`, `AlwaysOnTop`, `AutoHide`, `ShowClock`, `ShowQuickLaunch`, `ShowVolume`, `ShowNetwork` (by default not in 2000), `ShowPower` (the plug, also while the battery is not in use), `Graphs` (of CPU and memory), `Group`, `Thumbnails` (Vista), `Edge` (`Bottom`, `Top`, `Left`, `Right`), `Locked` (since XP); `Combine` (`Always`, `WhenFull`, `Never`), `SmallIcons`, `Peek`, `ShowActionCenter`, `ShowAllIcons` (7) |
+| `[Taskbar]` | `QuickLaunch` (.desktop ids), `Pinned` (the same for 7), `ClockFormat`, `ShowVolumePercent`, `StartText`, `StartIcon`, `AlwaysOnTop`, `AutoHide`, `ShowClock`, `ShowQuickLaunch`, `ShowVolume`, `ShowNetwork` (by default not in 2000), `ShowPower` (the plug, also while the battery is not in use), `Graphs` (of CPU and memory), `Group`, `Thumbnails` (Vista), `Edge` (`Bottom`, `Top`, `Left`, `Right`), `Locked` (since XP); `Combine` (`Always`, `WhenFull`, `Never`), `SmallIcons`, `Peek`, `ShowActionCenter`, `ShowAllIcons`, `Toolbars` (`Address`, `Links`, `Desktop` or folders, separated by commas) (7) |
 | `[TrayIcons]` | the name of a program: `Show` or `Hide` (7) |
 | `[ActionCenter]` | `Ignored` (what it doesn't tell of, 7) |
 | `[Clock]` | `Zone1`, `Name1`, `Zone2`, `Name2` (additional clocks, 7) |
@@ -183,7 +199,7 @@ A real session has a scheme from its first moment on, and a script that writes t
 | `[PackageManager]` | `Show` (`Programs`, `Explicit`, `Everything`) |
 | `[SystemMonitor]` | `AlwaysOnTop`, `MinimizeOnUse`, `HideWhenMinimized`, `UpdateSpeed` (`High`, `Normal`, `Low`, `Paused`), `ApplicationsView` (0 to 2), `GraphPerProcessor`, `KernelTimes`, `Column1` and so on, `Tab`, `Tree` |
 
-`FileDialog.ini`, `Games.ini`, `Desktop.ini` and `Sidebar.ini` beside it are what the file dialog, the games (also `[Appearance]` with `Deck` and `Table`), the desktop (where its icons are, in cells of a grid, and `[View]` with `AutoArrange`, `ShowIcons` and, since 7, `IconSize`) and the gadgets remember, which must not make every program read the settings again. `Shortcuts.ini` holds the global hotkeys that the user allowed. The log of a session is `~/.local/state/Vitre32/Session.log`.
+`FileDialog.ini`, `Folders.ini`, `Games.ini`, `Desktop.ini` and `Sidebar.ini` beside it are what the file dialog, Explorer (groups by folder), the games (also `[Appearance]` with `Deck` and `Table`), the desktop (where its icons are, in cells of a grid, and `[View]` with `AutoArrange`, `ShowIcons` and, since 7, `IconSize`) and the gadgets remember, which must not make every program read the settings again. `Shortcuts.ini` holds the global hotkeys that the user allowed. The log of a session is `~/.local/state/Vitre32/Session.log`.
 
 **Screens.** `Monitors` chooses the main screen and applies `[Display]` and `[Monitor NAME]`. The order in which drivers report screens means nothing, and Qt's primary screen is only the first of them: use `MainScreen`. Pass the screen in `LayerOptions` too, as Qt may believe that a window is on another.
 
@@ -273,7 +289,8 @@ Since Vista, `BatteryApplet` has the pictures of a strip (`BatteryTray`, in whic
 - A menu that opens from an action of another menu is closed at once. Use a window, as `WirelessWindow` does.
 - X11 sizes that Xwayland reports lag behind requests. `Xwayland.cpp` remembers what it last asked for, and works around windows that wlroots 0.20.2 misses. Repeat `TestXwayland` in parallel after touching it.
 - Qt opens an invisible file dialog of its own beside ours, which is modal. Ours must be shown after it (`FileDialogHelper`).
-- Popups of surfaces below the windows are in `Layer::Menu`, not within their parent.
+- Popups are in `Layer::Menu`, not within their parent: those of windows too (`Toplevel::PopupTree`), as menus lie above the taskbar.
+- `ctest` calls a Qt Test passed whose cases were all skipped. `TestFileManagerVista` did nothing for a while, as Vista needs an import: it now gets the made-up one with `VITRE_TEST_IMPORT`.
 - Private Qt API is confined to `LayerShell.cpp` and `VitrePlatformTheme.cpp`, and ties the build to the exact Qt version.
 - Do not create an empty `QFont` in the platform theme: Qt then settles on its default font before the theme can provide one.
 - Qt may log to the journal; set `QT_FORCE_STDERR_LOGGING=1` to see its messages.

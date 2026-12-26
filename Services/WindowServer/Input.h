@@ -106,6 +106,7 @@ private:
 
     Target TargetAt(double x, double y) const;
     void Motion(std::uint32_t time);
+    void StayOnPixels();
     // A device moved, which a game may want to know without the pointer moving.
     // Returns false if the pointer has to stay, and else how far it may go.
     bool Moved(wlr_pointer_motion_event const&, double& dx, double& dy);

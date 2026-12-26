@@ -26,6 +26,7 @@
 #include <LibVitreShell/ProgramFile.h>
 #include <LibVitreWayland/ShellClient.h>
 
+#include <QHeaderView>
 #include <QActionGroup>
 #include <QCoreApplication>
 #include <QDateTime>
@@ -256,6 +257,25 @@ void MainWindow::LayOutLikeVista()
         menu->popup(m_results->viewport()->mapToGlobal(at));
     });
     m_views->addWidget(m_results);
+
+    m_grouped = new GroupedFiles;
+    SetUpView(*m_grouped);
+    m_views->addWidget(m_grouped);
+    auto& columns = m_grouped->Header();
+    connect(m_table->header(), &QHeaderView::sortIndicatorChanged, &columns, [&columns](int column, Qt::SortOrder order) {
+        QSignalBlocker const quiet(columns);
+        columns.setSortIndicator(column, order);
+        columns.viewport()->update();
+    });
+    connect(&columns, &QHeaderView::sortIndicatorChanged, m_table, &QTreeView::sortByColumn);
+    auto const size = [this, &columns] {
+        for (int i = 0; i < columns.count(); ++i)
+            columns.resizeSection(i, m_table->header()->sectionSize(i));
+        for (int place = 0; place < columns.count(); ++place)
+            columns.moveSection(columns.visualIndex(m_table->header()->logicalIndex(place)), place);
+    };
+    connect(m_table->header(), &QHeaderView::sectionResized, this, size);
+    connect(m_table->header(), &QHeaderView::sectionMoved, this, size);
 
     for (auto* view : m_views->findChildren<QAbstractItemView*>()) {
         view->setFrameStyle(QFrame::NoFrame);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
+#include <QElapsedTimer>
 #include <QList>
 #include <QObject>
 #include <QRect>
@@ -19,6 +20,14 @@ namespace Vitre {
 
 class ShellClient;
 
+class ShellWindow;
+// A live picture of a window, which may be translucent
+struct Shown {
+    ShellWindow const* window;
+    QRect area;
+    double opacity { 1 };
+};
+
 // Another program's window.
 class ShellWindow final : public QObject {
     Q_OBJECT
@@ -31,6 +40,8 @@ public:
     bool IsMinimized() const { return m_minimized; }
     bool IsMaximized() const { return m_maximized; }
     bool IsAlwaysOnTop() const { return m_onTop; }
+    // How long its program has wanted the user to look at it, in milliseconds, or -1
+    qint64 AttentionTime() const { return m_attention.isValid() ? m_attention.elapsed() : -1; }
 
     void Activate();
     void SetMinimized(bool);
@@ -54,10 +65,11 @@ Q_SIGNALS:
     void Changed();
     void StatusChanged();
     void SizeKnown(QSize);
+    void Hangs(); // and the user wants to close it
 
 private:
     friend class ShellClient;
-    friend void ShowThumbnails(QWidget const&, QList<std::pair<ShellWindow const*, QRect>> const&);
+    friend void ShowThumbnails(QWidget const&, QList<Shown> const&);
     friend void ShowThumbnail(QWidget const&, ShellWindow const*, QRect const&);
     ShellWindow(ShellClient&, zwlr_foreign_toplevel_handle_v1*);
 
@@ -70,6 +82,7 @@ private:
     bool m_minimized { false };
     bool m_maximized { false };
     bool m_onTop { false };
+    QElapsedTimer m_attention;
     bool m_announced { false };
     int m_process { 0 };
     bool m_responding { true };
@@ -107,7 +120,7 @@ void WhenItHasASurface(QWidget&, std::function<void()> set);
 bool CanHaveThumbnails();
 void ShowThumbnail(QWidget const&, ShellWindow const*, QRect const&);
 // Several, each in its place
-void ShowThumbnails(QWidget const&, QList<std::pair<ShellWindow const*, QRect>> const&);
+void ShowThumbnails(QWidget const&, QList<Shown> const&);
 
 // How far the end of the session is: only the wallpaper is left, or the picture
 // doesn't change any more, until something else has the screen.

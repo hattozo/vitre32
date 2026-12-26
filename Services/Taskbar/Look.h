@@ -34,12 +34,30 @@ inline ConfigFile ReadSettings() { return ConfigFile::Load(XdgPaths::SettingsFil
 inline bool KeepsItems() { return ReadSettings().GetBool("StartMenu", "KeepItems").value_or(true); }
 inline bool HasSmallButtons() { return ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).GetBool("Taskbar", "SmallIcons").value_or(false); }
 
+// A button of a program that wants attention flashes seven times and then stays lit. As
+// filmed in Windows 7, where the light fades each time; the others turn it on and off.
+static constexpr int FlashTime = 1055; // milliseconds
+static constexpr int Flashes = 7;
+inline double FlashStrength(qint64 time)
+{
+    if (time < 0)
+        return 0;
+    auto const number = time / FlashTime;
+    double const at = double(time % FlashTime);
+    if (number >= Flashes - 1)
+        return 1;
+    if (!HasSevenLook())
+        return at < FlashTime / 2.0 ? 1 : 0;
+    return number == 0 && at < 90 ? at / 90 : at < 600 ? 1 : 1 - (at - 600) / (FlashTime - 600);
+}
+
 // Whether panels are translucent
 inline bool HasGlassLook() { return ThemeWatcher::Instance().Current().HasGlass() && CanHaveGlass(); }
 
-// The Start button of Windows Vista is higher than the taskbar. That of 7 is, too,
-// but is cut off there.
+// The Start button of Windows Vista is higher than the taskbar. That of 7 is, too, but
+// is cut off there, unless the taskbar has small icons.
 static constexpr int OrbOverhang = 8;
+static constexpr int OrbOverhangOf7 = 14; // most of that is only light
 
 // The edge of the screen where the taskbar is. TaskbarWindow sets it.
 inline Qt::Edge BarEdge = Qt::BottomEdge;
@@ -61,7 +79,7 @@ inline QRect PaintTrayCell(QPainter& painter, QWidget const& widget, bool isPres
 // How much of the window is only there for the Start button
 inline QMargins OrbMargins()
 {
-    int const overhang = HasVistaLook() && !HasSevenLook() ? OrbOverhang : 0;
+    int const overhang = !HasVistaLook() || IsVerticalBar() ? 0 : !HasSevenLook() ? OrbOverhang : HasSmallButtons() ? OrbOverhangOf7 : 0;
     return { 0, BarEdge == Qt::BottomEdge ? overhang : 0, 0, BarEdge == Qt::TopEdge ? overhang : 0 };
 }
 

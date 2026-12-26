@@ -16,7 +16,8 @@ class Toplevel;
 // one would go. Nothing behind it is blurred, unlike other glass.
 class GlassSheet {
 public:
-    GlassSheet(Server&, wlr_scene_tree* parent);
+    enum class Kind { Peek, Snap };
+    GlassSheet(Server&, wlr_scene_tree* parent, Kind);
     ~GlassSheet();
     GlassSheet(GlassSheet const&) = delete;
     GlassSheet& operator=(GlassSheet const&) = delete;
@@ -26,6 +27,7 @@ public:
 
 private:
     Server& m_server;
+    Kind m_kind;
     wlr_scene_tree* m_tree;
     std::unique_ptr<GlassNode> m_glass;
     // The shadow and the outline: corners and sides, row by row without the middle

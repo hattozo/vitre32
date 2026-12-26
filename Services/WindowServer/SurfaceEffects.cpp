@@ -24,6 +24,7 @@ struct SurfaceEffects::Entry {
     struct Place {
         Toplevel* window;
         wlr_box area;
+        double opacity;
     };
     std::vector<Place> places;
     bool isGlassNew { false };
@@ -31,7 +32,9 @@ struct SurfaceEffects::Entry {
 
     std::unique_ptr<GlassNode> glass;
     struct Thumbnail {
+        Toplevel* window; // only to compare
         wlr_box area;
+        double opacity;
         std::shared_ptr<Picture> picture;
         std::unique_ptr<PictureNode> node;
     };
@@ -49,10 +52,10 @@ struct SurfaceEffects::Entry {
     void Show()
     {
         bool isAny = false;
-        for (auto const& [area, picture, node] : thumbnails) {
+        for (auto const& [window, area, opacity, picture, node] : thumbnails) {
             if (!node->Node())
                 continue;
-            node->Update(Motion::Flat({ double(area.x), double(area.y), double(area.width), double(area.height) }), 1);
+            node->Update(Motion::Flat({ double(area.x), double(area.y), double(area.width), double(area.height) }), opacity);
             isAny = true;
         }
         if (isAny)
@@ -105,13 +108,13 @@ bool SurfaceEffects::WantsGlass(wlr_surface const* surface) const
     return std::ranges::any_of(m_entries, [&](auto const& entry) { return entry->surface == surface && !wlr_box_empty(&entry->glassArea); });
 }
 
-void SurfaceEffects::ShowThumbnail(wlr_surface* surface, Toplevel* window, wlr_box const& area, bool isAnother)
+void SurfaceEffects::ShowThumbnail(wlr_surface* surface, Toplevel* window, wlr_box const& area, bool isAnother, double opacity)
 {
     auto& entry = For(surface);
     if (!isAnother)
         entry.places.clear();
     if (window && !wlr_box_empty(&area) && entry.places.size() < s_mostThumbnails)
-        entry.places.push_back({ window, area });
+        entry.places.push_back({ window, area, opacity });
     entry.isThumbnailNew = true;
 }
 
@@ -125,9 +128,7 @@ Glass SurfaceEffects::Look(Entry const& entry) const
     auto tint = GlassFrame::TintOf(theme, entry.kind == Kind::Window ? WindowState::Active : WindowState::Inactive, false);
     if (entry.kind == Kind::Shell)
         tint = GlassFrame::ShellTintOf(theme);
-    glass.tint = { float(tint.color.r) / 255, float(tint.color.g) / 255, float(tint.color.b) / 255, float(tint.opacity) };
-    glass.stripes = float(tint.stripes);
-    glass.parallax = float(GlassFrame::Parallax);
+    glass.SetTint(tint);
     return glass;
 }
 
@@ -162,15 +163,24 @@ void SurfaceEffects::Apply(Entry& entry)
     }
     if (!std::exchange(entry.isThumbnailNew, false))
         return;
-    entry.thumbnails.clear();
+    // While they move, this happens many times, always with the same windows.
+    auto before = std::exchange(entry.thumbnails, {});
     if (!renderer.CanDrawPictures())
         return;
-    for (auto const& [window, area] : entry.places) {
+    for (auto const& [window, area, opacity] : entry.places) {
         if (!window)
             continue;
-        auto picture = std::make_shared<Picture>(renderer, std::vector { window->Tree() }, wlr_box { 0, 0, window->Geometry().width, window->Geometry().height });
+        wlr_box const content { 0, 0, window->Geometry().width, window->Geometry().height };
+        std::shared_ptr<Picture> picture;
+        if (auto const known = std::ranges::find_if(before, [&](auto const& each) { return each.picture && each.window == window; }); known != before.end()) {
+            picture = std::exchange(known->picture, nullptr);
+            picture->SetArea(content);
+        } else {
+            picture = std::make_shared<Picture>(renderer, std::vector { window->Tree() }, content);
+        }
         auto node = std::make_unique<PictureNode>(renderer, tree, picture);
-        entry.thumbnails.push_back({ { area.x - offset.x, area.y - offset.y, area.width, area.height }, std::move(picture), std::move(node) });
+        node->SetIsPart();
+        entry.thumbnails.push_back({ window, { area.x - offset.x, area.y - offset.y, area.width, area.height }, opacity, std::move(picture), std::move(node) });
     }
     if (entry.thumbnails.empty())
         return;
@@ -201,6 +211,10 @@ void SurfaceEffects::Forget(Toplevel const& window)
         for (auto& place : entry->places) {
             if (place.window == &window)
                 place.window = nullptr;
+        }
+        for (auto& thumbnail : entry->thumbnails) {
+            if (thumbnail.window == &window)
+                thumbnail.window = nullptr;
         }
     }
 }

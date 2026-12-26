@@ -3,9 +3,9 @@
 #include "SessionEnd.h"
 
 #include "CoverScreen.h"
-#include "PasswordChanger.h"
 #include "ShutDownWindow.h"
 
+#include <LibVitreShell/PasswordChanger.h>
 #include <LibVitreShell/Account.h>
 #include <LibVitreShell/Banner.h>
 #include <LibVitreShell/Launcher.h>

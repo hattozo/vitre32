@@ -5,7 +5,7 @@
     SPDX-License-Identifier: BSD-2-Clause
   </copyright>
 
-  <interface name="vitre_shell_v1" version="16">
+  <interface name="vitre_shell_v1" version="17">
     <description summary="workspaces and theme of the Vitre32 desktop">
       For Vitre32's own shell components, such as the taskbar's workspace
       picker. On binding, the compositor sends workspace_count and
@@ -453,6 +453,33 @@
       </description>
       <arg name="surface" type="object" interface="wl_surface"/>
     </request>
+
+    <request name="add_faint_thumbnail" since="17">
+      <description summary="as add_thumbnail, for one that comes or goes slowly"/>
+      <arg name="surface" type="object" interface="wl_surface"/>
+      <arg name="toplevel" type="object" interface="zwlr_foreign_toplevel_handle_v1"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+      <arg name="opacity" type="uint" summary="0 to 255"/>
+    </request>
+
+    <event name="toplevel_attention" since="17">
+      <description summary="a program wants the user to look at its window">
+        Its button in the taskbar flashes until the window is active, which ends it.
+      </description>
+      <arg name="toplevel" type="object" interface="zwlr_foreign_toplevel_handle_v1"/>
+      <arg name="wanted" type="uint"/>
+    </event>
+
+    <event name="toplevel_hangs" since="17">
+      <description summary="the user wants to close a window whose program hangs">
+        The taskbar asks what to do. A window of its own with the app id
+        "org.vitre32.NotResponding" opens above that window.
+      </description>
+      <arg name="toplevel" type="object" interface="zwlr_foreign_toplevel_handle_v1"/>
+    </event>
 
     <enum name="modifiers" bitfield="true">
       <entry name="shift" value="1"/>

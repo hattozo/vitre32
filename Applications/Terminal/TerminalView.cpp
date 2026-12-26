@@ -81,7 +81,8 @@ void TerminalView::UpdateFont()
     m_font.setFeature("liga", 0);
     m_font.setFeature("calt", 0);
     m_boldFont = m_font;
-    m_boldFont.setBold(true);
+    // The raster font of Windows' console has only one weight, as bold is just brighter there.
+    m_boldFont.setBold(m_font.family() != QLatin1String("Terminal"));
     QFontMetrics const metrics(m_font);
     m_cellWidth = std::max(1, metrics.horizontalAdvance(QLatin1Char('M')));
     m_cellHeight = std::max(1, metrics.height() + (m_font.family() == QLatin1String("Terminal") ? 0 : s_lineSpacing));

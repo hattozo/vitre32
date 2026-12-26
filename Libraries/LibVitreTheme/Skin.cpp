@@ -143,7 +143,19 @@ Skin::Part const& Skin::Find(std::string const& name) const
     part.isTrueSize = sizing == "truesize";
     part.sizing = MarginsOf(name, "sizingmargins");
     if (type == "imagefile") {
-        // The first of several is for the usual resolution.
+        // The first of several is for the usual resolution. A part that has only those
+        // must not get the picture of its class.
+        auto const own = [&](char const* key) {
+            for (auto next = name; !next.empty();) {
+                if (auto value = m_file.Get(next, key))
+                    return *value;
+                auto const state = next.find('(');
+                next = state == std::string::npos ? "" : next.substr(0, state);
+            }
+            return std::string();
+        };
+        if (name.find('.') != std::string::npos && own("imagefile").empty())
+            part.image = Read(own("imagefile1"), m_isLayered);
         for (auto const* key : { "imagefile", "imagefile1" }) {
             if (!part.image)
                 part.image = Read(Get(name, key), m_isLayered);

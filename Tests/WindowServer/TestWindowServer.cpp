@@ -198,6 +198,43 @@ TEST(EndsProgramsThatHang)
     CHECK(::waitpid(other, &status, 0) == other && WIFSIGNALED(status));
 }
 
+TEST(HangingProgramSaysSo)
+{
+    pid_t const other = ::fork();
+    if (other == 0) {
+        Client client;
+        TestWindow window(client, "Stuck", Green);
+        while (true) {
+            client.Sync();
+            ::usleep(20000);
+        }
+    }
+    Client client;
+    client.StartInput();
+    CHECK(client.WaitFor([&] { return client.Window("Stuck") && client.Screenshot()->At(X, Y) == Green; }));
+    ::kill(other, SIGSTOP);
+    // Nobody asks before the user does something with it.
+    client.Click(X + 100, Y + 100, BTN_LEFT);
+    auto const wait = [&](char const* title) {
+        for (int i = 0; i < 100 && !client.Window(title); ++i) {
+            client.Sync();
+            ::usleep(100000);
+        }
+        return client.Window(title) != nullptr;
+    };
+    CHECK(wait("Stuck (Not Responding)"));
+    // Whoever closes it is asked. Only since Vista does it turn white.
+    client.Click(CloseX, TitleY, BTN_LEFT);
+    CHECK(client.WaitFor([&] { return client.questions == 1; }));
+    ::usleep(1700000);
+    CHECK(client.Screenshot()->At(X, Y) == Green);
+    ::kill(other, SIGCONT);
+    CHECK(wait("Stuck"));
+    ::kill(other, SIGKILL);
+    ::waitpid(other, nullptr, 0);
+    CHECK(client.WaitFor([&] { return client.Window("Stuck") == nullptr; }));
+}
+
 TEST(ControlAltDelete)
 {
     Client client;

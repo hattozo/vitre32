@@ -288,6 +288,11 @@ public:
             if (IsMapped())
                 GetServer().Focus(this);
         });
+        m_requestAttention.Connect(events.request_demands_attention, [this](void*) { SetAttention(m_window->demands_attention); });
+        m_setHints.Connect(events.set_hints, [this](void*) {
+            static constexpr std::int32_t urgent = 1 << 8; // XUrgencyHint
+            SetAttention(m_window->demands_attention || (m_window->hints && (m_window->hints->flags & urgent)));
+        });
         m_setTitle.Connect(events.set_title, [this](void*) { TitleChanged(); });
         m_setClass.Connect(events.set_class, [this](void*) { AppIdChanged(); });
         m_setDecorations.Connect(events.set_decorations, [this](void*) { DecorationChanged(); });
@@ -489,6 +494,8 @@ private:
     WlListener m_requestMaximize;
     WlListener m_requestFullscreen;
     WlListener m_requestActivate;
+    WlListener m_requestAttention;
+    WlListener m_setHints;
     WlListener m_setTitle;
     WlListener m_setClass;
     WlListener m_setDecorations;

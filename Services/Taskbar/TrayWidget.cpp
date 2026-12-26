@@ -41,13 +41,14 @@ protected:
     void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
-        m_item.Icon().paint(&painter, window()->windowType() == Qt::Popup ? QRect((width() - 16) / 2, (height() - 16) / 2, 16, 16) : PaintTrayCell(painter, *this));
+        m_item.Icon().paint(&painter, PaintTrayCell(painter, *this));
     }
 
     void mousePressEvent(QMouseEvent* event) override
     {
-        // The panel's upper edge, so that menus don't cover it.
-        auto const corner = BesideTaskbar(*this, mapToGlobal(QPoint(width(), IsVerticalBar() ? height() : 0)), {});
+        // The panel's upper edge, so that menus don't cover it. In Windows 7 they open at
+        // the pointer.
+        auto const corner = HasSevenLook() ? event->globalPosition().toPoint() : BesideTaskbar(*this, mapToGlobal(QPoint(width(), IsVerticalBar() ? height() : 0)), {});
         if (event->button() == Qt::LeftButton)
             m_item.Activate(corner);
         else if (event->button() == Qt::RightButton)
@@ -152,8 +153,17 @@ protected:
     {
         if (event->button() != Qt::LeftButton)
             return;
-        if (!m_popup)
+        if (!m_popup) {
             m_popup = new TrayOverflow(this);
+            // It may be open while programs come and go.
+            auto& host = StatusNotifierHost::Instance();
+            connect(&host, &StatusNotifierHost::ItemAdded, m_popup, [this] { m_popup->Refresh(m_tray.HiddenItems()); }, Qt::QueuedConnection);
+            connect(&host, &StatusNotifierHost::ItemRemoved, m_popup, [this](TrayItem* item) {
+                auto items = m_tray.HiddenItems();
+                items.removeAll(item);
+                m_popup->Refresh(items);
+            });
+        }
         if (!m_popup->isVisible())
             m_popup->SetItems(m_tray.HiddenItems());
         m_popup->ShowAbove(*this);
@@ -166,8 +176,8 @@ private:
     TrayOverflow* m_popup { nullptr };
 };
 
-static constexpr int s_cell = 28;
-static constexpr int s_customize = 37;
+static constexpr int s_cell = 32;
+static constexpr int s_customize = 43;
 
 TrayOverflow::TrayOverflow(QWidget* arrow)
     : GlassPopup(arrow, Qt::Popup, GlassKind::Window, 7)
@@ -179,7 +189,7 @@ TrayOverflow::TrayOverflow(QWidget* arrow)
     });
 }
 
-void TrayOverflow::SetItems(QList<TrayItem*> const& items)
+void TrayOverflow::MakeIcons(QList<TrayItem*> const& items)
 {
     qDeleteAll(m_icons);
     m_icons.clear();
@@ -187,16 +197,43 @@ void TrayOverflow::SetItems(QList<TrayItem*> const& items)
         auto* icon = new TrayIcon(*item, this);
         icon->setFixedSize(s_cell, s_cell);
         icon->setToolTip(item->ToolTip());
-        connect(item, &TrayItem::Changed, icon, qOverload<>(&QWidget::update));
+        connect(item, &TrayItem::Changed, icon, [icon, item] {
+            icon->setToolTip(item->ToolTip());
+            icon->update();
+        });
         connect(item, &TrayItem::MenuRequested, icon, [this](QString const& service, QString const& path, QPoint corner) { RemoteMenu::Popup(service, path, corner, this); });
         m_icons << icon;
     }
-    m_columns = std::max(2, int(std::ceil(std::sqrt(double(items.size())))));
-    int const rows = std::max(1, (int(items.size()) + m_columns - 1) / m_columns);
-    SetContentSize({ std::max(88, m_columns * s_cell + 24), rows * s_cell + 14 + s_customize });
 }
 
-void TrayOverflow::showEvent(QShowEvent* event)
+void TrayOverflow::SetItems(QList<TrayItem*> const& items)
+{
+    MakeIcons(items);
+    m_columns = std::max(2, int(std::ceil(std::sqrt(double(items.size())))));
+    m_rows = std::max(1, (int(items.size()) + m_columns - 1) / m_columns);
+    SetContentSize({ m_columns * s_cell + 33, m_rows * s_cell + 14 + s_customize });
+}
+
+// One icon more or less while it is open
+void TrayOverflow::Refresh(QList<TrayItem*> const& items)
+{
+    if (!isVisible()) {
+        SetItems(items);
+        return;
+    }
+    if (items.isEmpty()) {
+        close();
+        SetItems(items);
+        return;
+    }
+    // It keeps its size, as a popup can't open again without a click. What doesn't fit
+    // is there the next time.
+    MakeIcons(items.first(std::min<qsizetype>(items.size(), m_columns * m_rows)));
+    PlaceIcons();
+    update();
+}
+
+void TrayOverflow::PlaceIcons()
 {
     auto const content = ContentArea();
     int const left = content.x() + (content.width() - m_columns * s_cell) / 2;
@@ -204,6 +241,12 @@ void TrayOverflow::showEvent(QShowEvent* event)
         m_icons[i]->move(left + i % m_columns * s_cell, content.y() + 7 + i / m_columns * s_cell);
         m_icons[i]->show();
     }
+}
+
+void TrayOverflow::showEvent(QShowEvent* event)
+{
+    auto const content = ContentArea();
+    PlaceIcons();
     m_customize->move(content.x() + (content.width() - m_customize->width()) / 2, content.bottom() + 1 - (s_customize + m_customize->height()) / 2);
     GlassPopup::showEvent(event);
 }

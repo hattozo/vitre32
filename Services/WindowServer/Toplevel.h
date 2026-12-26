@@ -34,6 +34,12 @@ public:
     // Whether it answered the last time, and asks it again. A program gets some
     // seconds for that.
     bool IsResponding();
+    // The user did something with it. If its program doesn't take that within five
+    // seconds, the title says so, and what it shows fades to white, as in Windows.
+    void Touched();
+    // Asks the program to close it, or the user if that hangs
+    void AskToClose();
+    bool Hangs() const { return m_hangs; }
 
     wlr_foreign_toplevel_handle_v1* ForeignHandle() const { return m_foreign; }
     // The window's content on its own, whatever covers it on the screen. Only
@@ -54,6 +60,7 @@ public:
     // The same with the shadow, within Tree()
     wlr_box PictureArea() const;
     wlr_scene_tree* Tree() const { return m_tree; }
+    wlr_scene_tree* PopupTree() const { return m_popups; }
     int X() const { return m_x; }
     int Y() const { return m_y; }
 
@@ -78,6 +85,10 @@ public:
     void HasFlown(); // the titlebar has arrived
     void SetAlwaysOnTop(bool);
     bool IsAlwaysOnTop() const { return m_onTop; }
+    // Its program wants the user to look at it, which only counts for windows that
+    // aren't active.
+    void SetAttention(bool);
+    bool WantsAttention() const { return m_wantsAttention; }
     bool IsOnTop() const; // or because of a window that it belongs to
     void SetWorkspace(int);
     void Raise();
@@ -163,6 +174,7 @@ private:
 
     Server& m_server;
     wlr_scene_tree* m_tree;
+    wlr_scene_tree* m_popups; // menus lie above the taskbar, too
     wlr_foreign_toplevel_handle_v1* m_foreign { nullptr };
     wlr_ext_foreign_toplevel_handle_v1* m_capturable { nullptr };
     wlr_scene* m_captureScene { nullptr }; // once someone captured it
@@ -188,6 +200,7 @@ private:
     bool m_onTop { false };
     bool m_dialog { false };
     bool m_activated { false };
+    bool m_wantsAttention { false };
     bool m_grabbed { false };
     int m_hoveredButton { -1 };
     int m_pressedButton { -1 };
@@ -204,6 +217,14 @@ private:
 
     bool m_responding { true };
     bool m_pingTimedOut { false };
+    void WatchHanging();
+    void SetHangs(bool);
+    std::string ShownTitle() const;
+    wl_event_source* m_hangTimer { nullptr };
+    std::chrono::steady_clock::time_point m_hangTime; // since when there is no answer, or since the title says so
+    wlr_scene_rect* m_white { nullptr }; // over the content of one that hangs
+    bool m_isWatched { false };
+    bool m_hangs { false };
     std::optional<std::chrono::steady_clock::time_point> m_silentSince;
 
     WlListener m_foreignRectangle;

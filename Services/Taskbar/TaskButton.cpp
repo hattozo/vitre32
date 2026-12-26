@@ -24,10 +24,9 @@ TaskButton::TaskButton(QWidget* parent)
     setAttribute(Qt::WA_Hover);
     setFocusPolicy(Qt::NoFocus);
     setIconSize({ 16, 16 });
-    m_fade.setStartValue(0.0);
-    m_fade.setEndValue(1.0);
-    m_fade.setDuration(260); // as filmed
-    connect(&m_fade, &QVariantAnimation::valueChanged, this, qOverload<>(&QWidget::update));
+    m_light.setStartValue(0.0);
+    m_light.setEndValue(0.0);
+    connect(&m_light, &QVariantAnimation::valueChanged, this, qOverload<>(&QWidget::update));
 }
 
 QFont TaskButton::LabelFont() const
@@ -52,10 +51,19 @@ void TaskButton::SetCount(int count)
     update();
 }
 
+// That of Windows 7, beside small icons
+static bool OrbIsHigher() { return HasSevenLook() && HasSmallButtons() && !IsVerticalBar(); }
+
+void TaskButton::SetFlash(double strength)
+{
+    if (std::exchange(m_flash, strength) != strength)
+        update();
+}
+
 QSize TaskButton::sizeHint() const
 {
     if (m_bold && HasSevenLook())
-        return { 54, 40 };
+        return { 54, OrbIsHigher() ? 30 + OrbOverhangOf7 : 40 };
     if (m_bold && HasVistaLook())
         return { 60, IsVerticalBar() ? 46 : 30 + OrbOverhang };
     if (m_bold && CurrentSkin()) // as wide as its picture for "start"
@@ -63,6 +71,33 @@ QSize TaskButton::sizeHint() const
     if (text().isEmpty())
         return { 23, 22 };
     return { 23 + QFontMetrics(LabelFont()).horizontalAdvance(text()) + 3, 22 };
+}
+
+// The pointer often comes in beside the round button, so entering alone doesn't tell.
+void TaskButton::SetHot(bool isHot)
+{
+    if (isHot == m_isHot)
+        return;
+    m_isHot = isHot;
+    update();
+    if (!m_bold || !HasSevenLook())
+        return;
+    double const light = m_light.currentValue().toDouble();
+    double const target = isHot ? 1 : 0;
+    m_light.stop();
+    m_light.setStartValue(light);
+    m_light.setEndValue(target);
+    // As filmed: only the light of the pointer comes and goes slowly. With the menu that
+    // was open, everything changes at once, also if the pointer is still there.
+    bool const isAtOnce = isDown() || (m_released.isValid() && m_released.elapsed() < 150);
+    m_light.setDuration(isAtOnce ? 0 : int(280 * std::abs(target - light)));
+    m_light.start();
+}
+
+void TaskButton::Release()
+{
+    m_released.start();
+    setDown(false);
 }
 
 bool TaskButton::event(QEvent* event)
@@ -73,21 +108,23 @@ bool TaskButton::event(QEvent* event)
         QToolTip::showText(help->globalPos() + QPoint(-2, 4), toolTip(), this);
         return true;
     }
-    if (event->type() == QEvent::HoverEnter || event->type() == QEvent::HoverLeave)
-        update();
+    if (event->type() == QEvent::HoverEnter || event->type() == QEvent::HoverMove)
+        SetHot(hitButton(static_cast<QHoverEvent*>(event)->position().toPoint()));
+    else if (event->type() == QEvent::HoverLeave || event->type() == QEvent::Hide)
+        SetHot(false);
     return QAbstractButton::event(event);
 }
 
 // How much of the round button is above the screen
-static int OrbTop() { return BarEdge == Qt::TopEdge ? OrbOverhang : 0; }
+static int OrbTop() { return BarEdge == Qt::TopEdge ? OrbIsHigher() ? 9 : OrbOverhang : 0; }
 
 bool TaskButton::hitButton(QPoint const& point) const
 {
     if (!m_bold || !HasVistaLook())
         return QAbstractButton::hitButton(point);
     if (HasSevenLook()) {
-        QPoint const away = point - QPoint(27, 20);
-        return QPoint::dotProduct(away, away) <= 20 * 20 || (point.x() >= 0 && point.x() < 27);
+        QPoint const away = point - QPoint(27, OrbIsHigher() ? 27 - OrbTop() : 20);
+        return QPoint::dotProduct(away, away) <= 20 * 20 || (point.x() >= 0 && point.x() < 27 && (!OrbIsHigher() || (BarEdge == Qt::TopEdge ? point.y() < 30 : point.y() >= OrbOverhangOf7)));
     }
     // The circle, and the corner of the screen
     QPoint const away = point - QPoint(30, 23 - OrbTop());
@@ -103,25 +140,22 @@ void TaskButton::PaintAsVista(QPainter& painter, Skin const& skin)
     int const look = isChecked() ? (underMouse() ? 5 : 4) : isDown() ? 2 : underMouse() ? 1 : 0;
     if (m_bold) {
         auto const size = skin.SizeOf("startmiddle::button");
-        Rect const place { 0, HasSevenLook() ? (height() - size.height) / 2 : -OrbTop(), size.width, size.height };
+        Rect const place { 0, HasSevenLook() && !OrbIsHigher() ? (height() - size.height) / 2 : -OrbTop(), size.width, size.height };
         auto const* part = BarEdge == Qt::TopEdge && skin.Has("starttop::button") ? "starttop::button" : "startmiddle::button";
-        int const now = isDown() ? 2 : underMouse() && hitButton(mapFromGlobal(QCursor::pos())) ? 1 : 0;
         if (!HasSevenLook()) {
-            skin.Draw(canvas, place, part, now);
+            skin.Draw(canvas, place, part, isDown() ? 2 : m_isHot ? 1 : 0);
             return;
         }
-        if (now != m_look) {
-            m_lookBefore = std::exchange(m_look, now);
-            m_fade.start();
+        double const light = m_light.currentValue().toDouble();
+        if (isDown() || light <= 0 || light >= 1) {
+            skin.Draw(canvas, place, part, isDown() ? 2 : light > 0 ? 1 : 0);
+            return;
         }
-        double const progress = m_fade.state() == QAbstractAnimation::Running ? m_fade.currentValue().toDouble() : 1;
         // Both together are never more than one of them.
         QPixmap mixed(QSize(size.width, height()) * devicePixelRatioF());
         mixed.setDevicePixelRatio(devicePixelRatioF());
         mixed.fill(Qt::transparent);
-        for (auto const& [state, share] : { std::pair { m_lookBefore, 1 - progress }, { m_look, progress } }) {
-            if (share <= 0)
-                continue;
+        for (auto const& [state, share] : { std::pair { 0, 1 - light }, { 1, light } }) {
             QPixmap one(mixed.size());
             one.setDevicePixelRatio(devicePixelRatioF());
             one.fill(Qt::transparent);
@@ -138,7 +172,9 @@ void TaskButton::PaintAsVista(QPainter& painter, Skin const& skin)
         return;
     }
     // Quick Launch only shows a button when the pointer is over it.
-    if (!m_flat)
+    if (!m_flat && m_flash > 0 && skin.Draw(canvas, FromQRect(rect()), "taskband.flashbutton")) {
+        // lit
+    } else if (!m_flat)
         skin.Draw(canvas, FromQRect(rect()), IsVerticalBar() ? "taskbandvert::toolbar.button" : "taskband::toolbar.button", look);
     else if (look != 0)
         skin.Draw(canvas, FromQRect(rect()), "taskbar::toolbar.button", look);
@@ -195,7 +231,8 @@ void TaskButton::paintEvent(QPaintEvent*)
             if (state.hovered || state.pressed)
                 skin->Draw(canvas, FromQRect(rect()), "taskbar::toolbar.button", state.pressed ? 2 : 1);
         } else {
-            StylePainter::DrawButton(canvas, FromQRect(rect()), theme, ButtonStyle::Task, state);
+            if (m_flash <= 0 || !skin->Draw(canvas, FromQRect(rect()), "taskband.flashbutton"))
+                StylePainter::DrawButton(canvas, FromQRect(rect()), theme, ButtonStyle::Task, state);
         }
         int const left = text().isEmpty() ? (width() - 16) / 2 : 12;
         icon().paint(&painter, QRect(left, (height() - 16) / 2, 16, 16));
@@ -206,6 +243,10 @@ void TaskButton::paintEvent(QPaintEvent*)
         return;
     }
     StylePainter::DrawButton(canvas, FromQRect(rect()), theme, m_flat ? ButtonStyle::Tool : ButtonStyle::Task, state);
+    // In the colors of an active title
+    bool const isLit = m_flash > 0 && !m_flat;
+    if (isLit)
+        painter.fillRect(rect().adjusted(2, 2, -2, -2), ToQColor(theme[ColorRole::ActiveTitle]));
 
     int const shift = state.pressed || state.checked ? 1 : 0;
     int const iconX = text().isEmpty() ? (width() - 15) / 2 : 4;
@@ -214,7 +255,7 @@ void TaskButton::paintEvent(QPaintEvent*)
     if (text().isEmpty())
         return;
     painter.setFont(LabelFont());
-    painter.setPen(ToQColor(theme[ColorRole::ButtonText]));
+    painter.setPen(ToQColor(theme[isLit ? ColorRole::TitleText : ColorRole::ButtonText]));
     int const left = m_bold ? 23 : 22;
     QRect const area(left + shift, shift, width() - left - 2, height());
     painter.drawText(area, Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine, painter.fontMetrics().elidedText(text(), Qt::ElideRight, area.width()));

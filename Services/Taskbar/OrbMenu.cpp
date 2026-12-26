@@ -11,6 +11,7 @@
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreQtTheme/SoftText.h>
 #include <LibVitreQtTheme/SmallButtons.h>
 #include <LibVitreShell/Account.h>
 #include <LibVitreShell/Banner.h>
@@ -70,10 +71,6 @@ static constexpr Measures s_aero { 406, 506, 28, 261, { 9, 9, 250, 458 }, 437, {
 // With "Windows Standard" or "Windows Classic"
 static constexpr Measures s_classic { 400, 502, 0, 254, { 3, 3, 250, 462 }, 433, { 7, 469, 213, 24 }, { 298, 8, 64, 63 }, 9, 239, 8, 37, 18, 3, { 9, 0, 240, 2 }, 2, 7, { 7, 435, 242, 30 }, { 259, 78, 138, 32 }, 34, { 257, 469, 52, 24 }, { 309, 469, 52, 24 }, { 361, 469, 26, 24 } };
 // That of Windows 7
-// White letters on glass are bolder in Windows 7 than Qt makes them, so they are drawn
-// twice there.
-static int Strokes() { return HasSevenLook() && HasGlassLook() ? 2 : 1; }
-
 static constexpr Measures s_seven { 411, 476, 28, 261, { 9, 9, 250, 458 }, 391, { 21, 434, 222, 22 }, { 304, -28, 64, 63 }, 13, 242, 10, 38, 19, 8, { 15, 0, 232, 1 }, 3, 8, { 11, 394, 242, 25 }, { 267, 45, 136, 31 }, 35, { 266, 433, 73, 24 }, {}, { 338, 433, 24, 24 } };
 static constexpr int s_moreHeight = 31; // of the part with "All Programs"
 static bool IsClassic() { return !HasVistaLook(); }
@@ -192,6 +189,7 @@ void FadingScrollBar::paintEvent(QPaintEvent* event)
     }
     QStyleOptionSlider option;
     initStyleOption(&option);
+    option.subControls = QStyle::SC_All; // as Qt's own does
     QPainter painter(this);
     painter.setOpacity(m_fade);
     style()->drawComplexControl(QStyle::CC_ScrollBar, &option, &painter, this);
@@ -230,6 +228,7 @@ void OrbMenu::Refresh()
         return;
     QSignalBlocker const blocker(m_search);
     m_search->clear();
+    m_user = UserPicture(); // which can change
     m_view = View::Main;
     m_openFolders.clear();
     m_fade.stop();
@@ -319,7 +318,7 @@ void OrbMenu::AddPlaces()
     }
 
     Item user { Kind::User, now.picture };
-    user.start = [] { RunOwn("Applets", { QStringLiteral("users") }); };
+    user.start = [] { RunOwn("FileManager", { QStringLiteral("control:/UserAccounts") }); };
     user.hint = tr("Change your picture and your password.");
     if (hasPlaces)
         m_items << user;
@@ -765,10 +764,9 @@ void OrbMenu::PaintPicture(QPainter& painter)
             return;
         painter.setOpacity(opacity);
         if (picture.isNull()) {
-            static QPixmap const s_user = UserPicture();
             // With its gloss above the picture
             static QPixmap const s_frame = ImportedBitmap("StartMenuFrame");
-            painter.drawPixmap(QRect(area.x() + 8, area.y() + 8, 48, 48), s_user);
+            painter.drawPixmap(QRect(area.x() + 8, area.y() + 8, 48, 48), m_user);
             painter.drawPixmap(area.topLeft(), s_frame);
         } else {
             auto const size = picture.deviceIndependentSize().toSize();
@@ -854,8 +852,13 @@ void OrbMenu::PaintItem(QPainter& painter, Item const& item, bool isSelected)
         if (isSelected)
             skin.Draw(canvas, FromQRect(area), HasSevenLook() ? "startpanelpriv.36" : "startmenuplacelistcomposited::listview.listitem(selected)");
         painter.setPen(Qt::white);
-        for (int i = 0; i < Strokes(); ++i)
-            painter.drawText(area.adjusted(9, 0, item.menu ? -16 : -4, 0), left, painter.fontMetrics().elidedText(item.text, Qt::ElideRight, area.width() - (item.menu ? 23 : 11)));
+        {
+            auto const name = painter.fontMetrics().elidedText(item.text, Qt::ElideRight, area.width() - (item.menu ? 23 : 11));
+            if (HasSevenLook() && HasGlassLook())
+                DrawTextOnGlass(painter, area.adjusted(7, -1, item.menu ? -16 : -4, -1), left, name);
+            else
+                painter.drawText(area.adjusted(9, 0, item.menu ? -16 : -4, 0), left, name);
+        }
         for (int row = 0; item.menu && row < 4; ++row)
             painter.fillRect(area.right() - 9 + row, area.y() + 11 + row, 1, 7 - 2 * row, Qt::white);
         return;
@@ -865,8 +868,10 @@ void OrbMenu::PaintItem(QPainter& painter, Item const& item, bool isSelected)
             bool const isOnWhite = m_view == View::Results || !HasGlassLook();
             skin.Draw(canvas, FromQRect(area), isOnWhite ? "startpanelpriv.logoffbuttonbasic" : "startpanelpriv.logoffbutton", !isSelected ? 0 : m_isPressed ? 2 : 1);
             painter.setPen(isOnWhite ? Qt::black : Qt::white);
-            for (int i = 0; i < (isOnWhite ? 1 : Strokes()); ++i)
-                painter.drawText(isOnWhite ? area : area.adjusted(0, -1, 0, -1), Qt::AlignCenter, item.text);
+            if (isOnWhite)
+                painter.drawText(area, Qt::AlignCenter, item.text);
+            else
+                DrawTextOnGlass(painter, area.adjusted(0, -1, 0, -1), Qt::AlignCenter, item.text);
             return;
         }
         // Six buttons in a row; those for updates are not in use.
@@ -1120,7 +1125,7 @@ void OrbMenu::Paint(QPainter& painter)
         italic.setItalic(true);
         painter.setFont(italic);
         painter.setPen(QColor(87, 87, 87));
-        painter.drawText(field.adjusted(6, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft, Prompt());
+        painter.drawText(HasSevenLook() ? field.adjusted(9, -1, 0, -1) : field.adjusted(6, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft, Prompt());
     }
 
     painter.setRenderHint(QPainter::Antialiasing);
@@ -1175,6 +1180,7 @@ bool OrbMenu::event(QEvent* event)
 void OrbMenu::mouseMoveEvent(QMouseEvent* event)
 {
     int const item = ItemAt(event->position().toPoint());
+    setCursor(item >= 0 && m_items[item].kind == Kind::User ? Qt::PointingHandCursor : Qt::ArrowCursor);
     // The one that Enter would choose stays.
     if (item >= 0 || m_view != View::Results)
         SetSelected(item);

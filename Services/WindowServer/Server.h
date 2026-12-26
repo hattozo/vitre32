@@ -115,6 +115,9 @@ public:
     std::vector<std::unique_ptr<Toplevel>> const& Toplevels() const { return m_toplevels; }
     Toplevel* ToplevelFor(wlr_surface*) const;
     Toplevel* FocusedToplevel() const { return m_focused; }
+    // The one that the user is asked about, as its program hangs
+    void SetHanging(Toplevel* toplevel) { m_hanging = toplevel; }
+    Toplevel const* Hanging() const { return m_hanging; }
     // Null takes the focus away.
     void Focus(Toplevel*);
     void FocusMostRecent();
@@ -234,6 +237,7 @@ private:
     std::unique_ptr<Xwayland> m_xwayland;
     std::unique_ptr<PopupMenu> m_menu;
     Toplevel* m_focused { nullptr };
+    Toplevel* m_hanging { nullptr };
     LayerSurface* m_focusedLayer { nullptr };
     std::unique_ptr<Switcher> m_switcher;
     std::unique_ptr<Switcher> m_leavingSwitcher; // which still moves away

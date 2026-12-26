@@ -23,15 +23,18 @@ IconDelegate::IconDelegate(bool onDesktop, QObject* parent)
         m_cell = { 80, 114 };
         m_iconSize = 48;
         m_labelTop = 54;
+        m_top = XdgPaths::IsSince("7") ? 5 : 0;
     }
 }
+
+void IconDelegate::SetCell(QSize cell) { m_cell = cell; }
 
 void IconDelegate::SetIconSize(int size)
 {
     if (!m_isVista)
         return;
     m_iconSize = size;
-    m_cell = size >= 96 ? QSize(116, 162) : size <= 32 ? QSize(76, 98) : QSize(80, 114);
+    m_cell = size >= 96 ? QSize(116, 162) : size <= 32 ? QSize(76, 98) : m_top ? QSize(75, 100) : QSize(80, 114);
     m_labelTop = size + 6;
 }
 
@@ -62,7 +65,7 @@ QRect IconDelegate::AreaOf(QRect const& cell, QFontMetrics const& metrics, QStri
     int width = 0;
     for (auto const& line : lines)
         width = std::max(width, metrics.horizontalAdvance(line));
-    return { cell.x() + (m_cell.width() - width) / 2 - 2, cell.y() + m_labelTop - 1, width + 4, int(lines.size()) * metrics.height() + 2 };
+    return { cell.x() + (m_cell.width() - width) / 2 - 2, cell.y() + m_top + m_labelTop - 1, width + 4, int(lines.size()) * metrics.height() + 2 };
 }
 
 static void DrawLines(QPainter& painter, QRect const& area, QStringList const& lines)
@@ -74,7 +77,7 @@ static void DrawLines(QPainter& painter, QRect const& area, QStringList const& l
     }
 }
 
-QRect IconDelegate::IconArea(QRect const& cell) const { return { cell.x() + (m_cell.width() - m_iconSize) / 2, cell.y() + s_iconTop, m_iconSize, m_iconSize }; }
+QRect IconDelegate::IconArea(QRect const& cell) const { return { cell.x() + (m_cell.width() - m_iconSize) / 2, cell.y() + m_top + s_iconTop, m_iconSize, m_iconSize }; }
 
 QRect IconDelegate::LabelArea(QRect const& cell, QFontMetrics const& metrics, QString const& text, bool selected) const { return AreaOf(cell, metrics, Lines(metrics, text, selected && m_isVista)); }
 
@@ -131,13 +134,13 @@ void IconDelegate::PaintLikeVista(QPainter& painter, QStyleOptionViewItem const&
             : option.state & QStyle::State_Active ? "explorer::listview.listitem(selected)"
                                                   : "explorer::listview.listitem(selectednotfocus)";
         QtCanvas canvas(painter);
-        skin->Draw(canvas, { option.rect.x(), option.rect.y(), m_cell.width(), m_labelTop + int(lines.size()) * lineHeight + 1 }, part);
+        skin->Draw(canvas, { option.rect.x(), option.rect.y() + m_top, m_cell.width(), m_labelTop + int(lines.size()) * lineHeight + 1 }, part);
     } else if (selected) {
         painter.fillRect(AreaOf(option.rect, option.fontMetrics, lines), option.palette.brush(QPalette::Highlight));
     }
     index.data(Qt::DecorationRole).value<QIcon>().paint(&painter, IconArea(option.rect));
     auto const color = qGray(m_background.rgb()) > 160 && !m_shadow ? QColor(Qt::black) : QColor(Qt::white);
-    int y = option.rect.y() + m_labelTop + 11; // of the baseline
+    int y = option.rect.y() + m_top + m_labelTop + 11; // of the baseline
     for (auto const& line : lines) {
         QPoint const at(option.rect.x() + (m_cell.width() - option.fontMetrics.horizontalAdvance(line)) / 2, y);
         if (m_shadow)
@@ -201,7 +204,7 @@ void IconDelegate::paint(QPainter* painter, QStyleOptionViewItem const& option, 
 
 void IconDelegate::updateEditorGeometry(QWidget* editor, QStyleOptionViewItem const& option, QModelIndex const&) const
 {
-    editor->setGeometry(option.rect.x(), option.rect.y() + m_labelTop - 3, m_cell.width(), editor->sizeHint().height());
+    editor->setGeometry(option.rect.x(), option.rect.y() + m_top + m_labelTop - 3, m_cell.width(), editor->sizeHint().height());
 }
 
 }

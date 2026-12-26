@@ -179,12 +179,16 @@ static struct vitre_shell_v1_interface const s_implementation = {
         if (auto* toplevel = shell ? shell->GetServer().ToplevelFor(wlr_surface_from_resource(surface)) : nullptr)
             toplevel->PlaceByTray();
     },
+    .add_faint_thumbnail = [](wl_client*, wl_resource* resource, wl_resource* surface, wl_resource* handle, std::int32_t x, std::int32_t y, std::int32_t width, std::int32_t height, std::uint32_t opacity) {
+        if (auto* shell = From(resource))
+            shell->Effects().ShowThumbnail(wlr_surface_from_resource(surface), shell->ToplevelOf(handle), { x, y, std::max(0, width), std::max(0, height) }, true, std::min(opacity, 255u) / 255.0);
+    },
 };
 
 ShellProtocol::ShellProtocol(Server& server)
     : m_server(server)
     , m_effects(server)
-    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 16, this, Bind))
+    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 17, this, Bind))
 {
 }
 
@@ -389,20 +393,6 @@ void ShellProtocol::SendToplevelState(wl_resource* resource, wl_resource* handle
     vitre_shell_v1_send_toplevel_state(resource, handle, toplevel.IsAlwaysOnTop());
 }
 
-void ShellProtocol::ToplevelChanged(Toplevel const& toplevel)
-{
-    if (!toplevel.ForeignHandle())
-        return;
-    wl_resource* handle = nullptr;
-    wl_resource_for_each(handle, &toplevel.ForeignHandle()->resources)
-    {
-        for (auto* resource : m_resources) {
-            if (wl_resource_get_client(resource) == wl_resource_get_client(handle) && wl_resource_get_version(resource) >= VITRE_SHELL_V1_TOPLEVEL_STATE_SINCE_VERSION)
-                SendToplevelState(resource, handle, toplevel);
-        }
-    }
-}
-
 // Anything else could listen to all typing, unnoticed. Without a way to tell,
 // everyone may, as on X11.
 static bool IsOwnProgram([[maybe_unused]] wl_client* client)
@@ -417,6 +407,52 @@ static bool IsOwnProgram([[maybe_unused]] wl_client* client)
 #else
     return true;
 #endif
+}
+
+void ShellProtocol::AttentionChanged(Toplevel const& toplevel)
+{
+    if (!toplevel.ForeignHandle())
+        return;
+    wl_resource* handle = nullptr;
+    wl_resource_for_each(handle, &toplevel.ForeignHandle()->resources)
+    {
+        for (auto* resource : m_resources) {
+            if (wl_resource_get_client(resource) == wl_resource_get_client(handle) && wl_resource_get_version(resource) >= VITRE_SHELL_V1_TOPLEVEL_ATTENTION_SINCE_VERSION)
+                vitre_shell_v1_send_toplevel_attention(resource, handle, toplevel.WantsAttention());
+        }
+    }
+}
+
+bool ShellProtocol::AskAboutHanging(Toplevel const& toplevel)
+{
+    bool isAsked = false;
+    wl_resource* handle = nullptr;
+    if (!toplevel.ForeignHandle())
+        return false;
+    wl_resource_for_each(handle, &toplevel.ForeignHandle()->resources)
+    {
+        for (auto* resource : m_resources) {
+            if (wl_resource_get_client(resource) == wl_resource_get_client(handle) && wl_resource_get_version(resource) >= VITRE_SHELL_V1_TOPLEVEL_HANGS_SINCE_VERSION && IsOwnProgram(wl_resource_get_client(resource))) {
+                vitre_shell_v1_send_toplevel_hangs(resource, handle);
+                isAsked = true;
+            }
+        }
+    }
+    return isAsked;
+}
+
+void ShellProtocol::ToplevelChanged(Toplevel const& toplevel)
+{
+    if (!toplevel.ForeignHandle())
+        return;
+    wl_resource* handle = nullptr;
+    wl_resource_for_each(handle, &toplevel.ForeignHandle()->resources)
+    {
+        for (auto* resource : m_resources) {
+            if (wl_resource_get_client(resource) == wl_resource_get_client(handle) && wl_resource_get_version(resource) >= VITRE_SHELL_V1_TOPLEVEL_STATE_SINCE_VERSION)
+                SendToplevelState(resource, handle, toplevel);
+        }
+    }
 }
 
 void ShellProtocol::Kill(wl_resource* resource, wl_resource* handle)

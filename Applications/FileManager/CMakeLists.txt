@@ -8,6 +8,7 @@ add_executable(FileManager
     FileTable.cpp
     FileTransfer.cpp
     FolderTree.cpp
+    GroupedFiles.cpp
     Main.cpp
     FolderOptions.cpp
     InfoPanel.cpp
@@ -19,6 +20,7 @@ add_executable(FileManager
     SearchWindow.cpp
     SettingsPages.cpp
     AccessPages.cpp
+    AccountPages.cpp
     ActionPages.cpp
     DisplayPages.cpp
     PlacePages.cpp

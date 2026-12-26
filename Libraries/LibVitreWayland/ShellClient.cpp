@@ -44,7 +44,7 @@ static void IsDark()
 static vitre_shell_v1* Shell()
 {
     static auto* const shell = [] {
-        auto* bound = static_cast<vitre_shell_v1*>(BindGlobal(&vitre_shell_v1_interface, 16, [](void* object) {
+        auto* bound = static_cast<vitre_shell_v1*>(BindGlobal(&vitre_shell_v1_interface, 17, [](void* object) {
             static auto const listener = [] {
                 auto l = EmptyShellListener();
                 l.effects = [](void*, vitre_shell_v1*, std::uint32_t effects) { s_effects = effects; };
@@ -186,14 +186,19 @@ void ShowThumbnail(QWidget const& window, ShellWindow const* shown, QRect const&
     Flush();
 }
 
-void ShowThumbnails(QWidget const& window, QList<std::pair<ShellWindow const*, QRect>> const& shown)
+void ShowThumbnails(QWidget const& window, QList<Shown> const& shown)
 {
     ShowThumbnail(window, nullptr, {});
     auto* surface = CanHaveThumbnails() ? WaylandSurface(window) : nullptr;
     if (!surface || vitre_shell_v1_get_version(Shell()) < VITRE_SHELL_V1_ADD_THUMBNAIL_SINCE_VERSION)
         return;
-    for (auto const& [each, area] : shown)
-        vitre_shell_v1_add_thumbnail(Shell(), surface, each->m_handle, area.x(), area.y(), area.width(), area.height());
+    bool const canBeFaint = vitre_shell_v1_get_version(Shell()) >= VITRE_SHELL_V1_ADD_FAINT_THUMBNAIL_SINCE_VERSION;
+    for (auto const& [each, area, opacity] : shown) {
+        if (opacity < 1 && canBeFaint)
+            vitre_shell_v1_add_faint_thumbnail(Shell(), surface, each->m_handle, area.x(), area.y(), area.width(), area.height(), std::uint32_t(std::clamp(opacity, 0.0, 1.0) * 255 + 0.5));
+        else
+            vitre_shell_v1_add_thumbnail(Shell(), surface, each->m_handle, area.x(), area.y(), area.width(), area.height());
+    }
     Flush();
 }
 
@@ -387,7 +392,7 @@ ShellClient::ShellClient(QObject* parent)
             auto* self = static_cast<ShellClient*>(data);
             std::string_view const interface(type);
             if (interface == vitre_shell_v1_interface.name) {
-                self->m_shell = static_cast<vitre_shell_v1*>(wl_registry_bind(registry, name, &vitre_shell_v1_interface, std::min(version, 16u)));
+                self->m_shell = static_cast<vitre_shell_v1*>(wl_registry_bind(registry, name, &vitre_shell_v1_interface, std::min(version, 17u)));
                 static auto const shellListener = [] {
                     auto l = EmptyShellListener();
                     l.workspace_count = [](void* d, vitre_shell_v1*, std::uint32_t count) {
@@ -412,6 +417,20 @@ ShellClient::ShellClient(QObject* parent)
                         for (auto* window : static_cast<ShellClient*>(d)->m_windows) {
                             if (window->m_handle == handle)
                                 window->m_onTop = onTop;
+                        }
+                    };
+                    l.toplevel_attention = [](void* d, vitre_shell_v1*, zwlr_foreign_toplevel_handle_v1* handle, std::uint32_t wanted) {
+                        for (auto* window : QList(static_cast<ShellClient*>(d)->m_windows)) {
+                            if (window->m_handle != handle)
+                                continue;
+                            wanted ? window->m_attention.start() : window->m_attention.invalidate();
+                            Q_EMIT window->Changed();
+                        }
+                    };
+                    l.toplevel_hangs = [](void* d, vitre_shell_v1*, zwlr_foreign_toplevel_handle_v1* handle) {
+                        for (auto* window : QList(static_cast<ShellClient*>(d)->m_windows)) {
+                            if (window->m_handle == handle)
+                                Q_EMIT window->Hangs();
                         }
                     };
                     l.toplevel_status = [](void* d, vitre_shell_v1*, zwlr_foreign_toplevel_handle_v1* handle, std::uint32_t process, std::uint32_t responding) {

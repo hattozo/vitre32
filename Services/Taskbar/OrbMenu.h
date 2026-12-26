@@ -26,6 +26,8 @@ public:
     void SetFade(double fade)
     {
         m_fade = fade;
+        // Qt takes scroll bars for opaque, and would leave out what lies below.
+        setAttribute(Qt::WA_OpaquePaintEvent, fade >= 1);
         update();
     }
     double Fade() const { return m_fade; }
@@ -130,6 +132,7 @@ private:
     QRect m_fades; // where it does so, or everywhere
     QPixmap m_picture; // null for that of the user
     QPixmap m_pictureBefore;
+    QPixmap m_user; // of whoever has logged on
     QIcon m_nextPicture;
 };
 

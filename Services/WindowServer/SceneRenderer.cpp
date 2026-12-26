@@ -147,7 +147,17 @@ SceneRenderer::SceneRenderer(wlr_renderer* renderer, wlr_allocator* allocator)
 struct Picture::Kept {
     Backdrop::Texture texture;
     std::vector<std::uint64_t> signature;
+    std::uint64_t number { 0 }; // another one each time it changes
 };
+
+void Glass::SetTint(GlassFrame::Tint const& from)
+{
+    tint = { float(from.color.r) / 255, float(from.color.g) / 255, float(from.color.b) / 255, float(from.opacity) };
+    glow = float(from.glow);
+    behind = float(from.behind);
+    stripes = float(from.stripes);
+    parallax = float(GlassFrame::Parallax);
+}
 
 SceneRenderer::~SceneRenderer()
 {
@@ -238,7 +248,7 @@ void SceneRenderer::Collect(std::vector<Item>& items, wlr_scene_node& node, int 
     }
     if (auto const it = m_pictures.find(&node); it != m_pictures.end()) {
         auto const& picture = *it->second;
-        if (which == Which::NoPictures || picture.m_opacity <= 0)
+        if (which == (picture.m_isPart ? Which::OnlyPictures : Which::NoPictures) || picture.m_opacity <= 0)
             return;
         Item item;
         item.picture = &picture;
@@ -615,10 +625,21 @@ bool SceneRenderer::Take(Picture& picture, wlr_box const& screen, float scale)
         return !wlr_box_intersection(&common, &item.box, &whole);
     });
 
+    // Those within it come first, as all of them are drawn in the same place.
+    for (auto const& item : items) {
+        if (item.picture && item.picture->m_picture.get() != &picture)
+            Take(*item.picture->m_picture, screen, scale);
+    }
+
     // Whether anything changed
     std::vector<std::uint64_t> signature { std::uint64_t(target.width), std::uint64_t(target.height), std::uint64_t(area.x - screen.x), std::uint64_t(area.y - screen.y), PixelChanges() };
     for (auto const& item : items) {
         signature.insert(signature.end(), { std::uint64_t(item.box.x), std::uint64_t(item.box.y), std::uint64_t(item.box.width), std::uint64_t(item.box.height), std::uint64_t(reinterpret_cast<std::uintptr_t>(item.texture)) });
+        if (item.picture) {
+            signature.push_back(std::uint64_t(item.picture->m_opacity * 1000));
+            if (auto const& inner = item.picture->m_picture->m_kept)
+                signature.push_back(inner->number);
+        }
         if (!item.buffer)
             continue;
         signature.push_back(std::uint64_t(item.buffer->opacity * 1000));
@@ -666,6 +687,8 @@ bool SceneRenderer::Take(Picture& picture, wlr_box const& screen, float scale)
     if (!m_backdrop->Keep(*m_canvas, target.width, target.height, picture.m_kept->texture))
         return false;
     picture.m_kept->signature = std::move(signature);
+    static std::uint64_t s_number = 0;
+    picture.m_kept->number = ++s_number;
 
     // Programs wait for a sign before they draw again, which the scene only gives
     // to those that can be seen.

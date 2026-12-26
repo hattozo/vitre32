@@ -6,6 +6,7 @@
 #include <QPainter>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace Vitre {
@@ -66,6 +67,37 @@ void DrawSoftText(QPainter& painter, QPoint at, QString const& text, QFont const
     painter.setFont(font);
     painter.setPen(color);
     painter.drawText(at, text);
+}
+
+void DrawTextOnGlass(QPainter& painter, QRect const& area, int flags, QString const& text)
+{
+    qreal const scale = painter.device()->devicePixelRatio();
+    auto const place = painter.boundingRect(area, flags, text).adjusted(-3, -2, 3, 2);
+    auto const color = painter.pen().color();
+    if (text.isEmpty() || place.isEmpty() || qGray(color.rgb()) < 128) {
+        painter.drawText(area, flags, text);
+        return;
+    }
+    static auto const s_stronger = [] {
+        std::array<int, 256> table {};
+        for (int i = 0; i < 256; ++i)
+            table[std::size_t(i)] = int(std::lround(255 * std::pow(i / 255.0, 1 / 2.2)));
+        return table;
+    }();
+    QImage letters((QSizeF(place.size()) * scale).toSize(), QImage::Format_ARGB32_Premultiplied);
+    letters.setDevicePixelRatio(scale);
+    letters.fill(Qt::transparent);
+    QPainter first(&letters);
+    first.setFont(painter.font());
+    first.setPen(Qt::white);
+    first.drawText(area.translated(-place.topLeft()), flags, text);
+    first.end();
+    for (int y = 0; y < letters.height(); ++y) {
+        auto* row = reinterpret_cast<QRgb*>(letters.scanLine(y));
+        for (int x = 0; x < letters.width(); ++x)
+            row[x] = qPremultiply(qRgba(color.red(), color.green(), color.blue(), s_stronger[std::size_t(qAlpha(row[x]))] * color.alpha() / 255));
+    }
+    painter.drawImage(place.topLeft(), letters);
 }
 
 }

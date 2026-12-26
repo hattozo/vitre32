@@ -21,7 +21,7 @@ public:
     // Both begin with the next commit, together with what the program draws.
     void SetGlass(wlr_surface*, Kind, wlr_box const&, int corner, bool hasLowerCorners);
     // One, or another one beside those that are there
-    void ShowThumbnail(wlr_surface*, Toplevel*, wlr_box const&, bool isAnother = false);
+    void ShowThumbnail(wlr_surface*, Toplevel*, wlr_box const&, bool isAnother = false, double opacity = 1);
     // Whether it was asked for, even if there is none in this visual style
     bool WantsGlass(wlr_surface const*) const;
     void ThemeChanged();

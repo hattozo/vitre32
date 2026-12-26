@@ -40,11 +40,12 @@ QMargins GlassPopup::Shadow() const
 
 int GlassPopup::Edge() const { return HasVistaLook() ? m_border : 1; }
 QSize GlassPopup::FrameSize() const { return m_content + QSize(2 * Edge(), 2 * Edge()); }
-QRect GlassPopup::Frame() const { return rect().marginsRemoved(Shadow()); }
+QRect GlassPopup::Frame() const { return m_stage.isNull() ? rect().marginsRemoved(Shadow()) : m_frame.translated(Shadow().left(), Shadow().top()); }
 QRect GlassPopup::ContentArea() const { return Frame().adjusted(Edge(), Edge(), -Edge(), -Edge()); }
 
 void GlassPopup::SetContentSize(QSize size)
 {
+    m_stage = {};
     m_content = size;
     m_hasGlass = HasGlassLook();
     resize(FrameSize().grownBy(Shadow()));
@@ -57,6 +58,27 @@ void GlassPopup::ShowAt(QPoint corner)
     SetShadowMargins(*this, shadow);
     move(corner - QPoint(shadow.left(), shadow.top()));
     show();
+}
+
+void GlassPopup::ShowOnStage(QRect const& stage, QRect const& frame)
+{
+    m_hasGlass = HasGlassLook();
+    m_stage = stage;
+    m_frame = frame.translated(-stage.topLeft());
+    auto const shadow = Shadow();
+    resize(stage.size().grownBy(shadow));
+    SetShadowMargins(*this, shadow);
+    move(stage.topLeft() - QPoint(shadow.left(), shadow.top()));
+    UpdateMask();
+    show();
+}
+
+void GlassPopup::MoveFrame(QRect const& frame)
+{
+    m_frame = frame.translated(-m_stage.topLeft());
+    SetGlass(*this, m_kind, Frame(), GlassFrame::CornerRadius, true);
+    UpdateMask();
+    update();
 }
 
 void GlassPopup::ShowInCorner(QWidget& icon) { ShowFrom(icon, false); }
@@ -113,19 +135,25 @@ void GlassPopup::keyPressEvent(QKeyEvent* event)
         QWidget::keyPressEvent(event);
 }
 
+void GlassPopup::PaintGlass(QPainter& painter, QRect const& frame)
+{
+    QtCanvas canvas(painter);
+    auto const& theme = ThemeWatcher::Instance().Current();
+    auto const state = m_kind == GlassKind::Window ? WindowState::Active : WindowState::Inactive;
+    GlassFrame::DrawShadow(canvas, FromQRect(frame), theme, state);
+    GlassFrame::DrawPane(canvas, FromQRect(frame), theme, state, m_border);
+}
+
 void GlassPopup::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
     painter.setCompositionMode(QPainter::CompositionMode_Source);
     painter.fillRect(rect(), Qt::transparent);
     painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
-    QtCanvas canvas(painter);
     auto const& theme = ThemeWatcher::Instance().Current();
     auto const frame = Frame();
     if (m_hasGlass) {
-        auto const state = m_kind == GlassKind::Window ? WindowState::Active : WindowState::Inactive;
-        GlassFrame::DrawShadow(canvas, FromQRect(frame), theme, state);
-        GlassFrame::DrawPane(canvas, FromQRect(frame), theme, state, m_border);
+        PaintGlass(painter, frame);
     } else {
         painter.fillRect(frame, ToQColor(theme[HasVistaLook() ? ColorRole::GradientActiveTitle : ColorRole::Window]));
         painter.setPen(ToQColor(theme[ColorRole::WindowFrame]));

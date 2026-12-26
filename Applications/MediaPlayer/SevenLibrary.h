@@ -53,6 +53,7 @@ protected:
     void paintEvent(QPaintEvent*) override;
     void resizeEvent(QResizeEvent*) override;
     void mousePressEvent(QMouseEvent*) override;
+    void mouseReleaseEvent(QMouseEvent*) override;
     void mouseMoveEvent(QMouseEvent*) override;
     void leaveEvent(QEvent*) override;
     void showEvent(QShowEvent*) override;
@@ -99,6 +100,7 @@ private:
     QList<View> m_forward;
     QList<Hot> m_hots;
     int m_hot { -1 };
+    bool m_isPressed { false };
     QList<Track> m_music;
     QList<Track> m_videos;
     std::unique_ptr<QDirIterator> m_iterator;

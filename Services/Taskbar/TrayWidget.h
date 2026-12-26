@@ -21,6 +21,7 @@ class TrayOverflow final : public GlassPopup {
 public:
     explicit TrayOverflow(QWidget* arrow);
     void SetItems(QList<TrayItem*> const&);
+    void Refresh(QList<TrayItem*> const&);
 
 protected:
     void PaintContent(QPainter&, QRect const&) override;
@@ -30,7 +31,10 @@ protected:
 private:
     QList<QWidget*> m_icons;
     GlassLink* m_customize;
+    void MakeIcons(QList<TrayItem*> const&);
+    void PlaceIcons();
     int m_columns { 2 };
+    int m_rows { 1 };
 };
 
 // The icons that programs put into the tray.

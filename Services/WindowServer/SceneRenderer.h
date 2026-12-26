@@ -4,6 +4,8 @@
 #include "Perspective.h"
 #include "Wlr.h"
 
+#include <LibVitreTheme/GlassFrame.h>
+
 #include <array>
 #include <map>
 #include <unordered_map>
@@ -24,6 +26,11 @@ struct Glass {
     bool isFlatBelow { false }; // only the upper ones are round
     bool isClear { false }; // nothing behind it is blurred
     std::array<float, 4> tint {}; // red, green, blue, and how much of it
+    // More of the tint where it is light behind the glass, and how much of what is
+    // behind it can be seen; less than 0 for the rest beside the tint
+    float glow { 0 };
+    float behind { -1 };
+    void SetTint(GlassFrame::Tint const&);
     // Reflections, from a picture for the whole screen: how strong they are, and
     // how much they move with the glass
     float stripes { 0 };
@@ -31,7 +38,7 @@ struct Glass {
 
     bool operator==(Glass const& other) const
     {
-        return wlr_box_equal(&area, &other.area) && wlr_box_equal(&hole, &other.hole) && corner == other.corner && isFlatBelow == other.isFlatBelow && isClear == other.isClear && tint == other.tint && stripes == other.stripes && parallax == other.parallax;
+        return wlr_box_equal(&area, &other.area) && wlr_box_equal(&hole, &other.hole) && corner == other.corner && isFlatBelow == other.isFlatBelow && isClear == other.isClear && tint == other.tint && glow == other.glow && behind == other.behind && stripes == other.stripes && parallax == other.parallax;
     }
 };
 
@@ -54,7 +61,8 @@ public:
     // Whether windows can be shown in space, once there was a picture
     bool CanDrawPictures() const { return m_backdrop && !m_picturesFail; }
     // Such a part of the scene is not drawn where it is, as something else shows
-    // it. Programs and the pointer don't notice. Its PictureNodes are drawn.
+    // it. Programs and the pointer don't notice. Its PictureNodes are drawn, except
+    // those that are a part of it.
     void SetHidden(wlr_scene_node*, bool);
     // A part of the screen looks different, and the scene doesn't know. The graphics card
     // has to be told as well, or real screens keep what they show there.
@@ -144,6 +152,9 @@ public:
     // shows what is new, too.
     void Update(Quad const&, double opacity);
     wlr_scene_node* Node() const { return m_buffer ? &m_buffer->node : nullptr; }
+    // It belongs to what it lies in, like the live picture of a window on a popup, and
+    // is seen in pictures of that. Others only show something in another place.
+    void SetIsPart() { m_isPart = true; }
 
 private:
     friend class SceneRenderer;
@@ -153,6 +164,7 @@ private:
     wlr_scene_buffer* m_buffer;
     Quad m_quad {}; // from the corner of the node
     double m_opacity { 0 };
+    bool m_isPart { false };
     WlListener m_destroy;
 };
 

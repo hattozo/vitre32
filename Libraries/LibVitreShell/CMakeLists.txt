@@ -19,6 +19,7 @@ add_library(LibVitreShell STATIC
     MakeShortcuts.cpp
     MissingParts.cpp
     OpenWithDialog.cpp
+    PasswordChanger.cpp
     PasswordDialog.cpp
     PathBar.cpp
     Places.cpp

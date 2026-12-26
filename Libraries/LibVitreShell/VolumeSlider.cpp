@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace Vitre {
 
@@ -30,6 +31,7 @@ static constexpr int HandleRange = TrackHeight - 10;
 VolumeSlider::VolumeSlider(QWidget* parent)
     : QAbstractSlider(parent)
 {
+    setAttribute(Qt::WA_Hover);
     setOrientation(Qt::Vertical);
     setRange(0, 100);
     setSingleStep(2);
@@ -109,7 +111,7 @@ void VolumeSlider::paintEvent(QPaintEvent*)
     }
 
     auto const handle = Handle();
-    int const state = !isEnabled() || m_muted ? 4 : isSliderDown() ? 2 : underMouse() && handle.contains(mapFromGlobal(QCursor::pos())) ? 1 : hasFocus() ? 3 : 0;
+    int const state = !isEnabled() || m_muted ? 4 : isSliderDown() ? 2 : m_isHot ? 1 : hasFocus() ? 3 : 0;
     QtCanvas canvas(painter);
     if (auto const* skin = ThemeWatcher::Instance().Current().GetSkin())
         skin->Draw(canvas, FromQRect(handle), "trackbar.thumbright", state);
@@ -138,6 +140,20 @@ void VolumeSlider::mousePressEvent(QMouseEvent* event)
     setSliderDown(true);
     m_grab = Handle().contains(event->position().toPoint()) ? y - HandleY() : 0;
     MoveTo(y - m_grab);
+}
+
+// All of the handle has to change at once: the level beside it is drawn many times
+// per second, but only in its own column.
+bool VolumeSlider::event(QEvent* event)
+{
+    bool isHot = m_isHot;
+    if (event->type() == QEvent::HoverEnter || event->type() == QEvent::HoverMove)
+        isHot = Handle().contains(static_cast<QHoverEvent*>(event)->position().toPoint());
+    else if (event->type() == QEvent::HoverLeave || event->type() == QEvent::Hide)
+        isHot = false;
+    if (std::exchange(m_isHot, isHot) != isHot)
+        update();
+    return QAbstractSlider::event(event);
 }
 
 void VolumeSlider::mouseMoveEvent(QMouseEvent* event)

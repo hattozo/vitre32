@@ -60,7 +60,8 @@ public:
             painter->drawPixmap(area.x() + FileTable::Padding + (16 - size.width()) / 2, area.y() + (area.height() - size.height()) / 2, pixmap);
             area.setLeft(area.left() + FileTable::IconWidth);
         }
-        area.adjust(FileTable::Padding, 0, -FileTable::Padding, 0);
+        bool const isRoomy = index.column() != 0 && XdgPaths::IsSince("7") && HasVistaExplorer() && !IsClassicExplorer();
+        area.adjust(isRoomy ? 5 : FileTable::Padding, 0, isRoomy ? -7 : -FileTable::Padding, 0);
         // Only the name is black there.
         if (index.column() != 0 && XdgPaths::IsSince("7") && HasVistaExplorer() && !IsClassicExplorer())
             painter->setPen(QColor(109, 109, 109));
@@ -79,6 +80,8 @@ public:
 
 }
 
+QStyledItemDelegate* FileTable::MakeCells(QObject* parent) { return new CellDelegate(parent); }
+
 FileTable::FileTable(QWidget* parent)
     : QTreeView(parent)
     , m_isVista(HasVistaExplorer())
@@ -89,14 +92,14 @@ FileTable::FileTable(QWidget* parent)
     setUniformRowHeights(true);
     setIndentation(0);
     setIconSize({ 16, 16 });
-    setAllColumnsShowFocus(true);
+    setAllColumnsShowFocus(!m_isVista || IsClassicExplorer());
     header()->setStretchLastSection(false);
     if (m_isVista) {
         setMouseTracking(true);
         // Windows Vista has the date before the size.
         header()->setFirstSectionMovable(false);
         if (XdgPaths::IsSince("7") && !IsClassicExplorer())
-            header()->setFixedHeight(26);
+            header()->setFixedHeight(31);
         m_scroll.setInterval(40);
         connect(&m_scroll, &QTimer::timeout, this, [this] {
             auto const at = viewport()->mapFromGlobal(QCursor::pos());
@@ -145,7 +148,15 @@ void FileTable::drawRow(QPainter* painter, QStyleOptionViewItem const& option, Q
             painter->fillRect(x - 1, option.rect.y(), 1, option.rect.height(), QColor(237, 237, 237));
         }
         bool const isHovered = underMouse() && indexAt(viewport()->mapFromGlobal(QCursor::pos())).row() == index.row();
-        DrawVistaSelection(*painter, QRect(1 - horizontalOffset(), option.rect.y(), header()->length() - 2, option.rect.height()), selected, isHovered, hasFocus());
+        int const edge = XdgPaths::IsSince("7") ? 3 : 1;
+        DrawVistaSelection(*painter, QRect(edge - horizontalOffset(), option.rect.y(), header()->length() - 2 * edge, option.rect.height()), selected, isHovered, hasFocus());
+        // Where the keyboard is, once the user has done anything here
+        if (!selected && m_isTouched && hasFocus() && currentIndex().row() == index.row()) {
+            painter->setPen(QColor(125, 162, 206));
+            painter->setRenderHint(QPainter::Antialiasing);
+            painter->drawRoundedRect(QRectF(edge + 0.5 - horizontalOffset(), option.rect.y() + 0.5, header()->length() - 2 * edge - 1, option.rect.height() - 1), 2, 2);
+            painter->setRenderHint(QPainter::Antialiasing, false);
+        }
         auto cells = option;
         cells.palette.setColor(QPalette::Highlight, Qt::transparent);
         cells.palette.setColor(QPalette::HighlightedText, Qt::black);
@@ -166,8 +177,21 @@ void FileTable::drawRow(QPainter* painter, QStyleOptionViewItem const& option, Q
     QTreeView::drawRow(painter, cells, index);
 }
 
+void FileTable::setRootIndex(QModelIndex const& index)
+{
+    m_isTouched = false;
+    QTreeView::setRootIndex(index);
+}
+
+void FileTable::keyPressEvent(QKeyEvent* event)
+{
+    m_isTouched = true;
+    QTreeView::keyPressEvent(event);
+}
+
 void FileTable::mousePressEvent(QMouseEvent* event)
 {
+    m_isTouched = true;
     if (event->button() == Qt::LeftButton) {
         auto const point = event->position().toPoint();
         auto const index = indexAt(point);

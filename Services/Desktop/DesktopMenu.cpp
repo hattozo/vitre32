@@ -56,7 +56,7 @@ void FillDesktopMenu(QMenu& menu, Launcher& launcher, std::function<void(QString
     });
     auto const* clipboard = QApplication::clipboard()->mimeData();
     paste->setEnabled(clipboard && clipboard->hasUrls());
-    menu.addAction(Translate("Paste &Shortcut"), [] {
+    menu.addAction(XdgPaths::IsSince("7") ? Translate("Paste &shortcut") : Translate("Paste &Shortcut"), [] {
         auto const* data = QApplication::clipboard()->mimeData();
         QStringList files;
         for (auto const& url : data ? data->urls() : QList<QUrl> {}) {

@@ -94,9 +94,7 @@ void Flip::Arrange()
     Glass glass;
     glass.area = { 0, 0, m_size.width, m_size.height };
     glass.corner = GlassFrame::CornerRadius;
-    glass.tint = { float(tint.color.r) / 255, float(tint.color.g) / 255, float(tint.color.b) / 255, float(tint.opacity) };
-    glass.stripes = float(tint.stripes);
-    glass.parallax = float(GlassFrame::Parallax);
+    glass.SetTint(tint);
     m_glass->Update(glass);
 
     m_pictures.clear();

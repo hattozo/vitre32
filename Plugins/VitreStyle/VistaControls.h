@@ -70,8 +70,9 @@ private:
 
 // Menus. The frame around them is three pixels wide.
 static constexpr int VistaMenuItemHeight = 22;
+bool HasSevenMenus(Theme const&);
 static constexpr int VistaMenuSeparatorHeight = 7;
-static constexpr int VistaMenuTextLeft = 30;
+int VistaMenuTextLeft(Theme const&);
 static constexpr int VistaMenuEndWidth = 20;
 void DrawVistaMenuPanel(QPainter&, QRect const&, Theme const&, bool hasGutter);
 void DrawVistaMenuSeparator(QPainter&, QRect const&, Theme const&);

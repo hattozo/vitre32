@@ -88,6 +88,8 @@ void DesktopView::SetIconSize(int size)
     m_iconSize = size;
     Delegate().SetIconSize(size);
     setGridSize(Delegate().Cell());
+    m_least = Delegate().Cell();
+    StretchGrid();
     setIconSize({ size, size });
     scheduleDelayedItemsLayout();
 }
@@ -119,6 +121,33 @@ void DesktopView::ShowIcons(bool show)
     viewport()->repaint(); // the session is about to end
 }
 
+// In Windows 7, the cells fill the screen without a rest.
+void DesktopView::StretchGrid()
+{
+    auto const all = viewport()->size();
+    if (!XdgPaths::IsSince("7") || m_least.isEmpty() || all.width() < m_least.width() || all.height() < m_least.height())
+        return;
+    QSize const cell(all.width() / (all.width() / m_least.width()), all.height() / (all.height() / m_least.height()));
+    if (cell == gridSize())
+        return;
+    Delegate().SetCell(cell);
+    setGridSize(cell);
+}
+
+void DesktopView::resizeEvent(QResizeEvent* event)
+{
+    StretchGrid();
+    IconView::resizeEvent(event);
+}
+
+QPoint DesktopView::CornerOf(QPoint cell) const
+{
+    if (!XdgPaths::IsSince("7"))
+        return { cell.x() * gridSize().width(), cell.y() * gridSize().height() };
+    auto const cells = CellsOnScreen();
+    return { cell.x() * viewport()->width() / cells.width(), cell.y() * viewport()->height() / cells.height() };
+}
+
 QSize DesktopView::CellsOnScreen() const { return { std::max(1, viewport()->width() / gridSize().width()), std::max(1, viewport()->height() / gridSize().height()) }; }
 
 // The wanted cell, or else the nearest free one
@@ -148,13 +177,13 @@ void DesktopView::doItemsLayout()
 
 void DesktopView::PlaceIcons()
 {
-    if (m_places.isEmpty())
+    if (m_places.isEmpty() && !XdgPaths::IsSince("7"))
         return; // as Qt has laid them out
     QSet<QPoint> taken;
     QList<QModelIndex> others;
     auto const put = [&](QModelIndex const& index, QPoint cell) {
         taken.insert(cell);
-        setPositionForIndex({ cell.x() * gridSize().width(), cell.y() * gridSize().height() }, index);
+        setPositionForIndex(CornerOf(cell), index);
     };
     for (int row = 0; row < m_model.rowCount(); ++row) {
         auto const index = m_model.index(row, 0);

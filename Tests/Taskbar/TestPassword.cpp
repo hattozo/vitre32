@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Changes a password with a passwd that only pretends, never the real one.
-#include <PasswordChanger.h>
+#include <LibVitreShell/PasswordChanger.h>
 
 #include <QFile>
 #include <QSignalSpy>

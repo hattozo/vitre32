@@ -4,6 +4,7 @@
 #include <LibVitreShell/FileModel.h>
 #include "InfoPanel.h"
 #include "FileTable.h"
+#include "GroupedFiles.h"
 #include "FileOperation.h"
 #include "FileTransfer.h"
 #include "MainWindow.h"
@@ -109,6 +110,11 @@ private Q_SLOTS:
         m_dir = std::make_unique<QTemporaryDir>();
         QDir().mkpath(Path("target"));
         qputenv("XDG_CONFIG_HOME", Path("config").toUtf8()); // never the user's own settings
+        // Windows Vista needs an import. TestFileManagerVista names a made-up one.
+        if (auto const import = qgetenv("VITRE_TEST_IMPORT"); !import.isEmpty()) {
+            qputenv("XDG_DATA_DIRS", import + ":/usr/share");
+            Write("config/Vitre32/Settings.ini", "[Shell]\nEdition=Vista\n");
+        }
     }
 
     void KeepsBoth()
@@ -210,8 +216,10 @@ private Q_SLOTS:
 
     void VistaWindow()
     {
-        if (!HasVistaExplorer())
+        if (!HasVistaExplorer()) {
+            QVERIFY(!qEnvironmentVariableIsSet("VITRE_TEST_IMPORT")); // that would skip all of it, unnoticed
             QSKIP("only with a style of Windows Vista");
+        }
         Write("place/inner/file.txt", "1");
         MainWindow window(Path("place"));
         window.setAttribute(Qt::WA_DeleteOnClose, false);
@@ -285,8 +293,10 @@ private Q_SLOTS:
 
     void VistaSearch()
     {
-        if (!HasVistaExplorer())
+        if (!HasVistaExplorer()) {
+            QVERIFY(!qEnvironmentVariableIsSet("VITRE_TEST_IMPORT")); // that would skip all of it, unnoticed
             QSKIP("only with a style of Windows Vista");
+        }
         Write("place/needle.txt", "1");
         Write("place/deep/er/Needle two", "2");
         Write("place/hay", "3");
@@ -308,8 +318,10 @@ private Q_SLOTS:
 
     void VistaCopies()
     {
-        if (!HasVistaExplorer())
+        if (!HasVistaExplorer()) {
+            QVERIFY(!qEnvironmentVariableIsSet("VITRE_TEST_IMPORT")); // that would skip all of it, unnoticed
             QSKIP("only with a style of Windows Vista");
+        }
         // Undoing it needs a trash, but not the user's.
         auto const before = qgetenv("XDG_DATA_HOME");
         auto const restore = qScopeGuard([&] { qputenv("XDG_DATA_HOME", before); });
@@ -1451,6 +1463,29 @@ private Q_SLOTS:
         QTRY_COMPARE(window->windowTitle(), "c");
         QVERIFY(folders->IsFixed(folders->IndexOf("/")));
         window->close();
+    }
+
+    void GroupsFiles()
+    {
+        QDate const today(2026, 12, 23); // a Wednesday
+        auto const name = [&](GroupBy by, QString const& file, qint64 size, QDate day, bool isFolder = false) { return GroupOf(by, file, isFolder, size, day.startOfDay(), QStringLiteral("Text"), today).name; };
+        auto const old = [&](QDate day) { return name(GroupBy::Modified, {}, 0, day); };
+        QCOMPARE(old(today), QStringLiteral("Today"));
+        QCOMPARE(old(today.addDays(-1)), QStringLiteral("Yesterday"));
+        QCOMPARE(old({ 2026, 12, 20 }), QStringLiteral("Earlier this week")); // Sunday
+        QCOMPARE(old({ 2026, 12, 19 }), QStringLiteral("Last week"));
+        QCOMPARE(old({ 2026, 12, 12 }), QStringLiteral("Earlier this month"));
+        QCOMPARE(old({ 2026, 11, 30 }), QStringLiteral("Last month"));
+        QCOMPARE(old({ 2026, 1, 1 }), QStringLiteral("Earlier this year"));
+        QCOMPARE(old({ 2025, 12, 31 }), QStringLiteral("A long time ago"));
+        QCOMPARE(name(GroupBy::Name, QStringLiteral("hello"), 0, today), QStringLiteral("A \u2013 H"));
+        QCOMPARE(name(GroupBy::Name, QStringLiteral("7up"), 0, today), QStringLiteral("0 \u2013 9"));
+        QCOMPARE(name(GroupBy::Name, QStringLiteral(".hidden"), 0, today), QStringLiteral("Other"));
+        QCOMPARE(name(GroupBy::Size, {}, 0, today), QStringLiteral("Empty (0 KB)"));
+        QCOMPARE(name(GroupBy::Size, {}, 10 * 1024, today), QStringLiteral("Tiny (0 \u2013 10 KB)"));
+        QCOMPARE(name(GroupBy::Size, {}, 10 * 1024 + 1, today), QStringLiteral("Small (10 \u2013 100 KB)"));
+        QCOMPARE(name(GroupBy::Size, {}, 0, today, true), QStringLiteral("Unspecified"));
+        QCOMPARE(name(GroupBy::Type, {}, 0, today), QStringLiteral("Text"));
     }
 
     void WindowShowsAndCreatesFiles()

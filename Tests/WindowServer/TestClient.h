@@ -139,6 +139,8 @@ struct Client {
     int lastShortcut { -1 }; // of Super with another key
     std::uint32_t effects { 0 };
     int timesDark { 0 }; // after vitre_shell_v1_set_curtain()
+    bool wantsAttention { false };
+    int questions { 0 }; // about programs that hang
     std::pair<int, int> lastSize { 0, 0 }; // of vitre_shell_v1_get_toplevel_size()
     int lastProcess { -1 }; // of vitre_shell_v1_check_toplevel()
     bool lastResponding { true };
@@ -206,7 +208,7 @@ struct Client {
         bind(relativeManager, zwp_relative_pointer_manager_v1_interface, 1);
         bind(pointerManager, zwlr_virtual_pointer_manager_v1_interface, 1);
         bind(keyboardManager, zwp_virtual_keyboard_manager_v1_interface, 1);
-        bind(shell, vitre_shell_v1_interface, 13);
+        bind(shell, vitre_shell_v1_interface, 17);
 
         if (interface == xdg_wm_base_interface.name) {
             static xdg_wm_base_listener const listener = {
@@ -244,6 +246,8 @@ struct Client {
                 .effects = [](void* data, vitre_shell_v1*, std::uint32_t effects) { static_cast<Client*>(data)->effects = effects; },
                 .toplevel_size = [](void* data, vitre_shell_v1*, zwlr_foreign_toplevel_handle_v1*, std::uint32_t width, std::uint32_t height) { static_cast<Client*>(data)->lastSize = { int(width), int(height) }; },
                 .curtain_closed = [](void* data, vitre_shell_v1*) { ++static_cast<Client*>(data)->timesDark; },
+                .toplevel_attention = [](void* data, vitre_shell_v1*, zwlr_foreign_toplevel_handle_v1*, std::uint32_t wanted) { static_cast<Client*>(data)->wantsAttention = wanted; },
+                .toplevel_hangs = [](void* data, vitre_shell_v1*, zwlr_foreign_toplevel_handle_v1*) { ++static_cast<Client*>(data)->questions; },
             };
             vitre_shell_v1_add_listener(shell, &listener, this);
         }

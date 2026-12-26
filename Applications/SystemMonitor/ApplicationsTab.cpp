@@ -28,6 +28,7 @@ ApplicationsTab::ApplicationsTab()
     m_list->setHeaderLabels({ tr("Task"), tr("Status") });
     m_list->setRootIsDecorated(false);
     m_list->setProperty("vitreExplorer", true);
+    m_list->setProperty("vitreUsualHeader", true);
     m_list->setUniformRowHeights(true);
     m_list->setIconSize({ 16, 16 });
     m_list->setSortingEnabled(true);

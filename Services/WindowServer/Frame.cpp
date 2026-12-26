@@ -295,9 +295,7 @@ void Frame::UpdateGlass(Theme const& theme, bool force)
     glass.area = { shown.x - c.x, shown.y - c.y, shown.width, bottom > 0 && m_look.maximized ? c.height + c.y - shown.y : shown.height + (m_look.maximized ? top : 0) };
     glass.hole = { 0, top, c.width, c.height - top - bottom };
     glass.corner = m_look.maximized ? 0 : GlassFrame::CornerRadius;
-    glass.tint = { float(tint.color.r) / 255, float(tint.color.g) / 255, float(tint.color.b) / 255, float(tint.opacity) };
-    glass.stripes = float(tint.stripes);
-    glass.parallax = float(GlassFrame::Parallax);
+    glass.SetTint(tint);
     m_glass->Update(glass);
     if (force)
         DrawGlassShadow(theme);

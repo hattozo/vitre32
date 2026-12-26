@@ -30,7 +30,7 @@ QPixmap UserPicture(QString const& login, int size)
         return scaled.copy((scaled.width() - size) / 2, (scaled.height() - size) / 2, size, size);
     };
     auto const* user = login.isEmpty() ? nullptr : ::getpwnam(login.toLocal8Bit().constData());
-    auto const home = user ? QString::fromLocal8Bit(user->pw_dir) : QDir::homePath();
+    auto const home = user && user->pw_uid != ::getuid() ? QString::fromLocal8Bit(user->pw_dir) : QDir::homePath();
     auto const name = login.isEmpty() ? qEnvironmentVariable("USER") : login;
     for (auto const& path : { home + QStringLiteral("/.face"), QStringLiteral("/var/lib/AccountsService/icons/") + name }) {
         if (QPixmap const picture(path); !picture.isNull())

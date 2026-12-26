@@ -22,6 +22,7 @@
 #include <QLocale>
 #include <QMouseEvent>
 #include <QNetworkInterface>
+#include <QMessageBox>
 #include <QPainter>
 #include <QProcess>
 #include <QScreen>
@@ -73,6 +74,15 @@ static constexpr struct {
     { "PlanSettings", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Edit Plan Settings"), "" },
     { "LoginScreen", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Login Screen"), "" },
     { "DevicesAndPrinters", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Devices and Printers"), "" },
+    { "UserAccounts", QT_TRANSLATE_NOOP("Vitre::ControlPages", "User Accounts"), "" },
+    { "ManageAccounts", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Manage Accounts"), "" },
+    { "ChangeAccount", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Change an Account"), "" },
+    { "CreateAccount", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Create New Account"), "" },
+    { "ChangePassword", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Change Password"), "" },
+    { "ChangePicture", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Change Picture"), "" },
+    { "ChangeAccountName", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Rename Account"), "" },
+    { "ChangeAccountType", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Change Account Type"), "" },
+    { "DeleteAccount", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Delete Account"), "" },
     // Since Windows 7
     { "AllItems", QT_TRANSLATE_NOOP("Vitre::ControlPages", "All Control Panel Items"), "" },
     { "ActionCenter", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Action Center"), "" },
@@ -160,7 +170,14 @@ QString ControlPages::ParentOf(QString const& page)
         { QStringLiteral("WindowColor"), QStringLiteral("Personalization") },
         { QStringLiteral("DesktopBackground"), QStringLiteral("Personalization") },
         { QStringLiteral("PlanSettings"), QStringLiteral("PowerOptions") },
+        { QStringLiteral("ManageAccounts"), QStringLiteral("UserAccounts") },
+        { QStringLiteral("ChangeAccount"), QStringLiteral("ManageAccounts") },
+        { QStringLiteral("CreateAccount"), QStringLiteral("ManageAccounts") },
+        { QStringLiteral("ChangeAccountType"), QStringLiteral("ChangeAccount") },
+        { QStringLiteral("DeleteAccount"), QStringLiteral("ChangeAccount") },
     };
+    if (page == QLatin1String("ChangePassword") || page == QLatin1String("ChangePicture") || page == QLatin1String("ChangeAccountName"))
+        return AreAccountsMine() ? QStringLiteral("UserAccounts") : QStringLiteral("ChangeAccount");
     if (page != QLatin1String("EaseOfAccess") && page.startsWith(QLatin1String("EaseOfAccess")))
         return QStringLiteral("EaseOfAccess");
     return s_parents.value(page);
@@ -175,8 +192,10 @@ QIcon ControlPages::IconOf(QString const& page)
         { QStringLiteral("EaseOfAccess"), "preferences-desktop-accessibility" }, { QStringLiteral("NetworkCenter"), "network-workgroup" }, { QStringLiteral("SystemInformation"), "my-computer" },
         { QStringLiteral("DevicesAndPrinters"), "printer" }, { QStringLiteral("NotificationAreaIcons"), "notification-icons" }, { QStringLiteral("SystemIcons"), "notification-icons" },
     };
-    auto const parent = ParentOf(page);
-    auto const* name = s_icons.value(parent.isEmpty() ? page : parent, "control-panel");
+    auto top = page;
+    for (auto parent = ParentOf(top); !parent.isEmpty(); parent = ParentOf(top))
+        top = parent;
+    auto const* name = top == QLatin1String("UserAccounts") ? "system-users" : s_icons.value(top, "control-panel");
     char const* fallback = page == QLatin1String("Games") ? "applications-games" : page == QLatin1String("Libraries") ? "folder-documents" : "control-panel";
     return QIcon::fromTheme(QLatin1String(name), QIcon::fromTheme(QLatin1String(fallback)));
 }
@@ -272,7 +291,7 @@ QList<ControlPages::Applet> ControlPages::Applets() const
         { "system", tr("Device Manager"), icon("device-manager"), run("DeviceManager"), { { tr("View hardware and devices"), run("DeviceManager"), true } } },
         { "system", tr("Task Manager"), icon("utilities-system-monitor"), run("SystemMonitor"), { { tr("See which programs use the computer"), run("SystemMonitor") } } },
         { "security", tr("Updates"), icon("system-software-update"), run("PackageManager"), { { tr("Check for updates"), run("PackageManager") } } },
-        { "security", tr("Passwords"), icon("system-users"), run("Applets", "users"), { { tr("Change your password"), run("Applets", "users") } } },
+        { "security", tr("Passwords"), icon("system-users"), self->Page("ChangePassword"), { { tr("Change your password"), self->Page("ChangePassword") } } },
         { "network", tr("Network and Sharing Center"), icon("network-workgroup"), self->Page("NetworkCenter"),
             { { tr("View network status and tasks"), self->Page("NetworkCenter") }, { tr("Connect to a network"), run("Applets", "network") } } },
         { "hardware", tr("Devices and Printers"), icon("printer"), self->Page("DevicesAndPrinters"), { { tr("View devices and printers"), self->Page("DevicesAndPrinters") } } },
@@ -283,7 +302,7 @@ QList<ControlPages::Applet> ControlPages::Applets() const
         { "hardware", tr("Device Manager"), icon("device-manager"), run("DeviceManager"), { { tr("View hardware and devices"), run("DeviceManager"), true } } },
         { "programs", tr("Programs and Features"), icon("add-remove-programs"), run("PackageManager"), { { tr("Uninstall a program"), run("PackageManager") }, { tr("Install a program"), run("PackageManager") } } },
         { "programs", tr("Default Programs"), icon("preferences-desktop-default-applications"), run("Applets", "defaults"), { { tr("Set your default programs"), run("Applets", "defaults") }, { tr("Make a file type always open in a specific program"), folders } } },
-        { "users", tr("User Accounts"), icon("system-users"), run("Applets", "users"), { { tr("Change your account picture"), run("Applets", "users") }, { tr("Add or remove user accounts"), run("Applets", "users"), true } } },
+        { "users", tr("User Accounts"), icon("system-users"), self->Page("UserAccounts"), { { tr("Change your account picture"), self->Page("ChangePicture") }, { tr("Add or remove user accounts"), self->Page("ManageAccounts"), true } } },
         { "appearance", tr("Personalization"), icon("preferences-desktop-theme"), self->Page("Personalization"),
             { { tr("Change desktop background"), isSeven ? self->Page("DesktopBackground") : display("background") }, { tr("Customize colors"), colors }, { tr("Adjust screen resolution"), isSeven ? self->Page("ScreenResolution") : display("settings") }, { tr("Change screen saver"), display("screensaver") } } },
         { "appearance", tr("Login Screen"), icon("system-users"), self->Page("LoginScreen"), { { tr("Change the background and version of the login screen"), self->Page("LoginScreen"), true } } },
@@ -682,7 +701,7 @@ void ControlPages::ArrangeInner()
     if (left == 0)
         return;
     if (m_page == QLatin1String("Personalization")) {
-        AddPaneLinks({}, { { tr("Change mouse pointers"), Run({ QStringLiteral("MouseSettings") }) }, { tr("Change your account picture"), Run({ QStringLiteral("Applets"), QStringLiteral("users") }) }, { tr("Change the login screen"), Page("LoginScreen"), true } }, tr("See also"),
+        AddPaneLinks({}, { { tr("Change mouse pointers"), Run({ QStringLiteral("MouseSettings") }) }, { tr("Change your account picture"), Page("ChangePicture") }, { tr("Change the login screen"), Page("LoginScreen"), true } }, tr("See also"),
             { { tr("Display"), Page("Display") }, { tr("Taskbar and Start Menu"), Run({ QStringLiteral("TaskbarSettings") }) }, { tr("Ease of Access Center"), Page("EaseOfAccess") } });
         return;
     }
@@ -696,12 +715,21 @@ void ControlPages::ArrangeInner()
             { { tr("Personalization"), Page("Personalization") }, { tr("Devices and Printers"), Page("DevicesAndPrinters") } });
         return;
     }
+    if (m_page == QLatin1String("UserAccounts") || (m_inner && m_inner->HasPane() && ParentOf(m_page) == QLatin1String("ManageAccounts"))) {
+        AddPaneLinks({}, { { tr("Manage your credentials"), [this] {
+                                if (!OpenCredentials())
+                                    QMessageBox::information(this, tr("User Accounts"), tr("No program for this is installed. KWalletManager and Seahorse are such programs."));
+                            } },
+                             { tr("Change the login screen"), Page("LoginScreen"), true } },
+            tr("See also"), { { tr("Personalization"), Page("Personalization") } });
+        return;
+    }
     if (m_page == QLatin1String("EaseOfAccess")) {
         AddPaneLinks({}, {}, {}, {});
         return;
     }
     auto const power = Run({ QStringLiteral("Applets"), QStringLiteral("power") });
-    QList<Task> also { { tr("Personalization"), Page("Personalization") }, { tr("User Accounts"), Run({ QStringLiteral("Applets"), QStringLiteral("users") }) } };
+    QList<Task> also { { tr("Personalization"), Page("Personalization") }, { tr("User Accounts"), Page("UserAccounts") } };
     if (IsSeven())
         also.prepend({ tr("Windows Mobility Center"), Run({ QStringLiteral("Applets"), QStringLiteral("mobility") }) });
     AddPaneLinks({}, { { tr("Choose what the power buttons do"), power }, { tr("Choose when to turn off the display"), Page("PlanSettings") }, { tr("Change when the computer sleeps"), Page("PlanSettings") } }, tr("See also"), also);

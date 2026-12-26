@@ -20,6 +20,7 @@ class QEnterEvent;
 
 namespace Vitre {
 
+class Toolbars;
 class ButtonSorter;
 class QuickLaunch;
 class Thumbnail;
@@ -71,6 +72,7 @@ private:
     void AddWindow(ShellWindow*);
     void ReturnFocus();
     void LoadStartButton();
+    QRect BandArea() const;
     void ApplySkin();
     QMenu* CurrentMenu() const;
     void RemoveWindow(ShellWindow*);
@@ -90,6 +92,7 @@ private:
     ShellClient m_shell;
     Launcher m_launcher;
     SystemApplets m_applets;
+    Toolbars* m_toolbars; // in Windows 7
     TaskButton* m_startButton;
     StartMenu* m_menu;
     StartPanel* m_panel; // instead of it in Windows XP

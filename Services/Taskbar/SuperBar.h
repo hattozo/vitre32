@@ -61,6 +61,8 @@ private:
         double shown { 0 };      // new ones fade in, and those that go out
         double launch { -1 };    // milliseconds since the user started it, or less than 0
         bool isLeaving { false };
+        int slide { 0 };         // how far beside its place it was at `slidSince`, from where it glides there
+        qint64 slidSince { 0 };
     };
 
     void Load();
@@ -68,6 +70,12 @@ private:
     void Fill(Item&) const;
     void TellPlaces();
     void Animate();
+    static bool IsFlashing(Item const&);
+    static int SlideOf(Item const&);
+    static bool IsSliding(Item const&);
+    void Drag();
+    int DraggedPlace() const;
+    void StartAnimation();
     int LabelWidth() const;
     QRect AreaOf(int) const;
     int ItemAt(QPoint) const;
@@ -90,6 +98,7 @@ private:
     QTimer m_animation;
     QPoint m_pointer;
     QPoint m_pressedAt;
+    bool m_hasLabels { false };
     bool m_isSmall { false };
     bool m_isFirst { true };
     int m_hovered { -1 };
@@ -97,6 +106,9 @@ private:
     int m_openMenu { -1 };
     QPointer<JumpList> m_list; // while a button that was pressed is dragged up to it
     bool m_isDragging { false };
+    int m_dragStart { 0 };  // where the button was then
+    QPoint m_dragOrigin;    // and the pointer
+    QString m_dropped;      // the slot of the last one, which stays above the others
 };
 
 // At the end of the taskbar. A click hides all windows, or brings them back, and

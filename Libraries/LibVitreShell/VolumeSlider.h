@@ -31,8 +31,7 @@ protected:
     void mousePressEvent(QMouseEvent*) override;
     void mouseMoveEvent(QMouseEvent*) override;
     void mouseReleaseEvent(QMouseEvent*) override;
-    void enterEvent(QEnterEvent*) override { update(); }
-    void leaveEvent(QEvent*) override { update(); }
+    bool event(QEvent*) override;
     void focusInEvent(QFocusEvent*) override { update(); }
     void focusOutEvent(QFocusEvent*) override { update(); }
 
@@ -43,6 +42,7 @@ private:
 
     double m_level { 0 };
     bool m_muted { false };
+    bool m_isHot { false }; // the pointer is on the handle
     int m_grab { 0 }; // where the pointer holds the handle
 };
 

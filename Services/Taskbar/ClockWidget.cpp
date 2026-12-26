@@ -7,6 +7,7 @@
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreQtTheme/SoftText.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreShell/Launcher.h>
 
@@ -92,13 +93,13 @@ void ClockWidget::paintEvent(QPaintEvent*)
     auto const& theme = ThemeWatcher::Instance().Current();
     painter.setPen(ToQColor(theme.GetSkin() ? theme.GetSkin()->ColorOf("traynotify::clock", "textcolor", theme[ColorRole::ButtonText]) : theme[ColorRole::ButtonText]));
     if (HasSevenLook() && !IsVerticalBar() && height() >= 40) {
-        painter.drawText(QRect(0, 3, width(), 17), Qt::AlignCenter, m_time);
-        painter.drawText(QRect(0, 20, width(), 17), Qt::AlignCenter, ShortDate(QDate::currentDate()));
+        DrawTextOnGlass(painter, QRect(0, 3, width(), 17), Qt::AlignCenter, m_time);
+        DrawTextOnGlass(painter, QRect(0, 20, width(), 17), Qt::AlignCenter, ShortDate(QDate::currentDate()));
         return;
     }
     if (HasSevenLook() && IsVerticalBar()) {
-        painter.drawText(QRect(0, 0, width(), 18), Qt::AlignCenter, m_time);
-        painter.drawText(QRect(0, 18, width(), 17), Qt::AlignCenter, ShortDate(QDate::currentDate()));
+        DrawTextOnGlass(painter, QRect(0, 0, width(), 18), Qt::AlignCenter, m_time);
+        DrawTextOnGlass(painter, QRect(0, 18, width(), 17), Qt::AlignCenter, ShortDate(QDate::currentDate()));
         return;
     }
     if (HasDate()) {

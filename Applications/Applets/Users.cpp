@@ -206,6 +206,12 @@ private:
 
 void ShowUsers()
 {
+    // Since Windows Vista, these are pages of the Control Panel.
+    if (XdgPaths::IsSince("Vista")) {
+        Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager"), QStringLiteral("control:/UserAccounts") });
+        QTimer::singleShot(0, qApp, &QCoreApplication::quit);
+        return;
+    }
     auto* window = new SettingsWindow(ForEdition(UsersTab::tr("Users and Passwords"), UsersTab::tr("User Accounts"), UsersTab::tr("User Accounts")));
     window->setAttribute(Qt::WA_DeleteOnClose);
     window->SetSize(398, 443);

@@ -7,6 +7,7 @@
 #include "Logo.h"
 #include "Look.h"
 #include "Thumbnail.h"
+#include "Toolbars.h"
 #include "ButtonSorter.h"
 #include "Dialogs.h"
 #include "EndTask.h"
@@ -173,7 +174,7 @@ TaskbarWindow::TaskbarWindow()
     for (QMenu* menu : { static_cast<QMenu*>(m_menu), static_cast<QMenu*>(m_panel), static_cast<QMenu*>(m_orbMenu) }) {
         if (!menu)
             continue;
-        connect(menu, &QMenu::aboutToHide, this, [this] { m_startButton->setDown(false); });
+        connect(menu, &QMenu::aboutToHide, this, [this] { m_startButton->Release(); });
     }
     connect(&m_shell, &ShellClient::SystemMenuRequested, this, &TaskbarWindow::OpenSystemMenu);
     connect(&m_shell, &ShellClient::ShortcutPressed, this, [this](ShellClient::Shortcut shortcut) {
@@ -214,6 +215,8 @@ TaskbarWindow::TaskbarWindow()
     connect(m_superBar, &SuperBar::Dropped, this, &TaskbarWindow::ReturnFocus);
     connect(m_superBar, &SuperBar::WindowMenuRequested, this, &TaskbarWindow::ShowWindowMenu);
     layout->addWidget(m_superBar, 1);
+    m_toolbars = new Toolbars(m_launcher);
+    layout->addWidget(m_toolbars);
     m_windowLayout->addStretch(1);
     for (auto* window : m_shell.Windows())
         AddWindow(window);
@@ -247,7 +250,7 @@ void TaskbarWindow::ApplySkin()
     // There, the Start button lies on the taskbar and is higher.
     if (isVista) {
         auto const orb = OrbMargins();
-        row->setContentsMargins(isVertical ? QMargins(0, HasSevenLook() ? 53 : 48, 0, 0) : QMargins(HasSevenLook() ? 51 : 58, orb.top(), 0, orb.bottom()));
+        row->setContentsMargins(isVertical ? QMargins(0, HasSevenLook() ? 53 : 48, 0, 0) : QMargins(HasSevenLook() ? 50 : 58, orb.top(), 0, orb.bottom()));
     } else if (hasSkin) {
         row->setContentsMargins(0, 0, 0, 0);
     } else {
@@ -302,6 +305,7 @@ void TaskbarWindow::ApplySkin()
     if (isSeven)
         m_quickLaunch->setFixedSize(0, 0);
     m_superBar->setVisible(isSeven);
+    m_toolbars->Load();
     row->setStretchFactor(m_windowLayout, isSeven ? 0 : 1);
     m_showDesktop->setVisible(isSeven);
     bool const hasGrippers = !isVertical && !IsLocked() && !isSeven;
@@ -336,7 +340,7 @@ void TaskbarWindow::ApplyGlass()
     auto const bar = rect().marginsRemoved(OrbMargins());
     SetGlass(*this, GlassKind::Shell, HasVistaLook() && HasGlassLook() ? bar : QRect());
     if (auto* handle = windowHandle())
-        handle->setMask(bar != rect() && m_hidden == 0 ? QRegion(bar) + QRegion(9, BarEdge == Qt::TopEdge ? -6 : 2, 42, 42, QRegion::Ellipse).intersected(rect()) : QRegion(bar));
+        handle->setMask(bar != rect() && m_hidden == 0 ? QRegion(bar) + (HasSevenLook() ? QRegion(9, BarEdge == Qt::TopEdge ? 0 : 9, 36, 36, QRegion::Ellipse) : QRegion(9, BarEdge == Qt::TopEdge ? -6 : 2, 42, 42, QRegion::Ellipse)).intersected(rect()) : QRegion(bar));
     update();
 }
 
@@ -392,6 +396,10 @@ void TaskbarWindow::AddTray(QBoxLayout& layout)
 
 void TaskbarWindow::AddWindow(ShellWindow* window)
 {
+    connect(window, &ShellWindow::Hangs, this, [this, window] {
+        auto const* entry = m_launcher.FindForWindow(window->AppId());
+        AskAboutHanging(*window, entry ? QString::fromStdString(entry->name) : window->AppId().isEmpty() ? QString(window->Title()).remove(QStringLiteral(" (Not Responding)")) : window->AppId(), Launcher::IconFor(entry));
+    });
     auto* button = new TaskButton;
     button->setCheckable(true);
     button->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -416,6 +424,15 @@ void TaskbarWindow::AddWindow(ShellWindow* window)
     };
     update();
     connect(window, &ShellWindow::Changed, button, update);
+    auto* flashes = new QTimer(button);
+    flashes->setInterval(100);
+    auto const flash = [window, button, flashes] {
+        auto const time = window->AttentionTime();
+        button->SetFlash(FlashStrength(time));
+        time >= 0 && time < FlashTime * Flashes ? (flashes->isActive() ? void() : flashes->start()) : flashes->stop();
+    };
+    connect(flashes, &QTimer::timeout, button, flash);
+    connect(window, &ShellWindow::Changed, button, flash);
     connect(button, &QAbstractButton::clicked, window, [window, button] {
         if (window->IsActive() && !window->IsMinimized())
             window->SetMinimized(true);
@@ -695,8 +712,10 @@ void TaskbarWindow::contextMenuEvent(QContextMenuEvent* event)
     auto const run = [](char const* program) { Launcher::Run({ QCoreApplication::applicationDirPath() + QLatin1Char('/') + QLatin1String(program) }); };
     auto* menu = new QMenu(this);
     menu->setAttribute(Qt::WA_DeleteOnClose);
-    // Windows 7 has pinned programs instead of Quick Launch.
-    if (!HasSevenLook()) {
+    if (HasSevenLook()) {
+        m_toolbars->FillMenu(*menu->addMenu(tr("&Toolbars")));
+        menu->addSeparator();
+    } else {
     auto* toolbars = menu->addMenu(tr("&Toolbars"));
     auto* quickLaunch = toolbars->addAction(tr("Quick Launch"), this, [this] {
         auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
@@ -714,7 +733,10 @@ void TaskbarWindow::contextMenuEvent(QContextMenuEvent* event)
             menu->addSeparator();
     }
     using Arrangement = ShellClient::Arrangement;
-    bool const hasWindows = !m_shell.Windows().isEmpty();
+    auto const windows = m_shell.Windows();
+    // That of Windows 7 also brings them back.
+    bool const areAllAway = XdgPaths::IsSince("7") && !windows.isEmpty() && std::ranges::all_of(windows, [](auto const* window) { return window->IsMinimized(); });
+    bool const hasWindows = !windows.isEmpty() && !areAllAway;
     bool const isVista = XdgPaths::IsSince("Vista");
     bool const isSeven = XdgPaths::IsSince("7");
     for (auto const& [text, arrangement] : { std::pair { isSeven ? tr("Casca&de windows") : isVista ? tr("Casca&de Windows") : tr("Ca&scade Windows"), Arrangement::Cascade },
@@ -723,10 +745,16 @@ void TaskbarWindow::contextMenuEvent(QContextMenuEvent* event)
         menu->addAction(text, this, [this, arrangement] { m_shell.ArrangeWindows(arrangement); })->setEnabled(hasWindows);
     if (XdgPaths::Edition() == "2000")
         menu->addSeparator();
-    menu->addAction(XdgPaths::Edition() == "2000" ? tr("&Minimize All Windows") : XdgPaths::IsSince("7") ? tr("&Show the desktop") : tr("&Show the Desktop"), this, [this] {
-        for (auto* window : m_shell.Windows())
-            window->SetMinimized(true);
-    })->setEnabled(hasWindows);
+    if (areAllAway)
+        menu->addAction(tr("&Show open windows"), this, [this] {
+            for (auto* window : m_shell.Windows())
+                window->SetMinimized(false);
+        });
+    else
+        menu->addAction(XdgPaths::Edition() == "2000" ? tr("&Minimize All Windows") : XdgPaths::IsSince("7") ? tr("&Show the desktop") : tr("&Show the Desktop"), this, [this] {
+            for (auto* window : m_shell.Windows())
+                window->SetMinimized(true);
+        })->setEnabled(hasWindows);
     menu->addSeparator();
     menu->addAction(XdgPaths::Edition() == "2000" ? tr("Tas&k Manager...") : isSeven ? tr("Start Tas&k Manager") : tr("Tas&k Manager"), this, [run] { run("SystemMonitor"); });
     menu->addSeparator();
@@ -740,7 +768,11 @@ void TaskbarWindow::contextMenuEvent(QContextMenuEvent* event)
         lock->setChecked(IsLocked());
     }
     menu->addAction(tr("P&roperties"), this, [run] { run("TaskbarSettings"); });
-    menu->popup(BesideTaskbar(*this, event->globalPos(), menu->sizeHint()));
+    // That of Windows 7 ends at the pointer, and lies over the taskbar.
+    if (isSeven && BarEdge == Qt::BottomEdge)
+        menu->popup(event->globalPos() - QPoint(0, menu->sizeHint().height()));
+    else
+        menu->popup(BesideTaskbar(*this, event->globalPos(), menu->sizeHint()));
 }
 
 void TaskbarWindow::PlaceItself()
@@ -876,6 +908,14 @@ void TaskbarWindow::OpenSystemMenu()
     menu->popup(BesideTaskbar(*this, corner, menu->sizeHint()) + QPoint(0, menu == m_menu && BarEdge == Qt::BottomEdge ? 2 : menu == m_orbMenu && BarEdge == Qt::TopEdge ? -OrbMenu::Overhang() : 0)); // whose picture is above it
 }
 
+// From beside the Start button to the tray, as far as it is lighter
+QRect TaskbarWindow::BandArea() const
+{
+    auto const area = m_superBar->geometry();
+    auto const bar = rect().marginsRemoved(OrbMargins()); // without what the Start button needs above it
+    return IsVerticalBar() ? QRect(0, area.top() - 1, width(), area.height() + 12) : QRect(area.left(), bar.top(), area.width() + 11, bar.height());
+}
+
 void TaskbarWindow::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
@@ -886,6 +926,13 @@ void TaskbarWindow::paintEvent(QPaintEvent*)
         painter.fillRect(rect(), Qt::transparent);
         painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
         QtCanvas canvas(painter);
+        // Behind the buttons of programs, that of Windows 7 is lighter.
+        std::string const band = std::string("taskband2composited::taskband2.") + (BarEdge == Qt::BottomEdge ? "1" : BarEdge == Qt::TopEdge ? "2" : BarEdge == Qt::LeftEdge ? "3" : "4");
+        QRect const programs = HasSevenLook() && HasGlassLook() && theme.GetSkin()->Has(band.c_str()) ? BandArea() : QRect();
+        if (!programs.isEmpty()) {
+            theme.GetSkin()->Draw(canvas, FromQRect(programs), band);
+            painter.setClipRegion(QRegion(rect()) - programs - m_showDesktop->geometry());
+        }
         theme.GetSkin()->Draw(canvas, FromQRect(rect().marginsRemoved(OrbMargins())), (HasSevenLook() ? (HasGlassLook() ? "taskbar2composited::taskbar.background" : "taskbar2::taskbar.background") : HasGlassLook() ? "taskbarcomposited::taskbar.background" : "taskbar.background") + side);
         return;
     }

@@ -35,9 +35,9 @@ set_property(TEST TestStyle APPEND PROPERTY ENVIRONMENT
 
 set(file_manager "${PROJECT_SOURCE_DIR}/Applications/FileManager")
 vitre_add_test(TestFileManager
-    SOURCES FileManager/TestFileManager.cpp ${file_manager}/ArchiveOperation.cpp ${file_manager}/DiscImage.cpp ${file_manager}/FileOperation.cpp ${file_manager}/FileTable.cpp ${file_manager}/ControlPages.cpp ${file_manager}/VistaBars.cpp ${file_manager}/VistaDialogs.cpp ${file_manager}/VistaViews.cpp ${file_manager}/SearchResults.cpp ${file_manager}/MainWindowVista.cpp
+    SOURCES FileManager/TestFileManager.cpp ${file_manager}/ArchiveOperation.cpp ${file_manager}/DiscImage.cpp ${file_manager}/FileOperation.cpp ${file_manager}/FileTable.cpp ${file_manager}/GroupedFiles.cpp ${file_manager}/ControlPages.cpp ${file_manager}/VistaBars.cpp ${file_manager}/VistaDialogs.cpp ${file_manager}/VistaViews.cpp ${file_manager}/SearchResults.cpp ${file_manager}/MainWindowVista.cpp
         ${file_manager}/FileTransfer.cpp ${file_manager}/FolderOptions.cpp ${file_manager}/InfoPanel.cpp ${file_manager}/UndoHistory.cpp ${file_manager}/MainWindow.cpp ${file_manager}/AddressBar.cpp ${file_manager}/FolderTree.cpp
-        ${file_manager}/PropertiesDialog.cpp ${file_manager}/SearchWindow.cpp ${file_manager}/SettingsPages.cpp ${file_manager}/AccessPages.cpp ${file_manager}/ActionPages.cpp ${file_manager}/DisplayPages.cpp ${file_manager}/PlacePages.cpp ${file_manager}/TaskPane.cpp ${file_manager}/TileView.cpp ${file_manager}/TrashView.cpp
+        ${file_manager}/PropertiesDialog.cpp ${file_manager}/SearchWindow.cpp ${file_manager}/SettingsPages.cpp ${file_manager}/AccessPages.cpp ${file_manager}/AccountPages.cpp ${file_manager}/ActionPages.cpp ${file_manager}/DisplayPages.cpp ${file_manager}/PlacePages.cpp ${file_manager}/TaskPane.cpp ${file_manager}/TileView.cpp ${file_manager}/TrashView.cpp
     LIBRARIES LibVitreSettings LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::DBus Qt6::Network Qt6::Widgets Qt6::Test)
 target_include_directories(TestFileManager PRIVATE "${file_manager}")
 set_target_properties(TestFileManager PROPERTIES AUTOMOC ON)
@@ -49,7 +49,7 @@ set_property(TEST TestFileManager APPEND PROPERTY ENVIRONMENT
 # The same with a style that has what Explorer of Windows Vista needs
 add_test(NAME TestFileManagerVista COMMAND TestFileManager VistaWindow VistaSearch VistaCopies)
 set_tests_properties(TestFileManagerVista PROPERTIES TIMEOUT 60
-    ENVIRONMENT "VITRE_RES_DIR=${CMAKE_CURRENT_SOURCE_DIR}/Data/Vitre32;VITRE_SCHEME=Plain Glass;QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORMTHEME=vitre32;QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins")
+    ENVIRONMENT "VITRE_RES_DIR=${CMAKE_CURRENT_SOURCE_DIR}/Data/Vitre32;VITRE_TEST_IMPORT=${CMAKE_CURRENT_SOURCE_DIR}/Data/Imported;VITRE_SCHEME=Plain Glass;QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORMTHEME=vitre32;QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins")
 
 find_package(Qt6 REQUIRED COMPONENTS PrintSupport)
 set(notepad "${PROJECT_SOURCE_DIR}/Applications/Notepad")
@@ -68,7 +68,7 @@ set_target_properties(TestLogin PROPERTIES AUTOMOC ON)
 set_property(TEST TestLogin APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 set(taskbar "${PROJECT_SOURCE_DIR}/Services/Taskbar")
-vitre_add_test(TestPassword SOURCES Taskbar/TestPassword.cpp ${taskbar}/PasswordChanger.cpp LIBRARIES LibVitreCore Qt6::Widgets Qt6::Test)
+vitre_add_test(TestPassword SOURCES Taskbar/TestPassword.cpp LIBRARIES LibVitreShell Qt6::Widgets Qt6::Test)
 target_include_directories(TestPassword PRIVATE "${taskbar}")
 set_target_properties(TestPassword PROPERTIES AUTOMOC ON)
 set_property(TEST TestPassword APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "MusicView.h"
 
+#include <LibVitreShell/Banner.h>
+
 #include <QCollator>
 #include <QFileInfo>
 #include <QIcon>
@@ -17,7 +19,7 @@ namespace Vitre {
 
 static constexpr int s_header = 22;
 static constexpr int s_row = 20;
-static constexpr int s_heading = 24; // the name of an artist above the albums
+static constexpr int s_heading = 23; // the name of an artist above the albums
 static constexpr QColor s_line { 190, 215, 238 };
 static constexpr QColor s_gray { 121, 126, 134 };
 static constexpr QColor s_blue { 21, 66, 139 };
@@ -170,7 +172,7 @@ void MusicView::Arrange()
             }
             album.top = y;
             for (qsizetype i = 0; i < album.tracks.size(); ++i)
-                m_tops << y + int(i) * s_row;
+                m_tops << y - 1 + int(i) * s_row;
             // The cover with some space, and four lines beside a small one
             y += std::max(int(album.tracks.size()) * s_row + 4, IsSmall() ? 4 * s_row : 6 * s_row);
         }
@@ -206,9 +208,36 @@ int MusicView::At(QPoint at) const
     return -1;
 }
 
+// The soft shadow at the right and below, as measured
+static void DrawShadow(QPainter& painter, QRect const& place)
+{
+    static constexpr double fades[] { 0.45, 0.24, 0.1, 0.03 };
+    static constexpr double begins[] { 0, 0.15, 0.5, 0.85 };
+    int const count = int(std::size(fades));
+    auto const dot = [&](int x, int y, double strength) { painter.fillRect(x, y, 1, 1, QColor(0, 0, 0, qRound(255 * strength))); };
+    for (int out = 0; out < count; ++out) {
+        painter.fillRect(place.right() + 1 + out, place.y() + count, 1, place.height() - count, QColor(0, 0, 0, qRound(255 * fades[out])));
+        painter.fillRect(place.x() + count, place.bottom() + 1 + out, place.width() - count, 1, QColor(0, 0, 0, qRound(255 * fades[out])));
+        for (int along = 0; along < count; ++along) {
+            dot(place.right() + 1 + out, place.y() + along, fades[out] * begins[along]);
+            dot(place.x() + along, place.bottom() + 1 + out, fades[out] * begins[along]);
+            dot(place.right() + 1 + out, place.bottom() + 1 + along, fades[out] * fades[along]);
+        }
+    }
+}
+
 void MusicView::DrawCover(QPainter& painter, QRect const& place, QPixmap const& cover)
 {
-    painter.fillRect(place, QColor(40, 48, 60));
+    // That one has a shadow of its own.
+    if (auto const none = cover.isNull() ? ImportedBitmap("PlayerNoCover") : QPixmap(); !none.isNull()) {
+        painter.save();
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+        painter.drawPixmap(place, none);
+        painter.restore();
+        return;
+    }
+    DrawShadow(painter, place);
+    painter.fillRect(place, QColor(19, 20, 21));
     auto const inside = place.adjusted(1, 1, -1, -1);
     if (cover.isNull()) {
         QLinearGradient light(inside.topLeft(), inside.bottomRight());
@@ -275,7 +304,7 @@ void MusicView::PaintSongs(QPainter& painter, QRect const& shown)
         lines.removeAll(QString());
         int const left = cover.right() + (isSmall ? 6 : 8);
         for (int line = 0; line < lines.size(); ++line) {
-            QRect const area(left, album.top - 2 + line * s_row, columns[1].left - left - 4, s_row);
+            QRect const area(left, album.top - 3 + line * s_row, columns[1].left - left - 4, s_row);
             painter.drawText(area, Qt::AlignLeft | Qt::AlignVCenter, painter.fontMetrics().elidedText(lines[line], Qt::ElideRight, area.width()));
         }
         for (int const number : album.tracks) {

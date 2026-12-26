@@ -584,6 +584,8 @@ void Input::Key(Keyboard& keyboard, wlr_keyboard_key_event const& event)
     }
     wlr_seat_set_keyboard(m_seat, keyboard.keyboard);
     wlr_seat_keyboard_notify_key(m_seat, event.time_msec, event.keycode, event.state);
+    if (auto* focused = m_server.FocusedToplevel(); focused && event.state == WL_KEYBOARD_KEY_STATE_PRESSED && m_seat->keyboard_state.focused_surface == focused->Surface())
+        focused->Touched();
     if (openMenu && !m_server.Lock().IsLocked())
         m_server.RequestSystemMenu();
 }
@@ -694,7 +696,7 @@ bool Input::HandleBinding(std::uint32_t modifiers, xkb_keysym_t key)
     }
     if (modifiers == WLR_MODIFIER_ALT && key == XKB_KEY_F4) {
         if (window)
-            window->Close();
+            window->AskToClose();
         return true;
     }
     if (withoutShift == (WLR_MODIFIER_CTRL | WLR_MODIFIER_ALT)) {
@@ -936,8 +938,22 @@ void Input::EndConstraint()
     wlr_pointer_constraint_v1_send_deactivated(constraint);
 }
 
+// At the edges of the screens, the pointer would stop only a fraction of a pixel
+// before the end, which programs round up to a place outside of their window.
+void Input::StayOnPixels()
+{
+    auto* layout = m_server.OutputLayout();
+    double const x = std::floor(m_cursor->x);
+    double const y = std::floor(m_cursor->y);
+    double const inX = wlr_output_layout_output_at(layout, x + 1, y) ? m_cursor->x : x;
+    double const inY = wlr_output_layout_output_at(layout, x, y + 1) ? m_cursor->y : y;
+    if ((inX != m_cursor->x || inY != m_cursor->y) && wlr_output_layout_output_at(layout, inX, inY))
+        wlr_cursor_warp(m_cursor, nullptr, inX, inY);
+}
+
 void Input::Motion(std::uint32_t time)
 {
+    StayOnPixels();
     double const x = m_cursor->x;
     double const y = m_cursor->y;
     int const dx = int(x - m_grabX);
@@ -1127,6 +1143,7 @@ void Input::Pressed(wlr_pointer_button_event const& event)
         return;
     }
     m_server.Focus(toplevel);
+    toplevel->Touched();
     if (!target.surface)
         PressedOnFrame(*toplevel, toplevel->HitTest(m_cursor->x, m_cursor->y), event);
 }
@@ -1156,7 +1173,7 @@ void Input::PressedOnFrame(Toplevel& toplevel, Frame::Hit const& hit, wlr_pointe
         break;
     case Part::Icon:
         if (doubleClick) {
-            toplevel.Close();
+            toplevel.AskToClose();
             break;
         }
         m_server.ShowWindowMenu(toplevel, toplevel.X(), toplevel.Y());
@@ -1214,7 +1231,7 @@ void Input::Released(wlr_pointer_button_event const& event)
             return;
         switch (Frame::Button(button)) {
         case Frame::Button::Close:
-            toplevel->Close();
+            toplevel->AskToClose();
             break;
         case Frame::Button::Maximize:
             toplevel->ToggleMaximized();

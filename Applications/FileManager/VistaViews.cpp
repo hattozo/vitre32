@@ -55,163 +55,149 @@ void DrawClassicMeter(QPainter& painter, QRect const& rect, double part)
 
 // VistaIcons
 
-class VistaIcons::Delegate final : public QStyledItemDelegate {
-public:
-    struct Measures {
-        int icon;
-        QSize cell;
-        bool isBeside; // the name is beside the icon
-        int lines;     // of the name
-    };
-    static constexpr std::array<Measures, 5> s_measures { {
-        { 256, { 272, 300 }, false, 2 },
-        { 96, { 104, 137 }, false, 2 },
-        { 48, { 76, 89 }, false, 2 },
-        { 16, { 210, 20 }, true, 1 },
-        { 48, { 224, 58 }, true, 1 },
-    } };
+static constexpr std::array<IconCells::Measures, 5> s_measures { {
+    { 256, { 272, 300 }, false, 2 },
+    { 96, { 104, 137 }, false, 2 },
+    { 48, { 76, 89 }, false, 2 },
+    { 16, { 210, 20 }, true, 1 },
+    { 48, { 224, 58 }, true, 1 },
+} };
 
-    explicit Delegate(VistaIcons& view)
-        : QStyledItemDelegate(&view)
-        , m_view(view)
-        , m_thumbnails(nullptr, 256)
-    {
-        connect(&m_thumbnails, &Thumbnails::Ready, &view, [&view] { view.viewport()->update(); });
+IconCells::IconCells(QAbstractItemView& view)
+    : QStyledItemDelegate(&view)
+    , m_thumbnails(nullptr, 256)
+{
+    connect(&m_thumbnails, &Thumbnails::Ready, &view, [&view] { view.viewport()->update(); });
+}
+
+IconCells::Measures const& IconCells::Now() const { return s_measures[std::size_t(m_size)]; }
+QSize IconCells::sizeHint(QStyleOptionViewItem const&, QModelIndex const&) const { return Now().cell; }
+
+// Whole words where possible, on at most two lines
+static QStringList Lines(QFontMetrics const& metrics, QString const& text, int width, int most)
+{
+    QStringList lines;
+    auto rest = text;
+    while (lines.size() + 1 < most && metrics.horizontalAdvance(rest) > width) {
+        qsizetype fits = 1;
+        while (fits < rest.size() && metrics.horizontalAdvance(rest.left(fits + 1)) <= width)
+            ++fits;
+        auto const space = rest.lastIndexOf(QLatin1Char(' '), fits);
+        auto const end = space > 0 ? space : fits;
+        lines << rest.left(end);
+        rest = rest.mid(space > 0 ? end + 1 : end);
     }
+    lines << metrics.elidedText(rest, Qt::ElideRight, width);
+    return lines;
+}
 
-    Measures const& Now() const { return s_measures[std::size_t(m_size)]; }
-    void Set(Size size) { m_size = size; }
-    QSize sizeHint(QStyleOptionViewItem const&, QModelIndex const&) const override { return Now().cell; }
+void IconCells::paint(QPainter* painter, QStyleOptionViewItem const& option, QModelIndex const& index) const
+{
+    auto const& now = Now();
+    QRect const cell(option.rect.topLeft(), now.cell);
+    bool const isSelected = option.state & QStyle::State_Selected;
+    auto const text = index.data(Qt::DisplayRole).toString();
+    QFontMetrics const metrics(option.font);
+    int const lineHeight = 15;
+    auto const lines = Lines(metrics, text, now.isBeside ? cell.width() - now.icon - 14 : cell.width() - 6, isSelected && !now.isBeside ? 6 : now.lines);
+    auto area = cell.adjusted(1, 1, -1, -1);
+    if (!now.isBeside)
+        area.setHeight(now.icon + 9 + std::max(1, int(lines.size())) * lineHeight + 4);
+    else if (m_size == VistaIcons::Size::Small)
+        area.setWidth(std::min(area.width(), now.icon + 12 + metrics.horizontalAdvance(lines.first()) + 4));
+    DrawVistaSelection(*painter, area, isSelected, option.state & QStyle::State_MouseOver, option.state & QStyle::State_Active);
 
-    // Whole words where possible, on at most two lines
-    static QStringList Lines(QFontMetrics const& metrics, QString const& text, int width, int most)
-    {
-        QStringList lines;
-        auto rest = text;
-        while (lines.size() + 1 < most && metrics.horizontalAdvance(rest) > width) {
-            qsizetype fits = 1;
-            while (fits < rest.size() && metrics.horizontalAdvance(rest.left(fits + 1)) <= width)
-                ++fits;
-            auto const space = rest.lastIndexOf(QLatin1Char(' '), fits);
-            auto const end = space > 0 ? space : fits;
-            lines << rest.left(end);
-            rest = rest.mid(space > 0 ? end + 1 : end);
+    QRect const icon(now.isBeside ? cell.x() + 4 : cell.x() + (cell.width() - now.icon) / 2, now.isBeside ? cell.y() + (cell.height() - now.icon) / 2 : cell.y() + 5, now.icon, now.icon);
+    PaintIcon(*painter, icon, index);
+    painter->setFont(option.font);
+    painter->setPen(Qt::black);
+    bool const isClassic = IsClassicExplorer();
+    bool const isActive = option.state & QStyle::State_Active;
+    if (now.isBeside) {
+        QRect const beside(icon.right() + 6, cell.y(), cell.right() - icon.right() - 8, cell.height());
+        if (isClassic) {
+            int const high = m_size == VistaIcons::Size::Small ? lineHeight + 2 : beside.height() - 10;
+            painter->setPen(DrawClassicSelection(*painter, QRect(beside.x() - 2, beside.y() + (beside.height() - high) / 2, std::min(beside.width(), metrics.horizontalAdvance(lines.first()) + 5), high), isSelected, isActive));
         }
-        lines << metrics.elidedText(rest, Qt::ElideRight, width);
-        return lines;
-    }
-
-    void paint(QPainter* painter, QStyleOptionViewItem const& option, QModelIndex const& index) const override
-    {
-        auto const& now = Now();
-        QRect const cell(option.rect.topLeft(), now.cell);
-        bool const isSelected = option.state & QStyle::State_Selected;
-        auto const text = index.data(Qt::DisplayRole).toString();
-        QFontMetrics const metrics(option.font);
-        int const lineHeight = 15;
-        auto const lines = Lines(metrics, text, now.isBeside ? cell.width() - now.icon - 14 : cell.width() - 6, isSelected && !now.isBeside ? 6 : now.lines);
-        auto area = cell.adjusted(1, 1, -1, -1);
-        if (!now.isBeside)
-            area.setHeight(now.icon + 9 + std::max(1, int(lines.size())) * lineHeight + 4);
-        else if (m_size == Size::Small)
-            area.setWidth(std::min(area.width(), now.icon + 12 + metrics.horizontalAdvance(lines.first()) + 4));
-        DrawVistaSelection(*painter, area, isSelected, option.state & QStyle::State_MouseOver, option.state & QStyle::State_Active);
-
-        QRect const icon(now.isBeside ? cell.x() + 4 : cell.x() + (cell.width() - now.icon) / 2, now.isBeside ? cell.y() + (cell.height() - now.icon) / 2 : cell.y() + 5, now.icon, now.icon);
-        PaintIcon(*painter, icon, index);
-        painter->setFont(option.font);
-        painter->setPen(Qt::black);
-        bool const isClassic = IsClassicExplorer();
-        bool const isActive = option.state & QStyle::State_Active;
-        if (now.isBeside) {
-            QRect const beside(icon.right() + 6, cell.y(), cell.right() - icon.right() - 8, cell.height());
-            if (isClassic) {
-                int const high = m_size == Size::Small ? lineHeight + 2 : beside.height() - 10;
-                painter->setPen(DrawClassicSelection(*painter, QRect(beside.x() - 2, beside.y() + (beside.height() - high) / 2, std::min(beside.width(), metrics.horizontalAdvance(lines.first()) + 5), high), isSelected, isActive));
-            }
-            if (m_size == Size::Small) {
-                painter->drawText(beside, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, lines.first());
-                return;
-            }
-            // The type and the size below the name
-            auto const* model = qobject_cast<FileModel const*>(index.model());
-            QStringList below { index.siblingAtColumn(FileModel::Type).data().toString() };
-            if (model && !model->isDir(index))
-                below << index.siblingAtColumn(FileModel::Size).data().toString();
-            int y = cell.y() + (cell.height() - (1 + int(below.size())) * lineHeight) / 2;
-            painter->drawText(QRect(beside.x(), y, beside.width(), lineHeight), Qt::AlignLeft | Qt::AlignVCenter, lines.first());
-            if (!isClassic)
-                painter->setPen(QColor(109, 109, 109));
-            for (auto const& line : below)
-                painter->drawText(QRect(beside.x(), y += lineHeight, beside.width(), lineHeight), Qt::AlignLeft | Qt::AlignVCenter, metrics.elidedText(line, Qt::ElideRight, beside.width()));
+        if (m_size == VistaIcons::Size::Small) {
+            painter->drawText(beside, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, lines.first());
             return;
         }
-        int y = icon.bottom() + 5;
-        if (isClassic) {
-            int widest = 0;
-            for (auto const& line : lines)
-                widest = std::max(widest, metrics.horizontalAdvance(line));
-            painter->setPen(DrawClassicSelection(*painter, QRect(cell.x() + (cell.width() - widest) / 2 - 2, y, widest + 4, int(lines.size()) * lineHeight), isSelected, isActive));
-        }
-        for (auto const& line : lines) {
-            painter->drawText(QRect(cell.x(), y, cell.width(), lineHeight), Qt::AlignHCenter | Qt::AlignVCenter | Qt::TextSingleLine, line);
-            y += lineHeight;
-        }
+        // The type and the size below the name
+        auto const* model = qobject_cast<FileModel const*>(index.model());
+        QStringList below { index.siblingAtColumn(FileModel::Type).data().toString() };
+        if (model && !model->isDir(index))
+            below << index.siblingAtColumn(FileModel::Size).data().toString();
+        int y = cell.y() + (cell.height() - (1 + int(below.size())) * lineHeight) / 2;
+        painter->drawText(QRect(beside.x(), y, beside.width(), lineHeight), Qt::AlignLeft | Qt::AlignVCenter, lines.first());
+        if (!isClassic)
+            painter->setPen(QColor(109, 109, 109));
+        for (auto const& line : below)
+            painter->drawText(QRect(beside.x(), y += lineHeight, beside.width(), lineHeight), Qt::AlignLeft | Qt::AlignVCenter, metrics.elidedText(line, Qt::ElideRight, beside.width()));
+        return;
     }
-
-    void updateEditorGeometry(QWidget* editor, QStyleOptionViewItem const& option, QModelIndex const&) const override
-    {
-        auto const& now = Now();
-        int const height = editor->sizeHint().height();
-        if (now.isBeside)
-            editor->setGeometry(option.rect.x() + now.icon + 8, option.rect.y() + (m_size == Size::Small ? 0 : 6), now.cell.width() - now.icon - 10, m_size == Size::Small ? now.cell.height() : height);
-        else
-            editor->setGeometry(option.rect.x(), option.rect.y() + now.icon + 8, now.cell.width(), height);
+    int y = icon.bottom() + 5;
+    if (isClassic) {
+        int widest = 0;
+        for (auto const& line : lines)
+            widest = std::max(widest, metrics.horizontalAdvance(line));
+        painter->setPen(DrawClassicSelection(*painter, QRect(cell.x() + (cell.width() - widest) / 2 - 2, y, widest + 4, int(lines.size()) * lineHeight), isSelected, isActive));
     }
+    for (auto const& line : lines) {
+        painter->drawText(QRect(cell.x(), y, cell.width(), lineHeight), Qt::AlignHCenter | Qt::AlignVCenter | Qt::TextSingleLine, line);
+        y += lineHeight;
+    }
+}
 
-private:
-    void PaintIcon(QPainter& painter, QRect const& area, QModelIndex const& index) const
-    {
-        bool const isPale = index.data(IconDelegate::PaleRole).toBool();
-        if (auto const* model = qobject_cast<FileModel const*>(index.model()); model && area.width() >= 48) {
-            if (auto const file = model->fileInfo(index); Thumbnails::IsPicture(file)) {
-                if (auto const picture = m_thumbnails.For(file); !picture.isNull()) {
-                    PaintPhoto(painter, area, picture, isPale);
-                    return;
-                }
+void IconCells::updateEditorGeometry(QWidget* editor, QStyleOptionViewItem const& option, QModelIndex const&) const
+{
+    auto const& now = Now();
+    int const height = editor->sizeHint().height();
+    if (now.isBeside)
+        editor->setGeometry(option.rect.x() + now.icon + 8, option.rect.y() + (m_size == VistaIcons::Size::Small ? 0 : 6), now.cell.width() - now.icon - 10, m_size == VistaIcons::Size::Small ? now.cell.height() : height);
+    else
+        editor->setGeometry(option.rect.x(), option.rect.y() + now.icon + 8, now.cell.width(), height);
+}
+
+static void PaintPhoto(QPainter&, QRect const& area, QPixmap const&, bool isPale);
+
+void IconCells::PaintIcon(QPainter& painter, QRect const& area, QModelIndex const& index) const
+{
+    bool const isPale = index.data(IconDelegate::PaleRole).toBool();
+    if (auto const* model = qobject_cast<FileModel const*>(index.model()); model && area.width() >= 48) {
+        if (auto const file = model->fileInfo(index); Thumbnails::IsPicture(file)) {
+            if (auto const picture = m_thumbnails.For(file); !picture.isNull()) {
+                PaintPhoto(painter, area, picture, isPale);
+                return;
             }
         }
-        index.data(Qt::DecorationRole).value<QIcon>().paint(&painter, area);
     }
+    index.data(Qt::DecorationRole).value<QIcon>().paint(&painter, area);
+}
 
-    // With a white edge and a shadow
-    static void PaintPhoto(QPainter& painter, QRect const& area, QPixmap const& picture, bool isPale)
-    {
-        int const edge = area.width() > 60 ? 3 : 2;
-        auto const size = picture.size().scaled(area.size() - QSize(2 * edge + 2, 2 * edge + 2), Qt::KeepAspectRatio).boundedTo(picture.size());
-        QRect place({}, size + QSize(2 * edge, 2 * edge));
-        place.moveCenter(area.center());
-        painter.save();
-        if (isPale)
-            painter.setOpacity(0.5);
-        painter.fillRect(place.adjusted(1, 1, 2, 2), QColor(0, 0, 0, 26));
-        painter.fillRect(place.adjusted(1, 1, 1, 1), QColor(0, 0, 0, 40));
-        painter.fillRect(place, Qt::white);
-        painter.setPen(QColor(178, 184, 188));
-        painter.drawRect(place.adjusted(0, 0, -1, -1));
-        painter.setRenderHint(QPainter::SmoothPixmapTransform);
-        painter.drawPixmap(place.adjusted(edge, edge, -edge, -edge), picture);
-        painter.restore();
-    }
-
-    VistaIcons& m_view;
-    Size m_size { Size::Large };
-    mutable Thumbnails m_thumbnails;
-};
+// With a white edge and a shadow
+static void PaintPhoto(QPainter& painter, QRect const& area, QPixmap const& picture, bool isPale)
+{
+    int const edge = area.width() > 60 ? 3 : 2;
+    auto const size = picture.size().scaled(area.size() - QSize(2 * edge + 2, 2 * edge + 2), Qt::KeepAspectRatio).boundedTo(picture.size());
+    QRect place({}, size + QSize(2 * edge, 2 * edge));
+    place.moveCenter(area.center());
+    painter.save();
+    if (isPale)
+        painter.setOpacity(0.5);
+    painter.fillRect(place.adjusted(1, 1, 2, 2), QColor(0, 0, 0, 26));
+    painter.fillRect(place.adjusted(1, 1, 1, 1), QColor(0, 0, 0, 40));
+    painter.fillRect(place, Qt::white);
+    painter.setPen(QColor(178, 184, 188));
+    painter.drawRect(place.adjusted(0, 0, -1, -1));
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    painter.drawPixmap(place.adjusted(edge, edge, -edge, -edge), picture);
+    painter.restore();
+}
 
 VistaIcons::VistaIcons(QWidget* parent)
     : QListView(parent)
-    , m_delegate(new Delegate(*this))
+    , m_delegate(new IconCells(*this))
 {
     setItemDelegate(m_delegate);
     setViewMode(IconMode);

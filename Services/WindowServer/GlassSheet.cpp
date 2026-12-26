@@ -30,8 +30,9 @@ static double Since(Clock::time_point& last)
     return std::chrono::duration<double, std::milli>(now - before).count() / WindowMotions::Slowness();
 }
 
-GlassSheet::GlassSheet(Server& server, wlr_scene_tree* parent)
+GlassSheet::GlassSheet(Server& server, wlr_scene_tree* parent, Kind kind)
     : m_server(server)
+    , m_kind(kind)
     , m_tree(wlr_scene_tree_create(parent))
 {
     m_destroy.Connect(m_tree->node.events.destroy, [this](void*) {
@@ -51,7 +52,7 @@ GlassSheet::GlassSheet(Server& server, wlr_scene_tree* parent)
     std::vector<std::uint32_t> pixels(std::size_t(whole) * std::size_t(whole));
     PixelCanvas canvas(pixels.data(), whole, whole, whole);
     Rect const frame { ShadowLeft, ShadowTop, whole - ShadowLeft - ShadowRight, whole - ShadowTop - ShadowBottom };
-    DrawShadow(canvas, frame, server.CurrentTheme(), WindowState::Inactive);
+    DrawShadow(canvas, frame, server.CurrentTheme(), kind == Kind::Snap ? WindowState::Active : WindowState::Inactive);
     DrawOutline(canvas, frame, server.CurrentTheme());
     auto const from = [&](int at, int before, int length) { return at < before + s_corner ? at : at == before + s_corner ? whole / 2 : whole - (length - at); };
     for (int y = 0; y < height; ++y) {
@@ -114,9 +115,9 @@ void GlassSheet::Update(wlr_box const& frame, double opacity)
     glass.area = { 0, 0, frame.width, frame.height };
     glass.corner = CornerRadius;
     glass.isClear = true;
-    glass.tint = { 1, 1, 1, float(0.04 * opacity) };
+    glass.tint = { 1, 1, 1, m_kind == Kind::Snap ? 0 : float(0.04 * opacity) };
     glass.stripes = float(tint.stripes * opacity);
-    glass.parallax = float(Parallax);
+    glass.parallax = m_kind == Kind::Snap ? 0 : float(Parallax);
     m_glass->Update(glass);
 }
 
@@ -186,7 +187,7 @@ void Peek::Show(Toplevel* only)
         covered->window = window;
         covered->hidden = &tree->node;
         covered->picture = std::make_shared<Picture>(renderer, std::vector { tree }, window->PictureArea());
-        covered->sheet = std::make_unique<GlassSheet>(m_server, tree->node.parent);
+        covered->sheet = std::make_unique<GlassSheet>(m_server, tree->node.parent, GlassSheet::Kind::Peek);
         covered->node = std::make_unique<PictureNode>(renderer, tree->node.parent, covered->picture);
         wlr_scene_node_place_above(covered->sheet->Node(), &tree->node);
         wlr_scene_node_place_above(covered->node->Node(), covered->sheet->Node());
@@ -349,9 +350,9 @@ wlr_box SnapPreview::Goal() const
 {
     auto const* output = m_server.OutputUnderCursor();
     auto const screen = output ? output->Area() : m_target;
-    int const left = m_target.x <= screen.x ? 9 : 1;
-    int const right = m_target.x + m_target.width >= screen.x + screen.width ? 9 : 2;
-    return { m_target.x + left, m_target.y + 9, m_target.width - left - right, m_target.height - 19 };
+    int const left = m_target.x <= screen.x ? 8 : 0;
+    int const right = m_target.x + m_target.width >= screen.x + screen.width ? 8 : 0;
+    return { m_target.x + left, m_target.y + 8, m_target.width - left - right, m_target.height - 16 };
 }
 
 void SnapPreview::MoveTo(wlr_box const& target, Toplevel const& below, int pointerX, int pointerY)
@@ -365,7 +366,7 @@ void SnapPreview::MoveTo(wlr_box const& target, Toplevel const& below, int point
     if (isNew) {
         m_target = target;
         if (!m_sheet) {
-            m_sheet = std::make_unique<GlassSheet>(m_server, below.Tree()->node.parent);
+            m_sheet = std::make_unique<GlassSheet>(m_server, below.Tree()->node.parent, GlassSheet::Kind::Snap);
             m_now = { pointerX - s_first / 2, pointerY - s_first / 2, s_first, s_first };
         }
         wlr_scene_node_place_below(m_sheet->Node(), &below.Tree()->node);

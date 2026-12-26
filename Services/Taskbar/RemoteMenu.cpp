@@ -44,7 +44,14 @@ void RemoteMenu::Popup(QString const& service, QString const& path, QPoint corne
             }
             menu->SendEvent(0, "opened");
             auto const size = menu->sizeHint();
-            menu->popup(BesideTaskbar(*parent, corner, size, true));
+            if (!HasSevenLook()) {
+                menu->popup(BesideTaskbar(*parent, corner, size, true));
+                return;
+            }
+            // At the pointer, and above it if there is no room below
+            auto const screen = parent->screen()->geometry();
+            menu->popup({ std::max(screen.left(), std::min(corner.x(), screen.right() + 1 - size.width())),
+                corner.y() + size.height() > screen.bottom() + 1 ? std::max(screen.top(), corner.y() - size.height()) : corner.y() });
         });
     };
     // Some programs build their menu only now, and answer when that is done.

@@ -25,11 +25,17 @@ public:
     // The same, but in the middle above the icon.
     void ShowAbove(QWidget& icon);
     int Border() const { return Edge(); }
+    // It has a frame that can move and change its size, as long as it stays within
+    // the stage, which nobody sees. Both on the screen.
+    void ShowOnStage(QRect const& stage, QRect const& frame);
+    void MoveFrame(QRect const&);
 
 protected:
     QRect ContentArea() const; // within the widget
     // Everything that is not glass
     virtual void PaintContent(QPainter&, QRect const&) { }
+    // What lies on the glass, with its outline and shadow
+    virtual void PaintGlass(QPainter&, QRect const& frame);
     void paintEvent(QPaintEvent*) override;
     void mousePressEvent(QMouseEvent*) override;
     void keyPressEvent(QKeyEvent*) override;
@@ -45,6 +51,8 @@ private:
     GlassKind m_kind;
     int m_border;
     QSize m_content;
+    QRect m_stage;
+    QRect m_frame; // on it
     QWidget* m_icon { nullptr };
     bool m_hasGlass { false };
 };

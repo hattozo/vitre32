@@ -15,6 +15,8 @@
 
 namespace Vitre {
 
+static constexpr char const* s_hangQuestion = "org.vitre32.NotResponding";
+
 static constexpr int s_minimumWidth = 100;
 static constexpr int s_minimumHeight = 20;
 
@@ -25,16 +27,21 @@ Toplevel::Toplevel(Server& server)
 {
     m_tree->node.data = this;
     wlr_scene_node_set_enabled(&m_tree->node, false);
+    m_popups = wlr_scene_tree_create(server.LayerTree(Layer::Menu));
+    m_popups->node.data = this;
 }
 
 Toplevel::~Toplevel()
 {
     m_server.Motions().Forget(*this);
+    if (m_hangTimer)
+        wl_event_source_remove(m_hangTimer);
     DestroyForeignHandle();
     m_geometryLabel.reset();
     m_frame.reset();
     m_shadow.reset();
     m_testGlass.reset();
+    wlr_scene_node_destroy(&m_popups->node);
     wlr_scene_node_destroy(&m_tree->node);
 }
 
@@ -62,7 +69,7 @@ wlr_box Toplevel::PictureArea() const
 void Toplevel::TitleChanged()
 {
     if (m_foreign)
-        wlr_foreign_toplevel_handle_v1_set_title(m_foreign, Title().c_str());
+        wlr_foreign_toplevel_handle_v1_set_title(m_foreign, ShownTitle().c_str());
     UpdateCapturable();
     RefreshFrame();
 }
@@ -134,7 +141,7 @@ void Toplevel::Mapped()
     if (CanMinimize())
         Sound::Play("Open");
 
-    if (IsInTaskbar() && !m_inCorner)
+    if (IsInTaskbar() && !m_inCorner && AppId() != s_hangQuestion)
         CreateForeignHandle();
 
     if (m_placement == Placement::Floating)
@@ -155,7 +162,7 @@ void Toplevel::CreateForeignHandle()
     // windows in reverse order.
     wl_list_remove(&m_foreign->link);
     wl_list_insert(m_server.ForeignToplevels()->toplevels.prev, &m_foreign->link);
-    wlr_foreign_toplevel_handle_v1_set_title(m_foreign, Title().c_str());
+    wlr_foreign_toplevel_handle_v1_set_title(m_foreign, ShownTitle().c_str());
     wlr_foreign_toplevel_handle_v1_set_app_id(m_foreign, AppId().c_str());
     if (auto const* output = CurrentOutput())
         wlr_foreign_toplevel_handle_v1_output_enter(m_foreign, output->Handle());
@@ -178,7 +185,7 @@ void Toplevel::CreateForeignHandle()
     m_foreignFullscreen.Connect(m_foreign->events.request_fullscreen, [this](void* data) {
         RequestedFullscreen(static_cast<wlr_foreign_toplevel_handle_v1_fullscreen_event*>(data)->fullscreen);
     });
-    m_foreignClose.Connect(m_foreign->events.request_close, [this](void*) { Close(); });
+    m_foreignClose.Connect(m_foreign->events.request_close, [this](void*) { AskToClose(); });
 
     auto const title = Title();
     auto const appId = AppId();
@@ -265,6 +272,8 @@ void Toplevel::Unmapped()
     m_geometryLabel.reset();
     m_placement = Placement::Floating;
     m_floating = {};
+    m_isWatched = false;
+    SetHangs(false);
     m_server.GetInput().Forget(this);
     DestroyForeignHandle();
     UpdateVisibility();
@@ -283,6 +292,12 @@ void Toplevel::CenterOnOutput()
     auto area = output->UsableArea();
     if (auto const place = OwnPlace(); place && !m_inCorner && !m_byTray && (m_server.OutputAt(place->first, place->second) || m_server.OutputAt(place->first + box.width - 1, place->second + box.height - 1))) {
         MoveTo(place->first, place->second);
+        return;
+    }
+
+    // The question about a window that hangs lies at its upper left, as measured.
+    if (auto const* hanging = m_server.Hanging(); hanging && AppId() == s_hangQuestion) {
+        MoveTo(hanging->X() + insets.left + 14, hanging->Y() + insets.top + 13);
         return;
     }
 
@@ -325,6 +340,7 @@ void Toplevel::MoveTo(int x, int y)
     m_x = x;
     m_y = y;
     wlr_scene_node_set_position(&m_tree->node, x, y);
+    wlr_scene_node_set_position(&m_popups->node, x, y);
     UpdateGeometryLabel();
     SendPosition();
 }
@@ -552,6 +568,7 @@ void Toplevel::SetWorkspace(int workspace)
 void Toplevel::UpdateVisibility()
 {
     wlr_scene_node_set_enabled(&m_tree->node, IsVisible() || (m_isLeaving && IsOnCurrentWorkspace()));
+    wlr_scene_node_set_enabled(&m_popups->node, IsVisible());
     if (m_mapped)
         SendVisible(IsVisible());
 }
@@ -567,9 +584,19 @@ void Toplevel::Raise()
     m_server.Motions().KeepInFront();
 }
 
+void Toplevel::SetAttention(bool wanted)
+{
+    if ((wanted && m_activated) || wanted == m_wantsAttention)
+        return;
+    m_wantsAttention = wanted;
+    m_server.Shell().AttentionChanged(*this);
+}
+
 void Toplevel::SetActivated(bool activated)
 {
     m_activated = activated;
+    if (activated)
+        SetAttention(false);
     if (IsReady())
         SendActivated(activated);
     if (m_foreign)
@@ -605,13 +632,18 @@ void Toplevel::RefreshFrame(bool force)
     Frame::Look look;
     look.width = box.width;
     look.height = box.height;
-    look.title = Title();
+    look.title = ShownTitle();
     look.icon = m_server.Icons().For(AppId());
     look.state = m_activated ? WindowState::Active : WindowState::Inactive;
     look.maximized = m_placement == Placement::Maximized;
     look.canMinimize = CanMinimize();
-    look.canMaximize = CanMaximize();
+    look.canMaximize = CanMaximize() && !m_hangs;
     look.keepsIcon = m_byTray;
+    // The question about a program that hangs has its icon.
+    if (auto const* hanging = m_server.Hanging(); hanging && AppId() == s_hangQuestion && XdgPaths::IsSince("Vista")) {
+        look.icon = m_server.Icons().For(hanging->AppId());
+        look.keepsIcon = true;
+    }
     look.resizable = IsResizable();
     look.hovered = m_hoveredButton;
     look.pressed = m_pressedButton;
@@ -708,6 +740,93 @@ void Toplevel::SetGrabbed(bool grabbed)
     bool const show = grabbed && (when == Server::ShowGeometry::MoveAndResize || when == (m_resizing ? Server::ShowGeometry::Resize : Server::ShowGeometry::Move));
     m_geometryLabel = show ? std::make_unique<GeometryLabel>(m_server) : nullptr;
     RefreshFrame();
+}
+
+// Programs that hang
+
+static constexpr int s_hangTime = 5000;   // milliseconds, as in Windows
+static constexpr int s_whiteDelay = 1100; // from the title to the white, as filmed
+static constexpr int s_whiteTime = 360;
+static constexpr double s_white = 0.608;
+static constexpr int s_hangCheck = 500;
+static constexpr int s_whiteStep = 16;
+
+std::string Toplevel::ShownTitle() const { return m_hangs ? Title() + " (Not Responding)" : Title(); }
+
+void Toplevel::Touched()
+{
+    if (m_isWatched || !m_mapped)
+        return;
+    m_isWatched = true;
+    m_hangTime = std::chrono::steady_clock::now();
+    if (HasAnswered()) {
+        m_pingTimedOut = false;
+        Ping();
+    }
+    if (!m_hangTimer) {
+        m_hangTimer = wl_event_loop_add_timer(wl_display_get_event_loop(m_server.Display()), [](void* data) {
+            static_cast<Toplevel*>(data)->WatchHanging();
+            return 0; }, this);
+    }
+    wl_event_source_timer_update(m_hangTimer, s_hangCheck);
+}
+
+void Toplevel::WatchHanging()
+{
+    // After a while, wlroots gives up and would call it answered.
+    if (std::exchange(m_pingTimedOut, false)) {
+        m_responding = false;
+        Ping();
+    } else if (HasAnswered() || !m_mapped) {
+        m_isWatched = false;
+        SetHangs(false);
+        return;
+    }
+    double const time = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - m_hangTime).count();
+    int next = s_hangCheck;
+    if (!m_hangs) {
+        // Not a game that loads
+        if (time >= s_hangTime && m_placement != Placement::Fullscreen)
+            SetHangs(true);
+    } else if (XdgPaths::IsSince("Vista") && time >= s_whiteDelay - s_hangCheck) {
+        double const part = std::clamp((time - s_whiteDelay) / s_whiteTime, 0.0, 1.0);
+        if (part < 1)
+            next = s_whiteStep;
+        if (m_white) {
+            float const white = float(part * s_white);
+            float const color[4] = { white, white, white, white };
+            wlr_scene_rect_set_color(m_white, color);
+        }
+    }
+    wl_event_source_timer_update(m_hangTimer, next);
+}
+
+void Toplevel::SetHangs(bool hangs)
+{
+    if (std::exchange(m_hangs, hangs) == hangs)
+        return;
+    m_hangTime = std::chrono::steady_clock::now();
+    if (hangs) {
+        // It also takes the clicks, which the program would get all at once later.
+        float const nothing[4] = { 0, 0, 0, 0 };
+        auto const box = Geometry();
+        m_white = wlr_scene_rect_create(m_tree, box.width, box.height, nothing);
+    } else if (m_white) {
+        wlr_scene_node_destroy(&std::exchange(m_white, nullptr)->node);
+    }
+    TitleChanged();
+}
+
+void Toplevel::AskToClose()
+{
+    if (!m_hangs) {
+        Close();
+        Touched();
+        return;
+    }
+    m_server.SetHanging(this);
+    if (!m_server.Shell().AskAboutHanging(*this))
+        Close();
 }
 
 bool Toplevel::IsResponding()

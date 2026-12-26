@@ -60,5 +60,9 @@ SettingsPage* MakeActionPage(QString const& page, QWidget* parent);
 SettingsPage* MakeDisplayPage(QString const& page, QWidget* parent);
 SettingsPage* MakeAccessPage(QString const& page, QWidget* parent);
 SettingsPage* MakePlacePage(QString const& page, QWidget* parent);
+// User Accounts, since Windows Vista
+SettingsPage* MakeAccountPage(QString const& page, QWidget* parent);
+bool OpenCredentials(); // false if there is no program for that
+bool AreAccountsMine(); // whether these pages are about the user
 
 }

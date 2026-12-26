@@ -16,6 +16,8 @@ QColor DrawClassicSelection(QPainter&, QRect const& text, bool isSelected, bool 
 void DrawClassicMeter(QPainter&, QRect const&, double part); // how full a drive is
 QColor VistaViewColor(); // below the files and the panes
 
+class IconCells;
+
 // Files with icons of any size, with pictures of the pictures
 class VistaIcons final : public QListView {
     Q_OBJECT
@@ -25,8 +27,30 @@ public:
     void SetSize(Size);
 
 private:
-    class Delegate;
-    Delegate* m_delegate;
+    IconCells* m_delegate;
+};
+
+// One of them, with its name
+class IconCells final : public QStyledItemDelegate {
+public:
+    struct Measures {
+        int icon;
+        QSize cell;
+        bool isBeside; // the name is beside the icon
+        int lines;     // of the name
+    };
+    explicit IconCells(QAbstractItemView&);
+    Measures const& Now() const;
+    void Set(VistaIcons::Size size) { m_size = size; }
+    QSize sizeHint(QStyleOptionViewItem const&, QModelIndex const&) const override;
+    void paint(QPainter*, QStyleOptionViewItem const&, QModelIndex const&) const override;
+    void updateEditorGeometry(QWidget*, QStyleOptionViewItem const&, QModelIndex const&) const override;
+
+private:
+    void PaintIcon(QPainter&, QRect const&, QModelIndex const&) const;
+
+    VistaIcons::Size m_size { VistaIcons::Size::Large };
+    mutable Thumbnails m_thumbnails;
 };
 
 // The tree of the folders: without lines, and with arrows that only show while the

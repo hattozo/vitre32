@@ -28,15 +28,37 @@ static Color Over(Color color, double opacity, int gray)
     return { mix(color.r), mix(color.g), mix(color.b) };
 }
 
-// Of the opacity that windows have, as measured in both versions with their usual color
+// Of the opacity that windows have, as measured with the usual color of Windows Vista
 static constexpr double s_shellShare = 0.61;
-static constexpr double s_shellShareOf7 = 0.39;
+
+static bool IsSeven(Skin const* skin) { return skin && skin->Has("taskband2.button"); }
+
+// Windows 7 makes three shares of the intensity, which it writes to the registry as
+// ColorizationColorBalance, ...AfterglowBalance and ...BlurBalance. The numbers are
+// lines through what it writes there. `part` is how much of the color a window has.
+static Tint TintOf7(Color color, double part, double stripes)
+{
+    double const x = color.a;
+    double const own = x < 102 ? 5 : x < 189 ? 0.77647 * x - 74.976 : 0.535 * x - 31.5;
+    double const glow = x < 102 ? 0.52632 * x - 8.947 : x < 189 ? std::max(0.0, 99.3 - 0.5255 * x) : 0;
+    double const behind = std::max(0.0, 100 - own - std::max(0.0, glow));
+    Tint tint { color, part * own / 100, stripes, std::max(0.0, glow) / 100, 1 - part * (1 - behind / 100) };
+    return tint;
+}
+
+// The same on an even gray
+static Color Over(Tint const& tint, int gray)
+{
+    auto const mix = [&](std::uint8_t c) { return std::uint8_t(std::lround(std::min(255.0, c * (tint.opacity + tint.glow * gray / 255) + gray * tint.behind))); };
+    return { mix(tint.color.r), mix(tint.color.g), mix(tint.color.b) };
+}
 
 Tint ShellTintOf(Theme const& theme)
 {
     auto const color = theme.GlassColor();
-    bool const isSeven = theme.GetSkin() && theme.GetSkin()->Has("taskband2.button");
-    double const opacity = color.a / 255.0 * (isSeven ? s_shellShareOf7 : s_shellShare);
+    if (IsSeven(theme.GetSkin()) && !theme.IsGlassOpaque())
+        return TintOf7(color, 1, PercentOf(*theme.GetSkin(), "dwmwindow.reflections(active)", "opacity", 0));
+    double const opacity = color.a / 255.0 * (IsSeven(theme.GetSkin()) ? 0.39 : s_shellShare);
     if (theme.IsGlassOpaque())
         return { Over(color, std::min(1.0, opacity * 2), 0x30), 1, 0 };
     return { color, opacity, 0 };
@@ -49,8 +71,13 @@ Tint TintOf(Theme const& theme, WindowState state, bool maximized)
     if (!skin)
         return { color, color.a / 255.0, 0 };
     auto const* name = NameOf(state, maximized);
-    double const opacity = color.a / 255.0 * PercentOf(*skin, std::string("dwmwindow.topframe") + name, "colorizationopacity", 1);
+    double const part = PercentOf(*skin, std::string("dwmwindow.topframe") + name, "colorizationopacity", 1);
+    double const opacity = color.a / 255.0 * part;
     double const stripes = PercentOf(*skin, std::string("dwmwindow.reflections") + name, "opacity", 0);
+    if (IsSeven(skin)) { // where maximized windows are of glass, too
+        auto const tint = TintOf7(color, part, stripes);
+        return theme.IsGlassOpaque() ? Tint { Over(tint, 0xd9), 1, stripes } : tint;
+    }
     if (theme.IsGlassOpaque())
         return { Over(color, opacity, 0xd9), 1, stripes };
     if (!maximized)

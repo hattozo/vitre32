@@ -3,6 +3,7 @@
 
 
 #include <QAbstractButton>
+#include <QElapsedTimer>
 #include <QVariantAnimation>
 
 namespace Vitre {
@@ -20,6 +21,10 @@ public:
     void SetBold(bool bold) { m_bold = bold; }
     // For several windows of a program: how many
     void SetCount(int);
+    // How strongly it is lit, as its program wants attention
+    void SetFlash(double);
+    // Its menu is gone.
+    void Release();
     QSize sizeHint() const override;
 
 protected:
@@ -30,12 +35,14 @@ protected:
 private:
     void PaintAsVista(QPainter&, Skin const&);
     QFont LabelFont() const;
-    QVariantAnimation m_fade; // of the Start button, since Windows 7
-    int m_look { 0 };
-    int m_lookBefore { 0 };
+    void SetHot(bool);
+    QVariantAnimation m_light; // of the pointer on the Start button, since Windows 7
+    QElapsedTimer m_released;  // since its menu closed
+    bool m_isHot { false };
     bool m_flat { false };
     bool m_bold { false };
     int m_count { 0 };
+    double m_flash { 0 };
 };
 
 }

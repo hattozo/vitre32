@@ -6,6 +6,8 @@
 #include <LibVitreMedia/MediaFiles.h>
 #include <LibVitreShell/Launcher.h>
 
+#include <LibVitreShell/Banner.h>
+
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QFileInfo>
@@ -189,11 +191,11 @@ QString SevenLibrary::NameOf(Place place) const
 void SevenLibrary::Arrange()
 {
     m_hots.clear();
-    m_hots << Hot { { 8, 5, 27, 27 }, {}, [this] { Travel(true); } } << Hot { { 35, 5, 27, 27 }, {}, [this] { Travel(false); } };
+    m_hots << Hot { { 9, 5, 27, 27 }, {}, [this] { Travel(true); } } << Hot { { 36, 5, 27, 27 }, {}, [this] { Travel(false); } };
     int x = 85;
     auto const crumb = [&](QString const& text, View view) {
         int const width = fontMetrics().horizontalAdvance(text);
-        m_hots << Hot { { x, 8, width + 8, 21 }, text, [this, view] { Go(view); } };
+        m_hots << Hot { { x, 7, width + 8, 21 }, text, [this, view] { Go(view); } };
         x += width + 21;
     };
     bool const isMusic = m_view.place != Place::Videos && m_view.place != Place::Playlists;
@@ -210,7 +212,7 @@ void SevenLibrary::Arrange()
     x = 5;
     auto const command = [&](QString const& text, QList<std::pair<QString, std::function<void()>>> const& entries, QMenu* own = nullptr) {
         int const width = fontMetrics().horizontalAdvance(text) + 28;
-        QRect const area(x, 40, width, 24);
+        QRect const area(x, 39, width, 24);
         m_hots << Hot { area, text, [this, entries, own, area] {
                            auto const at = mapToGlobal(area.bottomLeft() + QPoint(0, 1));
                            if (own) {
@@ -272,6 +274,13 @@ void SevenLibrary::paintEvent(QPaintEvent*)
         if (i < 2) {
             // Back and forward
             bool const isUseful = i == 0 ? !m_back.isEmpty() : !m_forward.isEmpty();
+            if (auto const below = ImportedBitmap("PlayerWaysBelow"); !below.isNull()) {
+                if (i == 0)
+                    painter.drawPixmap(8, 4, below);
+                auto const both = ImportedBitmap(!isUseful ? "PlayerWaysOff" : isHot && m_isPressed ? "PlayerWaysPressed" : isHot ? "PlayerWaysHot" : "PlayerWays");
+                painter.drawPixmap(QPoint(9 + 27 * i, 5), both, QRect(27 * i, 0, 27, 27));
+                continue;
+            }
             painter.setRenderHint(QPainter::Antialiasing);
             QLinearGradient light(hot.area.topLeft(), hot.area.bottomLeft());
             light.setColorAt(0, isUseful ? QColor(170, 200, 238) : QColor(236, 240, 245));
@@ -370,8 +379,17 @@ void SevenLibrary::mousePressEvent(QMouseEvent* event)
     mouseMoveEvent(event);
     if (event->button() != Qt::LeftButton || m_hot < 0)
         return;
+    m_isPressed = true;
+    update(0, 0, width(), s_top);
     auto const act = m_hots[m_hot].act;
     act();
+}
+
+void SevenLibrary::mouseReleaseEvent(QMouseEvent* event)
+{
+    m_isPressed = false;
+    update(0, 0, width(), s_top);
+    QWidget::mouseReleaseEvent(event);
 }
 
 void SevenLibrary::ShowPane(int pane)

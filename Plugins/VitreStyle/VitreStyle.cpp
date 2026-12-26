@@ -17,6 +17,7 @@
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreWayland/ShellClient.h>
 
+#include <QWindow>
 #include <QAbstractButton>
 #include <QAbstractItemView>
 #include <QAbstractSpinBox>
@@ -173,8 +174,12 @@ static void ArrangeMessageBox(QMessageBox& box)
 // Explorer's in Windows 7: nothing but words, with faint lines between them
 static bool IsPlainHeader(QWidget const* widget)
 {
-    return XdgPaths::IsSince("7") && widget && widget->parentWidget() && widget->parentWidget()->property("vitreExplorer").toBool() && CurrentTheme().GetSkin();
+    return XdgPaths::IsSince("7") && widget && widget->parentWidget() && widget->parentWidget()->property("vitreExplorer").toBool() && !widget->parentWidget()->property("vitreUsualHeader").toBool() && CurrentTheme().GetSkin();
 }
+
+static constexpr QColor s_plainHeader(252, 252, 252);
+// What lies below that is only space above the files.
+static QRect PlainHeaderArea(QRect const& rect) { return { rect.x(), rect.y(), rect.width(), std::min(rect.height(), 24) }; }
 
 static void PaintMessageBox(QMessageBox& box)
 {
@@ -217,7 +222,17 @@ bool VitreStyle::eventFilter(QObject* object, QEvent* event)
                 bool const isMissing = icon == QMessageBox::Question && XdgPaths::IsSince("Vista") && !Sound::FileFor(events[icon], Sound::CurrentScheme());
                 Sound::Play(isMissing ? "SystemDefault" : events[icon]);
             }
-        } else if (qobject_cast<QMenu*>(object)) {
+        } else if (auto* menu = qobject_cast<QMenu*>(object)) {
+            // The first item of a submenu is beside the one that opened it.
+            for (auto* parent : HasSevenMenus(CurrentTheme()) ? menu->menuAction()->associatedObjects() : QList<QObject*>()) {
+                auto const* above = qobject_cast<QMenu*>(parent);
+                if (!above || !above->isVisible())
+                    continue;
+                // Qt lets the compositor place it, beside this part of the parent.
+                menu->winId();
+                auto const item = above->actionGeometry(menu->menuAction());
+                menu->windowHandle()->setProperty("_q_waylandPopupAnchorRect", item.adjusted(2, -StylePainter::MenuFrame, -2, 0));
+            }
             Sound::Play("MenuPopup");
         }
     }
@@ -690,7 +705,8 @@ void VitreStyle::drawControl(ControlElement element, QStyleOption const* option,
     case CE_HeaderLabel:
         if (auto const* header = qstyleoption_cast<QStyleOptionHeader const*>(option); header && IsPlainHeader(widget)) {
             painter->setPen(QColor(76, 96, 122));
-            painter->drawText(option->rect.adjusted(4, 1, -4, 0), int(Qt::AlignVCenter | Qt::TextSingleLine) | int(header->textAlignment & Qt::AlignHorizontal_Mask), option->fontMetrics.elidedText(header->text, Qt::ElideRight, option->rect.width() - 8));
+            // All names begin at the left, also above numbers.
+            painter->drawText(PlainHeaderArea(option->rect).adjusted(option->rect.x() <= 0 ? 3 : 6, 0, -4, 0), int(Qt::AlignVCenter | Qt::TextSingleLine | Qt::AlignLeft), option->fontMetrics.elidedText(header->text, Qt::ElideRight, option->rect.width() - 8));
             return;
         }
         break;
@@ -698,7 +714,7 @@ void VitreStyle::drawControl(ControlElement element, QStyleOption const* option,
     case CE_Header: {
         // In Windows Vista, the arrow is small and above the name.
         auto const* header = qstyleoption_cast<QStyleOptionHeader const*>(option);
-        if (!header || header->sortIndicator == QStyleOptionHeader::None || !HasVistaControls(theme))
+        if (!header || (header->sortIndicator == QStyleOptionHeader::None && !IsPlainHeader(widget)) || !HasVistaControls(theme))
             break;
         drawControl(CE_HeaderSection, header, painter, widget);
         QStyleOptionHeaderV2 name;
@@ -706,6 +722,8 @@ void VitreStyle::drawControl(ControlElement element, QStyleOption const* option,
         name.rect = IsPlainHeader(widget) ? option->rect : option->rect.adjusted(4, 0, -4, 0);
         drawControl(CE_HeaderLabel, &name, painter, widget);
         name.rect = { option->rect.center().x() - 3, option->rect.top() + 1, 7, 4 };
+        if (auto const size = theme.GetSkin()->SizeOf("header.headersortarrow"); XdgPaths::IsSince("7") && size.width > 0)
+            name.rect = { option->rect.center().x() - size.width / 2, option->rect.top(), size.width, size.height };
         drawPrimitive(PE_IndicatorHeaderArrow, &name, painter, widget);
         return;
     }
@@ -716,14 +734,16 @@ void VitreStyle::drawControl(ControlElement element, QStyleOption const* option,
         state.hovered = state.hovered && theme.GetSkin();
         if (auto const* header = qstyleoption_cast<QStyleOptionHeader const*>(option); header && header->sortIndicator != QStyleOptionHeader::None && HasVistaControls(theme)) {
             if (IsPlainHeader(widget)) {
-                theme.GetSkin()->Draw(canvas, rect, "itemsview::header.headeritem", state.pressed ? 2 : state.hovered ? 1 : 0);
+                painter->fillRect(option->rect, s_plainHeader);
+                theme.GetSkin()->Draw(canvas, FromQRect(PlainHeaderArea(option->rect)), "itemsview::header.headeritem", state.pressed ? 2 : state.hovered ? 1 : 0);
                 return;
             }
             theme.GetSkin()->Draw(canvas, rect, "header.headeritem", 3 + (state.pressed ? 2 : state.hovered ? 1 : 0));
             return;
         }
         if (IsPlainHeader(widget)) {
-            theme.GetSkin()->Draw(canvas, rect, "itemsview::header.headeritem", state.pressed ? 2 : state.hovered ? 1 : 0);
+            painter->fillRect(option->rect, s_plainHeader);
+            theme.GetSkin()->Draw(canvas, FromQRect(PlainHeaderArea(option->rect)), "itemsview::header.headeritem", state.pressed ? 2 : state.hovered ? 1 : 0);
             return;
         }
         StylePainter::DrawButton(canvas, rect, ThemeFor(*option), ButtonStyle::Caption, state);
@@ -732,7 +752,7 @@ void VitreStyle::drawControl(ControlElement element, QStyleOption const* option,
 
     case CE_HeaderEmptyArea:
         if (IsPlainHeader(widget)) {
-            painter->fillRect(option->rect, QColor(252, 252, 252));
+            painter->fillRect(option->rect, s_plainHeader);
             return;
         }
         StylePainter::DrawButton(canvas, rect, theme, ButtonStyle::Caption, {});
@@ -819,7 +839,7 @@ static MenuMetrics MetricsFor(QWidget const* menu, int textHeight)
     int const icon = menu ? menu->property("vitreShellMenu").toInt() : 0;
     int const height = StylePainter::MenuItemHeight(textHeight);
     if (icon == 0 && HasVistaControls(CurrentTheme()))
-        return { 16, 3, VistaMenuTextLeft, qMax(textHeight + 7, VistaMenuItemHeight), VistaMenuSeparatorHeight };
+        return { 16, 3, VistaMenuTextLeft(CurrentTheme()), qMax(textHeight + (HasSevenMenus(CurrentTheme()) ? 6 : 7), VistaMenuItemHeight), VistaMenuSeparatorHeight + (HasSevenMenus(CurrentTheme()) ? 1 : 0) };
     if (icon >= 32)
         return { icon, 2, icon + 10, qMax(height, icon), 8 };
     if (auto const* skin = ThemeWatcher::Instance().Current().GetSkin(); icon > 0 && skin && skin->Has("startmenu::toolbar"))
@@ -879,7 +899,7 @@ void VitreStyle::DrawMenuItem(QStyleOptionMenuItem const& item, QPainter& painte
     if (!proxy()->styleHint(SH_UnderlineShortcut, &item, widget))
         flags |= Qt::TextHideMnemonic;
     auto const tab = item.text.indexOf(QLatin1Char('\t'));
-    auto const textRect = visual(rect.x + metrics.textLeft, rect.y, rect.width - metrics.textLeft - MenuEndWidth, rect.height);
+    auto const textRect = visual(rect.x + metrics.textLeft, rect.y - (isVista && HasSevenMenus(theme) ? 1 : 0), rect.width - metrics.textLeft - MenuEndWidth, rect.height);
     auto const draw = [&](QRect const& where, Color with) {
         painter.setPen(ToQColor(with));
         painter.drawText(where, flags | int(visualAlignment(item.direction, Qt::AlignLeft)), item.text.left(tab));
@@ -1191,7 +1211,7 @@ int VitreStyle::pixelMetric(PixelMetric metric, QStyleOption const* option, QWid
     case PM_MenuVMargin:
         return 0;
     case PM_SubMenuOverlap:
-        return -3;
+        return HasSevenMenus(CurrentTheme()) ? -6 : -3;
     case PM_SmallIconSize:
     case PM_MenuBarHMargin:
         return IsMenuBand(widget) ? (ThemeWatcher::Instance().Current().GetSkin() ? 1 : 11) : QProxyStyle::pixelMetric(metric, option, widget); // beside its grip
@@ -1276,7 +1296,9 @@ QSize VitreStyle::sizeFromContents(ContentsType type, QStyleOption const* option
                 return { contents.width(), metrics.separator };
             // Qt adds the width of the shortcut column itself, and counts the
             // icon's width into the contents if there is one.
-            int const gap = item->reservedShortcutWidth > 0 ? 12 : 0;
+            // That of Windows 7 keeps the space even if there are none.
+            bool const isSeven = HasSevenMenus(CurrentTheme()) && !(widget && widget->property("vitreShellMenu").isValid());
+            int const gap = isSeven ? 34 : item->reservedShortcutWidth > 0 ? 12 : 0;
             return { metrics.textLeft + contents.width() + gap + StylePainter::MenuEndWidth, metrics.height };
         }
     }

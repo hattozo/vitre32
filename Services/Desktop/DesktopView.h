@@ -23,6 +23,7 @@ public:
 
 protected:
     void paintEvent(QPaintEvent*) override;
+    void resizeEvent(QResizeEvent*) override;
     void contextMenuEvent(QContextMenuEvent*) override;
     void keyPressEvent(QKeyEvent*) override;
     void mousePressEvent(QMouseEvent*) override;
@@ -46,6 +47,9 @@ private:
     void PlaceIcons();
     void MoveIcons(QPoint const& by);
     void SavePlaces() const;
+    void StretchGrid();
+    QPoint CornerOf(QPoint cell) const;
+    QSize m_least; // of a cell
     QSize CellsOnScreen() const;
     QPoint CellNear(QPoint wanted, QSet<QPoint> const& taken) const;
     bool IsOwnDrag(QDropEvent const&) const;

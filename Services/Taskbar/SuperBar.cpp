@@ -8,7 +8,9 @@
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreQtTheme/SoftText.h>
 
+#include <QDateTime>
 #include <QDBusConnection>
 #include <QGuiApplication>
 #include <QMenu>
@@ -18,6 +20,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 namespace Vitre {
 
@@ -42,6 +45,11 @@ static constexpr double s_launchTime = 900;
 static constexpr int s_sideHeight = 46; // at the side of the screen
 static constexpr int s_sideGap = 2;
 static constexpr int s_dragDistance = 8;
+// While a button is dragged, the others make room, and it glides to its place when it is
+// let go. As measured: one changes places as soon as the dragged one is this much more
+// than halfway there, and all of that takes as long, slow at the start and at the end.
+static constexpr int s_swapMargin = 4;
+static constexpr double s_slideTime = 190;
 static constexpr int s_pullDistance = 12; // up, for the jump list
 
 SuperBar::SuperBar(Launcher& launcher, ShellClient& shell, QWidget& taskbar)
@@ -86,6 +94,67 @@ void SuperBar::HearProgress(QString const& id, QVariantMap const& what)
 }
 
 // How the light under the pointer comes and goes, and buttons do
+static qint64 AttentionOf(QList<ShellWindow*> const& windows)
+{
+    qint64 time = -1;
+    for (auto const* window : windows)
+        time = std::max(time, window->AttentionTime());
+    return time;
+}
+
+bool SuperBar::IsFlashing(Item const& item)
+{
+    auto const time = AttentionOf(item.windows);
+    return time >= 0 && time < FlashTime * Flashes;
+}
+
+bool SuperBar::IsSliding(Item const& item) { return item.slide != 0 && double(QDateTime::currentMSecsSinceEpoch() - item.slidSince) < s_slideTime; }
+
+int SuperBar::SlideOf(Item const& item)
+{
+    if (!IsSliding(item))
+        return 0;
+    double const part = std::max(0.0, double(QDateTime::currentMSecsSinceEpoch() - item.slidSince)) / s_slideTime;
+    return qRound(item.slide * (1 + std::cos(part * std::numbers::pi)) / 2);
+}
+
+void SuperBar::StartAnimation()
+{
+    if (!m_animation.isActive())
+        m_animation.start(s_step);
+}
+
+// It keeps its distance to the pointer.
+int SuperBar::DraggedPlace() const
+{
+    auto const way = m_pointer - m_dragOrigin;
+    auto const size = AreaOf(m_pressed).size();
+    return IsVerticalBar() ? std::clamp(m_dragStart + way.y(), 0, std::max(0, height() - size.height())) : std::clamp(m_dragStart + way.x(), 0, std::max(0, width() - size.width()));
+}
+
+void SuperBar::Drag()
+{
+    auto const placeOf = [this](int item) { return IsVerticalBar() ? AreaOf(item).y() : AreaOf(item).x(); };
+    int const place = DraggedPlace();
+    while (true) {
+        int const way = place - placeOf(m_pressed);
+        int const other = m_pressed + (way < 0 ? -1 : 1);
+        if (way == 0 || other < 0 || other >= m_items.size())
+            break;
+        auto const area = AreaOf(other);
+        int const room = IsVerticalBar() ? area.height() + s_sideGap : area.width() + s_gap;
+        if (std::abs(way) < room / 2 + s_swapMargin)
+            break;
+        int const before = placeOf(other) + SlideOf(m_items[other]);
+        m_items.swapItemsAt(m_pressed, other);
+        auto& moved = m_items[m_pressed]; // where the dragged one was
+        moved.slide = before - placeOf(m_pressed);
+        moved.slidSince = QDateTime::currentMSecsSinceEpoch();
+        m_pressed = m_hovered = other;
+        StartAnimation();
+    }
+}
+
 void SuperBar::Animate()
 {
     bool isDone = true;
@@ -105,6 +174,8 @@ void SuperBar::Animate()
         }
         isGone = isGone || (item.isLeaving && item.shown <= 0);
     }
+    for (auto const& item : std::as_const(m_items))
+        isDone = isDone && !IsFlashing(item) && !IsSliding(item);
     if (isDone)
         m_animation.stop();
     if (isGone)
@@ -207,6 +278,11 @@ void SuperBar::Rebuild()
         for (auto const& key : std::as_const(keys))
             needed += windows.contains(key) ? int(windows[key].size()) * (s_labelWidth + s_gap) : s_width + s_gap;
         hasLabels = needed <= width();
+    }
+    // It changes at once if the user wants labels or not, as filmed.
+    if (std::exchange(m_hasLabels, hasLabels) != hasLabels) {
+        m_items.clear();
+        m_isFirst = true;
     }
     auto const before = m_items;
     auto const hovered = m_hovered >= 0 && m_hovered < before.size() ? before[m_hovered].slot : QString();
@@ -382,6 +458,12 @@ void SuperBar::PaintButton(QPainter& painter, Item const& item, QRect const& are
             skin.Draw(canvas, { area.right() + 1 - size.width, area.y(), size.width, area.height() }, isActive ? "taskband2.stackchecked" : "taskband2.stack", count > 2 ? 1 : 0);
             painter.restore();
         }
+        // The light of one that wants attention shines through the button.
+        if (double const strength = FlashStrength(AttentionOf(item.windows)); strength > 0) {
+            painter.setOpacity(item.shown * strength);
+            skin.Draw(canvas, FromQRect(button), part, 6);
+            painter.setOpacity(item.shown);
+        }
         skin.Draw(canvas, FromQRect(button), part, (isActive ? 3 : 0) + (isPressed ? 2 : isHot ? 1 : 0));
         if (auto const progress = m_progress.value(item.id, -1); progress >= 0) {
             painter.save();
@@ -445,7 +527,7 @@ void SuperBar::PaintButton(QPainter& painter, Item const& item, QRect const& are
         auto const* window = item.windows.first();
         QRect const text(place.right() + 6, button.y() + shift, button.right() - place.right() - 13, button.height());
         painter.setPen(ToQColor(skin.ColorOf("taskband2", "textcolor", Color::FromRgb(0xffffff))));
-        painter.drawText(text, Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine, painter.fontMetrics().elidedText(window->Title().isEmpty() ? window->AppId() : window->Title(), Qt::ElideRight, text.width()));
+        DrawTextOnGlass(painter, text, Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine, painter.fontMetrics().elidedText(window->Title().isEmpty() ? window->AppId() : window->Title(), Qt::ElideRight, text.width()));
     }
     painter.setOpacity(1);
 }
@@ -456,17 +538,23 @@ void SuperBar::paintEvent(QPaintEvent*)
         return;
     QPainter painter(this);
     painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    int last = -1; // one that is dragged, or on its way back, is above the others
+    auto const paint = [&](int i) {
+        auto const& item = m_items[i];
+        auto area = AreaOf(i);
+        bool const isDragged = m_isDragging && i == m_pressed;
+        int const slide = isDragged ? DraggedPlace() - (IsVerticalBar() ? area.y() : area.x()) : SlideOf(item);
+        IsVerticalBar() ? area.translate(0, slide) : area.translate(slide, 0);
+        PaintButton(painter, item, area, i == m_hovered, isDragged || i == m_openMenu || (i == m_pressed && i == m_hovered));
+    };
     for (int i = 0; i < m_items.size(); ++i) {
-        if (m_isDragging && i == m_pressed)
-            continue;
-        PaintButton(painter, m_items[i], AreaOf(i), i == m_hovered, i == m_openMenu || (i == m_pressed && i == m_hovered));
+        if (m_isDragging ? i == m_pressed : m_items[i].slot == m_dropped && IsSliding(m_items[i]))
+            last = i;
+        else
+            paint(i);
     }
-    if (m_isDragging && m_pressed >= 0) {
-        auto area = AreaOf(m_pressed);
-        IsVerticalBar() ? area.moveTop(std::clamp(m_pointer.y() - area.height() / 2, 0, std::max(0, height() - area.height())))
-                        : area.moveLeft(std::clamp(m_pointer.x() - area.width() / 2, 0, std::max(0, width() - area.width())));
-        PaintButton(painter, m_items[m_pressed], area, true, false);
-    }
+    if (last >= 0)
+        paint(last);
 }
 
 void SuperBar::SetHovered(int item)
@@ -510,13 +598,13 @@ void SuperBar::mouseMoveEvent(QMouseEvent* event)
         return;
     }
     if (m_pressed >= 0 && (event->buttons() & Qt::LeftButton) && (m_isDragging || (IsVerticalBar() ? std::abs(way.y()) : std::abs(way.x())) > s_dragDistance)) {
-        if (!std::exchange(m_isDragging, true))
+        if (!std::exchange(m_isDragging, true)) {
             m_thumbnails->Leave();
-        int const place = ItemAt({ std::clamp(m_pointer.x(), 0, width() - 1), std::clamp(m_pointer.y(), 0, height() - 1) });
-        if (place >= 0 && place != m_pressed) {
-            m_items.move(m_pressed, place);
-            m_pressed = m_hovered = place;
+            m_dragOrigin = m_pointer;
+            auto const area = AreaOf(m_pressed);
+            m_dragStart = (IsVerticalBar() ? area.y() : area.x()) + SlideOf(m_items[m_pressed]);
         }
+        Drag();
         update();
         return;
     }
@@ -549,6 +637,14 @@ void SuperBar::mouseReleaseEvent(QMouseEvent* event)
         m_list = nullptr;
         return;
     }
+    if (m_isDragging && m_pressed >= 0) {
+        auto& dropped = m_items[m_pressed];
+        auto const area = AreaOf(m_pressed);
+        dropped.slide = DraggedPlace() - (IsVerticalBar() ? area.y() : area.x());
+        dropped.slidSince = QDateTime::currentMSecsSinceEpoch();
+        m_dropped = dropped.slot;
+        StartAnimation();
+    }
     int const pressed = std::exchange(m_pressed, -1);
     if (std::exchange(m_isDragging, false)) {
         // Those that are pinned stay in this order.
@@ -569,6 +665,7 @@ void SuperBar::mouseReleaseEvent(QMouseEvent* event)
             m_pinned = pinned;
         }
         TellPlaces();
+        SetHovered(ItemAt(event->position().toPoint()));
         update();
         Q_EMIT Dropped();
         return;
@@ -708,8 +805,7 @@ void ShowDesktopButton::paintEvent(QPaintEvent*)
         return;
     QPainter painter(this);
     QtCanvas canvas(painter);
-    // Two pixels of it are beyond the screen.
-    skin->Draw(canvas, { 0, 0, width() + (IsVerticalBar() ? 0 : 2), height() + (IsVerticalBar() ? 2 : 0) }, "showdesktop::button", isDown() ? 2 : underMouse() ? 1 : 0);
+    skin->Draw(canvas, FromQRect(rect()), "showdesktop::button", isDown() ? 2 : underMouse() ? 1 : 0);
 }
 
 }

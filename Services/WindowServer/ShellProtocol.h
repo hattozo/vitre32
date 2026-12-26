@@ -45,6 +45,8 @@ public:
     void UngrabKey(wl_resource*, std::uint32_t id);
 
     void ToplevelChanged(Toplevel const&);
+    void AttentionChanged(Toplevel const&);
+    bool AskAboutHanging(Toplevel const&); // false if nobody can
     void Kill(wl_resource*, wl_resource* handle); // the program of a window
     void SendToplevelState(wl_resource*, wl_resource* handle, Toplevel const&);
     Toplevel* ToplevelOf(wl_resource* handle) const; // null once it is gone

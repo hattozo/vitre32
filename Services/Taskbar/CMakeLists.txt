@@ -18,7 +18,6 @@ add_executable(Taskbar
     Logo.cpp
     Main.cpp
     OrbMenu.cpp
-    PasswordChanger.cpp
     PowerManager.cpp
     QuickLaunch.cpp
     RemoteMenu.cpp
@@ -35,6 +34,7 @@ add_executable(Taskbar
     TaskButton.cpp
     TaskbarWindow.cpp
     Thumbnail.cpp
+    Toolbars.cpp
     TrayWidget.cpp
     TrayFlyouts.cpp
     VolumeApplet.cpp

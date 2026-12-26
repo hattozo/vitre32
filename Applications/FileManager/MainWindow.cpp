@@ -1051,6 +1051,10 @@ void MainWindow::SetView(int number, bool settingsChanged)
     m_viewActions->actions().at(number)->setChecked(true);
     if (m_vistaIcons && number != ViewsPopup::Details && number != ViewsPopup::List)
         m_vistaIcons->SetSize(number == ViewsPopup::Tiles ? VistaIcons::Size::Tiles : VistaIcons::Size(number));
+    if (m_grouped && number == ViewsPopup::Details)
+        m_grouped->ShowDetails();
+    else if (m_grouped)
+        m_grouped->ShowIcons(number == ViewsPopup::Tiles ? VistaIcons::Size::Tiles : number == ViewsPopup::List ? VistaIcons::Size::Small : VistaIcons::Size(number));
     if (!IsVirtual() && !IsSearching())
         m_views->setCurrentIndex(PageOfView());
     if (settingsChanged)
@@ -1066,6 +1070,8 @@ int MainWindow::PageOfView() const
     int const number = int(m_viewActions->actions().indexOf(m_viewActions->checkedAction()));
     if (!m_isVista)
         return number;
+    if (m_grouped && m_grouped->Groups() != GroupBy::None)
+        return m_views->indexOf(m_grouped);
     return number == ViewsPopup::Details ? 1 : number == ViewsPopup::List ? 2 : 0;
 }
 
@@ -1273,6 +1279,10 @@ void MainWindow::Navigate(QString const& wanted, bool remember)
     m_icons->setRootIndex(root);
     m_table->setRootIndex(root);
     m_list->setRootIndex(root);
+    if (m_grouped) {
+        m_grouped->setRootIndex(root);
+        LoadGroups();
+    }
     m_views->setCurrentIndex(PageOfView());
     LocationChanged();
     if (!file.isEmpty())
@@ -1483,8 +1493,10 @@ void MainWindow::ShowCut()
     }
     if (!m_model->SetCut(files))
         return;
-    for (auto* view : { static_cast<QAbstractItemView*>(m_icons), static_cast<QAbstractItemView*>(m_table), static_cast<QAbstractItemView*>(m_list) })
-        view->viewport()->update();
+    for (auto* view : { static_cast<QAbstractItemView*>(m_icons), static_cast<QAbstractItemView*>(m_table), static_cast<QAbstractItemView*>(m_list), static_cast<QAbstractItemView*>(m_grouped) }) {
+        if (view)
+            view->viewport()->update();
+    }
 }
 
 void MainWindow::Paste() { PasteInto(m_path); }
@@ -1622,13 +1634,70 @@ void MainWindow::AddArchiveMenus(QMenu& menu)
     menu.addSeparator();
 }
 
+// Each folder keeps its groups, as in Windows.
+static std::filesystem::path GroupsFile() { return XdgPaths::SettingsFile().parent_path() / "Folders.ini"; }
+static std::string KeyOf(QString const& path) { return QUrl::toPercentEncoding(path, "/").toStdString(); }
+static constexpr char const* s_groupNames[] = { "None", "Name", "Modified", "Type", "Size" };
+
+void MainWindow::LoadGroups()
+{
+    auto const text = ConfigFile::Load(GroupsFile()).value_or(ConfigFile {}).Get("Groups", KeyOf(m_path)).value_or("");
+    auto by = GroupBy::None;
+    for (int i = 0; i < int(std::size(s_groupNames)); ++i) {
+        if (text.starts_with(s_groupNames[i]))
+            by = GroupBy(i);
+    }
+    m_grouped->SetGroups(by, text.ends_with(",Descending"));
+}
+
+void MainWindow::SetGroups(GroupBy by, bool descends)
+{
+    auto file = ConfigFile::Load(GroupsFile()).value_or(ConfigFile {});
+    if (by == GroupBy::None)
+        file.Remove("Groups", KeyOf(m_path));
+    else
+        file.Set("Groups", KeyOf(m_path), std::string(s_groupNames[int(by)]) + (descends ? ",Descending" : ""));
+    file.Save(GroupsFile());
+    if (by != GroupBy::None)
+        m_table->sortByColumn(by == GroupBy::Name ? FileModel::Name : by == GroupBy::Type ? FileModel::Type : by == GroupBy::Size ? FileModel::Size : FileModel::Modified, descends ? Qt::DescendingOrder : Qt::AscendingOrder);
+    m_grouped->SetGroups(by, descends);
+    m_views->setCurrentIndex(PageOfView());
+    m_views->currentWidget()->setFocus();
+}
+
+void MainWindow::AddGroups(QMenu& menu)
+{
+    bool const isSeven = XdgPaths::IsSince("7");
+    auto* groups = menu.addMenu(isSeven ? tr("Grou&p by") : tr("Grou&p By"));
+    auto* kinds = new QActionGroup(groups);
+    auto const now = m_grouped->Groups();
+    for (auto const& [text, by] : { std::pair { tr("&Name"), GroupBy::Name }, { tr("Date &modified"), GroupBy::Modified }, { tr("&Type"), GroupBy::Type }, { tr("&Size"), GroupBy::Size }, { tr("(N&one)"), GroupBy::None } }) {
+        if (by == GroupBy::None && now == GroupBy::None)
+            continue;
+        // The newest and the largest come first.
+        auto* action = groups->addAction(text, this, [this, by] { SetGroups(by, by == GroupBy::Modified || by == GroupBy::Size); });
+        action->setCheckable(true);
+        action->setChecked(by == now);
+        kinds->addAction(action);
+    }
+    groups->addSeparator();
+    auto* directions = new QActionGroup(groups);
+    for (auto const& [text, descends] : { std::pair { tr("&Ascending"), false }, { tr("&Descending"), true } }) {
+        auto* action = groups->addAction(text, this, [this, now, descends] { SetGroups(now, descends); });
+        action->setCheckable(true);
+        action->setChecked(now != GroupBy::None && m_grouped->Descends() == descends);
+        action->setEnabled(now != GroupBy::None);
+        directions->addAction(action);
+    }
+}
+
 // By which column the files are sorted, in the words of each version
 void MainWindow::AddOrders(QMenu& menu)
 {
     bool const is2000 = XdgPaths::Edition() == "2000";
     if (!m_isVista)
         menu.addSeparator();
-    auto* orders = menu.addMenu(m_isVista ? tr("S&ort By") : is2000 ? tr("Arrange &Icons") : tr("Arrange &Icons By"));
+    auto* orders = menu.addMenu(XdgPaths::IsSince("7") ? tr("S&ort by") : m_isVista ? tr("S&ort By") : is2000 ? tr("Arrange &Icons") : tr("Arrange &Icons By"));
     auto* group = new QActionGroup(orders);
     auto const* header = m_table->header();
     auto const add = [&](QString const& text, int column) {
@@ -1675,10 +1744,12 @@ void MainWindow::ShowContextMenu(QAbstractItemView& view, QPoint position)
         auto* views = menu->addMenu(tr("&View"));
         views->addActions(m_viewActions->actions());
         AddOrders(*menu);
+        if (m_grouped)
+            AddGroups(*menu);
         menu->addAction(m_refresh);
         menu->addSeparator();
         menu->addAction(m_paste);
-        menu->addAction(tr("Paste &Shortcut"), this, [this] {
+        menu->addAction(XdgPaths::IsSince("7") ? tr("Paste &shortcut") : tr("Paste &Shortcut"), this, [this] {
             auto const* data = QApplication::clipboard()->mimeData();
             QStringList files;
             for (auto const& url : data ? data->urls() : QList<QUrl> {}) {

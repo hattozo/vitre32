@@ -114,6 +114,7 @@ uniform vec4 hole;
 uniform float corner;
 uniform float lower; // how far the area goes on below for its corners
 uniform vec4 tint;
+uniform vec2 more; // of the tint where it is light, and how much there is of what is behind
 uniform sampler2D stripes;
 uniform vec4 light; // where it is in the picture, one pixel of that, and how much
 uniform vec2 screen; // where that begins
@@ -127,8 +128,11 @@ void main() {
     float shape = inside(area + vec4(0.0, 0.0, 0.0, lower), corner);
     if (hole.z > 0.0 && hole.w > 0.0)
         shape *= 1.0 - inside(hole, 0.0);
-    vec3 color = mix(texture2D(picture, min(uv, furthest)).rgb * behind, tint.rgb, tint.a);
-    float alpha = mix(tint.a, 1.0, behind);
+    vec3 below = texture2D(picture, min(uv, furthest)).rgb;
+    // Without anything behind it, the picture may lie on something of middle brightness.
+    float bright = mix(0.45, dot(below, vec3(0.2126, 0.7152, 0.0722)), behind);
+    vec3 color = min(below * behind * more.y + tint.rgb * (tint.a + more.x * bright), 1.0);
+    float alpha = mix(1.0 - more.y, 1.0, behind);
     vec2 place = gl_FragCoord.xy - screen;
     vec4 stripe = texture2D(stripes, vec2(place.x * light.y + light.x, place.y * light.z)) * light.w;
     gl_FragColor = vec4(color * (1.0 - stripe.a) + stripe.rgb, alpha * (1.0 - stripe.a) + stripe.a) * shape;
@@ -235,6 +239,7 @@ struct Backdrop::Programs {
     GLint lower { glass.Place("lower") };
     GLint furthest { glass.Place("furthest") };
     GLint tint { glass.Place("tint") };
+    GLint more { glass.Place("more") };
     GLint stripes { glass.Place("stripes") };
     GLint light { glass.Place("light") };
     GLint screen { glass.Place("screen") };
@@ -448,6 +453,7 @@ void Backdrop::Shine(Glass const& glass, wlr_box const& screen, bool isPlain)
     glUniform1f(m_programs->corner, float(glass.corner));
     glUniform1f(m_programs->lower, glass.isFlatBelow ? float(glass.corner) : 0);
     glUniform4fv(m_programs->tint, 1, glass.tint.data());
+    glUniform2f(m_programs->more, glass.glow, glass.behind < 0 ? 1 - glass.tint[3] : glass.behind);
     glUniform1f(m_programs->behind, isPlain ? 0 : 1);
     // The picture is as large as the screen. In the middle, it is where it belongs.
     float const middle = float(glass.area.x) + float(glass.area.width) / 2 - float(screen.x);

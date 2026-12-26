@@ -24,6 +24,10 @@ struct Tint {
     Color color;
     double opacity; // 1 lets nothing through, as for maximized windows
     double stripes; // of the picture "dwmwindow.reflections"
+    // Since Windows 7: how much more of the color there is where it is light behind the
+    // glass, and how much of what is behind it can be seen, if that isn't the rest
+    double glow { 0 };
+    double behind { -1 };
 };
 Tint TintOf(Theme const&, WindowState, bool maximized);
 // That of the taskbar, the start menu and the like

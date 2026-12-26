@@ -10,15 +10,86 @@
 //   Screenshot file.ppm --press CODE...      keys of input-event-codes.h, together
 //   Screenshot file.ppm --frames [X Y]... X Y       eight pictures below each other, with
 //                                            the cursor, during the 200 ms after a click
+//   Screenshot directory --script            does what it reads, a line for each step:
+//                                            screen WIDTH HEIGHT if it isn't 1280x720, move X Y, down, up, right X Y, key CODE...,
+//                                            wait MILLISECONDS, shot NAME, film NAME COUNT PAUSE
 // Clicking needs WindowServer --allow-virtual-input and a 1280x720 output.
 #include "TestClient.h"
 
 #include <fstream>
+#include <iostream>
+#include <sstream>
 #include <span>
 #include <linux/input-event-codes.h>
 
+static bool Save(std::string const& path, Vitre::Test::Client& client)
+{
+    auto const image = client.Screenshot(true);
+    std::string pixels;
+    pixels.reserve(std::size_t(image->width) * std::size_t(image->height) * 3);
+    for (auto const pixel : std::span(image->pixels, std::size_t(image->width) * std::size_t(image->height)))
+        pixels.append({ char(pixel >> 16), char(pixel >> 8), char(pixel) });
+    std::ofstream out(path, std::ios::binary);
+    out << "P6\n" << image->width << ' ' << image->height << "\n255\n" << pixels;
+    return bool(out);
+}
+
+static int RunScript(std::string const& directory)
+{
+    Vitre::Test::Client client;
+    client.StartInput();
+    int width = 1280;
+    int height = 720;
+    for (std::string line; std::getline(std::cin, line);) {
+        std::istringstream words(line);
+        std::string step;
+        std::string name;
+        int x = 0;
+        int y = 0;
+        words >> step;
+        auto const place = [&] {
+            x = (x * 1280 + 640) / width;
+            y = (y * 720 + 360) / height;
+        };
+        if (step == "screen" && words >> width >> height) {
+            continue;
+        } else if (step == "move" && words >> x >> y) {
+            place();
+            client.MovePointer(x, y);
+        } else if (step == "down" || step == "up") {
+            client.Button(BTN_LEFT, step == "down");
+        } else if (step == "right" && words >> x >> y) {
+            place();
+            client.Click(x, y, BTN_RIGHT);
+        } else if (step == "key") {
+            std::vector<std::uint32_t> keys;
+            for (std::uint32_t key = 0; words >> key;)
+                keys.push_back(key);
+            client.Shortcut(keys);
+        } else if (step == "wait" && words >> x) {
+            ::usleep(useconds_t(x) * 1000);
+        } else if (step == "shot" && words >> name) {
+            if (!Save(directory + '/' + name + ".ppm", client))
+                return 1;
+        } else if (step == "film" && words >> name >> x >> y) {
+            for (int i = 0; i < x; ++i) {
+                if (!Save(directory + '/' + name + (i < 10 ? "0" : "") + std::to_string(i) + ".ppm", client))
+                    return 1;
+                ::usleep(useconds_t(y) * 1000);
+            }
+        } else if (!step.empty()) {
+            std::cerr << "What is this: " << line << '\n';
+            return 2;
+        }
+        client.Sync();
+    }
+    return 0;
+}
+
 int main(int argc, char** argv)
 {
+    if (argc == 3 && std::string_view(argv[2]) == "--script")
+        return RunScript(argv[1]);
     if (argc < 2 || (argc % 2 && std::string_view(argv[2]) != "--press" && std::string_view(argv[2]) != "--right" && std::string_view(argv[2]) != "--hover" && std::string_view(argv[2]) != "--frames" && std::string_view(argv[2]) != "--drag" && std::string_view(argv[2]) != "--hold"))
         return 2;
     Vitre::Test::Client client;

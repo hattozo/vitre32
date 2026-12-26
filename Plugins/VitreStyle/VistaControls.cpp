@@ -201,6 +201,11 @@ void Progress::Step()
 static constexpr int s_frame = 3;
 static constexpr int s_gutter = 25; // up to the line, without the frame
 
+// Which are a little wider and lower, as measured
+bool HasSevenMenus(Theme const& theme) { return theme.GetSkin() && theme.GetSkin()->Has("taskband2.button"); }
+int VistaMenuTextLeft(Theme const& theme) { return HasSevenMenus(theme) ? 32 : 30; }
+static int GutterOf(Theme const& theme) { return HasSevenMenus(theme) ? s_gutter + 2 : s_gutter; }
+
 void DrawVistaMenuPanel(QPainter& painter, QRect const& rect, Theme const& theme, bool hasGutter)
 {
     auto const* skin = theme.GetSkin();
@@ -210,14 +215,15 @@ void DrawVistaMenuPanel(QPainter& painter, QRect const& rect, Theme const& theme
     skin->Draw(canvas, area, "menu.popupborders");
     skin->Draw(canvas, area.Shrunken(s_frame), "menu.popupbackground");
     if (hasGutter)
-        skin->Draw(canvas, { area.x + s_frame, area.y + s_frame, s_gutter + 1, area.height - 2 * s_frame }, "menu.popupgutter");
+        skin->Draw(canvas, { area.x + s_frame, area.y + s_frame, GutterOf(theme) + 1, area.height - 2 * s_frame }, "menu.popupgutter");
 }
 
 void DrawVistaMenuSeparator(QPainter& painter, QRect const& rect, Theme const& theme)
 {
     QtCanvas canvas(painter);
     auto const area = FromQRect(rect);
-    theme.GetSkin()->Draw(canvas, { area.x + s_gutter, area.y + (area.height - 6) / 2, area.width - s_gutter, 6 }, "menu.popupseparator");
+    int const left = GutterOf(theme) + (HasSevenMenus(theme) ? 1 : 0);
+    theme.GetSkin()->Draw(canvas, { area.x + left, area.y + (area.height - 6) / 2, area.width - left, 6 }, "menu.popupseparator");
 }
 
 QColor DrawVistaMenuItem(QPainter& painter, QStyleOptionMenuItem const& item, Theme const& theme)

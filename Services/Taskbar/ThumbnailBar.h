@@ -8,6 +8,9 @@
 #include <QHash>
 #include <QIcon>
 #include <QTimer>
+#include <QVariantAnimation>
+
+#include <optional>
 
 namespace Vitre {
 
@@ -28,6 +31,7 @@ Q_SIGNALS:
 
 protected:
     void PaintContent(QPainter&, QRect const&) override;
+    void PaintGlass(QPainter&, QRect const& frame) override;
     void enterEvent(QEnterEvent*) override;
     void leaveEvent(QEvent*) override;
     void mouseMoveEvent(QMouseEvent*) override;
@@ -35,8 +39,26 @@ protected:
     void mouseReleaseEvent(QMouseEvent*) override;
 
 private:
+    // A program with its windows
+    struct Group {
+        QList<ShellWindow*> windows;
+        QString program;
+        QIcon icon;
+        QRect button;
+    };
+    // A picture that fades away while those of the next program come
+    struct Leaving {
+        ShellWindow* window;
+        QRect area; // from the middle of the frame
+        double opacity;
+    };
     void Appear();
+    void HearFrom(ShellWindow*);
     void Arrange();
+    void TakeNext();
+    void Glide();
+    void ShowPictures();
+    double Faded() const;
     void Close();
     QRect AreaOf(int) const;
     QRect PictureOf(int) const;
@@ -51,11 +73,15 @@ private:
     ShellWindow* m_peeked { nullptr };
     QTimer m_appears;
     QTimer m_leaves;
-    QList<ShellWindow*> m_windows;
+    Group m_now;
+    std::optional<Group> m_next; // once its windows have told their sizes
+    QList<Leaving> m_leaving;
+    QVariantAnimation m_glide; // of the frame from one program to the next
+    QRect m_stage;
+    QRect m_from;
+    QRect m_to;
+    QRect m_frame;
     QHash<ShellWindow*, QSize> m_sizes;
-    QString m_program;
-    QIcon m_icon;
-    QRect m_button;
     int m_hovered { -1 };
     bool m_isPressed { false };
     bool m_hasPictures { false };

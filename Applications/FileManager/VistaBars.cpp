@@ -991,13 +991,13 @@ QString ViewsPopup::NameOf(View view)
 {
     switch (view) {
     case ExtraLarge:
-        return tr("Extra Large Icons");
+        return XdgPaths::IsSince("7") ? tr("Extra large icons") : tr("Extra Large Icons");
     case Large:
-        return tr("Large Icons");
+        return XdgPaths::IsSince("7") ? tr("Large icons") : tr("Large Icons");
     case Medium:
-        return tr("Medium Icons");
+        return XdgPaths::IsSince("7") ? tr("Medium icons") : tr("Medium Icons");
     case Small:
-        return tr("Small Icons");
+        return XdgPaths::IsSince("7") ? tr("Small icons") : tr("Small Icons");
     case List:
         return tr("List");
     case Details:

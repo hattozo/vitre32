@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
+#include "GroupedFiles.h"
+
 #include <LibVitreShell/FileModel.h>
 
 #include "FolderOptions.h"
@@ -112,6 +114,9 @@ private:
     QAbstractItemView* CurrentView() const;
 
     int PageOfView() const;
+    void LoadGroups();
+    void SetGroups(GroupBy, bool descends);
+    void AddGroups(QMenu&);
     QString Here() const; // with the page of the Control Panel
 
     // With a file, its directory is shown and the file selected.
@@ -161,6 +166,7 @@ private:
     QWidget* m_pane; // around the tree
     QStackedWidget* m_views;
     QListView* m_icons;
+    GroupedFiles* m_grouped { nullptr }; // since Windows Vista
     FileTable* m_table;
     bool m_fitColumns { false }; // once the files are listed
     QToolBar* m_tools { nullptr };

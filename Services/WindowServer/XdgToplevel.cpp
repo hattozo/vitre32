@@ -12,7 +12,7 @@ XdgToplevel::XdgToplevel(Server& server, wlr_xdg_toplevel* toplevel)
     : Toplevel(server)
     , m_toplevel(toplevel)
 {
-    Surface()->data = Tree(); // the parent for popups
+    Surface()->data = PopupTree(); // the parent for popups
     wlr_scene_xdg_surface_create(Tree(), toplevel->base);
 
     auto& surface = Surface()->events;

@@ -88,6 +88,7 @@ static QTreeWidget* MakeList(QWidget& tab, QStringList const& titles, std::initi
     list->setHeaderLabels(titles);
     list->setRootIsDecorated(false);
     list->setProperty("vitreExplorer", true); // the look of its rows
+    list->setProperty("vitreUsualHeader", true);
     list->setUniformRowHeights(true);
     list->setIconSize({ 16, 16 });
     list->setSortingEnabled(true);

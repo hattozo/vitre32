@@ -18,6 +18,7 @@ public:
     // Of the icons on the desktop, since Windows Vista: 32, 48 or 96
     void SetIconSize(int);
     QSize Cell() const { return m_cell; }
+    void SetCell(QSize); // at least as large as before
     int IconSize() const { return m_iconSize; }
 
     // With a shadow, they show the wallpaper instead.
@@ -45,6 +46,7 @@ private:
     QSize m_cell { 75, 75 };
     int m_iconSize { 32 };
     int m_labelTop { 38 };
+    int m_top { 0 }; // the space above all of it
     bool m_isVista { false };
     QColor m_background { 0x3a6ea5 };
     bool m_shadow { false };

@@ -313,8 +313,13 @@ void Server::CreateGlobals()
     m_requestActivate.Connect(activation->events.request_activate, [this](void* data) {
         auto const* event = static_cast<wlr_xdg_activation_v1_request_activate_event*>(data);
         // Only on behalf of a user action, so that windows can't steal focus.
-        if (auto* toplevel = ToplevelFor(event->surface); toplevel && toplevel->IsMapped() && event->token->seat)
+        auto* toplevel = ToplevelFor(event->surface);
+        if (!toplevel || !toplevel->IsMapped())
+            return;
+        if (event->token->seat)
             Focus(toplevel);
+        else
+            toplevel->SetAttention(true);
     });
 
     m_lock = std::make_unique<SessionLock>(*this);
@@ -760,6 +765,8 @@ void Server::EndCycle(bool accept)
 void Server::WindowGone(Toplevel* toplevel)
 {
     m_peek->Forget(*toplevel);
+    if (m_hanging == toplevel)
+        m_hanging = nullptr;
     m_snap->Clear();
     std::erase(m_shakenOff, toplevel);
     if (m_switcher && !m_switcher->Remove(toplevel))

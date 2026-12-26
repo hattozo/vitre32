@@ -81,6 +81,7 @@ MonitorWindow::MonitorWindow()
     m_processes->setModel(m_sorted);
     m_processes->setRootIsDecorated(false);
     m_processes->setProperty("vitreExplorer", true); // the look of its rows in Windows Vista
+    m_processes->setProperty("vitreUsualHeader", true);
     m_processes->setUniformRowHeights(true);
     m_processes->setIconSize({ 16, 16 });
     m_processes->setSortingEnabled(true);
