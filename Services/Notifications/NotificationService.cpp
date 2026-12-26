@@ -3,6 +3,7 @@
 
 #include <LibVitreCore/Sound.h>
 
+#include <QBuffer>
 #include <QDBusArgument>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
@@ -21,6 +22,7 @@ NotificationService::NotificationService()
 {
     connect(&m_stack, &NotificationStack::Expired, this, [this](uint id) { Close(id, ReasonExpired); });
     connect(&m_stack, &NotificationStack::Dismissed, this, [this](uint id) { Close(id, ReasonDismissed); });
+    QDBusConnection::sessionBus().connect(QStringLiteral("org.vitre32.Taskbar"), QStringLiteral("/Tray"), QStringLiteral("org.vitre32.Tray"), QStringLiteral("LentIconClicked"), this, SLOT(Clicked(uint)));
     connect(&m_stack, &NotificationStack::Invoked, this, [this](uint id, QString const& action) {
         auto const* notification = m_stack.Get(id);
         if (!notification)
@@ -37,6 +39,8 @@ NotificationService::NotificationService()
         Close(id, ReasonDismissed);
     });
 }
+
+void NotificationService::Clicked(uint id) { Q_EMIT m_stack.Invoked(id, {}); }
 
 QStringList NotificationService::GetCapabilities() const { return { QStringLiteral("body"), QStringLiteral("actions"), QStringLiteral("icon-static") }; }
 
@@ -161,6 +165,17 @@ uint NotificationService::Notify(QString const& program, uint replaces, QString 
         question.setAutoStartService(false);
         if (auto const answer = bus.call(question, QDBus::Block, 200); answer.type() == QDBusMessage::ReplyMessage)
             notification.anchor = answer.arguments().value(0).toInt();
+        if (notification.anchor < 0) {
+            QByteArray picture;
+            QBuffer buffer(&picture);
+            buffer.open(QIODevice::WriteOnly);
+            notification.icon.save(&buffer, "PNG");
+            auto lend = QDBusMessage::createMethodCall(QStringLiteral("org.vitre32.Taskbar"), QStringLiteral("/Tray"), QStringLiteral("org.vitre32.Tray"), QStringLiteral("LendIcon"));
+            lend << notification.id << (program.isEmpty() ? notification.title : program) << picture;
+            lend.setAutoStartService(false);
+            if (auto const answer = bus.call(lend, QDBus::Block, 200); answer.type() == QDBusMessage::ReplyMessage)
+                notification.anchor = answer.arguments().value(0).toInt();
+        }
     }
     m_stack.Show(notification);
     return notification.id;
@@ -173,6 +188,10 @@ void NotificationService::Close(uint id, Reason reason)
     if (!m_stack.Has(id))
         return;
     m_stack.Remove(id);
+    auto back = QDBusMessage::createMethodCall(QStringLiteral("org.vitre32.Taskbar"), QStringLiteral("/Tray"), QStringLiteral("org.vitre32.Tray"), QStringLiteral("TakeBack"));
+    back << id;
+    back.setAutoStartService(false);
+    QDBusConnection::sessionBus().call(back, QDBus::NoBlock);
     Q_EMIT NotificationClosed(id, reason);
 }
 

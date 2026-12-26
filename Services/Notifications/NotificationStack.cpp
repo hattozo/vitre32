@@ -68,6 +68,9 @@ protected:
         if (NotificationView::IsVista()) {
             QtCanvas canvas(painter);
             painter.setOpacity(views.first()->Opacity());
+            // The balloon itself has the line that both share, or it would be seen
+            // twice while they fade.
+            painter.setClipRect(0, area.bottom() + 1, width(), height());
             ThemeWatcher::Instance().Current().GetSkin()->Draw(canvas, { left, area.bottom(), tail, tail }, "tooltip.balloonstem", isLeft ? 5 : 3);
             return;
         }

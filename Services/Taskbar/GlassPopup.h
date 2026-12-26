@@ -33,9 +33,11 @@ protected:
     void paintEvent(QPaintEvent*) override;
     void mousePressEvent(QMouseEvent*) override;
     void keyPressEvent(QKeyEvent*) override;
+    void resizeEvent(QResizeEvent*) override;
 
 private:
     void ShowFrom(QWidget& icon, bool centered);
+    void UpdateMask();
     QMargins Shadow() const;
     QRect Frame() const;
 

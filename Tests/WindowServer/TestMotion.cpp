@@ -53,15 +53,23 @@ TEST(PerspectiveMapsCorners)
 
 TEST(MotionIsLikeTheOriginal)
 {
-    auto const open = Motion::Open(Frame, Screen, 0.0956); // 78 of 255
+    auto const open = Motion::Open(Frame, 0.0956); // 78 of 255
     CHECK(std::abs(open.opacity - 78 / 255.0) < 0.01);
     CHECK(AreNear(open.quad, { { { 105, 96 }, { 678.3, 96 }, { 663.9, 476 }, { 119.6, 476 } } }, 1.5));
-    CHECK(Motion::Open(Frame, Screen, 1).opacity == 1 && AreNear(Motion::Open(Frame, Screen, 1).quad, Motion::Flat(Frame), 1e-6));
+    CHECK(Motion::Open(Frame, 1).opacity == 1 && AreNear(Motion::Open(Frame, 1).quad, Motion::Flat(Frame), 1e-6));
 
-    auto const close = Motion::Close(Frame, Screen, 0.754); // 110 of 255
+    auto const close = Motion::Close(Frame, 0.754); // 110 of 255
     CHECK(std::abs(close.opacity - 110 / 255.0) < 0.01);
     CHECK(AreNear(close.quad, { { { 106.3, 103 }, { 670.8, 106.3 }, { 683.6, 494.9 }, { 93.9, 498.2 } } }, 1.5));
-    CHECK(AreNear(Motion::Close(Frame, Screen, 0).quad, Motion::Flat(Frame), 1e-6));
+    CHECK(AreNear(Motion::Close(Frame, 0).quad, Motion::Flat(Frame), 1e-6));
+    // The Run dialog in the corner, whose content was measured: its sides come together
+    // as much on the left as on the right, although the screen's middle is elsewhere.
+    Area const corner { 10, 335, 423, 230 };
+    auto const run = Motion::Open(corner, 0).quad;
+    CHECK(std::abs((run[0].x - 10) - (433 - run[1].x)) < 0.01 && std::abs((run[3].x - 10) - (433 - run[2].x)) < 0.01);
+    auto const inside = Perspective(run);
+    auto const at = [&](double x, double y) { return inside.Map((x - corner.x) / corner.width, (y - corner.y) / corner.height); };
+    CHECK(std::abs(at(16, 380).x - 31.4) < 1.5 && std::abs(at(16, 540).x - 41) < 1.5 && std::abs(at(200, 558.5).y - 539.5) < 1.5 && std::abs(at(200, 361).y - 363.5) < 1.5);
 
     Area const button { 153, 574, 156, 24 };
     auto const away = Motion::Minimize(Frame, button, 0.524); // 99 of 255

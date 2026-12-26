@@ -111,19 +111,30 @@ Quad Flat(Area const& a)
     return { Point { a.x, a.y }, { a.x + a.width, a.y }, { a.x + a.width, a.y + a.height }, { a.x, a.y + a.height } };
 }
 
-Look Open(Area const& frame, Area const& screen, double progress)
+// Whatever the size of a window and wherever it is, it moves as this one does in the
+// middle of its screen: the original stretches the same motion to all of them.
+static Quad SeenAsAll(Area const& frame, double lift, double scale, double tilt, double turn)
+{
+    static constexpr double width = 590;
+    static constexpr double height = 400;
+    auto quad = Seen({ 0, -lift * height, 0, scale, tilt, turn }, width, height, { -400, -300, 800, 600 });
+    auto const middle = frame.Center();
+    for (auto& corner : quad)
+        corner = { middle.x + corner.x * frame.width / width, middle.y + corner.y * frame.height / height };
+    return quad;
+}
+
+Look Open(Area const& frame, double progress)
 {
     double const opacity = std::sqrt(std::clamp(progress, 0.0, 1.0));
     double const left = 1 - opacity;
-    auto const [x, y] = frame.Center();
-    return { Seen({ x, y - 0.0165 * frame.height * left, 0, 1 - 0.0935 * left, Degrees(6.8) * left, 0 }, frame.width, frame.height, screen), opacity };
+    return { SeenAsAll(frame, 0.0177 * left, 1 - 0.0935 * left, Degrees(7.2) * left, 0), opacity };
 }
 
-Look Close(Area const& frame, Area const& screen, double progress)
+Look Close(Area const& frame, double progress)
 {
     double const gone = std::pow(std::clamp(progress, 0.0, 1.0), 2);
-    auto const [x, y] = frame.Center();
-    return { Seen({ x, y, 0, 1 - 0.058 * gone, Degrees(-6.7) * gone, Degrees(-1.9) * gone }, frame.width, frame.height, screen), 1 - gone };
+    return { SeenAsAll(frame, 0, 1 - 0.058 * gone, Degrees(-6.9) * gone, Degrees(-1.9) * gone), 1 - gone };
 }
 
 Look Minimize(Area const& frame, Area const& button, double progress)

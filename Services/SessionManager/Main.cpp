@@ -352,16 +352,6 @@ int RunComponents(char const* self)
     // The setup may have brought other fonts.
     UseOwnFontConfiguration();
 
-    // PAM knows the password of the wallet from the logon, and waits for this
-    // environment. Nothing that wants something from the wallet may come first.
-    constexpr auto walletId = "pam_kwallet_init.desktop";
-    if (IsSet("PAM_KWALLET5_LOGIN") && !std::getenv("VITRE_NESTED")) {
-        for (auto const& entry : LoadAutostart()) {
-            if (entry.id == walletId)
-                ::waitpid(Start(entry.Command()), nullptr, 0);
-        }
-    }
-
     std::vector<Component> components { { .program = "Desktop" }, { .program = "Taskbar" } };
     if (XdgPaths::Edition() == "Vista")
         components.push_back({ .program = "Sidebar", .isSession = false });
@@ -386,8 +376,25 @@ int RunComponents(char const* self)
         component.started = Clock::now();
         running += component.isSession && component.pid > 0;
     };
-    for (auto& component : components)
-        start(component);
+    // First what the user is waiting for, as the screen is dark until then. None of
+    // it wants anything from the wallet.
+    for (auto& component : components) {
+        if (component.isSession)
+            start(component);
+    }
+    // PAM knows the password of the wallet from the logon, and waits for this
+    // environment. Nothing that wants something from the wallet may come first.
+    constexpr auto walletId = "pam_kwallet_init.desktop";
+    if (IsSet("PAM_KWALLET5_LOGIN") && !std::getenv("VITRE_NESTED")) {
+        for (auto const& entry : LoadAutostart()) {
+            if (entry.id == walletId)
+                ::waitpid(Start(entry.Command()), nullptr, 0);
+        }
+    }
+    for (auto& component : components) {
+        if (!component.isSession)
+            start(component);
+    }
     // In Windows Vista, that of the start is heard with the pearl of the login screen.
     Sound::Play(XdgPaths::IsSince("Vista") ? "WindowsLogon" : "SystemStart");
     // Nothing that is there could tell that these are not.

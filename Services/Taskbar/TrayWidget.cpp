@@ -13,6 +13,7 @@
 #include <QPainter>
 
 #include <algorithm>
+#include <functional>
 
 namespace Vitre {
 
@@ -63,6 +64,35 @@ private:
     TrayItem& m_item;
 };
 
+class LentIcon final : public QWidget {
+public:
+    LentIcon(QPixmap picture, std::function<void()> clicked, QWidget* parent)
+        : QWidget(parent)
+        , m_clicked(std::move(clicked))
+        , m_picture(std::move(picture))
+    {
+        setFixedSize(16, 16);
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+        painter.drawPixmap(rect(), m_picture);
+    }
+    void mousePressEvent(QMouseEvent* event) override
+    {
+        if (event->button() == Qt::LeftButton)
+            m_clicked();
+    }
+    void contextMenuEvent(QContextMenuEvent* event) override { event->accept(); }
+
+private:
+    std::function<void()> m_clicked;
+    QPixmap m_picture;
+};
+
 }
 
 // The network has an icon of ours. The program itself is still needed for passwords.
@@ -85,7 +115,7 @@ TrayWidget::TrayWidget(QWidget* parent)
     UpdateVisibility();
     auto bus = QDBusConnection::sessionBus();
     bus.unregisterObject(QStringLiteral("/Tray")); // of one on a screen that is gone
-    bus.registerObject(QStringLiteral("/Tray"), this, QDBusConnection::ExportAllSlots);
+    bus.registerObject(QStringLiteral("/Tray"), this, QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllSignals);
     bus.registerService(QStringLiteral("org.vitre32.Taskbar"));
 }
 
@@ -127,10 +157,61 @@ int TrayWidget::PlaceOf(QString const& program, QString const& name, uint proces
     return -1;
 }
 
+int TrayWidget::PlaceNow(QWidget& icon) const
+{
+    // Before the event loop would do so
+    icon.show();
+    for (auto* widget = icon.parentWidget(); widget; widget = widget->parentWidget()) {
+        if (auto* layout = widget->layout())
+            layout->invalidate();
+    }
+    if (auto* layout = window()->layout())
+        layout->activate();
+    return PlaceInTray(icon);
+}
+
+int TrayWidget::LendIcon(uint notification, QString const& program, QByteArray const& picture)
+{
+    TakeBack(notification);
+    for (auto& lent : m_lent) {
+        if (lent.program == program) {
+            lent.notifications << notification;
+            return PlaceNow(*lent.icon);
+        }
+    }
+    QPixmap shown;
+    if (picture.size() > 1000000 || !shown.loadFromData(picture, "PNG"))
+        shown = QIcon::fromTheme(QStringLiteral("dialog-information")).pixmap(16, 16);
+    auto* icon = new LentIcon(shown, [this, program] {
+        for (auto const& lent : std::as_const(m_lent)) {
+            if (lent.program == program)
+                Q_EMIT LentIconClicked(lent.notifications.last());
+        }
+    }, this);
+    icon->setToolTip(program);
+    m_lent << Lent { program, { notification }, icon };
+    // Those that stay keep their places next to the clock.
+    m_layout->insertWidget(0, icon);
+    UpdateVisibility();
+    return PlaceNow(*icon);
+}
+
+void TrayWidget::TakeBack(uint notification)
+{
+    for (int i = 0; i < m_lent.size(); ++i) {
+        if (!m_lent[i].notifications.removeOne(notification))
+            continue;
+        if (m_lent[i].notifications.isEmpty())
+            m_lent.takeAt(i).icon->deleteLater();
+        UpdateVisibility();
+        return;
+    }
+}
+
 void TrayWidget::UpdateVisibility()
 {
     // An empty widget would still get the layout's spacing.
-    setVisible(std::any_of(m_icons.keyBegin(), m_icons.keyEnd(), [](auto const* item) { return IsShown(*item); }));
+    setVisible(!m_lent.isEmpty() || std::any_of(m_icons.keyBegin(), m_icons.keyEnd(), [](auto const* item) { return IsShown(*item); }));
 }
 
 }

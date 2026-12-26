@@ -43,7 +43,16 @@ void Banner::paintEvent(QPaintEvent*)
         painter.drawPixmap(0, 0, m_picture);
     }
     QRect const line(0, height, width(), s_lineHeight);
-    if (m_line.isNull()) {
+    if (!m_picture.isNull() && XdgPaths::IsSince("Vista")) {
+        // As measured in Windows Vista
+        QLinearGradient gradient(line.topLeft(), line.topRight());
+        gradient.setColorAt(0, QColor(247, 111, 0));
+        gradient.setColorAt(0.27, QColor(251, 176, 0));
+        gradient.setColorAt(0.5, QColor(253, 208, 0));
+        gradient.setColorAt(0.71, QColor(251, 172, 0));
+        gradient.setColorAt(1, QColor(247, 112, 0));
+        painter.fillRect(line, gradient);
+    } else if (m_line.isNull()) {
         QLinearGradient gradient(line.topLeft(), line.topRight());
         gradient.setColorAt(0, QColor(0, 60, 110));
         gradient.setColorAt(0.5, QColor(160, 200, 240));

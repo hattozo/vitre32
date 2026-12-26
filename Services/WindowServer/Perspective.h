@@ -51,8 +51,8 @@ static constexpr double FlipTime = 250; // from the windows to the stack of Flip
 static constexpr double StepTime = 175;
 
 Quad Flat(Area const&);
-Look Open(Area const& frame, Area const& screen, double progress);
-Look Close(Area const& frame, Area const& screen, double progress);
+Look Open(Area const& frame, double progress);
+Look Close(Area const& frame, double progress);
 // `progress` 0 is the window, 1 its button in the taskbar
 Look Minimize(Area const& frame, Area const& button, double progress);
 // Flip 3D: `place` is 0 for the first window of the stack; `progress` 0 is where

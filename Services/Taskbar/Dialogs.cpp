@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Dialogs.h"
 
+#include "Look.h"
+
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/SysInfo.h>
 #include <LibVitreCore/XdgPaths.h>
@@ -158,24 +160,31 @@ void ShowRunDialog(Launcher& launcher)
         return;
     auto* dialog = new QDialog;
     dialog->setWindowTitle(Tr("Run"));
-    // The places are those of Windows 2000.
+    // The places are those of Windows 2000, or measured in Windows Vista.
+    bool const isVista = HasVistaLook();
+    if (isVista) {
+        auto* white = new QWidget(dialog);
+        white->setAutoFillBackground(true);
+        white->setPalette(QPalette(Qt::black, Qt::white));
+        white->setGeometry(0, 0, 412, 136);
+    }
     auto* picture = Picture("system-run");
     picture->setParent(dialog);
-    picture->setGeometry(11, 18, 32, 32);
+    picture->setGeometry(isVista ? 12 : 11, isVista ? 21 : 18, 32, 32);
     auto* text = new QLabel(Tr("Type the name of a program, folder, document, or Internet resource, and Vitre32 will open it for you."), dialog);
     text->setWordWrap(true);
-    text->setGeometry(54, 18, 270, 28);
+    text->setGeometry(isVista ? QRect(63, 22, 325, 32) : QRect(54, 18, 270, 28));
     auto* label = new QLabel(Tr("&Open:"), dialog);
-    label->setGeometry(11, 63, 40, 15);
+    label->setGeometry(isVista ? 12 : 11, isVista ? 73 : 63, 46, 15);
     auto* input = new QComboBox(dialog);
-    input->setGeometry(55, 60, 274, 21);
+    input->setGeometry(isVista ? QRect(63, 69, 320, 23) : QRect(55, 60, 274, 21));
     input->setEditable(true);
     input->addItems(RunHistory());
     input->lineEdit()->selectAll();
     label->setBuddy(input);
-    auto const button = [dialog](QString const& name, int x) {
+    auto const button = [dialog, isVista](QString const& name, int x) {
         auto* push = new QPushButton(name, dialog);
-        push->setGeometry(x, 114, 75, 23);
+        push->setGeometry(isVista ? QRect(110 + (x - 93) / 81 * 94, 155, 86, 24) : QRect(x, 114, 75, 23));
         return push;
     };
     auto* ok = button(Tr("OK"), 93);
@@ -217,7 +226,7 @@ void ShowRunDialog(Launcher& launcher)
     });
     open = dialog;
     dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->setFixedSize(340, 153);
+    dialog->setFixedSize(isVista ? QSize(412, 198) : QSize(340, 153));
     MarkAsDialog(*dialog);
     PlaceInCorner(*dialog);
     dialog->show();

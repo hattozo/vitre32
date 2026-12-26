@@ -37,32 +37,35 @@ QDialog* CreateAboutDialog(QWidget* parent, QString const& program, QIcon const&
     auto* dialog = new QDialog(parent);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setWindowTitle(Tr("About %1").arg(name));
-    // The places are those of Windows 2000.
-    auto* banner = new Banner(XdgPaths::IsSince("Vista") ? "BrandAbout" : "About");
+    // The places are those of Windows 2000, or measured in Windows Vista, whose text
+    // begins further to the left unless there is an icon.
+    bool const isVista = XdgPaths::IsSince("Vista");
+    auto* banner = new Banner(isVista ? "BrandBanner" : "About");
     banner->setParent(dialog);
-    int const wider = banner->width() - 413; // in Windows Vista
-    dialog->setFixedSize(413 + wider, 304);
+    int const wider = banner->width() - 413;
+    dialog->setFixedSize(413 + wider, isVista ? 388 : 304);
     if (!icon.isNull()) {
         auto* picture = new QLabel(dialog);
         picture->setPixmap(icon.pixmap(32, 32));
-        picture->move(32, 90);
+        picture->move(isVista ? 11 : 32, 90);
     }
-    auto const line = [dialog](int y, QString const& text) {
+    int const left = isVista ? 53 : 104;
+    auto const line = [dialog, left](int y, QString const& text) {
         auto* label = new QLabel(text, dialog);
         label->setTextFormat(Qt::PlainText);
-        label->move(104, y);
+        label->move(left, y);
     };
     line(90, name);
     line(107, Tr("Version %1 (%2 %3)").arg(QStringLiteral(VITRE_VERSION), QSysInfo::kernelType() == QLatin1String("linux") ? QStringLiteral("Linux") : QSysInfo::kernelType(), QSysInfo::kernelVersion()));
-    line(172, Tr("This product is licensed under the:"));
-    line(188, Tr("BSD 2-Clause License"));
+    line(isVista ? 237 : 172, Tr("This product is licensed under the:"));
+    line(isVista ? 253 : 188, Tr("BSD 2-Clause License"));
     auto* rule = new QFrame(dialog);
     rule->setFrameStyle(int(QFrame::HLine) | int(QFrame::Sunken));
-    rule->setGeometry(105, 224, 298 + wider, 2);
+    rule->setGeometry(left + 1, isVista ? 304 : 224, (isVista ? 349 : 298) + wider, 2);
     auto const memory = SysInfo::ReadMemory();
-    line(232, Tr("Physical memory available to %1:   %2 KB").arg(SystemName(), QLocale().toString(qulonglong(memory ? memory->totalBytes / 1024 : 0))));
+    line(isVista ? 313 : 232, Tr("Physical memory available to %1:   %2 KB").arg(SystemName(), QLocale().toString(qulonglong(memory ? memory->totalBytes / 1024 : 0))));
     auto* ok = new QPushButton(Tr("OK"), dialog);
-    ok->setGeometry(330 + wider, 274, 75, 23);
+    ok->setGeometry((isVista ? 331 : 330) + wider, isVista ? 356 : 274, 75, isVista ? 22 : 23);
     ok->setDefault(true);
     ok->setFocus();
     QObject::connect(ok, &QPushButton::clicked, dialog, &QDialog::accept);

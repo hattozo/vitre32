@@ -12,6 +12,7 @@
 #include <QPainter>
 #include <QScreen>
 #include <QShortcut>
+#include <QWindow>
 
 #include <algorithm>
 
@@ -26,6 +27,7 @@ GlassPopup::GlassPopup(QWidget* parent, Qt::WindowType type, GlassKind kind, int
     SetPopupEffect(*this, PopupEffect::None);
     WhenItHasASurface(*this, [this] {
         SetGlass(*this, m_kind, Frame(), GlassFrame::CornerRadius, true);
+        UpdateMask();
     });
 }
 
@@ -77,6 +79,22 @@ void GlassPopup::mousePressEvent(QMouseEvent* event)
     // The icon would open it again.
     setAttribute(Qt::WA_NoMouseReplay, m_icon && m_icon->rect().contains(m_icon->mapFromGlobal(event->globalPosition().toPoint())));
     QWidget::mousePressEvent(event);
+    // Its shadow lies over the taskbar, but is not a part of it.
+    if (windowType() == Qt::Popup && !Frame().contains(event->position().toPoint()))
+        close();
+}
+
+void GlassPopup::resizeEvent(QResizeEvent* event)
+{
+    QWidget::resizeEvent(event);
+    UpdateMask();
+}
+
+// The pointer reaches what is below the shadow.
+void GlassPopup::UpdateMask()
+{
+    if (auto* handle = windowHandle())
+        handle->setMask(m_hasGlass ? QRegion(Frame()) : QRegion());
 }
 
 void GlassPopup::keyPressEvent(QKeyEvent* event)

@@ -5,9 +5,11 @@
 #include <LibVitreFont/FontSettings.h>
 
 #include <csignal>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
+#include <unistd.h>
 
 static void PrintUsage(std::ostream& out)
 {
@@ -56,8 +58,16 @@ int main(int argc, char** argv)
     std::signal(SIGPIPE, SIG_IGN);
     Vitre::XdgPaths::SetCursorEnvironment();
     Vitre::UseOwnFontConfiguration(); // before anything uses a font
-    Vitre::Server server(std::move(options));
-    if (!server.Start())
-        return 1;
-    return server.Run();
+    int status = 1;
+    {
+        Vitre::Server server(std::move(options));
+        if (server.Start())
+            status = server.Run();
+    }
+    // Everything is put away. What the driver of NVIDIA does after main() can crash,
+    // and the next screen would have to wait until that is written down.
+    std::cout.flush();
+    std::cerr.flush();
+    std::fflush(nullptr);
+    ::_exit(status);
 }

@@ -2,6 +2,7 @@
 #include "Tabs.h"
 
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreQtTheme/ThemeWatcher.h>
 
 #include <QBoxLayout>
 #include <QCheckBox>
@@ -73,6 +74,14 @@ void EffectsTab::Load(ConfigFile const& settings)
     for (auto const& [key, box] : m_switches)
         box->setChecked(settings.GetBool("Appearance", key).value_or(std::string_view(key).ends_with("Shadows") ? shadows || (isXp && (std::string_view(key) == "IconLabelShadows" || std::string_view(key) == "MenuShadows" || std::string_view(key) == "TooltipShadows")) : true));
     auto const effect = settings.Get("Appearance", "MenuEffect").value_or("Fade");
+    // Glass always has a shadow.
+    bool const isGlass = ThemeWatcher::Instance().Current().HasGlass();
+    for (auto const& [key, box] : m_switches) {
+        if (std::string_view(key) == "WindowShadows") {
+            box->setEnabled(!isGlass);
+            box->setChecked(box->isChecked() || isGlass);
+        }
+    }
     m_menus->setChecked(effect != "None");
     m_menuEffect->setEnabled(m_menus->isChecked());
     m_menuEffect->setCurrentIndex(effect == "Scroll" ? 1 : 0);
@@ -81,8 +90,10 @@ void EffectsTab::Load(ConfigFile const& settings)
 
 void EffectsTab::Save(ConfigFile& settings)
 {
-    for (auto const& [key, box] : m_switches)
-        settings.Set("Appearance", key, box->isChecked() ? "true" : "false");
+    for (auto const& [key, box] : m_switches) {
+        if (box->isEnabled())
+            settings.Set("Appearance", key, box->isChecked() ? "true" : "false");
+    }
     settings.Set("Appearance", "MenuEffect", m_menus->isChecked() ? m_menuEffect->currentData().toString().toStdString() : "None");
     settings.Set("Appearance", "ShowGeometry", m_geometry->currentData().toString().toStdString());
 }

@@ -474,8 +474,13 @@ void OrbMenu::SetSelected(int item)
 {
     if (item == m_selected)
         return;
-    if (m_selected >= 0 && m_items[m_selected].menu && m_items[m_selected].menu->isVisible())
-        m_items[m_selected].menu->close();
+    // It stays for a moment, as the pointer may be on its way there.
+    if (auto* menu = m_selected >= 0 ? m_items[m_selected].menu : nullptr; menu && menu->isVisible()) {
+        QTimer::singleShot(s_rest, menu, [this, menu] {
+            if (m_selected < 0 || m_items[m_selected].menu != menu)
+                menu->close();
+        });
+    }
     m_selected = item;
     m_opens.stop();
     if (item >= 0 && m_items[item].menu)
@@ -502,6 +507,9 @@ void OrbMenu::OpenRecent(Item const& item)
     if (item.menu->isVisible())
         return;
     disconnect(item.menu, &QMenu::triggered, this, nullptr);
+    // It gets all events of the mouse while it is open.
+    item.menu->removeEventFilter(this);
+    item.menu->installEventFilter(this);
     connect(item.menu, &QMenu::triggered, this, [this] { close(); });
     item.menu->popup(mapToGlobal(Shown(item).topRight() + QPoint(-2, -2)));
 }
@@ -814,6 +822,29 @@ void OrbMenu::wheelEvent(QWheelEvent* event)
 
 bool OrbMenu::eventFilter(QObject* object, QEvent* event)
 {
+    if (object != m_search) {
+        auto const type = event->type();
+        if (type != QEvent::MouseMove && type != QEvent::MouseButtonPress)
+            return QMenu::eventFilter(object, event);
+        auto const* mouse = static_cast<QMouseEvent*>(event);
+        auto* menu = static_cast<QMenu*>(object);
+        auto const at = mouse->globalPosition().toPoint();
+        bool const isInside = menu->rect().contains(menu->mapFromGlobal(at));
+        for (int i = 0; i < m_items.size() && isInside; ++i) {
+            if (m_items[i].menu == menu)
+                SetSelected(i); // again, if the pointer went over others on its way
+        }
+        if (isInside)
+            return QMenu::eventFilter(object, event);
+        if (int const item = ItemAt(mapFromGlobal(at)); item >= 0)
+            SetSelected(item);
+        if (type == QEvent::MouseMove || !rect().contains(mapFromGlobal(at)))
+            return QMenu::eventFilter(object, event);
+        menu->close();
+        QMouseEvent press(type, mapFromGlobal(mouse->globalPosition()), mouse->globalPosition(), mouse->button(), mouse->buttons(), mouse->modifiers());
+        mousePressEvent(&press);
+        return true;
+    }
     if (event->type() == QEvent::KeyPress && HandleKey(*static_cast<QKeyEvent*>(event)))
         return true;
     return QMenu::eventFilter(object, event);

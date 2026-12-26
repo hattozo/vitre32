@@ -160,9 +160,9 @@ bool WindowMotions::Show(Moving& moving, double progress)
     auto const look = [&]() -> Motion::Look {
         switch (moving.kind) {
         case Kind::Open:
-            return Motion::Open(ToArea(frame), moving.screen, progress);
+            return Motion::Open(ToArea(frame), progress);
         case Kind::Close:
-            return Motion::Close(ToArea(frame), moving.screen, progress);
+            return Motion::Close(ToArea(frame), progress);
         case Kind::Minimize:
             return Motion::Minimize(ToArea(frame), ToArea(moving.to), progress);
         case Kind::Restore:

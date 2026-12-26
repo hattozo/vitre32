@@ -280,6 +280,40 @@ TEST(TrayIcon)
     CHECK(client.WaitFor([&] { return !find(); }));
 }
 
+// A program without an icon gets one as long as its notification is there.
+TEST(LendsAnIcon)
+{
+    Client client;
+    auto const call = [](std::string const& what) {
+        std::string output;
+        auto* pipe = ::popen(("gdbus call --session --dest org.vitre32.Taskbar --object-path /Tray --method org.vitre32.Tray." + what).c_str(), "r");
+        for (int c = std::fgetc(pipe); c != EOF; c = std::fgetc(pipe))
+            output += char(c);
+        ::pclose(pipe);
+        return output;
+    };
+    auto const before = client.Screenshot();
+    CHECK(call("PlaceOf Nobody Nobody 0") == "(-1,)\n");
+    int place = 0;
+    CHECK(std::sscanf(call("LendIcon 7 Nobody '@ay []'").c_str(), "(%d,)", &place) == 1 && place > 8 && place < 640);
+    auto const isThere = [&] {
+        auto const image = client.Screenshot();
+        int different = 0;
+        for (int x = 1280 - place - 8; x < 1280 - place + 8; ++x) {
+            for (int y = 698; y < 714; ++y)
+                different += image->At(x, y) != before->At(x, y);
+        }
+        return different > 20;
+    };
+    CHECK(client.WaitFor(isThere));
+    CHECK(call("LendIcon 8 Nobody '@ay []'") == "(" + std::to_string(place) + ",)\n"); // the same one
+    call("TakeBack 7");
+    ::usleep(200000);
+    CHECK(isThere());
+    call("TakeBack 8");
+    CHECK(client.WaitFor([&] { return !isThere(); }));
+}
+
 TEST(TaskbarSurvivesScreenChange)
 {
     {

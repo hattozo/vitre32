@@ -31,6 +31,9 @@ Q_SIGNALS:
     void NotificationClosed(uint id, uint reason);
     void ActionInvoked(uint id, QString const& action);
 
+private Q_SLOTS:
+    void Clicked(uint id); // the icon in the tray that it was lent
+
 private:
     enum Reason : uint { ReasonExpired = 1, ReasonDismissed = 2, ReasonClosed = 3 };
     void Close(uint id, Reason);

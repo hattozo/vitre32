@@ -15,7 +15,7 @@
 namespace Vitre {
 
 static constexpr int Step = 15;
-static constexpr int LookAgain = 100;
+static constexpr int LookAgain = 20;
 static constexpr int LongestStart = 15000; // something may be wrong, which has to be seen
 static constexpr int LongestWait = 5000;   // for a program that closed it and is gone
 

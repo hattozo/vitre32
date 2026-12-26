@@ -67,7 +67,8 @@ private:
     std::vector<Button> Buttons() const;
     bool IsEnabled(Button) const;
     // Dialogs have none.
-    bool HasIcon() const { return (m_look.canMinimize || m_look.canMaximize) && m_look.glassTop == 0; }
+    // On glass, a window whose icon nobody knows has its title further to the left.
+    bool HasIcon() const { return (m_look.canMinimize || m_look.canMaximize) && m_look.glassTop == 0 && (m_look.icon || !m_look.glass); }
     void DrawAll(Canvas&, Theme const&) const;
     void DrawTop(Theme const&, TextRenderer const&);
     void DrawGlassButtons(Canvas&, Theme const&) const;
