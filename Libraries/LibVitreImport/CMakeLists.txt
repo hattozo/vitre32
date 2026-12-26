@@ -3,6 +3,7 @@ add_library(LibVitreImport STATIC
     BinaryStyle.cpp
     BitmapFont.cpp
     Bytes.cpp
+    FontWidths.cpp
     Image.cpp
     Importer.cpp
     PortableExecutable.cpp

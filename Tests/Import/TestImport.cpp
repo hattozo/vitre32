@@ -3,6 +3,7 @@
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreImport/BitmapFont.h>
+#include <LibVitreImport/FontWidths.h>
 #include <LibVitreImport/Image.h>
 #include <LibVitreImport/Importer.h>
 #include <LibVitreImport/ProgramDetails.h>
@@ -21,6 +22,7 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <random>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -830,6 +832,60 @@ TEST(ReadsShortcuts)
                 ReadShortcut(changed);
             } catch (Error const&) {
             }
+        }
+    }
+}
+
+TEST(GivesFontsTheWidthsOfWindows)
+{
+    // Numbers in fonts have the highest byte first.
+    auto const big = [](Writer& w, int v) -> Writer& { return w.U8(unsigned(v) >> 8 & 255).U8(unsigned(v) & 255); };
+    std::map<std::string, Writer> tables;
+    auto& head = tables["head"];
+    for (int i = 0; i < 27; ++i)
+        big(head, i == 9 ? 2048 : 0);
+    big(big(big(tables["maxp"], 1), 0), 3);
+    for (int i = 0; i < 18; ++i)
+        big(tables["hhea"], i == 17 ? 3 : 0);
+    // Widths and what is left of the letters: the first is too narrow at 12 pixels.
+    for (int const v : { 1073, 100, 1024, 100, 1200, 0 })
+        big(tables["hmtx"], v);
+    big(big(big(big(tables["hdmx"], 0), 1), 0), 8).U8(12).U8(7).U8(7).U8(6).U8(7).U8(0).U8(0).U8(0);
+    Writer font;
+    big(big(big(big(big(big(font, 1), 0), int(tables.size())), 0), 0), 0);
+    int offset = 12 + 16 * int(tables.size());
+    int widths = 0;
+    for (auto const& [name, table] : tables) {
+        if (name == "hmtx")
+            widths = offset;
+        big(big(big(big(big(big(font.Text(name), 0), 0), 0), offset), 0), int(table.data.size()));
+        offset += int(table.data.size());
+    }
+    for (auto const& [name, table] : tables)
+        font.Add(table.data);
+
+    auto const result = WithDeviceWidths(font.data);
+    auto const at = [&](int i) { return result[std::size_t(widths + 2 * i)] << 8 | result[std::size_t(widths + 2 * i + 1)]; };
+    CHECK(result.size() == font.data.size());
+    CHECK((at(0) * 12 + 1024) / 2048 == 7 && at(0) < 1120 && at(1) == 100 + (at(0) - 1073) / 2);
+    CHECK(at(2) == 1024 && at(3) == 100 && at(4) == 1200); // which were right
+    // Damaged ones
+    for (std::size_t size = 0; size < font.data.size(); ++size) {
+        auto part = font.data;
+        part.resize(size);
+        try {
+            WithDeviceWidths(part);
+        } catch (Error const&) {
+        }
+    }
+    auto random = std::mt19937(5);
+    for (int i = 0; i < 2000; ++i) {
+        auto other = font.data;
+        for (int j = 0; j < 4; ++j)
+            other[random() % other.size()] = std::uint8_t(random());
+        try {
+            WithDeviceWidths(other);
+        } catch (Error const&) {
         }
     }
 }

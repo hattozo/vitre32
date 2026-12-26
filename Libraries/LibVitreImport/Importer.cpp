@@ -2,6 +2,7 @@
 #include "Importer.h"
 
 #include "BitmapFont.h"
+#include "FontWidths.h"
 #include "Image.h"
 #include "RegistryHive.h"
 #include "Scheme.h"
@@ -23,7 +24,7 @@ namespace Vitre::Import {
 namespace fs = std::filesystem;
 
 // Raise it when an earlier import lacks something that programs rely on.
-static constexpr char const* FormatVersion = "19"; // raise it when an import gives more than before
+static constexpr char const* FormatVersion = "20"; // raise it when an import gives more than before
 
 static std::optional<fs::path> FindIn(fs::path const& directory, std::string_view name)
 {
@@ -461,7 +462,15 @@ private:
 
     void Files(char const* section)
     {
-        ForEach(section, [&](Item const& item) { Copy(item.file, m_out / section / item.names[0]); });
+        ForEach(section, [&](Item const& item) {
+            auto const to = m_out / section / item.names[0];
+            Copy(item.file, to);
+            // Before Windows Vista, FreeType already has the right ones.
+            if (IsInImage() && to.extension() == ".ttf") {
+                auto const data = WithDeviceWidths(ReadFile(to));
+                Write(to, { reinterpret_cast<char const*>(data.data()), data.size() });
+            }
+        });
     }
 
     // Windows makes the bold letters of these itself, in a way of its own.
