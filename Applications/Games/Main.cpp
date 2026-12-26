@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
-//   Games minesweeper | solitaire | freecell | spider | hearts
+//   Games minesweeper | solitaire | freecell | spider | hearts | mahjong
+#include "Cards.h"
 #include "Common.h"
 
 #include <QApplication>
@@ -21,16 +22,20 @@ int main(int argc, char** argv)
         { "freecell", "FreeCell", MakeFreeCell },
         { "spider", "Spider", MakeSpider },
         { "hearts", "Hearts", MakeHearts },
+        { "mahjong", "Mahjong", MakeMahjong },
     };
     for (auto const& game : games) {
         if (name != QLatin1String(game.argument))
             continue;
         app.setApplicationName(QLatin1String(game.id));
         app.setDesktopFileName(QStringLiteral("org.vitre32.") + QLatin1String(game.id));
+        CardPictures::LoadAppearance();
         std::unique_ptr<QMainWindow> const window(game.make());
+        if (!window)
+            return 1;
         window->show();
         return app.exec();
     }
-    std::cerr << "usage: Games minesweeper | solitaire | freecell | spider | hearts\n";
+    std::cerr << "usage: Games minesweeper | solitaire | freecell | spider | hearts | mahjong\n";
     return 2;
 }

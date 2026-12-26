@@ -20,6 +20,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <array>
 
 namespace Vitre {
 
@@ -27,8 +28,6 @@ namespace {
 
 constexpr char const* s_section = "Minesweeper";
 constexpr int Block = 16;
-constexpr int GridX = 12;
-constexpr int GridY = 55;
 constexpr int Right = 8;
 constexpr int Top = 16; // of the counters and the face
 constexpr int DigitWidth = 13;
@@ -165,12 +164,31 @@ QPixmap DrawFaces()
     return strip;
 }
 
+// The one of Windows Vista has larger squares, whose color depends on their place on
+// the largest field, and what is told about the game is below them.
+struct Sheets {
+    QImage squares;
+    QImage parts;
+    QImage mines;
+};
+Sheets const& VistaSheets(bool isGreen)
+{
+    static std::array<Sheets, 2> s_sheets;
+    auto& sheets = s_sheets[isGreen];
+    if (sheets.squares.isNull())
+        sheets = { GameSheet(isGreen ? "MinesGreen" : "MinesBlue"), GameSheet("MinesOther"), GameSheet("Mines") };
+    return sheets;
+}
+bool IsVista() { return !VistaSheets(false).squares.isNull() && !VistaSheets(false).parts.isNull(); }
+
 class Board final : public QWidget {
     Q_OBJECT
 public:
     Board()
         : m_field(9, 9, 10)
+        , m_isVista(IsVista())
     {
+        setMouseTracking(m_isVista);
         connect(&m_clock, &QTimer::timeout, this, [this] {
             m_seconds = std::min(m_seconds + 1, 999);
             Beep("SystemDefault");
@@ -185,7 +203,10 @@ public:
         m_seconds = 0;
         m_clock.stop();
         m_face = Happy;
-        setFixedSize(width * Block + GridX + Right, height * Block + GridY + Right);
+        if (m_isVista)
+            setFixedSize(width * VistaBlock + 2 * GridX(), height * VistaBlock + GridY() + VistaBelow);
+        else
+            setFixedSize(width * Block + GridX() + Right, height * Block + GridY() + Right);
         update();
     }
     void Begin() { Begin(m_field.Width(), m_field.Height(), m_field.Mines()); }
@@ -205,6 +226,11 @@ public:
     }
     void SetMarks(bool on) { m_withMarks = on; }
     void SetSound(bool on) { m_withSound = on; }
+    void SetGreen(bool on)
+    {
+        m_isGreen = on;
+        update();
+    }
 
 Q_SIGNALS:
     void Won(int seconds);
@@ -213,6 +239,10 @@ protected:
     void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
+        if (m_isVista) {
+            PaintVista(painter);
+            return;
+        }
         QColor const gray(0x808080);
         painter.fillRect(rect(), QColor(0xc0c0c0));
         // Only at the left and on top
@@ -234,7 +264,7 @@ protected:
         painter.drawPixmap(face.topLeft(), m_faces, QRect(0, (Down - m_face) * FaceSize, FaceSize, FaceSize));
         for (int y = 0; y < m_field.Height(); ++y) {
             for (int x = 0; x < m_field.Width(); ++x)
-                painter.drawPixmap(GridX + x * Block, GridY + y * Block, m_tiles, 0, (15 - TileAt(x, y)) * Block, Block, Block);
+                painter.drawPixmap(GridX() + x * Block, GridY() + y * Block, m_tiles, 0, (15 - TileAt(x, y)) * Block, Block, Block);
         }
     }
 
@@ -268,10 +298,16 @@ protected:
     void mouseMoveEvent(QMouseEvent* event) override
     {
         auto const at = event->position().toPoint();
+        m_hovered = at.x() < GridX() || at.y() < GridY() ? QPoint(-1, -1) : QPoint((at.x() - GridX()) / VistaBlock, (at.y() - GridY()) / VistaBlock);
         if (m_onFace)
             m_face = FaceArea().contains(at) ? Down : CurrentFace();
         else if (m_isDown)
             Locate(at);
+        update();
+    }
+    void leaveEvent(QEvent*) override
+    {
+        m_hovered = { -1, -1 };
         update();
     }
     void mouseReleaseEvent(QMouseEvent* event) override
@@ -312,12 +348,102 @@ protected:
     }
 
 private:
-    QRect FaceArea() const { return { (width() - FaceSize) / 2 + 2, Top, FaceSize, FaceSize }; }
+    static constexpr int VistaBlock = 18;
+    static constexpr int VistaBelow = 33;
+    int GridX() const { return m_isVista ? 30 : 12; }
+    int GridY() const { return m_isVista ? 30 : 55; }
+
+    void PaintVista(QPainter& painter) const
+    {
+        auto const& sheets = VistaSheets(m_isGreen);
+        // Each picture has an empty line around it.
+        auto const part = [&](QRect const& to, int x, int y, int width, int height) { painter.drawImage(to, sheets.parts, QRect(x + 1, y + 1, width, height)); };
+        int const w = width();
+        int const h = height();
+        int const below = h - VistaBelow;
+        part({ 0, 0, 97, 30 }, 127, 976, 97, 30);
+        if (w > 222)
+            part({ 97, 0, w - 222, 30 }, 1021, 339, 1, 30);
+        part({ w - 125, 0, 125, 30 }, 0, 976, 125, 30);
+        // The sides, whose pictures overlap in the smallest field
+        int const left = std::max(0, h - 30 - 24 - 172);
+        part({ 0, 30, 30, 24 }, 981, 266, 30, 24);
+        if (left)
+            part({ 0, 54, 30, left }, 981, 292, 30, 1);
+        part({ 0, h - 172, 30, 172 }, 728, 472, 30, 172);
+        int const right = std::max(0, h - 30 - 72 - 119);
+        part({ w - 30, 30, 30, 72 }, 937, 374, 30, 72);
+        if (right)
+            part({ w - 30, 102, 30, right }, 981, 295, 30, 1);
+        part({ w - 30, h - 119, 30, 119 }, 905, 304, 30, 119);
+        part({ 30, below, 79, 33 }, 937, 339, 79, 33);
+        if (w > 222)
+            part({ 109, below, w - 222, 33 }, 1018, 339, 1, 33);
+        part({ w - 30 - 83, below, 83, 33 }, 937, 304, 83, 33);
+
+        part({ 22, below + 5, 25, 25 }, 905, 425, 25, 25);
+        painter.drawImage(QRect(w - 45, below + 5, 25, 25), sheets.mines, QRect(1, 1, 25, 25));
+        auto number = font();
+        number.setPixelSize(15);
+        painter.setFont(number);
+        painter.setPen(QColor(208, 226, 255));
+        for (auto const& [x, value] : { std::pair { 53, m_seconds }, { w - 92, m_field.Left() } }) {
+            QRect const area(x, below + 8, 40, 21);
+            painter.drawImage(area, sheets.squares, QRect(1, 581, 40, 21));
+            painter.drawText(area.adjusted(0, -1, 0, -1), Qt::AlignCenter, QString::number(value));
+        }
+
+        // The field itself, whose squares are those in the middle of the largest one
+        painter.fillRect(GridX() - 1, GridY() - 1, m_field.Width() * VistaBlock + 2, m_field.Height() * VistaBlock + 2, QColor(20, 24, 60));
+        auto const square = [&](QPoint at, int x, int y, bool isOpen) {
+            int const number = (y + (24 - m_field.Height()) / 2) * 30 + x + (30 - m_field.Width()) / 2;
+            painter.drawImage(at, sheets.squares, QRect((isOpen ? 500 : 0) + number % 25 * 20 + 1, number / 25 * 20 + 1, VistaBlock, VistaBlock));
+        };
+        auto const sign = [&](QPoint at, int x) { painter.drawImage(at, sheets.squares, QRect(x + 1, 561, VistaBlock, VistaBlock)); };
+        auto const mine = [&](QPoint at) { painter.drawImage(at, sheets.mines, QRect(28, 1, VistaBlock, VistaBlock)); };
+        auto const isOpen = [this](int x, int y) {
+            int const tile = m_field.Has(x, y) ? TileAt(x, y) : Closed;
+            return tile != Closed && tile != Flag && tile != Question;
+        };
+        for (int y = 0; y < m_field.Height(); ++y) {
+            for (int x = 0; x < m_field.Width(); ++x) {
+                QPoint const at(GridX() + x * VistaBlock, GridY() + y * VistaBlock);
+                int const tile = TileAt(x, y);
+                bool const open = isOpen(x, y);
+                square(at, x, y, open);
+                // Those that are still there throw a shadow.
+                if (open && !isOpen(x, y - 1))
+                    painter.drawImage(at, sheets.squares, QRect(481, 561, 18, 3));
+                if (open && !isOpen(x - 1, y))
+                    painter.drawImage(at, sheets.squares, QRect(1013, 1, 3, 18));
+                if (tile >= 1 && tile <= 8)
+                    painter.drawImage(at + QPoint(4, 3), sheets.squares, QRect(1001, (tile - 1) * 15 + 1, 10, 13));
+                if (tile == Exploded)
+                    painter.fillRect(QRect(at + QPoint(1, 1), QSize(16, 16)), QColor(230, 40, 40, 150));
+                if (tile == Mine || tile == Exploded || tile == Wrong)
+                    mine(at);
+                if (tile == Wrong)
+                    sign(at, 460);
+                if (tile == Flag)
+                    sign(at, 400);
+                if (tile == Question || tile == DownQuestion)
+                    sign(at, 420);
+                if (!open && !m_field.IsOver() && m_hovered == QPoint(x, y)) {
+                    painter.setCompositionMode(QPainter::CompositionMode_Plus);
+                    painter.fillRect(QRect(at + QPoint(1, 1), QSize(16, 16)), m_isGreen ? QColor(50, 60, 40) : QColor(40, 70, 60));
+                    painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
+                }
+            }
+        }
+    }
+
+    QRect FaceArea() const { return m_isVista ? QRect() : QRect { (width() - FaceSize) / 2 + 2, Top, FaceSize, FaceSize }; }
     Face CurrentFace() const { return m_field.GetState() == MineField::State::Won ? Face::Won : m_field.GetState() == MineField::State::Lost ? Lost : Happy; }
     bool Locate(QPoint at)
     {
-        m_x = at.x() < GridX ? -1 : (at.x() - GridX) / Block;
-        m_y = at.y() < GridY ? -1 : (at.y() - GridY) / Block;
+        int const block = m_isVista ? VistaBlock : Block;
+        m_x = at.x() < GridX() ? -1 : (at.x() - GridX()) / block;
+        m_y = at.y() < GridY() ? -1 : (at.y() - GridY()) / block;
         return m_field.Has(m_x, m_y);
     }
     int TileAt(int x, int y) const
@@ -346,6 +472,9 @@ private:
     }
 
     MineField m_field;
+    bool m_isVista;
+    bool m_isGreen { false };
+    QPoint m_hovered { -1, -1 };
     QTimer m_clock;
     int m_seconds { 0 };
     Face m_face { Happy };
@@ -399,7 +528,10 @@ public:
             });
         };
         option(tr("&Marks (?)"), "Marks", true, &Board::SetMarks);
-        option(tr("Co&lor"), "Color", true, &Board::SetColor);
+        if (IsVista())
+            option(tr("&Green Field"), "Green", false, &Board::SetGreen);
+        else
+            option(tr("Co&lor"), "Color", true, &Board::SetColor);
         option(tr("&Sound"), "Sound", false, &Board::SetSound);
         game->addSeparator();
         AddAction(*game, tr("Best &Times..."), {}, this, [this] { ShowTimes(); });

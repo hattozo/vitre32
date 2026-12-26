@@ -3,6 +3,7 @@
 #include "HeartsGame.h"
 
 #include <LibVitreCore/Sound.h>
+#include <LibVitreShell/Account.h>
 #include <LibVitreShell/HelpMenu.h>
 
 #include <QAction>
@@ -79,7 +80,7 @@ protected:
     void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
-        painter.fillRect(rect(), QColor(0x008000));
+        CardPictures::DrawTable(painter, rect(), QColor(0x008000));
         painter.setPen(Qt::white);
         // The others hold their cards at the left, on top and at the right.
         for (int player = 1; player < Players; ++player) {
@@ -277,6 +278,8 @@ public:
         auto* game = menuBar()->addMenu(tr("&Game"));
         AddAction(*game, tr("&New Game"), Qt::Key_F2, this, [this] { m_table->Begin(); });
         AddAction(*game, tr("&Options..."), Qt::Key_F7, this, [this] { ShowOptions(); });
+        if (CardPictures::HasDecks())
+            AddAction(*game, tr("Change &Appearance..."), {}, this, [this] { CardPictures::ChooseAppearance(this) ? m_table->update() : void(); });
         auto* sound = game->addAction(tr("&Sound"));
         sound->setShortcut(Qt::Key_F8);
         sound->setCheckable(true);
@@ -298,6 +301,8 @@ public:
         });
         layout()->setSizeConstraint(QLayout::SetFixedSize);
         QTimer::singleShot(0, this, [this] {
+            if (Names().first().isEmpty() && CardPictures::HasDecks()) // Windows Vista knows who it is
+                SaveGames(s_section, { { "Player", UserName().left(14).toStdString() } });
             if (Names().first().isEmpty() && !AskName()) {
                 close();
                 return;

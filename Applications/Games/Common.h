@@ -3,6 +3,7 @@
 
 #include <LibVitreCore/ConfigFile.h>
 
+#include <QImage>
 #include <QMainWindow>
 #include <QRect>
 
@@ -22,11 +23,15 @@ inline QSize DluSize(int width, int height) { return { width * 3 / 2, height * 1
 
 QAction* AddAction(QMenu&, QString const& text, QKeySequence const& shortcut, QObject* receiver, std::function<void()> const& action);
 
+// A picture of a game since Windows Vista, with holes if it has some. Null before.
+QImage GameSheet(char const* name);
+
 // Each opens its window.
 QMainWindow* MakeMinesweeper();
 QMainWindow* MakeSolitaire();
 QMainWindow* MakeFreeCell();
 QMainWindow* MakeSpider();
 QMainWindow* MakeHearts();
+QMainWindow* MakeMahjong(); // null without the pictures
 
 }

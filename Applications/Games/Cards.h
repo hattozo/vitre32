@@ -10,6 +10,7 @@
 #include <vector>
 
 class QPainter;
+class QWidget;
 
 namespace Vitre {
 
@@ -47,9 +48,23 @@ inline constexpr int FirstBack = 54;
 inline constexpr int LastBack = 65;
 // By its name among the imported bitmaps, with the corners of a card.
 QPixmap Special(char const* name);
+// The cards of Windows Vista come from sheets, and there are several decks of them,
+// each with one back. Those before have none.
+bool HasDecks();
+int DeckCount();
+QString NameOfDeck(int);
+void SetDeck(int);
+// A row of cards in the look of each deck, for choosing one
+QPixmap Sample(int deck);
 void Draw(QPainter&, QPoint, Card const&, int back, bool isMarked = false); // marked: inverted
 // An empty place of Solitaire
-void DrawPlace(QPainter&, QPoint);
+void DrawPlace(QPainter&, QPoint, bool isOpen = false); // open: without a lower edge, only since Windows Vista
+// What the user chose for all of these games, and the window "Change Appearance",
+// which exists since Windows Vista. Returns whether something is new.
+void LoadAppearance();
+bool ChooseAppearance(QWidget* parent);
+// The table, in the color that the game had before Windows Vista
+void DrawTable(QPainter&, QRect const&, QColor const&);
 }
 
 }

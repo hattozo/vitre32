@@ -26,7 +26,8 @@ namespace {
 using Game = FreeCellGame;
 constexpr char const* s_section = "FreeCell";
 constexpr int Most = 1000000;
-constexpr int Row = 107; // of the columns
+// Of the columns
+int RowOfColumns() { return CardPictures::HasDecks() ? 151 : 107; }
 constexpr int Below = 18;
 
 // The king turns his head to the pointer.
@@ -50,7 +51,7 @@ public:
         m_home.setInterval(120);
         connect(&m_home, &QTimer::timeout, this, &Table::Step);
     }
-    QSize sizeHint() const override { return { 632, 410 }; }
+    QSize sizeHint() const override { return CardPictures::HasDecks() ? QSize(800, 496) : QSize(632, 410); }
 
     void Begin(int number)
     {
@@ -86,7 +87,7 @@ protected:
     void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
-        painter.fillRect(rect(), QColor(0x008000));
+        CardPictures::DrawTable(painter, rect(), QColor(0x008000));
         QColor const light(0x00ff00);
         auto const frame = [&](QRect area, bool isRaised) {
             painter.setPen(isRaised ? QColor(Qt::black) : light);
@@ -99,13 +100,15 @@ protected:
         for (int pile = 0; pile < Game::Columns; ++pile) {
             auto const at = PlaceOf(pile, 0);
             if (m_game.At(pile).empty() || !HasDealt())
-                frame(QRect(at, QSize(CardPictures::Width, CardPictures::Height)), false);
+                CardPictures::HasDecks() ? CardPictures::DrawPlace(painter, at) : frame(QRect(at, QSize(CardPictures::Width, CardPictures::Height)), false);
             else
                 CardPictures::Draw(painter, at, m_game.At(pile).back(), 0, m_selected == pile);
         }
-        QPoint const king((width() - 32) / 2, 21);
-        frame(QRect(king - QPoint(3, 3), QSize(38, 38)), true);
-        painter.drawPixmap(king, King(m_looksLeft, m_game.IsWon()));
+        if (!CardPictures::HasDecks()) {
+            QPoint const king((width() - 32) / 2, 21);
+            frame(QRect(king - QPoint(3, 3), QSize(38, 38)), true);
+            painter.drawPixmap(king, King(m_looksLeft, m_game.IsWon()));
+        }
         if (!HasDealt())
             return;
         for (int pile = Game::Columns; pile < Game::PileCount; ++pile) {
@@ -196,14 +199,19 @@ private:
     bool HasDealt() const { return m_isRunning || m_wasLost || m_game.IsWon(); }
     QPoint PlaceOf(int pile, int card) const
     {
+        if (pile < Game::Columns && CardPictures::HasDecks()) {
+            // As measured: more space, also from the edges
+            int const apart = CardPictures::Width + std::clamp((width() - 32 - 8 * CardPictures::Width) / 10, 2, 20);
+            return { pile < Game::Homes ? 18 + pile * apart : width() - 18 - (Game::Columns - pile) * apart + apart - CardPictures::Width, 21 };
+        }
         if (pile < Game::Homes)
             return { pile * CardPictures::Width, 0 };
         if (pile < Game::Columns)
             return { width() - (Game::Columns - pile) * CardPictures::Width, 0 };
         int const pitch = CardPictures::Width + (width() - 8 * CardPictures::Width) / 9;
         int const count = int(m_game.At(pile).size());
-        int const step = count > 1 ? std::clamp((height() - Row - CardPictures::Height - 2) / (count - 1), 6, Below) : Below;
-        return { (width() - 8 * CardPictures::Width) / 9 + (pile - Game::Columns) * pitch, Row + card * step };
+        int const step = count > 1 ? std::clamp((height() - RowOfColumns() - CardPictures::Height - 2) / (count - 1), 6, Below) : Below;
+        return { (width() - 8 * CardPictures::Width) / 9 + (pile - Game::Columns) * pitch, RowOfColumns() + card * step };
     }
     int PileAt(QPoint at, int& card) const
     {
@@ -214,7 +222,7 @@ private:
                     return pile;
             }
             // Anywhere below a column belongs to it.
-            if (pile >= Game::Columns && at.y() >= Row && at.x() >= PlaceOf(pile, 0).x() && at.x() < PlaceOf(pile, 0).x() + CardPictures::Width)
+            if (pile >= Game::Columns && at.y() >= RowOfColumns() && at.x() >= PlaceOf(pile, 0).x() && at.x() < PlaceOf(pile, 0).x() + CardPictures::Width)
                 return pile;
         }
         return -1;
@@ -304,6 +312,8 @@ public:
         game->addSeparator();
         AddAction(*game, tr("S&tatistics..."), Qt::Key_F4, this, [this] { ShowStatistics(); });
         AddAction(*game, tr("&Options..."), Qt::Key_F5, this, [this] { ShowOptions(); });
+        if (CardPictures::HasDecks())
+            AddAction(*game, tr("Change &Appearance..."), Qt::Key_F7, this, [this] { CardPictures::ChooseAppearance(this) ? m_table->update() : void(); });
         game->addSeparator();
         auto* undo = AddAction(*game, tr("&Undo"), Qt::Key_F10, this, [this] { m_table->Undo(); });
         game->addSeparator();
@@ -322,6 +332,8 @@ public:
         connect(m_table, &Table::Changed, this, update);
         update();
         connect(m_table, &Table::Over, this, &FreeCellWindow::Over, Qt::QueuedConnection);
+        if (CardPictures::HasDecks()) // as Windows Vista does it
+            New(std::uniform_int_distribution<int>(1, 32000)(m_random));
     }
 
 protected:

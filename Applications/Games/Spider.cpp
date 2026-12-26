@@ -33,6 +33,8 @@ constexpr int BelowUp = 24;
 
 QPixmap const& Back()
 {
+    if (CardPictures::HasDecks())
+        return CardPictures::Back(0);
     static QPixmap const s_back = [] {
         auto const own = CardPictures::Special("SpiderBack");
         return own.isNull() ? CardPictures::Back(56) : own;
@@ -121,7 +123,9 @@ protected:
     void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
-        if (m_felt.isNull())
+        if (CardPictures::HasDecks())
+            CardPictures::DrawTable(painter, rect(), {});
+        else if (m_felt.isNull())
             painter.fillRect(rect(), QColor(0x008040));
         else
             painter.drawTiledPixmap(rect(), m_felt);
@@ -133,7 +137,7 @@ protected:
                 cards.resize(cards.size() - m_drag->cards.size());
             if (cards.empty()) {
                 if (m_place.isNull())
-                    CardPictures::DrawPlace(painter, PlaceOf(column, 0));
+                    CardPictures::DrawPlace(painter, PlaceOf(column, 0), true);
                 else
                     painter.drawPixmap(PlaceOf(column, 0), m_place);
             }
@@ -155,9 +159,11 @@ protected:
             x += 14;
         }
         QRect const box((width() - 200) / 2, height() - CardPictures::Height - Margin, 200, CardPictures::Height);
-        painter.fillRect(box, QColor(0x007f00));
-        painter.setPen(Qt::black);
-        painter.drawRect(box.adjusted(0, 0, -1, -1));
+        if (!CardPictures::HasDecks()) {
+            painter.fillRect(box, QColor(0x007f00));
+            painter.setPen(Qt::black);
+            painter.drawRect(box.adjusted(0, 0, -1, -1));
+        }
         painter.setPen(Qt::white);
         painter.drawText(box.adjusted(0, 0, 0, -16), Qt::AlignCenter, tr("Score: %1").arg(m_game.Score()));
         painter.drawText(box.adjusted(0, 16, 0, 0), Qt::AlignCenter, tr("Moves: %1").arg(m_game.Moves()));
@@ -332,6 +338,8 @@ public:
         AddAction(*game, tr("D&ifficulty..."), Qt::Key_F3, this, [this] { Choose(); });
         AddAction(*game, tr("S&tatistics..."), Qt::Key_F4, this, [this] { ShowStatistics(); });
         AddAction(*game, tr("O&ptions..."), Qt::Key_F5, this, [this] { ShowOptions(); });
+        if (CardPictures::HasDecks())
+            AddAction(*game, tr("Change &Appearance..."), Qt::Key_F7, this, [this] { CardPictures::ChooseAppearance(this) ? m_table->update() : void(); });
         game->addSeparator();
         auto* save = AddAction(*game, tr("&Save This Game"), QKeySequence::Save, this, [this] { Save(); });
         AddAction(*game, tr("&Open Last Saved Game"), QKeySequence::Open, this, [this] { OpenSaved(true); });

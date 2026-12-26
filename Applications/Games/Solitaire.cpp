@@ -76,7 +76,7 @@ public:
         LoadOptions();
         Deal();
     }
-    QSize sizeHint() const override { return { 585, 379 }; }
+    QSize sizeHint() const override { return CardPictures::HasDecks() ? QSize(800, 496) : QSize(585, 379); }
 
     void LoadOptions()
     {
@@ -292,7 +292,7 @@ private:
 
     void PaintTable(QPainter& painter) const
     {
-        painter.fillRect(rect(), QColor(s_green));
+        CardPictures::DrawTable(painter, rect(), QColor(s_green));
         for (int pile = 0; pile < Game::PileCount; ++pile) {
             auto cards = m_game.At(pile);
             if (m_drag && m_drag->pile == pile && !m_onlyOutline)
@@ -300,7 +300,15 @@ private:
             if (pile == Game::Stock) {
                 if (cards.empty()) {
                     // A circle, or a cross if that was all
-                    if (auto const sign = CardPictures::Special(m_game.MayTurnOver() ? "Cards/68" : "Cards/67"); !sign.isNull()) {
+                    if (CardPictures::HasDecks()) {
+                        // The same signs in white
+                        static QImage const s_parts = GameSheet("CardParts");
+                        QRect const sign = m_game.MayTurnOver() ? QRect(469, 243, 61, 61) : QRect(771, 114, 55, 58);
+                        CardPictures::DrawPlace(painter, PlaceOf(pile, 0));
+                        painter.setOpacity(0.5);
+                        painter.drawImage(PlaceOf(pile, 0) + QPoint((CardPictures::Width - sign.width()) / 2, (CardPictures::Height - sign.height()) / 2), s_parts, sign);
+                        painter.setOpacity(1);
+                    } else if (auto const sign = CardPictures::Special(m_game.MayTurnOver() ? "Cards/68" : "Cards/67"); !sign.isNull()) {
                         painter.drawPixmap(PlaceOf(pile, 0), sign);
                     } else {
                         CardPictures::DrawPlace(painter, PlaceOf(pile, 0));
@@ -450,7 +458,10 @@ public:
         AddAction(*game, tr("&Deal"), Qt::Key_F2, this, [this] { m_table->Deal(); });
         game->addSeparator();
         auto* undo = AddAction(*game, tr("&Undo"), QKeySequence::Undo, this, [this] { m_table->Undo(); });
-        AddAction(*game, tr("De&ck..."), {}, this, [this] { ShowDecks(); });
+        if (CardPictures::HasDecks())
+            AddAction(*game, tr("Change &Appearance..."), Qt::Key_F7, this, [this] { CardPictures::ChooseAppearance(this) ? m_table->update() : void(); });
+        else
+            AddAction(*game, tr("De&ck..."), {}, this, [this] { ShowDecks(); });
         AddAction(*game, tr("&Options..."), {}, this, [this] { ShowOptions(); });
         game->addSeparator();
         AddAction(*game, tr("E&xit"), {}, this, [this] { close(); });

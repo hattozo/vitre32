@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Mahjong Titans
+Comment=Begins the Mahjong Titans tile game
+Exec=@VITRE_EXEC@ mahjong
+Icon=mahjong
+Categories=Game;BoardGame;
+StartupWMClass=org.vitre32.Mahjong
+OnlyShowIn=Vitre32;
+X-Vitre32-Since=Vista

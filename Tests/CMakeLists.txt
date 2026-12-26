@@ -373,7 +373,7 @@ foreach(name IN LISTS tests)
 endforeach()
 
 set(games "${PROJECT_SOURCE_DIR}/Applications/Games")
-vitre_add_test(TestGames SOURCES Games/TestGames.cpp ${games}/Cards.cpp ${games}/FreeCellGame.cpp ${games}/HeartsGame.cpp ${games}/MineField.cpp ${games}/SolitaireGame.cpp ${games}/SpiderGame.cpp
+vitre_add_test(TestGames SOURCES Games/TestGames.cpp ${games}/Cards.cpp ${games}/Common.cpp ${games}/FreeCellGame.cpp ${games}/HeartsGame.cpp ${games}/MahjongGame.cpp ${games}/MineField.cpp ${games}/SolitaireGame.cpp ${games}/SpiderGame.cpp
     LIBRARIES LibVitreShell Qt6::Widgets)
 target_include_directories(TestGames PRIVATE "${games}")
 

@@ -2,6 +2,7 @@
 // The rules of the games
 #include <FreeCellGame.h>
 #include <HeartsGame.h>
+#include <MahjongGame.h>
 #include <MineField.h>
 #include <SolitaireGame.h>
 #include <SpiderGame.h>
@@ -32,6 +33,42 @@ TEST(MinesweeperStartsSafely)
         }
         CHECK(mines == 10);
     }
+}
+
+TEST(MahjongCanBeWon)
+{
+    // Three rows on each other, and one on top between two others
+    std::vector<MahjongGame::Place> places;
+    for (int layer = 0; layer < 3; ++layer) {
+        for (int y = 0; y < 5; ++y) {
+            for (int x = layer; x < 10 - layer; ++x)
+                places.push_back({ x * MahjongGame::Width, y * MahjongGame::Height, layer });
+        }
+    }
+    places.push_back({ 4 * MahjongGame::Width + 20, 2 * MahjongGame::Height, 3 });
+    places.push_back({ 4 * MahjongGame::Width + 20, 2 * MahjongGame::Height, 4 });
+    MahjongGame const first(places, 1);
+    CHECK(first.Left() == int(places.size()) && !first.CanUndo());
+    // The first of a row is free, the second is not, nor what is below others.
+    CHECK(first.IsFree(0) && !first.IsFree(1) && !first.IsFree(4) && first.IsFree(int(places.size()) - 1) && !first.IsFree(int(places.size()) - 2));
+    // Whoever takes any pair can get stuck, but not every time.
+    int won = 0;
+    for (unsigned seed = 0; seed < 60; ++seed) {
+        MahjongGame game(places, seed);
+        std::mt19937 random(seed);
+        for (auto matches = game.Matches(); !matches.empty(); matches = game.Matches()) {
+            auto const [a, b] = matches[random() % matches.size()];
+            int const left = game.Left();
+            CHECK(!game.Take(a, a) && game.Take(a, b) && game.Left() == left - 2 && !game.Take(a, b));
+        }
+        won += game.IsWon();
+        int const score = game.Score();
+        CHECK(score > 0);
+        while (game.CanUndo())
+            game.Undo();
+        CHECK(game.Left() == int(places.size()) && game.Score() == 0);
+    }
+    CHECK(won > 0);
 }
 
 TEST(MinesweeperEnds)

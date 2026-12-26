@@ -113,6 +113,7 @@ public:
         Pictures("UserPictures");
         Bitmaps();
         Resources();
+        Games();
         Gadgets();
         Report("Reading color schemes", 90);
         Schemes();
@@ -513,6 +514,45 @@ private:
             auto const to = m_out / "Bitmaps" / (item.names[0] + ".png");
             fs::create_directories(to.parent_path());
             WritePng(isFile ? ReadBmp(*data) : ReadDib(*data), to);
+        });
+    }
+
+    // Since Windows Vista, the games keep whole files inside of a library: pictures, and
+    // texts that say where the tiles of Mahjong are. How transparent the points of a
+    // picture are is in another one, black and white and in a cabinet.
+    void Games()
+    {
+        auto const directory = m_work.Path() / "Games";
+        ForEach("Games", [&](Item const& item) {
+            auto const& file = Open(item.file);
+            auto const data = file.Find({ 0, "DATA" }, { 0, item.resource });
+            if (!data)
+                throw Error(item.file + " has no " + item.resource);
+            auto const to = m_out / "Bitmaps/Games" / item.names[0];
+            fs::create_directories(to.parent_path());
+            if (item.resource.ends_with(".XML")) {
+                Write(to.string() + ".xml", { reinterpret_cast<char const*>(data->Data()), data->Size() });
+                return;
+            }
+            if (data->StartsWith("\x89PNG")) {
+                WritePng(ReadPng(*data), to.string() + ".png");
+                return;
+            }
+            if (!data->StartsWith("\xff\xd8"))
+                throw Error(item.file + " has something else as " + item.resource + " than expected");
+            Write(to.string() + ".jpg", { reinterpret_cast<char const*>(data->Data()), data->Size() });
+            auto const alpha = file.Find({ 0, "DATA" }, { 0, item.resource.substr(0, item.resource.rfind('.')) + ".BMP.CAB" });
+            if (!alpha)
+                return; // it has no holes
+            auto const place = directory / item.names[0];
+            fs::create_directories(place);
+            Write(place / "alpha.cab", { reinterpret_cast<char const*>(alpha->Data()), alpha->Size() });
+            SevenZip::ExpandAll({ place / "alpha.cab" }, place / "out");
+            for (auto const& entry : fs::directory_iterator(place / "out")) {
+                WritePng(ReadBmp(ReadFile(entry.path())), to.string() + "Alpha.png");
+                return;
+            }
+            throw Error(item.file + " has nothing in " + item.resource);
         });
     }
 
