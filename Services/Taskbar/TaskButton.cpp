@@ -48,6 +48,8 @@ void TaskButton::SetCount(int count)
 
 QSize TaskButton::sizeHint() const
 {
+    if (m_bold && HasSevenLook())
+        return { 54, 40 };
     if (m_bold && HasVistaLook())
         return { 60, IsVerticalBar() ? 46 : 30 + OrbOverhang };
     if (m_bold && CurrentSkin()) // as wide as its picture for "start"
@@ -77,6 +79,10 @@ bool TaskButton::hitButton(QPoint const& point) const
 {
     if (!m_bold || !HasVistaLook())
         return QAbstractButton::hitButton(point);
+    if (HasSevenLook()) {
+        QPoint const away = point - QPoint(27, 20);
+        return QPoint::dotProduct(away, away) <= 20 * 20 || (point.x() >= 0 && point.x() < 27);
+    }
     // The circle, and the corner of the screen
     QPoint const away = point - QPoint(30, 23 - OrbTop());
     int const outer = BarEdge == Qt::BottomEdge ? point.y() - (OrbOverhang + 14) : 16 - point.y();
@@ -91,7 +97,7 @@ void TaskButton::PaintAsVista(QPainter& painter, Skin const& skin)
     int const look = isChecked() ? (underMouse() ? 5 : 4) : isDown() ? 2 : underMouse() ? 1 : 0;
     if (m_bold) {
         auto const size = skin.SizeOf("startmiddle::button");
-        skin.Draw(canvas, { 0, -OrbTop(), size.width, size.height }, BarEdge == Qt::TopEdge && skin.Has("starttop::button") ? "starttop::button" : "startmiddle::button", isDown() ? 2 : underMouse() && hitButton(mapFromGlobal(QCursor::pos())) ? 1 : 0);
+        skin.Draw(canvas, { 0, HasSevenLook() ? (height() - size.height) / 2 : -OrbTop(), size.width, size.height }, BarEdge == Qt::TopEdge && skin.Has("starttop::button") ? "starttop::button" : "startmiddle::button", isDown() ? 2 : underMouse() && hitButton(mapFromGlobal(QCursor::pos())) ? 1 : 0);
         return;
     }
     // Quick Launch only shows a button when the pointer is over it.

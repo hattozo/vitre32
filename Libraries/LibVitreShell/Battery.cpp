@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Battery.h"
 
+#include <LibVitreCore/XdgPaths.h>
+
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
@@ -177,6 +179,16 @@ Battery::Status Battery::ReadApm()
 
 QString Battery::Describe(Status const& status)
 {
+    if (XdgPaths::IsSince("Vista")) {
+        int const left = status.secondsLeft / 60;
+        if (!status.isInUse && status.percent >= 100)
+            return tr("Fully charged (100%)");
+        if (!status.isInUse)
+            return status.isCharging ? tr("%1% available (plugged in, charging)").arg(status.percent) : tr("%1% available (plugged in, not charging)").arg(status.percent);
+        if (status.secondsLeft < 0)
+            return tr("%1% remaining").arg(status.percent);
+        return left < 60 ? tr("%1 min (%2%) remaining").arg(left).arg(status.percent) : tr("%1 hr %2 min (%3%) remaining").arg(left / 60).arg(left % 60, 2, 10, QLatin1Char('0')).arg(status.percent);
+    }
     if (!status.isInUse)
         return status.isCharging ? tr("On AC power (%1%, charging)").arg(status.percent) : tr("On AC power");
     auto const minutes = status.secondsLeft / 60;

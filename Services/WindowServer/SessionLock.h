@@ -18,6 +18,8 @@ public:
     SessionLock& operator=(SessionLock const&) = delete;
 
     bool IsLocked() const { return m_locked; }
+    // Whether there is something to see
+    bool HasSurface() const;
     // Locked, but nobody can unlock it.
     bool IsAbandoned() const { return m_locked && !m_lock; }
 
@@ -57,6 +59,7 @@ private:
     wlr_surface* m_focused { nullptr };
     // These may still show the unlocked session.
     std::set<wlr_output*> m_pending;
+    bool m_beganInTheDark { false };
     bool m_lockedSent { false };
     wl_event_source* m_timer;
 

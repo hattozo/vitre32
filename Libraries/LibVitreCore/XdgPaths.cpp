@@ -88,9 +88,9 @@ std::string Wallpaper()
     if (auto const chosen = settings ? settings->Get("Desktop", "Wallpaper") : std::nullopt)
         return *chosen;
     auto const edition = Edition();
-    if (edition != "XP" && edition != "Vista")
+    if (edition == "2000")
         return "";
-    auto const path = FindResource(edition == "XP" ? "Wallpapers/Bliss.jpg" : "Wallpapers/img24.jpg");
+    auto const path = FindResource(edition == "XP" ? "Wallpapers/Bliss.jpg" : edition == "Vista" ? "Wallpapers/img24.jpg" : "Wallpapers/img0.jpg");
     return path ? path->string() : "";
 }
 

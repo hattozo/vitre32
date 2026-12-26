@@ -67,8 +67,14 @@ struct Measures {
 static constexpr Measures s_aero { 406, 506, 28, 261, { 9, 9, 250, 458 }, 437, { 8, 476, 252, 22 }, { 300, -28, 64, 63 }, 11, 246, 11, 38, 19, 11, { 20, 0, 232, 2 }, 3, 8, { 11, 440, 246, 25 }, { 266, 45, 133, 31 }, 35, { 266, 475, 53, 24 }, { 319, 475, 53, 24 }, { 371, 475, 24, 24 } };
 // With "Windows Standard" or "Windows Classic"
 static constexpr Measures s_classic { 400, 502, 0, 254, { 3, 3, 250, 462 }, 433, { 7, 469, 213, 24 }, { 298, 8, 64, 63 }, 9, 239, 8, 37, 18, 3, { 9, 0, 240, 2 }, 2, 7, { 7, 435, 242, 30 }, { 259, 78, 138, 32 }, 34, { 257, 469, 52, 24 }, { 309, 469, 52, 24 }, { 361, 469, 26, 24 } };
+// That of Windows 7
+static constexpr Measures s_seven { 411, 476, 28, 260, { 9, 9, 250, 458 }, 391, { 21, 434, 222, 22 }, { 304, -28, 64, 63 }, 13, 242, 10, 38, 19, 8, { 15, 0, 232, 1 }, 3, 8, { 11, 394, 242, 25 }, { 267, 45, 136, 31 }, 35, { 267, 434, 72, 22 }, {}, { 338, 434, 23, 22 } };
+static constexpr int s_moreHeight = 31; // of the part with "All Programs"
 static bool IsClassic() { return !HasVistaLook(); }
-static Measures const& Now() { return IsClassic() ? s_classic : s_aero; }
+static Measures const& Now() { return IsClassic() ? s_classic : HasSevenLook() ? s_seven : s_aero; }
+
+// Below that is the search field, which is higher in 7.
+static int ResultsEnd() { return HasSevenLook() ? s_seven.listEnd + s_moreHeight - 2 : Now().list.bottom() + 1; }
 
 static constexpr int s_corner = 7;
 static constexpr QRect s_find(224, 469, 21, 21); // beside the field of the classic one
@@ -94,7 +100,12 @@ static QString WithoutKeys(QString text)
     return text.replace(QLatin1String("&&"), s_both).remove(QLatin1Char('&')).replace(s_both, QLatin1String("&"));
 }
 
-static std::string Part(char const* name) { return (HasGlassLook() ? "startpanelcomposited::startpanel." : "startpanel.") + std::string(name); }
+static std::string Part(char const* name)
+{
+    return std::string(HasGlassLook() ? "startpanelcomposited::" : "") + (HasSevenLook() ? "startpanelpriv." : "startpanel.") + name;
+}
+
+static QString Prompt() { return HasSevenLook() ? OrbMenu::tr("Search programs and files") : OrbMenu::tr("Start Search"); }
 
 static char const* HotPart(bool isPressed) { return isPressed ? "explorer::listview.listitem(selected)" : "startmenuhover::treeview.treeitem(hot)"; }
 
@@ -160,6 +171,7 @@ int OrbMenu::Overhang() { return Now().overhang; }
 void OrbMenu::TakeMeasures()
 {
     setFixedSize(sizeHint());
+    m_search->setAccessibleName(Prompt());
     m_search->setGeometry(Now().field.translated(0, Overhang()).adjusted(IsClassic() ? 1 : 4, 2, IsClassic() ? -4 : -24, -2));
     auto palette = m_search->palette();
     palette.setColor(QPalette::Text, IsClassic() ? ToQColor(ThemeWatcher::Instance().Current()[ColorRole::WindowText]) : QColor(Qt::black));
@@ -216,6 +228,9 @@ void OrbMenu::Fill()
 void OrbMenu::AddPlaces()
 {
     auto const& now = Now();
+    bool const isSeven = HasSevenLook();
+    // There, what was found needs the space.
+    bool const hasPlaces = !isSeven || m_view != View::Results;
     int y = now.place.y();
     auto const add = [&](char const* icon, QString const& text, QString const& hint, std::function<void()> start, QMenu* menu = nullptr) {
         Item item { Kind::Place, { now.place.x(), y, now.place.width(), now.place.height() }, QIcon::fromTheme(QLatin1String(icon)), text };
@@ -226,7 +241,7 @@ void OrbMenu::AddPlaces()
         y += now.placeStep;
     };
     auto const line = [&] {
-        m_items << Item { Kind::Line, IsClassic() ? QRect(now.place.x(), y, now.place.width(), 2) : QRect(271, y - 1, 126, 2) };
+        m_items << Item { Kind::Line, IsClassic() ? QRect(now.place.x(), y, now.place.width(), 2) : isSeven ? QRect(269, y, 133, 2) : QRect(271, y - 1, 126, 2) };
         y += 3;
     };
     auto const folder = [](QStandardPaths::StandardLocation place) {
@@ -238,6 +253,7 @@ void OrbMenu::AddPlaces()
     auto const page = [this](char const* name) {
         m_items.last().properties = [name] { RunOwn("FileManager", { QStringLiteral("control:/") + QLatin1String(name) }); };
     };
+    if (hasPlaces) {
     add("user-home", UserName(), tr("Open your personal folder."), folder(QStandardPaths::HomeLocation));
     of(QStandardPaths::HomeLocation);
     add("folder-documents", tr("Documents"), tr("Store letters, reports, notes, and other kinds of documents."), folder(QStandardPaths::DocumentsLocation));
@@ -247,35 +263,52 @@ void OrbMenu::AddPlaces()
     add("folder-music", tr("Music"), tr("Store and play music and other audio files."), folder(QStandardPaths::MusicLocation));
     of(QStandardPaths::MusicLocation);
     line();
-    add("document-open-recent", tr("Recent Items"), {}, {}, m_other.Documents());
+    if (!isSeven) {
+        add("document-open-recent", tr("Recent Items"), {}, {}, m_other.Documents());
+    } else {
+        for (auto const* action : m_other.Programs()->actions()) {
+            if (action->menu() && WithoutKeys(action->text()) == tr("Games"))
+                add("applications-games", tr("Games"), {}, {}, action->menu());
+        }
+    }
     add("computer", tr("Computer"), tr("See the disk drives and other hardware connected to your computer."), [] { RunOwn("FileManager", { QStringLiteral("computer:/") }); });
     page("SystemInformation");
+    if (!isSeven) {
     add("network-workgroup", tr("Network"), tr("See how this computer is connected to the network."), [] { RunOwn("Applets", { QStringLiteral("network") }); });
     page("NetworkCenter");
     if (!QStandardPaths::findExecutable(QStringLiteral("nmcli")).isEmpty())
         add("network-wireless", tr("Connect To"), tr("View the available wireless networks that you can connect to."), [] { WirelessWindow::Open(); });
+    }
     line();
     add("control-panel", tr("Control Panel"), tr("Change settings and customize the functionality of your computer."), [] { RunOwn("FileManager", { QStringLiteral("control:/") }); });
+    if (isSeven)
+        add("printer", tr("Devices and Printers"), tr("View and manage devices, printers, and print jobs"), [] { RunOwn("FileManager", { QStringLiteral("control:/DevicesAndPrinters") }); });
     add("preferences-desktop-default-applications", tr("Default Programs"), tr("Choose default programs for web browsing, e-mail, playing music, and other activities."), [] { RunOwn("Applets", { QStringLiteral("defaults") }); });
     add("help", tr("Help and Support"), tr("Find out about this desktop."), [] { ShowAboutDialog(); });
+
+    }
 
     Item user { Kind::User, now.picture };
     user.start = [] { RunOwn("Applets", { QStringLiteral("users") }); };
     user.hint = tr("Change your picture and your password.");
-    m_items << user;
+    if (hasPlaces)
+        m_items << user;
     Item sleep { Kind::Sleep, now.sleep };
     sleep.hint = tr("Keeps your session in memory and puts the computer in a low-power state so that you can quickly resume working.");
     sleep.start = [] { Power::Do(Power::Action::StandBy); };
     Item lock { Kind::Lock, now.lock };
     lock.hint = tr("Locks this computer.");
     lock.start = [this] { m_shell.Lock(); };
-    if (Power::CommandFor(Power::Action::StandBy).isEmpty()) {
+    if (isSeven || Power::CommandFor(Power::Action::StandBy).isEmpty()) {
         // Then it is the red one, which turns the computer off.
         sleep.hint = tr("Closes all open programs, ends the session, and turns off your computer.");
         sleep.start = [this] { SessionEnd::Start(m_shell, Power::Action::ShutDown); };
         sleep.depth = 1;
     }
-    m_items << sleep << lock << Item { Kind::More, now.arrow };
+    m_items << sleep;
+    if (!isSeven)
+        m_items << lock;
+    m_items << Item { Kind::More, now.arrow };
 }
 
 void OrbMenu::AddMain()
@@ -299,7 +332,7 @@ void OrbMenu::AddMain()
         if (!entry)
             entry = m_launcher.FirstInCategory(category);
         if (entry)
-            add(*entry, title);
+            add(*entry, HasSevenLook() ? QString() : title);
     }
     for (auto const& id : Pinned()) {
         if (auto const* entry = shown.contains(id) || y > now.listEnd - 3 * s_programStep ? nullptr : m_launcher.Find(id))
@@ -378,7 +411,7 @@ void OrbMenu::AddResults()
     auto const& now = Now();
     int const begin = IsClassic() ? now.list.y() : 11;
     int const rowLeft = IsClassic() ? now.list.x() : 15;
-    int const rowWidth = IsClassic() ? now.list.width() : 242;
+    int const rowWidth = IsClassic() ? now.list.width() : HasSevenLook() ? 378 : 242;
     int y = begin;
     int count = 0;
     auto const add = [&](QIcon const& icon, QString const& name, QString const& hint, QString const& id, std::function<void()> start) {
@@ -456,7 +489,7 @@ void OrbMenu::AddResults()
     if (count == 0)
         m_items << Item { Kind::Message, { rowLeft, 11, rowWidth, 20 }, {}, tr("No items match your search.") };
 
-    int below = now.list.bottom() + 1 - 2 * 22 - 2;
+    int below = ResultsEnd() - 2 * 22 - 2;
     auto const icon = QIcon::fromTheme(QStringLiteral("search"), QIcon::fromTheme(QStringLiteral("system-search")));
     for (bool const isInternet : { false, true }) {
         Item item { Kind::Row, { IsClassic() ? rowLeft : now.left, below, IsClassic() ? rowWidth : now.itemWidth, 22 }, icon, isInternet ? tr("Search the Internet") : tr("Search Everywhere") };
@@ -484,10 +517,11 @@ void OrbMenu::SetView(View view)
 void OrbMenu::UpdateScrollBar(int bottom)
 {
     auto const& list = Now().list;
-    int const end = m_view == View::Results ? list.bottom() - 2 * 22 - 4 : Now().listEnd - 2;
+    int const end = m_view == View::Results ? ResultsEnd() - 1 - 2 * 22 - 4 : Now().listEnd - 2;
     int const page = end - list.y();
     int const width = m_scrollBar->sizeHint().width();
-    m_scrollBar->setGeometry(list.right() + 1 - width, list.top() + Overhang(), width, page);
+    int const right = HasSevenLook() && m_view == View::Results ? 402 : list.right() + 1;
+    m_scrollBar->setGeometry(right - width, list.top() + Overhang(), width, page);
     m_scrollBar->setPageStep(page);
     m_scrollBar->setSingleStep(Now().rowHeight);
     m_scrollBar->setRange(0, std::max(0, bottom - end));
@@ -594,7 +628,8 @@ void OrbMenu::OpenPowerMenu(Item const& item)
         add(tr("&Sleep"), [] { Power::Do(Power::Action::StandBy); });
     if (Power::CanHibernate())
         add(tr("&Hibernate"), [] { Power::Do(Power::Action::Hibernate); });
-    add(tr("Sh&ut Down"), [this] { SessionEnd::Start(m_shell, Power::Action::ShutDown); });
+    if (!HasSevenLook())
+        add(tr("Sh&ut Down"), [this] { SessionEnd::Start(m_shell, Power::Action::ShutDown); });
     auto const area = Shown(item);
     menu->popup(mapToGlobal(QPoint(area.right() + 1, area.bottom() + 1)) - QPoint(0, menu->sizeHint().height()));
 }
@@ -684,7 +719,7 @@ void OrbMenu::PaintItem(QPainter& painter, Item const& item, bool isSelected)
         if (isSelected)
             skin.Draw(canvas, FromQRect(area), HotPart(m_isPressed));
         skin.Draw(canvas, { area.x() + 2, area.y() + 3, 18, 18 }, std::string("startpanel.moreprogramsarrow") + (isBack ? "back" : "") + (isSelected ? "(hot)" : ""));
-        painter.setFont(bold);
+        painter.setFont(HasSevenLook() ? font() : bold);
         painter.setPen(Qt::black);
         painter.drawText(area.adjusted(38, 0, 0, 0), left, item.text);
         return;
@@ -721,6 +756,13 @@ void OrbMenu::PaintItem(QPainter& painter, Item const& item, bool isSelected)
         return;
     case Kind::Sleep:
     case Kind::Lock: {
+        if (HasSevenLook()) {
+            bool const isOnWhite = m_view == View::Results || !HasGlassLook();
+            skin.Draw(canvas, FromQRect(area), isOnWhite ? "startpanelpriv.logoffbuttonbasic" : "startpanelpriv.logoffbutton", !isSelected ? 0 : m_isPressed ? 2 : 1);
+            painter.setPen(isOnWhite ? Qt::black : Qt::white);
+            painter.drawText(area, Qt::AlignCenter, tr("Shut down"));
+            return;
+        }
         // Six buttons in a row; those for updates are not in use.
         static QPixmap const s_pictures[] = { ImportedBitmap("StartMenuPower"), ImportedBitmap("StartMenuPowerHot"), ImportedBitmap("StartMenuPowerPressed") };
         int const number = item.kind == Kind::Lock ? 5 : item.depth == 1 ? 1 : 3;
@@ -730,9 +772,12 @@ void OrbMenu::PaintItem(QPainter& painter, Item const& item, bool isSelected)
         return;
     }
     case Kind::More:
-        skin.Draw(canvas, FromQRect(area), "startpanel.logoffsplitbuttondropdown", !isSelected ? 0 : m_isPressed ? 2 : 1);
+    {
+        bool const isOnWhite = HasSevenLook() && (m_view == View::Results || !HasGlassLook());
+        skin.Draw(canvas, FromQRect(area), !HasSevenLook() ? "startpanel.logoffsplitbuttondropdown" : isOnWhite ? "startpanelpriv.logoffsplitbuttondropdownbasic" : "startpanelpriv.logoffsplitbuttondropdown", !isSelected ? 0 : m_isPressed ? 2 : 1);
         for (int row = 0; row < 4; ++row)
-            painter.fillRect(area.x() + 10 + row, area.y() + 8 + row, 1, 7 - 2 * row, Qt::white);
+            painter.fillRect(area.x() + 10 + row, area.y() + (HasSevenLook() ? 7 : 8) + row, 1, 7 - 2 * row, isOnWhite ? Qt::black : Qt::white);
+    }
         return;
     case Kind::User:
         PaintPicture(painter);
@@ -898,15 +943,29 @@ void OrbMenu::paintEvent(QPaintEvent*)
     int const top = now.overhang;
     int const middle = now.middle;
     // The left one is of three pictures, whose last has the search field.
-    skin->Draw(canvas, { 0, top, middle, now.listEnd }, Part("proglist"));
-    skin->Draw(canvas, { 0, top + now.listEnd, middle, 32 }, Part("moreprograms"));
-    skin->Draw(canvas, { 0, top + now.listEnd + 32, middle, now.height - now.listEnd - 32 }, Part("openbox"));
-    skin->Draw(canvas, { middle, top, now.width - middle, now.height }, Part("placeslist"));
+    if (HasSevenLook()) {
+        int const foot = now.listEnd + s_moreHeight;
+        bool const isWide = m_view == View::Results;
+        if (isWide) {
+            skin->Draw(canvas, { 0, top, now.width, foot }, Part("searchview"));
+        } else {
+            skin->Draw(canvas, { 0, top, middle, now.listEnd }, Part("proglist"));
+            skin->Draw(canvas, { 0, top + now.listEnd, middle, s_moreHeight }, Part("moreprograms"));
+            skin->Draw(canvas, { middle, top, now.width - middle, foot }, Part("placeslist"));
+        }
+        skin->Draw(canvas, { 0, top + foot, middle, now.height - foot }, Part(isWide ? "openboxopen" : "openbox"));
+        skin->Draw(canvas, { middle, top + foot, now.width - middle, now.height - foot }, Part(isWide ? "logoffopen" : "logoff"));
+    } else {
+        skin->Draw(canvas, { 0, top, middle, now.listEnd }, Part("proglist"));
+        skin->Draw(canvas, { 0, top + now.listEnd, middle, 32 }, Part("moreprograms"));
+        skin->Draw(canvas, { 0, top + now.listEnd + 32, middle, now.height - now.listEnd - 32 }, Part("openbox"));
+        skin->Draw(canvas, { middle, top, now.width - middle, now.height }, Part("placeslist"));
+    }
 
     for (int i = 0; i < m_items.size(); ++i) {
         auto const& item = m_items[i];
         if (item.scrolls)
-            painter.setClipRect(0, m_scrollBar->y(), middle, m_scrollBar->height());
+            painter.setClipRect(0, m_scrollBar->y(), HasSevenLook() && m_view == View::Results ? now.width : middle, m_scrollBar->height());
         PaintItem(painter, item, i == m_selected);
         painter.setClipping(false);
     }
@@ -924,7 +983,7 @@ void OrbMenu::paintEvent(QPaintEvent*)
         italic.setItalic(true);
         painter.setFont(italic);
         painter.setPen(QColor(87, 87, 87));
-        painter.drawText(field.adjusted(6, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft, tr("Start Search"));
+        painter.drawText(field.adjusted(6, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft, Prompt());
     }
 
     painter.setRenderHint(QPainter::Antialiasing);
@@ -941,7 +1000,7 @@ void OrbMenu::paintEvent(QPaintEvent*)
 
     // The Start button is above this.
     auto const orb = skin->SizeOf("startmiddle::button");
-    if (BarEdge == Qt::BottomEdge)
+    if (BarEdge == Qt::BottomEdge && !HasSevenLook())
         skin->Draw(canvas, { 0, height() - OrbOverhang, orb.width, orb.height }, "startmiddle::button", 2);
 }
 

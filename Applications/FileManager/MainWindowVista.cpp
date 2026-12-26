@@ -123,6 +123,9 @@ void MainWindow::CreateVistaPane()
     column->setSpacing(0);
     m_links = new LinksPane;
     m_foldersTitle = new FoldersTitle;
+    // There, the tree always follows after the libraries.
+    bool const isSeven = XdgPaths::IsSince("7");
+    m_foldersTitle->setVisible(!isSeven);
     connect(m_links, &LinksPane::Chosen, this, [this](QString const& path) { Navigate(path); });
     connect(m_links, &LinksPane::Dropped, m_folders, &FolderTree::Dropped);
     m_tree->setFrameStyle(QFrame::NoFrame);
@@ -135,7 +138,7 @@ void MainWindow::CreateVistaPane()
         m_foldersTitle->SetOpen(isOpen);
         column->setStretchFactor(m_links, isOpen ? 0 : 1);
     };
-    show(ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).GetBool("FileManager", "ShowTree").value_or(true));
+    show(ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).GetBool("FileManager", "ShowTree").value_or(true) || isSeven);
     connect(m_foldersTitle, &FoldersTitle::Clicked, this, [this, show] {
         bool const isOpen = m_tree->isHidden();
         show(isOpen);
@@ -303,6 +306,24 @@ void MainWindow::UpdateLinks()
         if (!path.isEmpty() && (isPlace || QFileInfo(path).isDir()) && std::none_of(links.begin(), links.end(), [&](auto const& link) { return link.path == path; }))
             links << LinksPane::Link { IconOfPlace(path), NameOfPlace(path), path };
     };
+    if (XdgPaths::IsSince("7")) {
+        auto const heading = [&](char const* icon, char const* fallback, QString const& name) {
+            if (!links.isEmpty())
+                links << LinksPane::Link {};
+            links << LinksPane::Link { QIcon::fromTheme(QLatin1String(icon), QIcon::fromTheme(QLatin1String(fallback))), name, {}, true };
+        };
+        heading("vitre32-favorites", "bookmarks", tr("Favorites"));
+        add(QStandardPaths::writableLocation(QStandardPaths::DesktopLocation));
+        add(QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
+        auto const own = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+        for (int i = 1; i < 9; ++i)
+            add(QString::fromStdString(own.Get("Favorites", "Place" + std::to_string(i)).value_or("")));
+        heading("vitre32-libraries", "folder-documents", tr("Libraries"));
+        for (auto const place : { QStandardPaths::DocumentsLocation, QStandardPaths::MusicLocation, QStandardPaths::PicturesLocation, QStandardPaths::MoviesLocation })
+            add(QStandardPaths::writableLocation(place));
+        m_links->SetLinks(links);
+        return;
+    }
     for (auto const place : { QStandardPaths::DocumentsLocation, QStandardPaths::PicturesLocation, QStandardPaths::MusicLocation, QStandardPaths::DownloadLocation })
         add(QStandardPaths::writableLocation(place));
     // Those of the menu Favorites
@@ -372,7 +393,7 @@ void MainWindow::UpdateCommands()
         connect(&menu, &QObject::destroyed, m_newFolder, [action = m_newFolder] { action->setText(tr("&Folder")); });
     } };
     int const number = int(m_viewActions->actions().indexOf(m_viewActions->checkedAction()));
-    commands << Command { ViewsPopup::IconOf(ViewsPopup::View(std::max(0, number)), true), tr("Views"), [this, number] {
+    commands << Command { XdgPaths::IsSince("7") ? icon(number == ViewsPopup::Details ? "view-list-details" : number == ViewsPopup::List || number == ViewsPopup::Small ? "view-list-compact" : "view-list-icons") : ViewsPopup::IconOf(ViewsPopup::View(std::max(0, number)), true), tr("Views"), [this, number] {
         // One after another, as in the original
         static constexpr int order[] { ViewsPopup::List, ViewsPopup::Details, ViewsPopup::Tiles, ViewsPopup::Large };
         auto const found = std::find(std::begin(order), std::end(order), number);
@@ -451,6 +472,11 @@ void MainWindow::UpdateCommands()
             if (!first.isEmpty())
                 Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/ImageViewer"), QStringLiteral("--slide-show"), first });
         } };
+    }
+    // Only what opens something has a picture there.
+    for (qsizetype i = 0; XdgPaths::IsSince("7") && i < commands.size(); ++i) {
+        if (i != 1 && commands[i].text != tr("Open") && commands[i].text != tr("Preview"))
+            commands[i].icon = {};
     }
     m_commands->SetCommands(commands);
 }

@@ -19,6 +19,10 @@ inline constexpr char const* LoginSettings = "/usr/local/share/Vitre32/Login/Vit
 // of Windows, it doesn't follow anyone's colors. `target` is what vitre32-login
 // uses as its settings. `edition` is used instead of that in the settings, if it
 // isn't empty. Throws Error.
-void ShareSettings(std::filesystem::path const& settings, std::filesystem::path const& target = LoginSettings, std::string const& edition = {});
+//
+// What is in [Login] there is for the login screen alone, and stays until it is set
+// again: which version it looks like, whether it shows the pearl, and its background.
+// `picture` becomes that, copied beside `target`.
+void ShareSettings(std::filesystem::path const& settings, std::filesystem::path const& target = LoginSettings, std::string const& edition = {}, std::filesystem::path const& picture = {});
 
 }

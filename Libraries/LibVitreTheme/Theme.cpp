@@ -76,17 +76,35 @@ std::optional<Theme> Theme::Load(std::filesystem::path const& path)
     return theme;
 }
 
+// As Windows writes it, with the opacity first: #45409efe
+static std::optional<Color> ParseGlassColor(std::string const& text)
+{
+    auto const color = text.size() == 9 ? Color::Parse("#" + text.substr(3)) : std::nullopt;
+    if (!color)
+        return {};
+    return Color { color->r, color->g, color->b, std::uint8_t(std::strtoul(text.substr(1, 2).c_str(), nullptr, 16)) };
+}
+
+std::optional<Theme> Theme::LoadActive()
+{
+    auto theme = Load(ActivePath());
+    if (!theme || !theme->m_hasGlass)
+        return theme;
+    auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    if (auto const color = ParseGlassColor(settings.Get("Appearance", "GlassColor").value_or("")))
+        theme->m_glassColor = *color;
+    theme->m_isGlassOpaque = !settings.GetBool("Appearance", "Transparency").value_or(true);
+    return theme;
+}
+
 void Theme::Apply(ConfigFile const& file)
 {
     m_name = file.Get("Theme", "Name").value_or(m_name);
     m_skinName = file.Get("Style", "Skin").value_or("");
     m_skin = m_skinName.empty() ? nullptr : Skin::Load(m_skinName);
     m_hasGlass = m_skin && m_skin->Has("dwmwindow.topframe") && file.GetBool("Style", "Glass").value_or(false);
-    if (auto const text = file.Get("Style", "GlassColor"); text && text->size() == 9) {
-        // As Windows writes it, with the opacity first: #45409efe
-        if (auto const color = Color::Parse("#" + text->substr(3)))
-            m_glassColor = { color->r, color->g, color->b, std::uint8_t(std::strtoul(text->substr(1, 2).c_str(), nullptr, 16)) };
-    }
+    if (auto const color = ParseGlassColor(file.Get("Style", "GlassColor").value_or("")))
+        m_glassColor = *color;
     m_paddedBorder = std::clamp(file.GetInt("Metrics", "PaddedBorderWidth").value_or(0), 0, 20);
     for (std::size_t i = 0; i < m_colors.size(); ++i) {
         auto const text = file.Get("Colors", s_colorNames[i]);
@@ -173,7 +191,7 @@ std::filesystem::path Theme::ActivePath()
         Log(LogLevel::Warning, "Theme", "no color scheme named '" + name + "', using " + DefaultScheme);
     }
     // That of the version, once its ISO was imported
-    for (auto const& [edition, scheme] : { std::pair { "XP", "Windows XP style - Default (blue)" }, std::pair { "Vista", "Windows Aero" } }) {
+    for (auto const& [edition, scheme] : { std::pair { "XP", "Windows XP style - Default (blue)" }, std::pair { "Vista", "Windows Aero" }, std::pair { "7", "Windows Aero" } }) {
         if (XdgPaths::Edition() != edition)
             continue;
         if (auto path = XdgPaths::FindResource(std::string("Schemes/") + scheme + ".ini"))

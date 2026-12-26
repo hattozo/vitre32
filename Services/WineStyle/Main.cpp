@@ -79,7 +79,7 @@ int main(int argc, char** argv)
             if (IsWanted()) {
                 Wine::UpdateOwnWine(XdgPaths::FindResource("Wine").value_or(std::filesystem::path {}));
                 auto const fonts = XdgPaths::FindResource("Fonts").value_or(std::filesystem::path {});
-                auto const theme = Theme::Load(Theme::ActivePath()).value_or(Theme {});
+                auto const theme = Theme::LoadActive().value_or(Theme {});
                 auto values = Wine::ValuesFor(theme, fonts, FontSettings::Load(theme).antialias);
                 auto const icons = Wine::IconValues(XdgPaths::FindResource("Wine").value_or(std::filesystem::path {}));
                 auto const sounds = Wine::SoundValues([scheme = Sound::CurrentScheme()](std::string const& event) { return Sound::FileFor(event, scheme).value_or(std::filesystem::path {}); });

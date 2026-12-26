@@ -106,8 +106,10 @@ int main(int argc, char** argv)
     auto const leave = [&] {
         if (!std::exchange(isSwitching, false))
             return;
-        if (!SwitchUser::ShowLoginScreen())
+        if (!SwitchUser::ShowLoginScreen()) {
             Log(LogLevel::Error, "LockScreen", "the login screen could not be started");
+            OpenCurtain();
+        }
     };
     QObject::connect(&locker, &SessionLocker::Locked, &app, [&] {
         isLocked = true;
@@ -117,11 +119,17 @@ int main(int argc, char** argv)
         if (answer == Authenticator::Answer::Right)
             isLocked = false; });
     QObject::connect(&service, &LockService::SwitchWanted, &app, [&] {
-        isSwitching = true;
-        if (isLocked)
-            leave();
-        else if (!lock(true))
-            isSwitching = false;
+        // Since Windows Vista, it turns dark first. The compositor stays so until this
+        // user is back and everything is on the screen again.
+        CloseCurtain(&app, [&] {
+            isSwitching = true;
+            if (isLocked)
+                leave();
+            else if (!lock(true)) {
+                isSwitching = false;
+                OpenCurtain();
+            }
+        });
     });
 
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});

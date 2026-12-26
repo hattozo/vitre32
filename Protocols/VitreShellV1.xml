@@ -5,7 +5,7 @@
     SPDX-License-Identifier: BSD-2-Clause
   </copyright>
 
-  <interface name="vitre_shell_v1" version="13">
+  <interface name="vitre_shell_v1" version="14">
     <description summary="workspaces and theme of the Vitre32 desktop">
       For Vitre32's own shell components, such as the taskbar's workspace
       picker. On binding, the compositor sends workspace_count and
@@ -421,6 +421,18 @@
     </request>
 
     <event name="curtain_closed" since="13"/>
+
+    <request name="add_thumbnail" since="14">
+      <description summary="show another picture of a window beside the first one">
+        As show_thumbnail, which takes away all that were added.
+      </description>
+      <arg name="surface" type="object" interface="wl_surface"/>
+      <arg name="toplevel" type="object" interface="zwlr_foreign_toplevel_handle_v1"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+    </request>
 
     <enum name="modifiers" bitfield="true">
       <entry name="shift" value="1"/>

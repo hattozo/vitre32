@@ -232,8 +232,9 @@ public:
     LinksPane();
     struct Link {
         QIcon icon;
-        QString name;
+        QString name; // empty for some space
         QString path;
+        bool isHeading { false }; // of a group, in Windows 7
     };
     void SetLinks(QList<Link>);
 

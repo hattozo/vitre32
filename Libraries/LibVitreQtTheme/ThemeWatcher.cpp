@@ -23,7 +23,7 @@ ThemeWatcher& ThemeWatcher::Instance()
 }
 
 ThemeWatcher::ThemeWatcher()
-    : m_theme(Theme::Load(Theme::ActivePath()).value_or(Theme {}))
+    : m_theme(Theme::LoadActive().value_or(Theme {}))
     , m_settings(ReadSettings())
 {
 }
@@ -91,7 +91,7 @@ void ThemeWatcher::Reload()
     UpdateWatchedPaths();
     auto const settings = ReadSettings();
     // Keep the old theme if the new one can't be read.
-    auto const theme = Theme::Load(Theme::ActivePath()).value_or(m_theme);
+    auto const theme = Theme::LoadActive().value_or(m_theme);
     if (theme == m_theme && settings == m_settings)
         return;
     m_theme = theme;

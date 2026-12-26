@@ -68,7 +68,7 @@ private Q_SLOTS:
             wizard.next();
             QCOMPARE(wizard.currentId(), int(SetupWizard::Version));
             for (auto* choice : wizard.currentPage()->findChildren<QRadioButton*>()) {
-                QCOMPARE(choice->isEnabled(), choice->property("edition").toString() != QLatin1String("7"));
+                QVERIFY(choice->isEnabled());
                 if (choice->property("edition").toString() == edition)
                     choice->setChecked(true);
             }

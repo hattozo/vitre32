@@ -26,6 +26,8 @@ struct Tint {
     double stripes; // of the picture "dwmwindow.reflections"
 };
 Tint TintOf(Theme const&, WindowState, bool maximized);
+// That of the taskbar, the start menu and the like
+Tint ShellTintOf(Theme const&);
 
 void DrawShadow(Canvas&, Rect const& frame, Theme const&, WindowState);
 // The outline and the light in the corners. The place of the content stays empty.

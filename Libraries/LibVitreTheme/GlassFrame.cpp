@@ -21,6 +21,27 @@ static char const* NameOf(WindowState state, bool maximized)
     return state == WindowState::Active ? "(active)" : "(inactive)";
 }
 
+// The color on a gray without anything behind it
+static Color Over(Color color, double opacity, int gray)
+{
+    auto const mix = [&](std::uint8_t c) { return std::uint8_t(std::lround(c * opacity + gray * (1 - opacity))); };
+    return { mix(color.r), mix(color.g), mix(color.b) };
+}
+
+// Of the opacity that windows have, as measured in both versions with their usual color
+static constexpr double s_shellShare = 0.61;
+static constexpr double s_shellShareOf7 = 0.39;
+
+Tint ShellTintOf(Theme const& theme)
+{
+    auto const color = theme.GlassColor();
+    bool const isSeven = theme.GetSkin() && theme.GetSkin()->Has("taskband2.button");
+    double const opacity = color.a / 255.0 * (isSeven ? s_shellShareOf7 : s_shellShare);
+    if (theme.IsGlassOpaque())
+        return { Over(color, std::min(1.0, opacity * 2), 0x30), 1, 0 };
+    return { color, opacity, 0 };
+}
+
 Tint TintOf(Theme const& theme, WindowState state, bool maximized)
 {
     auto const color = theme.GlassColor();
@@ -30,6 +51,8 @@ Tint TintOf(Theme const& theme, WindowState state, bool maximized)
     auto const* name = NameOf(state, maximized);
     double const opacity = color.a / 255.0 * PercentOf(*skin, std::string("dwmwindow.topframe") + name, "colorizationopacity", 1);
     double const stripes = PercentOf(*skin, std::string("dwmwindow.reflections") + name, "opacity", 0);
+    if (theme.IsGlassOpaque())
+        return { Over(color, opacity, 0xd9), 1, stripes };
     if (!maximized)
         return { color, opacity, stripes };
     // The same on black

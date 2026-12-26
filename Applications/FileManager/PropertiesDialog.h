@@ -30,6 +30,7 @@ public:
 private:
     QWidget* MakeGeneralPage();
     QWidget* MakeSecurityPage();
+    void FillSecurityPage(QWidget*);
     QWidget* MakeDetailsPage();
     void AddSize(QWidget* page, int y, bool isDirectory, QLabel* contains);
     void ShowPermissions();

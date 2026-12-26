@@ -28,7 +28,7 @@ namespace Vitre::Import {
 namespace fs = std::filesystem;
 
 // Raise it when an earlier import lacks something that programs rely on.
-static constexpr char const* FormatVersion = "22"; // raise it when an import gives more than before
+static constexpr char const* s_formatVersion = "23"; // raise it when an import gives more than before
 
 static std::optional<fs::path> FindIn(fs::path const& directory, std::string_view name)
 {
@@ -75,7 +75,7 @@ static std::string EditionOf(fs::path const& iso, fs::path const& directory)
 
 bool IsSupported(std::string_view edition) { return IsReady(edition); }
 
-bool IsReady(std::string_view edition) { return edition == "2000" || edition == "XP" || edition == "Vista"; }
+bool IsReady(std::string_view edition) { return edition == "2000" || edition == "XP" || edition == "Vista" || edition == "7"; }
 
 std::string Identify(fs::path const& iso)
 {
@@ -117,6 +117,7 @@ public:
         Pictures("UserPictures");
         Bitmaps();
         Resources();
+        BootPictures();
         Games();
         WineGames();
         Gadgets();
@@ -154,18 +155,28 @@ private:
             throw Error("this is Windows " + m_result.edition + ", which is not supported yet");
 
         auto const table = XdgPaths::FindResource("Import/" + m_result.edition + ".ini");
-        if (auto config = table ? ConfigFile::Load(*table) : std::nullopt)
-            m_table = std::move(*config);
-        else
+        auto const config = table ? ConfigFile::Load(*table) : std::nullopt;
+        if (!config)
             throw Error("the table Import/" + m_result.edition + ".ini is missing. Is Vitre32 installed correctly?");
-        ReadTable();
+        // One table may continue that of another version, and then has only what is
+        // new or different. "name = -" is no longer there.
+        if (auto const before = config->Get("Same", "As")) {
+            auto const other = XdgPaths::FindResource("Import/" + *before + ".ini");
+            auto const same = other ? ConfigFile::Load(*other) : std::nullopt;
+            if (!same)
+                throw Error("the table Import/" + *before + ".ini is missing. Is Vitre32 installed correctly?");
+            ReadTable(*same);
+        }
+        ReadTable(*config);
+        for (auto& [section, items] : m_items)
+            std::erase_if(items, [](Item const& item) { return item.file == "-"; });
     }
 
     // Every section maps names to a file and, except for whole files, to the
     // name of a resource in it.
-    void ReadTable()
+    void ReadTable(ConfigFile const& table)
     {
-        std::istringstream lines(m_table.ToString());
+        std::istringstream lines(table.ToString());
         std::string line;
         std::string section;
         while (std::getline(lines, line)) {
@@ -194,7 +205,14 @@ private:
                 item.names = { line.substr(0, line.find_last_not_of(' ', equals - 1) + 1) };
             if (section == "Places")
                 item.file = line.substr(std::min(line.find_first_not_of(' ', equals + 1), line.size()));
-            m_items[section].push_back(std::move(item));
+            if (item.names.empty())
+                continue;
+            auto& items = m_items[section];
+            auto const same = std::find_if(items.begin(), items.end(), [&](Item const& other) { return !other.names.empty() && other.names[0] == item.names[0]; });
+            if (same == items.end())
+                items.push_back(std::move(item));
+            else
+                *same = std::move(item);
         }
     }
 
@@ -267,6 +285,13 @@ private:
                     place = places.find(ToLower(section));
                 names.insert((place == places.end() ? "Windows/System32" : place->second) + "/" + item.file);
             }
+        }
+        for (auto const& item : m_items["WineGames"]) {
+            // Only for those that are nowhere else, as the store has links to the others,
+            // which 7-Zip can't unpack beside each other.
+            auto const place = places.find(ToLower(item.file));
+            if (item.file.ends_with(".exe") && place != places.end() && place->second.starts_with("Windows/winsxs/"))
+                names.insert("Windows/winsxs/*.resources_*/" + item.file + ".mui");
         }
         // 7-Zip leaves the number out if there is only one.
         std::vector<std::string> paths;
@@ -731,7 +756,24 @@ private:
                 }
             }
             ImportVisualStyle(Open(item.file), item.names[0], m_out / "Styles", m_out / "Schemes", options);
+            if (m_result.edition != "2000" && m_result.edition != "XP" && m_result.edition != "Vista")
+                AddStartButton();
         });
+    }
+
+    // Since Windows 7, the round button is no longer in the visual style, but the
+    // programs still look for it there.
+    void AddStartButton()
+    {
+        auto const picture = Open("explorer.exe").Find({ PortableExecutable::Bitmap, {} }, { 6801, {} });
+        if (!picture)
+            throw Error("explorer.exe has no Start button");
+        for (auto const& entry : fs::directory_iterator(m_out / "Styles")) {
+            if (!entry.is_directory())
+                continue;
+            WritePng(ReadDib(*picture), entry.path() / "startbutton.png");
+            std::ofstream(entry.path() / "Style.ini", std::ios::app) << "\n[startmiddle::button]\nbgtype=imagefile\nimagecount=3\nimagefile=startbutton.png\nimagelayout=vertical\nsizingtype=truesize\ntransparent=true\n";
+        }
     }
 
     void Schemes()
@@ -760,6 +802,19 @@ private:
             return;
         // After the others, as one of them has the same name.
         save("Windows Standard", ReadDefaultScheme("Windows Standard", inf));
+    }
+
+    // The pictures of the start of Windows 7 lie in an image within a library.
+    void BootPictures()
+    {
+        ForEach("Boot", [&](Item const& item) {
+            auto const file = m_files.find(ToLower(item.file));
+            if (file == m_files.end())
+                throw Error("the ISO has no " + item.file);
+            auto const place = m_work.Path() / "Boot";
+            SevenZip::Extract(file->second, { item.resource }, place);
+            WritePng(ReadBmp(ReadFile(place / item.resource)), m_out / "Bitmaps" / (item.names[0] + ".png"));
+        });
     }
 
     // Windows keeps AppEvents\Schemes\Apps\<program>\<event>\<scheme>, with
@@ -821,7 +876,7 @@ private:
     {
         ConfigFile manifest;
         manifest.Set("Import", "Edition", m_result.edition);
-        manifest.Set("Import", "Format", FormatVersion);
+        manifest.Set("Import", "Format", s_formatVersion);
         std::error_code absolute;
         manifest.Set("Import", "Iso", fs::absolute(m_iso, absolute).string());
         if (!manifest.Save(m_out / "Manifest.ini"))
@@ -860,7 +915,6 @@ private:
     std::function<void(std::string const&, int)> m_progress;
     TemporaryDirectory m_work;
     fs::path m_out;
-    ConfigFile m_table;
     std::map<std::string, std::vector<Item>> m_items;
     std::map<std::string, fs::path> m_files; // by the name in lower case
     std::map<std::string, Program> m_programs;
@@ -897,12 +951,44 @@ static std::vector<fs::path> FindIsos()
     return found;
 }
 
+char const* FormatVersion() { return s_formatVersion; }
+
+static fs::path PreparedDirectory() { return XdgPaths::DataHome() / "Vitre32/NextImport"; }
+
+bool UsePrepared()
+{
+    bool isUsed = false;
+    std::error_code ec;
+    for (auto const* edition : { "2000", "XP", "Vista", "7" }) {
+        auto const from = PreparedDirectory() / edition;
+        auto const to = XdgPaths::DataHome() / "Vitre32/Windows" / edition;
+        auto const manifest = ConfigFile::Load(from / "Manifest.ini");
+        // The user may have removed that version since, or imported it anew.
+        auto const current = ConfigFile::Load(to / "Manifest.ini");
+        if (!manifest || !current || manifest->Get("Import", "Format") != s_formatVersion || current->Get("Import", "Format") == s_formatVersion)
+            continue;
+        auto const old = PreparedDirectory() / (std::string("Old") + edition);
+        fs::rename(to, old, ec);
+        if (ec)
+            continue;
+        fs::rename(from, to, ec);
+        if (ec)
+            fs::rename(old, to, ec);
+        else
+            isUsed = true;
+    }
+    // With the old ones, and what an import left behind that the end of the session
+    // interrupted
+    fs::remove_all(PreparedDirectory(), ec);
+    return isUsed;
+}
+
 bool Update()
 {
     auto const edition = XdgPaths::Edition();
     auto const directory = XdgPaths::DataHome() / "Vitre32/Windows" / edition;
     auto const manifest = ConfigFile::Load(directory / "Manifest.ini");
-    if (!manifest || manifest->Get("Import", "Format") == FormatVersion || !IsSupported(edition))
+    if (!manifest || manifest->Get("Import", "Format") == s_formatVersion || !IsSupported(edition))
         return false;
     // Older ones do not say where the ISO is.
     std::vector<fs::path> isos;
@@ -914,7 +1000,9 @@ bool Update()
     for (auto const& iso : isos) {
         if (Identify(iso) != edition)
             continue;
-        ImportIso(iso);
+        std::error_code ignored;
+        fs::remove_all(PreparedDirectory(), ignored);
+        ImportIso(iso, PreparedDirectory());
         return true;
     }
     return false;

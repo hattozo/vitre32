@@ -35,6 +35,7 @@ enum class Layer { Background, Bottom, Windows, WindowsOnTop, Top, Fullscreen, O
 struct Options {
     std::string socket; // empty: choose a free name
     bool allowVirtualInput { false };
+    bool hasXwayland { true };
     std::vector<std::string> command; // the session; the server ends with it
 };
 
@@ -256,6 +257,7 @@ private:
     WlListener m_captureToplevel;
     WlListener m_testOutputs;
     WlListener m_newIdleInhibitor;
+    WlListener m_sessionActive;
 };
 
 }

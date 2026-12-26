@@ -260,10 +260,9 @@ private:
 
 void ShowKeyboard()
 {
-    UseLetters(Letters::Old);
     auto* window = new SettingsWindow(SpeedTab::tr("Keyboard Properties"));
     window->setAttribute(Qt::WA_DeleteOnClose);
-    window->setFixedSize(398, 423);
+    window->SetSize(398, 423);
     window->AddTab(new SpeedTab, SpeedTab::tr("Speed"), QStringLiteral("speed"));
     window->AddTab(new LayoutsTab, SpeedTab::tr("Input Locales"), QStringLiteral("locales"));
     window->show();

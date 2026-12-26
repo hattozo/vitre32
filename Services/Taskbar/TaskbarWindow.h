@@ -25,6 +25,7 @@ class QuickLaunch;
 class Thumbnail;
 class GroupMenu;
 class RowLayout;
+class SuperBar;
 
 class TaskbarWindow final : public QWidget {
     Q_OBJECT
@@ -100,6 +101,8 @@ private:
     QBoxLayout* m_windowLayout;
     RowLayout* m_trayRow;
     ButtonSorter* m_sorter;
+    SuperBar* m_superBar; // instead of all of these in Windows 7
+    QWidget* m_showDesktop;
     QHash<ShellWindow*, TaskButton*> m_buttons;
     QHash<QString, TaskButton*> m_groups; // by program
     Thumbnail* m_thumbnail;

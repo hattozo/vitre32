@@ -19,10 +19,14 @@ inline bool HasVistaLook()
     return skin && skin->Has("startmiddle::button");
 }
 
+// That of Windows 7: higher, with large icons, and one button for each program
+inline bool HasSevenLook() { return HasVistaLook() && ThemeWatcher::Instance().Current().GetSkin()->Has("taskband2.button"); }
+
 // Whether panels are translucent
 inline bool HasGlassLook() { return ThemeWatcher::Instance().Current().HasGlass() && CanHaveGlass(); }
 
-// The Start button of Windows Vista is higher than the taskbar.
+// The Start button of Windows Vista is higher than the taskbar. That of 7 is, too,
+// but is cut off there.
 static constexpr int OrbOverhang = 8;
 
 // The edge of the screen where the taskbar is. TaskbarWindow sets it.
@@ -32,7 +36,7 @@ inline bool IsVerticalBar() { return BarEdge == Qt::LeftEdge || BarEdge == Qt::R
 // How much of the window is only there for the Start button
 inline QMargins OrbMargins()
 {
-    int const overhang = HasVistaLook() ? OrbOverhang : 0;
+    int const overhang = HasVistaLook() && !HasSevenLook() ? OrbOverhang : 0;
     return { 0, BarEdge == Qt::BottomEdge ? overhang : 0, 0, BarEdge == Qt::TopEdge ? overhang : 0 };
 }
 

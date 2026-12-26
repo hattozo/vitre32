@@ -3,10 +3,14 @@
 
 #include "GlassPopup.h"
 
+#include <LibVitreShell/Battery.h>
+
 #include <QIcon>
 
 #include <memory>
 
+
+class QRadioButton;
 
 namespace Vitre {
 
@@ -41,6 +45,50 @@ private:
     GlassLink* m_mixer;
     std::unique_ptr<LevelMeter> m_meter; // only while someone looks
     bool m_isPressed { false };
+};
+
+// What the battery there opens: how full it is, and the power plans
+class BatteryFlyout final : public GlassPopup {
+    Q_OBJECT
+public:
+    explicit BatteryFlyout(QWidget* parent);
+
+    void SetStatus(Battery::Status const&);
+    // The picture for how full it is, of 32 pixels
+    static QPixmap LargePicture(Battery::Status const&);
+
+protected:
+    void PaintContent(QPainter&, QRect const&) override;
+    void showEvent(QShowEvent*) override;
+
+private:
+    int LinkArea() const;
+
+    Battery::Status m_status;
+    QList<QRadioButton*> m_plans;
+    QList<GlassLink*> m_links;
+};
+
+// The card that Windows Vista shows instead of a tooltip for the battery and the
+// network, once the pointer rests there
+class TrayCard final : public QWidget {
+public:
+    explicit TrayCard(QWidget& icon);
+
+    // `label` and `value` stand below, and may be empty.
+    void SetContents(QPixmap const& picture, QString const& title, QString const& text, QString const& label = {}, QString const& value = {});
+    void Open();
+
+protected:
+    void paintEvent(QPaintEvent*) override;
+
+private:
+    QWidget& m_icon;
+    QPixmap m_picture;
+    QString m_title;
+    QString m_text;
+    QString m_label;
+    QString m_value;
 };
 
 // What the network icon there opens: what the computer is connected to

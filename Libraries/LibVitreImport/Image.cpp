@@ -14,11 +14,18 @@ namespace Vitre::Import {
 static constexpr int MaxSide = 8192;
 static constexpr std::size_t MaxFrames = 1000;
 
+// Many pictures in one row can be long, but take no more memory for that.
+static constexpr int LongestSide = 32768;
+static bool IsPossible(std::int64_t width, std::int64_t height)
+{
+    return width > 0 && height > 0 && width <= LongestSide && height <= LongestSide && width * height <= std::int64_t(MaxSide) * MaxSide;
+}
+
 Image::Image(int w, int h)
     : width(w)
     , height(h)
 {
-    if (w <= 0 || h <= 0 || w > MaxSide || h > MaxSide)
+    if (!IsPossible(w, h))
         throw Error("an image has an impossible size");
     pixels.resize(std::size_t(w) * std::size_t(h));
 }
@@ -82,7 +89,7 @@ Image ReadDib(Bytes data, bool masked, std::size_t pixels)
     rows = topDown ? -rows : rows;
     if (masked)
         rows /= 2;
-    if (rows > MaxSide)
+    if (!IsPossible(width, int(std::min<std::int64_t>(rows, 1 << 30))))
         throw Error("an image has an impossible size");
     Image image(width, int(rows));
     image.depth = bits;
@@ -192,7 +199,7 @@ Image ReadPng(Bytes data)
     if (!png_image_begin_read_from_memory(&png, data.Data(), data.Size()))
         throw Error("a PNG image is broken");
     png.format = PNG_FORMAT_BGRA;
-    if (png.width > unsigned(MaxSide) || png.height > unsigned(MaxSide)) {
+    if (png.width > unsigned(LongestSide) || png.height > unsigned(LongestSide) || !IsPossible(int(png.width), int(png.height))) {
         png_image_free(&png);
         throw Error("an image has an impossible size");
     }

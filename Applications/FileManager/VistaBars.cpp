@@ -686,6 +686,8 @@ bool NavigationBar::event(QEvent* event)
 // CommandBar
 
 static constexpr int CommandHeight = 26;
+// That of Windows 7 is light, with text alone, and the views stand at its right.
+static bool IsSeven() { return XdgPaths::IsSince("7"); }
 static constexpr int GlyphWidth = 24;
 
 CommandBar::CommandBar()
@@ -707,12 +709,21 @@ void CommandBar::Arrange()
 {
     m_places.clear();
     int x = 2;
-    int const end = width() - 40;
+    bool const isSeven = IsSeven();
+    int const viewsWidth = 28 + GlyphWidth;
+    int const end = width() - 40 - (isSeven ? viewsWidth + 8 : 0);
     m_more = {};
     for (auto const& command : m_commands) {
         int const text = fontMetrics().horizontalAdvance(command.text);
         Place place;
-        place.area = { x, 2, 6 + 16 + 6 + text + 7 + (command.menu ? (command.action ? GlyphWidth : 17) : 0), CommandHeight };
+        if (isSeven && m_places.size() == 1) {
+            place.area = { width() - 40 - viewsWidth, 2, viewsWidth, CommandHeight };
+            place.split = viewsWidth - GlyphWidth;
+            m_places << place;
+            continue;
+        }
+        int const icon = isSeven && command.icon.isNull() ? 5 : 6 + 16 + 6;
+        place.area = { x, 2, icon + text + 7 + (command.menu ? (command.action ? GlyphWidth : 17) : 0), CommandHeight };
         if (command.menu && command.action)
             place.split = place.area.width() - GlyphWidth;
         // All after the first two may be behind the arrow.
@@ -752,8 +763,17 @@ void CommandBar::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
     bool const isClassic = IsClassicExplorer();
+    bool const isSeven = IsSeven() && !isClassic;
     if (isClassic) {
         painter.fillRect(rect(), ColorOf(ColorRole::ButtonFace));
+    } else if (isSeven) {
+        QLinearGradient back(0, 0, 0, height());
+        back.setColorAt(0, QColor(252, 254, 255));
+        back.setColorAt(0.45, QColor(236, 244, 252));
+        back.setColorAt(0.46, QColor(220, 230, 244));
+        back.setColorAt(1, QColor(221, 233, 247));
+        painter.fillRect(rect(), back);
+        painter.fillRect(0, height() - 1, width(), 1, QColor(182, 202, 227));
     } else {
         QLinearGradient back(0, 0, width(), 0);
         back.setColorAt(0, QColor(4, 80, 130));
@@ -763,9 +783,9 @@ void CommandBar::paintEvent(QPaintEvent*)
         DrawPart(painter, rect(), "commandmodule.modulebackground");
     }
     auto const press = [&](QRect const& area, char const* part, int state) { isClassic ? DrawClassicButton(painter, area, state) : DrawPart(painter, area, part, state); };
-    auto const write = [&painter, isClassic](QRect const& area, QString const& text) {
-        if (isClassic) {
-            painter.setPen(ColorOf(ColorRole::ButtonText));
+    auto const write = [&painter, isClassic, isSeven](QRect const& area, QString const& text) {
+        if (isClassic || isSeven) {
+            painter.setPen(isClassic ? ColorOf(ColorRole::ButtonText) : QColor(30, 57, 91));
             painter.drawText(area, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, text);
             return;
         }
@@ -787,15 +807,17 @@ void CommandBar::paintEvent(QPaintEvent*)
             press(area, "commandmodule.taskbutton", state);
         }
         command.icon.paint(&painter, area.left() + 6, area.top() + 4, 16, 16);
-        write(area.adjusted(28, -1, 0, -1), command.text);
-        if (command.menu && isClassic)
-            DrawTriangle(painter, { split > 0 ? area.left() + split + 12 : area.right() - 9, area.center().y() }, true, ColorOf(ColorRole::ButtonText));
+        // The views are only a picture there.
+        if (!IsSeven() || i != 1)
+            write(area.adjusted(IsSeven() && command.icon.isNull() ? 6 : 28, -1, 0, -1), command.text);
+        if (command.menu && (isClassic || isSeven))
+            DrawTriangle(painter, { split > 0 ? area.left() + split + 12 : area.right() - 9, area.center().y() }, true, isClassic ? ColorOf(ColorRole::ButtonText) : QColor(30, 57, 91));
         else if (command.menu)
             DrawPart(painter, { split > 0 ? area.left() + split + 6 : area.right() - 15, area.top() + 8, 13, 10 }, "commandmodule.menuglyph");
     }
     if (m_more.isValid()) {
         press(m_more, "commandmodule.taskbutton", stateOf(More));
-        if (isClassic)
+        if (isClassic || isSeven)
             write(m_more.adjusted(6, -2, 0, -2), QStringLiteral("\u00bb"));
         else
             DrawPart(painter, { m_more.left() + 3, m_more.top() + 5, 16, 16 }, "commandmodule.overflowglyph");
@@ -1034,6 +1056,9 @@ void ViewsPopup::keyPressEvent(QKeyEvent* event)
 
 static constexpr int LinkTop = 34;
 static constexpr int LinkHeight = 23;
+// Those of Windows 7 are in groups, like a tree.
+static constexpr int RowTop = 10;
+static constexpr int RowHeight = 21;
 
 LinksPane::LinksPane()
 {
@@ -1045,12 +1070,16 @@ LinksPane::LinksPane()
 void LinksPane::SetLinks(QList<Link> links)
 {
     m_links = std::move(links);
-    setMinimumHeight(LinkTop + int(m_links.size()) * LinkHeight + 8);
+    setMinimumHeight(IsSeven() ? RowTop + int(m_links.size()) * RowHeight + 8 : LinkTop + int(m_links.size()) * LinkHeight + 8);
     update();
 }
 
 int LinksPane::At(QPoint at) const
 {
+    if (IsSeven()) {
+        int const number = (at.y() - RowTop) / RowHeight;
+        return at.y() >= RowTop && number < m_links.size() && !m_links[number].name.isEmpty() ? number : -1;
+    }
     int const row = (at.y() - LinkTop) / LinkHeight;
     return at.y() >= LinkTop && row < m_links.size() ? row : -1;
 }
@@ -1060,6 +1089,18 @@ void LinksPane::paintEvent(QPaintEvent*)
     QPainter painter(this);
     bool const isClassic = IsClassicExplorer();
     painter.fillRect(rect(), VistaViewColor());
+    if (IsSeven()) {
+        for (int i = 0; i < m_links.size(); ++i) {
+            QRect const row(1, RowTop + i * RowHeight, width() - 3, RowHeight);
+            if (i == m_hovered)
+                isClassic ? painter.fillRect(row, ColorOf(ColorRole::Hilight)) : DrawPart(painter, row, "explorer::treeview.treeitem(hot)");
+            int const x = m_links[i].isHeading ? 20 : 30;
+            m_links[i].icon.paint(&painter, x, row.top() + 2, 16, 16);
+            painter.setPen(isClassic ? ColorOf(i == m_hovered ? ColorRole::HilightText : ColorRole::WindowText) : QColor(Qt::black));
+            painter.drawText(row.adjusted(x + 20, 0, -4, 0), Qt::AlignLeft | Qt::AlignVCenter, painter.fontMetrics().elidedText(m_links[i].name, Qt::ElideRight, width() - x - 25));
+        }
+        return;
+    }
     painter.setPen(isClassic ? ColorOf(ColorRole::WindowText) : QColor(115, 115, 115));
     painter.drawText(QRect(11, 8, width() - 12, 18), Qt::AlignLeft | Qt::AlignVCenter, tr("Favorite Links"));
     for (int i = 0; i < m_links.size(); ++i) {
@@ -1077,7 +1118,7 @@ void LinksPane::mouseMoveEvent(QMouseEvent* event)
 {
     if (int const row = At(event->position().toPoint()); row != m_hovered) {
         m_hovered = row;
-        setCursor(row >= 0 ? Qt::PointingHandCursor : Qt::ArrowCursor);
+        setCursor(row >= 0 && !IsSeven() ? Qt::PointingHandCursor : Qt::ArrowCursor);
         setToolTip(row >= 0 && m_links[row].path.startsWith(QLatin1Char('/')) ? m_links[row].path : QString());
         update();
     }
@@ -1085,7 +1126,7 @@ void LinksPane::mouseMoveEvent(QMouseEvent* event)
 
 void LinksPane::mouseReleaseEvent(QMouseEvent* event)
 {
-    if (int const row = At(event->position().toPoint()); row >= 0 && event->button() == Qt::LeftButton && rect().contains(event->position().toPoint()))
+    if (int const row = At(event->position().toPoint()); row >= 0 && !m_links[row].path.isEmpty() && event->button() == Qt::LeftButton && rect().contains(event->position().toPoint()))
         Q_EMIT Chosen(m_links[row].path);
 }
 
@@ -1200,6 +1241,11 @@ void DetailsPane::Set(Contents contents)
 
 void DetailsPane::PaintVistaBack(QPainter& painter)
 {
+    if (IsSeven()) {
+        painter.fillRect(rect(), QColor(241, 245, 251));
+        painter.fillRect(0, 0, width(), 1, QColor(214, 229, 245));
+        return;
+    }
     QLinearGradient back(0, 0, width(), 0);
     back.setColorAt(0, QColor(244, 252, 255));
     back.setColorAt(0.5, QColor(236, 251, 254));

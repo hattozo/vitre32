@@ -217,6 +217,18 @@ TEST(DesktopEntryParses)
     CHECK((parse("Name=A\nExec=view %U\n")->Command() == std::vector<std::string> { "view" }));
 }
 
+TEST(DesktopEntryHasActions)
+{
+    auto const path = std::filesystem::temp_directory_path() / ("vitre-actions-" + std::to_string(::getpid()) + ".desktop");
+    std::ofstream(path) << "[Desktop Entry]\nType=Application\nName=Web\nExec=sh %U\nActions=new;gone;private;\n"
+                           "[Desktop Action new]\nName=New Window\nExec=sh --new \"a b\"\n[Desktop Action private]\nName=Private\n";
+    auto entry = DesktopEntry::FromConfig(ConfigFile::Load(path).value(), "web.desktop", "").value();
+    entry.path = path;
+    auto const actions = entry.Actions();
+    CHECK(actions.size() == 1 && actions[0].name == "New Window" && (actions[0].command == std::vector<std::string> { "sh", "--new", "a b" }));
+    std::filesystem::remove(path);
+}
+
 TEST(PtyRunsProgram)
 {
     std::string error;

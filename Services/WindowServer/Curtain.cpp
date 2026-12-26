@@ -4,6 +4,7 @@
 #include "Input.h"
 #include "LayerSurface.h"
 #include "Server.h"
+#include "SessionLock.h"
 #include "Toplevel.h"
 
 #include <LibVitreCore/XdgPaths.h>
@@ -17,6 +18,8 @@ namespace Vitre {
 static constexpr int Step = 15;
 static constexpr int LookAgain = 20;
 static constexpr int LongestStart = 15000; // something may be wrong, which has to be seen
+static constexpr int LongestReturn = 4000;
+static constexpr int Settling = 150;       // until all of it is drawn
 static constexpr int LongestWait = 5000;   // for a program that closed it and is gone
 
 static std::int64_t Now() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
@@ -47,8 +50,43 @@ void Curtain::Begin()
     wl_event_source_timer_update(m_timer, LookAgain);
 }
 
+void Curtain::Leave()
+{
+    if (!IsWanted())
+        return;
+    m_isBeginning = false;
+    m_goal = 1;
+    Show(1);
+    wl_event_source_timer_update(m_timer, 0); // nobody sees it
+    for (auto const& then : std::exchange(m_then, {}))
+        then();
+}
+
+void Curtain::Return()
+{
+    if (!IsWanted())
+        return;
+    m_isBeginning = true;
+    m_isReturning = true;
+    m_readySince = 0;
+    m_goal = 1;
+    m_until = Now() + LongestReturn;
+    Show(1);
+    wl_event_source_timer_update(m_timer, LookAgain);
+}
+
 // Something that covers the screen, or a window that wants an answer
 bool Curtain::IsReady() const
+{
+    if (m_server.Lock().IsLocked())
+        return m_server.Lock().HasSurface();
+    if (m_isReturning && m_hadDesktop)
+        return HasDesktop();
+    auto const& windows = m_server.Toplevels();
+    return HasDesktop() || std::any_of(windows.begin(), windows.end(), [](auto const& window) { return window->IsMapped(); });
+}
+
+bool Curtain::HasDesktop() const
 {
     bool hasDesktop = false;
     bool hasPanel = false;
@@ -59,8 +97,7 @@ bool Curtain::IsReady() const
         hasDesktop = hasDesktop || handle->current.layer == ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND;
         hasPanel = hasPanel || handle->current.layer == ZWLR_LAYER_SHELL_V1_LAYER_TOP;
     }
-    auto const& windows = m_server.Toplevels();
-    return (hasDesktop && hasPanel) || std::any_of(windows.begin(), windows.end(), [](auto const& window) { return window->IsMapped(); });
+    return hasDesktop && hasPanel;
 }
 
 void Curtain::Close(std::function<void()> then)
@@ -70,6 +107,7 @@ void Curtain::Close(std::function<void()> then)
         return;
     }
     m_then.push_back(std::move(then));
+    m_hadDesktop = m_hadDesktop || HasDesktop();
     m_isBeginning = false;
     m_isDrawn = false;
     m_goal = 1;
@@ -95,10 +133,19 @@ void Curtain::Tick()
 {
     auto const now = Now();
     if (m_isBeginning) {
-        if (IsReady() || now >= m_until)
+        if (!IsReady())
+            m_readySince = 0;
+        else if (m_readySince == 0)
+            m_readySince = now;
+        bool const isReady = m_readySince > 0 && (!m_isReturning || now - m_readySince >= Settling);
+        if (isReady || now >= m_until) {
+            m_isReturning = false;
+            m_readySince = 0;
+            m_hadDesktop = m_hadDesktop || HasDesktop();
             Open();
-        else
+        } else {
             wl_event_source_timer_update(m_timer, LookAgain);
+        }
         return;
     }
     double const step = double(std::max<std::int64_t>(0, now - m_lastTick)) / (m_goal > 0 ? CloseTime : OpenTime);

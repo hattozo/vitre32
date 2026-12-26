@@ -3,6 +3,7 @@
 
 #include "UndoHistory.h"
 
+#include <LibVitreCore/XdgPaths.h>
 #include <LibVitreShell/ProgramFile.h>
 #include <LibVitreShell/RootFiles.h>
 #include <LibVitreWayland/ShellClient.h>
@@ -20,6 +21,7 @@
 #include <QImageReader>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QLocale>
 #include <QMessageBox>
 #include <QMimeDatabase>
@@ -49,6 +51,9 @@ static constexpr P::Permissions s_execute = P::ExeOwner | P::ExeGroup | P::ExeOt
 
 // Qt adds what the current user may do, which would also be set.
 static P::Permissions Permissions(QFileInfo const& file) { return file.permissions() & ~(P::ReadUser | P::WriteUser | P::ExeUser); }
+
+// Since Windows Vista, the window is higher, with the rows further apart.
+static bool IsVista() { return XdgPaths::IsSince("Vista"); }
 
 // The measures of the first page
 static constexpr int s_left = 13;
@@ -127,7 +132,7 @@ PropertiesDialog::PropertiesDialog(QFileInfo const& file, QWidget* parent)
 {
     setAttribute(Qt::WA_DeleteOnClose);
     setWindowTitle(tr("%1 Properties").arg(file.isRoot() ? file.filePath() : file.fileName()));
-    setFixedSize(361, 417);
+    setFixedSize(361, IsVista() ? 476 : 417);
     MarkAsDialog(*this);
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(6, 7, 6, 7);
@@ -172,17 +177,19 @@ QWidget* PropertiesDialog::MakeGeneralPage()
     m_name->setReadOnly(m_file.isRoot() || !QFileInfo(m_file.absolutePath()).isWritable());
     connect(m_name, &QLineEdit::textEdited, this, [this] { SetModified(true); });
 
-    AddLine(page, 54);
-    int y = 65;
     bool const isDirectory = m_file.isDir();
+    bool const isVista = IsVista();
+    AddLine(page, isVista ? 51 : 54);
+    int y = isVista ? 63 : 65;
+    int const step = isDirectory || isVista ? 26 : 20;
     auto const next = [&](QString const& name, QString const& value) {
         auto* label = AddRow(page, y, name, value);
-        y += isDirectory ? 26 : 20;
+        y += step;
         return label;
     };
     auto const line = [&] {
-        AddLine(page, y);
-        y += isDirectory ? 12 : 10;
+        AddLine(page, isVista ? y + 1 : y);
+        y += step == 26 ? 12 : 10;
     };
     if (!isDirectory) {
         next(tr("Type of file:"), TypeOf(m_file));
@@ -206,15 +213,17 @@ QWidget* PropertiesDialog::MakeGeneralPage()
             };
             show(program);
             auto* change = new QPushButton(tr("&Change..."), page);
-            change->setGeometry(s_left + s_width - 75, y - 4, 75, 23);
+            int const width = isVista ? 102 : 75;
+            change->setGeometry(s_left + s_width - width, y - 4, width, 23);
             change->setAutoDefault(false);
             connect(change, &QPushButton::clicked, this, [this, show] {
                 if (auto const id = m_launcher.ChooseDefault(m_file, this); !id.isEmpty())
                     show(m_launcher.Find(id));
             });
-            y += 20;
+            y += step;
         }
-        y += 2;
+        if (!isVista)
+            y += 2;
         line();
     } else {
         next(tr("Type:"), TypeOf(m_file));
@@ -233,7 +242,7 @@ QWidget* PropertiesDialog::MakeGeneralPage()
         next(tr("Accessed:"), Describe(m_file.lastRead()));
     }
     line();
-    y += 4;
+    y += isVista ? 2 : 4;
     AddText(page, s_left, y, s_values - s_left - 2, tr("Attributes:"));
     auto const box = [&](QString const& text, int x, int top, bool enabled) {
         auto* check = new QCheckBox(text, page);
@@ -283,7 +292,7 @@ void PropertiesDialog::AddSize(QWidget* page, int y, bool isDirectory, QLabel* c
     auto const waiting = isDirectory ? tr("Calculating...") : QString();
     int const width = s_left + s_width - s_values;
     auto* size = AddText(page, s_values, y, width, waiting, true);
-    auto* onDisk = AddText(page, s_values, y + (isDirectory ? 26 : 20), width, waiting, true);
+    auto* onDisk = AddText(page, s_values, y + (isDirectory || IsVista() ? 26 : 20), width, waiting, true);
     auto const blocks = [](QString const& path) {
         struct stat info {};
         return ::lstat(QFile::encodeName(path).constData(), &info) == 0 ? qint64(info.st_blocks) * 512 : 0;
@@ -330,6 +339,10 @@ void PropertiesDialog::AddSize(QWidget* page, int y, bool isDirectory, QLabel* c
 QWidget* PropertiesDialog::MakeSecurityPage()
 {
     auto* page = new QWidget;
+    if (IsVista()) {
+        FillSecurityPage(page);
+        return page;
+    }
     AddRow(page, 14, tr("Owner:"), m_file.owner());
     AddRow(page, 36, tr("Group:"), m_file.group());
     auto* group = new QGroupBox(tr("Permissions"), page);
@@ -358,6 +371,59 @@ QWidget* PropertiesDialog::MakeSecurityPage()
     return page;
 }
 
+// As in Windows Vista: who, and what they may do. Everyone has boxes of their own, of
+// which only those of the one that is chosen are seen.
+void PropertiesDialog::FillSecurityPage(QWidget* page)
+{
+    AddText(page, s_left, 12, 80, tr("Object name:"));
+    AddText(page, 92, 12, s_left + s_width - 92, m_file.filePath(), true);
+    auto* label = new QLabel(tr("&Group or user names:"), page);
+    label->setGeometry(s_left, 41, s_width, s_rowHeight);
+    auto* people = new QListWidget(page);
+    label->setBuddy(people);
+    people->setGeometry(s_left, 58, s_width, 96);
+    people->setIconSize({ 16, 16 });
+    auto const several = QIcon::fromTheme(QStringLiteral("system-users"));
+    auto const one = QIcon::fromTheme(QStringLiteral("user-info"), several);
+    QStringList const names { m_file.owner(), m_file.group(), tr("Everyone") };
+    people->addItem(new QListWidgetItem(one, tr("%1 (owner)").arg(names[0])));
+    people->addItem(new QListWidgetItem(several, tr("%1 (group)").arg(names[1])));
+    people->addItem(new QListWidgetItem(several, names[2]));
+    if (IsProtected()) {
+        auto* note = new QLabel(tr("Changing them needs the password of an administrator."), page);
+        note->setGeometry(s_left, 162, s_width, s_rowHeight);
+    }
+    auto* title = AddText(page, s_left, 195, 200, {});
+    AddText(page, 220, 195, 60, tr("Allow"))->setAlignment(Qt::AlignHCenter | Qt::AlignVCenter);
+    auto* frame = new QFrame(page);
+    frame->setFrameStyle(int(QFrame::StyledPanel) | int(QFrame::Sunken));
+    frame->setGeometry(s_left, 213, s_width, 123);
+    frame->setBackgroundRole(QPalette::Base);
+    frame->setAutoFillBackground(true);
+    std::array<QString, 3> const rights { tr("Read"), tr("Write"), m_file.isDir() ? tr("Enter") : tr("Execute") };
+    for (std::size_t i = 0; i < m_boxes.size(); ++i) {
+        int const y = 10 + int(i % 3) * 20;
+        if (i < 3)
+            (new QLabel(rights[i], frame))->setGeometry(12, y, 180, 16);
+        auto* box = m_boxes[i] = new QCheckBox(frame);
+        box->setGeometry(230, y, 16, 16);
+        box->setAccessibleName(names[qsizetype(i / 3)] + QLatin1Char(' ') + rights[i % 3]);
+        box->setEnabled(m_editable);
+        connect(box, &QCheckBox::clicked, this, [this, i](bool on) {
+            m_permissions.setFlag(s_flags[i], on);
+            ShowPermissions();
+            SetModified(true);
+        });
+    }
+    auto const choose = [this, title, names](int row) {
+        title->setText(title->fontMetrics().elidedText(tr("Permissions for %1").arg(names.value(row)), Qt::ElideRight, title->width()));
+        for (std::size_t i = 0; i < m_boxes.size(); ++i)
+            m_boxes[i]->setVisible(int(i / 3) == row);
+    };
+    connect(people, &QListWidget::currentRowChanged, this, choose);
+    people->setCurrentRow(0);
+}
+
 void PropertiesDialog::ShowPermissions()
 {
     for (std::size_t i = 0; i < m_boxes.size(); ++i)
@@ -371,7 +437,7 @@ QWidget* PropertiesDialog::MakeDetailsPage()
 {
     auto* page = new QWidget;
     auto* list = new QTreeWidget(page);
-    list->setGeometry(s_left, 12, s_width, 324);
+    list->setGeometry(s_left, 12, s_width, IsVista() ? 358 : 324);
     list->setHeaderLabels({ tr("Property"), tr("Value") });
     list->setRootIsDecorated(false);
     list->setIndentation(0);
@@ -383,6 +449,11 @@ QWidget* PropertiesDialog::MakeDetailsPage()
         item->setFlags(Qt::ItemIsEnabled);
         item->setFirstColumnSpanned(true);
         auto font = list->font();
+        // Blue since Windows Vista
+        if (IsVista()) {
+            item->setForeground(0, QColor(30, 57, 145));
+            return;
+        }
         font.setBold(true);
         item->setFont(0, font);
     };

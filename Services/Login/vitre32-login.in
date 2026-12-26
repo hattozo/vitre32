@@ -37,4 +37,4 @@ if [ -w /var/lib/Vitre32/Login ]; then
     export XDG_CACHE_HOME=/var/lib/Vitre32/Login
 fi
 export VITRE_LOGIN="@CMAKE_INSTALL_FULL_BINDIR@/vitre32-login"
-exec "@VITRE_PROGRAMS@/WindowServer" -- "@VITRE_PROGRAMS@/Login"
+exec "@VITRE_PROGRAMS@/WindowServer" --no-xwayland -- "@VITRE_PROGRAMS@/Login"

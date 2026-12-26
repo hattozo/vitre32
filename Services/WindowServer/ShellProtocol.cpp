@@ -159,12 +159,16 @@ static struct vitre_shell_v1_interface const s_implementation = {
                 vitre_shell_v1_send_curtain_closed(resource);
         });
     },
+    .add_thumbnail = [](wl_client*, wl_resource* resource, wl_resource* surface, wl_resource* handle, std::int32_t x, std::int32_t y, std::int32_t width, std::int32_t height) {
+        if (auto* shell = From(resource))
+            shell->Effects().ShowThumbnail(wlr_surface_from_resource(surface), shell->ToplevelOf(handle), { x, y, std::max(0, width), std::max(0, height) }, true);
+    },
 };
 
 ShellProtocol::ShellProtocol(Server& server)
     : m_server(server)
     , m_effects(server)
-    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 13, this, Bind))
+    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 14, this, Bind))
 {
 }
 

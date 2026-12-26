@@ -33,7 +33,14 @@ Result ImportIso(std::filesystem::path const& iso, std::filesystem::path const& 
 
 // Imports the current edition again if that was done by an older version of this
 // program and the ISO is still there. Returns whether it did. Throws Error.
+//
+// That takes a while, so it happens during a session and only prepares the new one,
+// which the next session begins with.
 bool Update();
+// What an import by this version of the program has as [Import] Format
+char const* FormatVersion();
+// Puts it into place, at once. Returns whether there was one.
+bool UsePrepared();
 
 // Writes all icons, cursors and bitmaps of a program for Windows as PNG files.
 // This is how the numbers in Base/Res/Import were found.

@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#pragma once
+
+#include <LibVitreCore/ConfigFile.h>
+
+#include <QWidget>
+
+class QAbstractButton;
+class QCheckBox;
+class QComboBox;
+class QLabel;
+class QPushButton;
+class QRadioButton;
+class QSlider;
+
+namespace Vitre {
+
+// A page of the Control Panel with controls, which takes the place of a dialog
+class SettingsPage : public QWidget {
+    Q_OBJECT
+public:
+    // Null if there is none with this name.
+    static SettingsPage* Make(QString const& page, QWidget* parent);
+    // Whether links stand at its left
+    virtual bool HasPane() const { return true; }
+
+Q_SIGNALS:
+    void Left(); // with "Save changes" or "Cancel"
+    void Chosen(QString const& page);
+
+protected:
+    explicit SettingsPage(QWidget* parent);
+    QLabel* AddTitle(QString const&, int x, int y);
+    QLabel* AddText(QString const&, int x, int y, int width, bool isGray = false);
+    // Text that can be clicked
+    QAbstractButton* AddLink(QString const&, int x, int y);
+    // The gray strip below, with buttons that keep to the right
+    void AddFoot(QString const& accept);
+    virtual void Accept() { Q_EMIT Left(); }
+    virtual void Cancel() { Q_EMIT Left(); }
+    void paintEvent(QPaintEvent*) override;
+    void resizeEvent(QResizeEvent*) override;
+
+    static ConfigFile Settings();
+    static void Save(ConfigFile const&);
+
+    QPushButton* m_accept { nullptr };
+    QPushButton* m_cancel { nullptr };
+};
+
+}

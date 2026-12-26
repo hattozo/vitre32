@@ -8,6 +8,8 @@
 #include "RowLayout.h"
 #include "StatusNotifier.h"
 
+#include <LibVitreCore/XdgPaths.h>
+
 #include <QContextMenuEvent>
 #include <QHBoxLayout>
 #include <QMouseEvent>
@@ -104,7 +106,7 @@ TrayWidget::TrayWidget(QWidget* parent)
     , m_layout(new RowLayout(this))
 {
     m_layout->setContentsMargins(0, 0, 0, 0);
-    m_layout->setSpacing(2);
+    m_layout->setSpacing(XdgPaths::IsSince("7") ? 8 : 2);
     auto& host = StatusNotifierHost::Instance();
     connect(&host, &StatusNotifierHost::ItemAdded, this, &TrayWidget::Add);
     connect(&host, &StatusNotifierHost::ItemRemoved, this, [this](TrayItem* item) {

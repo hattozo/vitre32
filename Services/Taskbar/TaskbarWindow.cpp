@@ -16,6 +16,7 @@
 #include "NetworkApplet.h"
 #include "QuickLaunch.h"
 #include "RowLayout.h"
+#include "SuperBar.h"
 #include "TrayWidget.h"
 #include "VolumeApplet.h"
 #include "WorkspacePicker.h"
@@ -85,7 +86,7 @@ bool TaskbarWindow::HasSkin()
     return skin && skin->Has("taskbar.backgroundbottom");
 }
 
-int TaskbarWindow::Height() { return HasSkin() ? 30 : 28; }
+int TaskbarWindow::Height() { return HasSevenLook() ? 40 : HasSkin() ? 30 : 28; }
 int TaskbarWindow::Thickness()
 {
     if (!IsVerticalBar())
@@ -155,6 +156,12 @@ TaskbarWindow::TaskbarWindow()
     connect(m_startButton, &QWidget::customContextMenuRequested, this, [this] {
         auto* menu = new QMenu(this);
         menu->setAttribute(Qt::WA_DeleteOnClose);
+        if (XdgPaths::IsSince("7")) {
+            menu->addAction(tr("P&roperties"), this, [] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/TaskbarSettings") }); });
+            menu->addAction(tr("O&pen Windows Explorer"), this, [] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager") }); });
+            menu->popup(BesideTaskbar(*this, m_startButton->mapToGlobal(QPoint(0, 0)), menu->sizeHint()));
+            return;
+        }
         menu->addAction(tr("&Open"), this, &TaskbarWindow::OpenSystemMenu, Qt::QueuedConnection);
         menu->addAction(tr("&Explore"), this, [] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager") }); });
         menu->addSeparator();
@@ -202,6 +209,10 @@ TaskbarWindow::TaskbarWindow()
     connect(m_sorter, &ButtonSorter::Dropped, this, &TaskbarWindow::ReturnFocus);
     connect(m_quickLaunch, &QuickLaunch::Rearranged, this, &TaskbarWindow::ReturnFocus);
     layout->addLayout(m_windowLayout, 1);
+    m_superBar = new SuperBar(m_launcher, m_shell, *this);
+    connect(m_superBar, &SuperBar::Dropped, this, &TaskbarWindow::ReturnFocus);
+    connect(m_superBar, &SuperBar::WindowMenuRequested, this, &TaskbarWindow::ShowWindowMenu);
+    layout->addWidget(m_superBar, 1);
     m_windowLayout->addStretch(1);
     for (auto* window : m_shell.Windows())
         AddWindow(window);
@@ -235,7 +246,7 @@ void TaskbarWindow::ApplySkin()
     // There, the Start button lies on the taskbar and is higher.
     if (isVista) {
         auto const orb = OrbMargins();
-        row->setContentsMargins(isVertical ? QMargins(0, 48, 0, 0) : QMargins(58, orb.top(), 0, orb.bottom()));
+        row->setContentsMargins(isVertical ? QMargins(0, 48, 0, 0) : QMargins(HasSevenLook() ? 60 : 58, orb.top(), 0, orb.bottom()));
     } else if (hasSkin) {
         row->setContentsMargins(0, 0, 0, 0);
     } else {
@@ -249,7 +260,7 @@ void TaskbarWindow::ApplySkin()
         row->insertWidget(0, m_startButton);
     }
     if (isVista)
-        m_startButton->move(isVertical ? 1 : 0, 0);
+        m_startButton->move(isVertical ? (HasSevenLook() ? 4 : 1) : 0, 0);
     int const inside = Thickness() - row->contentsMargins().left() - row->contentsMargins().right();
     m_tray->setMinimumSize(0, 0);
     m_tray->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
@@ -258,7 +269,8 @@ void TaskbarWindow::ApplySkin()
         m_trayRow->setContentsMargins(isVista ? QMargins(2, 19, 2, 5) : hasSkin ? QMargins(2, 19, 2, 4) : QMargins(1, 3, 1, 3));
     } else {
         m_tray->setFixedHeight(hasSkin ? Height() : 22);
-        m_trayRow->setContentsMargins(isVista ? QMargins(19, 0, 2, 0) : hasSkin ? QMargins(19, 2, 4, 0) : QMargins(IsSetOff() ? 8 : 4, 1, 1, 1));
+        m_trayRow->setSpacing(HasSevenLook() ? 8 : 2);
+        m_trayRow->setContentsMargins(isVista ? QMargins(19, 0, HasSevenLook() ? 0 : 2, 0) : hasSkin ? QMargins(19, 2, 4, 0) : QMargins(IsSetOff() ? 8 : 4, 1, 1, 1));
     }
     m_trayRow->SetWrapWidth(isVertical ? inside : 0);
     for (auto* child : { static_cast<QWidget*>(findChild<TrayWidget*>()), static_cast<QWidget*>(m_quickLaunch) }) {
@@ -272,7 +284,13 @@ void TaskbarWindow::ApplySkin()
     else
         m_quickLaunch->setFixedHeight(22);
     m_windowLayout->setSpacing(hasSkin ? 0 : 3);
-    bool const hasGrippers = !isVertical && !IsLocked();
+    bool const isSeven = HasSevenLook();
+    if (isSeven)
+        m_quickLaunch->setFixedSize(0, 0);
+    m_superBar->setVisible(isSeven);
+    row->setStretchFactor(m_windowLayout, isSeven ? 0 : 1);
+    m_showDesktop->setVisible(isSeven);
+    bool const hasGrippers = !isVertical && !IsLocked() && !isSeven;
     m_secondGripper->setVisible(hasGrippers);
     m_quickLaunchGripper->setVisible(hasGrippers && !m_quickLaunch->isHidden());
     // Without them there is some space instead.
@@ -346,6 +364,9 @@ void TaskbarWindow::AddTray(QBoxLayout& layout)
     row->addWidget(new ClockWidget);
     layout.addSpacing(2);
     layout.addWidget(tray);
+    m_showDesktop = new ShowDesktopButton;
+    connect(static_cast<ShowDesktopButton*>(m_showDesktop), &QAbstractButton::clicked, &m_shell, &ShellClient::ToggleShowDesktop);
+    layout.addWidget(m_showDesktop);
 }
 
 void TaskbarWindow::AddWindow(ShellWindow* window)
@@ -424,6 +445,13 @@ void TaskbarWindow::Regroup()
     for (auto* window : m_shell.Windows())
         ++counts[ProgramOf(*window)];
     QStringList grouped;
+    if (HasSevenLook()) {
+        for (auto* button : std::as_const(m_buttons))
+            button->hide();
+        for (auto* button : std::as_const(m_groups))
+            button->hide();
+        return;
+    }
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
     if (HasVistaLook() && settings.GetBool("Taskbar", "Group").value_or(true)) {
         // Those of the program with the most windows first, until all have space
@@ -652,21 +680,22 @@ void TaskbarWindow::contextMenuEvent(QContextMenuEvent* event)
     using Arrangement = ShellClient::Arrangement;
     bool const hasWindows = !m_shell.Windows().isEmpty();
     bool const isVista = XdgPaths::IsSince("Vista");
-    for (auto const& [text, arrangement] : { std::pair { isVista ? tr("Casca&de Windows") : tr("Ca&scade Windows"), Arrangement::Cascade },
-             { isVista ? tr("Show Windows S&tacked") : tr("Tile Windows &Horizontally"), Arrangement::TileHorizontally },
-             { isVista ? tr("Show Windows S&ide by Side") : tr("Tile Windows V&ertically"), Arrangement::TileVertically } })
+    bool const isSeven = XdgPaths::IsSince("7");
+    for (auto const& [text, arrangement] : { std::pair { isSeven ? tr("Casca&de windows") : isVista ? tr("Casca&de Windows") : tr("Ca&scade Windows"), Arrangement::Cascade },
+             { isSeven ? tr("Show windows s&tacked") : isVista ? tr("Show Windows S&tacked") : tr("Tile Windows &Horizontally"), Arrangement::TileHorizontally },
+             { isSeven ? tr("Show windows s&ide by side") : isVista ? tr("Show Windows S&ide by Side") : tr("Tile Windows V&ertically"), Arrangement::TileVertically } })
         menu->addAction(text, this, [this, arrangement] { m_shell.ArrangeWindows(arrangement); })->setEnabled(hasWindows);
     if (XdgPaths::Edition() == "2000")
         menu->addSeparator();
-    menu->addAction(XdgPaths::Edition() == "2000" ? tr("&Minimize All Windows") : tr("&Show the Desktop"), this, [this] {
+    menu->addAction(XdgPaths::Edition() == "2000" ? tr("&Minimize All Windows") : XdgPaths::IsSince("7") ? tr("&Show the desktop") : tr("&Show the Desktop"), this, [this] {
         for (auto* window : m_shell.Windows())
             window->SetMinimized(true);
     })->setEnabled(hasWindows);
     menu->addSeparator();
-    menu->addAction(XdgPaths::Edition() == "2000" ? tr("Tas&k Manager...") : tr("Tas&k Manager"), this, [run] { run("SystemMonitor"); });
+    menu->addAction(XdgPaths::Edition() == "2000" ? tr("Tas&k Manager...") : isSeven ? tr("Start Tas&k Manager") : tr("Tas&k Manager"), this, [run] { run("SystemMonitor"); });
     menu->addSeparator();
     if (XdgPaths::Edition() != "2000") {
-        auto* lock = menu->addAction(tr("&Lock the Taskbar"), this, [] {
+        auto* lock = menu->addAction(XdgPaths::IsSince("7") ? tr("&Lock the taskbar") : tr("&Lock the Taskbar"), this, [] {
             auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
             settings.Set("Taskbar", "Locked", IsLocked() ? "false" : "true");
             settings.Save(XdgPaths::SettingsFile());
@@ -821,7 +850,7 @@ void TaskbarWindow::paintEvent(QPaintEvent*)
         painter.fillRect(rect(), Qt::transparent);
         painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
         QtCanvas canvas(painter);
-        theme.GetSkin()->Draw(canvas, FromQRect(rect().marginsRemoved(OrbMargins())), (HasGlassLook() ? "taskbarcomposited::taskbar.background" : "taskbar.background") + side);
+        theme.GetSkin()->Draw(canvas, FromQRect(rect().marginsRemoved(OrbMargins())), (HasSevenLook() ? (HasGlassLook() ? "taskbar2composited::taskbar.background" : "taskbar2::taskbar.background") : HasGlassLook() ? "taskbarcomposited::taskbar.background" : "taskbar.background") + side);
         return;
     }
     if (HasSkin()) {

@@ -36,9 +36,17 @@ public:
 
     void OutputsChanged();
 
+    // Another user is at the screen, and later this one again. Meanwhile, wlroots takes
+    // all screens away, so the desktop, the taskbar and a locked screen are made anew:
+    // that happens in the dark.
+    void Leave();
+    void Return();
+    bool IsReturning() const { return m_isReturning; }
+
 private:
     void Tick();
     bool IsReady() const;
+    bool HasDesktop() const;
     void Show(double level);
 
     Server& m_server;
@@ -49,6 +57,9 @@ private:
     std::int64_t m_lastTick { 0 };
     std::int64_t m_until { 0 }; // when it opens by itself
     bool m_isBeginning { false };
+    bool m_isReturning { false };
+    bool m_hadDesktop { false };
+    std::int64_t m_readySince { 0 };
     bool m_isDrawn { false };
     std::vector<std::function<void()>> m_then;
 };

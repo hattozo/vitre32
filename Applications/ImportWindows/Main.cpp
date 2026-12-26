@@ -29,18 +29,22 @@ int main(int argc, char** argv)
         }
         if (arguments.size() == 1 && arguments[0] == "--update") {
             if (Import::Update())
-                std::cout << "Imported again, as this version of Vitre32 uses more of the ISO\n";
+                std::cout << "Imported again for the next session, as this version of Vitre32 uses more of the ISO\n";
             return 0;
         }
-        if ((arguments.size() == 2 || arguments.size() == 3) && arguments[0] == "--share") {
+        if (arguments.size() == 1 && arguments[0] == "--use-prepared") {
+            Import::UsePrepared();
+            return 0;
+        }
+        if (arguments.size() >= 2 && arguments.size() <= 4 && arguments[0] == "--share") {
             auto const shared = Import::Share(arguments[1]);
             std::cout << "Copied to " << shared.string() << '\n';
-            if (arguments.size() == 3)
-                Import::ShareSettings(arguments[2], Import::LoginSettings, shared.filename().string());
+            if (arguments.size() >= 3)
+                Import::ShareSettings(arguments[2], Import::LoginSettings, shared.filename().string(), arguments.size() == 4 ? std::filesystem::path(arguments[3]) : std::filesystem::path());
             return 0;
         }
-        if (arguments.size() == 2 && arguments[0] == "--share-settings") {
-            Import::ShareSettings(arguments[1]);
+        if ((arguments.size() == 2 || arguments.size() == 3) && arguments[0] == "--share-settings") {
+            Import::ShareSettings(arguments[1], Import::LoginSettings, {}, arguments.size() == 3 ? std::filesystem::path(arguments[2]) : std::filesystem::path());
             return 0;
         }
         std::filesystem::path target;
@@ -52,8 +56,9 @@ int main(int argc, char** argv)
         if (arguments.size() != next + 1 || arguments[next].starts_with("--")) {
             std::cerr << "Usage: ImportWindows [--to DIRECTORY] WINDOWS.ISO\n"
                          "       ImportWindows --update\n"
-                         "       ImportWindows --share IMPORT [SETTINGS.INI]\n"
-                         "       ImportWindows --share-settings SETTINGS.INI\n"
+                         "       ImportWindows --use-prepared\n"
+                         "       ImportWindows --share IMPORT [SETTINGS.INI [PICTURE]]\n"
+                         "       ImportWindows --share-settings SETTINGS.INI [PICTURE]\n"
                          "       ImportWindows --style THEME.MSSTYLES\n"
                          "       ImportWindows --dump PROGRAM.EXE DIRECTORY\n";
             return 2;

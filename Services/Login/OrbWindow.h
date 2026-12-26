@@ -29,6 +29,7 @@ protected:
 private:
     void Finish();
     QList<QPixmap> m_pictures;
+    QPixmap m_flag; // the pictures of the start of Windows 7, below each other
     QElapsedTimer m_clock;
     QTimer m_timer;
 };

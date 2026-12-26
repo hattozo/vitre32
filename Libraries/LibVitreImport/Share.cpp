@@ -20,6 +20,7 @@ namespace fs = std::filesystem;
 
 static constexpr auto s_directoryMode = fs::perms(0755);
 static constexpr auto s_fileMode = fs::perms(0644);
+static constexpr std::uintmax_t s_largestPicture = 64 << 20;
 
 static void CopyFile(fs::path const& from, fs::path const& to)
 {
@@ -121,9 +122,10 @@ fs::path Share(fs::path const& import, fs::path const& target)
     }
 }
 
-void ShareSettings(fs::path const& settings, fs::path const& target, std::string const& chosen)
+void ShareSettings(fs::path const& settings, fs::path const& target, std::string const& chosen, fs::path const& picture)
 {
     auto const mine = ConfigFile::Load(settings).value_or(ConfigFile {});
+    auto const before = ConfigFile::Load(target).value_or(ConfigFile {});
     ConfigFile shared;
     auto const take = [&](std::string const& section, std::initializer_list<char const*> keys) {
         for (auto const* key : keys) {
@@ -132,7 +134,12 @@ void ShareSettings(fs::path const& settings, fs::path const& target, std::string
         }
     };
     // Without the artwork of that version, the usual look is better.
-    auto const edition = chosen.empty() ? mine.Get("Shell", "Edition").value_or("") : chosen;
+    auto const own = [&](char const* key) { return mine.Get("Login", key) ? mine.Get("Login", key) : before.Get("Login", key); };
+    auto const edition = !chosen.empty() ? chosen : own("Edition") ? *own("Edition") : mine.Get("Shell", "Edition").value_or("");
+    if (own("Edition") && *own("Edition") == edition)
+        shared.Set("Login", "Edition", edition);
+    if (auto const orb = own("ShowOrb"))
+        shared.Set("Login", "ShowOrb", *orb == "true" ? "true" : "false");
     std::error_code missing;
     if (IsSupported(edition) && fs::is_directory(target.parent_path().parent_path().parent_path() / "Windows" / edition, missing))
     {
@@ -145,11 +152,29 @@ void ShareSettings(fs::path const& settings, fs::path const& target, std::string
         if (section.starts_with("Monitor "))
             take(section, { "Mode", "Scale", "Position" });
     }
-    auto const before = ::umask(022);
+    auto const mask = ::umask(022);
     std::error_code ec;
     fs::create_directories(target.parent_path(), ec);
+    // Only this one place can be its background, whatever the settings say.
+    auto const background = target.parent_path() / "Background";
+    if (!picture.empty()) {
+        std::error_code ignored;
+        if (fs::file_size(picture, ignored) > s_largestPicture)
+            throw Error(picture.string() + " is too large");
+        auto const next = background.string() + ".new";
+        fs::remove(next, ignored);
+        CopyFile(picture, next);
+        fs::permissions(next, s_fileMode);
+        fs::rename(next, background);
+        shared.Set("Login", "Background", background.string());
+    } else if (own("Background").value_or("").empty()) {
+        std::error_code ignored;
+        fs::remove(background, ignored);
+    } else if (std::error_code missing; fs::is_regular_file(background, missing)) {
+        shared.Set("Login", "Background", background.string());
+    }
     bool const saved = shared.Save(target);
-    ::umask(before);
+    ::umask(mask);
     if (saved)
         fs::permissions(target, s_fileMode, ec);
     if (!saved || ec)

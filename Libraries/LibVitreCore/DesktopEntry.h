@@ -23,6 +23,13 @@ struct DesktopEntry {
     bool terminal { false };
     bool hidden { false }; // not for menus, but it may still name a window
 
+    // What else it can do, such as opening a new window: a name and a command
+    struct Action {
+        std::string name;
+        std::vector<std::string> command;
+    };
+    std::vector<Action> Actions() const;
+
     // Empty if it isn't a program, or not one for this desktop.
     static std::optional<DesktopEntry> FromConfig(ConfigFile const&, std::string id, std::string const& locale);
 

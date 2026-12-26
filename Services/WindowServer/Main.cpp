@@ -22,6 +22,7 @@ static void PrintUsage(std::ostream& out)
            "  --socket NAME           the Wayland socket to create\n"
            "  --allow-virtual-input   let clients send fake input, for tests and remote\n"
            "                          control\n"
+           "  --no-xwayland           only for Wayland programs, which starts faster\n"
            "  --debug                 log more\n"
            "  --help                  show this text\n";
 }
@@ -42,6 +43,8 @@ int main(int argc, char** argv)
         }
         if (argument == "--allow-virtual-input") {
             options.allowVirtualInput = true;
+        } else if (argument == "--no-xwayland") {
+            options.hasXwayland = false;
         } else if (argument == "--debug") {
             importance = WLR_DEBUG;
         } else if (argument == "--socket" && i + 1 < argc) {

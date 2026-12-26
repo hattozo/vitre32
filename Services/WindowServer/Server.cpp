@@ -69,7 +69,7 @@ Server::~Server()
     m_shell.reset();
     m_input.reset();
     for (auto* listener : { &m_bell, &m_newOutput, &m_layoutChange, &m_newToplevel, &m_newPopup, &m_newLayerSurface, &m_newDecoration,
-             &m_newLegacyDecoration, &m_requestActivate, &m_applyOutputs, &m_testOutputs, &m_captureToplevel, &m_newIdleInhibitor })
+             &m_newLegacyDecoration, &m_requestActivate, &m_applyOutputs, &m_testOutputs, &m_captureToplevel, &m_newIdleInhibitor, &m_sessionActive })
         listener->Disconnect();
     // The backend destroys the outputs, which then remove themselves.
     if (m_backend)
@@ -323,7 +323,12 @@ void Server::CreateGlobals()
     });
 
     m_shell = std::make_unique<ShellProtocol>(*this);
-    m_xwayland = Xwayland::Create(*this, compositor, [this] { StartCommand(); });
+    if (m_options.hasXwayland)
+        m_xwayland = Xwayland::Create(*this, compositor, [this] { StartCommand(); });
+    // Another user comes to the screen, or this one comes back.
+    if (m_session) {
+        m_sessionActive.Connect(m_session->events.active, [this](void*) { m_session->active ? m_curtain->Return() : m_curtain->Leave(); });
+    }
 }
 
 // Theme
@@ -369,7 +374,7 @@ void Server::LoadAppearance()
         m_input->ReloadCursorTheme();
     }
     // Keep the old theme if the new one can't be read.
-    m_theme = Theme::Load(Theme::ActivePath()).value_or(m_theme);
+    m_theme = Theme::LoadActive().value_or(m_theme);
     LoadGlass();
     m_titleText = std::make_unique<TextRenderer>(m_theme, true);
     m_menuText = std::make_unique<TextRenderer>(m_theme, false);

@@ -16,8 +16,8 @@ if [ "${1:-}" = --try ]; then
     case ${2:-} in
     2000) scheme='Windows Standard' ;;
     XP) scheme='Windows XP style - Default (blue)' ;;
-    Vista) scheme='Windows Aero' ;;
-    *) echo "Run.sh: --try needs 2000, XP or Vista" >&2; exit 2 ;;
+    Vista | 7) scheme='Windows Aero' ;;
+    *) echo "Run.sh: --try needs 2000, XP, Vista or 7" >&2; exit 2 ;;
     esac
     if [ ! -d "${XDG_DATA_HOME:-$HOME/.local/share}/Vitre32/Windows/$2" ] && [ "$2" != 2000 ]; then
         echo "Run.sh: import its ISO first: $build/Bin/ImportWindows WINDOWS.ISO" >&2

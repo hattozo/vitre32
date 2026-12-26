@@ -59,16 +59,16 @@ static std::string Unescape(std::string_view text)
 }
 
 // de_AT.UTF-8 looks for Name[de_AT], then Name[de], then Name.
-static std::string Translated(ConfigFile const& file, std::string const& key, std::string locale)
+static std::string Translated(ConfigFile const& file, std::string const& key, std::string locale, std::string_view section = s_section)
 {
     locale = locale.substr(0, locale.find_first_of(".@"));
     for (auto const& name : { locale, locale.substr(0, locale.find('_')) }) {
         if (name.empty())
             continue;
-        if (auto value = file.Get(s_section, key + '[' + name + ']'))
+        if (auto value = file.Get(section, key + '[' + name + ']'))
             return Unescape(*value);
     }
-    return Unescape(file.Get(s_section, key).value_or(""));
+    return Unescape(file.Get(section, key).value_or(""));
 }
 
 static bool IsInstalled(std::string const& program)
@@ -101,7 +101,7 @@ std::optional<DesktopEntry> DesktopEntry::FromConfig(ConfigFile const& file, std
     entry.exec = get("Exec");
     entry.icon = get("Icon");
     // What later versions call it. Both are for Vista and later without a name of its own.
-    for (auto const* edition : { "Vista", "XP" }) {
+    for (auto const* edition : { "7", "Vista", "XP" }) {
         if (auto const name = Translated(file, std::string("X-Vitre32-Name-") + edition, locale); !name.empty() && XdgPaths::IsSince(edition)) {
             entry.name = name;
             break;
@@ -239,9 +239,8 @@ std::vector<std::filesystem::path> ApplicationDirs()
     return dirs;
 }
 
-std::vector<DesktopEntry> LoadDesktopEntries()
+static std::string Locale()
 {
-    namespace fs = std::filesystem;
     std::string locale;
     for (auto const* name : { "LC_ALL", "LC_MESSAGES", "LANG" }) {
         if (auto const* value = std::getenv(name); value && *value) {
@@ -249,6 +248,30 @@ std::vector<DesktopEntry> LoadDesktopEntries()
             break;
         }
     }
+    return locale;
+}
+
+std::vector<DesktopEntry::Action> DesktopEntry::Actions() const
+{
+    std::vector<Action> actions;
+    auto const file = ConfigFile::Load(path);
+    if (!file)
+        return actions;
+    for (auto const& action : SplitList(file->Get(s_section, "Actions").value_or(""))) {
+        auto const section = "Desktop Action " + action;
+        auto program = *this;
+        program.exec = Unescape(file->Get(section, "Exec").value_or(""));
+        auto const title = Translated(*file, "Name", Locale(), section);
+        if (auto command = program.Command(); !command.empty() && !title.empty())
+            actions.push_back({ title, std::move(command) });
+    }
+    return actions;
+}
+
+std::vector<DesktopEntry> LoadDesktopEntries()
+{
+    namespace fs = std::filesystem;
+    auto const locale = Locale();
 
     std::vector<DesktopEntry> entries;
     std::set<std::string> seen;

@@ -733,7 +733,7 @@ TEST(ImportsFromAnImage)
     CHECK(pack("-twim", "wim", "iso/sources/install.wim") == 0);
     CHECK(pack("-tzip", "iso", "vista.iso") == 0);
 
-    CHECK(Identify(root / "vista.iso") == "Vista" && IsSupported("Vista") && IsReady("Vista") && !IsReady("7"));
+    CHECK(Identify(root / "vista.iso") == "Vista" && IsSupported("Vista") && IsReady("Vista") && IsReady("7"));
     auto const result = ImportIso(root / "vista.iso", root / "out");
     CHECK(result.edition == "Vista" && result.directory == root / "out/Vista");
     auto const icons = result.directory / "Icons/Vitre32-Vista";
@@ -1070,4 +1070,62 @@ TEST(SharesOnlyLayouts)
     // Someone without settings gets the defaults back.
     ShareSettings(directory.Path() / "none.ini", target);
     CHECK(Vitre::ConfigFile::Load(target).value().Sections().empty());
+}
+
+TEST(KeepsTheSettingsOfTheLoginScreen)
+{
+    TemporaryDirectory const directory(std::filesystem::temp_directory_path());
+    auto const mine = directory.Path() / "Mine.ini";
+    auto const target = directory.Path() / "Login/Vitre32/Settings.ini";
+    auto const picture = directory.Path() / "Picture.jpg";
+    auto const get = [&](char const* section, char const* key) { return Vitre::ConfigFile::Load(target).value().Get(section, key); };
+    for (auto const* edition : { "Vista", "7" })
+        std::filesystem::create_directories(directory.Path() / "Windows" / edition);
+    std::ofstream(picture) << "a picture";
+    std::ofstream(mine) << "[Shell]\nEdition=Vista\n[Login]\nEdition=7\nShowOrb=true\nBackground=/etc/passwd\n";
+    ShareSettings(mine, target, {}, picture);
+    CHECK(get("Shell", "Edition") == "7" && get("Login", "ShowOrb") == "true");
+    // Only the copy of the picture, whatever the settings say
+    auto const copy = target.parent_path() / "Background";
+    CHECK(get("Login", "Background") == copy.string() && std::filesystem::file_size(copy) == 9);
+    CHECK(std::filesystem::status(copy).permissions() == std::filesystem::perms(0644));
+    // Other programs know nothing of that, and leave it.
+    std::ofstream(mine) << "[Shell]\nEdition=Vista\n";
+    ShareSettings(mine, target);
+    CHECK(get("Shell", "Edition") == "7" && get("Login", "ShowOrb") == "true" && get("Login", "Background") == copy.string());
+    // A link could lead to a file that only root may read.
+    std::filesystem::create_symlink("/etc/passwd", directory.Path() / "Link.jpg");
+    bool isRefused = false;
+    try {
+        ShareSettings(mine, target, {}, directory.Path() / "Link.jpg");
+    } catch (Error const&) {
+        isRefused = true;
+    }
+    CHECK(isRefused);
+    std::ofstream(mine) << "[Login]\nEdition=Vista\nShowOrb=false\nBackground=\n";
+    ShareSettings(mine, target);
+    CHECK(get("Shell", "Edition") == "Vista" && get("Login", "ShowOrb") == "false" && !get("Login", "Background") && !std::filesystem::exists(copy));
+}
+
+TEST(PutsAPreparedImportIntoPlace)
+{
+    TemporaryDirectory const directory(std::filesystem::temp_directory_path());
+    auto const before = std::string(std::getenv("XDG_DATA_HOME") ? std::getenv("XDG_DATA_HOME") : "");
+    ::setenv("XDG_DATA_HOME", directory.Path().c_str(), 1);
+    auto const write = [&](char const* where, char const* format, char const* text) {
+        auto const to = directory.Path() / "Vitre32" / where / "XP";
+        std::filesystem::create_directories(to);
+        std::ofstream(to / "Manifest.ini") << "[Import]\nEdition=XP\nFormat=" << format << "\n";
+        std::ofstream(to / text) << text;
+    };
+    CHECK(!UsePrepared());
+    write("Windows", "1", "old");
+    // One that another version of this program has made is of no use.
+    write("NextImport", "2", "strange");
+    CHECK(!UsePrepared() && std::filesystem::exists(directory.Path() / "Vitre32/Windows/XP/old"));
+    CHECK(!std::filesystem::exists(directory.Path() / "Vitre32/NextImport"));
+    write("NextImport", FormatVersion(), "new");
+    CHECK(UsePrepared() && std::filesystem::exists(directory.Path() / "Vitre32/Windows/XP/new") && !std::filesystem::exists(directory.Path() / "Vitre32/Windows/XP/old"));
+    CHECK(!UsePrepared());
+    before.empty() ? ::unsetenv("XDG_DATA_HOME") : ::setenv("XDG_DATA_HOME", before.c_str(), 1);
 }

@@ -3,6 +3,7 @@
 
 #include "Banner.h"
 
+#include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
 
 #include <QGuiApplication>
@@ -456,6 +457,13 @@ void LogonView::resizeEvent(QResizeEvent*)
 // The one whose shape fits best, and of those the next larger one
 static QPixmap BackgroundFor(QSize size)
 {
+    // Only the settings of the login screen have one of their own.
+    if (auto const own = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).Get("Login", "Background"); own && !own->empty()) {
+        if (QPixmap const picture(QString::fromStdString(*own)); !picture.isNull()) {
+            auto const large = picture.scaled(size, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+            return large.copy((large.width() - size.width()) / 2, (large.height() - size.height()) / 2, size.width(), size.height());
+        }
+    }
     static constexpr QSize s_sizes[] { { 1024, 768 }, { 1280, 960 }, { 1600, 1200 }, { 1280, 1024 }, { 1280, 768 }, { 1360, 768 }, { 1440, 900 }, { 1920, 1200 }, { 768, 1280 }, { 768, 1360 }, { 900, 1440 }, { 960, 1280 }, { 1024, 1280 } };
     double const wanted = double(size.width()) / std::max(1, size.height());
     QSize best = s_sizes[0];

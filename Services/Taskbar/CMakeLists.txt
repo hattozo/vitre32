@@ -28,6 +28,9 @@ add_executable(Taskbar
     TurnOffWindow.cpp
     StartMenu.cpp
     StartPanel.cpp
+    SuperBar.cpp
+    JumpList.cpp
+    ThumbnailBar.cpp
     TaskButton.cpp
     TaskbarWindow.cpp
     Thumbnail.cpp

@@ -46,6 +46,7 @@ public:
     void Move(); // with the pointer, until the user clicks
     // Where the window goes when it is minimized. Only once it is shown.
     void SetButton(QWidget const&);
+    void SetButton(QWidget const&, QRect const& area); // only a part of it
     // The size of its content. SizeKnown() has the answer.
     void AskForSize();
 
@@ -56,6 +57,7 @@ Q_SIGNALS:
 
 private:
     friend class ShellClient;
+    friend void ShowThumbnails(QWidget const&, QList<std::pair<ShellWindow const*, QRect>> const&);
     friend void ShowThumbnail(QWidget const&, ShellWindow const*, QRect const&);
     ShellWindow(ShellClient&, zwlr_foreign_toplevel_handle_v1*);
 
@@ -99,6 +101,8 @@ void WhenItHasASurface(QWidget&, std::function<void()> set);
 // A live picture of a window on a popup; null takes it away.
 bool CanHaveThumbnails();
 void ShowThumbnail(QWidget const&, ShellWindow const*, QRect const&);
+// Several, each in its place
+void ShowThumbnails(QWidget const&, QList<std::pair<ShellWindow const*, QRect>> const&);
 
 // How far the end of the session is: only the wallpaper is left, or the picture
 // doesn't change any more, until something else has the screen.

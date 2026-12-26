@@ -167,7 +167,7 @@ int StartSession(char const* self, std::vector<std::string> const& serverOptions
     }
 
     // Before the compositor loads anything.
-    ::waitpid(Start({ programs / "ImportWindows", "--update" }), nullptr, 0);
+    ::waitpid(Start({ programs / "ImportWindows", "--use-prepared" }), nullptr, 0);
 
     std::vector<std::string> command { programs / "WindowServer" };
     command.insert(command.end(), serverOptions.begin(), serverOptions.end());
@@ -418,6 +418,13 @@ int RunComponents(char const* self)
             if (pid_t const pid = Start(all); pid > 0)
                 others.push_back(pid);
         }
+    }
+
+    // After an update of Vitre32, which may want more from the ISO. The next session
+    // gets that, as nobody wants to wait for it now.
+    if (!std::getenv("VITRE_NESTED")) {
+        if (pid_t const pid = Start({ "/bin/sh", "-c", "sleep 20; exec nice -n 19 \"$1\" --update", "sh", programs / "ImportWindows" }); pid > 0)
+            others.push_back(pid);
     }
 
     while (!s_stop && running > 0) {

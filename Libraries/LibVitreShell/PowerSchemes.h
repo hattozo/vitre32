@@ -29,6 +29,36 @@ inline constexpr PowerScheme PowerSchemes[] = {
     { QT_TRANSLATE_NOOP("PowerSchemes", "Max Battery"), 1, 2, 1, 2 },
 };
 
+// The power plans that Windows Vista has instead, with their names in
+// power-profiles-daemon. How long until the screen turns off is set apart from them.
+struct PowerPlan {
+    char const* name;
+    char const* profile;
+    char const* text;
+    int batteryLife; // of six points
+    int performance;
+};
+inline constexpr PowerPlan PowerPlans[] = {
+    { QT_TRANSLATE_NOOP("PowerSchemes", "Balanced"), "balanced", QT_TRANSLATE_NOOP("PowerSchemes", "Automatically balances performance with energy consumption on capable hardware."), 3, 3 },
+    { QT_TRANSLATE_NOOP("PowerSchemes", "Power saver"), "power-saver", QT_TRANSLATE_NOOP("PowerSchemes", "Saves energy by reducing your computer's performance where possible."), 6, 2 },
+    { QT_TRANSLATE_NOOP("PowerSchemes", "High performance"), "performance", QT_TRANSLATE_NOOP("PowerSchemes", "Favors performance, but may use more energy."), 2, 6 },
+};
+inline QString NameOf(PowerPlan const& plan) { return QCoreApplication::translate("PowerSchemes", plan.name); }
+inline int CurrentPowerPlan(ConfigFile const& settings, bool isOnBattery)
+{
+    auto const profile = settings.Get("Power", isOnBattery ? "ProfileBattery" : "Profile").value_or("");
+    for (int i = 0; i < int(std::size(PowerPlans)); ++i) {
+        if (profile == PowerPlans[i].profile)
+            return i;
+    }
+    return 0;
+}
+inline void SetPowerPlan(ConfigFile& settings, PowerPlan const& plan)
+{
+    settings.Set("Power", "Profile", plan.profile);
+    settings.Set("Power", "ProfileBattery", plan.profile);
+}
+
 inline QString NameOf(PowerScheme const& scheme) { return QCoreApplication::translate("PowerSchemes", scheme.name); }
 
 // The one with these times while plugged in, or -1. Two are alike, so `preferred` is the name of

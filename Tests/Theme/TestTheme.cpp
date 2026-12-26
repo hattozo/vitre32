@@ -150,6 +150,19 @@ TEST(ActiveSchemePath)
 
 // With BorderWidth 1 and captions of 18 pixels, SM_CXSIZEFRAME is 4 and
 // SM_CYCAPTION is 19 in Windows 2000.
+TEST(UserChoosesTheColorOfGlass)
+{
+    auto const text = "[Style]\nSkin=Glass\nGlass=true\nGlassColor=#45409efe\n";
+    auto theme = Theme::FromConfig(ConfigFile::Parse(text));
+    CHECK((theme.GlassColor() == Color { 0x40, 0x9e, 0xfe, 0x45 }) && !theme.IsGlassOpaque());
+    // Something that is no color changes nothing.
+    CHECK((Theme::FromConfig(ConfigFile::Parse("[Style]\nGlassColor=#zz409efe\n")).GlassColor().g == 0x9e));
+    // The taskbar has less of it, and more of a stronger one.
+    auto const weak = GlassFrame::ShellTintOf(theme);
+    auto const strong = GlassFrame::ShellTintOf(Theme::FromConfig(ConfigFile::Parse("[Style]\nGlassColor=#a8ce0f0f\n")));
+    CHECK(weak.opacity > 0.15 && weak.opacity < 0.18 && strong.opacity > 2 * weak.opacity && strong.color.r == 0xce);
+}
+
 TEST(WindowHasTheGeometryOfWindows)
 {
     Theme const theme;

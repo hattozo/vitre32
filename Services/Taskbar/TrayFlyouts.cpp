@@ -3,9 +3,13 @@
 
 #include "Look.h"
 
+#include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
+#include <LibVitreShell/Banner.h>
 #include <LibVitreShell/Launcher.h>
+#include <LibVitreShell/PowerSchemes.h>
 #include <LibVitreShell/LevelMeter.h>
 #include <LibVitreShell/Volume.h>
 #include <LibVitreShell/VolumeSlider.h>
@@ -14,7 +18,10 @@
 #include <QCoreApplication>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QRadioButton>
 #include <QToolTip>
+
+#include <algorithm>
 
 namespace Vitre {
 
@@ -131,6 +138,153 @@ void VolumeFlyout::mouseReleaseEvent(QMouseEvent* event)
 }
 
 void VolumeFlyout::wheelEvent(QWheelEvent* event) { QCoreApplication::sendEvent(m_slider, event); }
+
+// Measured in both versions, within the content
+static constexpr int s_batteryWidth = 212;
+static constexpr int s_batteryWidthOf7 = 261;
+static constexpr int s_firstPlan = 77;
+static constexpr int s_planStep = 22;
+
+BatteryFlyout::BatteryFlyout(QWidget* parent)
+    : GlassPopup(parent, Qt::Popup, GlassKind::Window, 7)
+{
+    for (auto const& plan : PowerPlans) {
+        auto* button = new QRadioButton(NameOf(plan), this);
+        m_plans << button;
+        connect(button, &QRadioButton::clicked, this, [&plan] {
+            auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+            SetPowerPlan(settings, plan);
+            settings.Save(XdgPaths::SettingsFile());
+        });
+    }
+    m_links << new GlassLink(tr("More power options"), this);
+    connect(m_links.first(), &GlassLink::Clicked, this, [this] {
+        close();
+        RunOwn("FileManager", { QStringLiteral("control:/PowerOptions") });
+    });
+}
+
+int BatteryFlyout::LinkArea() const { return XdgPaths::IsSince("7") ? 43 : 48; }
+
+void BatteryFlyout::SetStatus(Battery::Status const& status)
+{
+    m_status = status;
+    // As high as the plans need. That of 7 only has the two that it recommends, and
+    // another one if it is in use.
+    bool const isSeven = XdgPaths::IsSince("7");
+    int const count = isSeven && CurrentPowerPlan(ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}), status.isInUse) < 2 ? 2 : int(m_plans.size());
+    if (!isVisible())
+        SetContentSize({ isSeven ? s_batteryWidthOf7 : s_batteryWidth, s_firstPlan + count * s_planStep + 11 + LinkArea() });
+    update();
+}
+
+// Of a row of them: ten in green, seven in yellow, seven in red, and others
+QPixmap BatteryFlyout::LargePicture(Battery::Status const& status)
+{
+    static QPixmap const s_levels = ImportedBitmap("BatteryLevels");
+    int const size = s_levels.height();
+    if (s_levels.isNull())
+        return QIcon::fromTheme(Battery::IconFor(status), QIcon::fromTheme(QStringLiteral("battery"))).pixmap(32, 32);
+    auto const at = [&](int number) { return s_levels.copy(number * size, 0, size, size); };
+    int const percent = std::clamp(status.percent, 0, 100);
+    auto picture = percent > 25 || !status.isInUse ? at(std::min(9, percent / 10)) : percent > 10 ? at(10 + percent / 10) : at(19 + percent / 5);
+    if (!status.isInUse) {
+        QPainter painter(&picture);
+        painter.drawPixmap(0, 0, at(s_levels.width() / size - 1));
+    }
+    return picture;
+}
+
+void BatteryFlyout::showEvent(QShowEvent* event)
+{
+    int const current = CurrentPowerPlan(ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}), m_status.isInUse);
+    bool const isSeven = XdgPaths::IsSince("7");
+    int shown = 0;
+    auto const content = ContentArea();
+    for (int i = 0; i < m_plans.size(); ++i) {
+        m_plans[i]->setVisible(!isSeven || i < 2 || i == current);
+        m_plans[i]->setChecked(i == current);
+        auto palette = m_plans[i]->palette();
+        palette.setColor(QPalette::Window, ContentColor());
+        palette.setColor(QPalette::WindowText, TextColor());
+        m_plans[i]->setPalette(palette);
+        if (!m_plans[i]->isHidden())
+            m_plans[i]->setGeometry(content.left() + 20, content.top() + s_firstPlan + s_planStep * shown++, content.width() - 30, 20);
+    }
+    m_links.first()->move(content.left() + (content.width() - m_links.first()->width()) / 2, content.bottom() + 1 - (LinkArea() + m_links.first()->height()) / 2);
+    GlassPopup::showEvent(event);
+}
+
+void BatteryFlyout::PaintContent(QPainter& painter, QRect const& content)
+{
+    bool const hasLook = HasVistaLook();
+    painter.fillRect(content, ContentColor());
+    DrawLinkArea(painter, content, LinkArea());
+    painter.drawPixmap(content.topLeft() + QPoint(XdgPaths::IsSince("7") ? 20 : 10, 10), LargePicture(m_status));
+    painter.setPen(!hasLook ? TextColor() : XdgPaths::IsSince("7") ? QColor(Qt::black) : QColor(87, 87, 87));
+    painter.drawText(content.adjusted(XdgPaths::IsSince("7") ? 61 : 50, 11, -8, 0), Qt::AlignTop | Qt::AlignLeft | Qt::TextWordWrap, Battery::Describe(m_status));
+    int const margin = XdgPaths::IsSince("7") ? 0 : 11;
+    painter.fillRect(content.left() + margin, content.top() + 52, content.width() - 2 * margin, 1, QColor(214, 214, 214));
+    painter.setPen(hasLook ? QColor(87, 87, 87) : TextColor());
+    painter.drawText(content.adjusted(18, 58, 0, 0), Qt::AlignTop | Qt::AlignLeft, tr("Select a power plan:"));
+}
+
+TrayCard::TrayCard(QWidget& icon)
+    : QWidget(&icon, Qt::ToolTip)
+    , m_icon(icon)
+{
+    setAttribute(Qt::WA_TranslucentBackground);
+    setAttribute(Qt::WA_ShowWithoutActivating);
+    setWindowFlag(Qt::WindowTransparentForInput);
+}
+
+void TrayCard::SetContents(QPixmap const& picture, QString const& title, QString const& text, QString const& label, QString const& value)
+{
+    m_picture = picture;
+    m_title = title;
+    m_text = text;
+    m_label = label;
+    m_value = value;
+    auto const& metrics = fontMetrics();
+    int const beside = metrics.boundingRect(QRect(0, 0, 165, 200), Qt::TextWordWrap, text).width();
+    int const width = std::max({ 50 + beside + 12, 12 + metrics.horizontalAdvance(title) + 12, 12 + metrics.horizontalAdvance(label + QLatin1Char(' ') + value) + 18 });
+    resize(std::max(width, 210), title.isEmpty() ? 71 : 78);
+    update();
+}
+
+void TrayCard::Open()
+{
+    auto const screen = m_icon.window()->screen()->geometry();
+    move(BesideTaskbar(m_icon, m_icon.mapToGlobal(QPoint(m_icon.width() / 2 - width() / 2, 0)), size()));
+    if (x() + width() > screen.right())
+        move(screen.right() + 1 - width(), y());
+    show();
+}
+
+void TrayCard::paintEvent(QPaintEvent*)
+{
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    QLinearGradient back(0, 0, 0, height());
+    back.setColorAt(0, Qt::white);
+    back.setColorAt(1, QColor(228, 229, 240));
+    painter.setBrush(back);
+    painter.setPen(QColor(118, 118, 118));
+    painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 2, 2);
+    painter.setRenderHint(QPainter::Antialiasing, false);
+    painter.setPen(QColor(87, 87, 87));
+    int const top = m_title.isEmpty() ? 9 : 34;
+    if (!m_title.isEmpty())
+        painter.drawText(12, 8, width() - 20, 20, Qt::AlignLeft | Qt::AlignTop, m_title);
+    painter.drawPixmap(10, top, m_picture);
+    painter.drawText(QRect(m_title.isEmpty() ? 49 : 51, m_title.isEmpty() ? 9 : 33, width() - 56, 36), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, m_text);
+    if (m_label.isEmpty())
+        return;
+    painter.setPen(QColor(30, 30, 90));
+    painter.drawText(12, 51, width() - 20, 18, Qt::AlignLeft | Qt::AlignTop, m_label);
+    painter.setPen(QColor(72, 98, 163));
+    painter.drawText(12 + fontMetrics().horizontalAdvance(m_label) + 7, 51, width() - 20, 18, Qt::AlignLeft | Qt::AlignTop, m_value);
+}
 
 NetworkFlyout::NetworkFlyout(QWidget* parent)
     : GlassPopup(parent, Qt::Popup, GlassKind::Window, 8)

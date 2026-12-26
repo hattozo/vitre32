@@ -72,6 +72,9 @@ public:
     // The scheme the user chose: $VITRE_SCHEME, else [Theme] Scheme in the
     // settings file, else Windows Standard. Both take a name or an absolute path.
     static std::filesystem::path ActivePath();
+    // That scheme, with the color and transparency of the glass that the user chose:
+    // [Appearance] GlassColor and Transparency
+    static std::optional<Theme> LoadActive();
     // Windows 2000 offers no visual styles, even if there are some.
     static bool IsFor(std::string const& edition, std::filesystem::path const& scheme);
 
@@ -92,6 +95,8 @@ public:
     // can do that. Its color has the opacity in `a`.
     bool HasGlass() const { return m_hasGlass; }
     Color GlassColor() const { return m_glassColor; }
+    // The user wants it opaque, although it has the look of glass.
+    bool IsGlassOpaque() const { return m_isGlassOpaque; }
     // The measures of frames in Vista and 7 have this on top of the others.
     int PaddedBorder() const { return m_paddedBorder; }
 
@@ -111,6 +116,7 @@ private:
     std::string m_skinName;
     std::shared_ptr<Skin const> m_skin;
     bool m_hasGlass { false };
+    bool m_isGlassOpaque { false };
     Color m_glassColor { 0x40, 0x9e, 0xfe, 0x45 }; // the one of Vista
     int m_paddedBorder { 0 };
     std::array<Color, std::size_t(ColorRole::Count)> m_colors {};

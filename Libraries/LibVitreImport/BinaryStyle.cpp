@@ -39,6 +39,9 @@ public:
         }
     }
 
+    // Some numbers are others since Windows 7, which has a class for its new taskbar.
+    void UseThoseOf(std::vector<std::string> const& classes) { m_isSeven = std::find(classes.begin(), classes.end(), "taskband2") != classes.end(); }
+
     std::string Property(std::int32_t id) const { return Word("properties." + std::to_string(id), 0, "property" + std::to_string(id)); }
     std::string Choice(std::string const& property, std::int32_t value) const { return Word("choices." + property, value, std::to_string(value)); }
 
@@ -51,6 +54,8 @@ public:
         auto base = colons == std::string::npos ? className : className.substr(colons + 2);
         if (base != "textstyle" && base.ends_with("style"))
             base.resize(base.size() - 5);
+        if ((base == "dwmwindow" || base == "commandmodule") && m_isSeven)
+            base += '7';
         auto const key = base + "." + std::to_string(part);
         auto name = className;
         if (part != 0)
@@ -68,6 +73,7 @@ private:
     }
 
     std::map<std::string, std::vector<std::string>> m_words;
+    bool m_isSeven { false };
 };
 
 // For an INI file, where nothing may start a new line or end a section
@@ -187,6 +193,7 @@ void ImportBinaryStyle(PE const& program, PE const* texts, std::filesystem::path
     std::filesystem::create_directories(directory);
     Converter converter(program, texts, directory);
     auto const classes = ReadClasses(*names);
+    converter.m_names.UseThoseOf(classes);
 
     // Sorted by class, part and state, so that a part is before its states
     std::map<std::array<std::int32_t, 3>, std::map<std::string, std::string>> sections;

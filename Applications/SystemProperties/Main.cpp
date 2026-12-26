@@ -128,10 +128,9 @@ int main(int argc, char** argv)
     OnlyOne onlyOne(QStringLiteral("SystemProperties"));
     if (!onlyOne.Start(page))
         return 0;
-    UseLetters(Letters::Old);
     auto const translate = [](char const* text) { return QCoreApplication::translate("SystemProperties", text); };
     SettingsWindow window(translate("System Properties"));
-    window.setFixedSize(404, 437);
+    window.SetSize(404, 437);
     window.AddTab(new GeneralTab, translate("General"), QStringLiteral("general"));
     window.AddTab(new NetworkTab, XdgPaths::Edition() == "2000" ? translate("Network Identification") : translate("Computer Name"), QStringLiteral("network"));
     window.AddTab(new HardwareTab, translate("Hardware"), QStringLiteral("hardware"));

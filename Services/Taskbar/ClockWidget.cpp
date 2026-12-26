@@ -20,6 +20,15 @@
 
 namespace Vitre {
 
+// Of the user's language, but always with all of the year
+static QString ShortDate(QDate date)
+{
+    auto format = QLocale().dateFormat(QLocale::ShortFormat);
+    if (!format.contains(QLatin1String("yyyy")))
+        format.replace(QLatin1String("yy"), QLatin1String("yyyy"));
+    return QLocale().toString(date, format);
+}
+
 ClockWidget::ClockWidget(QWidget* parent)
     : QWidget(parent)
 {
@@ -59,6 +68,9 @@ QSize ClockWidget::sizeHint() const
     int text = 0;
     for (int const hour : { 0, 20 })
         text = std::max(text, fontMetrics().horizontalAdvance(QDateTime(QDate(2026, 9, 30), QTime(hour, 48)).toString(m_format)));
+    if (HasSevenLook() && !IsVerticalBar()) {
+        return { std::max(text, fontMetrics().horizontalAdvance(ShortDate(QDate(2026, 12, 30)))) + 16, 40 };
+    }
     if (HasDate())
         return { text + 4, 3 * fontMetrics().height() + 2 };
     return { text + (IsVerticalBar() ? 4 : 25), 20 }; // as measured
@@ -69,6 +81,11 @@ void ClockWidget::paintEvent(QPaintEvent*)
     QPainter painter(this);
     auto const& theme = ThemeWatcher::Instance().Current();
     painter.setPen(ToQColor(theme.GetSkin() ? theme.GetSkin()->ColorOf("traynotify::clock", "textcolor", theme[ColorRole::ButtonText]) : theme[ColorRole::ButtonText]));
+    if (HasSevenLook() && !IsVerticalBar()) {
+        painter.drawText(QRect(0, 3, width(), 17), Qt::AlignCenter, m_time);
+        painter.drawText(QRect(0, 20, width(), 17), Qt::AlignCenter, ShortDate(QDate::currentDate()));
+        return;
+    }
     if (HasDate()) {
         auto const today = QDate::currentDate();
         painter.drawText(rect(), Qt::AlignCenter, m_time + QLatin1Char('\n') + QLocale().dayName(today.dayOfWeek(), fontMetrics().horizontalAdvance(QLocale().dayName(today.dayOfWeek())) > width() ? QLocale::ShortFormat : QLocale::LongFormat) + QLatin1Char('\n') + QLocale().toString(today, QLocale::ShortFormat));

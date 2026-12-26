@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "BatteryApplet.h"
 #include "Look.h"
+#include "TrayFlyouts.h"
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
+#include <LibVitreShell/Banner.h>
 #include <LibVitreShell/Launcher.h>
 #include <LibVitreShell/PowerSchemes.h>
 
@@ -15,6 +17,8 @@
 #include <QIcon>
 #include <QMenu>
 #include <QPainter>
+
+#include <algorithm>
 
 namespace Vitre {
 
@@ -38,26 +42,80 @@ void BatteryApplet::Update()
     // While there is other power, only if the user always wants to see it.
     setVisible(status.isPresent && (status.isInUse || settings.GetBool("Taskbar", "ShowPower").value_or(true)));
     setToolTip(Battery::Describe(status));
+    if (m_flyout)
+        m_flyout->SetStatus(status);
     update();
+}
+
+// Of a row of them, in which both versions have them in other places
+static QPixmap TrayPicture(Battery::Status const& status)
+{
+    static QPixmap const s_row = XdgPaths::IsSince("Vista") ? ImportedBitmap("BatteryTray") : QPixmap();
+    if (s_row.isNull())
+        return {};
+    int const size = s_row.height();
+    auto const at = [&](int number) { return s_row.copy(number * size, 0, size, size); };
+    bool const isSeven = XdgPaths::IsSince("7");
+    int const percent = std::clamp(status.percent, 0, 100);
+    if (!status.isInUse)
+        return at(status.isCharging && !isSeven ? 19 + std::min(9, percent / 10) : 32 + percent / 10);
+    auto picture = at(isSeven ? (percent * 8 + 50) / 100 : std::min(9, percent / 10));
+    if (percent <= 10) {
+        QPainter painter(&picture);
+        painter.drawPixmap(0, 0, at((isSeven ? 18 : 16) + (percent <= 5 ? 1 : 0)));
+    }
+    return picture;
 }
 
 void BatteryApplet::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
+    if (auto const picture = TrayPicture(m_battery.Current()); !picture.isNull()) {
+        painter.drawPixmap(0, (height() - 16) / 2, picture);
+        return;
+    }
     QIcon::fromTheme(Battery::IconFor(m_battery.Current()), QIcon::fromTheme(QStringLiteral("battery"))).paint(&painter, 0, (height() - 16) / 2, 16, 16);
 }
 
 void BatteryApplet::mousePressEvent(QMouseEvent* event)
 {
+    if (event->button() == Qt::LeftButton && XdgPaths::IsSince("Vista")) {
+        if (m_card)
+            m_card->hide();
+        if (!m_flyout)
+            m_flyout = new BatteryFlyout(this);
+        m_flyout->SetStatus(m_battery.Current());
+        XdgPaths::IsSince("7") ? m_flyout->ShowAbove(*this) : m_flyout->ShowInCorner(*this);
+        return;
+    }
     if (event->button() == Qt::LeftButton)
         m_clickTimer.start(QApplication::doubleClickInterval());
 }
 
 void BatteryApplet::mouseDoubleClickEvent(QMouseEvent* event)
 {
+    if (XdgPaths::IsSince("Vista"))
+        return;
     m_clickTimer.stop();
     if (event->button() == Qt::LeftButton)
         OpenPower("meter");
+}
+
+bool BatteryApplet::event(QEvent* event)
+{
+    if (event->type() == QEvent::ToolTip && HasVistaLook() && !XdgPaths::IsSince("7")) {
+        if (!m_card)
+            m_card = new TrayCard(*this);
+        auto const& status = m_battery.Current();
+        int const plan = CurrentPowerPlan(ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}), status.isInUse);
+        m_card->SetContents(BatteryFlyout::LargePicture(status), {}, Battery::Describe(status), tr("Current power plan:"), NameOf(PowerPlans[plan]));
+        if (!m_flyout || !m_flyout->isVisible())
+            m_card->Open();
+        return true;
+    }
+    if (event->type() == QEvent::Leave && m_card)
+        m_card->hide();
+    return QWidget::event(event);
 }
 
 void BatteryApplet::ShowSchemes()
@@ -84,6 +142,14 @@ void BatteryApplet::contextMenuEvent(QContextMenuEvent* event)
 {
     auto* menu = new QMenu(this);
     menu->setAttribute(Qt::WA_DeleteOnClose);
+    if (XdgPaths::IsSince("Vista")) {
+        menu->addAction(tr("Power &Options"), this, [] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager"), QStringLiteral("control:/PowerOptions") }); });
+        menu->addSeparator();
+        menu->addAction(XdgPaths::IsSince("7") ? tr("&Turn system icons on or off") : tr("&Show System Icons"), this, [] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/TaskbarSettings"), QStringLiteral("--tray") }); });
+        menu->popup(BesideTaskbar(*this, mapToGlobal(QPoint(width(), height())), menu->sizeHint(), true));
+        event->accept();
+        return;
+    }
     menu->addAction(tr("&Adjust Power Properties"), this, [] { OpenPower("schemes"); });
     menu->setDefaultAction(menu->addAction(tr("&Open Power Meter"), this, [] { OpenPower("meter"); }));
     menu->popup(event->globalPos());

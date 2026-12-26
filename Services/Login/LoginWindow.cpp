@@ -231,14 +231,17 @@ void LoginWindow::ShutDown(QWidget* parent)
 
 void LoginWindow::Return(QString const& session, QWidget* parent)
 {
-    if (!SwitchUser::GoTo(session)) {
-        QMessageBox::warning(parent, tr("Logon Message"), tr("The computer could not switch to that user."));
-        return;
-    }
-    // One that was only started for this ends, and the first one waits for
-    // whoever logs on next. Not before the other session is on the screen.
-    if (qEnvironmentVariableIsSet("VITRE_SECOND_LOGIN"))
-        QTimer::singleShot(1500, qApp, [] { QCoreApplication::exit(0); });
+    CloseCurtain(parent, [session, parent] {
+        if (!SwitchUser::GoTo(session)) {
+            OpenCurtain();
+            QMessageBox::warning(parent, tr("Logon Message"), tr("The computer could not switch to that user."));
+            return;
+        }
+        // One that was only started for this ends, and the first one waits for
+        // whoever logs on next. Not before the other session is on the screen.
+        if (qEnvironmentVariableIsSet("VITRE_SECOND_LOGIN"))
+            QTimer::singleShot(1500, qApp, [] { QCoreApplication::exit(0); });
+    });
 }
 
 void LoginWindow::closeEvent(QCloseEvent* event) { event->ignore(); }

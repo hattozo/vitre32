@@ -12,6 +12,8 @@ class QProcess;
 
 namespace Vitre {
 
+class SettingsPage;
+
 // The Control Panel of Windows Vista: its home with the categories, a page for
 // each of them, and those pages that take the place of a dialog. Which one is
 // shown is what comes after "control:/" in the address.
@@ -84,6 +86,9 @@ private:
     void ArrangeApplets(QList<Applet> const&);
     void ArrangePersonalization();
     void ArrangeSystem();
+    void ArrangeInner();
+    void ArrangeDevices();
+    int PaneSpace() const;
     void ArrangeNetwork();
     void AskNetwork();
     // Adds text that may take several lines, and returns the row below it.
@@ -109,6 +114,7 @@ private:
     QProcess* m_asking { nullptr };
     bool m_hasInternet { false };
     bool m_onlyPane { false };
+    SettingsPage* m_inner { nullptr }; // a page with controls
 };
 
 }

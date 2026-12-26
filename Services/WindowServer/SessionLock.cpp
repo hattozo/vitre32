@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "SessionLock.h"
 
+#include <algorithm>
+
 #include "Curtain.h"
 #include "Input.h"
 #include "Output.h"
@@ -31,6 +33,11 @@ SessionLock::SessionLock(Server& server)
     });
 }
 
+bool SessionLock::HasSurface() const
+{
+    return std::any_of(m_surfaces.begin(), m_surfaces.end(), [](auto const& surface) { return surface->surface->surface->mapped; });
+}
+
 SessionLock::~SessionLock() { wl_event_source_remove(m_timer); }
 
 void SessionLock::Begin(wlr_session_lock_v1* lock)
@@ -54,6 +61,7 @@ void SessionLock::Begin(wlr_session_lock_v1* lock)
     }
     if (!m_locked) {
         m_locked = true;
+        m_beganInTheDark = !m_server.GetCurtain().IsOpen();
         m_server.GetInput().CancelEverything();
         for (int i = 0; i < int(Layer::Count); ++i)
             wlr_scene_node_set_enabled(&m_server.LayerTree(Layer(i))->node, Layer(i) == Layer::Lock || Layer(i) == Layer::Curtain);
@@ -138,7 +146,9 @@ void SessionLock::AddSurface(wlr_session_lock_surface_v1* handle)
     surface->map.Connect(handle->surface->events.map, [this, handle](void*) {
         if (!m_focused)
             Focus(handle->surface);
-        m_server.GetCurtain().Open();
+        // Not if it was dark before: then another user comes next.
+        if (!m_beganInTheDark && !m_server.GetCurtain().IsReturning())
+            m_server.GetCurtain().Open();
         m_server.GetInput().Refresh();
     });
     surface->destroy.Connect(handle->events.destroy, [this, surface](void*) {
