@@ -12,6 +12,11 @@ class QVBoxLayout;
 
 namespace Vitre {
 
+// Windows Vista still has many windows of the versions before, with their small letters
+// ("MS Shell Dlg", 8 points), and in some only those are new. Call it before anything
+// is made. It does nothing in the versions before.
+enum class Letters { Old, Small };
+void UseLetters(Letters);
 // One page of a SettingsWindow.
 class SettingsTab : public QWidget {
     Q_OBJECT
@@ -41,6 +46,10 @@ public:
 
     void AddTab(SettingsTab*, QString const& title, QString const& id);
     void OpenTab(QString const& id);
+    // Its size with the letters of the versions before. In Windows Vista, everything
+    // grows with the letters, unless the window has the old ones. Call it before
+    // adding pages.
+    void SetSize(int width, int height);
 
 protected:
     void closeEvent(QCloseEvent*) override;
@@ -58,6 +67,7 @@ private:
     QHash<QString, SettingsTab*> m_ids;
     bool m_modified { false };
     bool m_applying { false };
+    bool m_isEnlarged { false };
 };
 
 }

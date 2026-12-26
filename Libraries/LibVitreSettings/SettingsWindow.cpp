@@ -6,6 +6,7 @@
 #include <LibVitreWayland/MonitorClient.h>
 #include <LibVitreWayland/ShellClient.h>
 
+#include <QApplication>
 #include <QBoxLayout>
 #include <QCloseEvent>
 #include <QGroupBox>
@@ -32,6 +33,45 @@ QVBoxLayout* AddPictureGroup(QLayout& parent, QString const& title, char const* 
     row->addLayout(column, 1);
     parent.addWidget(group);
     return column;
+}
+
+void UseLetters(Letters letters)
+{
+    if (!XdgPaths::IsSince("Vista"))
+        return;
+    auto font = QApplication::font();
+    if (letters == Letters::Old)
+        font.setFamily(QStringLiteral("Microsoft Sans Serif"));
+    font.setPixelSize(11);
+    QApplication::setFont(font);
+}
+
+// By the average letters of Tahoma and Segoe UI, as Windows does it
+static QSize Enlarged(QSize size) { return { size.width() * 7 / 6, size.height() * 15 / 13 }; }
+
+// What lies in a layout finds its place by itself.
+static void Enlarge(QWidget& parent)
+{
+    for (auto* child : parent.findChildren<QWidget*>(Qt::FindDirectChildrenOnly)) {
+        if (child->isWindow())
+            continue;
+        if (!parent.layout()) {
+            auto const size = Enlarged(child->size());
+            if (child->minimumSize() == child->maximumSize())
+                child->setFixedSize(size);
+            child->setGeometry({ { child->x() * 7 / 6, child->y() * 15 / 13 }, size });
+        }
+        // Not what widgets of Qt have inside
+        if (child->metaObject() == &QWidget::staticMetaObject || qobject_cast<QGroupBox*>(child))
+            Enlarge(*child);
+    }
+}
+
+void SettingsWindow::SetSize(int width, int height)
+{
+    m_isEnlarged = XdgPaths::IsSince("Vista") && font().pixelSize() != 11;
+    // The rest are the margins and the buttons.
+    setFixedSize(m_isEnlarged ? Enlarged({ width - 20, height - 69 }) + QSize(20, 72) : QSize(width, height));
 }
 
 SettingsWindow::SettingsWindow(QString const& title, QWidget* parent, DefaultsButton defaultsButton)
@@ -86,6 +126,8 @@ SettingsWindow::SettingsWindow(QString const& title, QWidget* parent, DefaultsBu
 
 void SettingsWindow::AddTab(SettingsTab* tab, QString const& title, QString const& id)
 {
+    if (m_isEnlarged)
+        Enlarge(*tab);
     tab->Load(ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}));
     m_pages.append(tab);
     m_ids.insert(id, tab);

@@ -25,6 +25,7 @@ int main(int argc, char** argv)
     if (!onlyOne.Start(parser.value(tab)))
         return 0;
 
+    UseLetters(Letters::Old);
     SettingsWindow window(QCoreApplication::translate("DisplaySettings", "Display Properties"));
     auto* background = new BackgroundTab;
     if (XdgPaths::Edition() == "XP") {

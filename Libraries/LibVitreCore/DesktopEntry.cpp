@@ -100,6 +100,13 @@ std::optional<DesktopEntry> DesktopEntry::FromConfig(ConfigFile const& file, std
     entry.comment = Translated(file, "Comment", locale);
     entry.exec = get("Exec");
     entry.icon = get("Icon");
+    // What later versions call it. Both are for Vista and later without a name of its own.
+    for (auto const* edition : { "Vista", "XP" }) {
+        if (auto const name = Translated(file, std::string("X-Vitre32-Name-") + edition, locale); !name.empty() && XdgPaths::IsSince(edition)) {
+            entry.name = name;
+            break;
+        }
+    }
     // Of programs of ours that have another one since then
     if (auto const own = get("X-Vitre32-Icon-Vista"); !own.empty() && XdgPaths::IsSince("Vista"))
         entry.icon = own;
@@ -118,9 +125,10 @@ std::optional<DesktopEntry> DesktopEntry::FromConfig(ConfigFile const& file, std
     auto const except = SplitList(get("NotShowIn"));
     // Programs of ours that only later versions of Windows had
     auto const since = get("X-Vitre32-Since");
+    auto const before = get("X-Vitre32-Before");
     // or that only came with an import
     auto const needs = get("X-Vitre32-Needs");
-    entry.hidden = (!needs.empty() && !XdgPaths::FindResource(needs)) || file.GetBool(s_section, "NoDisplay").value_or(false) || (!since.empty() && !XdgPaths::IsSince(since))
+    entry.hidden = (!needs.empty() && !XdgPaths::FindResource(needs)) || file.GetBool(s_section, "NoDisplay").value_or(false) || (!since.empty() && !XdgPaths::IsSince(since)) || (!before.empty() && XdgPaths::IsSince(before))
         || (!only.empty() && std::find(only.begin(), only.end(), "Vitre32") == only.end())
         || std::find(except.begin(), except.end(), "Vitre32") != except.end();
     return entry;

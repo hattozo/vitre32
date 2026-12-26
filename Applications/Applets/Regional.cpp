@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Widgets.h"
 
+#include <LibVitreCore/ForEdition.h>
+
 #include <QComboBox>
 #include <QDateTime>
 #include <QGroupBox>
@@ -121,9 +123,9 @@ private:
 
 void ShowRegional()
 {
-    auto* window = new SettingsWindow(GeneralTab::tr("Regional Options"));
+    auto* window = new SettingsWindow(ForEdition(GeneralTab::tr("Regional Options"), GeneralTab::tr("Regional and Language Options"), GeneralTab::tr("Regional and Language Options")));
     window->setAttribute(Qt::WA_DeleteOnClose);
-    window->setFixedSize(398, 423);
+    window->SetSize(398, 423);
     window->AddTab(new GeneralTab, GeneralTab::tr("General"), QStringLiteral("general"));
     window->show();
 }

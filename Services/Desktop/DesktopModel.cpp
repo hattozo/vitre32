@@ -61,7 +61,7 @@ void DesktopModel::Reload()
     QList<Item> items;
     bool const full = TrashCan::Count() > 0;
     items.append({ Kind::Documents, QFileInfo(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)), XdgPaths::IsSince("Vista") ? tr("Documents") : tr("My Documents"), QIcon::fromTheme(QStringLiteral("my-documents")) });
-    items.append({ Kind::Computer, QFileInfo(QStringLiteral("/")), tr("My Computer"), QIcon::fromTheme(QStringLiteral("my-computer")) });
+    items.append({ Kind::Computer, QFileInfo(QStringLiteral("/")), XdgPaths::IsSince("Vista") ? tr("Computer") : tr("My Computer"), QIcon::fromTheme(QStringLiteral("my-computer")) });
     items.append({ Kind::Trash, QFileInfo(TrashCan::HomeDirectory() + QStringLiteral("/files")), tr("Recycle Bin"),
         QIcon::fromTheme(full ? QStringLiteral("user-trash-full") : QStringLiteral("user-trash")), full });
     auto const files = QDir(Directory()).entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot, QDir::DirsFirst | QDir::Name | QDir::IgnoreCase | QDir::LocaleAware);

@@ -18,6 +18,7 @@ int main(int argc, char** argv)
     OnlyOne onlyOne(QStringLiteral("TaskbarSettings"));
     if (!onlyOne.Start())
         return 0;
+    UseLetters(Letters::Old);
     SettingsWindow window(QCoreApplication::translate("TaskbarSettings", "Taskbar and Start Menu Properties"));
     window.setFixedSize(339, 375);
     auto* general = new GeneralTab;

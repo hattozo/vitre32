@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Widgets.h"
 
+#include <LibVitreCore/ForEdition.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreShell/Launcher.h>
 #include <LibVitreShell/RootDialog.h>
@@ -205,7 +206,8 @@ private:
 
 void ShowUsers()
 {
-    auto* window = new SettingsWindow(UsersTab::tr("Users and Passwords"));
+    UseLetters(Letters::Old);
+    auto* window = new SettingsWindow(ForEdition(UsersTab::tr("Users and Passwords"), UsersTab::tr("User Accounts"), UsersTab::tr("User Accounts")));
     window->setAttribute(Qt::WA_DeleteOnClose);
     window->setFixedSize(398, 443);
     window->AddTab(new UsersTab, UsersTab::tr("Users"), QStringLiteral("users"));

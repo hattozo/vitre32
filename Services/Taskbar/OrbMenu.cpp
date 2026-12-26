@@ -196,14 +196,26 @@ void OrbMenu::AddPlaces()
     auto const folder = [](QStandardPaths::StandardLocation place) {
         return [place] { RunOwn("FileManager", { QStandardPaths::writableLocation(place) }); };
     };
+    auto const of = [this](QStandardPaths::StandardLocation place) {
+        m_items.last().properties = [place] { RunOwn("FileManager", { QStringLiteral("--properties"), QStandardPaths::writableLocation(place) }); };
+    };
+    auto const page = [this](char const* name) {
+        m_items.last().properties = [name] { RunOwn("FileManager", { QStringLiteral("control:/") + QLatin1String(name) }); };
+    };
     add("user-home", UserName(), tr("Open your personal folder."), folder(QStandardPaths::HomeLocation));
+    of(QStandardPaths::HomeLocation);
     add("folder-documents", tr("Documents"), tr("Store letters, reports, notes, and other kinds of documents."), folder(QStandardPaths::DocumentsLocation));
+    of(QStandardPaths::DocumentsLocation);
     add("folder-pictures", tr("Pictures"), tr("Store pictures and other graphics files."), folder(QStandardPaths::PicturesLocation));
+    of(QStandardPaths::PicturesLocation);
     add("folder-music", tr("Music"), tr("Store and play music and other audio files."), folder(QStandardPaths::MusicLocation));
+    of(QStandardPaths::MusicLocation);
     line();
     add("document-open-recent", tr("Recent Items"), {}, {}, m_other.Documents());
     add("computer", tr("Computer"), tr("See the disk drives and other hardware connected to your computer."), [] { RunOwn("FileManager", { QStringLiteral("computer:/") }); });
+    page("SystemInformation");
     add("network-workgroup", tr("Network"), tr("See how this computer is connected to the network."), [] { RunOwn("Applets", { QStringLiteral("network") }); });
+    page("NetworkCenter");
     if (!QStandardPaths::findExecutable(QStringLiteral("nmcli")).isEmpty())
         add("network-wireless", tr("Connect To"), tr("View the available wireless networks that you can connect to."), [] { WirelessWindow::Open(); });
     line();
@@ -943,16 +955,23 @@ bool OrbMenu::HandleKey(QKeyEvent& event)
 void OrbMenu::contextMenuEvent(QContextMenuEvent* event)
 {
     int const number = ItemAt(event->pos());
-    if (number < 0 || m_items[number].id.isEmpty())
+    if (number < 0 || (m_items[number].id.isEmpty() && (m_items[number].kind != Kind::Place || !m_items[number].start)))
         return;
     auto const item = m_items[number];
     auto* menu = new QMenu(this);
     menu->setAttribute(Qt::WA_DeleteOnClose);
-    menu->setDefaultAction(menu->addAction(tr("&Open"), this, [this, item] {
+    auto const run = [this](std::function<void()> const& start) {
         close();
-        QTimer::singleShot(0, qApp, item.start);
-    }));
+        QTimer::singleShot(0, qApp, start);
+    };
+    menu->setDefaultAction(menu->addAction(tr("&Open"), this, [run, item] { run(item.start); }));
     menu->addSeparator();
+    if (item.kind == Kind::Place) {
+        if (item.properties)
+            menu->addAction(tr("P&roperties"), this, [run, item] { run(item.properties); });
+        menu->popup(event->globalPos());
+        return;
+    }
     auto pinned = Pinned();
     bool const isPinned = pinned.contains(item.id);
     if (item.subtitle.isEmpty()) {

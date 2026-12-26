@@ -3,6 +3,7 @@
 #include "InternetTab.h"
 #include "ZoneTab.h"
 
+#include <LibVitreCore/ForEdition.h>
 #include <LibVitreWayland/OnlyOne.h>
 
 #include <QApplication>
@@ -16,8 +17,8 @@ int main(int argc, char** argv)
     OnlyOne onlyOne(QStringLiteral("ClockSettings"));
     if (!onlyOne.Start())
         return 0;
-    SettingsWindow window(QCoreApplication::translate("ClockSettings", "Date/Time Properties"));
-    window.setFixedSize(398, 316);
+    SettingsWindow window(ForEdition(QCoreApplication::translate("ClockSettings", "Date/Time Properties"), QCoreApplication::translate("ClockSettings", "Date and Time Properties"), QCoreApplication::translate("ClockSettings", "Date and Time")));
+    window.SetSize(398, 316);
     window.AddTab(new DateTab, QCoreApplication::translate("ClockSettings", "Date && Time"), QStringLiteral("date"));
     window.AddTab(new ZoneTab, QCoreApplication::translate("ClockSettings", "Time Zone"), QStringLiteral("zone"));
     window.AddTab(new InternetTab, QCoreApplication::translate("ClockSettings", "Internet Time"), QStringLiteral("internet"));

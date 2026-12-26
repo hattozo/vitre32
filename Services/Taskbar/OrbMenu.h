@@ -52,6 +52,7 @@ private:
         QString subtitle {};
         QString hint {}; // the tooltip
         std::function<void()> start {};
+        std::function<void()> properties {}; // of a place, for its menu
         QMenu* menu { nullptr };
         QString id {};     // of a program
         QString folder {}; // in All Programs: that it opens

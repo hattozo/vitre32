@@ -10,6 +10,8 @@
 #include <QHash>
 #include <QSet>
 
+class QMenu;
+
 namespace Vitre {
 
 // The wallpaper with the icons on it.
@@ -35,6 +37,9 @@ private:
     void MoveSelectionToTrash();
     void EditName(QString const& file);
     void LoadSettings();
+    enum class Order { Name, Size, Type, Date };
+    void AddArrangements(QMenu&);
+    void Arrange(Order);
     // Icons lie in a grid. Those that the user has moved stay where they are, and all
     // others fill the free cells from the top left.
     void PlaceIcons();
@@ -48,7 +53,9 @@ private:
     Launcher m_launcher;
     Wallpaper m_wallpaper;
     bool m_singleClick { false }; // is enough to open something
-    bool m_iconsHidden { false };
+    bool m_iconsHidden { false }; // at the end of a session
+    bool m_iconsOff { false };    // as the user wants it
+    bool m_autoArrange { false };
     QHash<QString, QPoint> m_places; // column and row, by the model's key
     QPoint m_pressedAt;
 };

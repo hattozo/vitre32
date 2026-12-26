@@ -27,6 +27,7 @@
 #include <QStandardPaths>
 #include <QUrl>
 
+#include <algorithm>
 #include <limits>
 
 namespace Vitre {
@@ -69,6 +70,8 @@ DesktopView::DesktopView()
         }
     });
     auto const places = ConfigFile::Load(PlacesFile()).value_or(ConfigFile {});
+    m_autoArrange = places.GetBool("View", "AutoArrange").value_or(false);
+    m_iconsOff = !places.GetBool("View", "ShowIcons").value_or(true);
     for (int i = 1; auto const name = places.Get("Places", "Name" + std::to_string(i)); ++i)
         m_places.insert(QUrl::fromPercentEncoding(QByteArray::fromStdString(*name)), { places.GetInt("Places", "Column" + std::to_string(i)).value_or(0), places.GetInt("Places", "Row" + std::to_string(i)).value_or(0) });
     LoadSettings();
@@ -91,7 +94,7 @@ void DesktopView::paintEvent(QPaintEvent* event)
         // In Windows Vista, it goes on below the taskbar, where WallpaperView has it.
         m_wallpaper.Paint(painter, XdgPaths::IsSince("Vista") ? QRect(viewport()->mapFromGlobal(screen()->geometry().topLeft()), screen()->size()) : viewport()->rect());
     }
-    if (!m_iconsHidden)
+    if (!m_iconsHidden && !m_iconsOff)
         IconView::paintEvent(event);
 }
 
@@ -157,6 +160,8 @@ void DesktopView::PlaceIcons()
 
 void DesktopView::MoveIcons(QPoint const& by)
 {
+    if (m_autoArrange)
+        return; // they all have their place
     auto const cellOf = [this](QModelIndex const& index) {
         auto const at = visualRect(index).topLeft();
         return QPoint(qRound(double(at.x()) / gridSize().width()), qRound(double(at.y()) / gridSize().height()));
@@ -198,6 +203,10 @@ void DesktopView::SavePlaces() const
         file.Set("Places", "Column" + suffix, std::to_string(it->x()));
         file.Set("Places", "Row" + suffix, std::to_string(it->y()));
     }
+    if (m_autoArrange)
+        file.Set("View", "AutoArrange", "true");
+    if (m_iconsOff)
+        file.Set("View", "ShowIcons", "false");
     file.Save(PlacesFile());
 }
 
@@ -312,6 +321,87 @@ void DesktopView::EditName(QString const& file)
     }
 }
 
+// Which icons there are and in which order
+void DesktopView::AddArrangements(QMenu& menu)
+{
+    bool const isVista = XdgPaths::IsSince("Vista");
+    bool const is2000 = XdgPaths::Edition() == "2000";
+    auto const addView = [&](QMenu& to) {
+        auto* arrange = to.addAction(tr("&Auto Arrange"), this, [this] {
+            m_autoArrange = !m_autoArrange;
+            if (m_autoArrange)
+                Arrange(Order::Name);
+            else
+                SavePlaces();
+        });
+        arrange->setCheckable(true);
+        arrange->setChecked(m_autoArrange);
+        if (is2000)
+            return;
+        if (isVista)
+            to.addSeparator();
+        auto* show = to.addAction(isVista ? tr("Show &Desktop Icons") : tr("Show &Desktop Icons"), this, [this] {
+            m_iconsOff = !m_iconsOff;
+            SavePlaces();
+            viewport()->update();
+        });
+        show->setCheckable(true);
+        show->setChecked(!m_iconsOff);
+    };
+    if (isVista)
+        addView(*menu.addMenu(tr("&View")));
+    auto* order = menu.addMenu(isVista ? tr("S&ort By") : is2000 ? tr("Arrange &Icons") : tr("Arrange &Icons By"));
+    auto const add = [&](QString const& text, Order by) { order->addAction(text, this, [this, by] { Arrange(by); }); };
+    add(is2000 ? tr("by &Name") : tr("&Name"), Order::Name);
+    if (is2000)
+        add(tr("by &Type"), Order::Type);
+    add(is2000 ? tr("by &Size") : tr("&Size"), Order::Size);
+    if (!is2000)
+        add(tr("&Type"), Order::Type);
+    add(is2000 ? tr("by &Date") : isVista ? tr("Date &modified") : tr("&Modified"), Order::Date);
+    if (!isVista) {
+        order->addSeparator();
+        addView(*order);
+    }
+}
+
+// The icons that are always there come first.
+void DesktopView::Arrange(Order by)
+{
+    QList<QModelIndex> indexes;
+    for (int row = 0; row < m_model.rowCount(); ++row)
+        indexes << m_model.index(row, 0);
+    std::stable_sort(indexes.begin(), indexes.end(), [&](QModelIndex const& a, QModelIndex const& b) {
+        if (!m_model.IsFile(a) || !m_model.IsFile(b))
+            return !m_model.IsFile(a) && m_model.IsFile(b);
+        auto const one = m_model.FileAt(a);
+        auto const other = m_model.FileAt(b);
+        if (one.isDir() != other.isDir())
+            return one.isDir();
+        switch (by) {
+        case Order::Size:
+            if (one.size() != other.size())
+                return one.size() < other.size();
+            break;
+        case Order::Type:
+            if (int const order = one.suffix().compare(other.suffix(), Qt::CaseInsensitive))
+                return order < 0;
+            break;
+        case Order::Date:
+            return one.lastModified() < other.lastModified();
+        case Order::Name:
+            break;
+        }
+        return a.data().toString().localeAwareCompare(b.data().toString()) < 0;
+    });
+    int const rows = CellsOnScreen().height();
+    m_places.clear();
+    for (int i = 0; i < indexes.size(); ++i)
+        m_places.insert(m_model.KeyOf(indexes[i]), { i / rows, i % rows });
+    SavePlaces();
+    PlaceIcons();
+}
+
 void DesktopView::contextMenuEvent(QContextMenuEvent* event)
 {
     QMenu menu(this);
@@ -334,6 +424,11 @@ void DesktopView::contextMenuEvent(QContextMenuEvent* event)
         if (m_model.IsComputer(index)) {
             menu.addSeparator();
             menu.addAction(tr("P&roperties"), this, [] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/SystemProperties") }); });
+            // In Windows Vista, a page of the Control Panel comes first.
+            if (XdgPaths::IsSince("Vista")) {
+                menu.removeAction(menu.actions().last());
+                menu.addAction(tr("P&roperties"), this, [] { RunFileManager(QStringLiteral("control:/SystemInformation")); });
+            }
         }
         if (m_model.IsRemovable(index)) {
             menu.addSeparator();
@@ -347,7 +442,11 @@ void DesktopView::contextMenuEvent(QContextMenuEvent* event)
             });
         }
     } else {
-        FillDesktopMenu(menu, m_launcher, [this](QString const& file) { EditName(file); });
+        AddArrangements(menu);
+        FillDesktopMenu(menu, m_launcher, [this](QString const& file) { EditName(file); }, [this] {
+            m_model.Reload();
+            LoadSettings();
+        });
     }
     menu.exec(event->globalPos());
 }

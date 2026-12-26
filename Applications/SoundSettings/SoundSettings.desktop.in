@@ -8,3 +8,5 @@ Categories=Settings;
 StartupWMClass=org.vitre32.SoundSettings
 OnlyShowIn=Vitre32;
 NoDisplay=true
+X-Vitre32-Name-XP=Sounds and Audio Devices
+X-Vitre32-Name-Vista=Sound

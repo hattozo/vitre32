@@ -7,3 +7,4 @@ Icon=applets-screenshooter
 Categories=Utility;
 StartupWMClass=org.vitre32.Shot
 OnlyShowIn=Vitre32;
+X-Vitre32-Before=Vista

@@ -222,7 +222,7 @@ void ViewerWindow::Open(QString const& path)
     }
     Update();
     if (!error.isEmpty())
-        QMessageBox::warning(this, tr("Image Viewer"), tr("\"%1\" could not be opened: %2").arg(QFileInfo(m_path).fileName(), error));
+        QMessageBox::warning(this, tr("Picture Viewer"), tr("\"%1\" could not be opened: %2").arg(QFileInfo(m_path).fileName(), error));
 }
 
 QStringList ViewerWindow::Neighbors() const
@@ -264,7 +264,7 @@ void ViewerWindow::MoveToTrash()
     auto const files = Neighbors();
     auto const index = files.indexOf(QFileInfo(m_path).fileName());
     if (!QFile::moveToTrash(m_path)) {
-        QMessageBox::warning(this, tr("Image Viewer"), tr("\"%1\" could not be moved to the trash.").arg(QFileInfo(m_path).fileName()));
+        QMessageBox::warning(this, tr("Picture Viewer"), tr("\"%1\" could not be moved to the trash.").arg(QFileInfo(m_path).fileName()));
         return;
     }
     auto const other = files.value(index + 1, files.value(index - 1));
@@ -277,7 +277,7 @@ void ViewerWindow::SetAsWallpaper()
     auto settings = ConfigFile::Load(file).value_or(ConfigFile {});
     settings.Set("Desktop", "Wallpaper", m_path.toStdString());
     if (!settings.Save(file))
-        QMessageBox::warning(this, tr("Image Viewer"), tr("The wallpaper could not be set."));
+        QMessageBox::warning(this, tr("Picture Viewer"), tr("The wallpaper could not be set."));
 }
 
 void ViewerWindow::StartSlideShow()
@@ -337,7 +337,7 @@ void ViewerWindow::Update()
         return;
     }
     setWindowTitle(shown ? tr("%1 [%2x%3] %4% - Picture Viewer").arg(m_path).arg(m_view->Image().width()).arg(m_view->Image().height()).arg(qRound(m_view->Scale() * 100))
-                         : tr("Image Viewer"));
+                         : XdgPaths::Edition() == "XP" ? tr("Windows Picture and Fax Viewer") : tr("Picture Viewer"));
 }
 
 void ViewerWindow::keyPressEvent(QKeyEvent* event)

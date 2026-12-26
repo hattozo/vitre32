@@ -131,10 +131,14 @@ void StartPanel::Fill()
         return [place] { RunOwn("FileManager", { QStandardPaths::writableLocation(place) }); };
     };
     addPlace("my-documents", tr("My Documents"), true, folder(QStandardPaths::DocumentsLocation));
+    m_items.last().properties = [] { RunOwn("FileManager", { QStringLiteral("--properties"), QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) }); };
     addPlace("documents", tr("My Recent Documents"), true, {}, m_other.Documents());
     addPlace("folder-pictures", tr("My Pictures"), true, folder(QStandardPaths::PicturesLocation));
+    m_items.last().properties = [] { RunOwn("FileManager", { QStringLiteral("--properties"), QStandardPaths::writableLocation(QStandardPaths::PicturesLocation) }); };
     addPlace("folder-music", tr("My Music"), true, folder(QStandardPaths::MusicLocation));
+    m_items.last().properties = [] { RunOwn("FileManager", { QStringLiteral("--properties"), QStandardPaths::writableLocation(QStandardPaths::MusicLocation) }); };
     addPlace("my-computer", tr("My Computer"), true, [] { RunOwn("FileManager", { QStringLiteral("computer:/") }); });
+    m_items.last().properties = [] { RunOwn("SystemProperties"); };
     line();
     addPlace("control-panel", tr("Control Panel"), false, [] { RunOwn("FileManager", { QStringLiteral("control:/") }); });
     addPlace("preferences-desktop-default-applications", tr("Default Programs"), false, [] { RunOwn("Applets", { QStringLiteral("defaults") }); });
@@ -387,13 +391,21 @@ void StartPanel::keyPressEvent(QKeyEvent* event)
 void StartPanel::contextMenuEvent(QContextMenuEvent* event)
 {
     int const number = ItemAt(event->pos());
-    if (number < 0 || m_items[number].id.isEmpty() || m_items[number].isBold)
+    if (number < 0 || (!m_items[number].properties && (m_items[number].id.isEmpty() || m_items[number].isBold)))
         return;
     auto* menu = new QMenu(this);
     menu->setAttribute(Qt::WA_DeleteOnClose);
     auto const item = m_items[number];
     menu->setDefaultAction(menu->addAction(tr("&Open"), this, [this, item] { Choose(item); }));
     menu->addSeparator();
+    if (item.properties) {
+        menu->addAction(tr("P&roperties"), this, [this, item] {
+            close();
+            QTimer::singleShot(0, qApp, item.properties);
+        });
+        menu->popup(event->globalPos());
+        return;
+    }
     menu->addAction(tr("Remove from This &List"), this, [this, item] {
         ForgetUse(item.id);
         Fill();

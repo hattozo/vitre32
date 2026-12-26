@@ -399,6 +399,7 @@ void ShowPower(QString const& page)
         ShowMeter();
         return;
     }
+    UseLetters(Letters::Old);
     auto* window = new SettingsWindow(SchemesTab::tr("Power Options Properties"));
     window->setAttribute(Qt::WA_DeleteOnClose);
     window->setFixedSize(398, 423);

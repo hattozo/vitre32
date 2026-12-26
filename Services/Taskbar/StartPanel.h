@@ -38,6 +38,7 @@ private:
         bool isBold { false };
         bool isLeft { true };
         std::function<void()> start {};
+        std::function<void()> properties {}; // of a place, for its menu
         QMenu* menu { nullptr };
         QString id {}; // of a program
     };

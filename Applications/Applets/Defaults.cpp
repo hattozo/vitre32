@@ -139,7 +139,7 @@ void ShowDefaults()
 {
     auto* window = new SettingsWindow(DefaultsTab::tr("Default Programs"));
     window->setAttribute(Qt::WA_DeleteOnClose);
-    window->setFixedSize(398, 423);
+    window->SetSize(398, 423);
     window->AddTab(new DefaultsTab, DefaultsTab::tr("Programs"), QStringLiteral("programs"));
     window->show();
 }

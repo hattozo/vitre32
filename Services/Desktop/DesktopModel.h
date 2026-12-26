@@ -19,6 +19,7 @@ public:
     static QString Directory();
     QFileInfo FileAt(QModelIndex const&) const;
     bool IsTrash(QModelIndex const& index) const { return KindOf(index) == Kind::Trash; }
+    bool IsFile(QModelIndex const& index) const { return KindOf(index) == Kind::File; }
     bool IsComputer(QModelIndex const& index) const { return KindOf(index) == Kind::Computer; }
     // By which the place of an icon is remembered
     QString KeyOf(QModelIndex const&) const;

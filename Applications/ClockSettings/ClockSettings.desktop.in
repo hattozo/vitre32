@@ -8,3 +8,4 @@ Categories=Settings;
 StartupWMClass=org.vitre32.ClockSettings
 OnlyShowIn=Vitre32;
 NoDisplay=true
+X-Vitre32-Name-XP=Date and Time

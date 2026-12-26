@@ -107,6 +107,7 @@ TaskbarWindow::TaskbarWindow()
     layout->setSpacing(0);
 
     m_startButton->SetBold(true);
+    m_startButton->setToolTip(XdgPaths::IsSince("Vista") ? tr("Start") : tr("Click here to begin"));
     LoadStartButton();
     connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, &TaskbarWindow::LoadStartButton);
     m_startButton->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -551,19 +552,27 @@ void TaskbarWindow::contextMenuEvent(QContextMenuEvent* event)
     quickLaunch->setCheckable(true);
     quickLaunch->setChecked(!m_quickLaunch->isHidden());
     menu->addSeparator();
-    menu->setDefaultAction(menu->addAction(tr("&Adjust Date/Time"), this, [run] { run("ClockSettings"); }));
+    // The entries of the menu 205 of explorer.exe in each version
+    if (auto const* clock = findChild<ClockWidget*>(); clock && clock->isVisible() && clock->rect().contains(clock->mapFromGlobal(event->globalPos()))) {
+        menu->setDefaultAction(menu->addAction(tr("&Adjust Date/Time"), this, [run] { run("ClockSettings"); }));
+        if (XdgPaths::Edition() != "2000")
+            menu->addSeparator();
+    }
     using Arrangement = ShellClient::Arrangement;
     bool const hasWindows = !m_shell.Windows().isEmpty();
-    for (auto const& [text, arrangement] : { std::pair { tr("Ca&scade Windows"), Arrangement::Cascade },
-             { tr("Tile Windows &Horizontally"), Arrangement::TileHorizontally }, { tr("Tile Windows V&ertically"), Arrangement::TileVertically } })
+    bool const isVista = XdgPaths::IsSince("Vista");
+    for (auto const& [text, arrangement] : { std::pair { isVista ? tr("Casca&de Windows") : tr("Ca&scade Windows"), Arrangement::Cascade },
+             { isVista ? tr("Show Windows S&tacked") : tr("Tile Windows &Horizontally"), Arrangement::TileHorizontally },
+             { isVista ? tr("Show Windows S&ide by Side") : tr("Tile Windows V&ertically"), Arrangement::TileVertically } })
         menu->addAction(text, this, [this, arrangement] { m_shell.ArrangeWindows(arrangement); })->setEnabled(hasWindows);
-    menu->addSeparator();
-    menu->addAction(tr("&Minimize All Windows"), this, [this] {
+    if (XdgPaths::Edition() == "2000")
+        menu->addSeparator();
+    menu->addAction(XdgPaths::Edition() == "2000" ? tr("&Minimize All Windows") : tr("&Show the Desktop"), this, [this] {
         for (auto* window : m_shell.Windows())
             window->SetMinimized(true);
     })->setEnabled(hasWindows);
     menu->addSeparator();
-    menu->addAction(tr("&Task Manager..."), this, [run] { run("SystemMonitor"); });
+    menu->addAction(XdgPaths::Edition() == "2000" ? tr("Tas&k Manager...") : tr("Tas&k Manager"), this, [run] { run("SystemMonitor"); });
     menu->addSeparator();
     menu->addAction(tr("P&roperties"), this, [run] { run("TaskbarSettings"); });
     menu->popup(QPoint(event->globalPos().x(), TopOfTaskbar(*this) - menu->sizeHint().height()));

@@ -28,8 +28,16 @@ public:
         auto* picture = new QLabel(this);
         auto monitor = ImportedBitmap("SystemMonitor");
         // Magenta stands for nothing.
-        if (!monitor.isNull())
-            monitor.setMask(monitor.createMaskFromColor(QColor(255, 0, 255)));
+        if (auto image = monitor.toImage().convertToFormat(QImage::Format_ARGB32); !image.isNull()) {
+            for (int y = 0; y < image.height(); ++y) {
+                for (int x = 0; x < image.width(); ++x) {
+                    auto const color = image.pixelColor(x, y);
+                    if (color.red() > 250 && color.green() < 5 && color.blue() > 250)
+                        image.setPixel(x, y, 0);
+                }
+            }
+            monitor = QPixmap::fromImage(image);
+        }
         picture->setPixmap(monitor.isNull() ? QIcon::fromTheme(QStringLiteral("my-computer")).pixmap(48, 48) : monitor);
         picture->setGeometry(44, 40, 118, 113);
         picture->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
@@ -120,6 +128,7 @@ int main(int argc, char** argv)
     OnlyOne onlyOne(QStringLiteral("SystemProperties"));
     if (!onlyOne.Start(page))
         return 0;
+    UseLetters(Letters::Old);
     auto const translate = [](char const* text) { return QCoreApplication::translate("SystemProperties", text); };
     SettingsWindow window(translate("System Properties"));
     window.setFixedSize(404, 437);

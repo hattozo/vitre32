@@ -205,6 +205,7 @@ private:
 
 void ShowAccessibility()
 {
+    UseLetters(Letters::Old);
     auto* window = new SettingsWindow(KeysTab::tr("Accessibility Options"));
     window->setAttribute(Qt::WA_DeleteOnClose);
     window->setFixedSize(359, 415);

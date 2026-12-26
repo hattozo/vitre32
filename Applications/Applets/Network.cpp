@@ -120,7 +120,7 @@ void ShowStatus(QString const& adapter, QWidget* parent)
 {
     auto* window = new SettingsWindow(QMainWindow::tr("%1 Status").arg(TypeOf(QNetworkInterface::interfaceFromName(adapter))), parent);
     window->setAttribute(Qt::WA_DeleteOnClose);
-    window->setFixedSize(380, 330);
+    window->SetSize(380, 330);
     window->AddTab(new StatusTab(adapter), QMainWindow::tr("General"), QStringLiteral("general"));
     window->show();
 }
@@ -133,7 +133,7 @@ public:
         , m_model(new QStandardItemModel(this))
     {
         setAttribute(Qt::WA_DeleteOnClose);
-        setWindowTitle(tr("Network and Dial-up Connections"));
+        setWindowTitle(XdgPaths::Edition() == "2000" ? tr("Network and Dial-up Connections") : tr("Network Connections"));
         setWindowIcon(QIcon::fromTheme(QStringLiteral("network-workgroup")));
         resize(560, 340);
         m_view->setModel(m_model);

@@ -14,6 +14,7 @@ int main(int argc, char** argv)
     OnlyOne onlyOne(QStringLiteral("MouseSettings"));
     if (!onlyOne.Start())
         return 0;
+    UseLetters(Letters::Old);
     auto const tr = [](char const* text) { return QCoreApplication::translate("MouseSettings", text); };
     SettingsWindow window(tr("Mouse Properties"));
     window.setFixedSize(398, 423);
