@@ -148,7 +148,7 @@ protected:
         }
         QPoint const corner = m_look == Look::Box ? QPoint(12, 11) : m_look == Look::Choice ? QPoint(12, 6) : QPoint(2, 2);
         painter.drawPixmap(QRect(corner + QPoint(8, 8), QSize(48, 48)), m_picture);
-        painter.drawPixmap(corner, ImportedBitmap("StartMenuFrame"));
+        painter.drawPixmap(corner, PictureFrame());
         auto large = font();
         large.setPixelSize(15);
         painter.setFont(large);

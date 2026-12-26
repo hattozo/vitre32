@@ -7,6 +7,8 @@
 #include <LibVitreMedia/JumpSlider.h>
 #include <LibVitreWayland/IdleInhibitor.h>
 
+#include <functional>
+
 #include <QAudioBuffer>
 #include <QAudioBufferOutput>
 #include <QAudioFormat>
@@ -22,11 +24,12 @@ class QLabel;
 class QStackedWidget;
 class QToolButton;
 class QTreeWidget;
-class QVideoWidget;
+class QVideoSink;
 
 namespace Vitre {
 
 class MediaLibrary;
+class NowPlaying;
 class PlayerFoot;
 class SevenLibrary;
 
@@ -45,6 +48,8 @@ public:
 
     // Several files, or a playlist, become the playlist.
     void Open(QStringList const& files);
+    // As soon as the size of a video is known, or else it would grow out of the screen
+    void ShowWhenReady();
     void SetLoop(Loop loop) { m_loop = loop; }
     void SetShuffle(bool);
     QStringList const& Playlist() const { return m_playlist; }
@@ -67,6 +72,7 @@ private:
     void MakeSevenLibrary(); // the page of the version 12
     void SavePlaylist();
     void ShowPage(bool library);
+    void OpenNowMenu(QPoint);
     QWidget* MakePages();
     QWidget* MakeButtons();
     QWidget* MakeInfo();
@@ -83,8 +89,10 @@ private:
     void ToggleFullScreen();
     void ShowControls(bool);
     void PlaceVideo();
+    void FitVideo();
     void UpdateState();
     void UpdateTime();
+    void UpdateNow();
     void UpdateTitle();
 
     QAudioOutput m_output;
@@ -102,6 +110,7 @@ private:
     Sizing m_sizing { Sizing::Fit };
     bool m_maximized { false }; // before it filled the screen
     bool m_sized { false };
+    bool m_isWaiting { false };
 
     MidiFile m_midi;
     QTimer m_previewTimer; // while only the beginning of each file is played
@@ -112,6 +121,11 @@ private:
     PlayerFoot* m_foot { nullptr };
     MediaLibrary* m_library { nullptr };
     SevenLibrary* m_seven { nullptr };
+    NowPlaying* m_now { nullptr }; // instead of the foot, while something is played
+    QWidget* m_stage { nullptr };  // what it lies on
+    QSize m_nowSize { 236, 236 };
+    QSize m_librarySize { 805, 578 };
+    QAction* m_repeat { nullptr };
     QStackedWidget* m_page { nullptr };
     QAbstractButton* m_nowPlayingTab { nullptr };
     QAbstractButton* m_libraryTab { nullptr };
@@ -121,7 +135,9 @@ private:
     QLabel* m_logo;
     Visualization* m_visualization;
     QWidget* m_area; // black, around the video
-    QVideoWidget* m_video;
+    QWidget* m_video;
+    QVideoSink* m_sink;
+    std::function<void(Qt::AspectRatioMode)> m_setAspect;
     QWidget* m_pages;
     QWidget* m_tools;
     QWidget* m_info;
@@ -130,6 +146,8 @@ private:
     QLabel* m_author;
     QLabel* m_state;
     QActionGroup* m_sizings;
+    QActionGroup* m_kinds; // of visualizations
+    bool m_isOnTop { false };
     QTreeWidget* m_list;
     JumpSlider* m_position;
     JumpSlider* m_volume;

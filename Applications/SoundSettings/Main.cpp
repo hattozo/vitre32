@@ -28,7 +28,7 @@ int main(int argc, char** argv)
         window.setFixedSize(361, 423);
     }
     window.AddTab(new SoundsTab, QCoreApplication::translate("SoundSettings", "Sounds"), QStringLiteral("sounds"));
-    window.OpenTab(app.arguments().value(1));
+    window.OpenTab(app.arguments().value(1) == QLatin1String("-t") ? app.arguments().value(2) : app.arguments().value(1));
     window.show();
     return app.exec();
 }

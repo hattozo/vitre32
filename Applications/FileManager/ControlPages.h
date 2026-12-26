@@ -42,7 +42,8 @@ public:
     void SetFilter(QString const&);
     // For the classic view, which has other icons beside it
     void ShowOnlyPane();
-    int ItemCount() const; // of a page that looks like a folder
+    int ItemCount() const;
+    void AddLibrary(); // in the page with all of them // of a page that looks like a folder
 
 Q_SIGNALS:
     void Chosen(QString const& page);

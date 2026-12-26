@@ -9,6 +9,7 @@
 
 #include <array>
 #include <cerrno>
+#include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -120,6 +121,28 @@ fs::path Share(fs::path const& import, fs::path const& target)
     } catch (fs::filesystem_error const& error) {
         throw Error(error.what());
     }
+}
+
+bool IsNewer(fs::path const& import, fs::path const& shared)
+{
+    auto const format = [](fs::path const& directory) {
+        auto const manifest = ConfigFile::Load(directory / "Manifest.ini");
+        return manifest ? std::atoi(manifest->Get("Import", "Format").value_or("").c_str()) : 0;
+    };
+    int const old = format(shared);
+    return old > 0 && format(import) > old;
+}
+
+int ShareNewer(fs::path const& imports, fs::path const& target)
+{
+    int count = 0;
+    for (auto const* edition : { "2000", "XP", "Vista", "7" }) {
+        if (!IsNewer(imports / edition, target / edition))
+            continue;
+        Share(imports / edition, target);
+        ++count;
+    }
+    return count;
 }
 
 void ShareSettings(fs::path const& settings, fs::path const& target, std::string const& chosen, fs::path const& picture)

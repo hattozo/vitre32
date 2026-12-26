@@ -89,7 +89,7 @@ void ClockWidget::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
     if (HasSevenLook())
-        PaintTrayCell(painter, *this);
+        PaintTrayCell(painter, *this, IsPressed(*this));
     auto const& theme = ThemeWatcher::Instance().Current();
     painter.setPen(ToQColor(theme.GetSkin() ? theme.GetSkin()->ColorOf("traynotify::clock", "textcolor", theme[ColorRole::ButtonText]) : theme[ColorRole::ButtonText]));
     if (HasSevenLook() && !IsVerticalBar() && height() >= 40) {

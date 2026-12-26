@@ -120,7 +120,7 @@ void ActionApplet::paintEvent(QPaintEvent*)
     QPainter painter(this);
     auto const& issues = m_watcher.Issues();
     auto const* name = issues.isEmpty() ? "action-center-tray" : std::ranges::any_of(issues, &Issue::isImportant) ? "action-center-tray-error" : "action-center-tray";
-    QIcon::fromTheme(QLatin1String(name), QIcon::fromTheme(QStringLiteral("dialog-information"))).paint(&painter, PaintTrayCell(painter, *this));
+    QIcon::fromTheme(QLatin1String(name), QIcon::fromTheme(QStringLiteral("dialog-information"))).paint(&painter, PaintTrayCell(painter, *this, IsPressed(*this)));
 }
 
 void ActionApplet::mousePressEvent(QMouseEvent* event)

@@ -12,6 +12,7 @@
 #include "SearchWindow.h"
 #include "TileView.h"
 #include "TrashView.h"
+#include "LibraryPages.h"
 #include "VistaBars.h"
 #include "VistaViews.h"
 
@@ -105,6 +106,16 @@ void MainWindow::CreateVistaBars()
         Navigate(path);
     });
     connect(&m_navigation->Address(), &BreadcrumbBar::RefreshWanted, m_refresh, &QAction::trigger);
+    connect(&m_navigation->Address(), &BreadcrumbBar::StopWanted, this, [this] {
+        if (m_isSearching)
+            m_results->Stop();
+        m_navigation->Address().Finish(true);
+        UpdateStatus();
+    });
+    connect(m_model, &QFileSystemModel::directoryLoaded, this, [this](QString const& path) {
+        if (path == m_path && !m_isSearching)
+            m_navigation->Address().Finish();
+    });
     auto* wait = new QTimer(this); // until the user has typed more
     wait->setSingleShot(true);
     wait->setInterval(250);
@@ -130,7 +141,11 @@ void MainWindow::CreateVistaPane()
     bool const isSeven = XdgPaths::IsSince("7");
     m_foldersTitle->setVisible(!isSeven);
     connect(m_links, &LinksPane::Chosen, this, [this](QString const& path) { Navigate(path); });
-    connect(m_links, &LinksPane::Dropped, m_folders, &FolderTree::Dropped);
+    connect(m_links, &LinksPane::Dropped, this, [this](QStringList const& files, QString const& place, bool move) {
+        auto const library = place.startsWith(ControlPlace) ? Library::FindPage(place.mid(ControlPlace.size())) : std::nullopt;
+        if (auto const folder = library ? library->SaveFolder() : place; folder.startsWith(QLatin1Char('/')))
+            Q_EMIT m_folders->Dropped(files, folder, move);
+    });
     m_tree->setFrameStyle(QFrame::NoFrame);
     if (isSeven) {
         // All of it scrolls.
@@ -205,7 +220,13 @@ void MainWindow::LayOutLikeVista()
     connect(m_pages, &ControlPages::Chosen, this, [this](QString const& page) {
         if (page.isEmpty() && HasClassicControl())
             SetClassicControl(false);
-        Navigate(page.startsWith(QLatin1Char('/')) ? page : ControlPlace + page); // a folder of a library
+        // The libraries say that way that one has changed.
+        if (page == QLatin1String("Libraries!")) {
+            UpdateLinks();
+            UpdateDetails();
+            return;
+        }
+        Navigate(page.startsWith(QLatin1Char('/')) ? page : ControlPlace + page);
     });
     connect(m_pages, &ControlPages::ClassicViewWanted, this, [this] {
         SetClassicControl(true);
@@ -233,6 +254,8 @@ void MainWindow::LayOutLikeVista()
     m_results = new SearchResults;
     connect(m_results, &SearchResults::Wanted, this, [this](QString const& path) { Open(QFileInfo(path)); });
     connect(m_results, &SearchResults::Changed, this, [this] {
+        if (!m_results->IsRunning())
+            m_navigation->Address().Finish();
         UpdateActions();
         UpdateStatus();
     });
@@ -262,12 +285,10 @@ void MainWindow::LayOutLikeVista()
     SetUpView(*m_grouped);
     m_views->addWidget(m_grouped);
     auto& columns = m_grouped->Header();
-    connect(m_table->header(), &QHeaderView::sortIndicatorChanged, &columns, [&columns](int column, Qt::SortOrder order) {
-        QSignalBlocker const quiet(columns);
-        columns.setSortIndicator(column, order);
-        columns.viewport()->update();
-    });
+    connect(m_table->header(), &QHeaderView::sortIndicatorChanged, m_grouped, &GroupedFiles::ShowSorted);
+    m_grouped->ShowSorted(m_table->header()->sortIndicatorSection(), m_table->header()->sortIndicatorOrder());
     connect(&columns, &QHeaderView::sortIndicatorChanged, m_table, &QTreeView::sortByColumn);
+    connect(&columns, &QHeaderView::sortIndicatorChanged, m_grouped, &GroupedFiles::ShowSorted);
     auto const size = [this, &columns] {
         for (int i = 0; i < columns.count(); ++i)
             columns.resizeSection(i, m_table->header()->sectionSize(i));
@@ -289,7 +310,41 @@ void MainWindow::LayOutLikeVista()
     }
     auto* splitter = new ThinSplitter;
     splitter->addWidget(m_pane);
-    splitter->addWidget(m_views);
+    if (XdgPaths::IsSince("7")) {
+        auto* files = new QWidget;
+        auto* rows = new QVBoxLayout(files);
+        rows->setContentsMargins(0, 0, 0, 0);
+        rows->setSpacing(0);
+        m_libraryBar = new LibraryBar;
+        m_libraryBar->hide();
+        connect(m_libraryBar, &LibraryBar::LocationsWanted, this, [this] {
+            if (m_library && LibraryLocations(*m_library, this).exec() == QDialog::Accepted) {
+                UpdateLinks();
+                Navigate(ControlPlace + m_library->Page(), false);
+            }
+        });
+        m_libraryBar->arrange = [this](QMenu& menu) {
+            auto* kinds = new QActionGroup(&menu);
+            for (auto const& [text, by] : { std::pair { tr("Folder"), GroupBy::None }, { QString(), GroupBy::None }, { tr("Date modified"), GroupBy::Modified }, { tr("Type"), GroupBy::Type }, { tr("Name"), GroupBy::Name } }) {
+                if (text.isEmpty()) {
+                    menu.addSeparator();
+                    continue;
+                }
+                auto* action = menu.addAction(text, this, [this, by] {
+                    SetGroups(by, by == GroupBy::Modified);
+                    ShowLibraryBar();
+                });
+                action->setCheckable(true);
+                action->setChecked(m_grouped->Groups() == by);
+                kinds->addAction(action);
+            }
+        };
+        rows->addWidget(m_libraryBar);
+        rows->addWidget(m_views, 1);
+        splitter->addWidget(files);
+    } else {
+        splitter->addWidget(m_views);
+    }
     m_preview = new PreviewPane;
     m_preview->hide();
     splitter->addWidget(m_preview);
@@ -355,11 +410,6 @@ void MainWindow::UpdateLinks()
         if (!path.isEmpty() && (isPlace || QFileInfo(path).isDir()) && std::none_of(links.begin(), links.end(), [&](auto const& link) { return link.path == path; }))
             links << LinksPane::Link { IconOfPlace(path), NameOfPlace(path), path, false, path == m_path };
     };
-    auto const addLibrary = [&](QString const& path) {
-        add(path);
-        if (!links.isEmpty() && links.last().path == path)
-            links.last().icon = IconOfLibrary(path);
-    };
     if (XdgPaths::IsSince("7")) {
         auto const heading = [&](char const* icon, char const* fallback, QString const& name, QString const& path = {}) {
             if (!links.isEmpty())
@@ -373,9 +423,11 @@ void MainWindow::UpdateLinks()
         auto const own = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
         for (int i = 1; i < 9; ++i)
             add(QString::fromStdString(own.Get("Favorites", "Place" + std::to_string(i)).value_or("")));
-        heading("vitre32-libraries", "folder-documents", tr("Libraries"), ControlPlace + QStringLiteral("Libraries"));
-        for (auto const place : { QStandardPaths::DocumentsLocation, QStandardPaths::MusicLocation, QStandardPaths::PicturesLocation, QStandardPaths::MoviesLocation })
-            addLibrary(QStandardPaths::writableLocation(place));
+        heading("vitre32-libraries", "folder-documents", tr("Libraries"), LibrariesPlace);
+        for (auto const& library : Library::All()) {
+            if (auto const path = ControlPlace + library.Page(); library.isShown)
+                links << LinksPane::Link { library.Icon(), library.name, path, false, path == Here() || (m_library && m_library->key == library.key) };
+        }
         heading("computer", "my-computer", tr("Computer"), ComputerPlace);
         for (auto const& volume : Volumes())
             links << LinksPane::Link { volume.icon, volume.name, volume.path, false, volume.path == m_path };
@@ -392,9 +444,41 @@ void MainWindow::UpdateLinks()
     m_links->SetLinks(links.mid(0, 12));
 }
 
+void MainWindow::ShowLibraryBar()
+{
+    if (!m_libraryBar)
+        return;
+    m_libraryBar->setVisible(m_library.has_value());
+    if (!m_library)
+        return;
+    auto const by = m_grouped->Groups();
+    m_libraryBar->Set(*m_library, IsLibrary() ? QString() : NameOfPlace(m_path), by == GroupBy::Modified ? tr("Date modified") : by == GroupBy::Type ? tr("Type") : by == GroupBy::Name ? tr("Name") : by == GroupBy::Size ? tr("Size") : tr("Folder"));
+}
+
+// "Include in library"
+void MainWindow::AddToLibraryMenu(QMenu& menu, QString const& folder)
+{
+    for (auto const& library : Library::All()) {
+        auto* action = menu.addAction(library.Icon(), QString(library.name).replace(QLatin1Char('&'), QLatin1String("&&")), this, [this, folder, included = library]() {
+            auto library = included;
+            library.folders << folder;
+            if (library.save.isEmpty())
+                library.save = folder;
+            Library::Save(library);
+            UpdateLinks();
+        });
+        action->setEnabled(!library.folders.contains(folder));
+    }
+    menu.addSeparator();
+    menu.addAction(tr("Create new library"), this, [this, folder] {
+        Library::Save(Library::MakeNew({ folder }, NameOfPlace(folder)));
+        UpdateLinks();
+    });
+}
+
 void MainWindow::Search(QString const& text)
 {
-    if (m_path == ControlPlace) {
+    if (m_path == ControlPlace && m_category != QLatin1String("Libraries")) {
         if (m_views->currentWidget() != m_pages && !text.trimmed().isEmpty())
             m_views->setCurrentWidget(m_pages);
         m_pages->SetFilter(text);
@@ -404,12 +488,25 @@ void MainWindow::Search(QString const& text)
     }
     if (text.trimmed().isEmpty()) {
         if (m_isSearching)
-            Navigate(m_path, false);
+            Navigate(Here(), false);
         return;
     }
     m_isSearching = true;
     m_views->setCurrentWidget(m_results);
-    m_results->Start(IsVirtual() ? QDir::homePath() : m_path, text.trimmed());
+    QStringList folders { IsVirtual() ? QDir::homePath() : m_path };
+    if (IsLibrary())
+        folders = m_library->Existing();
+    else if (m_category == QLatin1String("Libraries")) {
+        folders.clear();
+        for (auto const& library : Library::All())
+            folders << library.Existing();
+        folders.removeDuplicates();
+    }
+    m_results->Start(folders, text.trimmed());
+    if (m_navigation) {
+        m_navigation->Address().ShowSearch(NameOfPlace(IsVirtual() && m_category != QLatin1String("Libraries") ? QDir::homePath() : IsLibrary() || IsVirtual() ? Here() : m_path));
+        m_navigation->Address().Begin();
+    }
     UpdateActions();
     UpdateStatus();
 }
@@ -421,6 +518,8 @@ void MainWindow::EndSearch()
     m_isSearching = false;
     m_results->Stop();
     m_results->clear();
+    if (m_navigation)
+        m_navigation->Address().Finish(true);
 }
 
 void MainWindow::UpdateCommands()
@@ -467,6 +566,8 @@ void MainWindow::UpdateCommands()
                 menu.addSeparator();
                 menu.addAction(tr("&Programs and Features"), this, run("PackageManager"));
             } };
+        else if (m_category == QLatin1String("Libraries"))
+            commands << Command { {}, tr("New library"), [this] { m_pages->AddLibrary(); } };
         m_commands->SetPopup(-1, {});
         m_commands->SetCommands(commands);
         return;
@@ -554,6 +655,9 @@ void MainWindow::UpdateCommands()
     }
     if (XdgPaths::IsSince("7") && !IsVirtual() && !m_isSearching) {
         auto const selected = Selection();
+        auto const folder = selected.size() == 1 && QFileInfo(selected.first()).isDir() ? selected.first() : selected.isEmpty() && !m_library ? m_path : QString();
+        if (!folder.isEmpty())
+            commands << Command { {}, tr("Include in library"), {}, [this, folder](QMenu& menu) { AddToLibraryMenu(menu, folder); } };
         if (selected.size() == 1 && QFileInfo(selected.first()).isDir()) {
             commands << Command { {}, tr("Add to Favorites"), [path = selected.first(), this] {
                 auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
@@ -582,10 +686,11 @@ void MainWindow::UpdateDetails()
     DetailsPane::Contents contents;
     auto const count = [](qsizetype number) { return number == 1 ? tr("1 item") : tr("%1 items").arg(number); };
     auto const selected = m_path == ComputerPlace || m_path == TrashPlace ? QStringList {} : Selection();
-    contents.icon = IconOfPlace(m_path);
+    contents.icon = IconOfPlace(IsLibrary() || m_category.startsWith(QLatin1String("Library-")) ? Here() : m_path);
     if (m_path == ControlPlace && ControlPages::IsElsewhere(m_category)) {
         bool const isGames = m_category == QLatin1String("Games");
-        contents.icon = QIcon::fromTheme(isGames ? QStringLiteral("games-explorer") : QStringLiteral("vitre32-libraries"), QIcon::fromTheme(isGames ? QStringLiteral("applications-games") : QStringLiteral("folder-documents")));
+        if (!m_category.startsWith(QLatin1String("Library-")))
+            contents.icon = QIcon::fromTheme(isGames ? QStringLiteral("games-explorer") : QStringLiteral("vitre32-libraries"), QIcon::fromTheme(isGames ? QStringLiteral("applications-games") : QStringLiteral("folder-documents")));
         contents.title = count(m_pages->ItemCount());
     } else if (m_isSearching && selected.isEmpty()) {
         contents.icon = QIcon::fromTheme(QStringLiteral("system-search-files"), QIcon::fromTheme(QStringLiteral("system-search")));
@@ -643,7 +748,10 @@ void MainWindow::UpdateDetails()
         contents.icon = QIcon::fromTheme(QStringLiteral("text-x-generic"));
         contents.fields << DetailsPane::Contents::Field { tr("Size:"), InfoPanel::ThreeDigits(bytes) };
     } else {
-        contents.title = count(m_model->rowCount(m_model->index(m_path)));
+        int rows = 0;
+        for (auto const& folder : IsLibrary() ? m_library->Existing() : QStringList { m_path })
+            rows += m_model->rowCount(m_model->index(folder));
+        contents.title = count(rows);
     }
     m_details->Set(contents);
     m_preview->Set(m_showPreview->isChecked() && selected.size() == 1 ? selected.first() : QString());

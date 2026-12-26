@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Character Map
+Comment=Selects special characters and copies them to your document.
+Exec=@VITRE_EXEC@ charmap
+Icon=accessories-character-map
+Categories=Utility;
+StartupWMClass=org.vitre32.CharacterMap
+OnlyShowIn=Vitre32;
+X-Vitre32-Since=Vista

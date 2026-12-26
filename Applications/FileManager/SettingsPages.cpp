@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "SettingsPages.h"
 
+#include "ThemeCover.h"
+
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreImport/Importer.h>
 #include <LibVitreImport/Share.h>
@@ -478,16 +480,38 @@ static QStringList Slides(int first, int last)
     return files;
 }
 
+// Those that Windows 7 has for some countries, of which the ISO brings a few
+static QList<WindowsTheme> CountryThemes()
+{
+    QList<WindowsTheme> themes;
+    auto const path = XdgPaths::FindResource("CountryThemes.ini");
+    auto const list = path ? ConfigFile::Load(*path) : std::nullopt;
+    if (!list)
+        return themes;
+    for (auto const* country : { "US", "GB", "CA", "AU", "ZA", "IN", "NZ", "IE", "DE", "AT", "CH", "FR", "BE", "NL", "LU", "IT", "ES", "MX", "AR", "PT", "BR", "PL", "CZ", "HU", "RO", "RU", "UA", "TR", "GR", "SE", "NO", "DK", "FI", "JP", "KR", "CN", "TW", "HK", "SG", "IL", "SA", "AE", "TH" }) {
+        auto const name = list->Get(country, "Name");
+        if (!name)
+            continue;
+        themes << WindowsTheme { QString::fromStdString(*name), QString::fromStdString(list->Get(country, "Wallpapers").value_or("")).split(QLatin1Char(','), Qt::SkipEmptyParts),
+            QString::fromStdString(list->Get(country, "Glass").value_or("0")).toUInt(nullptr, 16), QStringLiteral("Windows Aero"), QStringLiteral("Windows Default") };
+    }
+    std::ranges::sort(themes, [](auto const& a, auto const& b) { return a.name.localeAwareCompare(b.name) < 0; });
+    return themes;
+}
+
 static QList<WindowsTheme> WindowsThemes()
 {
     auto const aero = QStringLiteral("Windows Aero");
-    return {
+    QList<WindowsTheme> themes {
         { SettingsPage::tr("Windows 7"), Slides(0, 0), 0x6b74b8fc, aero, QStringLiteral("Windows Default") },
         { SettingsPage::tr("Architecture"), Slides(13, 18), 0xa80046ad, aero, QStringLiteral("Cityscape") },
         { SettingsPage::tr("Characters"), Slides(19, 24), 0x6698844c, aero, QStringLiteral("Characters") },
         { SettingsPage::tr("Landscapes"), Slides(7, 12), 0x80555555, aero, QStringLiteral("Landscape") },
         { SettingsPage::tr("Nature"), Slides(1, 6), 0x528d5a94, aero, QStringLiteral("Garden") },
         { SettingsPage::tr("Scenes"), Slides(25, 30), 0x856e3ba1, aero, QStringLiteral("Quirky") },
+    };
+    themes << CountryThemes();
+    themes << QList<WindowsTheme> {
         { SettingsPage::tr("Windows 7 Basic"), Slides(0, 0), 0, QStringLiteral("Windows 7 Basic"), QStringLiteral("Windows Default") },
         { SettingsPage::tr("Windows Classic"), { QStringLiteral("#3a6ea5") }, 0, QStringLiteral("Windows Classic"), QStringLiteral("Windows Default") },
         { SettingsPage::tr("High Contrast #1"), { QStringLiteral("#000000") }, 0, QStringLiteral("High Contrast #1"), QStringLiteral("Windows Default") },
@@ -495,6 +519,7 @@ static QList<WindowsTheme> WindowsThemes()
         { SettingsPage::tr("High Contrast Black"), { QStringLiteral("#000000") }, 0, QStringLiteral("High Contrast Black"), QStringLiteral("Windows Default") },
         { SettingsPage::tr("High Contrast White"), { QStringLiteral("#ffffff") }, 0, QStringLiteral("High Contrast White"), QStringLiteral("Windows Default") },
     };
+    return themes;
 }
 
 // Lists of files in one setting
@@ -606,16 +631,133 @@ static void DrawGlassPane(QPainter& painter, QRect const& place, std::uint32_t g
     painter.restore();
 }
 
-// A small window in the colors of a scheme without glass
-static void DrawPlainWindow(QPainter& painter, QRect const& window, QString const& scheme)
+static QColor Mixed(QColor const& a, QColor const& b, double part)
+{
+    return QColor(qRound(a.red() + (b.red() - a.red()) * part), qRound(a.green() + (b.green() - a.green()) * part), qRound(a.blue() + (b.blue() - a.blue()) * part));
+}
+
+// The line that stands for a text. It covers its first and last row only partly.
+static void DrawTextLine(QPainter& painter, QRect const& place, QColor const& color, double first, double last)
+{
+    auto const row = [&](int y, double part) {
+        auto pale = color;
+        pale.setAlphaF(float(part));
+        painter.fillRect(place.x(), y, place.width(), 1, pale);
+    };
+    row(place.top(), first);
+    for (int y = place.top() + 1; y < place.bottom(); ++y)
+        row(y, 1);
+    row(place.bottom(), last);
+}
+
+// A small window in the look of a scheme without glass, 63 pixels wide and high. In the
+// original it is one of 94, shrunken, so its lines are mixtures. All of it is measured.
+static void DrawPlainWindow(QPainter& painter, QPoint at, QString const& scheme)
 {
     auto const colors = Theme::Load(XdgPaths::FindResource("Schemes/" + scheme.toStdString() + ".ini").value_or("")).value_or(Theme {});
-    painter.fillRect(window, ToQColor(colors[ColorRole::Window]));
-    painter.fillRect(window.x(), window.y(), window.width(), window.height() * 22 / 60, ToQColor(colors[ColorRole::ActiveTitle]));
-    painter.fillRect(window.x() + 11, window.y() + 9, window.width() - 22, 5, ToQColor(colors[ColorRole::TitleText]));
-    painter.fillRect(window.x() + 11, window.y() + window.height() * 28 / 60, window.width() - 34, 5, ToQColor(colors[ColorRole::WindowText]));
-    painter.setPen(ToQColor(colors[ColorRole::WindowFrame]));
-    painter.drawRect(window.adjusted(0, 0, -1, -1));
+    QRect const window(at, QSize(63, 63));
+    painter.save();
+    painter.translate(at);
+    if (!colors.SkinName().empty()) {
+        // The basic look: a round frame around white
+        QPainterPath outline;
+        outline.moveTo(0, 63);
+        outline.lineTo(0, 4);
+        outline.quadTo(0, 0, 4, 0);
+        outline.lineTo(59, 0);
+        outline.quadTo(63, 0, 63, 4);
+        outline.lineTo(63, 63);
+        outline.closeSubpath();
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.fillPath(outline, QColor(85, 85, 85));
+        QPainterPath inside;
+        inside.moveTo(1, 61);
+        inside.lineTo(1, 4.5);
+        inside.quadTo(1, 1, 4.5, 1);
+        inside.lineTo(58.5, 1);
+        inside.quadTo(62, 1, 62, 4.5);
+        inside.lineTo(62, 61);
+        inside.closeSubpath();
+        QLinearGradient frame(0, 1, 0, 61);
+        frame.setColorAt(0, QColor(153, 180, 209));
+        frame.setColorAt(0.89, QColor(214, 228, 242));
+        frame.setColorAt(0.9, QColor(196, 215, 237));
+        frame.setColorAt(0.92, QColor(185, 209, 234));
+        frame.setColorAt(1, QColor(185, 209, 234));
+        painter.fillPath(inside, frame);
+        painter.setRenderHint(QPainter::Antialiasing, false);
+        // Light at the edges
+        painter.fillRect(4, 1, 55, 1, QColor(170, 192, 217));
+        QLinearGradient left(0, 4, 0, 61);
+        left.setColorAt(0, QColor(194, 210, 228));
+        left.setColorAt(1, QColor(215, 229, 243));
+        painter.fillRect(1, 4, 1, 57, left);
+        QLinearGradient right(0, 4, 0, 61);
+        right.setColorAt(0, QColor(206, 219, 233));
+        right.setColorAt(0.5, QColor(180, 223, 236));
+        right.setColorAt(1, QColor(128, 211, 233));
+        painter.fillRect(61, 4, 1, 57, right);
+        painter.fillRect(62, 4, 1, 57, QColor(44, 60, 62));
+        painter.fillRect(1, 60, 60, 1, QColor(152, 209, 233));
+        painter.fillRect(1, 61, 61, 1, QColor(21, 110, 121));
+        painter.fillRect(0, 62, 63, 1, QColor(125, 125, 125));
+        painter.fillRect(6, 23, 52, 33, QColor(185, 208, 231));
+        painter.fillRect(7, 23, 50, 1, QColor(214, 225, 237));
+        painter.fillRect(7, 24, 50, 31, Qt::white);
+        painter.fillRect(7, 55, 50, 1, QColor(210, 225, 241));
+        DrawTextLine(painter, { 11, 10, 36, 6 }, QColor(50, 50, 50), 0.72, 0.4);
+        DrawTextLine(painter, { 11, 29, 27, 6 }, QColor(50, 50, 50), 0.6, 0.3);
+        painter.restore();
+        return;
+    }
+    auto const at2 = [&colors](ColorRole role) { return ToQColor(colors[role]); };
+    auto const title = at2(ColorRole::ActiveTitle);
+    auto const titleEnd = at2(ColorRole::GradientActiveTitle);
+    auto const text = at2(ColorRole::WindowText);
+    auto const inner = at2(ColorRole::Window);
+    QRect const all(0, 0, 63, 63);
+    if (scheme.startsWith(QLatin1String("High Contrast"))) {
+        // One line around it, lighter than its content, or darker if that is white
+        auto const line = inner.lightness() < 128 ? QColor(239, 239, 239) : QColor(16, 16, 16);
+        painter.fillRect(all, line);
+        painter.fillRect(all.adjusted(1, 1, -1, -1), Mixed(inner, line, 0.35));
+        painter.fillRect(all.adjusted(2, 2, -2, -2), inner);
+        painter.fillRect(3, 3, 57, 21, title);
+        DrawTextLine(painter, { 7, 10, 40, 6 }, at2(ColorRole::TitleText), 0.69, 0.42);
+        DrawTextLine(painter, { 7, 29, 32, 6 }, Mixed(inner, text, 0.86), 0.6, 0.3);
+        painter.restore();
+        return;
+    }
+    // Raised edges, as in Windows 2000
+    // Its preview has the colors of versions before, whatever the scheme has.
+    bool const isClassic = scheme == QLatin1String("Windows Classic");
+    auto const face = isClassic ? QColor(192, 192, 192) : at2(ColorRole::ButtonFace);
+    auto const light = at2(ColorRole::ButtonHilight);
+    auto const shadow = at2(ColorRole::ButtonShadow);
+    auto const dark = isClassic ? QColor(Qt::black) : at2(ColorRole::ButtonDkShadow);
+    painter.fillRect(all, face);
+    painter.fillRect(0, 0, 63, 1, Mixed(face, light, 0.51));
+    painter.fillRect(1, 1, 60, 1, Mixed(face, light, 0.16));
+    painter.fillRect(0, 0, 1, 62, Mixed(face, light, 0.27));
+    painter.fillRect(1, 1, 1, 60, Mixed(face, light, 0.46));
+    painter.fillRect(61, 1, 1, 60, Mixed(face, shadow, 0.47));
+    painter.fillRect(2, 60, 59, 1, Mixed(face, shadow, 0.22));
+    painter.fillRect(1, 61, 61, 1, Mixed(dark, shadow, 0.53));
+    painter.fillRect(62, 0, 1, 62, Mixed(dark, shadow, 0.26));
+    painter.fillRect(0, 62, 63, 1, Mixed(dark, Qt::white, 0.49));
+    QLinearGradient band(3, 0, 60, 0);
+    band.setColorAt(0, isClassic ? QColor(0, 0, 128) : title);
+    band.setColorAt(1, isClassic ? QColor(16, 132, 208) : titleEnd);
+    painter.fillRect(3, 3, 57, 20, band);
+    painter.setOpacity(0.25);
+    painter.fillRect(3, 2, 57, 1, band);
+    painter.fillRect(3, 23, 57, 1, band);
+    painter.setOpacity(1);
+    painter.fillRect(3, 25, 57, 34, inner);
+    painter.fillRect(3, 59, 57, 1, Mixed(face, inner, 0.57));
+    DrawTextLine(painter, { 7, 10, 40, 6 }, at2(ColorRole::TitleText), 0.69, 0.42);
+    DrawTextLine(painter, { 7, 29, 32, 6 }, text, 0.6, 0.3);
+    painter.restore();
 }
 
 class ThemeButton final : public QAbstractButton {
@@ -648,7 +790,11 @@ protected:
             skin->Draw(canvas, FromQRect(rect().adjusted(0, 0, -1, 0)), underMouse() && isChecked() ? "explorer::listview.listitem(hotselected)" : underMouse() ? "explorer::listview.listitem(hot)" : "explorer::listview.listitem(selected)");
         QRect const picture(33, 10, 92, 60);
         if (m_wallpapers.isEmpty()) {
-            painter.fillRect(picture, QColor(m_theme.wallpapers.value(0, QStringLiteral("#000000"))));
+            // A color is a little wider, and has a line around it.
+            painter.setPen(QColor(100, 100, 100));
+            painter.setBrush(QColor(m_theme.wallpapers.value(0, QStringLiteral("#000000"))));
+            painter.drawRect(picture.x(), picture.y(), 96, 60);
+            painter.setBrush(Qt::NoBrush);
         } else {
             for (int i = int(m_wallpapers.size()) - 1; i >= 0; --i) {
                 QRect const place = m_wallpapers.size() == 1 ? picture : QRect(picture.x() + i * 5, picture.y() + 8 - i * 4, picture.width() - 10, picture.height() - 8);
@@ -664,7 +810,7 @@ protected:
         if (m_theme.glass != 0)
             DrawGlassPane(painter, window, m_theme.glass);
         else
-            DrawPlainWindow(painter, window, m_theme.scheme);
+            DrawPlainWindow(painter, window.topLeft(), m_theme.scheme);
         painter.setPen(palette().color(QPalette::WindowText));
         painter.drawText(QRect(4, 102, width() - 8, 20), Qt::AlignCenter, fontMetrics().elidedText(text(), Qt::ElideRight, width() - 8));
         if (isChecked()) {
@@ -716,27 +862,6 @@ protected:
 private:
     QPixmap m_picture;
     QString m_value;
-};
-
-// In the middle of the window, while everything gets other colors
-class PleaseWait final : public QLabel {
-public:
-    explicit PleaseWait(QWidget* over)
-        : QLabel(SettingsPage::tr("Please Wait"), over)
-    {
-        setAttribute(Qt::WA_DeleteOnClose);
-        setAlignment(Qt::AlignCenter);
-        setAutoFillBackground(true);
-        auto bold = font();
-        bold.setBold(true);
-        setFont(bold);
-        setFrameStyle(int(QFrame::Box) | int(QFrame::Plain));
-        resize(246, 82);
-        move((over->width() - width()) / 2, (over->height() - height()) / 2);
-        show();
-        raise();
-        QTimer::singleShot(900, this, &QWidget::close);
-    }
 };
 
 class ThemePage final : public SettingsPage {
@@ -915,8 +1040,10 @@ private:
             QPainter painter(&glass);
             if (now.glass != 0)
                 DrawGlassPane(painter, glass.rect(), now.glass);
-            else
-                DrawPlainWindow(painter, glass.rect(), now.scheme);
+            else {
+                painter.scale(glass.width() / 63.0, glass.height() / 63.0);
+                DrawPlainWindow(painter, { 0, 0 }, now.scheme);
+            }
         }
         m_parts[1]->Set(glass, colorName);
         auto const picture = [](char const* bitmap, char const* icon, char const* other) {
@@ -930,7 +1057,7 @@ private:
     void Use(WindowsTheme const& theme)
     {
         auto settings = Settings();
-        bool const hadGlass = ThemeWatcher::Instance().Current().HasGlass();
+        bool const isOtherLook = QString::fromStdString(ThemeWatcher::Instance().Current().Name()) != theme.scheme;
         QStringList wallpapers;
         for (auto const& name : theme.wallpapers) {
             if (auto const path = WallpaperPath(name); !path.isEmpty())
@@ -961,10 +1088,19 @@ private:
         // The pointer is busy for a moment, also over other windows of this program.
         QApplication::setOverrideCursor(Qt::WaitCursor);
         QTimer::singleShot(900, qApp, [] { QApplication::restoreOverrideCursor(); });
-        if (hadGlass != (theme.glass != 0))
-            new PleaseWait(window());
-        Save(settings);
-        ThemeWatcher::Instance().Reload();
+        if (isOtherLook) {
+            ChangeBehindCover([settings, self = QPointer(this)] {
+                Save(settings);
+                ThemeWatcher::Instance().Reload();
+                if (self) {
+                    self->Mark();
+                    self->ShowParts();
+                }
+            });
+        } else {
+            Save(settings);
+            ThemeWatcher::Instance().Reload();
+        }
         Sound::Play("ChangeTheme");
         if (m_hasUnsaved && theme.own >= 0)
             QTimer::singleShot(0, this, [this] { ShowThemes(); });

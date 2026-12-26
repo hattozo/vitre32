@@ -243,6 +243,38 @@ TEST(ControlAltDelete)
     CHECK(client.WaitFor([&] { return client.lastShortcut == VITRE_SHELL_V1_SHORTCUT_SECURITY; }));
 }
 
+TEST(ControlAltDeleteCannotBeStopped)
+{
+    Client client;
+    client.StartInput();
+    auto const works = [&] {
+        client.lastShortcut = ~0u;
+        client.Shortcut({ KEY_LEFTCTRL, KEY_LEFTALT, KEY_DELETE });
+        return client.WaitFor([&] { return client.lastShortcut == VITRE_SHELL_V1_SHORTCUT_SECURITY; });
+    };
+    TestWindow window(client, "Game", Blue, 500, 400);
+    // In full screen
+    xdg_toplevel_set_fullscreen(window.toplevel, nullptr);
+    client.Sync();
+    CHECK(works());
+    xdg_toplevel_unset_fullscreen(window.toplevel);
+    client.Sync();
+    // With other keys held, on the keypad and with the keys at the right
+    client.lastShortcut = ~0u;
+    client.Shortcut({ KEY_A, KEY_LEFTSHIFT, KEY_RIGHTCTRL, KEY_LEFTALT, KEY_KPDOT });
+    CHECK(client.WaitFor([&] { return client.lastShortcut == VITRE_SHELL_V1_SHORTCUT_SECURITY; }));
+    // While the menu of a window is open, which gets all other keys
+    client.Click(CloseX - 200, TitleY, BTN_RIGHT);
+    client.Sync();
+    CHECK(works());
+    {
+        // Something that keeps the keyboard, such as the question for a password
+        TestPanel const greedy(client, 60, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE, Green);
+        CHECK(works());
+    }
+    CHECK(works());
+}
+
 TEST(DialogsOnlyHaveCloseButton)
 {
     Client client;

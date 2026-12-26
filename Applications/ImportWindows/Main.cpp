@@ -43,6 +43,11 @@ int main(int argc, char** argv)
                 Import::ShareSettings(arguments[2], Import::LoginSettings, shared.filename().string(), arguments.size() == 4 ? std::filesystem::path(arguments[3]) : std::filesystem::path());
             return 0;
         }
+        if (arguments.size() == 2 && arguments[0] == "--share-newer") {
+            if (int const count = Import::ShareNewer(arguments[1]); count > 0)
+                std::cout << "The login screen has the newer artwork of " << count << " version(s) of Windows\n";
+            return 0;
+        }
         if ((arguments.size() == 2 || arguments.size() == 3) && arguments[0] == "--share-settings") {
             Import::ShareSettings(arguments[1], Import::LoginSettings, {}, arguments.size() == 3 ? std::filesystem::path(arguments[2]) : std::filesystem::path());
             return 0;
@@ -58,6 +63,7 @@ int main(int argc, char** argv)
                          "       ImportWindows --update\n"
                          "       ImportWindows --use-prepared\n"
                          "       ImportWindows --share IMPORT [SETTINGS.INI [PICTURE]]\n"
+                         "       ImportWindows --share-newer IMPORTS\n"
                          "       ImportWindows --share-settings SETTINGS.INI [PICTURE]\n"
                          "       ImportWindows --style THEME.MSSTYLES\n"
                          "       ImportWindows --dump PROGRAM.EXE DIRECTORY\n";

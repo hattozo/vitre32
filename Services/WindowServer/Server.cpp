@@ -1007,10 +1007,19 @@ void Server::CloseMenu(bool chosen)
 
 // Layer surfaces
 
+bool Server::HasPanel() const
+{
+    return std::ranges::any_of(m_layerSurfaces, [](auto const& layer) { return layer->Handle()->surface->mapped && layer->Handle()->current.layer == ZWLR_LAYER_SHELL_V1_LAYER_TOP; });
+}
+
+bool Server::HasExclusiveLayer() const { return m_focusedLayer && m_focusedLayer->TakesKeyboardExclusively(); }
+
 void Server::FocusLayer(LayerSurface* layer)
 {
-    if (m_focusedLayer && m_focusedLayer != layer && m_focusedLayer->TakesKeyboardExclusively())
+    if (HasExclusiveLayer() && m_focusedLayer != layer && !(m_letsNextLayerFocus && layer->TakesKeyboardExclusively()))
         return;
+    if (m_focusedLayer != layer && layer->TakesKeyboardExclusively())
+        m_letsNextLayerFocus = false;
     m_focusedLayer = layer;
     m_input->FocusKeyboard(layer->Handle()->surface);
 }
@@ -1020,6 +1029,13 @@ void Server::LayerUnmapped(LayerSurface* layer)
     if (m_focusedLayer != layer)
         return;
     m_focusedLayer = nullptr;
+    // One that had it before, such as the question for a password
+    for (auto const& other : m_layerSurfaces) {
+        if (other.get() != layer && other->Handle()->surface->mapped && other->TakesKeyboardExclusively()) {
+            FocusLayer(other.get());
+            return;
+        }
+    }
     if (m_focused)
         Focus(m_focused);
     else

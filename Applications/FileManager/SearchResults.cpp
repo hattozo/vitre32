@@ -62,14 +62,14 @@ QStringList SearchResults::Selection() const
     return paths;
 }
 
-void SearchResults::Start(QString const& directory, QString const& name)
+void SearchResults::Start(QStringList const& directories, QString const& name)
 {
     Stop();
     clear();
     auto const stopped = m_stopped = std::make_shared<std::atomic<bool>>(false);
     bool const hasWildcard = name.contains(QLatin1Char('*')) || name.contains(QLatin1Char('?'));
     QRegularExpression const pattern(hasWildcard ? QRegularExpression::wildcardToRegularExpression(name) : QRegularExpression::escape(name), QRegularExpression::CaseInsensitiveOption);
-    std::thread([self = QPointer<SearchResults>(this), stopped, directory, pattern] {
+    std::thread([self = QPointer<SearchResults>(this), stopped, directories, pattern] {
         QStringList found;
         QElapsedTimer sinceLast;
         sinceLast.start();
@@ -86,7 +86,7 @@ void SearchResults::Start(QString const& directory, QString const& name)
         };
         // Links are not followed, or this might never end. What is in this folder
         // comes before what is deeper.
-        QStringList waiting { directory };
+        auto waiting = directories;
         while (!waiting.isEmpty() && !*stopped && count < s_most) {
             QDirIterator it(waiting.takeFirst(), QDir::AllEntries | QDir::NoDotAndDotDot | QDir::System);
             while (it.hasNext() && !*stopped && count < s_most) {

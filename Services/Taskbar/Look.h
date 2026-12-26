@@ -9,6 +9,7 @@
 
 #include <QMargins>
 #include <QFontMetrics>
+#include <QGuiApplication>
 #include <QPainter>
 #include <QToolTip>
 #include <QScreen>
@@ -66,6 +67,8 @@ inline bool IsVerticalBar() { return BarEdge == Qt::LeftEdge || BarEdge == Qt::R
 // In Windows 7, each icon of the tray has a place that lights up under the pointer.
 // The icon is in its middle.
 inline QSize TrayCell() { return !HasSevenLook() ? QSize(16, 16) : IsVerticalBar() ? QSize(24, 24) : QSize(24, HasSmallButtons() ? 30 : 40); }
+inline bool IsPressed(QWidget const& widget) { return widget.underMouse() && (QGuiApplication::mouseButtons() & (Qt::LeftButton | Qt::RightButton)); }
+
 inline QRect PaintTrayCell(QPainter& painter, QWidget const& widget, bool isPressed = false, int iconWidth = 16)
 {
     auto const area = widget.rect();

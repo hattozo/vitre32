@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "PaintCanvas.h"
 
+#include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
 
 #include <QBitmap>
+#include <QHash>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QTextEdit>
@@ -155,6 +157,48 @@ void PaintCanvas::OptionsChanged()
         DrawShape(m_preview, m_last);
     }
     update();
+}
+
+int PaintCanvas::ToolSize() const
+{
+    auto const& options = m_options;
+    switch (m_tool) {
+    case Tool::Pencil:
+        return options.pencil;
+    case Tool::Eraser:
+        return options.eraser;
+    case Tool::Brush:
+        return options.brushSize;
+    case Tool::Airbrush:
+        return options.spray;
+    default:
+        return options.line;
+    }
+}
+
+void PaintCanvas::SetToolSize(int size)
+{
+    size = std::clamp(size, 1, 100);
+    auto& options = m_options;
+    switch (m_tool) {
+    case Tool::Pencil:
+        options.pencil = size;
+        break;
+    case Tool::Eraser:
+        options.eraser = size;
+        break;
+    case Tool::Brush:
+        options.brushSize = size;
+        break;
+    case Tool::Airbrush:
+        options.spray = size;
+        break;
+    default:
+        options.line = size;
+    }
+    OptionsChanged();
+    UpdateCursor(mapFromGlobal(QCursor::pos()));
+    Q_EMIT SizeChanged();
 }
 
 void PaintCanvas::SetColors(QColor foreground, QColor background)
@@ -804,6 +848,68 @@ void PaintCanvas::FinishText()
     update();
 }
 
+// What Windows 7 has for each tool. Without its pictures, it is a cross for all of them.
+QCursor PaintCanvas::PointerOf(Tool tool) const
+{
+    if (!XdgPaths::IsSince("7"))
+        return Qt::CrossCursor;
+    if (tool == Tool::Eraser) {
+        // As large as what it erases, with a thin edge
+        int const size = std::max(3, m_options.eraser * m_zoom);
+        QPixmap picture(size, size);
+        picture.fill(m_background);
+        QPainter painter(&picture);
+        painter.setPen(Qt::black);
+        painter.drawRect(0, 0, size - 1, size - 1);
+        painter.end();
+        // In the middle, as the square around the point is what is erased
+        return QCursor(picture, size / 2, size / 2);
+    }
+    char const* name = "target"; // for all shapes
+    switch (tool) {
+    case Tool::Pencil:
+        name = "pencil";
+        break;
+    case Tool::Brush:
+        name = "brush";
+        break;
+    case Tool::Airbrush:
+        name = "airbrush";
+        break;
+    case Tool::Fill:
+        name = "fill";
+        break;
+    case Tool::Pick:
+        name = "picker";
+        break;
+    case Tool::Magnifier:
+        name = "magnifier";
+        break;
+    case Tool::Text:
+        name = "text";
+        break;
+    case Tool::Select:
+    case Tool::FreeSelect:
+        name = "cross";
+        break;
+    default:
+        break;
+    }
+    static QHash<QByteArray, QCursor> s_known;
+    if (auto const it = s_known.constFind(name); it != s_known.constEnd())
+        return *it;
+    QCursor pointer(Qt::CrossCursor);
+    auto const file = XdgPaths::FindResource(std::string("Pointers/") + name + ".png");
+    auto const list = XdgPaths::FindResource("Pointers/Pointers.ini");
+    if (file && list) {
+        auto const point = QString::fromStdString(ConfigFile::Load(*list).value_or(ConfigFile {}).Get("Points", name).value_or("0,0")).split(QLatin1Char(','));
+        if (QPixmap const picture(QString::fromStdString(file->string())); !picture.isNull())
+            pointer = QCursor(picture, point.value(0).toInt(), point.value(1).toInt());
+    }
+    s_known.insert(name, pointer);
+    return pointer;
+}
+
 void PaintCanvas::UpdateCursor(QPoint point)
 {
     static constexpr Qt::CursorShape shapes[] = { Qt::SizeFDiagCursor, Qt::SizeVerCursor, Qt::SizeBDiagCursor, Qt::SizeHorCursor, Qt::SizeHorCursor, Qt::SizeBDiagCursor, Qt::SizeVerCursor, Qt::SizeFDiagCursor };
@@ -820,7 +926,7 @@ void PaintCanvas::UpdateCursor(QPoint point)
     if (int const handle = HandleAt(point, m_picture.rect(), false); handle >= 0)
         setCursor(shapes[handle]);
     else if (m_picture.rect().contains(ToPicture(point)))
-        setCursor(Qt::CrossCursor);
+        setCursor(PointerOf(m_tool));
     else
         unsetCursor();
 }

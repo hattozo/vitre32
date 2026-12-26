@@ -11,6 +11,7 @@
 
 namespace Vitre {
 
+static constexpr int s_vistaLine = 15; // from one line of a name to the next
 static constexpr int s_iconTop = 2;
 static constexpr int s_labelMargin = 2;
 
@@ -66,6 +67,11 @@ QRect IconDelegate::AreaOf(QRect const& cell, QFontMetrics const& metrics, QStri
     for (auto const& line : lines)
         width = std::max(width, metrics.horizontalAdvance(line));
     return { cell.x() + (m_cell.width() - width) / 2 - 2, cell.y() + m_top + m_labelTop - 1, width + 4, int(lines.size()) * metrics.height() + 2 };
+}
+
+QRect IconDelegate::MarkedArea(QRect const& cell, QFontMetrics const& metrics, QString const& text, bool selected) const
+{
+    return { cell.x(), cell.y() + m_top, m_cell.width(), m_labelTop + int(Lines(metrics, text, selected).size()) * s_vistaLine + 1 };
 }
 
 static void DrawLines(QPainter& painter, QRect const& area, QStringList const& lines)
@@ -127,14 +133,13 @@ void IconDelegate::PaintLikeVista(QPainter& painter, QStyleOptionViewItem const&
     bool const selected = option.state & QStyle::State_Selected;
     bool const hovered = option.state & QStyle::State_MouseOver;
     auto const lines = Lines(option.fontMetrics, index.data(Qt::DisplayRole).toString(), selected);
-    static constexpr int lineHeight = 15;
     if (auto const* skin = ThemeWatcher::Instance().Current().GetSkin(); skin && (selected || hovered)) {
         auto const* part = selected && hovered ? "explorer::listview.listitem(hotselected)"
             : hovered                          ? "explorer::listview.listitem(hot)"
             : option.state & QStyle::State_Active ? "explorer::listview.listitem(selected)"
                                                   : "explorer::listview.listitem(selectednotfocus)";
         QtCanvas canvas(painter);
-        skin->Draw(canvas, { option.rect.x(), option.rect.y() + m_top, m_cell.width(), m_labelTop + int(lines.size()) * lineHeight + 1 }, part);
+        skin->Draw(canvas, FromQRect(MarkedArea(option.rect, option.fontMetrics, index.data(Qt::DisplayRole).toString(), selected)), part);
     } else if (selected) {
         painter.fillRect(AreaOf(option.rect, option.fontMetrics, lines), option.palette.brush(QPalette::Highlight));
     }
@@ -148,7 +153,7 @@ void IconDelegate::PaintLikeVista(QPainter& painter, QStyleOptionViewItem const&
         painter.setFont(option.font);
         painter.setPen(color);
         painter.drawText(at, line);
-        y += lineHeight;
+        y += s_vistaLine;
     }
 }
 

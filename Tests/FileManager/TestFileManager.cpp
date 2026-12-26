@@ -26,6 +26,10 @@
 #include <LibVitreShell/IconDelegate.h>
 #include <LibVitreShell/IconView.h>
 #include <LibVitreShell/Launcher.h>
+#include <LibVitreShell/Libraries.h>
+#include <LibVitreShell/Places.h>
+#include <LibVitreShell/SettingsTasks.h>
+#include <LibVitreWayland/OnlyOne.h>
 #include <LibVitreShell/OpenWithDialog.h>
 #include <LibVitreShell/MissingParts.h>
 #include <LibVitreShell/ProgramFile.h>
@@ -53,6 +57,7 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QMimeData>
+#include <QMimeDatabase>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QStatusBar>
@@ -63,7 +68,9 @@
 #include <QToolBar>
 #include <QTreeWidget>
 
+#include <atomic>
 #include <filesystem>
+#include <thread>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -113,7 +120,7 @@ private Q_SLOTS:
         // Windows Vista needs an import. TestFileManagerVista names a made-up one.
         if (auto const import = qgetenv("VITRE_TEST_IMPORT"); !import.isEmpty()) {
             qputenv("XDG_DATA_DIRS", import + ":/usr/share");
-            Write("config/Vitre32/Settings.ini", "[Shell]\nEdition=Vista\n");
+            Write("config/Vitre32/Settings.ini", "[Shell]\nEdition=" + qEnvironmentVariable("VITRE_TEST_EDITION", QStringLiteral("Vista")).toUtf8() + '\n');
         }
     }
 
@@ -1486,6 +1493,149 @@ private Q_SLOTS:
         QCOMPARE(name(GroupBy::Size, {}, 10 * 1024 + 1, today), QStringLiteral("Small (10 \u2013 100 KB)"));
         QCOMPARE(name(GroupBy::Size, {}, 0, today, true), QStringLiteral("Unspecified"));
         QCOMPARE(name(GroupBy::Type, {}, 0, today), QStringLiteral("Text"));
+    }
+
+    void FindsSettings()
+    {
+        auto const names = [](QString const& text) {
+            QStringList found;
+            for (auto const& task : FindSettings(text))
+                found << task.name;
+            return found;
+        };
+        QVERIFY(names(QStringLiteral("adjust the appearance")).contains(QStringLiteral("Adjust the appearance and performance of Windows")));
+        QVERIFY(names(QStringLiteral("PERFORMANCE appear")).contains(QStringLiteral("Adjust the appearance and performance of Windows"))); // in any order
+        QVERIFY(names(QStringLiteral("no such setting anywhere")).isEmpty());
+        QVERIFY(names({}).isEmpty());
+        for (auto const& task : SettingsTasks())
+            QVERIFY2(!task.name.isEmpty() && !task.command.isEmpty(), qPrintable(task.name));
+    }
+
+    void KeepsLibraries()
+    {
+        QVERIFY(!Library::All().isEmpty() || Library::Usual().isEmpty());
+        QDir().mkpath(Path("library/one, two%"));
+        QDir().mkpath(Path("library/three"));
+        auto library = Library::MakeNew({ Path("library/one, two%") });
+        QCOMPARE(library.name, QStringLiteral("New Library"));
+        QVERIFY(Library::Save(library));
+        auto const second = Library::MakeNew();
+        QCOMPARE(second.name, QStringLiteral("New Library (2)"));
+        QVERIFY(second.key != library.key);
+        library.folders << Path("library/three") << Path("library/gone");
+        library.name = QStringLiteral("Projects");
+        library.kind = Library::Kind::Music;
+        library.isShown = false;
+        QVERIFY(Library::Save(library));
+        auto const read = Library::FindPage(library.Page());
+        QVERIFY(read);
+        QCOMPARE(read->folders, library.folders);
+        QCOMPARE(read->Existing(), QStringList({ Path("library/one, two%"), Path("library/three") }));
+        QCOMPARE(read->SaveFolder(), Path("library/one, two%"));
+        QVERIFY(read->kind == Library::Kind::Music && !read->isShown);
+        // Without the folder where new files go, another one takes its place.
+        QDir(Path("library/one, two%")).removeRecursively();
+        QCOMPARE(read->SaveFolder(), Path("library/three"));
+        QVERIFY(Library::Remove(library.key));
+        QVERIFY(!Library::Find(library.key));
+        QVERIFY(QFileInfo::exists(Path("library/three"))); // only the library goes
+    }
+
+    // Types come from the names, or a large folder would take seconds.
+    void NeverReadsFilesForTheirType()
+    {
+        QDir().mkpath(Path("types"));
+        QVERIFY(::mkfifo(QFile::encodeName(Path("types/pipe.txt")).constData(), 0600) == 0); // reading it would never end
+        Write("types/a.txt", "1");
+        FileModel model;
+        auto const root = model.setRootPath(Path("types"));
+        QTRY_COMPARE(model.rowCount(root), 1); // pipes are no files
+        model.sort(FileModel::Type, Qt::AscendingOrder);
+        QCOMPARE(model.type(model.index(Path("types/a.txt"))), QMimeDatabase().mimeTypeForName(QStringLiteral("text/plain")).comment());
+    }
+
+    // All of this needs Windows 7: see TestFileManagerSeven.
+    void LibraryWindow()
+    {
+        if (!XdgPaths::IsSince("7"))
+            QSKIP("only in Windows 7");
+        QVERIFY(HasVistaExplorer());
+        Write("mine/b.txt", "1");
+        Write("mine/inner/x.txt", "1");
+        Write("other/a.txt", "1");
+        auto library = Library::MakeNew({ Path("mine"), Path("other") }, QStringLiteral("Both"));
+        Library::Save(library);
+        MainWindow window(ControlPlace + library.Page());
+        window.setAttribute(Qt::WA_DeleteOnClose, false);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        QCOMPARE(window.windowTitle(), QStringLiteral("Both"));
+        auto* files = window.findChild<GroupedFiles*>();
+        QVERIFY(files && files->isVisible() && files->HasFolders());
+        // Folders first, and then the files of both by name
+        auto const listed = [&] {
+            QStringList names;
+            for (int y = 5; y < 200; y += 21) {
+                if (auto const index = files->indexAt({ 40, y + 4 }); index.isValid())
+                    names << index.siblingAtColumn(0).data().toString();
+            }
+            return names;
+        };
+        QTRY_COMPARE(listed(), QStringList({ QStringLiteral("inner"), QStringLiteral("a.txt"), QStringLiteral("b.txt") }));
+        // A folder in it stays a part of it.
+        auto* address = window.findChild<BreadcrumbBar*>();
+        Q_EMIT address->Chosen(Path("mine/inner"));
+        QCOMPARE(window.windowTitle(), QStringLiteral("inner"));
+        QVERIFY(!files->isVisible());
+        QTest::keyClick(&window, Qt::Key_Up, Qt::AltModifier);
+        QCOMPARE(window.windowTitle(), QStringLiteral("Both"));
+        QTest::keyClick(&window, Qt::Key_Up, Qt::AltModifier);
+        QCOMPARE(window.windowTitle(), QStringLiteral("Libraries"));
+        QTest::keyClick(&window, Qt::Key_Left, Qt::AltModifier);
+        QCOMPARE(window.windowTitle(), QStringLiteral("Both"));
+        // One without a folder has a page that says so.
+        auto const empty = Library::MakeNew({}, QStringLiteral("Nothing"));
+        Library::Save(empty);
+        Q_EMIT address->Chosen(ControlPlace + empty.Page());
+        QCOMPARE(window.windowTitle(), QStringLiteral("Nothing"));
+        QVERIFY(!files->isVisible());
+    }
+
+    void PagesOpenOnce()
+    {
+        if (!XdgPaths::IsSince("7"))
+            QSKIP("only in Windows 7");
+        auto const page = ControlPlace + QStringLiteral("Personalization");
+        QVERIFY(!MainWindow::IsShown(page));
+        {
+            MainWindow window(page);
+            window.setAttribute(Qt::WA_DeleteOnClose, false);
+            window.show();
+            // The question comes from another program.
+            std::atomic<int> isShown = -1;
+            std::thread other([&] { isShown = !OnlyOne(QStringLiteral("ControlPanelPersonalization")).Start(); });
+            QTRY_VERIFY(isShown >= 0);
+            other.join();
+            QCOMPARE(isShown.load(), 1);
+        }
+        QVERIFY(!MainWindow::IsShown(page));
+    }
+
+    void RemembersItsSize()
+    {
+        Write("sized/a.txt", "1");
+        {
+            MainWindow window(Path("sized"));
+            window.setAttribute(Qt::WA_DeleteOnClose, false);
+            window.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&window));
+            window.resize(711, 522);
+            QTest::qWait(50);
+            window.close();
+        }
+        MainWindow window(Path("sized"));
+        window.setAttribute(Qt::WA_DeleteOnClose, false);
+        QCOMPARE(window.size(), QSize(711, 522));
     }
 
     void WindowShowsAndCreatesFiles()

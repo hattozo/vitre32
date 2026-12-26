@@ -15,7 +15,7 @@ public:
     SearchResults();
     ~SearchResults() override;
 
-    void Start(QString const& directory, QString const& name);
+    void Start(QStringList const& directories, QString const& name);
     void Stop();
     QStringList Selection() const;
     bool IsRunning() const { return m_stopped && !*m_stopped; }

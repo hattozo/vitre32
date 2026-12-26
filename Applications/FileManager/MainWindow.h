@@ -3,6 +3,7 @@
 
 #include "GroupedFiles.h"
 
+#include <LibVitreShell/Libraries.h>
 #include <LibVitreShell/FileModel.h>
 
 #include "FolderOptions.h"
@@ -39,6 +40,8 @@ class CommandBar;
 class ControlPages;
 class DetailsPane;
 class FoldersTitle;
+class LibraryBar;
+class OnlyOne;
 class LinksPane;
 class NavigationBar;
 class PreviewPane;
@@ -51,6 +54,9 @@ public:
     // Whether the tree is shown is up to the settings, and to `withFolders`
     // until the user has chosen.
     explicit MainWindow(QString const& path, bool withFolders = false);
+    ~MainWindow() override;
+    // Whether another window shows this page of the Control Panel, which is in front then
+    static bool IsShown(QString const& place);
     // With one tab, nothing shows that there could be more, as Windows 2000 has
     // none.
     void OpenTab(QString const& path, bool inBackground = false);
@@ -60,11 +66,13 @@ public:
 protected:
     bool eventFilter(QObject*, QEvent*) override;
     void resizeEvent(QResizeEvent*) override;
+    void closeEvent(QCloseEvent*) override;
     void changeEvent(QEvent*) override;
     void keyPressEvent(QKeyEvent*) override;
     void keyReleaseEvent(QKeyEvent*) override;
 
 private:
+    QSize m_plainSize; // while it isn't maximized
     // All tabs share the views. This is what differs.
     struct Tab {
         QString path;
@@ -117,7 +125,12 @@ private:
     void LoadGroups();
     void SetGroups(GroupBy, bool descends);
     void AddGroups(QMenu&);
-    QString Here() const; // with the page of the Control Panel
+    // With the page of the Control Panel, or the library
+    QString Here() const;
+    // Whether a library itself is open, and not a folder in it
+    bool IsLibrary() const;
+    void ShowLibraryBar();
+    void AddToLibraryMenu(QMenu&, QString const& folder);
 
     // With a file, its directory is shown and the file selected.
     void Navigate(QString const& path, bool remember = true);
@@ -182,6 +195,11 @@ private:
     QAction* m_allFolders { nullptr }; // in Windows 7, where the pane has no title for them
     QStandardItemModel* m_categoryModel;
     QString m_category; // the one that is open
+    std::optional<Library> m_library; // of Windows 7, in which this folder is
+    LibraryBar* m_libraryBar { nullptr };
+    // The page of the Control Panel that this window shows, so that nobody opens it twice
+    std::unique_ptr<OnlyOne> m_shownPage;
+    QString m_shownName;
     TrashView* m_trashView;
     AddressBar* m_address { nullptr };
     NavigationBar* m_navigation { nullptr };

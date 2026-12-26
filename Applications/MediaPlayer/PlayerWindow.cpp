@@ -12,8 +12,10 @@
 
 #include "Controls.h"
 #include "MediaLibrary.h"
+#include "NowPlaying.h"
 #include "PlayerFoot.h"
 #include "SevenLibrary.h"
+#include "VideoPicture.h"
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
@@ -22,6 +24,7 @@
 #include <LibVitreShell/HelpMenu.h>
 #include <LibVitreShell/Launcher.h>
 #include <LibVitreShell/MissingParts.h>
+#include <LibVitreWayland/ShellClient.h>
 
 #include <QActionGroup>
 #include <QCoreApplication>
@@ -71,7 +74,6 @@ PlayerWindow::PlayerWindow()
     , m_logo(new QLabel)
     , m_visualization(new Visualization)
     , m_area(new QWidget)
-    , m_video(new QVideoWidget(m_area))
     , m_list(new QTreeWidget)
     , m_position(HasGlassBars() ? static_cast<JumpSlider*>(new GlassSlider(GlassSlider::Kind::Position)) : new SeekBar)
     , m_volume(HasGlassBars() ? static_cast<JumpSlider*>(new GlassSlider(GlassSlider::Kind::Volume)) : new VolumeWedge)
@@ -83,13 +85,26 @@ PlayerWindow::PlayerWindow()
 
     m_player.setAudioOutput(&m_output);
     m_player.setAudioBufferOutput(&m_buffers);
-    m_player.setVideoOutput(m_video);
+    // Since Windows 7, the controls lie above the video.
+    if (HasGlassBars() && XdgPaths::IsSince("7") && NowPlaying::IsAvailable()) {
+        auto* video = new VideoPicture(m_area);
+        m_video = video;
+        m_sink = video->Sink();
+        m_setAspect = [video](Qt::AspectRatioMode mode) { video->SetAspect(mode); };
+        m_player.setVideoSink(m_sink);
+    } else {
+        auto* video = new QVideoWidget(m_area);
+        m_video = video;
+        m_sink = video->videoSink();
+        m_setAspect = [video](Qt::AspectRatioMode mode) { video->setAspectRatioMode(mode); };
+        m_player.setVideoOutput(video);
+    }
     auto black = palette();
     black.setColor(QPalette::Window, Qt::black);
     m_area->setPalette(black);
     m_area->setAutoFillBackground(true);
     m_area->setMinimumSize(160, 90);
-    for (auto* widget : { m_area, static_cast<QWidget*>(m_video) }) {
+    for (auto* widget : { m_area, m_video }) {
         widget->installEventFilter(this);
         widget->setMouseTracking(true);
     }
@@ -162,18 +177,11 @@ PlayerWindow::PlayerWindow()
         if (isFullScreen() && m_player.isPlaying() && !m_tools->underMouse() && !m_position->underMouse())
             ShowControls(false);
     });
-    connect(&m_player, &QMediaPlayer::hasVideoChanged, this, &PlayerWindow::UpdateState);
-    connect(m_video->videoSink(), &QVideoSink::videoSizeChanged, this, [this] {
-        auto const size = m_video->videoSink()->videoSize();
-        if (!m_sized && HasVideo() && size.isValid() && !isMaximized() && !isFullScreen()) {
-            // The first one determines the size of the window.
-            m_sized = true;
-            auto const around = this->size() - m_screen->size() + QSize(2, 2);
-            auto const most = (screen() ? screen()->availableSize() : QSize(1280, 720)) * 0.8;
-            resize((size.width() > most.width() || size.height() > most.height() ? size.scaled(most, Qt::KeepAspectRatio) : size) + around);
-        }
-        PlaceVideo();
+    connect(&m_player, &QMediaPlayer::hasVideoChanged, this, [this] {
+        UpdateState();
+        FitVideo();
     });
+    connect(m_sink, &QVideoSink::videoSizeChanged, this, &PlayerWindow::FitVideo);
     connect(m_position, &QSlider::sliderMoved, this, [this](int position) { m_player.setPosition(position); });
     connect(m_volume, &QSlider::valueChanged, this, &PlayerWindow::SetVolume);
     connect(&m_player, &QMediaPlayer::durationChanged, this, [this](qint64 duration) { m_position->setRange(0, int(duration)); });
@@ -218,7 +226,7 @@ PlayerWindow::~PlayerWindow()
     // Its signals must not reach what is deleted already.
     m_player.disconnect(this);
     m_buffers.disconnect(this);
-    m_video->videoSink()->disconnect(this);
+    m_sink->disconnect(this);
 }
 
 void PlayerWindow::CreateActions()
@@ -301,7 +309,7 @@ void PlayerWindow::CreateActions()
         m_sizings->addAction(action);
     }
     auto* visualization = view->addMenu(tr("&Visualization"));
-    auto* kinds = new QActionGroup(this);
+    auto* kinds = m_kinds = new QActionGroup(this);
     auto const chosen = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).Get(s_section, "Visualization").value_or(XdgPaths::IsSince("7") ? "AlbumCover" : "Bars");
     for (auto const& [text, name, kind] : { std::tuple { tr("&Bars"), "Bars", Visualization::Kind::Bars }, { tr("&Samples"), "Samples", Visualization::Kind::Samples },
              { tr("&Album Cover"), "AlbumCover", Visualization::Kind::AlbumCover } }) {
@@ -384,7 +392,22 @@ QWidget* PlayerWindow::MakeVistaWindow()
     m_screen->setFrameShape(QFrame::NoFrame);
     m_list->setFrameShape(QFrame::NoFrame);
     m_list->setProperty("vitreExplorer", true);
-    now->addWidget(m_screen);
+    if (isSeven && NowPlaying::IsAvailable()) {
+        m_stage = new QWidget;
+        auto* stage = new QVBoxLayout(m_stage);
+        stage->setContentsMargins(0, 0, 0, 0);
+        stage->addWidget(m_screen);
+        m_stage->installEventFilter(this);
+        // Its picture is larger than the small window for music.
+        m_logo->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+        m_area->setMinimumSize(0, 0);
+        m_visualization->setMinimumSize(0, 0);
+        m_stage->setMinimumSize(200, 120);
+        m_visualization->setFrameShape(QFrame::NoFrame);
+        now->addWidget(m_stage);
+    } else {
+        now->addWidget(m_screen);
+    }
     if (!isSeven)
         now->addWidget(m_list);
     now->setStretchFactor(0, 1);
@@ -411,6 +434,7 @@ QWidget* PlayerWindow::MakeVistaWindow()
             on ? m_repeatAll->trigger() : static_cast<QActionGroup*>(m_repeatAll->actionGroup())->actions().first()->trigger();
     });
     connect(m_repeatAll, &QAction::toggled, repeat, &QAction::setChecked);
+    m_repeat = repeat;
     auto* full = new QAction(tr("View full screen"), this);
     connect(full, &QAction::triggered, this, [this] { ToggleFullScreen(); });
     auto* compact = new QAction(tr("Switch to compact mode"), this);
@@ -422,6 +446,14 @@ QWidget* PlayerWindow::MakeVistaWindow()
     m_volume->setAccessibleName(tr("Volume"));
     m_foot = new PlayerFoot(*this, *m_position, *m_volume, { m_shuffleAction, repeat, m_stop, m_previous, m_toggle, m_next, m_mute, full, compact });
     m_tools = m_foot;
+    if (m_stage) {
+        m_now = new NowPlaying(m_stage, { m_shuffleAction, repeat, m_stop, m_previous, m_rewind, m_toggle, m_next, m_forward, m_mute, full, compact });
+        connect(m_now, &NowPlaying::SeekWanted, this, [this](qint64 position) { m_player.setPosition(position); });
+        connect(m_now, &NowPlaying::VolumeWanted, m_volume, &QSlider::setValue);
+        connect(m_now, &NowPlaying::ShownChanged, this, [this](bool isShown) { isShown || !isFullScreen() ? m_now->unsetCursor() : m_now->setCursor(Qt::BlankCursor); });
+        m_now->openMenu = [this](QPoint at) { OpenNowMenu(at); };
+        m_now->installEventFilter(this);
+    }
 
     auto* window = new QWidget;
     auto* column = new QVBoxLayout(window);
@@ -464,6 +496,54 @@ void PlayerWindow::MakeSevenLibrary()
     });
 }
 
+// As in the original, without the parts that belong to its shop and its help
+void PlayerWindow::OpenNowMenu(QPoint at)
+{
+    auto* menu = new QMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    menu->addAction(tr("Show list"), this, [this] {
+        ShowPage(true);
+        m_seven->ShowPane(0);
+    });
+    menu->addSeparator();
+    menu->addAction(isFullScreen() ? tr("Exit full screen") : tr("Full screen"), QKeySequence(Qt::ALT | Qt::Key_Enter), this, [this] { ToggleFullScreen(); });
+    menu->addSeparator();
+    auto const add = [&](QString const& text, QAction* action, QKeySequence const& keys) {
+        auto* entry = menu->addAction(text, keys, action, &QAction::trigger);
+        entry->setCheckable(true);
+        entry->setChecked(action->isChecked());
+    };
+    add(tr("Shuffle"), m_shuffleAction, QKeySequence(Qt::CTRL | Qt::Key_H));
+    add(tr("Repeat"), m_repeat, QKeySequence(Qt::CTRL | Qt::Key_T));
+    menu->addSeparator();
+    auto* visualizations = menu->addMenu(tr("Visualizations"));
+    visualizations->addActions(m_kinds->actions());
+    visualizations->setEnabled(!HasVideo());
+    auto* video = menu->addMenu(tr("Video"));
+    video->addActions(m_sizings->actions());
+    video->setEnabled(HasVideo());
+    menu->addSeparator();
+    auto* onTop = menu->addAction(tr("Always show Now Playing on top"), this, [this](bool isOn) {
+        m_isOnTop = isOn;
+        // Only the list of windows of the taskbar's protocol can do that.
+        auto* shell = new ShellClient(this);
+        auto const watch = [isOn](ShellWindow* window) {
+            connect(window, &ShellWindow::StatusChanged, window, [window, isOn] {
+                if (window->ProcessId() == QCoreApplication::applicationPid())
+                    window->SetAlwaysOnTop(isOn);
+            });
+            window->Check();
+        };
+        for (auto* window : shell->Windows())
+            watch(window);
+        connect(shell, &ShellClient::WindowAdded, this, watch);
+        QTimer::singleShot(1000, shell, &QObject::deleteLater);
+    });
+    onTop->setCheckable(true);
+    onTop->setChecked(m_isOnTop);
+    menu->popup(at);
+}
+
 void PlayerWindow::SavePlaylist()
 {
     if (m_playlist.isEmpty())
@@ -479,7 +559,23 @@ void PlayerWindow::SavePlaylist()
 void PlayerWindow::ShowPage(bool library)
 {
     (library ? m_libraryTab : m_nowPlayingTab)->setChecked(true);
+    if (m_now) {
+        // Each of the two has a size of its own, and the smaller one needs no room for the
+        // other.
+        if (bool const isLibrary = m_page->currentIndex() == 1; isLibrary != library && isVisible() && !isMaximized() && !isFullScreen())
+            (isLibrary ? m_librarySize : m_nowSize) = size();
+        m_seven->setSizePolicy(library ? QSizePolicy::Preferred : QSizePolicy::Ignored, library ? QSizePolicy::Preferred : QSizePolicy::Ignored);
+    }
+    bool const isNew = m_page->currentIndex() != (library ? 1 : 0);
     m_page->setCurrentIndex(library ? 1 : 0);
+    if (m_now) {
+        m_foot->setVisible(library);
+        setWindowTitle((library ? QString() : QStringLiteral("\u200B")) + tr("Windows Media Player")); // which only the taskbar shows then
+        if (isNew && !isMaximized() && !isFullScreen())
+            resize(library ? m_librarySize : m_nowSize);
+        if (!library)
+            m_now->Wake();
+    }
 }
 
 static QToolButton* FlatButton(QAction* action, QSize icon, QSize size)
@@ -767,6 +863,7 @@ void PlayerWindow::SetVolume(int percent)
     // Ears hear loudness logarithmically.
     m_output.setVolume(float(QAudio::convertVolume(percent / 100.0, QAudio::LogarithmicVolumeScale, QAudio::LinearVolumeScale)));
     m_volume->setToolTip(tr("Volume: %1%").arg(percent));
+    UpdateNow();
 }
 
 void PlayerWindow::SetMuted(bool muted)
@@ -774,6 +871,7 @@ void PlayerWindow::SetMuted(bool muted)
     m_output.setMuted(muted);
     m_mute->setChecked(muted);
     m_mute->setIcon(VolumeIcon(muted));
+    UpdateNow();
 }
 
 void PlayerWindow::ShowPlaylist(bool show)
@@ -827,6 +925,31 @@ void PlayerWindow::UpdateTime()
         m_foot->SetCover(m_current < 0 ? QString() : m_playlist[m_current], m_seven->GetCovers());
     if (m_foot)
         m_foot->SetTexts(m_current < 0 ? QString() : m_title, m_isPreparing ? tr("Preparing...") : m_time->text());
+    UpdateNow();
+}
+
+void PlayerWindow::UpdateNow()
+{
+    if (!m_now)
+        return;
+    NowPlaying::State state;
+    if (m_current >= 0) {
+        state.texts << (m_isPreparing ? tr("Preparing...") : m_title);
+        if (!HasVideo()) {
+            for (auto const* label : { m_author, m_show }) {
+                if (!label->text().isEmpty())
+                    state.texts << label->text();
+            }
+        }
+    }
+    state.isVideo = HasVideo();
+    state.isPlaying = m_player.isPlaying();
+    state.isLoaded = !m_player.source().isEmpty();
+    state.position = m_position->isSliderDown() ? m_position->value() : m_player.position();
+    state.duration = m_player.duration();
+    state.volume = m_volume->value();
+    state.isMuted = m_output.isMuted();
+    m_now->Set(state);
 }
 
 void PlayerWindow::UpdateTitle()
@@ -869,6 +992,36 @@ bool PlayerWindow::HasVideo() const
     return m_player.hasVideo() && !QMimeDatabase().mimeTypeForFile(m_playlist.value(m_current), QMimeDatabase::MatchExtension).name().startsWith(QLatin1String("audio/"));
 }
 
+void PlayerWindow::ShowWhenReady()
+{
+    bool const mayBeVideo = m_now && m_current >= 0 && QMimeDatabase().mimeTypeForFile(m_playlist[m_current], QMimeDatabase::MatchExtension).name().startsWith(QLatin1String("video/"));
+    if (!mayBeVideo || m_sized) {
+        show();
+        return;
+    }
+    QTimer::singleShot(1000, this, [this] {
+        if (!isVisible())
+            show();
+    });
+    m_isWaiting = true;
+}
+
+// Once it is known that there is one, and how large it is
+void PlayerWindow::FitVideo()
+{
+    auto const size = m_sink->videoSize();
+    if (!m_sized && HasVideo() && size.isValid() && !isMaximized() && !isFullScreen()) {
+        // The first one determines the size of the window.
+        m_sized = true;
+        auto const around = m_now ? QSize(0, 0) : this->size() - m_screen->size() + QSize(2, 2);
+        auto const most = (screen() ? screen()->availableSize() : QSize(1280, 720)) * 0.8; // of the screen
+        resize((size.width() > most.width() || size.height() > most.height() ? size.scaled(most, Qt::KeepAspectRatio) : size) + around);
+        if (std::exchange(m_isWaiting, false))
+            show();
+    }
+    PlaceVideo();
+}
+
 void PlayerWindow::SetSizing(Sizing sizing)
 {
     m_sizing = sizing;
@@ -878,9 +1031,9 @@ void PlayerWindow::SetSizing(Sizing sizing)
 
 void PlayerWindow::PlaceVideo()
 {
-    m_video->setAspectRatioMode(m_sizing == Sizing::Fill ? Qt::KeepAspectRatioByExpanding : m_sizing == Sizing::Stretch ? Qt::IgnoreAspectRatio : Qt::KeepAspectRatio);
+    m_setAspect(m_sizing == Sizing::Fill ? Qt::KeepAspectRatioByExpanding : m_sizing == Sizing::Stretch ? Qt::IgnoreAspectRatio : Qt::KeepAspectRatio);
     QRect target = m_area->rect();
-    if (auto const size = m_video->videoSink()->videoSize(); m_sizing == Sizing::FullSize && size.isValid()) {
+    if (auto const size = m_sink->videoSize(); m_sizing == Sizing::FullSize && size.isValid()) {
         target.setSize(size);
         target.moveCenter(m_area->rect().center());
     }
@@ -913,6 +1066,12 @@ void PlayerWindow::ToggleFullScreen()
 
 void PlayerWindow::ShowControls(bool show)
 {
+    if (m_now) {
+        if (show)
+            m_now->Wake();
+        if (m_page->currentIndex() == 0)
+            return; // it has a cursor and times of its own
+    }
     if (m_foot) {
         if (m_foot->isHidden() == show)
             m_foot->Show(show);
@@ -920,7 +1079,7 @@ void PlayerWindow::ShowControls(bool show)
         m_position->setVisible(show);
         m_tools->setVisible(show);
     }
-    for (auto* widget : { m_area, static_cast<QWidget*>(m_video) })
+    for (auto* widget : { m_area, m_video })
         show ? widget->unsetCursor() : widget->setCursor(Qt::BlankCursor);
     if (show && isFullScreen())
         m_hideControls.start();
@@ -932,6 +1091,10 @@ bool PlayerWindow::eventFilter(QObject* object, QEvent* event)
     case QEvent::Resize:
         if (object == m_area)
             PlaceVideo();
+        if (object == m_stage && m_now) {
+            m_now->setGeometry(m_stage->rect());
+            m_now->raise();
+        }
         break;
     case QEvent::MouseMove:
         ShowControls(true);

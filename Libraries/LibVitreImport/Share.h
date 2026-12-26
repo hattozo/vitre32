@@ -12,6 +12,11 @@ namespace Vitre::Import {
 // worked. Returns the new directory. Throws Error.
 std::filesystem::path Share(std::filesystem::path const& import, std::filesystem::path const& target = "/usr/local/share/Vitre32/Windows");
 
+// Copies those again that `imports`, the ~/.local/share/Vitre32/Windows of a user, has
+// from a newer importer than `target`. Returns how many. Throws Error.
+int ShareNewer(std::filesystem::path const& imports, std::filesystem::path const& target = "/usr/local/share/Vitre32/Windows");
+bool IsNewer(std::filesystem::path const& import, std::filesystem::path const& shared);
+
 inline constexpr char const* LoginSettings = "/usr/local/share/Vitre32/Login/Vitre32/Settings.ini";
 
 // Gives the login screen the user's layout of screens and keyboard, so that it

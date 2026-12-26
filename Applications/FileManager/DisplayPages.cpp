@@ -7,6 +7,7 @@
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreShell/Banner.h>
+#include <LibVitreWayland/LayerShell.h>
 #include <LibVitreWayland/MonitorClient.h>
 
 #include <QButtonGroup>
@@ -15,13 +16,17 @@
 #include <QComboBox>
 #include <QDir>
 #include <QFileDialog>
+#include <QGuiApplication>
 #include <QImageReader>
 #include <QLabel>
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPainterPath>
+#include <QPointer>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QScreen>
 #include <QScrollArea>
 #include <QStandardPaths>
 #include <QTimer>
@@ -194,40 +199,91 @@ protected:
             all |= monitor.Area();
         if (all.isEmpty())
             return {};
-        double const scale = std::min({ (width() - 180.0) / all.width(), (height() - 36.0) / all.height(), 0.06 });
-        QPointF const corner(width() / 2.0 - all.width() * scale / 2 - 20, height() / 2.0 - all.height() * scale / 2);
+        // None is larger than that of the original, and all fit beside the buttons.
+        double const space = width() - s_buttons;
+        QSize largest;
+        for (auto const& monitor : m_layout->monitors)
+            largest = largest.expandedTo(monitor.Area().size());
+        double const scale = std::min({ (space - 24.0) / all.width(), (height() - 24.0) / all.height(), 102.0 / largest.width(), 76.0 / largest.height() });
+        QPointF const corner((space - all.width() * scale) / 2, (height() - all.height() * scale) / 2);
         auto const area = m_layout->monitors[number].Area();
         return { corner + QPointF(area.topLeft() - all.topLeft()) * scale + (number == m_dragged ? QPointF(m_way) : QPointF()), QSizeF(area.size()) * scale };
     }
     void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
-        painter.fillRect(rect(), palette().color(QPalette::Base));
+        painter.fillRect(rect(), ThemeWatcher::Instance().Current().GetSkin() ? QColor(Qt::white) : palette().color(QPalette::Base));
         painter.setPen(QColor(130, 135, 144));
         painter.drawRect(rect().adjusted(0, 0, -1, -1));
         if (!m_layout)
             return;
-        painter.setRenderHint(QPainter::Antialiasing);
-        for (int i = 0; i < m_layout->monitors.size(); ++i) {
-            auto const area = AreaOf(i).adjusted(1.5, 1.5, -1.5, -1.5);
-            QLinearGradient light(area.topLeft(), area.bottomRight());
+        for (int i = 0; i < m_layout->monitors.size(); ++i)
+            PaintMonitor(painter, AreaOf(i).toRect(), i, i == m_selected, m_layout->monitors[i].name == m_layout->main || m_layout->monitors.size() == 1);
+    }
+    // From the pieces of the original, and with its measures
+    void PaintMonitor(QPainter& painter, QRect const& area, int number, bool isSelected, bool isMain) const
+    {
+        static constexpr int frame = 5;
+        static constexpr int corner = 12;
+        auto const piece = [](int id) { return ImportedBitmap(("Monitors/" + std::to_string(id)).c_str()); };
+        auto const inner = area.adjusted(frame, frame, -frame, -frame);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+        if (auto const picture = piece(116); !picture.isNull()) {
+            painter.drawPixmap(inner, picture);
+        } else {
+            QLinearGradient light(inner.topLeft(), inner.bottomRight());
             light.setColorAt(0, QColor(124, 143, 196));
             light.setColorAt(1, QColor(52, 74, 146));
-            painter.setBrush(light);
-            painter.setPen(QPen(i == m_selected ? QColor(80, 180, 230) : QColor(150, 155, 165), i == m_selected ? 4 : 2));
-            painter.drawRect(area);
-            // The number in a ring
-            double const size = std::min(area.width(), area.height()) * 0.7;
-            QRectF const ring(area.center() - QPointF(size / 2, size / 2), QSizeF(size, size));
-            painter.setBrush(QColor(40, 60, 130, 160));
-            painter.setPen(QPen(Qt::white, std::max(1.5, size / 14)));
-            painter.drawEllipse(ring);
-            auto large = font();
-            large.setBold(true);
-            large.setPixelSize(std::max(9, int(size * 0.62)));
-            painter.setFont(large);
-            painter.drawText(ring, Qt::AlignCenter, QString::number(i + 1));
+            painter.fillRect(inner, light);
         }
+        if (isMain) {
+            // The start menu and a window
+            painter.save();
+            painter.setClipRect(inner);
+            auto const bar = piece(119);
+            auto const window = piece(121);
+            painter.drawPixmap(inner.x(), inner.bottom() + 1 - bar.height(), bar);
+            painter.drawPixmap(inner.right() + 1 - window.width(), inner.y() - 1, window);
+            painter.restore();
+        }
+        int const chosen = isSelected ? 1 : 0;
+        auto const top = piece(102 + chosen);
+        if (!top.isNull()) {
+            painter.drawPixmap(area.topLeft(), piece(100 + chosen));
+            painter.drawPixmap(area.right() + 1 - corner, area.y(), piece(104 + chosen));
+            painter.drawPixmap(area.x(), area.bottom() + 1 - corner, piece(110 + chosen));
+            painter.drawPixmap(area.right() + 1 - corner, area.bottom() + 1 - corner, piece(114 + chosen));
+            painter.drawPixmap(QRect(area.x() + corner, area.y(), area.width() - 2 * corner, frame), top);
+            painter.drawPixmap(QRect(area.x() + corner, area.bottom() + 1 - frame, area.width() - 2 * corner, frame), piece(112 + chosen));
+            painter.drawPixmap(QRect(area.x(), area.y() + corner, frame, area.height() - 2 * corner), piece(106 + chosen));
+            painter.drawPixmap(QRect(area.right() + 1 - frame, area.y() + corner, frame, area.height() - 2 * corner), piece(108 + chosen));
+        } else {
+            painter.setPen(QPen(isSelected ? QColor(80, 180, 230) : QColor(150, 155, 165), 3));
+            painter.drawRect(area.adjusted(1, 1, -2, -2));
+        }
+        // The number in a ring
+        double const size = std::min(inner.width(), inner.height()) * 54.5 / 66;
+        double const width = size * 4.6 / 54.5;
+        QRectF const ring(inner.x() + inner.width() / 2.0 - size / 2, inner.y() + inner.height() / 2.0 - size / 2, size, size);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(QColor(0, 0, 128, 120));
+        painter.drawEllipse(ring.adjusted(width - 0.5, width - 0.5, 0.5 - width, 0.5 - width));
+        painter.setPen(QPen(QColor(255, 255, 255, 200), width));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawEllipse(ring.adjusted(width / 2, width / 2, -width / 2, -width / 2));
+        auto large = font();
+        large.setBold(true);
+        large.setPixelSize(std::max(9, qRound(size * 38 / 54.5)));
+        large.setFamily(QStringLiteral("Arial")); // not the font of the rest
+        large.setStyleStrategy(QFont::PreferAntialias);
+        painter.setFont(large);
+        painter.setPen(Qt::white);
+        QFontMetricsF const metrics(large);
+        auto const text = QString::number(number + 1);
+        auto const shape = metrics.tightBoundingRect(text);
+        painter.drawText(QPointF(std::round(ring.center().x() - shape.center().x()), std::round(ring.center().y() - shape.center().y())), text);
+        painter.setRenderHint(QPainter::Antialiasing, false);
     }
     void mousePressEvent(QMouseEvent* event) override
     {
@@ -285,12 +341,69 @@ protected:
     }
 
 private:
+    static constexpr int s_buttons = 96; // the space at the right for them
     MonitorLayout* m_layout { nullptr };
     int m_selected { 0 };
     int m_dragged { -1 };
     QPoint m_from;
     QPoint m_way;
 };
+
+// The number of each screen, on it for a moment
+class ScreenNumber final : public QWidget {
+public:
+    explicit ScreenNumber(int number)
+        : m_text(QString::number(number))
+    {
+        setAttribute(Qt::WA_TranslucentBackground);
+        setAttribute(Qt::WA_ShowWithoutActivating);
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        setAttribute(Qt::WA_DeleteOnClose);
+        resize(260, 330);
+        QTimer::singleShot(3000, this, &QWidget::close);
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        auto large = font();
+        large.setPixelSize(280);
+        QPainterPath path;
+        path.addText(40, 270, large, m_text);
+        painter.setPen(QPen(Qt::black, 5));
+        painter.drawPath(path);
+        painter.fillPath(path, Qt::white);
+    }
+
+private:
+    QString m_text;
+};
+
+static void ShowNumbers(MonitorLayout const& layout)
+{
+    for (int i = 0; i < layout.monitors.size(); ++i) {
+        for (auto* screen : QGuiApplication::screens()) {
+            if (screen->name() != layout.monitors[i].name)
+                continue;
+            auto* number = new ScreenNumber(i + 1);
+            LayerOptions options;
+            options.screen = screen;
+            options.layer = LayerOptions::Layer::Overlay;
+            options.anchors = Qt::LeftEdge | Qt::BottomEdge;
+            options.name = QStringLiteral("screen-number");
+            options.closed = [number = QPointer<QWidget>(number)] {
+                if (number)
+                    number->close();
+            };
+            if (MakeLayerSurface(*number, options))
+                number->show();
+            else
+                delete number;
+        }
+    }
+}
 
 class ResolutionPage final : public SettingsPage {
 public:
@@ -303,8 +416,18 @@ public:
         , m_main(new QCheckBox(tr("&Make this my main display"), this))
     {
         AddTitle(tr("Change the appearance of your display"), 115, 20);
-        m_map->setGeometry(115, 50, 566, 130);
-        int y = 194;
+        m_map->setGeometry(115, 50, 566, 113);
+        auto* detect = new QPushButton(tr("Dete&ct"), m_map);
+        detect->setGeometry(480, 11, 75, 23);
+        auto* identify = new QPushButton(tr("&Identify"), m_map);
+        identify->setGeometry(480, 42, 75, 23);
+        connect(detect, &QPushButton::clicked, this, [this] {
+            m_layout = m_client.Layout();
+            m_isChanged = false;
+            ShowScreens();
+        });
+        connect(identify, &QPushButton::clicked, this, [this] { ShowNumbers(m_layout); });
+        int y = 178;
         for (auto const& [name, box] : { std::pair { tr("Display:"), m_screens }, { tr("Resolution:"), m_sizes }, { tr("Refresh rate:"), m_rates } }) {
             AddText(name, 115, y + 3, 96);
             box->setGeometry(218, y, 230, 23);

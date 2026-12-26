@@ -310,6 +310,11 @@ static void ShowSecurityScreen(ShellClient& shell)
 
 void ShowSecurityWindow(ShellClient& shell)
 {
+    // A question or a menu of the taskbar would keep the mouse and the keyboard.
+    for (int i = 0; i < 10 && QApplication::activePopupWidget(); ++i)
+        QApplication::activePopupWidget()->close();
+    for (int i = 0; i < 10 && QApplication::activeModalWidget(); ++i)
+        QApplication::activeModalWidget()->close();
     if (LogonView::IsAvailable()) {
         if (!CoverScreen::Current())
             ShowSecurityScreen(shell);

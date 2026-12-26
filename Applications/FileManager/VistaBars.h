@@ -3,6 +3,10 @@
 
 #include <LibVitreShell/Thumbnails.h>
 
+#include <LibVitreShell/Libraries.h>
+
+#include <QElapsedTimer>
+#include <QTimer>
 #include <QAction>
 #include <QIcon>
 #include <QPointer>
@@ -34,13 +38,21 @@ class BreadcrumbBar final : public QWidget {
     Q_OBJECT
 public:
     BreadcrumbBar();
-    void SetPath(QString const&);
+    // `library` if the folder is shown as a part of one
+    void SetPath(QString const&, std::optional<Library> const& library = {});
     void Edit();
     void SetHistory(QStringList const& places) { m_history = places; }
+    // "Search Results in Documents" instead of the places
+    void ShowSearch(QString const& place);
+    // The green that fills the address while something loads that takes its time
+    void Begin();
+    void Finish(bool atOnce = false);
+    bool IsBusy() const { return m_busy.isValid() && !m_finished.isValid(); }
 
 Q_SIGNALS:
     void Chosen(QString const& path);
     void RefreshWanted();
+    void StopWanted();
 
 protected:
     void paintEvent(QPaintEvent*) override;
@@ -73,6 +85,13 @@ private:
     void OpenMenu(Place);
     void FillWith(QMenu&, QString const& directory, QString const& current);
 
+    void DrawProgress(QPainter&) const;
+    double Filled() const; // in pixels
+    QElapsedTimer m_busy;
+    QElapsedTimer m_finished;
+    double m_filledThen { 0 };
+    QTimer m_frames;
+    bool m_isSearch { false };
     QString m_path;
     QList<Crumb> m_crumbs;
     int m_first { 0 }; // what is before it is in the list of the first arrow

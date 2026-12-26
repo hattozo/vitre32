@@ -43,6 +43,13 @@ public:
     static bool IsXp();
     // Its balloons are those of Windows XP with other colors.
     static bool IsVista();
+    // Those of Windows 7 have a black outline, a shadow and a button with a wrench.
+    static bool IsSeven();
+    static constexpr int SevenTail = 19; // how far it reaches below the balloon
+    // All pixels of one, with its tail if `tip` is not -1. `isLeft`: whether that is
+    // straight at its left side
+    static QRegion SevenShape(QRect const& balloon, int tip, bool isLeft);
+    static void PaintSeven(QPainter&, QRegion const& shape);
     static QColor FillColor(); // at the lower end
     static QColor BorderColor();
 
@@ -52,6 +59,7 @@ Q_SIGNALS:
     void Expired();
     void Dismissed();
     void Invoked(QString const& action); // empty for the default one
+    void Customize(); // the wrench
 
 protected:
     void paintEvent(QPaintEvent*) override;
@@ -63,6 +71,7 @@ protected:
 
 private:
     QRect CloseButton() const;
+    QRect Wrench() const;
     QList<QRect> ActionButtons() const;
     bool HasPicture() const;
     int TextLeft() const;
@@ -83,6 +92,8 @@ private:
     double m_opacity { 1 };
     bool m_expanded { false };
     int m_tail { -1 };
+    bool m_wrenchPressed { false };
+    bool m_wrenchHovered { false };
     bool m_closePressed { false };
     bool m_closeHovered { false };
     int m_actionPressed { -1 };

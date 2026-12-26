@@ -14,6 +14,7 @@
 #include <QLocale>
 #include <QMimeData>
 #include <QMimeDatabase>
+#include <QMutex>
 #include <QPainter>
 #include <QStandardPaths>
 #include <QUrl>
@@ -33,6 +34,24 @@ class NoIcons final : public QAbstractFileIconProvider {
 public:
     QIcon icon(IconType) const override { return {}; }
     QIcon icon(QFileInfo const&) const override { return {}; }
+    // Qt reads what is in each file for that, which takes seconds in a large folder and
+    // stops the whole program.
+    QString type(QFileInfo const& file) const override
+    {
+        if (file.isDir())
+            return FolderType();
+        // Only for sorting, so the few that go by their whole name don't matter. Asking
+        // for each of thousands would be slow, too.
+        auto const ending = file.completeSuffix();
+        // It is asked in several threads.
+        static QMutex s_guard;
+        static QHash<QString, QString> s_comments;
+        QMutexLocker const lock(&s_guard);
+        auto it = s_comments.constFind(ending);
+        if (it == s_comments.constEnd())
+            it = s_comments.insert(ending, QMimeDatabase().mimeTypeForFile(file.fileName(), QMimeDatabase::MatchExtension).comment());
+        return *it;
+    }
 };
 
 QIcon RestrictedFolder()
@@ -68,9 +87,15 @@ FileModel::FileModel(QObject* parent)
     setOption(QFileSystemModel::DontUseCustomDirectoryIcons);
     setReadOnly(false);
     // The type may be recognized by the contents, which may have changed.
-    auto const forget = [this] { m_icons.clear(); };
-    connect(this, &QAbstractItemModel::dataChanged, this, forget);
-    connect(this, &QFileSystemModel::rootPathChanged, this, forget);
+    connect(this, &QAbstractItemModel::dataChanged, this, [this](QModelIndex const& first, QModelIndex const& last) {
+        if (last.row() - first.row() > 100) {
+            m_icons.clear();
+            return;
+        }
+        for (int row = first.row(); row <= last.row(); ++row)
+            m_icons.remove(filePath(index(row, 0, first.parent())));
+    });
+    connect(this, &QFileSystemModel::rootPathChanged, this, [this] { m_icons.clear(); });
 }
 
 bool FileModel::SetCut(QStringList const& paths) { return std::exchange(m_cut, paths) != paths; }

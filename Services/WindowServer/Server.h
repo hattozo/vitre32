@@ -161,6 +161,10 @@ public:
 
     // Layer surfaces
     std::vector<std::unique_ptr<LayerSurface>> const& LayerSurfaces() const { return m_layerSurfaces; }
+    // The screen of Ctrl+Alt+Del gets the keyboard even from one that keeps it.
+    void LetNextLayerFocus() { m_letsNextLayerFocus = true; }
+    bool HasExclusiveLayer() const;
+    bool HasPanel() const; // such as the taskbar
     void FocusLayer(LayerSurface*);
     void LayerUnmapped(LayerSurface*);
     void PopupGrabEnded();
@@ -238,6 +242,7 @@ private:
     std::unique_ptr<PopupMenu> m_menu;
     Toplevel* m_focused { nullptr };
     Toplevel* m_hanging { nullptr };
+    bool m_letsNextLayerFocus { false };
     LayerSurface* m_focusedLayer { nullptr };
     std::unique_ptr<Switcher> m_switcher;
     std::unique_ptr<Switcher> m_leavingSwitcher; // which still moves away

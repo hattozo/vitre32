@@ -130,7 +130,7 @@ void VolumeApplet::paintEvent(QPaintEvent*)
     QPainter painter(this);
     int const percent = m_volume.Percent();
     int const number = m_showPercent ? width() - (HasSevenLook() ? 24 : 16) : 0;
-    auto place = PaintTrayCell(painter, *this, false, 16 + number);
+    auto place = PaintTrayCell(painter, *this, IsPressed(*this), 16 + number);
     place.setWidth(16);
     QIcon::fromTheme(QLatin1String(VolumeFlyout::IconFor(m_volume))).paint(&painter, place);
     if (!m_showPercent)

@@ -20,6 +20,7 @@ int main(int argc, char** argv)
     window.AddTab(new ButtonsTab, tr("Buttons"), QStringLiteral("buttons"));
     window.AddTab(new PointersTab, tr("Pointers"), QStringLiteral("pointers"));
     window.AddTab(new MotionTab, tr("Motion"), QStringLiteral("motion"));
+    window.OpenTab(app.arguments().value(1) == QLatin1String("-t") ? app.arguments().value(2) : QString());
     window.show();
     return app.exec();
 }

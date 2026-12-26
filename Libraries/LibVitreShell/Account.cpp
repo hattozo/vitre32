@@ -23,6 +23,19 @@ QString UserName(QString const& login)
     return full.isEmpty() || full.contains(QLatin1Char('&')) ? name : full;
 }
 
+QPixmap PictureFrame()
+{
+    auto const path = XdgPaths::FindResource("Bitmaps/StartMenuFrame.png");
+    if (!path)
+        return {};
+    auto frame = QImage(QString::fromStdString(path->string())).convertToFormat(QImage::Format_ARGB32);
+    // That of Windows 7 comes from a bitmap, whose colors are already multiplied by how
+    // opaque they are. Otherwise the shine would be gray.
+    if (XdgPaths::IsSince("7"))
+        frame.reinterpretAsFormat(QImage::Format_ARGB32_Premultiplied);
+    return QPixmap::fromImage(frame);
+}
+
 QPixmap UserPicture(QString const& login, int size)
 {
     auto const fitted = [size](QPixmap const& picture) {

@@ -30,6 +30,9 @@ public:
 
     // Where these are within a cell of a view.
     QRect IconArea(QRect const& cell) const;
+    // What is marked since Windows Vista, which also is where the pointer finds the item
+    QRect MarkedArea(QRect const& cell, QFontMetrics const&, QString const& text, bool selected) const;
+    bool HasMarkedArea() const { return m_isVista; }
     QRect LabelArea(QRect const& cell, QFontMetrics const&, QString const& text, bool selected = false) const;
 
     QSize sizeHint(QStyleOptionViewItem const&, QModelIndex const&) const override { return m_cell; }

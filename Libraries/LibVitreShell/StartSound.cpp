@@ -29,6 +29,15 @@ namespace Vitre::StartSound {
 
 static constexpr char const* Event = "SystemStart";
 
+// Since Windows Vista, it is a part of Windows that nobody can change, and not among the
+// events. Older imports have it there.
+static std::optional<std::filesystem::path> SoundFile()
+{
+    if (auto const own = XdgPaths::FindResource("StartSound.wav"); own && XdgPaths::IsSince("Vista"))
+        return own;
+    return Sound::FileFor(Event, Sound::CurrentScheme());
+}
+
 static bool IsCard(QString const& name)
 {
     static QRegularExpression const s_name(QStringLiteral("\\A[A-Za-z0-9_-]{1,32}\\z"));
@@ -147,7 +156,7 @@ void Remember()
             return;
         auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
         bool const isWanted = settings.GetBool("Sounds", "StartSound").value_or(true);
-        double const own = isWanted && Sound::FileFor(Event, Sound::CurrentScheme()) ? Sound::VolumePercent() / 100.0 : 0;
+        double const own = isWanted && SoundFile() ? Sound::VolumePercent() / 100.0 : 0;
         output->volume *= own * own * own; // as in Sound.cpp
         Save(*output, directory);
     });
@@ -181,15 +190,21 @@ QByteArray Quieter(QByteArray wave, double volume)
     return {};
 }
 
+static void PlayItself()
+{
+    if (auto const file = SoundFile())
+        Sound::PlayFile(*file);
+}
+
 void Play(QString const& user, QObject* parent)
 {
     if (qEnvironmentVariableIntValue("VITRE_NO_SOUNDS") > 0)
         return;
-    auto const path = Sound::FileFor(Event, Sound::CurrentScheme());
+    auto const path = SoundFile();
     auto const output = Load(Directory(), user);
     QFile file(path ? QString::fromStdString(path->string()) : QString());
     if (!output || !path || !file.open(QIODevice::ReadOnly)) {
-        Sound::Play(Event);
+        PlayItself();
         return;
     }
     if (output->volume <= 0)
@@ -197,7 +212,7 @@ void Play(QString const& user, QObject* parent)
     auto const wave = Quieter(file.readAll(), output->volume);
     auto* copy = new QTemporaryFile(parent);
     if (wave.isEmpty() || !copy->open() || copy->write(wave) != wave.size() || !copy->flush()) {
-        Sound::Play(Event);
+        PlayItself();
         return;
     }
     // Straight to the sound card, as no sound server has started yet. It ends with
@@ -205,7 +220,7 @@ void Play(QString const& user, QObject* parent)
     auto* player = new QProcess(parent);
     auto const instead = [player] {
         player->disconnect();
-        Sound::Play(Event);
+        PlayItself();
     };
     QObject::connect(player, &QProcess::errorOccurred, player, [instead](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart)

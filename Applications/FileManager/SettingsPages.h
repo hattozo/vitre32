@@ -59,6 +59,9 @@ protected:
 SettingsPage* MakeActionPage(QString const& page, QWidget* parent);
 SettingsPage* MakeDisplayPage(QString const& page, QWidget* parent);
 SettingsPage* MakeAccessPage(QString const& page, QWidget* parent);
+// The libraries, and one without a folder
+SettingsPage* MakeLibraryPage(QString const& page, QWidget* parent);
+void AddLibrary(SettingsPage&); // to the page with all of them
 SettingsPage* MakePlacePage(QString const& page, QWidget* parent);
 // User Accounts, since Windows Vista
 SettingsPage* MakeAccountPage(QString const& page, QWidget* parent);

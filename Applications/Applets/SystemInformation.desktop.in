@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=System Information
+Comment=Display detailed information about your computer.
+Exec=@VITRE_EXEC@ sysinfo
+Icon=my-computer
+Categories=System;
+StartupWMClass=org.vitre32.SystemInformation
+OnlyShowIn=Vitre32;
+X-Vitre32-Icon-Vista=system-information
+X-Vitre32-Since=Vista

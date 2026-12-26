@@ -74,8 +74,9 @@ int main(int argc, char** argv)
         StartSound::Play(QString::fromStdString(last.Get("Last", "User").value_or("")), &app);
     };
     if (!isFirst || !OrbWindow::IsWanted()) {
-        // As in the original, it only fades in after the pearl.
-        if (!OrbWindow::IsWanted())
+        // After the computer has started, it is there at once, as in the original. After a
+        // session it fades in, by the user's wish.
+        if (isFirst)
             BeginWithoutCurtain();
         show();
         // By the user's wish, Windows 7 is heard even so.

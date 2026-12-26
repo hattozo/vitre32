@@ -76,7 +76,7 @@ static QPixmap TrayPicture(Battery::Status const& status)
 void BatteryApplet::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
-    auto const place = PaintTrayCell(painter, *this);
+    auto const place = PaintTrayCell(painter, *this, IsPressed(*this));
     if (auto const picture = TrayPicture(m_battery.Current()); !picture.isNull()) {
         painter.drawPixmap(place.topLeft(), picture);
         return;

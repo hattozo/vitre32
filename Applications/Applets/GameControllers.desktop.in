@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Game Controllers
+Comment=Adds, removes, and configures game controller hardware such as joysticks and gamepads.
+Exec=@VITRE_EXEC@ controllers
+Icon=input-gaming
+Categories=Settings;
+StartupWMClass=org.vitre32.GameControllers
+OnlyShowIn=Vitre32;
+NoDisplay=true
+X-Vitre32-Icon-Vista=game-controllers
+X-Vitre32-Since=Vista

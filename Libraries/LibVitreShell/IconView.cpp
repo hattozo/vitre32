@@ -28,6 +28,8 @@ bool IconView::Touches(QModelIndex const& index, QRect const& area) const
     auto const cell = visualRect(index);
     if (!cell.intersects(area))
         return false;
+    if (Delegate().HasMarkedArea())
+        return Delegate().MarkedArea(cell, fontMetrics(), index.data(Qt::DisplayRole).toString(), selectionModel() && selectionModel()->isSelected(index)).intersects(area);
     return Delegate().IconArea(cell).intersects(area)
         || Delegate().LabelArea(cell, fontMetrics(), index.data(Qt::DisplayRole).toString(), selectionModel() && selectionModel()->isSelected(index)).intersects(area);
 }

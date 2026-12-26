@@ -12,6 +12,7 @@ add_library(LibVitreShell STATIC
     IconDelegate.cpp
     IconView.cpp
     Issues.cpp
+    Libraries.cpp
     Launcher.cpp
     LevelMeter.cpp
     LogonView.cpp
@@ -31,7 +32,7 @@ add_library(LibVitreShell STATIC
     RootDialog.cpp
     RootFiles.cpp
     SaveQuestion.cpp
-    SecureScreen.cpp
+    SecureScreen.cpp SettingsTasks.cpp
     Thumbnails.cpp
     TrashCan.cpp
     Usage.cpp

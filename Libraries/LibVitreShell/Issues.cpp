@@ -17,6 +17,7 @@
 #include <QThreadPool>
 
 #include <algorithm>
+#include <filesystem>
 
 namespace Vitre {
 
@@ -44,7 +45,7 @@ static QString Output(QString const& program, QStringList const& arguments, bool
 
 QList<std::pair<QString, QString>> IssueWatcher::Kinds()
 {
-    return { { QStringLiteral("Firewall"), tr("Network firewall") }, { QStringLiteral("Updates"), tr("Software updates") }, { QStringLiteral("Space"), tr("Disk space") }, { QStringLiteral("Services"), tr("System services") }, { QStringLiteral("Parts"), tr("Missing software") } };
+    return { { QStringLiteral("Firewall"), tr("Network firewall") }, { QStringLiteral("Updates"), tr("Software updates") }, { QStringLiteral("Space"), tr("Disk space") }, { QStringLiteral("Services"), tr("System services") }, { QStringLiteral("Parts"), tr("Missing software") }, { QStringLiteral("LoginScreen"), tr("Login screen") } };
 }
 
 QList<Issue> IssueWatcher::Find()
@@ -85,6 +86,20 @@ QList<Issue> IssueWatcher::Find()
                 names << QCoreApplication::translate("Vitre::MissingParts", part->name);
         }
         issues << Issue { QStringLiteral("Parts"), false, false, tr("Install missing software"), tr("Some parts of the desktop need %1.").arg(names.join(tr(", "))), tr("&Install"), { QStringLiteral("MissingParts") }, {} };
+    }
+    // It has a copy of the artwork, which only root can renew.
+    auto const formatOf = [](std::filesystem::path const& directory) {
+        auto const manifest = ConfigFile::Load(directory / "Manifest.ini");
+        return manifest ? manifest->GetInt("Import", "Format").value_or(0) : 0;
+    };
+    for (auto const* edition : { "2000", "XP", "Vista", "7" }) {
+        auto const own = XdgPaths::DataHome() / "Vitre32/Windows" / edition;
+        int const shared = formatOf(std::filesystem::path("/usr/local/share/Vitre32/Windows") / edition);
+        if (shared == 0 || formatOf(own) <= shared)
+            continue;
+        issues << Issue { QStringLiteral("LoginScreen"), false, false, tr("Update the login screen"), tr("The login screen still has older artwork and sounds than this session."), tr("&Update now"),
+            { QStringLiteral("Terminal"), QStringLiteral("-e"), QStringLiteral("sudo"), QCoreApplication::applicationDirPath() + QStringLiteral("/ImportWindows"), QStringLiteral("--share-newer"), QString::fromStdString(own.parent_path().string()) }, {} };
+        break;
     }
     return issues;
 }

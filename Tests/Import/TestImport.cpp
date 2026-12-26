@@ -1047,6 +1047,37 @@ TEST(SharesAnImport)
     CHECK(Throws([&] { Share(directory.Path(), target); }));
 }
 
+TEST(SharesOnlyNewerImports)
+{
+    namespace fs = std::filesystem;
+    TemporaryDirectory const directory(fs::temp_directory_path());
+    auto const imports = directory.Path() / "Mine";
+    auto const target = directory.Path() / "All/Windows";
+    auto const make = [&](std::string const& edition, int format, std::string const& content) {
+        fs::create_directories(imports / edition);
+        std::ofstream(imports / edition / "Manifest.ini") << "[Import]\nEdition=" << edition << "\nFormat=" << format << "\n";
+        std::ofstream(imports / edition / "a.png") << content;
+    };
+    auto const shared = [&](std::string const& edition) {
+        std::ifstream file(target / edition / "a.png");
+        return std::string(std::istreambuf_iterator<char>(file), {});
+    };
+    make("7", 20, "old");
+    make("XP", 20, "old");
+    CHECK(ShareNewer(imports, target) == 0); // only what is shared already is renewed
+    CHECK(!fs::exists(target / "7"));
+    Share(imports / "7", target);
+    CHECK(!IsNewer(imports / "7", target / "7"));
+    CHECK(ShareNewer(imports, target) == 0);
+    make("7", 27, "new");
+    CHECK(IsNewer(imports / "7", target / "7"));
+    CHECK(ShareNewer(imports, target) == 1);
+    CHECK(shared("7") == "new" && !fs::exists(target / "XP"));
+    // An older one never replaces it.
+    make("7", 21, "old");
+    CHECK(ShareNewer(imports, target) == 0 && shared("7") == "new");
+}
+
 TEST(SharesOnlyLayouts)
 {
     TemporaryDirectory const directory(std::filesystem::temp_directory_path());

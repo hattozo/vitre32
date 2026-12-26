@@ -9,8 +9,10 @@
 #include <LibVitreWayland/LayerShell.h>
 #include <LibVitreWayland/MainScreen.h>
 
+#include <QCoreApplication>
 #include <QPainter>
 #include <QPainterPath>
+#include <QProcess>
 #include <QScreen>
 #include <QWindow>
 
@@ -22,7 +24,13 @@ static constexpr int s_corner = 16; // from the tail to the nearest edge of the 
 static constexpr int s_gap = 3;
 static constexpr int s_shadow = 16; // room for it
 // In Windows XP, the tail goes on over the taskbar, up to an icon.
-static int OverTaskbar() { return NotificationView::IsVista() ? 13 : 14; }
+// In Windows 7, it reaches the middle of the icon.
+static int OverTaskbar()
+{
+    if (NotificationView::IsSeven())
+        return ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).GetBool("Taskbar", "SmallIcons").value_or(false) ? 16 : 21;
+    return NotificationView::IsVista() ? 13 : 14;
+}
 static constexpr int s_farthest = 700; // of an icon, from the right edge
 
 static std::string TaskbarEdge() { return ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).Get("Taskbar", "Edge").value_or("Bottom"); }
@@ -57,6 +65,10 @@ protected:
     void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
+        if (NotificationView::IsSeven()) {
+            PaintLikeSeven(painter);
+            return;
+        }
         if (NotificationView::IsVista())
             ; // which have none
         else if (NotificationView::IsXp())
@@ -88,6 +100,27 @@ protected:
     }
 
 private:
+    // The tail and the shadows. The balloons themselves are painted by their views.
+    void PaintLikeSeven(QPainter& painter) const
+    {
+        // How dark each pixel is that lies so far to the right and below, as measured
+        static constexpr double strengths[] = { 0.188, 0.179, 0.134, 0.03 };
+        for (auto const* view : views) {
+            bool const isFirst = hasTail && view == views.first();
+            auto const shape = NotificationView::SevenShape(view->geometry(), isFirst ? tip : -1, isLeft);
+            painter.setOpacity(view->Opacity());
+            painter.setClipRegion(QRegion(rect()) - shape);
+            for (int i = 0; i < int(std::size(strengths)); ++i) {
+                for (auto const& part : shape.translated(i + 1, i + 1))
+                    painter.fillRect(part, QColor(0, 0, 0, qRound(255 * strengths[i])));
+            }
+            if (isFirst) {
+                painter.setClipRect(0, view->geometry().bottom() + 1, width(), height());
+                NotificationView::PaintSeven(painter, shape);
+            }
+        }
+    }
+
     // To the right and below, as Windows XP has it for everything that is on top
     void DrawSoftShadows(QPainter& painter) const
     {
@@ -214,6 +247,10 @@ void NotificationStack::Show(Notification const& notification)
     connect(view, &NotificationView::Faded, m_surface, qOverload<>(&QWidget::update));
     connect(view, &NotificationView::Expired, this, [this, id] { Q_EMIT Expired(id); }, Qt::QueuedConnection);
     connect(view, &NotificationView::Dismissed, this, [this, id] { Q_EMIT Dismissed(id); }, Qt::QueuedConnection);
+    connect(view, &NotificationView::Customize, this, [this, id] {
+        QProcess::startDetached(QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager"), { QStringLiteral("control:/NotificationAreaIcons") });
+        Q_EMIT Dismissed(id);
+    }, Qt::QueuedConnection);
     connect(view, &NotificationView::Invoked, this, [this, id](QString const& action) { Q_EMIT Invoked(id, action); }, Qt::QueuedConnection);
     m_surface->views.append(view);
     view->show();
@@ -250,7 +287,7 @@ void NotificationStack::Arrange()
     int const tail = NotificationView::TailWidth();
     auto const edge = TaskbarEdge();
     m_surface->hasTail = edge == "Bottom";
-    int bottom = m_surface->height() - (!m_surface->hasTail ? s_gap : NotificationView::IsVista() ? tail - 1 : s_bottom + tail);
+    int bottom = m_surface->height() - (!m_surface->hasTail ? s_gap : NotificationView::IsSeven() ? NotificationView::SevenTail : NotificationView::IsVista() ? tail - 1 : s_bottom + tail);
     int top = s_gap;
     QRegion input;
     // It begins at the icon that it is about if there is room for it, and else ends
@@ -269,7 +306,7 @@ void NotificationStack::Arrange()
         // Always next to the tray
         view->move(end - right - view->width(), edge == "Top" ? top : bottom - view->height());
         top += view->height() + s_gap;
-        view->SetTail(m_surface->hasTail && view == m_surface->views.first() ? m_surface->TailLeft() - view->x() : -1);
+        view->SetTail(m_surface->hasTail && view == m_surface->views.first() ? (NotificationView::IsSeven() ? m_surface->tip : m_surface->TailLeft()) - view->x() : -1);
         bottom -= view->height() + s_gap;
         input += view->geometry();
     }

@@ -386,6 +386,17 @@ void PaintWindow::CreateMenus()
     zoom->addSeparator();
     auto* grid = add(zoom, tr("Show &Grid"), QKeySequence(Qt::CTRL | Qt::Key_G), [this](bool on) { m_canvas->SetGrid(on); });
     grid->setCheckable(true);
+    // The tool gets thicker or thinner with these, in all versions, without any menu that
+    // says so.
+    for (int const step : { 1, -1 }) {
+        auto* action = new QAction(this);
+        action->setShortcut(QKeySequence(QKeyCombination(Qt::ControlModifier | Qt::KeypadModifier, step > 0 ? Qt::Key_Plus : Qt::Key_Minus)));
+        connect(action, &QAction::triggered, this, [this, step] {
+            m_canvas->SetToolSize(m_canvas->ToolSize() + step);
+            m_tools->update();
+        });
+        addAction(action);
+    }
     add(view, tr("&View Bitmap"), QKeySequence(Qt::CTRL | Qt::Key_F), [this] { ShowBitmap(); });
 
     auto* image = menuBar()->addMenu(tr("&Image"));

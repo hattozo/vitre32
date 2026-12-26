@@ -162,7 +162,7 @@ QString NetworkApplet::IconName() const
 void NetworkApplet::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
-    QIcon::fromTheme(IconName(), QIcon::fromTheme(QStringLiteral("network-workgroup"))).paint(&painter, PaintTrayCell(painter, *this));
+    QIcon::fromTheme(IconName(), QIcon::fromTheme(QStringLiteral("network-workgroup"))).paint(&painter, PaintTrayCell(painter, *this, IsPressed(*this)));
 }
 
 bool NetworkApplet::event(QEvent* event)

@@ -101,6 +101,8 @@ private:
     bool m_isSharingLocks { false };
     void Configure(wlr_input_device&) const;
     void Key(Keyboard&, wlr_keyboard_key_event const&);
+    bool IsSecurityKey(wlr_keyboard_key_event const&) const;
+    void AskForSecurity();
     bool HandleBinding(std::uint32_t modifiers, xkb_keysym_t);
     bool HandleMenuKey(xkb_keysym_t);
 
@@ -156,6 +158,7 @@ private:
     // [Accessibility]
     bool m_stickyKeys { false };
     std::uint32_t m_stickyCandidate { 0 }; // a modifier that is down, alone so far
+    wl_event_source* m_securityTimer;
     std::uint32_t m_latched { 0 };         // modifiers that count for the next key
     std::uint32_t m_lockedDown { 0 };      // that count until they are pressed again
     std::uint32_t m_unlatchAfter { 0 };

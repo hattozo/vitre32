@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Disk Cleanup
+Comment=Enables you to clear your disk of unnecessary files.
+Exec=@VITRE_EXEC@ cleanup
+Icon=drive-harddisk
+Categories=System;
+StartupWMClass=org.vitre32.DiskCleanup
+OnlyShowIn=Vitre32;
+X-Vitre32-Icon-Vista=disk-cleanup
+X-Vitre32-Since=Vista

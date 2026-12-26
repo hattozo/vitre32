@@ -42,6 +42,7 @@ private:
     void Step();
 
     QHash<QPair<QWidget const*, int>, Fade> m_fades;
+    bool m_isOn { true };
     QHash<QByteArray, QList<int>> m_durations; // the lists of the style, by part
     QTimer m_timer;
 };

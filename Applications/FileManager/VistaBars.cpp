@@ -16,6 +16,7 @@
 #include <LibVitreTheme/StylePainter.h>
 #include <LibVitreWayland/ShellClient.h>
 
+#include <cmath>
 #include <QDir>
 #include <QDropEvent>
 #include <QFile>
@@ -142,12 +143,92 @@ static constexpr int CrumbLeft = 22;   // after the icon
 static constexpr int CrumbMargin = 5;  // before a name, and one less after it
 static constexpr int ArrowWidth = 13;
 
+// As filmed in Windows 7 (Captures/Motion/address-progress.pkl), in milliseconds
+static constexpr int s_patience = 250; // what is faster than that shows nothing
+static constexpr int s_appear = 950;
+static constexpr int s_run = 350; // to the end, before it begins to fade
+static constexpr int s_fade = 980;
+static constexpr int s_sweep = 1220; // of the light
+
+void BreadcrumbBar::Begin()
+{
+    m_busy.start();
+    m_finished.invalidate();
+    if (CurrentSkin() && !IsClassicExplorer())
+        m_frames.start();
+}
+
+void BreadcrumbBar::Finish(bool atOnce)
+{
+    if (!IsBusy())
+        return;
+    if (atOnce || !m_frames.isActive() || m_busy.elapsed() < s_patience) {
+        m_busy.invalidate();
+        m_frames.stop();
+        update();
+        return;
+    }
+    m_filledThen = Filled();
+    m_finished.start();
+}
+
+// Quickly at first, then evenly, and it waits before the end as nobody knows how much
+// is left.
+double BreadcrumbBar::Filled() const
+{
+    if (m_finished.isValid())
+        return std::min(double(width()), m_filledThen + 0.54 * double(m_finished.elapsed()));
+    double const time = double(m_busy.elapsed() - s_patience) / 1000;
+    double const most = 0.9 * width();
+    double const wanted = 40 * (1 - std::exp(-time / 0.25)) + 10.7 * time;
+    return wanted < most / 2 ? wanted : most - most / 2 * std::exp(-(wanted - most / 2) / (most / 2));
+}
+
+void BreadcrumbBar::DrawProgress(QPainter& painter) const
+{
+    if (!m_busy.isValid() || !m_frames.isActive() || m_busy.elapsed() < s_patience)
+        return;
+    double strength = std::min(1.0, double(m_busy.elapsed() - s_patience) / s_appear);
+    if (m_finished.isValid())
+        strength *= std::clamp(1 - double(m_finished.elapsed() - s_run) / s_fade, 0.0, 1.0);
+    // All of it together is half as strong as elsewhere.
+    qreal const ratio = devicePixelRatioF();
+    QPixmap all((QSizeF(size()) * ratio).toSize());
+    all.setDevicePixelRatio(ratio);
+    all.fill(Qt::transparent);
+    {
+        QPainter bar(&all);
+        DrawPart(bar, rect(), "progress.transparentbar");
+        QRect const full(1, 1, int(Filled()), height() - 2);
+        if (full.width() > 2) {
+            bar.setClipRect(full.intersected(rect().adjusted(1, 1, -1, -1)));
+            DrawPart(bar, full, "progress.fill");
+            int const light = 127;
+            int const at = int((width() + light) * double(m_busy.elapsed() % s_sweep) / s_sweep) - light;
+            DrawPart(bar, { at, 1, light, height() - 2 }, "progress.moveoverlay");
+        }
+    }
+    painter.setOpacity(strength / 2);
+    painter.drawPixmap(0, 0, all);
+    painter.setOpacity(1);
+}
+
 BreadcrumbBar::BreadcrumbBar()
     : m_edit(new QLineEdit(this))
 {
     setMouseTracking(true);
     setAttribute(Qt::WA_Hover);
     setAccessibleName(tr("Address"));
+    m_frames.setInterval(16);
+    connect(&m_frames, &QTimer::timeout, this, [this] {
+        if (m_finished.isValid() && m_finished.elapsed() > s_run + s_fade) {
+            m_busy.invalidate();
+            m_finished.invalidate();
+            m_frames.stop();
+        }
+        if (!m_busy.isValid() || m_busy.elapsed() >= s_patience)
+            update();
+    });
     m_edit->setFrame(false);
     m_edit->hide();
     m_edit->installEventFilter(this);
@@ -165,9 +246,10 @@ BreadcrumbBar::BreadcrumbBar()
     });
 }
 
-void BreadcrumbBar::SetPath(QString const& path)
+void BreadcrumbBar::SetPath(QString const& path, std::optional<Library> const& library)
 {
     m_path = path;
+    m_isSearch = false;
     m_crumbs.clear();
     m_edit->hide();
     auto const add = [this](QString const& place, QString const& name) { m_crumbs << Crumb { place, name }; };
@@ -180,6 +262,19 @@ void BreadcrumbBar::SetPath(QString const& path)
             add(path, ControlPages::NameOf(path.mid(ControlPlace.size())));
     } else if (path == ComputerPlace || path == TrashPlace) {
         add(path, NameOfPlace(path));
+    } else if (library) {
+        add(LibrariesPlace, NameOfPlace(LibrariesPlace));
+        add(ControlPlace + library->Page(), library->name);
+        for (auto const& folder : library->folders) {
+            if (!path.startsWith(folder + QLatin1Char('/')))
+                continue;
+            auto place = folder;
+            for (auto const& part : path.mid(folder.size()).split(QLatin1Char('/'), Qt::SkipEmptyParts)) {
+                place += QLatin1Char('/') + part;
+                add(place, NameOfPlace(place));
+            }
+            break;
+        }
     } else {
         auto root = QDir::homePath();
         bool const isAtHome = path == root || path.startsWith(root + QLatin1Char('/'));
@@ -199,6 +294,14 @@ void BreadcrumbBar::SetPath(QString const& path)
         }
     }
     Arrange();
+}
+
+void BreadcrumbBar::ShowSearch(QString const& place)
+{
+    m_isSearch = true;
+    m_crumbs = { Crumb { m_path, tr("Search Results in %1").arg(place) } };
+    Arrange();
+    update();
 }
 
 QRect BreadcrumbBar::RefreshArea() const { return IsClassicExplorer() ? QRect(width() - 22, 1, 21, 20) : QRect(width() - 25, 1, 24, height() - 2); }
@@ -255,11 +358,13 @@ void BreadcrumbBar::paintEvent(QPaintEvent*)
         StylePainter::DrawFrame(canvas, FromQRect(rect()), ThemeWatcher::Instance().Current(), FrameStyle::SunkenPanel);
     } else {
         DrawPart(painter, rect(), "ab::addressband.background", isEditing ? 3 : underMouse() ? 1 : 0);
+        if (!isEditing)
+            DrawProgress(painter);
     }
     auto const text = isClassic ? ColorOf(ColorRole::ButtonText) : QColor(Qt::black);
     auto const press = [&](QRect const& area, char const* part, int state) { isClassic ? DrawClassicButton(painter, area, state) : DrawPart(painter, area, part, state); };
     auto const page = m_path.startsWith(ControlPlace) ? m_path.mid(ControlPlace.size()) : QString();
-    auto const icon = !page.isEmpty() && XdgPaths::IsSince("7") ? ControlPages::IconOf(page) : m_path.startsWith(ControlPlace) ? IconOfPlace(ControlPlace) : IconOfPlace(m_path);
+    auto const icon = m_isSearch ? QIcon::fromTheme(QStringLiteral("system-search")) : !page.isEmpty() && XdgPaths::IsSince("7") ? ControlPages::IconOf(page) : m_path.startsWith(ControlPlace) ? IconOfPlace(ControlPlace) : IconOfPlace(m_path);
     icon.paint(&painter, 4, (height() - 16) / 2, 16, 16);
     int const middle = height() / 2;
     auto const stateOf = [this](Place const& place) { return m_open == place || m_pressed == place ? 2 : m_hovered == place ? 1 : 0; };
@@ -294,8 +399,11 @@ void BreadcrumbBar::paintEvent(QPaintEvent*)
         return;
     }
     DrawPart(painter, RefreshArea(), "go::toolbar.button", stateOf({ Refresh }));
+    bool const isLoading = m_busy.isValid() && m_frames.isActive() && m_busy.elapsed() >= s_patience;
     if (auto const& icons = ImportedBitmap("AddressIcons"); XdgPaths::IsSince("7") && !IsClassicExplorer() && !icons.isNull())
-        painter.drawPixmap(QPoint(RefreshArea().left() + 5, (height() - 16) / 2), icons, QRect(32, 0, 16, 16));
+        painter.drawPixmap(QPoint(RefreshArea().left() + 5, (height() - 16) / 2), icons, QRect(isLoading ? 16 : 32, 0, 16, 16));
+    else if (isLoading)
+        QIcon::fromTheme(QStringLiteral("process-stop")).paint(&painter, RefreshArea().left() + 5, (height() - 16) / 2, 16, 16);
     else
         QIcon::fromTheme(QStringLiteral("vitre32-refresh"), QIcon::fromTheme(QStringLiteral("view-refresh"))).paint(&painter, RefreshArea().left() + 5, (height() - 16) / 2, 16, 16);
 }
@@ -336,7 +444,7 @@ void BreadcrumbBar::mouseReleaseEvent(QMouseEvent* event)
     if (pressed.part == Nothing || PlaceAt(event->position().toPoint()) != pressed)
         return;
     if (pressed.part == Refresh)
-        Q_EMIT RefreshWanted();
+        IsBusy() && m_frames.isActive() ? Q_EMIT StopWanted() : Q_EMIT RefreshWanted();
     else
         Q_EMIT Chosen(m_crumbs[pressed.crumb].path);
 }
@@ -355,6 +463,9 @@ void BreadcrumbBar::FillWith(QMenu& menu, QString const& directory, QString cons
     if (directory == ComputerPlace) {
         for (auto const& volume : Volumes())
             add(volume.path, volume.name, volume.icon);
+    } else if (directory == LibrariesPlace) {
+        for (auto const& library : Library::All())
+            add(ControlPlace + library.Page(), library.name, library.Icon());
     } else if (directory == ControlPlace) {
         for (auto const& category : ControlPages::Categories())
             add(ControlPlace + category.id, category.name, category.icon);
@@ -363,11 +474,13 @@ void BreadcrumbBar::FillWith(QMenu& menu, QString const& directory, QString cons
         if (ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).GetBool("FileManager", "ShowDotfiles").value_or(false))
             filter |= QDir::Hidden;
         auto const icon = QIcon::fromTheme(QStringLiteral("folder"));
-        for (auto const& name : QDir(directory).entryList(filter, QDir::Name | QDir::IgnoreCase | QDir::LocaleAware)) {
-            auto const path = QDir(directory).filePath(name);
-            add(path, name, icon);
-            if (menu.actions().size() >= 500)
-                break;
+        auto const library = directory.startsWith(ControlPlace) ? Library::FindPage(directory.mid(ControlPlace.size())) : std::nullopt;
+        for (auto const& folder : library ? library->Existing() : QStringList { directory }) {
+            for (auto const& name : QDir(folder).entryList(filter, QDir::Name | QDir::IgnoreCase | QDir::LocaleAware)) {
+                if (menu.actions().size() >= 500)
+                    break;
+                add(QDir(folder).filePath(name), name, icon);
+            }
         }
     }
     if (menu.isEmpty())
@@ -381,7 +494,7 @@ void BreadcrumbBar::OpenMenu(Place place)
     QPoint corner;
     if (place.part == History) {
         for (auto const& path : m_history)
-            menu->addAction(IconOfPlace(path), Quoted(path.startsWith(ControlPlace) || path == ComputerPlace || path == TrashPlace ? NameOfPlace(path) : path), this, [this, path] { Q_EMIT Chosen(path); });
+            menu->addAction(IconOfPlace(path), Quoted(path.startsWith(ControlPlace + QStringLiteral("Librar")) ? NameOfPlace(path) : path.startsWith(ControlPlace) ? ControlPages::NameOf(path.mid(ControlPlace.size())) : path == ComputerPlace || path == TrashPlace ? NameOfPlace(path) : path), this, [this, path] { Q_EMIT Chosen(path); });
         corner = { 0, height() };
         menu->setMinimumWidth(RefreshArea().left());
     } else if (place.crumb < 0) {
@@ -1214,7 +1327,7 @@ void LinksPane::dragMoveEvent(QDragMoveEvent* event)
 {
     m_hovered = At(event->position().toPoint());
     update();
-    bool const canDrop = m_hovered >= 0 && m_links[m_hovered].path.startsWith(QLatin1Char('/'));
+    bool const canDrop = m_hovered >= 0 && (m_links[m_hovered].path.startsWith(QLatin1Char('/')) || m_links[m_hovered].path.startsWith(ControlPlace + QStringLiteral("Library-")));
     canDrop ? event->acceptProposedAction() : event->ignore();
 }
 
@@ -1226,7 +1339,7 @@ void LinksPane::dropEvent(QDropEvent* event)
         if (url.isLocalFile())
             files << url.toLocalFile();
     }
-    if (row < 0 || files.isEmpty() || !m_links[row].path.startsWith(QLatin1Char('/')))
+    if (row < 0 || files.isEmpty() || !(m_links[row].path.startsWith(QLatin1Char('/')) || m_links[row].path.startsWith(ControlPlace + QStringLiteral("Library-"))))
         return;
     event->acceptProposedAction();
     Q_EMIT Dropped(files, m_links[row].path, event->dropAction() == Qt::MoveAction);

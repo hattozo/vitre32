@@ -157,6 +157,36 @@ private Q_SLOTS:
         QVERIFY(Count(canvas.Picture(), Qt::green) < 50 * 80);
     }
 
+    void changesTheSizeOfTools()
+    {
+        PaintWindow window;
+        window.setAttribute(Qt::WA_DeleteOnClose, false);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto* canvas = window.findChild<PaintCanvas*>();
+        QVERIFY(canvas);
+        for (auto const tool : { Tool::Pencil, Tool::Brush, Tool::Eraser, Tool::Airbrush, Tool::Line, Tool::Ellipse }) {
+            canvas->SetTool(tool);
+            int const before = canvas->ToolSize();
+            QTest::keyClick(&window, Qt::Key_Plus, Qt::ControlModifier | Qt::KeypadModifier);
+            QTest::keyClick(&window, Qt::Key_Plus, Qt::ControlModifier | Qt::KeypadModifier);
+            QCOMPARE(canvas->ToolSize(), before + 2);
+            QTest::keyClick(&window, Qt::Key_Minus, Qt::ControlModifier | Qt::KeypadModifier);
+            QCOMPARE(canvas->ToolSize(), before + 1);
+            for (int i = 0; i < before + 5; ++i)
+                QTest::keyClick(&window, Qt::Key_Minus, Qt::ControlModifier | Qt::KeypadModifier);
+            QCOMPARE(canvas->ToolSize(), 1);
+        }
+        // And it really draws that way.
+        Reset(*canvas);
+        canvas->SetTool(Tool::Eraser);
+        canvas->SetColors(Qt::black, Qt::red);
+        canvas->SetToolSize(20);
+        Drag(*canvas, At(40, 40), At(40, 40));
+        QCOMPARE(Count(canvas->Picture(), Qt::red), 20 * 20);
+        canvas->SetModified(false);
+    }
+
     void movesSelections()
     {
         PaintCanvas canvas;

@@ -26,6 +26,7 @@ int main(int argc, char** argv)
         window.AddTab(new SevenTaskbarTab, QCoreApplication::translate("TaskbarSettings", "Taskbar"), QStringLiteral("taskbar"));
         window.AddTab(new SevenStartTab, QCoreApplication::translate("TaskbarSettings", "Start Menu"), QStringLiteral("start"));
         window.AddTab(new SevenToolbarsTab, QCoreApplication::translate("TaskbarSettings", "Toolbars"), QStringLiteral("toolbars"));
+        window.OpenTab(app.arguments().value(1) == QLatin1String("-t") ? app.arguments().value(2) : QString());
         window.show();
         return app.exec();
     }
@@ -39,6 +40,7 @@ int main(int argc, char** argv)
     window.AddTab(new StartButtonTab, QCoreApplication::translate("TaskbarSettings", "Start Button"), QStringLiteral("start"));
     window.AddTab(clock, QCoreApplication::translate("TaskbarSettings", "Clock"), QStringLiteral("clock"));
     window.AddTab(new WorkspacesTab, QCoreApplication::translate("TaskbarSettings", "Virtual Desktops"), QStringLiteral("workspaces"));
+    window.OpenTab(app.arguments().value(1) == QLatin1String("-t") ? app.arguments().value(2) : QString());
     window.show();
     return app.exec();
 }

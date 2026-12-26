@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Places.h"
 
+#include "Libraries.h"
+
 #include <LibVitreCore/XdgPaths.h>
 
 #include <QCoreApplication>
@@ -74,6 +76,12 @@ QString NameOfPlace(QString const& path)
         return isVista ? Tr("Computer") : Tr("My Computer");
     if (path == ControlPlace)
         return Tr("Control Panel");
+    if (path == LibrariesPlace)
+        return Tr("Libraries");
+    if (path.startsWith(ControlPlace)) {
+        auto const library = Library::FindPage(path.mid(ControlPlace.size()));
+        return library ? library->name : Tr("Control Panel");
+    }
     if (path == TrashPlace)
         return Tr("Recycle Bin");
     if (path == Desktop() && path != QDir::homePath())
@@ -94,8 +102,14 @@ QString NameOfPlace(QString const& path)
 
 QIcon IconOfPlace(QString const& path)
 {
+    if (path == LibrariesPlace)
+        return QIcon::fromTheme(QStringLiteral("vitre32-libraries"), QIcon::fromTheme(QStringLiteral("folder-documents")));
+    if (path.startsWith(ControlPlace + QStringLiteral("Library-"))) {
+        if (auto const library = Library::FindPage(path.mid(ControlPlace.size())))
+            return library->Icon();
+    }
     auto const name = path == ComputerPlace ? QStringLiteral("my-computer")
-        : path == ControlPlace ? QStringLiteral("control-panel")
+        : path.startsWith(ControlPlace) ? QStringLiteral("control-panel")
         : path == TrashPlace ? QStringLiteral("user-trash")
         : path == Desktop()  ? QStringLiteral("user-desktop")
         : path == Documents() ? QStringLiteral("my-documents")

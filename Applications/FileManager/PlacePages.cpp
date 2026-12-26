@@ -71,51 +71,6 @@ private:
     QString m_below;
 };
 
-class LibrariesPage final : public SettingsPage {
-public:
-    explicit LibrariesPage(QWidget* parent)
-        : SettingsPage(parent)
-    {
-        auto* title = AddTitle(tr("Libraries"), 20, 8);
-        auto palette = title->palette();
-        palette.setColor(QPalette::Link, QColor(0, 110, 18));
-        title->setPalette(palette);
-        auto* text = AddText(tr("Open a library to see your files and arrange them by folder, date, and other properties."), 20, 30, 620);
-        palette = text->palette();
-        palette.setColor(QPalette::Link, QColor(95, 95, 95));
-        text->setForegroundRole(QPalette::Link); // the other one is that of the theme
-        text->setPalette(palette);
-        int number = 0;
-        for (auto const place : { QStandardPaths::DocumentsLocation, QStandardPaths::MusicLocation, QStandardPaths::PicturesLocation, QStandardPaths::MoviesLocation }) {
-            auto const path = QStandardPaths::writableLocation(place);
-            if (!QDir(path).exists() || path == QDir::homePath())
-                continue;
-            auto* tile = new Tile(IconOfLibrary(path), NameOfPlace(path), tr("Library"), this);
-            tile->move(16 + number % 2 * 254, 61 + number / 2 * 56);
-            tile->open = [this, path] { Q_EMIT Chosen(path); }; // in this window
-            ++number;
-        }
-        m_count = number;
-    }
-    bool HasPane() const override { return false; }
-    int ItemCount() const override { return m_count; }
-
-private:
-    void paintEvent(QPaintEvent* event) override
-    {
-        SettingsPage::paintEvent(event);
-        if (!ThemeWatcher::Instance().Current().GetSkin())
-            return;
-        QLinearGradient line(0, 0, width() - 14, 0);
-        line.setColorAt(0, QColor(213, 232, 247));
-        line.setColorAt(0.8, QColor(213, 232, 247));
-        line.setColorAt(1, QColor(213, 232, 247, 0));
-        QPainter(this).fillRect(QRect(2, 55, width() - 16, 1), line);
-    }
-
-    int m_count { 0 };
-};
-
 class GamesPage final : public SettingsPage {
 public:
     explicit GamesPage(QWidget* parent)
@@ -213,14 +168,56 @@ private:
     QLabel* m_text;
 };
 
+// The programs for looking after the computer, as a folder of them
+class ToolsPage final : public SettingsPage {
+public:
+    explicit ToolsPage(QWidget* parent)
+        : SettingsPage(parent)
+    {
+        struct Tool {
+            char const* name;
+            char const* icon;
+            char const* otherIcon;
+            char const* command;
+            char const* text;
+        } static constexpr tools[] = {
+            { QT_TR_NOOP("Device Manager"), "device-manager", "device-manager", "DeviceManager", QT_TR_NOOP("Hardware and its drivers") },
+            { QT_TR_NOOP("Disk Cleanup"), "disk-cleanup", "drive-harddisk", "Applets cleanup", QT_TR_NOOP("Frees space on the disk") },
+            { QT_TR_NOOP("Performance Options"), "performance-options", "utilities-system-monitor", "Applets performance", QT_TR_NOOP("Looks or speed") },
+            { QT_TR_NOOP("Services"), "system-services", "system-run", "SystemMonitor -t services", QT_TR_NOOP("Programs in the background") },
+            { QT_TR_NOOP("System Information"), "system-information", "my-computer", "Applets sysinfo", QT_TR_NOOP("All about this computer") },
+            { QT_TR_NOOP("Task Manager"), "utilities-system-monitor", "utilities-system-monitor", "SystemMonitor", QT_TR_NOOP("Programs that are running") },
+        };
+        int number = 0;
+        for (auto const& tool : tools) {
+            auto* tile = new Tile(QIcon::fromTheme(QLatin1String(tool.icon), QIcon::fromTheme(QLatin1String(tool.otherIcon))), tr(tool.name), tr(tool.text), this);
+            tile->move(16 + number % 2 * 254, 12 + number / 2 * 60);
+            tile->open = [command = QString::fromLatin1(tool.command)] {
+                auto parts = command.split(QLatin1Char(' '));
+                parts[0].prepend(QCoreApplication::applicationDirPath() + QLatin1Char('/'));
+                Launcher::Run(parts);
+            };
+            ++number;
+        }
+        m_count = number;
+    }
+    bool HasPane() const override { return false; }
+    int ItemCount() const override { return m_count; }
+
+private:
+    int m_count { 0 };
+};
+
 }
 
 SettingsPage* MakePlacePage(QString const& page, QWidget* parent)
 {
-    if (page == QLatin1String("Libraries"))
-        return new LibrariesPage(parent);
+    if (auto* library = MakeLibraryPage(page, parent))
+        return library;
     if (page == QLatin1String("Games"))
         return new GamesPage(parent);
+    if (page == QLatin1String("AdministrativeTools"))
+        return new ToolsPage(parent);
     return nullptr;
 }
 

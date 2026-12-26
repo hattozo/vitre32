@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "VistaControls.h"
 
+#include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 
@@ -41,6 +43,10 @@ void Fader::Clear()
 
 int Fader::DurationOf(char const* part, int from, int to)
 {
+    if (m_durations.isEmpty())
+        m_isOn = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).GetBool("Appearance", "AnimateControls").value_or(true);
+    if (!m_isOn)
+        return 0;
     auto it = m_durations.find(part);
     if (it == m_durations.end()) {
         // How many numbers there are, how many states, and a row for each of them

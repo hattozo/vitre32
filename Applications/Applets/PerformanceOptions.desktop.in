@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Performance Options
+Comment=Adjust the appearance and performance of Windows
+Exec=@VITRE_EXEC@ performance
+Icon=utilities-system-monitor
+Categories=Settings;
+StartupWMClass=org.vitre32.PerformanceOptions
+OnlyShowIn=Vitre32;
+NoDisplay=true
+X-Vitre32-Icon-Vista=performance-options
+X-Vitre32-Since=Vista

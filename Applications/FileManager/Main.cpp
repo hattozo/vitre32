@@ -2,6 +2,7 @@
 //   FileManager [PATH | computer:/ | control:/ | trash:/ | --empty-trash | --search [NAME] |
 //                --paste DIRECTORY | --properties PATH]
 #include "FolderTree.h"
+#include "Drives.h"
 #include "MainWindow.h"
 #include "PropertiesDialog.h"
 #include "SearchWindow.h"
@@ -71,7 +72,15 @@ int main(int argc, char** argv)
         return app.exec();
     }
     if (argument == QLatin1String("--properties")) {
-        (new PropertiesDialog(QFileInfo(app.arguments().value(2)), nullptr))->show();
+        auto const file = app.arguments().value(2);
+        if (!Drives::DeviceOf(file).isEmpty())
+            (new DriveProperties(file))->show();
+        else
+            (new PropertiesDialog(QFileInfo(file), nullptr))->show();
+        return app.exec();
+    }
+    if (argument == QLatin1String("--folder-options")) {
+        ShowFolderOptions(nullptr);
         return app.exec();
     }
     if (argument == QLatin1String("--paste")) {
@@ -82,6 +91,8 @@ int main(int argc, char** argv)
         window->show();
         return app.exec();
     }
+    if (argument.startsWith(ControlPlace) && MainWindow::IsShown(argument))
+        return 0;
     if (argument == ComputerPlace || argument.startsWith(ControlPlace)) {
         (new MainWindow(argument))->show();
         return app.exec();

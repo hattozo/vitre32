@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //   Applets keyboard | accessibility | power [schemes | meter] | regional | fonts [FILE] | users | network |
-//       mobility | defaults
+//       mobility | defaults | performance | cleanup | charmap | notes | sysinfo | controllers
 #include "Widgets.h"
 
 #include <LibVitreWayland/OnlyOne.h>
@@ -28,6 +28,12 @@ int main(int argc, char** argv)
         { "users", "UserAccounts", ShowUsers },
         { "network", "NetworkConnections", ShowNetwork },
         { "mobility", "MobilityCenter", ShowMobility },
+        { "performance", "PerformanceOptions", ShowPerformance },
+        { "cleanup", "DiskCleanup", ShowCleanup },
+        { "charmap", "CharacterMap", ShowCharacterMap },
+        { "notes", "StickyNotes", ShowStickyNotes },
+        { "sysinfo", "SystemInformation", ShowSystemInformation },
+        { "controllers", "GameControllers", ShowGameControllers },
         { "fonts", "Fonts", [] { ShowFonts(QUrl::fromUserInput(QCoreApplication::arguments().value(2), QString(), QUrl::AssumeLocalFile).toLocalFile()); } },
     };
     for (auto const& applet : applets) {
@@ -43,6 +49,6 @@ int main(int argc, char** argv)
         applet.show();
         return app.exec();
     }
-    std::cerr << "usage: Applets keyboard | accessibility | power | regional | fonts [FILE] | users | network | mobility | defaults\n";
+    std::cerr << "usage: Applets keyboard | accessibility | power | regional | fonts [FILE] | users | network | mobility | defaults | performance | cleanup | charmap | notes | sysinfo | controllers\n";
     return 2;
 }

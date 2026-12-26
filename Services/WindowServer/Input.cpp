@@ -33,6 +33,11 @@ Input::Input(Server& server)
     , m_cursorTheme(wlr_xcursor_manager_create(std::getenv("XCURSOR_THEME"), 24)) // set in Main.cpp
 {
     m_tip = std::make_unique<ButtonTip>(server);
+    m_securityTimer = wl_event_loop_add_timer(wl_display_get_event_loop(server.Display()), [](void* data) {
+        auto& self = *static_cast<Input*>(data);
+        if (self.m_server.HasPanel() && !self.m_server.HasExclusiveLayer() && !self.m_server.Lock().IsLocked() && !self.m_server.IsEnding())
+            self.m_server.RunOwn("SystemMonitor");
+        return 0; }, this);
     m_cycleTimer = wl_event_loop_add_timer(wl_display_get_event_loop(server.Display()), [](void* data) {
         static_cast<Input*>(data)->RepeatCycle();
         return 0; }, this);
@@ -166,6 +171,7 @@ Input::~Input()
     m_tip.reset();
     wl_event_source_remove(m_dragTimer);
     wl_event_source_remove(m_cycleTimer);
+    wl_event_source_remove(m_securityTimer);
     if (m_moveTimer)
         wl_event_source_remove(m_moveTimer);
     if (m_stickyIdle)
@@ -535,6 +541,13 @@ void Input::FocusKeyboard(wlr_surface* surface)
 void Input::Key(Keyboard& keyboard, wlr_keyboard_key_event const& event)
 {
     m_server.NotifyActivity();
+    // Before anything else could take it: other keys that are held, menus, programs that
+    // grab the keyboard, and the aids for typing.
+    if (IsSecurityKey(event)) {
+        keyboard.swallowed.insert(event.keycode);
+        AskForSecurity();
+        return;
+    }
     if (m_bounceTime) {
         // Pressed again by a hand that shakes
         if (event.state == WL_KEYBOARD_KEY_STATE_RELEASED) {
@@ -588,6 +601,30 @@ void Input::Key(Keyboard& keyboard, wlr_keyboard_key_event const& event)
         focused->Touched();
     if (openMenu && !m_server.Lock().IsLocked())
         m_server.RequestSystemMenu();
+}
+
+// By the keys themselves and those of all keyboards, whatever their layout and whatever
+// else is pressed
+bool Input::IsSecurityKey(wlr_keyboard_key_event const& event) const
+{
+    if (event.state != WL_KEYBOARD_KEY_STATE_PRESSED || (event.keycode != KEY_DELETE && event.keycode != KEY_KPDOT) || m_server.Lock().IsLocked() || m_server.IsEnding())
+        return false;
+    std::uint32_t held = m_latched | m_lockedDown;
+    for (auto const& entry : m_keyboards) {
+        for (std::size_t i = 0; i < entry->keyboard->num_keycodes; ++i)
+            held |= ModifierOf(entry->keyboard->keycodes[i]);
+    }
+    return (held & WLR_MODIFIER_CTRL) && (held & WLR_MODIFIER_ALT);
+}
+
+void Input::AskForSecurity()
+{
+    m_server.CloseMenu();
+    CancelEverything(); // also what a program holds
+    m_server.LetNextLayerFocus();
+    m_server.Shell().SendShortcut(ShellProtocol::Shortcut::Security);
+    // The taskbar shows it. If that hangs, Task Manager is of more use than nothing.
+    wl_event_source_timer_update(m_securityTimer, 3000);
 }
 
 void Input::RepeatCycle()
@@ -656,12 +693,6 @@ bool Input::HandleBinding(std::uint32_t modifiers, xkb_keysym_t key)
     }
     if (m_server.Lock().IsLocked())
         return false;
-    if ((modifiers & WLR_MODIFIER_CTRL) && (modifiers & WLR_MODIFIER_ALT) && (key == XKB_KEY_Delete || key == XKB_KEY_KP_Delete)) {
-        m_server.CloseMenu();
-        m_server.EndCycle(false);
-        m_server.Shell().SendShortcut(ShellProtocol::Shortcut::Security);
-        return true;
-    }
     // Not through the taskbar, so that it works whatever hangs.
     if ((modifiers & WLR_MODIFIER_CTRL) && (modifiers & WLR_MODIFIER_SHIFT) && !(modifiers & (WLR_MODIFIER_ALT | WLR_MODIFIER_LOGO)) && key == XKB_KEY_Escape) {
         m_server.CloseMenu();

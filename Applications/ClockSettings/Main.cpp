@@ -25,6 +25,7 @@ int main(int argc, char** argv)
         window.AddTab(new SevenDateTab, QCoreApplication::translate("ClockSettings", "Date and Time"), QStringLiteral("date"));
         window.AddTab(new SevenClocksTab, QCoreApplication::translate("ClockSettings", "Additional Clocks"), QStringLiteral("clocks"));
         window.AddTab(new SevenInternetTab, QCoreApplication::translate("ClockSettings", "Internet Time"), QStringLiteral("internet"));
+        window.OpenTab(app.arguments().value(1) == QLatin1String("-t") ? app.arguments().value(2) : QString());
         window.show();
         return app.exec();
     }
@@ -32,6 +33,7 @@ int main(int argc, char** argv)
     window.AddTab(new DateTab, QCoreApplication::translate("ClockSettings", "Date && Time"), QStringLiteral("date"));
     window.AddTab(new ZoneTab, QCoreApplication::translate("ClockSettings", "Time Zone"), QStringLiteral("zone"));
     window.AddTab(new InternetTab, QCoreApplication::translate("ClockSettings", "Internet Time"), QStringLiteral("internet"));
+    window.OpenTab(app.arguments().value(1) == QLatin1String("-t") ? app.arguments().value(2) : QString());
     window.show();
     return app.exec();
 }

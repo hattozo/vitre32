@@ -31,6 +31,9 @@
 #include <QSysInfo>
 #include <QThread>
 
+#include <LibVitreShell/Libraries.h>
+#include <LibVitreShell/SettingsTasks.h>
+
 #include <algorithm>
 #include <array>
 
@@ -96,6 +99,7 @@ static constexpr struct {
     { "EaseOfAccessSee", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Make the computer easier to see"), "" },
     { "EaseOfAccessMouse", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Make the mouse easier to use"), "" },
     { "EaseOfAccessKeyboard", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Make the keyboard easier to use"), "" },
+    { "AdministrativeTools", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Administrative Tools"), "" },
     { "Games", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Games"), "" },
     { "Libraries", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Libraries"), "" },
 };
@@ -116,12 +120,14 @@ QString ControlPages::NameOf(QString const& id)
         if (id == QLatin1String(page.id))
             return tr(page.name);
     }
+    if (auto const library = Library::FindPage(id))
+        return library->name;
     return id;
 }
 
 bool ControlPages::Exists(QString const& id)
 {
-    return id.isEmpty() || std::any_of(std::begin(s_pages), std::end(s_pages), [&](auto const& page) { return id == QLatin1String(page.id); });
+    return id.isEmpty() || Library::FindPage(id) || std::any_of(std::begin(s_pages), std::end(s_pages), [&](auto const& page) { return id == QLatin1String(page.id); });
 }
 
 ControlPages::ControlPages(Launcher& launcher)
@@ -152,7 +158,7 @@ ControlPages::~ControlPages()
 }
 
 // Which are only here because they are made like one
-bool ControlPages::IsElsewhere(QString const& id) { return id == QLatin1String("Games") || id == QLatin1String("Libraries"); }
+bool ControlPages::IsElsewhere(QString const& id) { return id == QLatin1String("Games") || id == QLatin1String("Libraries") || id.startsWith(QLatin1String("Library-")); }
 
 bool ControlPages::HasPaneNow() const
 {
@@ -164,6 +170,8 @@ bool ControlPages::HasPaneNow() const
 // The page that one belongs to, if any
 QString ControlPages::ParentOf(QString const& page)
 {
+    if (page.startsWith(QLatin1String("Library-")))
+        return QStringLiteral("Libraries");
     static QHash<QString, QString> const s_parents {
         { QStringLiteral("ActionCenterSettings"), QStringLiteral("ActionCenter") },
         { QStringLiteral("ScreenResolution"), QStringLiteral("Display") },
@@ -187,17 +195,25 @@ QString ControlPages::ParentOf(QString const& page)
 QIcon ControlPages::IconOf(QString const& page)
 {
     static QHash<QString, char const*> const s_icons {
-        { QStringLiteral("Libraries"), "vitre32-libraries" }, { QStringLiteral("Games"), "games-explorer" }, { QStringLiteral("PowerOptions"), "power-options" },
+        { QStringLiteral("Libraries"), "vitre32-libraries" }, { QStringLiteral("AdministrativeTools"), "administrative-tools" }, { QStringLiteral("Games"), "games-explorer" }, { QStringLiteral("PowerOptions"), "power-options" },
         { QStringLiteral("ActionCenter"), "action-center" }, { QStringLiteral("Display"), "display-settings" }, { QStringLiteral("Personalization"), "preferences-desktop-theme" },
         { QStringLiteral("EaseOfAccess"), "preferences-desktop-accessibility" }, { QStringLiteral("NetworkCenter"), "network-workgroup" }, { QStringLiteral("SystemInformation"), "my-computer" },
         { QStringLiteral("DevicesAndPrinters"), "printer" }, { QStringLiteral("NotificationAreaIcons"), "notification-icons" }, { QStringLiteral("SystemIcons"), "notification-icons" },
     };
+    if (auto const library = Library::FindPage(page))
+        return library->Icon();
     auto top = page;
     for (auto parent = ParentOf(top); !parent.isEmpty(); parent = ParentOf(top))
         top = parent;
     auto const* name = top == QLatin1String("UserAccounts") ? "system-users" : s_icons.value(top, "control-panel");
     char const* fallback = page == QLatin1String("Games") ? "applications-games" : page == QLatin1String("Libraries") ? "folder-documents" : "control-panel";
     return QIcon::fromTheme(QLatin1String(name), QIcon::fromTheme(QLatin1String(fallback)));
+}
+
+void ControlPages::AddLibrary()
+{
+    if (m_inner)
+        Vitre::AddLibrary(*m_inner);
 }
 
 int ControlPages::ItemCount() const { return m_inner ? m_inner->ItemCount() : 0; }
@@ -289,6 +305,9 @@ QList<ControlPages::Applet> ControlPages::Applets() const
         { "system", tr("Power Options"), icon("power-options"), self->Page("PowerOptions"),
             { { tr("Change what the power buttons do"), run("Applets", "power") }, { tr("Change when the computer sleeps"), self->Page("PlanSettings") } } },
         { "system", tr("Device Manager"), icon("device-manager"), run("DeviceManager"), { { tr("View hardware and devices"), run("DeviceManager"), true } } },
+        { "system", tr("Administrative Tools"), icon("administrative-tools"), self->Page("AdministrativeTools"),
+            { { tr("Free up disk space"), run("Applets", "cleanup") }, { tr("Adjust the appearance and performance of Windows"), run("Applets", "performance") }, { tr("View system information"), run("Applets", "sysinfo") } } },
+        { "hardware", tr("Game Controllers"), QIcon::fromTheme(QStringLiteral("game-controllers"), icon("input-gaming")), run("Applets", "controllers"), { { tr("Set up USB game controllers"), run("Applets", "controllers") } } },
         { "system", tr("Task Manager"), icon("utilities-system-monitor"), run("SystemMonitor"), { { tr("See which programs use the computer"), run("SystemMonitor") } } },
         { "security", tr("Updates"), icon("system-software-update"), run("PackageManager"), { { tr("Check for updates"), run("PackageManager") } } },
         { "security", tr("Passwords"), icon("system-users"), self->Page("ChangePassword"), { { tr("Change your password"), self->Page("ChangePassword") } } },
@@ -325,7 +344,7 @@ QList<ControlPages::Applet> ControlPages::Applets() const
         all << Applet { "appearance", tr("Notification Area Icons"), icon("notification-icons"), self->Page("NotificationAreaIcons"), { { tr("Customize icons on the taskbar"), self->Page("NotificationAreaIcons") } } };
     }
     // What other programs bring along
-    static constexpr std::array own { "DisplaySettings", "TaskbarSettings", "Fonts", "MouseSettings", "KeyboardSettings", "NetworkConnections", "UserAccounts", "PackageManager", "DefaultPrograms", "ClockSettings", "RegionalOptions", "SoundSettings", "VolumeMixer", "AccessibilityOptions", "SystemProperties", "SystemMonitor", "PowerOptions", "DeviceManager" };
+    static constexpr std::array own { "DisplaySettings", "TaskbarSettings", "Fonts", "MouseSettings", "KeyboardSettings", "NetworkConnections", "UserAccounts", "PackageManager", "DefaultPrograms", "ClockSettings", "RegionalOptions", "SoundSettings", "VolumeMixer", "AccessibilityOptions", "SystemProperties", "SystemMonitor", "PowerOptions", "DeviceManager", "PerformanceOptions", "GameControllers" };
     for (auto const& entry : m_launcher.Entries()) {
         auto const id = QString::fromStdString(entry.id);
         if (!entry.IsInControlPanel() || std::any_of(own.begin(), own.end(), [&](char const* name) { return id.contains(QLatin1String("vitre32.") + QLatin1String(name)); }))
@@ -1047,6 +1066,15 @@ void ControlPages::Arrange()
                 known.insert(applet.name);
                 found << applet;
             }
+        }
+        // What it can do under other names and words
+        for (auto const& setting : FindSettings(m_filter)) {
+            Task const task { setting.name, [setting] { OpenSettings(setting); }, setting.needsRoot };
+            auto const same = std::ranges::find_if(found, [&](auto const& applet) { return applet.name == setting.applet; });
+            if (same == found.end())
+                found << Applet { {}, setting.applet, setting.icon, task.action, { task } };
+            else if (same->tasks.size() < 6 && std::ranges::none_of(same->tasks, [&](auto const& other) { return other.text == task.text; }))
+                same->tasks << task;
         }
         ArrangeApplets(found);
     } else if (m_page.isEmpty()) {

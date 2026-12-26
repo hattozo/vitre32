@@ -24,7 +24,7 @@ OnlyOne::OnlyOne(QString name, IfHanging ifHanging)
 {
 }
 
-bool OnlyOne::Start(QString const& page)
+QString OnlyOne::Place() const
 {
     // One for each session: another one can run in a window of this.
     auto display = qEnvironmentVariable("WAYLAND_DISPLAY", QStringLiteral("none")).replace(QLatin1Char('/'), QLatin1Char('_'));
@@ -34,8 +34,23 @@ bool OnlyOne::Start(QString const& page)
     // Nobody else's
     struct stat info {};
     if (::stat(directory.toLocal8Bit().constData(), &info) != 0 || info.st_uid != ::getuid())
+        return {};
+    return directory + QLatin1Char('/') + m_name + QLatin1Char('-') + display;
+}
+
+bool OnlyOne::Claim()
+{
+    auto const name = Place();
+    QLocalSocket other;
+    other.connectToServer(name);
+    return !name.isEmpty() && !other.waitForConnected(s_patience) && Listen(name);
+}
+
+bool OnlyOne::Start(QString const& page)
+{
+    auto const name = Place();
+    if (name.isEmpty())
         return true;
-    auto const name = directory + QLatin1Char('/') + m_name + QLatin1Char('-') + display;
     auto const idFile = name + QStringLiteral(".pid");
 
     QLocalSocket other;
@@ -51,10 +66,17 @@ bool OnlyOne::Start(QString const& page)
                 ::kill(id, SIGKILL);
         }
     }
+    Listen(name); // better two than none
+    return true;
+}
+
+bool OnlyOne::Listen(QString const& name)
+{
+    auto const idFile = name + QStringLiteral(".pid");
     QLocalServer::removeServer(name);
     m_server.setSocketOptions(QLocalServer::UserAccessOption);
     if (!m_server.listen(name))
-        return true; // better two than none
+        return false;
     if (QFile file(idFile); file.open(QIODevice::WriteOnly | QIODevice::Truncate))
         file.write(QByteArray::number(::getpid()));
     connect(&m_server, &QLocalServer::newConnection, this, [this] {
@@ -82,10 +104,10 @@ void OnlyOne::BringToFront()
     if (!QGuiApplication::platformName().startsWith(QLatin1String("wayland")))
         return;
     auto* shell = new ShellClient(this);
-    auto const watch = [](ShellWindow* window) {
+    auto const watch = [title = m_title](ShellWindow* window) {
         // The newest comes last, such as a question that waits for an answer.
-        connect(window, &ShellWindow::StatusChanged, window, [window] {
-            if (window->ProcessId() == QCoreApplication::applicationPid())
+        connect(window, &ShellWindow::StatusChanged, window, [window, title] {
+            if (window->ProcessId() == QCoreApplication::applicationPid() && (title.isEmpty() || window->Title() == title))
                 window->Activate();
         });
         window->Check();

@@ -128,7 +128,8 @@ std::optional<DesktopEntry> DesktopEntry::FromConfig(ConfigFile const& file, std
     auto const before = get("X-Vitre32-Before");
     // or that only came with an import
     auto const needs = get("X-Vitre32-Needs");
-    entry.hidden = (!needs.empty() && !XdgPaths::FindResource(needs)) || file.GetBool(s_section, "NoDisplay").value_or(false) || (!since.empty() && !XdgPaths::IsSince(since)) || (!before.empty() && XdgPaths::IsSince(before))
+    entry.isOfOtherVersion = (!since.empty() && !XdgPaths::IsSince(since)) || (!before.empty() && XdgPaths::IsSince(before));
+    entry.hidden = (!needs.empty() && !XdgPaths::FindResource(needs)) || file.GetBool(s_section, "NoDisplay").value_or(false) || entry.isOfOtherVersion
         || (!only.empty() && std::find(only.begin(), only.end(), "Vitre32") == only.end())
         || std::find(except.begin(), except.end(), "Vitre32") != except.end();
     return entry;
@@ -136,7 +137,7 @@ std::optional<DesktopEntry> DesktopEntry::FromConfig(ConfigFile const& file, std
 
 bool DesktopEntry::IsInControlPanel() const
 {
-    if (!HasCategory("Settings"))
+    if (!HasCategory("Settings") || isOfOtherVersion)
         return false;
     // Vitre32's own are hidden from the start menu, as they are there.
     if (id.starts_with("org.vitre32."))

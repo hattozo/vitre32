@@ -4,6 +4,7 @@ add_executable(FileManager
     ArchiveOperation.cpp
     ControlPages.cpp
     DiscImage.cpp
+    Drives.cpp
     FileOperation.cpp
     FileTable.cpp
     FileTransfer.cpp
@@ -13,6 +14,7 @@ add_executable(FileManager
     FolderOptions.cpp
     InfoPanel.cpp
     UndoHistory.cpp
+    LibraryPages.cpp
     MainWindow.cpp
     MainWindowVista.cpp
     PropertiesDialog.cpp
@@ -25,6 +27,7 @@ add_executable(FileManager
     DisplayPages.cpp
     PlacePages.cpp
     TaskPane.cpp
+    ThemeCover.cpp
     TileView.cpp
     TrashView.cpp
     VistaBars.cpp
@@ -33,7 +36,7 @@ add_executable(FileManager
 add_executable(RootFiles FileTransfer.cpp RootFiles.cpp)
 target_link_libraries(RootFiles PRIVATE Qt6::Core)
 set_target_properties(FileManager PROPERTIES AUTOMOC ON)
-target_link_libraries(FileManager PRIVATE LibVitreImport LibVitreSettings LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::DBus Qt6::Network Qt6::Widgets)
+target_link_libraries(FileManager PRIVATE LibVitreCapture LibVitreImport LibVitreSettings LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::DBus Qt6::Network Qt6::Widgets)
 install(TARGETS FileManager RootFiles RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
 
 vitre_add_desktop_entry(FileManager)

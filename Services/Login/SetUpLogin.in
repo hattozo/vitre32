@@ -57,6 +57,15 @@ greeter() {
     return 1
 }
 
+# The login screen has a copy of the artwork, which newer versions import more of. That
+# of whoever runs this with sudo may be newer.
+renew_artwork() {
+    [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ] || return 0
+    home=$(getent passwd "$SUDO_USER" | cut -d: -f6)
+    [ -d "$home/.local/share/Vitre32/Windows" ] || return 0
+    "@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/ImportWindows" --share-newer "$home/.local/share/Vitre32/Windows" || true
+}
+
 # What the login screen remembers, and where each user's sound goes, which it
 # needs for that of the start (StartSound.h). As in /tmp, everybody may write a
 # file into the second one, but not change those of others.
@@ -101,6 +110,7 @@ if [ "$1" = update ]; then
     if grep -q '^command *=.*vitre32-login' "$config" 2>/dev/null; then
         open_wallet
         make_places
+        renew_artwork
     fi
     exit 0
 fi

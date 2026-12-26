@@ -43,10 +43,46 @@ static constexpr int s_vistaText = 33;
 static constexpr int s_vistaTitleLine = 25;
 static constexpr int s_vistaTextLine = 41;
 static constexpr int s_fadeIn = 1000; // milliseconds
+static constexpr int s_buttonsOfSeven = 34; // beside the title
 static constexpr int s_fadeOut = 5000;
 
 static Theme const& CurrentTheme() { return ThemeWatcher::Instance().Current(); }
 bool NotificationView::IsVista() { return CurrentTheme().GetSkin() && CurrentTheme().GetSkin()->Has("startmiddle::button"); }
+bool NotificationView::IsSeven() { return IsVista() && CurrentTheme().GetSkin()->Has("tooltip.wrench"); }
+
+QRegion NotificationView::SevenShape(QRect const& balloon, int tip, bool isLeft)
+{
+    static constexpr int corner[] = { 5, 3, 2, 1, 1 };
+    static constexpr int rows = int(std::size(corner));
+    QRegion shape(balloon.adjusted(0, rows, 0, -rows));
+    for (int i = 0; i < rows; ++i) {
+        shape += QRect(balloon.x() + corner[i], balloon.y() + i, balloon.width() - 2 * corner[i], 1);
+        shape += QRect(balloon.x() + corner[i], balloon.bottom() - i, balloon.width() - 2 * corner[i], 1);
+    }
+    for (int i = 0; tip >= 0 && i < SevenTail; ++i) {
+        int const width = SevenTail - i;
+        shape += QRect(isLeft ? tip : tip - width + 1, balloon.bottom() + 1 + i, width, 1);
+    }
+    return shape;
+}
+
+void NotificationView::PaintSeven(QPainter& painter, QRegion const& shape)
+{
+    auto const all = shape.boundingRect();
+    QLinearGradient fill(0, all.top(), 0, all.bottom());
+    fill.setColorAt(0, Qt::white);
+    fill.setColorAt(1, QColor(228, 229, 240));
+    auto inside = shape;
+    for (int x = -1; x <= 1; ++x) {
+        for (int y = -1; y <= 1; ++y)
+            inside &= shape.translated(x, y);
+    }
+    for (auto const& part : inside)
+        painter.fillRect(part, fill);
+    for (auto const& part : shape - inside)
+        painter.fillRect(part, Qt::black);
+}
+
 // The letters of Windows Vista are larger.
 static int LineHeight() { return NotificationView::IsVista() ? 15 : 13; }
 
@@ -96,8 +132,8 @@ static QFont TitleFont()
 }
 static int Raise() { return HasClosePicture() ? s_higher : 0; }
 static int IconTop() { return NotificationView::IsVista() ? s_margin : s_top - Raise(); }
-static int TitleLine() { return NotificationView::IsVista() ? s_vistaTitleLine : s_titleLine - Raise(); }
-static int TextLine() { return NotificationView::IsVista() ? s_vistaTextLine : 42 - Raise(); }
+static int TitleLine() { return NotificationView::IsSeven() ? s_vistaTitleLine + 1 : NotificationView::IsVista() ? s_vistaTitleLine : s_titleLine - Raise(); }
+static int TextLine() { return NotificationView::IsSeven() ? s_vistaTextLine + 2 : NotificationView::IsVista() ? s_vistaTextLine : 42 - Raise(); }
 
 static bool IsFading()
 {
@@ -145,7 +181,7 @@ void NotificationView::SetContent(Notification content)
     setAccessibleDescription(m_content.text);
     // As wide as the text needs
     QFontMetrics const metrics(LoadFont(FontKind::System));
-    int wanted = QFontMetrics(TitleFont()).horizontalAdvance(m_content.title) + TitleLeft() - TextLeft() + (HasClosePicture() ? CloseButton().width() : 0);
+    int wanted = QFontMetrics(TitleFont()).horizontalAdvance(m_content.title) + TitleLeft() - TextLeft() + (IsSeven() ? s_buttonsOfSeven : HasClosePicture() ? CloseButton().width() : 0);
     for (auto const& line : m_content.text.split(QLatin1Char('\n')))
         wanted = std::max(wanted, metrics.horizontalAdvance(line) + 2);
     for (auto const& [key, label] : m_content.actions)
@@ -189,10 +225,18 @@ QRect NotificationView::CloseButton() const
     if (HasClosePicture()) {
         auto const size = CurrentTheme().GetSkin()->SizeOf("tooltip.close");
         if (IsVista())
-            return { width() - size.width - 5, 6, size.width, size.height };
+            return { width() - size.width - (IsSeven() ? 10 : 5), IsSeven() ? 9 : 6, size.width, size.height };
         return { width() - size.width - 4, 4, size.width, size.height };
     }
     return { width() - s_closeSize - 5, 5, s_closeSize, s_closeSize };
+}
+
+QRect NotificationView::Wrench() const
+{
+    if (!IsSeven())
+        return {};
+    auto const size = CurrentTheme().GetSkin()->SizeOf("tooltip.wrench");
+    return { CloseButton().x() - size.width - 1, CloseButton().y(), size.width, size.height };
 }
 
 // Pictures, such as those of people, are larger than icons, and beside all of the
@@ -205,7 +249,7 @@ int NotificationView::HeightFor(int mostLines) const
 {
     int const text = m_content.text.isEmpty() ? TitleLine() : TextLine() - LineHeight() + LayOutText(m_content.text, LoadFont(FontKind::System), { 0, 0, width() - TextLeft() - s_margin, 0 }, nullptr, mostLines);
     int const picture = HasPicture() ? IconTop() + m_content.icon.height() : 0;
-    return std::max(text, picture) + s_below + (IsVista() ? 1 : 0) + (m_content.actions.isEmpty() ? 0 : s_actionHeight + s_spacing);
+    return std::max(text, picture) + s_below + (IsVista() && !IsSeven() ? 1 : 0) + (m_content.actions.isEmpty() ? 0 : s_actionHeight + s_spacing);
 }
 
 int NotificationView::RestingHeight() const { return m_content.isCritical ? FullHeight() : HeightFor(s_mostLines); }
@@ -245,7 +289,7 @@ void NotificationView::enterEvent(QEnterEvent*)
 void NotificationView::leaveEvent(QEvent*)
 {
     m_expanded = false;
-    m_closeHovered = false;
+    m_closeHovered = m_wrenchHovered = false;
     StartTimer();
     AnimateTo(RestingHeight());
     unsetCursor();
@@ -258,12 +302,16 @@ void NotificationView::mouseMoveEvent(QMouseEvent* event)
         m_closeHovered = hovered;
         update(CloseButton());
     }
+    bool const isOnWrench = Wrench().contains(event->position().toPoint());
+    if (std::exchange(m_wrenchHovered, isOnWrench) != isOnWrench)
+        update();
 }
 
 void NotificationView::mousePressEvent(QMouseEvent* event)
 {
     auto const point = event->position().toPoint();
     m_closePressed = CloseButton().contains(point);
+    m_wrenchPressed = Wrench().contains(point);
     m_actionPressed = -1;
     auto const buttons = ActionButtons();
     for (int i = 0; i < buttons.size(); ++i) {
@@ -278,6 +326,12 @@ void NotificationView::mouseReleaseEvent(QMouseEvent* event)
     auto const point = event->position().toPoint();
     bool const close = std::exchange(m_closePressed, false);
     int const action = std::exchange(m_actionPressed, -1);
+    if (std::exchange(m_wrenchPressed, false)) {
+        update();
+        if (Wrench().contains(point))
+            Q_EMIT Customize();
+        return;
+    }
     update();
     // These delete this object.
     if (close) {
@@ -314,14 +368,17 @@ void NotificationView::Paint(QPainter& painter)
     QtCanvas canvas(painter);
     auto const& theme = CurrentTheme();
     bool const isVista = IsVista();
-    if (isVista) {
+    if (IsSeven()) {
+        // The tail goes on below this widget, where the stack paints it.
+        PaintSeven(painter, SevenShape(rect(), m_tail, m_tail < width() / 2));
+    } else if (isVista) {
         theme.GetSkin()->Draw(canvas, { 0, 0, width(), height() }, "tooltip.balloon");
     } else {
         painter.setPen(ToQColor(theme[R::WindowFrame]));
         painter.setBrush(ToQColor(theme[R::InfoWindow]));
         painter.drawRoundedRect(rect().adjusted(0, 0, -1, -1), HasClosePicture() ? 8 : s_radius, HasClosePicture() ? 8 : s_radius);
     }
-    if (m_tail >= 0)
+    if (m_tail >= 0 && !IsSeven())
         painter.fillRect(m_tail + 1, height() - 1, TailWidth() - 2, 1, FillColor());
     painter.setPen(ToQColor(theme[R::InfoText]));
     if (!m_content.icon.isNull())
@@ -331,7 +388,7 @@ void NotificationView::Paint(QPainter& painter)
     painter.setFont(titleFont);
     if (isVista)
         painter.setPen(ToQColor(theme.GetSkin()->ColorOf("tooltip.balloontitle", "textcolor", Color::FromRgb(0x003399))));
-    painter.drawText(TitleLeft(), TitleLine(), QFontMetrics(titleFont).elidedText(m_content.title, Qt::ElideRight, width() - s_margin - TitleLeft() - (HasClosePicture() ? CloseButton().width() : 0)));
+    painter.drawText(TitleLeft(), TitleLine(), QFontMetrics(titleFont).elidedText(m_content.title, Qt::ElideRight, width() - s_margin - TitleLeft() - (IsSeven() ? s_buttonsOfSeven - 2 : HasClosePicture() ? CloseButton().width() : 0)));
     painter.setPen(ToQColor(theme[R::InfoText]));
     // During the animation, the text is uncovered.
     int const end = height() - 4 - (m_content.actions.isEmpty() ? 0 : s_actionHeight + s_spacing);
@@ -342,6 +399,8 @@ void NotificationView::Paint(QPainter& painter)
     // Windows 2000 has none, so it only appears with the pointer.
     if (HasClosePicture()) {
         theme.GetSkin()->Draw(canvas, FromQRect(CloseButton()), "tooltip.close", m_closePressed ? 2 : m_closeHovered ? 1 : 0);
+        if (IsSeven())
+            theme.GetSkin()->Draw(canvas, FromQRect(Wrench()), "tooltip.wrench", m_wrenchPressed ? 2 : m_wrenchHovered ? 1 : 0);
     } else if (m_expanded) {
         auto const close = CloseButton();
         painter.fillRect(close, ToQColor(theme[R::InfoWindow]));

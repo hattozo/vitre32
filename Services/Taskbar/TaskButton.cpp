@@ -13,6 +13,7 @@
 #include <QHelpEvent>
 #include <QPainter>
 #include <QToolTip>
+#include <QWindow>
 
 #include <utility>
 
@@ -100,8 +101,18 @@ void TaskButton::Release()
     setDown(false);
 }
 
+// While its menu is open, Qt keeps from widgets that the pointer has left their window.
+bool TaskButton::eventFilter(QObject* object, QEvent* event)
+{
+    if (event->type() == QEvent::Leave && object == window()->windowHandle())
+        SetHot(false);
+    return QAbstractButton::eventFilter(object, event);
+}
+
 bool TaskButton::event(QEvent* event)
 {
+    if (event->type() == QEvent::Show && window()->windowHandle())
+        window()->windowHandle()->installEventFilter(this);
     if (event->type() == QEvent::ToolTip) {
         // Right above the pointer. Qt adds an offset.
         auto const* help = static_cast<QHelpEvent*>(event);

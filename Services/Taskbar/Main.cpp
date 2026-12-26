@@ -13,6 +13,7 @@
 #include <QToolTip>
 #include <QWidget>
 #include <QScreen>
+#include <QPointer>
 #include <QTimer>
 
 namespace {
@@ -34,6 +35,28 @@ public:
     }
 };
 
+// The icons of the tray look pressed in Windows 7. Whatever opens on the press may take
+// the release for itself.
+class PressPainter final : public QObject {
+public:
+    using QObject::QObject;
+    bool eventFilter(QObject* object, QEvent* event) override
+    {
+        if (event->type() != QEvent::MouseButtonPress && event->type() != QEvent::MouseButtonRelease)
+            return false;
+        if (m_last)
+            m_last->update();
+        if (object->isWidgetType()) {
+            m_last = static_cast<QWidget*>(object);
+            m_last->update();
+        }
+        return false;
+    }
+
+private:
+    QPointer<QWidget> m_last;
+};
+
 }
 
 int main(int argc, char** argv)
@@ -44,6 +67,7 @@ int main(int argc, char** argv)
     app.setDesktopFileName(QStringLiteral("org.vitre32.Taskbar"));
     app.setQuitOnLastWindowClosed(false);
     app.installEventFilter(new TipPlacer(&app));
+    app.installEventFilter(new PressPainter(&app));
 
     ShellClient shell;
     PowerManager const power(shell);

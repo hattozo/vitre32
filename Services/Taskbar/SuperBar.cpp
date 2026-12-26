@@ -323,7 +323,22 @@ void SuperBar::Rebuild()
         item.windows.clear();
         items.insert(std::min<qsizetype>(i, items.size()), item);
     }
+    // Once a button has faded out, the others glide into the gap, as filmed.
+    auto const placeOf = [this](int item) { return IsVerticalBar() ? AreaOf(item).y() : AreaOf(item).x(); };
+    QHash<QString, int> places;
+    for (int i = 0; i < m_items.size() && !m_isFirst && isVisible(); ++i) {
+        if (!m_items[i].isLeaving)
+            places.insert(m_items[i].slot, placeOf(i) + SlideOf(m_items[i]));
+    }
     m_items = items;
+    for (int i = 0; i < m_items.size(); ++i) {
+        auto& item = m_items[i];
+        int const way = places.value(item.slot, placeOf(i)) - placeOf(i);
+        if (item.isLeaving || way == SlideOf(item))
+            continue; // where it is on its way to already
+        item.slide = way;
+        item.slidSince = QDateTime::currentMSecsSinceEpoch();
+    }
     m_isFirst = false;
     m_hovered = -1;
     for (int i = 0; i < m_items.size(); ++i) {

@@ -136,7 +136,7 @@ void HardwareApplet::Refresh()
 void HardwareApplet::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
-    QIcon::fromTheme(QStringLiteral("remove-hardware"), QIcon::fromTheme(QStringLiteral("media-eject"), QIcon::fromTheme(QStringLiteral("drive-removable-media")))).paint(&painter, PaintTrayCell(painter, *this));
+    QIcon::fromTheme(QStringLiteral("remove-hardware"), QIcon::fromTheme(QStringLiteral("media-eject"), QIcon::fromTheme(QStringLiteral("drive-removable-media")))).paint(&painter, PaintTrayCell(painter, *this, IsPressed(*this)));
 }
 
 // Both buttons show the same, as nothing else is of use here.

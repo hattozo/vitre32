@@ -56,10 +56,19 @@ static void CheckImport(Result const& result)
         CHECK(style && style->Get("dwmwindow", "diskstream") && style->Get("dwmwindow.topframe", "atlasrect") == "15, 692, 36, 746");
         CHECK(style && style->Get("explorer::listview", "inherits") == "listview" && style->Get("button.pushbutton", "bgtype") == "imagefile");
         auto const sounds = Vitre::ConfigFile::Load(root / "SoundSchemes/Windows Default.ini");
-        for (auto const* event : { "SystemStart", "SystemExit", "WindowsLogon", "WindowsLogoff", "Navigating", "SystemDefault", "SystemHand", "EmptyRecycleBin", "WindowsUAC" })
+        for (auto const* event : { "SystemExit", "WindowsLogon", "WindowsLogoff", "Navigating", "SystemDefault", "SystemHand", "EmptyRecycleBin", "WindowsUAC" })
             CHECK(sounds && fs::exists(root / "Sounds" / sounds->Get("Sounds", event).value_or("missing")));
-        CHECK(fs::file_size(root / "Sounds/Windows Startup.wav") > 500000); // not the silent one
+        CHECK(fs::file_size(root / "StartSound.wav") > 500000); // the one that is hidden in a library
         for (auto const* file : { "Bitmaps/Orb4.png", "Bitmaps/Logon1920x1200.jpg", "Wallpapers/img24.jpg", "Fonts/segoeui.ttf", "UserPictures/user.png" })
+            CHECK(fs::exists(root / file));
+    }
+    if (result.edition == "7") {
+        // The one that everybody knows is in a library, and only a short one is an event.
+        CHECK(fs::file_size(root / "StartSound.wav") > 500000);
+        auto const sounds = Vitre::ConfigFile::Load(root / "SoundSchemes/Windows Default.ini");
+        CHECK(sounds && sounds->Get("Sounds", "SystemStart") == "Windows Startup.wav");
+        CHECK(fs::file_size(root / "Sounds/Windows Startup.wav") < 500000);
+        for (auto const* file : { "CountryThemes.ini", "Pointers/Pointers.ini", "Pointers/brush.png", "Bitmaps/NowPlaying/PanelWide.png", "Bitmaps/LogoOrb.png", "Wallpapers/img0.jpg", "Fonts/segoeui.ttf" })
             CHECK(fs::exists(root / file));
     }
 }

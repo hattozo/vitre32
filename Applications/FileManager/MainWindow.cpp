@@ -4,6 +4,7 @@
 #include "AddressBar.h"
 #include "ArchiveOperation.h"
 #include "DiscImage.h"
+#include "Drives.h"
 #include "BarButton.h"
 #include "BandLines.h"
 #include "ControlPages.h"
@@ -18,6 +19,7 @@
 #include "TrashView.h"
 #include "SearchResults.h"
 #include "UndoHistory.h"
+#include "LibraryPages.h"
 #include "VistaBars.h"
 #include "VistaDialogs.h"
 #include "VistaViews.h"
@@ -39,6 +41,7 @@
 #include <LibVitreCore/SysInfo.h>
 #include <LibVitreTheme/Skin.h>
 #include <LibVitreTheme/StylePainter.h>
+#include <LibVitreWayland/OnlyOne.h>
 #include <LibVitreWayland/ShellClient.h>
 
 #include <QAbstractButton>
@@ -166,6 +169,11 @@ bool MainWindow::eventFilter(QObject* object, QEvent* event)
     return true;
 }
 
+// What it remembers of folders and windows
+static std::filesystem::path FoldersFile() { return XdgPaths::SettingsFile().parent_path() / "Folders.ini"; }
+// Each version has windows of another size.
+static std::string SizeSection() { return "Window " + XdgPaths::Edition(); }
+
 MainWindow::MainWindow(QString const& path, bool withFolders)
     : m_isVista(HasVistaExplorer())
     , m_startWithFolders(withFolders || m_isVista)
@@ -190,6 +198,15 @@ MainWindow::MainWindow(QString const& path, bool withFolders)
         CreateToolBars();
     qApp->installEventFilter(this);
     resize(m_isVista ? QSize(784, 533) : QSize(644, 511));
+    // As large as the last one that was closed
+    if (auto const folders = ConfigFile::Load(FoldersFile())) {
+        auto const section = SizeSection();
+        QSize const last(folders->GetInt(section, "Width").value_or(0), folders->GetInt(section, "Height").value_or(0));
+        if (last.width() >= 200 && last.height() >= 150)
+            resize(last.boundedTo(screen()->availableSize()));
+        if (folders->GetBool(section, "Maximized").value_or(false))
+            setWindowState(windowState() | Qt::WindowMaximized);
+    }
 
     auto const drop = [](QStringList const& files, QString const& directory, bool move) {
         FileOperation::Start(move ? FileTransfer::Kind::Move : FileTransfer::Kind::Copy, files, directory);
@@ -203,16 +220,18 @@ MainWindow::MainWindow(QString const& path, bool withFolders)
     connect(timer, &QTimer::timeout, this, [this] {
         // The directory may have been deleted.
         if (!IsVirtual() && !QFileInfo(m_path).isDir()) {
-            Navigate(ParentOf(m_path));
+            Navigate(IsLibrary() ? LibrariesPlace : ParentOf(m_path));
             return;
         }
         if (!m_toSelect.isEmpty())
             SelectWhenListed(m_toSelect);
         if (m_isVista) {
             m_hasPictures = false;
-            auto const root = m_model->index(m_path);
-            for (int row = 0; row < std::min(m_model->rowCount(root), 2000) && !m_hasPictures; ++row)
-                m_hasPictures = Thumbnails::IsPicture(m_model->fileInfo(m_model->index(row, 0, root)));
+            for (auto const& folder : IsLibrary() ? m_library->Existing() : QStringList { m_path }) {
+                auto const root = m_model->index(folder);
+                for (int row = 0; row < std::min(m_model->rowCount(root), 2000) && !m_hasPictures; ++row)
+                    m_hasPictures = Thumbnails::IsPicture(m_model->fileInfo(m_model->index(row, 0, root)));
+            }
         }
         UpdateActions();
         UpdateStatus();
@@ -266,14 +285,14 @@ void MainWindow::CreateTabs()
     connect(m_tabBar, &QTabBar::currentChanged, this, &MainWindow::ShowTab);
     connect(m_tabBar, &QTabBar::tabBarDoubleClicked, this, [this](int index) {
         if (index < 0)
-            OpenTab(m_path);
+            OpenTab(Here());
     });
     m_tabBar->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_tabBar, &QWidget::customContextMenuRequested, this, [this](QPoint position) {
         auto* menu = new QMenu(this);
         menu->setAttribute(Qt::WA_DeleteOnClose);
         int const index = m_tabBar->tabAt(position);
-        menu->addAction(tr("&New Tab"), this, [this] { OpenTab(m_path); });
+        menu->addAction(tr("&New Tab"), this, [this] { OpenTab(Here()); });
         if (index >= 0) {
             auto const key = m_tabBar->tabData(index);
             auto const now = [this, key] {
@@ -346,11 +365,12 @@ void MainWindow::ShowTab(int index)
         *old = { .path = Here(), .history = m_history, .position = m_position, .selection = Selection(), .scroll = CurrentView()->verticalScrollBar()->value() };
     m_tab = key;
     auto const tab = m_tabs.value(key);
+    m_library.reset();
     m_path = tab.path; // no sound, as it isn't a new place
     m_history = tab.history;
     m_position = tab.position;
     Navigate(tab.path, false);
-    if (m_path != tab.path)
+    if (Here() != tab.path)
         return;
     if (!IsVirtual()) {
         for (auto const& path : tab.selection) {
@@ -481,6 +501,8 @@ void MainWindow::CreateViews()
     m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_table->setSortingEnabled(true);
     m_table->sortByColumn(0, Qt::AscendingOrder);
+    if (m_isVista)
+        m_table->FitColumns(); // their order, before the first files come
 
     m_list = new QListView;
     m_list->setWrapping(true);
@@ -513,8 +535,15 @@ void MainWindow::CreateViews()
         auto const path = index.data(Qt::UserRole).toString();
         auto* menu = new QMenu(this);
         menu->setAttribute(Qt::WA_DeleteOnClose);
+        bool const isSeven = XdgPaths::IsSince("7");
         menu->setDefaultAction(menu->addAction(tr("&Open"), this, [this, path] { OpenFolder(path); }));
-        menu->addAction(tr("Open in New &Tab"), this, [this, path] { OpenTab(path); });
+        if (!isSeven)
+            menu->addAction(tr("E&xplore"), this, [path] { (new MainWindow(path, true))->show(); });
+        menu->addAction(isSeven ? tr("Open in new &tab") : tr("Open in New &Tab"), this, [this, path] { OpenTab(path); });
+        if (isSeven)
+            menu->addAction(tr("Op&en in new window"), this, [path] { (new MainWindow(path))->show(); });
+        if (!m_isVista)
+            menu->addAction(tr("S&earch..."), this, [path] { (new SearchWindow(path))->show(); });
         if (DiscImage::CanUnmount(path)) {
             menu->addSeparator();
             menu->addAction(tr("E&ject"), this, [this, path] {
@@ -522,6 +551,10 @@ void MainWindow::CreateViews()
                     ShowComputer();
             });
         }
+        Drives::AddToMenu(*menu, path, index.data().toString(), this, [this] {
+            if (m_path == ComputerPlace)
+                ShowComputer();
+        });
         menu->popup(m_computer->viewport()->mapToGlobal(position));
     });
 
@@ -678,11 +711,17 @@ void MainWindow::CreateActions()
     m_forward = make(tr("&Forward"), "go-next", QKeySequence(Qt::ALT | Qt::Key_Right), [this] { GoInHistory(1); });
     m_up = make(tr("&Up"), "go-up", QKeySequence(Qt::ALT | Qt::Key_Up), [this] {
         if (m_isVista && !m_category.isEmpty()) {
-            Navigate(ControlPlace);
+            auto const parent = ControlPages::ParentOf(m_category);
+            Navigate(ControlPlace + (XdgPaths::IsSince("7") ? parent : QString()));
+            return;
+        }
+        if (IsLibrary()) {
+            Navigate(LibrariesPlace);
             return;
         }
         auto const from = m_path;
-        Navigate(ParentOf(m_path));
+        auto const parent = ParentOf(m_path);
+        Navigate(m_library && m_library->folders.contains(parent) ? ControlPlace + m_library->Page() : parent);
         SelectWhenListed(from);
     });
     m_home = make(tr("&Home Directory"), "go-home", QKeySequence(Qt::ALT | Qt::Key_Home), [this] { Navigate(QDir::homePath()); });
@@ -847,8 +886,8 @@ void MainWindow::CreateActions()
     m_trashOnly = { m_restore, m_emptyTrash, file->addSeparator() };
     file->addActions({ m_trash, m_delete, m_rename, m_properties });
     file->addSeparator();
-    file->addAction(make(tr("New &Tab"), "", QKeySequence(Qt::CTRL | Qt::Key_T), [this] { OpenTab(m_path); }));
-    file->addAction(make(tr("New Wi&ndow"), "", QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_T), [this] { (new MainWindow(m_path))->show(); }));
+    file->addAction(make(tr("New &Tab"), "", QKeySequence(Qt::CTRL | Qt::Key_T), [this] { OpenTab(Here()); }));
+    file->addAction(make(tr("New Wi&ndow"), "", QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_T), [this] { (new MainWindow(Here()))->show(); }));
     auto* closeTab = make(tr("C&lose Tab"), "", QKeySequence(Qt::CTRL | Qt::Key_W), [this] { CloseTab(m_tabBar->currentIndex()); });
     file->addAction(closeTab);
     connect(file, &QMenu::aboutToShow, closeTab, [this, closeTab] { closeTab->setVisible(m_tabBar->count() > 1); });
@@ -1070,14 +1109,21 @@ int MainWindow::PageOfView() const
     int const number = int(m_viewActions->actions().indexOf(m_viewActions->checkedAction()));
     if (!m_isVista)
         return number;
-    if (m_grouped && m_grouped->Groups() != GroupBy::None)
+    if (m_grouped && (m_grouped->Groups() != GroupBy::None || m_grouped->HasFolders()))
         return m_views->indexOf(m_grouped);
     return number == ViewsPopup::Details ? 1 : number == ViewsPopup::List ? 2 : 0;
 }
 
 // Location
 
-QString MainWindow::Here() const { return m_isVista && m_path == ControlPlace ? m_path + m_category : m_path; }
+QString MainWindow::Here() const
+{
+    if (IsLibrary())
+        return ControlPlace + m_library->Page();
+    return m_isVista && m_path == ControlPlace ? m_path + m_category : m_path;
+}
+
+bool MainWindow::IsLibrary() const { return m_library && m_library->SaveFolder() == m_path; }
 
 bool MainWindow::IsVirtual() const { return m_path == ComputerPlace || m_path == ControlPlace || m_path == TrashPlace; }
 
@@ -1228,7 +1274,15 @@ void MainWindow::Navigate(QString const& wanted, bool remember)
         Sound::Play("Navigating");
     if (m_isVista)
         EndSearch();
-    bool const isControl = wanted == ControlPlace || (m_isVista && wanted.startsWith(ControlPlace));
+    // Its files are those of its folders. One without any has a page that says so.
+    auto library = m_isVista && XdgPaths::IsSince("7") && wanted.startsWith(ControlPlace) ? Library::FindPage(wanted.mid(ControlPlace.size())) : std::nullopt;
+    if (library && library->SaveFolder().isEmpty())
+        library.reset();
+    // What is opened in a library stays a part of it.
+    if (!library && m_library && std::ranges::any_of(m_library->folders, [&](auto const& folder) { return wanted.startsWith(folder + QLatin1Char('/')); }))
+        library = m_library;
+    m_library = library;
+    bool const isControl = !library && wanted != ComputerPlace && wanted != TrashPlace && (wanted == ControlPlace || (m_isVista && wanted.startsWith(ControlPlace)));
     if (wanted == ComputerPlace || isControl || wanted == TrashPlace) {
         m_path = isControl ? ControlPlace : wanted;
         m_category = isControl ? wanted.mid(ControlPlace.size()) : QString();
@@ -1245,7 +1299,8 @@ void MainWindow::Navigate(QString const& wanted, bool remember)
         LocationChanged();
         return;
     }
-    auto path = QDir::cleanPath(QFileInfo(wanted.isEmpty() ? QDir::homePath() : wanted).absoluteFilePath());
+    bool const isLibrary = wanted.startsWith(ControlPlace) && library;
+    auto path = isLibrary ? library->SaveFolder() : QDir::cleanPath(QFileInfo(wanted.isEmpty() ? QDir::homePath() : wanted).absoluteFilePath());
     QString file;
     if (!QFileInfo(path).isDir()) {
         file = path;
@@ -1257,6 +1312,7 @@ void MainWindow::Navigate(QString const& wanted, bool remember)
             QTimer::singleShot(0, this, [this, path] { RootFiles::OpenWindow(this, path); });
         else
             QMessageBox::warning(this, tr("Explorer"), tr("You are not allowed to open \"%1\".").arg(path));
+        m_library.reset();
         if (!m_path.isEmpty()) {
             LocationChanged(); // selects the old one in the tree again
             return;
@@ -1269,9 +1325,15 @@ void MainWindow::Navigate(QString const& wanted, bool remember)
     m_toSelect.clear();
     if (remember) {
         m_history = m_history.mid(0, m_position + 1);
-        if (m_history.isEmpty() || m_history.last() != path)
-            m_history << path;
+        if (auto const place = Here(); m_history.isEmpty() || m_history.last() != place)
+            m_history << place;
         m_position = int(m_history.size()) - 1;
+    }
+    if (m_navigation) {
+        // Until the model says that it has read the folder, which it did before if it knows it
+        m_navigation->Address().Finish(true);
+        if (auto const known = m_model->index(path); m_model->canFetchMore(known) || m_model->rowCount(known) == 0)
+            m_navigation->Address().Begin();
     }
     auto const root = m_model->setRootPath(path);
     m_selection->clear();
@@ -1281,6 +1343,17 @@ void MainWindow::Navigate(QString const& wanted, bool remember)
     m_list->setRootIndex(root);
     if (m_grouped) {
         m_grouped->setRootIndex(root);
+        if (auto const folders = IsLibrary() ? m_library->Existing() : QStringList(); folders.size() > 1) {
+            QList<QModelIndex> places { root };
+            for (auto const& folder : folders) {
+                if (folder == path)
+                    continue;
+                places << m_model->index(folder);
+                if (m_model->canFetchMore(places.last()))
+                    m_model->fetchMore(places.last());
+            }
+            m_grouped->SetFolders(places);
+        }
         LoadGroups();
     }
     m_views->setCurrentIndex(PageOfView());
@@ -1298,11 +1371,21 @@ void MainWindow::GoInHistory(int step)
     Navigate(m_history.at(position), false);
 }
 
+MainWindow::~MainWindow() = default;
+
+static QString PageName(QString const& page) { return QStringLiteral("ControlPanel") + QString::fromLatin1(QUrl::toPercentEncoding(page)); }
+
+bool MainWindow::IsShown(QString const& place)
+{
+    auto const page = place.mid(ControlPlace.size());
+    return XdgPaths::IsSince("Vista") && !ControlPages::IsElsewhere(page) && !OnlyOne(PageName(page)).Start();
+}
+
 void MainWindow::LocationChanged()
 {
     SetWindowProgram(*this, m_path == ControlPlace && !ControlPages::IsElsewhere(m_category) ? QStringLiteral("org.vitre32.ControlPanel") : QStringLiteral("org.vitre32.FileManager"));
-    setWindowTitle(RootFiles::IsWindow() ? tr("%1 (Administrator)").arg(NameOfPlace(m_path)) : NameOfPlace(m_path));
-    setWindowIcon(m_path == ControlPlace || m_path == TrashPlace || TaskPane::IsAvailable() || m_isVista ? IconOfPlace(m_path) : QIcon::fromTheme(QStringLiteral("system-file-manager")));
+    setWindowTitle(RootFiles::IsWindow() ? tr("%1 (Administrator)").arg(NameOfPlace(m_path)) : NameOfPlace(IsLibrary() ? Here() : m_path));
+    setWindowIcon(m_path == ControlPlace || m_path == TrashPlace || TaskPane::IsAvailable() || m_isVista ? IconOfPlace(IsLibrary() || m_category == QLatin1String("Libraries") || m_category.startsWith(QLatin1String("Library-")) ? Here() : m_path) : QIcon::fromTheme(QStringLiteral("system-file-manager")));
     for (auto* action : m_fileOnly)
         action->setVisible(m_path != TrashPlace);
     m_delete->setVisible(m_path != TrashPlace);
@@ -1311,9 +1394,9 @@ void MainWindow::LocationChanged()
     if (m_isVista) {
         if (!m_category.isEmpty())
             setWindowTitle(m_category.front().isUpper() ? ControlPages::NameOf(m_category) : tr("Control Panel\\%1").arg(ControlPages::NameOf(m_category)));
-        m_navigation->Address().SetPath(Here());
+        m_navigation->Address().SetPath(Here(), m_library);
         if (XdgPaths::IsSince("7"))
-            m_navigation->Search().SetPlace(!m_category.isEmpty() && ControlPages::IsElsewhere(m_category) ? ControlPages::NameOf(m_category) : NameOfPlace(m_path));
+            m_navigation->Search().SetPlace(!m_category.isEmpty() && ControlPages::IsElsewhere(m_category) ? ControlPages::NameOf(m_category) : NameOfPlace(IsLibrary() ? Here() : m_path));
         QStringList earlier;
         for (auto const& place : m_history) {
             if (!earlier.contains(place))
@@ -1325,7 +1408,20 @@ void MainWindow::LocationChanged()
     } else {
         m_address->SetPath(m_path);
     }
-    NameTab(m_tabBar->currentIndex(), m_path);
+    auto const name = m_isVista && m_path == ControlPlace && !ControlPages::IsElsewhere(m_category) ? PageName(m_category) : QString();
+    if (name != m_shownName) {
+        m_shownName = name;
+        m_shownPage.reset();
+        if (!name.isEmpty()) {
+            m_shownPage = std::make_unique<OnlyOne>(name);
+            if (!m_shownPage->Claim())
+                m_shownPage.reset();
+        }
+    }
+    if (m_shownPage)
+        m_shownPage->SetTitle(windowTitle());
+    NameTab(m_tabBar->currentIndex(), IsLibrary() ? Here() : m_path);
+    ShowLibraryBar();
     auto const index = m_folders->IndexOf(m_path);
     {
         QSignalBlocker const blocker(m_tree->selectionModel());
@@ -1346,7 +1442,7 @@ void MainWindow::LocationChanged()
 void MainWindow::SelectWhenListed(QString const& path)
 {
     auto const index = m_model->index(path);
-    if (!index.isValid() || index.parent() != m_icons->rootIndex()) {
+    if (!index.isValid() || (index.parent() != m_icons->rootIndex() && !(IsLibrary() && m_library->folders.contains(m_model->filePath(index.parent()))))) {
         m_toSelect = path;
         return;
     }
@@ -1595,10 +1691,29 @@ void MainWindow::ShowProperties()
         if (files.isEmpty())
             return;
     }
+    if (files.isEmpty() && IsLibrary()) {
+        if (LibraryProperties(*m_library, this).exec() == QDialog::Accepted) {
+            UpdateLinks();
+            Navigate(Here(), false);
+        }
+        return;
+    }
+    if (m_path == ComputerPlace) {
+        auto const chosen = m_computer->selectionModel()->selectedIndexes();
+        if (chosen.isEmpty()) {
+            XdgPaths::IsSince("Vista") ? Navigate(ControlPlace + QStringLiteral("SystemInformation")) : void(Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/SystemProperties") }));
+            return;
+        }
+        files = { chosen.first().data(Qt::UserRole).toString() };
+    }
     if (files.isEmpty())
         files << m_path;
-    for (auto const& file : files.mid(0, 5))
-        (new PropertiesDialog(QFileInfo(file), this))->show();
+    for (auto const& file : files.mid(0, 5)) {
+        if (!Drives::DeviceOf(file).isEmpty() || m_path == ComputerPlace)
+            (new DriveProperties(file, this))->show();
+        else
+            (new PropertiesDialog(QFileInfo(file), this))->show();
+    }
 }
 
 // What 7-Zip and Dolphin have there
@@ -1635,13 +1750,12 @@ void MainWindow::AddArchiveMenus(QMenu& menu)
 }
 
 // Each folder keeps its groups, as in Windows.
-static std::filesystem::path GroupsFile() { return XdgPaths::SettingsFile().parent_path() / "Folders.ini"; }
 static std::string KeyOf(QString const& path) { return QUrl::toPercentEncoding(path, "/").toStdString(); }
 static constexpr char const* s_groupNames[] = { "None", "Name", "Modified", "Type", "Size" };
 
 void MainWindow::LoadGroups()
 {
-    auto const text = ConfigFile::Load(GroupsFile()).value_or(ConfigFile {}).Get("Groups", KeyOf(m_path)).value_or("");
+    auto const text = ConfigFile::Load(FoldersFile()).value_or(ConfigFile {}).Get("Groups", KeyOf(Here())).value_or("");
     auto by = GroupBy::None;
     for (int i = 0; i < int(std::size(s_groupNames)); ++i) {
         if (text.starts_with(s_groupNames[i]))
@@ -1652,12 +1766,12 @@ void MainWindow::LoadGroups()
 
 void MainWindow::SetGroups(GroupBy by, bool descends)
 {
-    auto file = ConfigFile::Load(GroupsFile()).value_or(ConfigFile {});
+    auto file = ConfigFile::Load(FoldersFile()).value_or(ConfigFile {});
     if (by == GroupBy::None)
-        file.Remove("Groups", KeyOf(m_path));
+        file.Remove("Groups", KeyOf(Here()));
     else
-        file.Set("Groups", KeyOf(m_path), std::string(s_groupNames[int(by)]) + (descends ? ",Descending" : ""));
-    file.Save(GroupsFile());
+        file.Set("Groups", KeyOf(Here()), std::string(s_groupNames[int(by)]) + (descends ? ",Descending" : ""));
+    file.Save(FoldersFile());
     if (by != GroupBy::None)
         m_table->sortByColumn(by == GroupBy::Name ? FileModel::Name : by == GroupBy::Type ? FileModel::Type : by == GroupBy::Size ? FileModel::Size : FileModel::Modified, descends ? Qt::DescendingOrder : Qt::AscendingOrder);
     m_grouped->SetGroups(by, descends);
@@ -1910,14 +2024,16 @@ void MainWindow::UpdateStatus()
         m_sizes->clear();
         return;
     }
-    auto const root = m_model->index(m_path);
     auto const selected = Selection();
     qint64 bytes = 0;
     int count = 0;
     if (selected.isEmpty()) {
-        count = m_model->rowCount(root);
-        for (int row = 0; row < count; ++row) {
-            bytes += m_model->SizeOf(m_model->index(row, 0, root));
+        for (auto const& folder : IsLibrary() ? m_library->Existing() : QStringList { m_path }) {
+            auto const root = m_model->index(folder);
+            int const rows = m_model->rowCount(root);
+            count += rows;
+            for (int row = 0; row < rows; ++row)
+                bytes += m_model->SizeOf(m_model->index(row, 0, root));
         }
     } else {
         count = int(selected.size());
@@ -2111,9 +2227,24 @@ void MainWindow::DescribeTrash()
     m_info->SetParts({}, parts);
 }
 
+void MainWindow::closeEvent(QCloseEvent* event)
+{
+    QMainWindow::closeEvent(event);
+    if (!event->isAccepted() || !m_plainSize.isValid())
+        return;
+    auto folders = ConfigFile::Load(FoldersFile()).value_or(ConfigFile {});
+    auto const section = SizeSection();
+    folders.Set(section, "Width", std::to_string(m_plainSize.width()));
+    folders.Set(section, "Height", std::to_string(m_plainSize.height()));
+    folders.Set(section, "Maximized", isMaximized() ? "true" : "false");
+    folders.Save(FoldersFile());
+}
+
 void MainWindow::resizeEvent(QResizeEvent* event)
 {
     QMainWindow::resizeEvent(event);
+    if (isVisible() && !isMaximized() && !isFullScreen())
+        m_plainSize = size();
     FitInfo();
 }
 

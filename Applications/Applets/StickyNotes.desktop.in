@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Sticky Notes
+Comment=Create short handwritten or text notes.
+Exec=@VITRE_EXEC@ notes
+Icon=accessories-text-editor
+Categories=Utility;
+StartupWMClass=org.vitre32.StickyNotes
+OnlyShowIn=Vitre32;
+X-Vitre32-Since=7
+X-Vitre32-Icon-Vista=sticky-notes

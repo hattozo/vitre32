@@ -47,6 +47,9 @@ public:
     void SetTool(Tool);
     Tool CurrentTool() const { return m_tool; }
     ToolOptions& Options() { return m_options; }
+    // How thick the current tool draws
+    int ToolSize() const;
+    void SetToolSize(int);
     void OptionsChanged(); // also moves what is being drawn to them
 
     QColor Foreground() const { return m_foreground; }
@@ -84,6 +87,7 @@ Q_SIGNALS:
     void PointerMoved(std::optional<QPoint>);
     void SizeShown(std::optional<QSize>); // of what is being drawn
     void ZoomChanged();
+    void SizeChanged();
     void TextStarted(bool);
 
 protected:
@@ -111,6 +115,7 @@ private:
     void Drop();
     QPoint Constrained(QPoint) const;
     void UpdateCursor(QPoint);
+    QCursor PointerOf(Tool) const;
     void Refit();
 
     QImage m_picture;

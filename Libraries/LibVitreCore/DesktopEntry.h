@@ -21,6 +21,7 @@ struct DesktopEntry {
     std::vector<std::string> categories;
     std::vector<std::string> mimeTypes;
     bool terminal { false };
+    bool isOfOtherVersion { false }; // of Windows than the current one
     bool hidden { false }; // not for menus, but it may still name a window
 
     // What else it can do, such as opening a new window: a name and a command

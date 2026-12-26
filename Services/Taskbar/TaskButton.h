@@ -36,6 +36,7 @@ private:
     void PaintAsVista(QPainter&, Skin const&);
     QFont LabelFont() const;
     void SetHot(bool);
+    bool eventFilter(QObject*, QEvent*) override;
     QVariantAnimation m_light; // of the pointer on the Start button, since Windows 7
     QElapsedTimer m_released;  // since its menu closed
     bool m_isHot { false };

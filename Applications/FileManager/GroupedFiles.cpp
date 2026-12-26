@@ -10,6 +10,7 @@
 #include <LibVitreShell/FileModel.h>
 
 #include <QApplication>
+#include <QCollator>
 #include <QContextMenuEvent>
 #include <QHeaderView>
 #include <QMenu>
@@ -141,8 +142,57 @@ void GroupedFiles::setRootIndex(QModelIndex const& index)
 {
     QAbstractItemView::setRootIndex(index);
     m_folded.clear();
+    m_folders.clear();
     verticalScrollBar()->setValue(0);
     Rebuild();
+}
+
+void GroupedFiles::SetFolders(QList<QModelIndex> const& folders)
+{
+    m_folders.clear();
+    for (auto const& folder : folders)
+        m_folders << QPersistentModelIndex(folder);
+    Rebuild();
+}
+
+void GroupedFiles::ShowSorted(int column, Qt::SortOrder order)
+{
+    QSignalBlocker const quiet(m_header);
+    m_header->setSortIndicator(column, order);
+    m_header->viewport()->update();
+    if (HasFolders())
+        m_rebuild.start(0);
+}
+
+// The model only sorts within each folder.
+QList<QModelIndex> GroupedFiles::FilesOfAll() const
+{
+    auto const* files = static_cast<FileModel const*>(model());
+    QList<QModelIndex> all;
+    for (auto const& folder : m_folders) {
+        for (int row = 0; folder.isValid() && row < files->rowCount(folder); ++row)
+            all << files->index(row, 0, folder);
+    }
+    QCollator names;
+    names.setNumericMode(true);
+    names.setCaseSensitivity(Qt::CaseInsensitive);
+    int const column = m_header->sortIndicatorSection();
+    bool const descends = m_header->sortIndicatorOrder() == Qt::DescendingOrder;
+    std::ranges::stable_sort(all, [&](auto const& a, auto const& b) {
+        if (files->isDir(a) != files->isDir(b))
+            return files->isDir(a) != descends;
+        int order = 0;
+        if (column == FileModel::Modified)
+            order = files->lastModified(a) < files->lastModified(b) ? -1 : files->lastModified(b) < files->lastModified(a) ? 1 : 0;
+        else if (column == FileModel::Size)
+            order = files->size(a) < files->size(b) ? -1 : files->size(a) > files->size(b) ? 1 : 0;
+        else if (column == FileModel::Type)
+            order = names.compare(a.siblingAtColumn(column).data().toString(), b.siblingAtColumn(column).data().toString());
+        if (order == 0)
+            order = names.compare(files->fileName(a), files->fileName(b));
+        return descends ? order > 0 : order < 0;
+    });
+    return all;
 }
 
 void GroupedFiles::SetGroups(GroupBy by, bool descends)
@@ -173,15 +223,20 @@ void GroupedFiles::ShowIcons(VistaIcons::Size size)
 void GroupedFiles::Rebuild()
 {
     m_entries.clear();
-    m_byRow.clear();
+    m_byFile.clear();
     m_groups.clear();
     auto const* files = qobject_cast<FileModel const*>(model());
-    if (files && m_by != GroupBy::None && rootIndex().isValid()) {
+    if (files && (m_by != GroupBy::None || HasFolders()) && rootIndex().isValid()) {
         auto const today = QDate::currentDate();
         std::vector<std::pair<FileGroup, QList<QModelIndex>>> groups;
-        int const count = files->rowCount(rootIndex());
-        for (int row = 0; row < count; ++row) {
-            auto const index = files->index(row, 0, rootIndex());
+        QList<QModelIndex> all;
+        if (HasFolders()) {
+            all = FilesOfAll();
+        } else {
+            for (int row = 0; row < files->rowCount(rootIndex()); ++row)
+                all << files->index(row, 0, rootIndex());
+        }
+        for (auto const& index : std::as_const(all)) {
             auto const what = GroupOf(m_by, files->fileName(index), files->isDir(index), files->size(index), files->lastModified(index), index.siblingAtColumn(FileModel::Type).data().toString(), today);
             auto it = std::ranges::find_if(groups, [&](auto const& group) { return group.first.name == what.name; });
             if (it == groups.end())
@@ -194,7 +249,7 @@ void GroupedFiles::Rebuild()
         for (auto const& [what, members] : groups) {
             Group group { what, {}, {} };
             for (auto const& index : members) {
-                m_byRow.insert(index.row(), int(m_entries.size()));
+                m_byFile.insert(index.internalId(), int(m_entries.size()));
                 group.entries << int(m_entries.size());
                 m_entries << Entry { index, {} };
             }
@@ -210,10 +265,11 @@ void GroupedFiles::Arrange()
     auto const cell = m_icons ? m_iconCells->Now().cell : QSize(m_header->length(), s_rowHeight);
     int const columns = m_icons ? std::max(1, (viewport()->width() - s_iconsLeft) / cell.width()) : 1;
     int const left = m_icons ? s_iconsLeft : s_left;
-    int y = m_icons ? 4 : 0;
+    bool const hasHeadings = m_by != GroupBy::None;
+    int y = m_icons ? 4 : hasHeadings ? 0 : 5;
     for (auto& group : m_groups) {
-        group.heading = { 0, y, std::max(viewport()->width(), m_icons ? 0 : s_left + m_header->length()), s_heading };
-        y += s_heading;
+        group.heading = { 0, y, std::max(viewport()->width(), m_icons ? 0 : s_left + m_header->length()), hasHeadings ? s_heading : 0 };
+        y += group.heading.height();
         bool const isFolded = IsFolded(group);
         for (int i = 0; i < group.entries.size(); ++i)
             m_entries[group.entries[i]].place = isFolded ? QRect() : QRect(left + i % columns * cell.width(), y + i / columns * cell.height(), cell.width(), cell.height());
@@ -248,13 +304,13 @@ int GroupedFiles::verticalOffset() const { return verticalScrollBar()->value(); 
 
 bool GroupedFiles::isIndexHidden(QModelIndex const& index) const
 {
-    int const entry = m_byRow.value(index.row(), -1);
+    int const entry = EntryOf(index);
     return entry < 0 || m_entries[entry].place.isEmpty();
 }
 
 QRect GroupedFiles::visualRect(QModelIndex const& index) const
 {
-    int const entry = index.isValid() && index.parent() == rootIndex() ? m_byRow.value(index.row(), -1) : -1;
+    int const entry = EntryOf(index);
     if (entry < 0 || entry >= m_entries.size() || m_entries[entry].place.isEmpty())
         return {};
     auto place = m_entries[entry].place;
@@ -268,7 +324,7 @@ QRect GroupedFiles::visualRect(QModelIndex const& index) const
 int GroupedFiles::EntryAt(QPoint point) const
 {
     // They go down, so most can be left out.
-    auto it = std::ranges::find_if(m_groups, [&](auto const& group) { return group.heading.bottom() >= point.y(); });
+    auto it = std::ranges::find_if(m_groups, [&](auto const& group) { return group.heading.top() + group.heading.height() > point.y(); });
     if (it == m_groups.begin())
         return -1;
     auto const& group = *std::prev(it);
@@ -299,7 +355,7 @@ QModelIndex GroupedFiles::indexAt(QPoint const& point) const
 
 void GroupedFiles::scrollTo(QModelIndex const& index, ScrollHint hint)
 {
-    int const entry = index.isValid() ? m_byRow.value(index.row(), -1) : -1;
+    int const entry = EntryOf(index);
     if (entry < 0 || m_entries[entry].place.isEmpty())
         return;
     auto const place = m_entries[entry].place;
@@ -321,7 +377,7 @@ QModelIndex GroupedFiles::moveCursor(CursorAction action, Qt::KeyboardModifiers)
     }
     if (seen.isEmpty())
         return {};
-    auto const now = seen.indexOf(currentIndex().isValid() ? m_byRow.value(currentIndex().row(), -1) : -1);
+    auto const now = seen.indexOf(EntryOf(currentIndex()));
     if (now < 0)
         return m_entries[seen.first()].index;
     auto const place = m_entries[seen[now]].place;
@@ -521,7 +577,7 @@ void GroupedFiles::paintEvent(QPaintEvent* event)
         auto const& group = m_groups[number];
         if (group.heading.top() > seen.bottom())
             break;
-        if (group.heading.intersects(seen)) {
+        if (group.heading.height() > 0 && group.heading.intersects(seen)) {
             auto const area = group.heading.translated(-offset);
             int const middle = area.y() + 16;
             char const* const button = IsFolded(group) ? "itemsview::listview.expandbutton" : "itemsview::listview.collapsebutton";

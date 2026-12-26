@@ -650,6 +650,10 @@ void Toplevel::RefreshFrame(bool force)
     look.glass = m_server.HasGlass();
     look.glassTop = std::clamp(m_glassTop, 0, box.height);
     look.glassBottom = std::clamp(m_glassBottom, 0, box.height - look.glassTop);
+    // A program whose title begins with a space without width only wants the taskbar to
+    // show it, as Media Player 12 does while something plays.
+    if (look.title.starts_with("\u200B"))
+        look.title.clear();
     if (look.glassTop > 0)
         look.title.clear();
     m_frame->Update(look, m_server.CurrentTheme(), m_server.TitleText(), force);

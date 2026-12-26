@@ -26,5 +26,11 @@ void ShowFonts(QString const& file);
 void ShowUsers();
 void ShowNetwork();
 void ShowMobility(); // since Windows 7
+void ShowPerformance();
+void ShowCleanup();
+void ShowCharacterMap();
+void ShowStickyNotes();
+void ShowSystemInformation();
+void ShowGameControllers();
 
 }

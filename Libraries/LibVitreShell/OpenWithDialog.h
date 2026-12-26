@@ -26,11 +26,15 @@ public:
     bool IsDefault() const;
 
 private:
+    void LayOut(QString const& subject, QPushButton& cancel, QPushButton& other);
+    void LayOutLikeVista(QString const& subject, QPushButton& cancel, QPushButton& other);
     void Fill();
     void Browse();
 
     std::vector<DesktopEntry> m_suitable;
     std::vector<DesktopEntry> m_all;
+    bool const m_isVista;
+    bool m_isFolded { true }; // "Other Programs"
     std::vector<DesktopEntry> m_added; // by browsing
     QListWidget* m_list;
     QCheckBox* m_default;

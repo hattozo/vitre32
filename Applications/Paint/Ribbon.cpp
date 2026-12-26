@@ -84,6 +84,7 @@ Ribbon::Ribbon(PaintCanvas& canvas, Commands commands)
     setAccessibleName(tr("Ribbon"));
     connect(&canvas, &PaintCanvas::ToolChanged, this, qOverload<>(&QWidget::update));
     connect(&canvas, &PaintCanvas::Changed, this, qOverload<>(&QWidget::update));
+    connect(&canvas, &PaintCanvas::SizeChanged, this, qOverload<>(&QWidget::update));
     connect(&canvas, &PaintCanvas::ZoomChanged, this, qOverload<>(&QWidget::update));
     connect(QApplication::clipboard(), &QClipboard::dataChanged, this, qOverload<>(&QWidget::update));
     Arrange();
@@ -97,44 +98,9 @@ void Ribbon::Choose(QColor color, bool foreground)
     update();
 }
 
-int Ribbon::CurrentSize() const
-{
-    auto const& options = m_canvas.Options();
-    switch (m_canvas.CurrentTool()) {
-    case Tool::Pencil:
-        return options.pencil;
-    case Tool::Eraser:
-        return options.eraser;
-    case Tool::Brush:
-        return options.brushSize;
-    case Tool::Airbrush:
-        return options.spray;
-    default:
-        return options.line;
-    }
-}
+int Ribbon::CurrentSize() const { return m_canvas.ToolSize(); }
 
-void Ribbon::SetSize(int size)
-{
-    auto& options = m_canvas.Options();
-    switch (m_canvas.CurrentTool()) {
-    case Tool::Pencil:
-        options.pencil = size;
-        break;
-    case Tool::Eraser:
-        options.eraser = size;
-        break;
-    case Tool::Brush:
-        options.brushSize = size;
-        break;
-    case Tool::Airbrush:
-        options.spray = size;
-        break;
-    default:
-        options.line = size;
-    }
-    m_canvas.OptionsChanged();
-}
+void Ribbon::SetSize(int size) { m_canvas.SetToolSize(size); }
 
 void Ribbon::Arrange()
 {

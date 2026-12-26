@@ -10,6 +10,7 @@ namespace Vitre {
 // Places that are no directories.
 inline QString const ComputerPlace = QStringLiteral("computer:/");
 inline QString const ControlPlace = QStringLiteral("control:/");
+inline QString const LibrariesPlace = QStringLiteral("control:/Libraries"); // of Windows 7
 inline QString const TrashPlace = QStringLiteral("trash:/");
 
 // A disk or the like, as shown in My Computer.

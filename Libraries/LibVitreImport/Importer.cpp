@@ -28,7 +28,7 @@ namespace Vitre::Import {
 namespace fs = std::filesystem;
 
 // Raise it when an earlier import lacks something that programs rely on.
-static constexpr char const* s_formatVersion = "26"; // raise it when an import gives more than before
+static constexpr char const* s_formatVersion = "27"; // raise it when an import gives more than before
 
 static std::optional<fs::path> FindIn(fs::path const& directory, std::string_view name)
 {
@@ -116,8 +116,10 @@ public:
         Files("Wine");
         Pictures("Wallpapers");
         Pictures("UserPictures");
+        CountryThemes();
         Bitmaps();
         Resources();
+        Pointers();
         BootPictures();
         Games();
         WineGames();
@@ -277,6 +279,9 @@ private:
             // Texts are in a directory called like the language.
             "Windows/System32/*/themeui.dll.mui", "Windows/Resources/Themes/Aero/*/aero.msstyles.mui",
             "Program Files/Microsoft Games/*/*/*.exe.mui" };
+        // Themes for countries, whatever ones this Windows has
+        if (m_result.edition != "Vista")
+            names.insert({ "Windows/Globalization/MCT/*/Theme/*.theme", "Windows/Globalization/MCT/*/Wallpaper/*.jpg", "Windows/System32/*/mctres.dll.mui" });
         for (auto const& [section, items] : m_items) {
             if (section == "Places")
                 continue;
@@ -566,6 +571,80 @@ private:
             else
                 Copy(item.file, to);
         });
+    }
+
+    // Windows 7 has themes for some countries, each with six wallpapers.
+    void CountryThemes()
+    {
+        ConfigFile list;
+        bool isAny = false;
+        auto const isPlain = [](std::string const& name) { return !name.empty() && name.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.") == std::string::npos && name[0] != '.'; };
+        for (auto const& [name, path] : m_files) {
+            // Such as "us.theme"
+            if (name.size() != 8 || !name.ends_with(".theme"))
+                continue;
+            auto const data = ReadFile(path);
+            std::istringstream lines(std::string(data.begin(), data.end()));
+            auto const country = path.stem().string();
+            std::string wallpapers;
+            std::string title = country;
+            std::string color;
+            for (std::string line; std::getline(lines, line);) {
+                while (!line.empty() && (line.back() == '\r' || line.back() == ' '))
+                    line.pop_back();
+                auto const equals = line.find('=');
+                if (equals == std::string::npos || line[0] == ';')
+                    continue;
+                auto const key = line.substr(0, equals);
+                auto const value = line.substr(equals + 1);
+                if (key == "DisplayName") {
+                    // "@%SystemRoot%\System32\mctres.dll,-200000", of which only 16 bits count
+                    auto const* texts = Texts("mctres.dll");
+                    auto const comma = value.rfind(",-");
+                    if (texts && comma != std::string::npos) {
+                        if (auto const text = texts->Text(std::uint32_t(std::atoi(value.c_str() + comma + 2)) & 0xffff); !text.empty())
+                            title = text;
+                    }
+                } else if (key == "ColorizationColor" && value.size() == 10 && value.find_first_not_of("0123456789abcdefABCDEF", 2) == std::string::npos) {
+                    color = value.substr(2);
+                } else if (key.starts_with("Item") && key.ends_with("Path")) {
+                    auto const file = value.substr(value.find_last_of("\\/") + 1);
+                    auto const found = m_files.find(ToLower(file));
+                    if (!isPlain(file) || found == m_files.end())
+                        continue;
+                    fs::create_directories(m_out / "Wallpapers");
+                    fs::copy_file(found->second, m_out / "Wallpapers" / file, fs::copy_options::overwrite_existing);
+                    wallpapers += (wallpapers.empty() ? "" : ",") + file;
+                }
+            }
+            if (wallpapers.empty() || color.empty() || !isPlain(country))
+                continue;
+            list.Set(country, "Name", title);
+            list.Set(country, "Glass", color);
+            list.Set(country, "Wallpapers", wallpapers);
+            isAny = true;
+        }
+        if (isAny && !list.Save(m_out / "CountryThemes.ini"))
+            throw Error("could not write to " + m_out.string());
+    }
+
+    // Those that belong to one program
+    void Pointers()
+    {
+        ConfigFile places;
+        ForEach("Pointers", [&](Item const& item) {
+            for (auto const& image : ReadGroup(Open(item.file), ResourceName(item.resource), true)) {
+                if (image.width != 32)
+                    continue;
+                fs::create_directories(m_out / "Pointers");
+                WritePng(image, m_out / "Pointers" / (item.names[0] + ".png"));
+                places.Set("Points", item.names[0], std::to_string(image.hotX) + "," + std::to_string(image.hotY));
+                return;
+            }
+            throw Error(item.file + " has no pointer " + item.resource);
+        });
+        if (!m_items["Pointers"].empty() && !places.Save(m_out / "Pointers/Pointers.ini"))
+            throw Error("could not write to " + m_out.string());
     }
 
     void Bitmaps()
@@ -882,7 +961,8 @@ private:
         auto const read = [&](std::string const& file) { readValues(SetupInf::Parse(Read(file))); };
         if (IsInImage()) {
             readValues(ReadHive(Read("ntuser.dat"), "AppEvents\\Schemes"));
-            // The logon screen plays it, without asking the registry.
+            // Only a short one is an event. The login screen has the other (StartSound.wav),
+            // which nobody can change.
             if (auto const start = "Windows Startup.wav"; fs::exists(m_out / "Sounds" / start))
                 schemes[".Default"].Set("Sounds", "SystemStart", start);
         } else {

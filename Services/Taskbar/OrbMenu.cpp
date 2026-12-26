@@ -13,10 +13,12 @@
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/SoftText.h>
 #include <LibVitreQtTheme/SmallButtons.h>
+#include <LibVitreShell/Libraries.h>
 #include <LibVitreShell/Account.h>
 #include <LibVitreShell/Banner.h>
 #include <LibVitreShell/Places.h>
 #include <LibVitreShell/Power.h>
+#include <LibVitreShell/SettingsTasks.h>
 #include <LibVitreShell/SwitchUser.h>
 #include <LibVitreShell/Usage.h>
 #include <LibVitreTheme/StylePainter.h>
@@ -276,7 +278,17 @@ void OrbMenu::AddPlaces()
         y += 3;
     };
     auto const folder = [](QStandardPaths::StandardLocation place) {
-        return [place] { RunOwn("FileManager", { QStandardPaths::writableLocation(place) }); };
+        return [place] {
+            auto const path = QStandardPaths::writableLocation(place);
+            // Since Windows 7, it is the library with that folder.
+            for (auto const& library : XdgPaths::IsSince("7") ? Library::All() : QList<Library>()) {
+                if (library.kind != Library::Kind::General && library.folders.contains(path)) {
+                    RunOwn("FileManager", { ControlPlace + library.Page() });
+                    return;
+                }
+            }
+            RunOwn("FileManager", { path });
+        };
     };
     auto const of = [this](QStandardPaths::StandardLocation place) {
         m_items.last().properties = [place] { RunOwn("FileManager", { QStringLiteral("--properties"), QStandardPaths::writableLocation(place) }); };
@@ -507,11 +519,21 @@ void OrbMenu::AddResults()
         }
     };
     look(*m_other.Programs());
-    QList<DesktopEntry> settings;
+    // What the Control Panel can do, and what other programs bring for it
+    struct Setting {
+        QIcon icon;
+        QString name;
+        QString hint;
+        QString id;
+        std::function<void()> start;
+    };
+    QList<Setting> settings;
+    for (auto const& task : FindSettings(text))
+        settings << Setting { task.icon, task.name, task.applet, {}, [task] { OpenSettings(task); } };
     for (auto const& entry : m_launcher.Entries()) {
         auto const name = QString::fromStdString(entry.name);
         if (entry.IsInControlPanel() && std::ranges::all_of(words, [&](auto const& word) { return name.contains(word, Qt::CaseInsensitive); }))
-            settings << entry;
+            settings << Setting { Launcher::IconFor(&entry), name, QString::fromStdString(entry.comment), QString::fromStdString(entry.id), [this, entry] { m_launcher.Launch(entry); } };
     }
     std::ranges::stable_sort(programs, [](auto const& a, auto const& b) { return a.rank != b.rank ? a.rank < b.rank : a.name.localeAwareCompare(b.name) < 0; });
     if (!programs.isEmpty() || !settings.isEmpty())
@@ -546,8 +568,8 @@ void OrbMenu::AddResults()
     }
     if (isSeven && !programs.isEmpty() && !settings.isEmpty())
         heading(tr("Control Panel (%1)").arg(settings.size()));
-    for (auto const& entry : settings.first(shown[1]))
-        add(Launcher::IconFor(&entry), QString::fromStdString(entry.name), QString::fromStdString(entry.comment), QString::fromStdString(entry.id), [this, entry] { m_launcher.Launch(entry); });
+    for (auto const& setting : settings.first(shown[1]))
+        add(setting.icon, setting.name, setting.hint, setting.id, setting.start);
 
     if (!files.isEmpty())
         heading(isSeven ? tr("Files (%1)").arg(files.size()) : tr("Files"));
@@ -765,7 +787,7 @@ void OrbMenu::PaintPicture(QPainter& painter)
         painter.setOpacity(opacity);
         if (picture.isNull()) {
             // With its gloss above the picture
-            static QPixmap const s_frame = ImportedBitmap("StartMenuFrame");
+            static QPixmap const s_frame = PictureFrame();
             painter.drawPixmap(QRect(area.x() + 8, area.y() + 8, 48, 48), m_user);
             painter.drawPixmap(area.topLeft(), s_frame);
         } else {

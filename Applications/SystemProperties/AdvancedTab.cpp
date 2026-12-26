@@ -42,7 +42,8 @@ AdvancedTab::AdvancedTab()
         y += 109;
     };
     add(tr("Performance"), "utilities-system-monitor", tr("Performance options control the visual effects, which affect the speed of your computer."), tr("&Performance Options..."), [] {
-        Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/DisplaySettings"), QStringLiteral("-t"), QStringLiteral("effects") });
+        auto const own = QCoreApplication::applicationDirPath();
+        Launcher::Run(XdgPaths::IsSince("Vista") ? QStringList { own + QStringLiteral("/Applets"), QStringLiteral("performance") } : QStringList { own + QStringLiteral("/DisplaySettings"), QStringLiteral("-t"), QStringLiteral("effects") });
     });
     add(tr("Environment Variables"), "preferences-system", tr("Environment variables tell your computer where to find certain types of information."), tr("&Environment Variables..."), [this] { EditVariables(); });
     add(tr("Startup and Recovery"), "my-computer", tr("Startup options tell your computer how to start your desktop. The session log says what went wrong."), tr("&Startup and Recovery..."), [this] { EditStartup(); });

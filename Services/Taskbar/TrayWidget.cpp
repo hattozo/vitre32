@@ -41,7 +41,7 @@ protected:
     void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
-        m_item.Icon().paint(&painter, PaintTrayCell(painter, *this));
+        m_item.Icon().paint(&painter, PaintTrayCell(painter, *this, IsPressed(*this)));
     }
 
     void mousePressEvent(QMouseEvent* event) override
@@ -91,7 +91,7 @@ protected:
     {
         QPainter painter(this);
         painter.setRenderHint(QPainter::SmoothPixmapTransform);
-        painter.drawPixmap(PaintTrayCell(painter, *this), m_picture);
+        painter.drawPixmap(PaintTrayCell(painter, *this, IsPressed(*this)), m_picture);
     }
     void mousePressEvent(QMouseEvent* event) override
     {

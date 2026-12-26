@@ -40,6 +40,12 @@ public:
     QHeaderView& Header() const { return *m_header; }
     void setModel(QAbstractItemModel*) override;
     void setRootIndex(QModelIndex const&) override;
+    // The files of several folders at once, as in the libraries of Windows 7. The first
+    // is the root. None for only that of the root.
+    void SetFolders(QList<QModelIndex> const&);
+    // By which column the model has sorted
+    void ShowSorted(int column, Qt::SortOrder);
+    bool HasFolders() const { return m_folders.size() > 1; }
 
     QRect visualRect(QModelIndex const&) const override;
     void scrollTo(QModelIndex const&, ScrollHint = EnsureVisible) override;
@@ -75,6 +81,8 @@ private:
     void Rebuild(); // which files there are
     void Arrange(); // where they are
     int EntryAt(QPoint inAll) const;
+    int EntryOf(QModelIndex const& index) const { return index.isValid() ? m_byFile.value(index.internalId(), -1) : -1; }
+    QList<QModelIndex> FilesOfAll() const; // of all folders, in the order of the header
     int GroupAt(QPoint inViewport) const;
     void Fold(int group);
     void FoldAll(bool);
@@ -89,7 +97,8 @@ private:
     QStyledItemDelegate* m_cells;
     IconCells* m_iconCells;
     QList<Entry> m_entries; // in the order that they are seen
-    QHash<int, int> m_byRow;
+    QHash<quintptr, int> m_byFile; // by internalId()
+    QList<QPersistentModelIndex> m_folders;
     QList<Group> m_groups;
     QStringList m_folded;
     QSize m_size;
