@@ -30,6 +30,7 @@ int main(int argc, char** argv)
         app.setApplicationName(QLatin1String(game.id));
         app.setDesktopFileName(QStringLiteral("org.vitre32.") + QLatin1String(game.id));
         CardPictures::LoadAppearance();
+        LoadGameSounds(game.id);
         std::unique_ptr<QMainWindow> const window(game.make());
         if (!window)
             return 1;

@@ -102,12 +102,14 @@ public:
         m_bounce.stop();
         m_trail = {};
         m_drag.reset();
+        GameSound("Deal");
         Q_EMIT Changed();
         update();
     }
     void Undo()
     {
         m_game.Undo();
+        GameSound("Undo");
         Q_EMIT Changed();
         update();
     }
@@ -211,6 +213,10 @@ protected:
         }
         if (best >= 0)
             m_game.Move(drag.pile, int(drag.cards.size()), best);
+        if (best >= 0)
+            GameSound(best < Game::Columns ? "Home" : "SetDown");
+        else if ((drag.at - drag.from).manhattanLength() > 30)
+            GameSound("Illegal");
         Done();
     }
     void mouseDoubleClickEvent(QMouseEvent* event) override
@@ -220,6 +226,7 @@ protected:
         if (event->button() == Qt::LeftButton && !m_bounce.isActive() && (pile == Game::Waste || pile >= Game::Columns) && count == 1 && m_game.At(pile).back().isUp) {
             m_drag.reset();
             m_game.MoveUp(pile);
+            GameSound("Home");
             Done();
             return;
         }
@@ -463,6 +470,7 @@ public:
         else
             AddAction(*game, tr("De&ck..."), {}, this, [this] { ShowDecks(); });
         AddAction(*game, tr("&Options..."), {}, this, [this] { ShowOptions(); });
+        AddSoundAction(*game, s_section);
         game->addSeparator();
         AddAction(*game, tr("E&xit"), {}, this, [this] { close(); });
         AddHelpMenu(*this, tr("Solitaire"));

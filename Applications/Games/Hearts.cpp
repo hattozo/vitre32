@@ -66,7 +66,8 @@ public:
     {
         auto const speed = LoadGames().Get(s_section, "Speed").value_or("Normal");
         m_delay = speed == "Slow" ? 900 : speed == "Fast" ? 150 : 450;
-        m_withSound = LoadGames().GetBool(s_section, "Sound").value_or(false);
+        m_withSound = LoadGames().GetBool(s_section, "Sound").value_or(HasGameSounds());
+        LoadGameSounds(s_section);
         m_names = Names();
         update();
     }
@@ -210,7 +211,9 @@ private:
             m_first = m_game.Turn();
         bool const hurts = card.suit == Suit::Hearts || (card.suit == Suit::Spades && card.rank == 12);
         m_game.Play(card);
-        if (m_withSound)
+        if (HasGameSounds())
+            GameSound(card.suit == Suit::Spades && card.rank == 12 ? "HeartsQueen" : "HeartsCard");
+        else if (m_withSound)
             Sound::Play(hurts ? "SystemExclamation" : "MenuCommand");
         update();
         Step();
@@ -228,6 +231,7 @@ private:
             }
             m_isShowing = false;
             m_game.TakeTrick();
+            GameSound("HeartsClear");
             m_first = m_game.Turn();
             update();
             if (m_game.IsRoundOver()) {
@@ -283,7 +287,7 @@ public:
         auto* sound = game->addAction(tr("&Sound"));
         sound->setShortcut(Qt::Key_F8);
         sound->setCheckable(true);
-        sound->setChecked(LoadGames().GetBool(s_section, "Sound").value_or(false));
+        sound->setChecked(LoadGames().GetBool(s_section, "Sound").value_or(HasGameSounds()));
         connect(sound, &QAction::toggled, this, [this](bool on) {
             SaveGames(s_section, { { "Sound", on ? "true" : "false" } });
             m_table->LoadOptions();

@@ -4,7 +4,6 @@
 #include "Common.h"
 #include "MahjongGame.h"
 
-#include <LibVitreCore/Sound.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreShell/HelpMenu.h>
 
@@ -182,7 +181,6 @@ public:
         m_hintEnds.start();
         update();
     }
-    void SetSound(bool on) { m_withSound = on; }
     MahjongGame const& Game() const { return m_game; }
     bool IsRunning() const { return m_layout >= 0; }
     int Layout() const { return m_layout; }
@@ -237,24 +235,30 @@ protected:
             return;
         int const at = At(event->position());
         if (m_layout < 0) {
-            if (at >= 0)
+            if (at >= 0) {
+                GameSound("MahjongLayout");
                 Begin(at);
+            }
             return;
         }
         if (at < 0 || !m_game.IsFree(at)) {
-            Beep(at >= 0);
+            if (at >= 0)
+                GameSound("MahjongIllegal");
             m_selected = -1;
         } else if (m_selected == at) {
             m_selected = -1;
         } else if (m_selected >= 0 && m_game.Take(m_selected, at)) {
             m_selected = m_hovered = -1;
+            GameSound("MahjongGood");
             m_hint = { -1, -1 };
             Q_EMIT Changed();
             if (m_game.IsWon() || m_game.Matches().empty()) {
                 m_clock.stop();
+                GameSound(m_game.IsWon() ? "MahjongWin" : "MahjongNoMatches");
                 Q_EMIT Over(m_game.IsWon());
             }
         } else {
+            GameSound("MahjongSelect");
             m_selected = at;
         }
         update();
@@ -305,11 +309,6 @@ private:
             text(QRect(layout.button + QPoint(-18, 151), QSize(256, 24)), QCoreApplication::translate("Mahjong", layout.name), 15);
         }
     }
-    void Beep(bool isWrong) const
-    {
-        if (m_withSound && isWrong)
-            Sound::Play("SystemDefault");
-    }
 
     QImage const m_sheet;
     QImage const m_buttons;
@@ -328,7 +327,6 @@ private:
     QTimer m_hintEnds;
     QTimer m_clock;
     int m_seconds { 0 };
-    bool m_withSound { true };
 };
 
 class MahjongWindow final : public QMainWindow {
@@ -351,14 +349,7 @@ public:
         auto* hint = AddAction(*game, tr("&Hint"), Qt::Key_H, this, [this] { m_table->ShowHint(); });
         game->addSeparator();
         AddAction(*game, tr("S&tatistics..."), Qt::Key_F4, this, [this] { ShowStatistics(); });
-        auto* sound = game->addAction(tr("&Sound"));
-        sound->setCheckable(true);
-        sound->setChecked(LoadGames().GetBool(s_section, "Sound").value_or(true));
-        m_table->SetSound(sound->isChecked());
-        connect(sound, &QAction::toggled, this, [this](bool on) {
-            m_table->SetSound(on);
-            SaveGames(s_section, { { "Sound", on ? "true" : "false" } });
-        });
+        AddSoundAction(*game, s_section);
         game->addSeparator();
         AddAction(*game, tr("E&xit"), {}, this, [this] { close(); });
         AddHelpMenu(*this, tr("Mahjong Titans"));

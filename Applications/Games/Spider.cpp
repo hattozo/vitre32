@@ -79,6 +79,7 @@ public:
     void Undo()
     {
         m_game.Undo();
+        GameSound("Undo");
         Tell();
     }
     void Deal()
@@ -90,7 +91,7 @@ public:
             return;
         }
         m_game.Deal();
-        Beep();
+        HasGameSounds() ? GameSound("Deal") : Beep();
         Finish();
     }
     // Each time another one
@@ -98,10 +99,11 @@ public:
     {
         auto const hints = m_game.Hints();
         if (hints.empty()) {
-            Beep();
+            HasGameSounds() ? GameSound("NoHint") : Beep();
             return;
         }
         m_hint = hints[std::size_t(m_hintNumber++) % hints.size()];
+        GameSound("Hint");
         update();
         QTimer::singleShot(700, this, [this] {
             m_hint.reset();
@@ -113,6 +115,7 @@ public:
         auto const settings = LoadGames();
         m_animates = settings.GetBool(s_section, "Animate").value_or(true);
         m_withSound = settings.GetBool(s_section, "Sound").value_or(true);
+        LoadGameSounds(s_section);
     }
 
 Q_SIGNALS:
@@ -231,7 +234,7 @@ protected:
         }
         if (best >= 0) {
             m_game.Move(drag.from, int(drag.cards.size()), best);
-            Beep();
+            HasGameSounds() ? GameSound("SetDown") : Beep();
         }
         Finish();
     }
@@ -280,10 +283,13 @@ private:
     {
         bool const wasWon = m_game.IsWon();
         while (m_game.TakeRun())
-            Beep();
+            HasGameSounds() ? GameSound("Home") : Beep();
         Tell();
         if (m_game.IsWon() && !wasWon)
+        {
+            GameSound("SpiderWin");
             Q_EMIT Won();
+        }
     }
     void Tell()
     {

@@ -20,6 +20,10 @@ void ExpandAll(std::vector<std::filesystem::path> const& cabinets, std::filesyst
 
 }
 
+// Makes a WAV file of a sound in another format, with ffmpeg, which is only needed for
+// that. Returns false if it is not installed or can't read the sound.
+bool ConvertSound(std::filesystem::path const& from, std::filesystem::path const& to);
+
 // Nothing but a regular file, up to 64 MiB.
 std::vector<std::uint8_t> ReadFile(std::filesystem::path const&);
 

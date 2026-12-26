@@ -9,6 +9,7 @@
 
 #include <QActionGroup>
 #include <QDialog>
+#include <QElapsedTimer>
 #include <QIcon>
 #include <QLabel>
 #include <QLayout>
@@ -21,6 +22,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 
 namespace Vitre {
 
@@ -189,6 +191,9 @@ public:
         , m_isVista(IsVista())
     {
         setMouseTracking(m_isVista);
+        m_frames.setInterval(16);
+        connect(&m_frames, &QTimer::timeout, this, &Board::Animate);
+        m_time.start();
         connect(&m_clock, &QTimer::timeout, this, [this] {
             m_seconds = std::min(m_seconds + 1, 999);
             Beep("SystemDefault");
@@ -199,10 +204,17 @@ public:
 
     void Begin(int width, int height, int mines)
     {
-        m_field = MineField(width, height, mines);
+        // A certain one, to look at the end of a game
+        bool isKnown = false;
+        auto const seed = qEnvironmentVariable("VITRE_TEST_MINES").toUInt(&isKnown);
+        m_field = isKnown ? MineField(width, height, mines, seed) : MineField(width, height, mines);
         m_seconds = 0;
         m_clock.stop();
         m_face = Happy;
+        GameSound("MinesStart");
+        m_squares.assign(std::size_t(width * height), {});
+        m_endedAt = -1;
+        m_isWonLate = false;
         if (m_isVista)
             setFixedSize(width * VistaBlock + 2 * GridX(), height * VistaBlock + GridY() + VistaBelow);
         else
@@ -226,6 +238,7 @@ public:
     }
     void SetMarks(bool on) { m_withMarks = on; }
     void SetSound(bool on) { m_withSound = on; }
+    void SetAnimated(bool on) { m_isAnimated = on; }
     void SetGreen(bool on)
     {
         m_isGreen = on;
@@ -284,6 +297,8 @@ protected:
         if (event->button() == Qt::RightButton && !(buttons & Qt::LeftButton) && !(event->modifiers() & Qt::ShiftModifier)) {
             if (isOnGrid) {
                 m_field.ToggleMark(m_x, m_y, m_withMarks);
+                m_squares[Number(m_x, m_y)].markedAt = m_time.elapsed();
+                AnimateFor(FadeTime);
                 update();
             }
             return;
@@ -298,7 +313,7 @@ protected:
     void mouseMoveEvent(QMouseEvent* event) override
     {
         auto const at = event->position().toPoint();
-        m_hovered = at.x() < GridX() || at.y() < GridY() ? QPoint(-1, -1) : QPoint((at.x() - GridX()) / VistaBlock, (at.y() - GridY()) / VistaBlock);
+        Light(at.x() < GridX() || at.y() < GridY() ? QPoint(-1, -1) : QPoint((at.x() - GridX()) / VistaBlock, (at.y() - GridY()) / VistaBlock));
         if (m_onFace)
             m_face = FaceArea().contains(at) ? Down : CurrentFace();
         else if (m_isDown)
@@ -307,7 +322,7 @@ protected:
     }
     void leaveEvent(QEvent*) override
     {
-        m_hovered = { -1, -1 };
+        Light({ -1, -1 });
         update();
     }
     void mouseReleaseEvent(QMouseEvent* event) override
@@ -329,8 +344,27 @@ protected:
         m_isDown = false;
         bool const wasOver = m_field.IsOver();
         bool const wasReady = m_field.GetState() == MineField::State::Ready;
+        auto const countOpen = [this] {
+            int count = 0;
+            for (int y = 0; y < m_field.Height(); ++y) {
+                for (int x = 0; x < m_field.Width(); ++x)
+                    count += m_field.At(x, y).isOpen;
+            }
+            return count;
+        };
+        int const before = countOpen();
+        std::vector<bool> wasOpen;
+        for (int i = 0; i < m_field.Width() * m_field.Height(); ++i)
+            wasOpen.push_back(m_field.At(i % m_field.Width(), i / m_field.Width()).isOpen);
         if (Locate(at) && !wasOver)
             m_isBig ? m_field.OpenAround(m_x, m_y) : m_field.Open(m_x, m_y);
+        if (int const more = countOpen() - before; more > 0 && !m_field.IsOver())
+            GameSound(more == 1 ? "MinesTile" : "MinesTiles");
+        for (std::size_t i = 0; i < wasOpen.size(); ++i) {
+            if (!wasOpen[i] && m_field.At(int(i) % m_field.Width(), int(i) / m_field.Width()).isOpen)
+                m_squares[i].openedAt = m_time.elapsed();
+        }
+        AnimateFor(FadeTime);
         m_x = -1;
         if (wasReady && m_field.GetState() != MineField::State::Ready) {
             m_seconds = 1;
@@ -342,7 +376,12 @@ protected:
             m_clock.stop();
             bool const won = m_field.GetState() == MineField::State::Won;
             Beep(won ? "SystemAsterisk" : "SystemHand");
-            if (won)
+            GameSound(won ? "MinesWin" : "MinesLose");
+            m_endedAt = m_time.elapsed();
+            AnimateFor(won ? ScanTime + DisarmTime : FirstTrip + TripTime + NextTrip * (m_field.Width() + m_field.Height()));
+            if (won && m_isVista && m_isAnimated)
+                m_isWonLate = true;
+            else if (won)
                 Q_EMIT Won(m_seconds);
         }
     }
@@ -408,9 +447,23 @@ private:
         for (int y = 0; y < m_field.Height(); ++y) {
             for (int x = 0; x < m_field.Width(); ++x) {
                 QPoint const at(GridX() + x * VistaBlock, GridY() + y * VistaBlock);
-                int const tile = TileAt(x, y);
-                bool const open = isOpen(x, y);
+                int tile = TileAt(x, y);
+                bool open = isOpen(x, y);
+                // Until their turn has come, mines lie on squares that are closed.
+                bool const isMine = tile == Mine || tile == Exploded;
+                double const trip = isMine ? TripOf(x, y) : -1;
+                if (isMine && trip < 0.7)
+                    open = false;
+                double const disarm = DisarmOf(x, y);
+                if (disarm >= 0.5)
+                    open = true;
                 square(at, x, y, open);
+                // What was closed fades away.
+                if (double const closed = 1 - Part(m_squares[Number(x, y)].openedAt, FadeTime); open && !isMine && closed > 0) {
+                    painter.setOpacity(closed);
+                    square(at, x, y, false);
+                    painter.setOpacity(1);
+                }
                 // Those that are still there throw a shadow.
                 if (open && !isOpen(x, y - 1))
                     painter.drawImage(at, sheets.squares, QRect(481, 561, 18, 3));
@@ -418,27 +471,161 @@ private:
                     painter.drawImage(at, sheets.squares, QRect(1013, 1, 3, 18));
                 if (tile >= 1 && tile <= 8)
                     painter.drawImage(at + QPoint(4, 3), sheets.squares, QRect(1001, (tile - 1) * 15 + 1, 10, 13));
-                if (tile == Exploded)
-                    painter.fillRect(QRect(at + QPoint(1, 1), QSize(16, 16)), QColor(230, 40, 40, 150));
-                if (tile == Mine || tile == Exploded || tile == Wrong)
+                if (tile == Wrong)
                     mine(at);
+                if (isMine && trip < 0.7) {
+                    mine(at);
+                } else if (isMine) {
+                    // Burnt, and the one that began it is red
+                    static std::array<QImage, 2> const s_burnt = [&] {
+                        std::array<QImage, 2> burnt;
+                        for (int i = 0; i < 2; ++i) {
+                            burnt[std::size_t(i)] = sheets.mines.copy(28, 1, VistaBlock, VistaBlock);
+                            QPainter color(&burnt[std::size_t(i)]);
+                            color.setCompositionMode(QPainter::CompositionMode_SourceAtop);
+                            color.fillRect(0, 0, VistaBlock, VistaBlock, i ? QColor(200, 40, 40, 190) : QColor(110, 114, 124, 210));
+                        }
+                        return burnt;
+                    }();
+                    painter.setOpacity(std::min(1.0, (trip - 0.7) / 0.3));
+                    painter.drawImage(at, s_burnt[tile == Exploded]);
+                    painter.setOpacity(1);
+                }
                 if (tile == Wrong)
                     sign(at, 460);
-                if (tile == Flag)
-                    sign(at, 400);
-                if (tile == Question || tile == DownQuestion)
-                    sign(at, 420);
-                if (!open && !m_field.IsOver() && m_hovered == QPoint(x, y)) {
+                if (tile == Flag || tile == Question || tile == DownQuestion) {
+                    // A new one flickers for a moment.
+                    double const part = Part(m_squares[Number(x, y)].markedAt, FadeTime);
+                    painter.setOpacity(part < 0.3 ? part / 0.3 : part < 0.5 ? 1 - (part - 0.3) * 3 : part < 0.7 ? 0.4 + (part - 0.5) * 3 : 1);
+                    sign(at, tile == Flag ? 400 : 420);
+                    painter.setOpacity(1);
+                }
+                if (double const light = LightOf(x, y); !open && !m_field.IsOver() && light > 0) {
                     painter.setCompositionMode(QPainter::CompositionMode_Plus);
-                    painter.fillRect(QRect(at + QPoint(1, 1), QSize(16, 16)), m_isGreen ? QColor(50, 60, 40) : QColor(40, 70, 60));
+                    auto const full = m_isGreen ? QColor(50, 60, 40) : QColor(40, 70, 60);
+                    painter.fillRect(QRect(at + QPoint(1, 1), QSize(16, 16)), QColor(int(full.red() * light), int(full.green() * light), int(full.blue() * light)));
                     painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
                 }
             }
         }
+        PaintEffects(painter, sheets);
+    }
+
+    // The motions of Windows Vista. How long they take is what the ISO says; when each
+    // mine goes off was filmed.
+    static constexpr int FadeTime = 500; // milliseconds
+    static constexpr int TripTime = 1000;
+    static constexpr int DisarmTime = 2000;
+    static constexpr int ScanTime = 3000;
+    static constexpr int FirstTrip = 600; // until the first others follow
+    static constexpr int NextTrip = 90;   // for each square further away
+
+    struct Square {
+        qint64 openedAt { -FadeTime };
+        qint64 markedAt { -FadeTime };
+        qint64 lightAt { -FadeTime }; // when the pointer came or went
+        bool isLit { false };
+    };
+    std::size_t Number(int x, int y) const { return std::size_t(y * m_field.Width() + x); }
+    double Part(qint64 since, int length) const { return m_isAnimated ? std::clamp(double(m_time.elapsed() - since) / length, 0.0, 1.0) : 1; }
+    double LightOf(int x, int y) const
+    {
+        auto const& square = m_squares[Number(x, y)];
+        double const part = Part(square.lightAt, square.isLit ? FadeTime / 3 : FadeTime);
+        return square.isLit ? part : 1 - part;
+    }
+    // How far the explosion of a mine is, from 0 to 1, and less before it begins
+    double TripOf(int x, int y) const
+    {
+        if (!m_isAnimated || m_endedAt < 0)
+            return 1;
+        auto const [firstX, firstY] = m_field.Exploded();
+        double const far = std::hypot(x - firstX, y - firstY);
+        double const start = far == 0 ? 0 : FirstTrip + far * NextTrip;
+        return std::min(1.0, (double(m_time.elapsed() - m_endedAt) - start) / TripTime);
+    }
+    // The same for one that is disarmed after winning, once the light has come to it
+    double DisarmOf(int x, int y) const
+    {
+        if (m_field.GetState() != MineField::State::Won || !m_field.At(x, y).isMine)
+            return -1;
+        if (!m_isAnimated || m_endedAt < 0)
+            return 1;
+        double const start = ScanTime * (1 - (y + 0.5) / m_field.Height());
+        return std::clamp((double(m_time.elapsed() - m_endedAt) - start) / DisarmTime, -0.01, 1.0);
+    }
+    void PaintEffects(QPainter& painter, Sheets const& sheets) const
+    {
+        if (m_endedAt < 0 || !m_isAnimated)
+            return;
+        auto const centerOf = [this](int x, int y) { return QPoint(GridX() + x * VistaBlock + VistaBlock / 2, GridY() + y * VistaBlock + VistaBlock / 2); };
+        bool const isWon = m_field.GetState() == MineField::State::Won;
+        for (int y = 0; y < m_field.Height(); ++y) {
+            for (int x = 0; x < m_field.Width(); ++x) {
+                if (!m_field.At(x, y).isMine)
+                    continue;
+                if (isWon) {
+                    double const part = DisarmOf(x, y);
+                    if (part < 0 || part >= 1)
+                        continue;
+                    int const frame = std::min(37, int(part * 38));
+                    painter.drawImage(centerOf(x, y) - QPoint(25, 75), sheets.parts, QRect((m_isGreen ? 364 : 0) + frame % 7 * 52 + 1, frame / 7 * 152 + 1, 50, 150));
+                } else if (int const tile = TileAt(x, y); tile == Mine || tile == Exploded) {
+                    double const part = TripOf(x, y);
+                    if (part < 0 || part >= 1)
+                        continue;
+                    int const frame = std::min(22, int(part * 23));
+                    painter.drawImage(centerOf(x, y) - QPoint(28, 28), sheets.parts, QRect(728 + frame % 3 * 59 + 1, frame / 3 * 59 + 1, 57, 57));
+                }
+            }
+        }
+        if (!isWon)
+            return;
+        // The light that goes up over the field
+        double const part = double(m_time.elapsed() - m_endedAt) / ScanTime;
+        if (part >= 1)
+            return;
+        QRect const field(GridX(), GridY(), m_field.Width() * VistaBlock, m_field.Height() * VistaBlock);
+        painter.save();
+        painter.setClipRect(field);
+        painter.setCompositionMode(QPainter::CompositionMode_Plus);
+        painter.drawImage(QRect(field.x(), field.bottom() - int(part * (field.height() + 62)), field.width(), 62), sheets.parts, QRect(1, 913, 275, 62));
+        painter.restore();
+    }
+    void Animate()
+    {
+        update();
+        auto const now = m_time.elapsed();
+        if (m_endedAt >= 0 && m_isWonLate && now - m_endedAt > ScanTime + DisarmTime / 2) {
+            m_isWonLate = false;
+            Q_EMIT Won(m_seconds);
+        }
+        if (now > m_animatesUntil)
+            m_frames.stop();
+    }
+    void AnimateFor(int milliseconds)
+    {
+        if (!m_isVista || !m_isAnimated)
+            return;
+        m_animatesUntil = std::max(m_animatesUntil, m_time.elapsed() + milliseconds);
+        m_frames.start();
     }
 
     QRect FaceArea() const { return m_isVista ? QRect() : QRect { (width() - FaceSize) / 2 + 2, Top, FaceSize, FaceSize }; }
     Face CurrentFace() const { return m_field.GetState() == MineField::State::Won ? Face::Won : m_field.GetState() == MineField::State::Lost ? Lost : Happy; }
+    void Light(QPoint square)
+    {
+        auto const before = std::exchange(m_hovered, square);
+        if (before == square)
+            return;
+        for (auto const& [place, isLit] : { std::pair { before, false }, { square, true } }) {
+            if (!m_field.Has(place.x(), place.y()))
+                continue;
+            m_squares[Number(place.x(), place.y())].isLit = isLit;
+            m_squares[Number(place.x(), place.y())].lightAt = m_time.elapsed();
+        }
+        AnimateFor(FadeTime);
+    }
     bool Locate(QPoint at)
     {
         int const block = m_isVista ? VistaBlock : Block;
@@ -475,6 +662,13 @@ private:
     bool m_isVista;
     bool m_isGreen { false };
     QPoint m_hovered { -1, -1 };
+    std::vector<Square> m_squares;
+    QElapsedTimer m_time;
+    QTimer m_frames;
+    qint64 m_animatesUntil { 0 };
+    qint64 m_endedAt { -1 };
+    bool m_isAnimated { true };
+    bool m_isWonLate { false }; // to be told once the light is through
     QTimer m_clock;
     int m_seconds { 0 };
     Face m_face { Happy };
@@ -528,11 +722,16 @@ public:
             });
         };
         option(tr("&Marks (?)"), "Marks", true, &Board::SetMarks);
-        if (IsVista())
+        if (IsVista()) {
+            option(tr("&Animations"), "Animations", true, &Board::SetAnimated);
             option(tr("&Green Field"), "Green", false, &Board::SetGreen);
-        else
+        } else {
             option(tr("Co&lor"), "Color", true, &Board::SetColor);
-        option(tr("&Sound"), "Sound", false, &Board::SetSound);
+        }
+        if (HasGameSounds())
+            AddSoundAction(*game, s_section);
+        else
+            option(tr("&Sound"), "Sound", false, &Board::SetSound);
         game->addSeparator();
         AddAction(*game, tr("Best &Times..."), {}, this, [this] { ShowTimes(); });
         game->addSeparator();

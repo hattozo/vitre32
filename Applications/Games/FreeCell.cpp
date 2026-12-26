@@ -56,6 +56,7 @@ public:
     void Begin(int number)
     {
         m_game = Game(number);
+        GameSound("Deal");
         m_isRunning = true;
         m_selected = -1;
         m_home.start();
@@ -68,6 +69,7 @@ public:
     void Undo()
     {
         m_game.Undo();
+        GameSound("Undo");
         m_selected = -1;
         Tell();
     }
@@ -149,6 +151,7 @@ protected:
         int count = m_game.Movable(from, pile, &wanted);
         if (count == 0) {
             update();
+            GameSound("Illegal");
             if (m_tellsWhy)
                 QMessageBox::information(this, tr("FreeCell"), wanted ? tr("That move requires moving %1 cards. You only have enough free space to move %2.").arg(wanted).arg(Space(from, pile)) : tr("That move is not allowed."));
             else
@@ -257,6 +260,8 @@ private:
     }
     void Move(int from, int to, int count)
     {
+        if (HasGameSounds())
+            GameSound(to >= Game::Homes && to < Game::Columns ? "Home" : "SetDown");
         if (m_game.Move(from, to, count))
             m_home.start();
         Tell();
@@ -274,6 +279,8 @@ private:
         m_isRunning = false;
         m_wasLost = !m_game.IsWon();
         Tell();
+        if (m_game.IsWon())
+            GameSound("FreeCellWin");
         Q_EMIT Over(m_game.IsWon());
     }
     void Tell()
@@ -316,6 +323,7 @@ public:
             AddAction(*game, tr("Change &Appearance..."), Qt::Key_F7, this, [this] { CardPictures::ChooseAppearance(this) ? m_table->update() : void(); });
         game->addSeparator();
         auto* undo = AddAction(*game, tr("&Undo"), Qt::Key_F10, this, [this] { m_table->Undo(); });
+        AddSoundAction(*game, s_section);
         game->addSeparator();
         AddAction(*game, tr("E&xit"), {}, this, [this] { close(); });
         AddHelpMenu(*this, tr("FreeCell"));

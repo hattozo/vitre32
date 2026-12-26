@@ -3,6 +3,8 @@
 
 #include <cerrno>
 #include <fcntl.h>
+#include <initializer_list>
+#include <optional>
 #include <spawn.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -12,7 +14,9 @@ extern char** environ;
 
 namespace Vitre::Import {
 
-static void Run(std::vector<std::string> arguments)
+// The exit status, or nothing if none of the programs is installed. The name of the
+// program is the first argument.
+static std::optional<int> RunOneOf(std::initializer_list<char const*> programs, std::vector<std::string> arguments)
 {
     posix_spawn_file_actions_t actions;
     posix_spawn_file_actions_init(&actions);
@@ -22,7 +26,7 @@ static void Run(std::vector<std::string> arguments)
 
     int result = ENOENT;
     pid_t pid = -1;
-    for (auto const* program : { "7z", "7zz", "7za" }) {
+    for (auto const* program : programs) {
         arguments[0] = program;
         std::vector<char*> argv;
         for (auto& argument : arguments)
@@ -34,17 +38,31 @@ static void Run(std::vector<std::string> arguments)
     }
     posix_spawn_file_actions_destroy(&actions);
     if (result == ENOENT)
-        throw Error("7-Zip is not installed. Its program is called 7z");
+        return {};
     if (result != 0)
-        throw Error("could not start 7-Zip");
+        throw Error("could not start " + arguments[0]);
     int status = 0;
     while (::waitpid(pid, &status, 0) < 0) {
         if (errno != EINTR)
-            throw Error("lost track of 7-Zip");
+            throw Error("lost track of " + arguments[0]);
     }
+    return WIFEXITED(status) ? WEXITSTATUS(status) : 255;
+}
+
+static void Run(std::vector<std::string> arguments)
+{
+    auto const status = RunOneOf({ "7z", "7zz", "7za" }, std::move(arguments));
+    if (!status)
+        throw Error("7-Zip is not installed. Its program is called 7z");
     // 1 is a warning.
-    if (!WIFEXITED(status) || WEXITSTATUS(status) > 1)
+    if (*status > 1)
         throw Error("7-Zip could not read the file");
+}
+
+bool ConvertSound(std::filesystem::path const& from, std::filesystem::path const& to)
+{
+    // It must not follow what the file may say about others.
+    return RunOneOf({ "ffmpeg" }, { "", "-nostdin", "-v", "error", "-y", "-protocol_whitelist", "file", "-f", "asf", "-i", from.string(), "-map", "0:a:0", "-c:a", "pcm_s16le", "-f", "wav", to.string() }) == 0;
 }
 
 void SevenZip::Extract(std::filesystem::path const& archive, std::vector<std::string> const& names, std::filesystem::path const& to)

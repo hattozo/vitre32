@@ -528,6 +528,15 @@ private:
             auto const data = file.Find({ 0, "DATA" }, { 0, item.resource });
             if (!data)
                 throw Error(item.file + " has no " + item.resource);
+            if (item.resource.ends_with(".WMA")) {
+                auto const place = directory / "Sound.wma";
+                fs::create_directories(directory);
+                fs::create_directories(m_out / "Sounds/Games");
+                Write(place, { reinterpret_cast<char const*>(data->Data()), data->Size() });
+                // Without it, the games are silent.
+                ConvertSound(place, m_out / "Sounds/Games" / (item.names[0] + ".wav"));
+                return;
+            }
             auto const to = m_out / "Bitmaps/Games" / item.names[0];
             fs::create_directories(to.parent_path());
             if (item.resource.ends_with(".XML")) {

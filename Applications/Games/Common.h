@@ -25,6 +25,14 @@ QAction* AddAction(QMenu&, QString const& text, QKeySequence const& shortcut, QO
 
 // A picture of a game since Windows Vista, with holes if it has some. Null before.
 QImage GameSheet(char const* name);
+// The sounds that the games have since then, which are on unless the user turns them
+// off. Silent without them.
+bool HasGameSounds();
+void GameSound(char const* name);
+// The item in the menu for that, for the games that had none before. Nothing without
+// sounds
+void AddSoundAction(QMenu&, char const* section);
+void LoadGameSounds(char const* section);
 
 // Each opens its window.
 QMainWindow* MakeMinesweeper();
