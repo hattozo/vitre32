@@ -18,7 +18,7 @@
 
 namespace Vitre {
 
-static bool Has(char const* program) { return XdgPaths::IsSince("Vista") && !QStandardPaths::findExecutable(QLatin1String(program)).isEmpty(); }
+static bool Has(char const* program) { return !QStandardPaths::findExecutable(QLatin1String(program)).isEmpty(); }
 
 static QByteArray OutputOf(QString const& program, QStringList const& arguments)
 {
@@ -156,7 +156,7 @@ static QString ChosenIn(QTreeWidget const& list)
     return chosen.isEmpty() ? QString() : chosen.first()->data(0, Qt::UserRole).toString();
 }
 
-bool ServicesTab::IsAvailable() { return Has("systemctl"); }
+bool ServicesTab::IsAvailable() { return Has("systemctl"); } // by the user's wish also in 2000 and XP
 
 ServicesTab::ServicesTab()
     : m_list(MakeList(*this, { tr("Name"), tr("PID"), tr("Description"), tr("Status"), tr("Group") }, { 92, 44, 105, 58, 70 }, tr("Services")))
@@ -222,7 +222,7 @@ void ServicesTab::Switch()
     Update();
 }
 
-bool UsersTab::IsAvailable() { return Has("loginctl"); }
+bool UsersTab::IsAvailable() { return XdgPaths::IsSince("Vista") && Has("loginctl"); }
 
 UsersTab::UsersTab()
     : m_list(MakeList(*this, { tr("User"), tr("ID"), tr("Status"), tr("Client Name"), tr("Session") }, { 80, 34, 66, 78, 86 }, tr("Users")))

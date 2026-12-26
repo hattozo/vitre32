@@ -7,3 +7,4 @@ Icon=hearts
 Categories=Game;CardGame;
 StartupWMClass=org.vitre32.Hearts
 OnlyShowIn=Vitre32;
+X-Vitre32-WMClass-Vista=hearts.exe

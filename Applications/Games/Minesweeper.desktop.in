@@ -7,3 +7,4 @@ Icon=minesweeper
 Categories=Game;LogicGame;
 StartupWMClass=org.vitre32.Minesweeper
 OnlyShowIn=Vitre32;
+X-Vitre32-WMClass-Vista=minesweeper.exe

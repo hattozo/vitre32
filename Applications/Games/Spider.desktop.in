@@ -7,3 +7,4 @@ Icon=spider
 Categories=Game;CardGame;
 StartupWMClass=org.vitre32.Spider
 OnlyShowIn=Vitre32;
+X-Vitre32-WMClass-Vista=spidersolitaire.exe

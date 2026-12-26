@@ -105,6 +105,9 @@ std::optional<DesktopEntry> DesktopEntry::FromConfig(ConfigFile const& file, std
         entry.icon = own;
     entry.workingDirectory = get("Path");
     entry.windowClass = get("StartupWMClass");
+    // Those that are other programs there
+    if (auto const own = get("X-Vitre32-WMClass-Vista"); !own.empty() && XdgPaths::IsSince("Vista"))
+        entry.windowClass = own;
     entry.categories = SplitList(get("Categories"));
     entry.mimeTypes = SplitList(get("MimeType"));
     entry.terminal = file.GetBool(s_section, "Terminal").value_or(false);

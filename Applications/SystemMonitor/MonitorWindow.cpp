@@ -24,6 +24,7 @@
 #include <QMessageBox>
 #include <QSortFilterProxyModel>
 #include <QStatusBar>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QTreeView>
 #include <QCheckBox>
@@ -71,9 +72,8 @@ MonitorWindow::MonitorWindow()
 {
     setWindowTitle(tr("Windows Task Manager"));
     setWindowIcon(QIcon::fromTheme(QStringLiteral("utilities-system-monitor")));
-    // Windows Vista has the same size, but all of our pages are to be seen.
     bool const isVista = XdgPaths::IsSince("Vista");
-    resize(isVista ? 540 : 394, 420);
+    resize(394, 420); // in every version, by the user's wish
 
     m_sorted->setSourceModel(&m_model);
     m_sorted->setSortRole(ProcessModel::SortRole);
@@ -122,6 +122,9 @@ MonitorWindow::MonitorWindow()
     add(m_storage, tr("Storage"), "fs");
     if (!isVista)
         add(m_network, tr("Network"), "network");
+    // One more than in Windows, so they are closer to each other. In Windows Vista there
+    // are too many anyway.
+    m_tabs->tabBar()->setProperty("vitreTight", !isVista && m_services);
     auto* central = new QWidget;
     auto* around = new QVBoxLayout(central);
     around->setContentsMargins(4, 4, 4, 0);

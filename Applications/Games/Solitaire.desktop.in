@@ -7,3 +7,4 @@ Icon=solitaire
 Categories=Game;CardGame;
 StartupWMClass=org.vitre32.Solitaire
 OnlyShowIn=Vitre32;
+X-Vitre32-WMClass-Vista=solitaire.exe

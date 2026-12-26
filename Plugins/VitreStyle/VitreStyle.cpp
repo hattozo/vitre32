@@ -1078,6 +1078,9 @@ int VitreStyle::pixelMetric(PixelMetric metric, QStyleOption const* option, QWid
     case PM_TabBarBaseOverlap:
         return 2;
     case PM_TabBarTabHSpace:
+        // Where all tabs shall be seen (Task Manager)
+        if (widget && widget->property("vitreTight").toBool())
+            return 7;
         return IsRoomy(widget) ? 24 : 13;
     case PM_TabBarTabVSpace:
         if (IsRoomy(widget))

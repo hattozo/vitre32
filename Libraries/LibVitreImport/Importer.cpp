@@ -13,19 +13,22 @@
 #include <LibVitreCore/XdgPaths.h>
 
 #include <algorithm>
+#include <atomic>
 #include <fstream>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <set>
 #include <span>
 #include <sstream>
+#include <thread>
 
 namespace Vitre::Import {
 
 namespace fs = std::filesystem;
 
 // Raise it when an earlier import lacks something that programs rely on.
-static constexpr char const* FormatVersion = "20"; // raise it when an import gives more than before
+static constexpr char const* FormatVersion = "21"; // raise it when an import gives more than before
 
 static std::optional<fs::path> FindIn(fs::path const& directory, std::string_view name)
 {
@@ -607,19 +610,66 @@ private:
         });
     }
 
+    // Their sounds are in Windows Media's format, for which Wine needs a plugin of
+    // GStreamer that many computers don't have. By name, and only those that ffmpeg
+    // could convert.
+    std::map<std::string, std::vector<std::uint8_t>> ConvertedSounds(PortableExecutable const& file)
+    {
+        static constexpr std::string_view start = "\x30\x26\xb2\x75\x8e\x66\xcf\x11";
+        std::vector<PortableExecutable::Resource const*> found;
+        for (auto const& resource : file.Resources()) {
+            if (!resource.name.text.empty() && resource.data.StartsWith(start))
+                found.push_back(&resource);
+        }
+        std::map<std::string, std::vector<std::uint8_t>> sounds;
+        auto const directory = m_work.Path() / "Sounds";
+        fs::create_directories(directory);
+        std::atomic<std::size_t> next { 0 };
+        std::mutex mutex;
+        auto const work = [&] {
+            for (std::size_t i = next++; i < found.size(); i = next++) {
+                auto const from = directory / (std::to_string(i) + ".wma");
+                auto const to = directory / (std::to_string(i) + ".wav");
+                try {
+                    auto const& data = found[i]->data;
+                    Write(from, { reinterpret_cast<char const*>(data.Data()), data.Size() });
+                    if (!ConvertSound(from, to))
+                        continue;
+                    auto sound = ReadFile(to);
+                    std::lock_guard const lock(mutex);
+                    sounds[found[i]->name.text] = std::move(sound);
+                } catch (std::exception const&) { // it stays as it is
+                }
+            }
+        };
+        {
+            std::vector<std::jthread> threads;
+            for (unsigned i = 0; i < std::clamp(std::thread::hardware_concurrency() / 2, 1u, 8u); ++i)
+                threads.emplace_back(work);
+        }
+        fs::remove_all(directory);
+        return sounds;
+    }
+
     // Those that Wine runs, with their texts put into them
     void WineGames()
     {
         ForEach("WineGames", [&](Item const& item) {
             auto const to = m_out / "WineGames" / item.names[0];
             auto const* texts = Texts(item.file);
-            if (!texts) {
-                Copy(item.file, to);
-                return;
+            auto data = Read(item.file);
+            if (texts) {
+                ResourcePatcher patcher(std::move(data));
+                patcher.AddTexts(*texts);
+                data = patcher.Finish();
+            } else if (auto const sounds = ConvertedSounds(Open(item.file)); !sounds.empty()) {
+                ResourcePatcher patcher(std::move(data));
+                patcher.ReplaceAll([&](PortableExecutable::Resource const& resource) -> std::optional<std::vector<std::uint8_t>> {
+                    auto const found = sounds.find(resource.name.text);
+                    return found == sounds.end() ? std::nullopt : std::optional(found->second);
+                });
+                data = patcher.Finish();
             }
-            ResourcePatcher patcher(Read(item.file));
-            patcher.AddTexts(*texts);
-            auto const data = patcher.Finish();
             fs::create_directories(to.parent_path());
             Write(to, { reinterpret_cast<char const*>(data.data()), data.size() });
         });

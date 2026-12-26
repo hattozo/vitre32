@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "ResourcePatcher.h"
 
-#include "ResourceWriter.h"
-
 #include "Image.h"
 
 #include <algorithm>
@@ -29,7 +27,7 @@ ResourcePatcher::ResourcePatcher(std::vector<std::uint8_t> data)
     int const sections = file.U16(m_header + 6);
     m_newHeader = optional + file.U16(m_header + 20) + 40 * std::size_t(sections);
     if (m_newHeader + 40 > file.U32(optional + 60))
-        throw Error("there is no room for another section");
+        m_problem = "there is no room for another section";
     // What older programs have there only makes them start faster, with the very
     // libraries that they were made with ("bound imports").
     std::size_t const bound = optional + (program.Is64Bit() ? 112 : 96) + 8 * 11;
@@ -37,9 +35,9 @@ ResourcePatcher::ResourcePatcher(std::vector<std::uint8_t> data)
         std::fill_n(m_file.begin() + file.U32(bound), file.U32(bound + 4), std::uint8_t(0));
         std::fill_n(m_file.begin() + std::ptrdiff_t(bound), 8, std::uint8_t(0));
     }
-    for (std::size_t i = 0; i < 40; ++i) {
+    for (std::size_t i = 0; i < 40 && !m_problem; ++i) {
         if (file.U8(m_newHeader + i))
-            throw Error("something lies behind the sections");
+            m_problem = "something lies behind the sections";
     }
     std::uint32_t end = file.U32(optional + 56);
     for (int i = 0; i < sections; ++i) {
@@ -227,7 +225,35 @@ void ResourcePatcher::AddTexts(PE const& texts)
                 resource.type == PE::Name { PE::String, {} } ? WithZeros(resource.data) : std::vector<std::uint8_t>(resource.data.Data(), resource.data.Data() + resource.data.Size()));
         }
     }
+    SetResources(writer);
+}
+
+void ResourcePatcher::ReplaceAll(Change const& change)
+{
+    ResourceWriter writer;
+    Bytes const file(m_file);
+    PE const program(file);
+    for (auto const& resource : program.Resources()) {
+        auto data = change(resource);
+        writer.Add(resource.type, resource.name, resource.language, data ? std::move(*data) : std::vector<std::uint8_t>(resource.data.Data(), resource.data.Data() + resource.data.Size()));
+    }
+    // The only section of all
+    if (file.U16(m_header + 6) == 1) {
+        m_newHeader -= 40;
+        auto const address = file.U32(m_newHeader + 12);
+        auto const offset = file.U32(m_newHeader + 20);
+        if (program.AddressOf(PE::Directory::Resources) != address || offset < m_newHeader + 40 || offset > m_file.size())
+            throw Error("something lies before the resources");
+        m_address = address;
+        m_isLastReplaced = true;
+    }
+    SetResources(writer);
+}
+
+void ResourcePatcher::SetResources(ResourceWriter const& writer)
+{
     m_section = writer.Finish(m_address);
+    PE const program((Bytes(m_file)));
     std::size_t const directory = m_header + 24 + (program.Is64Bit() ? 112 : 96) + 8 * std::size_t(PE::Directory::Resources);
     Write32(directory, m_address);
     Write32(directory + 4, std::uint32_t(m_section.size()));
@@ -237,7 +263,11 @@ std::vector<std::uint8_t> ResourcePatcher::Finish()
 {
     if (m_section.empty())
         return m_file;
-    auto const offset = Align(m_file.size(), std::max(m_fileAlignment, m_memoryAlignment)); // some map it as it is
+    if (m_problem && !m_isLastReplaced)
+        throw Error(m_problem);
+    if (m_isLastReplaced)
+        m_file.resize(Bytes(m_file).U32(m_newHeader + 20));
+    auto const offset = m_isLastReplaced ? std::uint32_t(m_file.size()) : Align(m_file.size(), std::max(m_fileAlignment, m_memoryAlignment)); // some map it as it is
     auto const size = std::uint32_t(m_section.size());
     m_file.resize(offset);
     m_file.insert(m_file.end(), m_section.begin(), m_section.end());
@@ -249,7 +279,8 @@ std::vector<std::uint8_t> ResourcePatcher::Finish()
     Write32(m_newHeader + 16, Align(size, m_fileAlignment));
     Write32(m_newHeader + 20, offset);
     Write32(m_newHeader + 36, 0x40000040); // data to read
-    Write16(m_header + 6, std::uint32_t(m_file[m_header + 6] | m_file[m_header + 7] << 8) + 1);
+    if (!m_isLastReplaced)
+        Write16(m_header + 6, std::uint32_t(m_file[m_header + 6] | m_file[m_header + 7] << 8) + 1);
     Write32(m_header + 24 + 56, Align(m_address + size, m_memoryAlignment)); // of all
     Write32(m_header + 24 + 64, 0);                                          // the checksum, which nobody checks
     return std::move(m_file);

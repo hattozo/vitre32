@@ -3,6 +3,9 @@
 
 #include "Image.h"
 #include "PortableExecutable.h"
+#include "ResourceWriter.h"
+
+#include <functional>
 
 namespace Vitre::Import {
 
@@ -24,10 +27,16 @@ public:
     // programs since Windows Vista have them, as Wine doesn't look there. For nothing
     // else at the same time.
     void AddTexts(PortableExecutable const& texts);
+    // Every resource goes through `change`, which returns nothing for those that stay
+    // as they are. Also for nothing else at the same time. In a file with nothing but
+    // resources, the new ones take the place of the old ones.
+    using Change = std::function<std::optional<std::vector<std::uint8_t>>(PortableExecutable::Resource const&)>;
+    void ReplaceAll(Change const& change);
 
     std::vector<std::uint8_t> Finish();
 
 private:
+    void SetResources(ResourceWriter const&);
     struct Entry { // of the table that says where a resource is
         std::uint32_t type;
         std::uint32_t id;
@@ -43,6 +52,8 @@ private:
     std::size_t m_header { 0 };
     std::size_t m_newHeader { 0 }; // of the section
     std::uint32_t m_address { 0 }; // of the section, in memory
+    char const* m_problem { nullptr }; // why no section can be added
+    bool m_isLastReplaced { false }; // instead of adding a section
     std::uint32_t m_fileAlignment { 0 };
     std::uint32_t m_memoryAlignment { 0 };
 };

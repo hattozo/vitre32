@@ -7,3 +7,4 @@ Icon=freecell
 Categories=Game;CardGame;
 StartupWMClass=org.vitre32.FreeCell
 OnlyShowIn=Vitre32;
+X-Vitre32-WMClass-Vista=freecell.exe
