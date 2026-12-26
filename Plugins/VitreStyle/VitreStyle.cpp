@@ -179,7 +179,7 @@ void VitreStyle::polish(QWidget* widget)
         view->viewport()->setAttribute(Qt::WA_Hover);
     if (widget->inherits("QTipLabel")) {
         bool const isVista = HasVistaControls(CurrentTheme());
-        widget->setContentsMargins(isVista ? QMargins(5, 1, 5, 2) : QMargins(2, 1, 2, 1));
+        widget->setContentsMargins(isVista ? QMargins(3, 0, 4, 0) : QMargins(2, 1, 2, 1));
         if (isVista)
             widget->setAttribute(Qt::WA_TranslucentBackground); // round corners
     }

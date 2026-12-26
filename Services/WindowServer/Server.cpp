@@ -380,7 +380,7 @@ void Server::LoadAppearance()
     bool const shadows = settings.GetBool("Appearance", "Shadows").value_or(false);
     m_hasShadow[std::size_t(ShadowOf::Window)] = settings.GetBool("Appearance", "WindowShadows").value_or(shadows) || HasGlass(); // which always has one
     m_hasShadow[std::size_t(ShadowOf::Menu)] = settings.GetBool("Appearance", "MenuShadows").value_or(shadows || XdgPaths::IsSince("XP"));
-    m_hasShadow[std::size_t(ShadowOf::Tooltip)] = settings.GetBool("Appearance", "TooltipShadows").value_or(shadows || XdgPaths::IsSince("XP"));
+    m_hasShadow[std::size_t(ShadowOf::Tooltip)] = settings.GetBool("Appearance", "TooltipShadows").value_or(shadows || XdgPaths::Edition() == "XP"); // Windows Vista has none again
     auto const geometry = settings.Get("Appearance", "ShowGeometry").value_or("");
     m_showGeometry = geometry == "OnMoveAndResize" ? ShowGeometry::MoveAndResize
         : geometry == "OnMoveOnly"                 ? ShowGeometry::Move

@@ -72,7 +72,7 @@ void EffectsTab::Load(ConfigFile const& settings)
     bool const isXp = XdgPaths::IsSince("XP"); // which have these
     bool const shadows = settings.GetBool("Appearance", "Shadows").value_or(false);
     for (auto const& [key, box] : m_switches)
-        box->setChecked(settings.GetBool("Appearance", key).value_or(std::string_view(key).ends_with("Shadows") ? shadows || (isXp && (std::string_view(key) == "IconLabelShadows" || std::string_view(key) == "MenuShadows" || std::string_view(key) == "TooltipShadows")) : true));
+        box->setChecked(settings.GetBool("Appearance", key).value_or(std::string_view(key).ends_with("Shadows") ? shadows || (isXp && (std::string_view(key) == "IconLabelShadows" || std::string_view(key) == "MenuShadows" || (std::string_view(key) == "TooltipShadows" && !XdgPaths::IsSince("Vista")))) : true));
     auto const effect = settings.Get("Appearance", "MenuEffect").value_or("Fade");
     // Glass always has a shadow.
     bool const isGlass = ThemeWatcher::Instance().Current().HasGlass();

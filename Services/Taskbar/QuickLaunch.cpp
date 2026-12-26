@@ -71,7 +71,7 @@ void QuickLaunch::Load()
         button->SetFlat(true);
         button->setFixedSize(23, 22);
         button->setIcon(isShowDesktop ? QIcon::fromTheme(QStringLiteral("user-desktop")) : Launcher::IconFor(entry));
-        button->setToolTip(isShowDesktop ? tr("Show Desktop") : QString::fromStdString(entry->name));
+        button->setToolTip(isShowDesktop ? (XdgPaths::IsSince("Vista") ? tr("Show desktop") : tr("Show Desktop")) : QString::fromStdString(entry->name));
         button->setContextMenuPolicy(Qt::CustomContextMenu);
         connect(button, &QAbstractButton::clicked, this, [this, id] {
             if (id == s_showDesktop)

@@ -8,6 +8,7 @@
 #include <linux/input-event-codes.h>
 
 #include <array>
+#include <unistd.h>
 
 using namespace Vitre;
 using namespace Vitre::Test;
@@ -96,8 +97,16 @@ TEST(ButtonsLightUpSlowly)
     constexpr std::uint32_t normal = 0xb43c3c;
     constexpr std::uint32_t hot = 0xff3c00;
     int const beside = Close - 14; // the glyph is white
-    CHECK(client.WaitFor([&] { return IsNear(seen(beside, Buttons), normal); }));
-    auto const above = seen(Close, Top - 4);
+    // Not while the window is still opening, when the color only passes by
+    int still = 0;
+    std::uint32_t above = 0;
+    CHECK(client.WaitFor([&] {
+        ::usleep(20000);
+        auto const now = seen(Close, Top - 4);
+        still = now == above && IsNear(seen(beside, Buttons), normal) ? still + 1 : 0;
+        above = now;
+        return still >= 5;
+    }));
     client.MovePointer(Close, Buttons);
     bool between = false;
     CHECK(client.WaitFor([&] {

@@ -66,7 +66,7 @@ QPalette MakeToolTipPalette(Theme const& theme)
     auto palette = WithSurface(theme, R::InfoWindow, R::InfoText);
     // Gray in Windows Vista
     if (auto const* skin = theme.GetSkin(); skin && skin->Has("startmiddle::button")) {
-        for (auto role : { QPalette::WindowText, QPalette::Text, QPalette::ButtonText })
+        for (auto role : { QPalette::WindowText, QPalette::Text, QPalette::ButtonText, QPalette::ToolTipText })
             palette.setColor(role, ToQColor(skin->ColorOf("tooltip.standard", "textcolor", theme[R::InfoText])));
     }
     return palette;
