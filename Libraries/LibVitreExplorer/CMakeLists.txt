@@ -4,6 +4,7 @@ add_library(LibVitreExplorer STATIC
     FileTable.cpp
     GroupedFiles.cpp
     LibraryBar.cpp
+    Favorites.cpp
     LibraryLocations.cpp
     SearchResults.cpp
     VistaBars.cpp

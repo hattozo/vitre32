@@ -102,7 +102,7 @@ QString NetworkApplet::Speed() const
 void NetworkApplet::Update()
 {
     bool const isWanted = IsWanted();
-    setFixedSize(TrayCell());
+    FitTrayCell(*this);
     m_timer.setInterval(isWanted ? 500 : 5000);
     auto const now = isWanted ? Read() : State {};
     bool const isSame = now.adapter == m_state.adapter;

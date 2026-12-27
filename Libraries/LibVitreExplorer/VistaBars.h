@@ -277,19 +277,24 @@ public:
         QString path;
         bool isHeading { false }; // of a group, in Windows 7
         bool isHere { false };    // what the window shows
+        bool isFavorite { false };
     };
-    void SetLinks(QList<Link>);
+    // `here` is the place that can be added to the favorites.
+    void SetLinks(QList<Link>, QString const& here = {});
 
     QPoint DroppedAt() const { return m_droppedAt; } // on the screen
 
 Q_SIGNALS:
     void Chosen(QString const& path);
     void Dropped(QStringList const& files, QString const& directory, bool move);
+    void FavoritesChanged();
 
 protected:
     void paintEvent(QPaintEvent*) override;
+    void mousePressEvent(QMouseEvent*) override;
     void mouseMoveEvent(QMouseEvent*) override;
     void mouseReleaseEvent(QMouseEvent*) override;
+    void contextMenuEvent(QContextMenuEvent*) override;
     void leaveEvent(QEvent*) override;
     void dragEnterEvent(QDragEnterEvent*) override;
     void dragMoveEvent(QDragMoveEvent*) override;
@@ -297,6 +302,7 @@ protected:
     void dragLeaveEvent(QDragLeaveEvent*) override
     {
         m_hovered = -1;
+        m_insert = -1;
         update();
     }
     QString PlaceOf(int row) const;
@@ -308,7 +314,18 @@ private:
     QList<Link> m_all;
     QStringList m_closed; // groups, by name
     void Hide();
+    QRect RowAt(int) const;
+    // Before which row of the favorites something would be put, or -1
+    int InsertAt(QPoint, QStringList const& places, bool isFolderPossible) const;
+    void Toggle(int row);
+    void Rename(int row);
+    void Changed();
+
+    QString m_here;
     int m_hovered { -1 };
+    int m_insert { -1 };
+    QPoint m_pressedAt;
+    int m_pressed { -1 };
 };
 
 // "Folders", which shows and hides the tree

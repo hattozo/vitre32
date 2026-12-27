@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "PowerManager.h"
 
+#include "Balloon.h"
+#include "BatteryApplet.h"
 #include "ShutDownWindow.h"
 
 #include <LibVitreCore/Log.h>
@@ -8,17 +10,22 @@
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreShell/Power.h>
 
-#include <QCoreApplication>
+#include <QApplication>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDBusVariant>
+#include <QDialog>
 #include <QGuiApplication>
+#include <QPainter>
+#include <QPushButton>
 #include <QScreen>
+#include <QStandardPaths>
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace Vitre {
 
@@ -41,6 +48,11 @@ PowerManager::PowerManager(ShellClient& shell)
     if (!qEnvironmentVariableIsSet("VITRE_NESTED"))
         KeepButtons();
     PowerChanged();
+    // Not before the icon is there that a warning points to
+    QTimer::singleShot(3000, this, [this] {
+        m_isReady = true;
+        PowerChanged();
+    });
 }
 
 // Otherwise, logind turns the computer off when its button is pressed.
@@ -132,24 +144,39 @@ void PowerManager::PowerChanged()
     if (!isInUse) {
         m_warnedAt = 101;
         m_countdown.stop();
+        delete m_reserve;
+        TakeBack();
         return;
     }
+    if (!m_isReady)
+        return;
     // As in Windows, once when it gets low and once when it is almost empty.
-    if (status.percent <= options.critical && m_warnedAt > options.critical) {
+    bool const isSeven = XdgPaths::IsSince("7");
+    bool const isCritical = status.percent <= options.critical;
+    if (isCritical && m_warnedAt > options.critical) {
+        bool const wasWarned = m_reserve != nullptr;
         m_warnedAt = options.critical;
-        using What = PowerOptions::Do;
-        auto const then = options.whenCritical == What::StandBy ? tr("The computer goes on standby in one minute.")
-            : options.whenCritical == What::Hibernate           ? tr("The computer hibernates in one minute.")
-            : options.whenCritical == What::ShutDown            ? tr("The computer shuts down in one minute.")
-                                                                : QString();
-        Alarm(tr("Critical Battery Alarm"), (status.isUps ? tr("The power has failed, and the UPS is almost empty. Save your work now.") : tr("The battery is almost empty. Save your work, and plug the computer in.")) + (then.isEmpty() ? QString() : QLatin1Char(' ') + then));
+        if (isSeven && options.whenCritical >= PowerOptions::Do::StandBy)
+            ShowReserve(options);
+        else
+            Warn(status, options);
+        if (!wasWarned || !isSeven)
+            Sound::Play(HasAlarm("CriticalBatteryAlarm") ? "CriticalBatteryAlarm" : "SystemExclamation");
+        // Windows doesn't wait, but whoever has only just unplugged it has had no warning.
         m_countdown.start();
+    } else if (isSeven && !isCritical && status.percent <= options.reserve && m_warnedAt > options.reserve && options.whenCritical >= PowerOptions::Do::StandBy) {
+        m_warnedAt = options.reserve;
+        ShowReserve(options);
+        Sound::Play(HasAlarm("CriticalBatteryAlarm") ? "CriticalBatteryAlarm" : "SystemExclamation");
     } else if (status.percent <= options.low && m_warnedAt > options.low) {
         m_warnedAt = options.low;
-        Alarm(tr("Low Battery"), status.isUps ? tr("The power has failed, and the UPS is almost empty. Save your work and shut down the computer.")
-                                              : tr("You should change your battery or switch to outlet power immediately to keep from losing your work."));
+        Warn(status, options);
+        Sound::Play(HasAlarm("LowBatteryAlarm") ? "LowBatteryAlarm" : "SystemExclamation");
     }
 }
+
+// Windows 2000 has no sounds of their own for them.
+bool PowerManager::HasAlarm(char const* event) { return Sound::FileFor(event, Sound::CurrentScheme()).has_value(); }
 
 static QDBusMessage Notification(uint replaces, QString const& icon, QString const& title, QString const& text, int urgency, int time)
 {
@@ -158,10 +185,129 @@ static QDBusMessage Notification(uint replaces, QString const& icon, QString con
     return message;
 }
 
-void PowerManager::Alarm(QString const& title, QString const& text)
+// The balloon, which belongs to the icon of the battery
+void PowerManager::Warn(Battery::Status const& status, PowerOptions const& options)
 {
-    QDBusConnection::sessionBus().call(Notification(0, QStringLiteral("dialog-warning"), title, text, 2, -1), QDBus::NoBlock);
-    Sound::Play("SystemExclamation");
+    bool const isCritical = status.percent <= options.critical;
+    QString title;
+    QString text;
+    QString icon = QStringLiteral("dialog-warning");
+    if (XdgPaths::IsSince("Vista") && !status.isUps) {
+        bool const isWorn = status.isWorn && Battery::WarnsOfWear();
+        title = isWorn ? tr("Consider replacing your battery") : Battery::Describe(status);
+        text = isWorn ? tr("Your battery can't hold a full charge and is low (%1%).  To continue using your computer, either plug it in, or shut it down and then replace your battery.").arg(status.percent)
+                      : tr("Your battery is low (%1%). If you need to continue using your computer, either plug in your computer, or shut it down and then change the battery.").arg(status.percent);
+        auto const file = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + QStringLiteral("/vitre32-battery.png");
+        if (Battery::LargePicture(status).save(file))
+            icon = file;
+    } else if (isCritical) {
+        using What = PowerOptions::Do;
+        auto const then = options.whenCritical == What::StandBy ? tr("The computer goes on standby in one minute.")
+            : options.whenCritical == What::Hibernate           ? tr("The computer hibernates in one minute.")
+            : options.whenCritical == What::ShutDown            ? tr("The computer shuts down in one minute.")
+                                                                : QString();
+        title = tr("Critical Battery Alarm");
+        text = (status.isUps ? tr("The power has failed, and the UPS is almost empty. Save your work now.") : tr("The battery is almost empty. Save your work, and plug the computer in.")) + (then.isEmpty() ? QString() : QLatin1Char(' ') + then);
+    } else {
+        title = tr("Low Battery");
+        text = status.isUps ? tr("The power has failed, and the UPS is almost empty. Save your work and shut down the computer.")
+                            : tr("You should change your battery or switch to outlet power immediately to keep from losing your work.");
+    }
+    auto message = Notification(m_warning, icon, title, text, 2, -1);
+    auto arguments = message.arguments();
+    if (XdgPaths::IsSince("7"))
+        arguments[0] = QStringLiteral("Vitre32.Power"); // the name of its icon
+    auto hints = arguments[6].toMap();
+    hints.insert(QStringLiteral("suppress-sound"), true);
+    if (XdgPaths::IsSince("XP") && !XdgPaths::IsSince("7")) {
+        for (auto const* widget : QApplication::allWidgets()) {
+            if (auto const* icon = qobject_cast<BatteryApplet const*>(widget); icon && icon->isVisible())
+                hints.insert(QStringLiteral("x-vitre32-anchor"), PlaceInTray(*icon));
+        }
+    }
+    arguments[6] = hints;
+    message.setArguments(arguments);
+    auto* watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher] {
+        watcher->deleteLater();
+        if (QDBusPendingReply<uint> const reply = *watcher; !reply.isError())
+            m_warning = reply.value();
+        if (!m_wasInUse)
+            TakeBack(); // it was plugged in meanwhile
+    });
+}
+
+// There is no reason for it any more.
+void PowerManager::TakeBack()
+{
+    auto const id = std::exchange(m_warning, 0u);
+    if (!id)
+        return;
+    auto message = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.Notifications"), QStringLiteral("/org/freedesktop/Notifications"), QStringLiteral("org.freedesktop.Notifications"), QStringLiteral("CloseNotification"));
+    message << id;
+    QDBusConnection::sessionBus().call(message, QDBus::NoBlock);
+}
+
+// "Reserved Battery Level" of Windows 7, measured there
+class ReserveWindow final : public QDialog {
+public:
+    ReserveWindow(Battery::Status const& status, QString const& text)
+        : m_picture(Battery::LargePicture(status))
+        , m_text(text)
+    {
+        setAttribute(Qt::WA_DeleteOnClose);
+        setWindowTitle(PowerManager::tr("Reserved Battery Level"));
+        setFixedSize(350, 132);
+        auto* ok = new QPushButton(PowerManager::tr("OK"), this);
+        ok->setGeometry(273, 101, 66, 22);
+        ok->setDefault(true);
+        connect(ok, &QPushButton::clicked, this, &QWidget::close);
+        setAccessibleDescription(text);
+        SetWindowProgram(*this, QStringLiteral("org.vitre32.PowerOptions"));
+    }
+    void SetText(QString const& text)
+    {
+        m_text = text;
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        painter.fillRect(rect(), palette().window());
+        painter.fillRect(0, 0, width(), 91, palette().base());
+        painter.fillRect(0, 91, width(), 1, QColor(223, 223, 223));
+        painter.drawPixmap(17, 10, m_picture);
+        painter.setPen(QColor(0, 51, 153));
+        auto large = font();
+        large.setPixelSize(16);
+        painter.setFont(large);
+        painter.drawText(QRect(52, 10, width() - 60, 24), Qt::AlignLeft | Qt::AlignVCenter, PowerManager::tr("Plug in or find another power source"));
+        painter.setFont(font());
+        painter.setPen(palette().color(QPalette::Text));
+        painter.drawText(QRect(52, 47, 280, 40), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, m_text);
+    }
+
+private:
+    QPixmap const m_picture;
+    QString m_text;
+};
+
+void PowerManager::ShowReserve(PowerOptions const& options)
+{
+    using What = PowerOptions::Do;
+    auto const& status = m_battery.Current();
+    auto const text = (options.whenCritical == What::ShutDown ? tr("Your battery power is low (%1%). If you don't plug in your computer soon, it will shut down automatically.")
+            : options.whenCritical == What::Hibernate         ? tr("Your battery power is low (%1%). If you don't plug in your computer soon, it will hibernate automatically.")
+                                                              : tr("Your battery power is low (%1%). If you don't plug in your computer soon, it will sleep automatically."))
+                          .arg(status.percent);
+    if (m_reserve) {
+        static_cast<ReserveWindow*>(m_reserve.data())->SetText(text);
+        return;
+    }
+    m_reserve = new ReserveWindow(status, text);
+    m_reserve->show();
 }
 
 // Only asks the monitors once that is needed.

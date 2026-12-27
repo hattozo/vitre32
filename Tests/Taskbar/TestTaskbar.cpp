@@ -294,7 +294,7 @@ TEST(LendsAnIcon)
         return output;
     };
     auto const before = client.Screenshot();
-    CHECK(call("PlaceOf Nobody Nobody 0") == "(-1,)\n");
+    CHECK(call("ShowFor 6 Nobody Nobody 0") == "(-1,)\n");
     int place = 0;
     CHECK(std::sscanf(call("LendIcon 7 Nobody '@ay []'").c_str(), "(%d,)", &place) == 1 && place > 8 && place < 640);
     auto const isThere = [&] {

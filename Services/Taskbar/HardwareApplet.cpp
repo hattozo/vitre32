@@ -53,7 +53,7 @@ HardwareApplet::HardwareApplet(QWidget* parent)
     qDBusRegisterMetaType<Interfaces>();
     qDBusRegisterMetaType<Objects>();
     setFixedSize(TrayCell());
-    connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, [this] { setFixedSize(TrayCell()); });
+    connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, [this] { FitTrayCell(*this); });
     hide();
     setToolTip(XdgPaths::Edition() == "2000" ? tr("Unplug or Eject Hardware") : tr("Safely Remove Hardware"));
     m_soon.setSingleShot(true);

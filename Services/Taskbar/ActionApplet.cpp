@@ -108,10 +108,10 @@ void ActionApplet::Update()
 {
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
     setVisible(XdgPaths::IsSince("7") && settings.GetBool("Taskbar", "ShowActionCenter").value_or(true));
-    setFixedSize(TrayCell());
+    FitTrayCell(*this);
     setToolTip(Summary(m_watcher.Issues()));
     int const important = int(std::ranges::count_if(m_watcher.Issues(), &Issue::isImportant));
-    if (important > std::exchange(m_told, important) && isVisible())
+    if (important > std::exchange(m_told, important) && !isHidden())
         ShowBalloon(*this, QStringLiteral("action-center-error"), tr("View messages in Action Center"), tr("Click to view messages about your computer."));
     update();
 }

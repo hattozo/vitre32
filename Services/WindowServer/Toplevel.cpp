@@ -546,6 +546,8 @@ void Toplevel::SetMinimized(bool minimized)
             m_server.Motions().Open(*this);
     } else {
         m_server.GetInput().Forget(this);
+        // The pointer is still where the button was, which would be lit when it returns.
+        SetButtons(-1, -1);
         if (m_server.FocusedToplevel() == this)
             m_server.FocusMostRecent();
         m_server.Motions().ToFront(*this);

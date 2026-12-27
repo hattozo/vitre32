@@ -3,6 +3,7 @@
 
 #include "Banner.h"
 
+#include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
 
 #include <QDBusConnection>
@@ -188,9 +189,11 @@ Battery::Status Battery::ReadApm()
     return status;
 }
 
+bool Battery::WarnsOfWear() { return XdgPaths::IsSince("7") && ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).GetBool("Power", "WarnOfWear").value_or(true); }
+
 QString Battery::Describe(Status const& status)
 {
-    if (status.isWorn && XdgPaths::IsSince("7")) {
+    if (status.isWorn && WarnsOfWear()) {
         auto better = status;
         better.isWorn = false;
         return Describe(better) + QLatin1Char('\n') + tr("Consider replacing your battery.");
@@ -231,11 +234,20 @@ QPixmap Battery::LargePicture(Battery::Status const& status)
         return QIcon::fromTheme(Battery::IconFor(status), QIcon::fromTheme(QStringLiteral("battery"))).pixmap(32, 32);
     auto const at = [&](int number) { return s_levels.copy(number * size, 0, size, size); };
     int const percent = std::clamp(status.percent, 0, 100);
-    auto picture = percent > 25 || !status.isInUse ? at(std::min(9, percent / 10)) : percent > 10 ? at(10 + percent / 10) : at(19 + percent / 5);
-    if (!status.isInUse) {
-        QPainter painter(&picture);
-        painter.drawPixmap(0, 0, at(s_levels.width() / size - 1));
-    }
+    // Behind them are one with a cross, and the signs that lie on the others.
+    int const last = s_levels.width() / size - 1;
+    bool const isLow = status.isInUse && percent <= Low;
+    bool const isWorn = status.isWorn && WarnsOfWear();
+    auto picture = isWorn                                                              ? at(last - 3)
+        : !status.isInUse || percent > (XdgPaths::IsSince("7") ? Low : 25) ? at(std::min(9, percent / 10))
+        : percent > Reserve                                                            ? at(10 + (percent > Low ? percent / 10 : 0))
+                                                                                       : at(19 + percent / 5);
+    QPainter painter(&picture);
+    if (!status.isInUse)
+        painter.drawPixmap(0, 0, at(last));
+    else if (isLow && !isWorn)
+        painter.drawPixmap(0, 0, at(percent <= Reserve ? last - 1 : last - 2));
+    painter.end();
     return picture;
 }
 

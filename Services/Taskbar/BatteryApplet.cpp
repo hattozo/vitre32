@@ -45,7 +45,7 @@ void BatteryApplet::Update()
 {
     auto const& status = m_battery.Current();
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
-    setFixedSize(TrayCell());
+    FitTrayCell(*this);
     // While there is other power, only if the user always wants to see it.
     setVisible(status.isPresent && (status.isInUse || settings.GetBool("Taskbar", "ShowPower").value_or(true)));
     setToolTip(Battery::Describe(status));
@@ -64,12 +64,15 @@ static QPixmap TrayPicture(Battery::Status const& status)
     auto const at = [&](int number) { return s_row.copy(number * size, 0, size, size); };
     bool const isSeven = XdgPaths::IsSince("7");
     int const percent = std::clamp(status.percent, 0, 100);
+    bool const isWorn = status.isWorn && Battery::WarnsOfWear();
+    if (!status.isInUse && isWorn)
+        return at(31);
     if (!status.isInUse)
         return at(status.isCharging && !isSeven ? 19 + std::min(9, percent / 10) : 32 + percent / 10);
     auto picture = at(isSeven ? (percent * 8 + 50) / 100 : std::min(9, percent / 10));
-    if (percent <= 10) {
+    if (percent <= Battery::Low || isWorn) {
         QPainter painter(&picture);
-        painter.drawPixmap(0, 0, at((isSeven ? 18 : 16) + (percent <= 5 ? 1 : 0)));
+        painter.drawPixmap(0, 0, at((isSeven ? 18 : 16) + (percent <= Battery::Reserve || isWorn ? 1 : 0)));
     }
     return picture;
 }

@@ -3,6 +3,7 @@
 #include "SessionEnd.h"
 #include "Look.h"
 #include "TaskbarWindow.h"
+#include "TrayWidget.h"
 
 #include <LibVitreCore/Log.h>
 #include <LibVitreShell/StartSound.h>
@@ -54,6 +55,19 @@ public:
             icon.setProperty(Vitre::HeldProperty, false);
             icon.setAttribute(Qt::WA_UnderMouse, icon.rect().contains(icon.mapFromGlobal(static_cast<QMouseEvent*>(event)->globalPosition().toPoint())));
             icon.update();
+        }
+        // Moved far enough, an icon is dragged instead.
+        if (event->type() == QEvent::MouseMove && m_held && m_press && object == m_held && m_press->button() == Qt::LeftButton) {
+            auto const& move = static_cast<QMouseEvent&>(*event);
+            auto* tray = Vitre::TrayWidget::Instance();
+            if (tray && (move.globalPosition() - m_press->globalPosition()).manhattanLength() >= s_dragDistance && tray->BeginDrag(*m_held, move.globalPosition().toPoint())) {
+                m_held->setProperty(Vitre::HeldProperty, false);
+                m_held->update();
+                m_held = nullptr;
+                m_press.reset();
+                m_menu.reset();
+            }
+            return true;
         }
         bool const isPress = event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick;
         if (!isPress && event->type() != QEvent::MouseButtonRelease && event->type() != QEvent::ContextMenu)
@@ -108,6 +122,7 @@ private:
         return !still;
     }
 
+    static constexpr int s_dragDistance = 5;
     QPointer<QWidget> m_last;
     QPointer<QWidget> m_held;
     std::unique_ptr<QMouseEvent> m_press;

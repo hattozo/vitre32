@@ -290,7 +290,7 @@ void TaskbarWindow::ApplySkin()
     // The place of an icon has another size at the side of the screen.
     for (auto* cell : { static_cast<QWidget*>(findChild<HardwareApplet*>()), static_cast<QWidget*>(findChild<ActionApplet*>()), static_cast<QWidget*>(findChild<NetworkApplet*>()), static_cast<QWidget*>(findChild<BatteryApplet*>()) }) {
         if (HasSevenLook() && cell)
-            cell->setFixedSize(TrayCell());
+            FitTrayCell(*cell);
     }
     if (auto* icons = findChild<TrayWidget*>())
         icons->UpdateSizes();
@@ -370,20 +370,26 @@ void TaskbarWindow::AddTray(QBoxLayout& layout)
         for (auto const& info : m_applets.Applets())
             row->addWidget(new AppletWidget(m_applets.CreateApplet(info.id), 17));
     }
-    row->addWidget(new TrayWidget);
+    auto* icons = new TrayWidget;
+    row->addWidget(icons);
     auto* volume = new VolumeApplet;
     connect(&m_shell, &ShellClient::VolumeKeyPressed, volume, &VolumeApplet::Step);
-    row->addWidget(new HardwareApplet);
-    row->addWidget(new ActionApplet);
     auto* network = new NetworkApplet;
     connect(network, &NetworkApplet::ViewNetworks, this, &WirelessWindow::Open);
-    // That of Windows 7 begins with the battery.
-    if (XdgPaths::IsSince("7"))
+    if (XdgPaths::IsSince("7")) {
+        // The user can put them in any order there, also between those of programs.
+        icons->AddOwn("Vitre32.Hardware", new HardwareApplet);
+        icons->AddOwn("Vitre32.ActionCenter", new ActionApplet);
+        icons->AddOwn("Vitre32.Power", new BatteryApplet);
+        icons->AddOwn("Vitre32.Network", network);
+        icons->AddOwn("Vitre32.Volume", volume);
+    } else {
+        row->addWidget(new HardwareApplet);
+        row->addWidget(new ActionApplet);
+        row->addWidget(network);
         row->addWidget(new BatteryApplet);
-    row->addWidget(network);
-    if (!XdgPaths::IsSince("7"))
-        row->addWidget(new BatteryApplet);
-    row->addWidget(volume);
+        row->addWidget(volume);
+    }
     auto* clock = new ClockWidget;
     clock->setProperty("vitreRow", QStringLiteral("Whole"));
     row->addWidget(clock);

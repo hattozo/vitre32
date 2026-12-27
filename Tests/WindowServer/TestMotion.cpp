@@ -149,6 +149,44 @@ TEST(MinimizedWindowsFlyToTheirButton)
     CHECK(client.WaitFor([&] { auto const image = client.Screenshot(); return image->At(30, 400) == Desktop && image->At(640, 340) == Green; }));
 }
 
+// The button that minimized it was lit when it came back, until the pointer was there.
+TEST(MinimizeButtonDoesNotStayLit)
+{
+    Client client;
+    client.StartInput();
+    client.MovePointer(100, 600);
+    TestWindow window(client, "Window", Green);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(640, 340) == Green && client.Window("Window"); }));
+    ::usleep(500000);
+    auto const title = [&] {
+        auto const image = client.Screenshot();
+        std::vector<std::uint32_t> pixels;
+        for (int y = 235; y < 265; ++y) {
+            for (int x = 640; x < 800; ++x)
+                pixels.push_back(image->At(x, y));
+        }
+        return pixels;
+    };
+    auto const before = title();
+    // The first one from the left that lights up
+    int button = 0;
+    for (int x = 650; x < 790 && !button; x += 6) {
+        client.MovePointer(x, 255);
+        client.Sync();
+        ::usleep(300000);
+        if (title() != before)
+            button = x + 4;
+    }
+    CHECK(button > 0);
+    client.Click(button, 255, BTN_LEFT);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(640, 340) == Desktop; }));
+    client.MovePointer(100, 600);
+    zwlr_foreign_toplevel_handle_v1_unset_minimized(client.Window("Window")->handle);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(640, 340) == Green; }));
+    ::usleep(600000);
+    CHECK(title() == before);
+}
+
 // Its translucent parts must not be drawn twice on the way.
 TEST(PeekLeavesTheWindowAsItIs)
 {

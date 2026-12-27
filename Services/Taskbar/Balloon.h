@@ -15,7 +15,10 @@ inline int PlaceInTray(QWidget const& widget) { return widget.window()->width() 
 inline void ShowBalloon(QWidget const& widget, QString const& icon, QString const& title, QString const& text)
 {
     auto message = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.Notifications"), QStringLiteral("/org/freedesktop/Notifications"), QStringLiteral("org.freedesktop.Notifications"), QStringLiteral("Notify"));
-    message << QStringLiteral("Vitre32") << 0u << icon << title << text << QStringList() << QVariantMap { { QStringLiteral("x-vitre32-anchor"), PlaceInTray(widget) } } << 10000;
+    // One in the box with the hidden icons comes to the tray for it.
+    auto const id = widget.property("vitreTrayId").toString();
+    auto const hints = id.isEmpty() ? QVariantMap { { QStringLiteral("x-vitre32-anchor"), PlaceInTray(widget) } } : QVariantMap {};
+    message << (id.isEmpty() ? QStringLiteral("Vitre32") : id) << 0u << icon << title << text << QStringList() << hints << 10000;
     QDBusConnection::sessionBus().call(message, QDBus::NoBlock);
 }
 

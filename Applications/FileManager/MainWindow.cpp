@@ -10,6 +10,7 @@
 #include "ControlPages.h"
 #include "FileOperation.h"
 #include "InfoPanel.h"
+#include "Favorites.h"
 #include "FileTable.h"
 #include "FolderTree.h"
 #include "PropertiesDialog.h"
@@ -505,13 +506,27 @@ void MainWindow::CreateViews()
     m_list->setIconSize({ 16, 16 });
     SetUpView(*m_list);
 
-    m_computerModel = new QStandardItemModel(this);
+    // A drive can be dragged to the favorites, but never as files: all of it would be copied.
+    class DrivesModel final : public QStandardItemModel {
+    public:
+        using QStandardItemModel::QStandardItemModel;
+        QMimeData* mimeData(QModelIndexList const& indexes) const override
+        {
+            QStringList places;
+            for (auto const& index : indexes)
+                places << index.data(Qt::UserRole).toString();
+            return Favorites::MakeDrag(places);
+        }
+        Qt::DropActions supportedDragActions() const override { return Qt::CopyAction; }
+    };
+    m_computerModel = new DrivesModel(this);
     // Windows XP has groups of tiles.
     m_computer = m_isVista ? static_cast<QListView*>(new TileView(TileView::Look::Drives)) : TaskPane::IsAvailable() ? new TileView(TileView::Look::Groups) : static_cast<QListView*>(new IconView(false));
     m_computer->setObjectName(QStringLiteral("computer"));
     m_computer->setModel(m_computerModel);
     m_computer->setMovement(QListView::Static);
     m_computer->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    m_computer->setDragEnabled(m_isVista);
     connect(m_computer, &QAbstractItemView::activated, this, [this](QModelIndex const& index) {
         auto const path = index.data(Qt::UserRole).toString();
         UnmountedDrives::IsPlace(path) ? MountDrive(path) : OpenFolder(path);
@@ -1119,6 +1134,22 @@ void MainWindow::MakeSearchBar()
 void MainWindow::FillFavorites(QMenu& menu)
 {
     menu.clear();
+    if (m_isVista) {
+        // The same as at the left
+        auto const here = Here();
+        bool const known = Favorites::Has(here);
+        auto* change = menu.addAction(known ? tr("&Remove from Favorites") : tr("&Add to Favorites"), this, [this, known, here] {
+            known ? Favorites::Remove(here) : Favorites::Add({ here });
+            UpdateLinks();
+        });
+        change->setEnabled(known || Favorites::CanBe(here));
+        menu.addSeparator();
+        for (auto const& entry : Favorites::All()) {
+            if (Favorites::CanBe(entry.place))
+                menu.addAction(IconOfPlace(entry.place), entry.Name().replace(QLatin1Char('&'), QLatin1String("&&")), this, [this, place = entry.place] { Navigate(place); });
+        }
+        return;
+    }
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
     QStringList places;
     for (int i = 1; auto const place = settings.Get("Favorites", "Place" + std::to_string(i)); ++i)

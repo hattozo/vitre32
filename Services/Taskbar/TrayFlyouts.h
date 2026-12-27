@@ -64,8 +64,10 @@ protected:
     void showEvent(QShowEvent*) override;
 
 private:
+    class Check;
     int LinkArea() const;
 
+    Check* m_warn;
     Battery::Status m_status;
     Brightness* m_brightness { nullptr }; // since Windows 7
     bool m_hasBrightness { false };

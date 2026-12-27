@@ -76,10 +76,21 @@ inline constexpr char HeldProperty[] = "vitreHeld"; // the button of the mouse i
 inline QPointer<QWidget> IconOfClosed;
 inline bool IsPressed(QWidget const& widget) { return (widget.underMouse() || widget.property(HeldProperty).toBool()) && (QGuiApplication::mouseButtons() & (Qt::LeftButton | Qt::RightButton)); }
 
+// Which icon it is, for the order of all of them and for notifications (TrayWidget)
+inline constexpr char TrayIdProperty[] = "vitreTrayId";
+inline constexpr char InBoxProperty[] = "vitreInBox"; // that opens with the arrow
+inline bool IsTrayIconDragged = false; // then nothing lights up below the pointer
+// As large as its place, which the box decides itself.
+inline void FitTrayCell(QWidget& widget)
+{
+    if (!widget.property(InBoxProperty).toBool())
+        widget.setFixedSize(TrayCell());
+}
+
 inline QRect PaintTrayCell(QPainter& painter, QWidget const& widget, bool isPressed = false, int iconWidth = 16)
 {
     auto const area = widget.rect();
-    if (HasSevenLook() && (widget.underMouse() || isPressed)) {
+    if (HasSevenLook() && (widget.underMouse() || isPressed) && !IsTrayIconDragged) {
         QtCanvas canvas(painter);
         ThemeWatcher::Instance().Current().GetSkin()->Draw(canvas, FromQRect(area), "traynotify::toolbar.button", isPressed ? 2 : 1);
     }

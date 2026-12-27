@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "LibraryLocations.h"
 
+#include "Favorites.h"
+
 #include "LibraryBar.h"
 #include "VistaViews.h"
 
@@ -84,21 +86,6 @@ bool CanDropOn(QString const& place, QStringList const& files)
     return (place == LibrariesPlace || place == FavoritesPlace) && !files.isEmpty() && std::ranges::all_of(files, [](auto const& file) { return QFileInfo(file).isDir(); });
 }
 
-static void AddFavorites(QStringList const& folders)
-{
-    auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
-    QStringList known;
-    while (auto const place = settings.Get("Favorites", "Place" + std::to_string(known.size() + 1)))
-        known << QString::fromStdString(*place);
-    for (auto const& folder : folders) {
-        if (known.contains(folder))
-            continue;
-        known << folder;
-        settings.Set("Favorites", "Place" + std::to_string(known.size()), folder.toStdString());
-    }
-    settings.Save(XdgPaths::SettingsFile());
-}
-
 static void Include(Library library, QStringList const& folders)
 {
     for (auto const& folder : folders) {
@@ -119,7 +106,7 @@ void DropOn(QWidget& parent, QPoint at, QString const& place, QStringList const&
         return;
     }
     if (place == FavoritesPlace) {
-        AddFavorites(files);
+        Favorites::Add(files);
         changed();
         return;
     }

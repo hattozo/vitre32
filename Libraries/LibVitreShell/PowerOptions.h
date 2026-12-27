@@ -2,6 +2,7 @@
 #pragma once
 
 #include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/XdgPaths.h>
 
 #include <algorithm>
 #include <string>
@@ -17,7 +18,8 @@ struct PowerOptions {
     Do lid { Do::StandBy };
     // In percent, 0 for never. The second one leaves a minute to save.
     int low { 10 };
-    int critical { 3 };
+    int critical { XdgPaths::IsSince("Vista") ? 5 : 3 };
+    int reserve { 7 }; // since Windows 7, when a window says that it is about to happen
     Do whenCritical { Do::StandBy };
     // Of power-profiles-daemon: "power-saver", "balanced", "performance", or empty
     // to leave it as it is.
@@ -40,6 +42,7 @@ struct PowerOptions {
         read("CriticalAction", options.whenCritical);
         options.low = std::clamp(settings.GetInt("Power", "LowBattery").value_or(options.low), 0, 100);
         options.critical = std::clamp(settings.GetInt("Power", "CriticalBattery").value_or(options.critical), 0, 100);
+        options.reserve = std::clamp(settings.GetInt("Power", "ReserveBattery").value_or(options.reserve), 0, 100);
         options.profile = settings.Get("Power", "Profile").value_or("");
         options.profileOnBattery = settings.Get("Power", "ProfileBattery").value_or("");
         return options;

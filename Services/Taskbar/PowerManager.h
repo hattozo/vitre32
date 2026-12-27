@@ -8,7 +8,10 @@
 
 #include <QDBusUnixFileDescriptor>
 #include <QObject>
+#include <QPointer>
 #include <QTimer>
+
+class QDialog;
 
 namespace Vitre {
 
@@ -24,7 +27,10 @@ private:
     void Pressed(ShellClient::Shortcut);
     void Do(PowerOptions::Do);
     void PowerChanged();
-    void Alarm(QString const& title, QString const& text);
+    void Warn(Battery::Status const&, PowerOptions const&);
+    void TakeBack();
+    void ShowReserve(PowerOptions const&);
+    static bool HasAlarm(char const* event);
     void ChangeBrightness(int step);
     Brightness& Lights();
     void SetProfile(std::string const&);
@@ -36,8 +42,11 @@ private:
     int m_warnedAt { 101 }; // percent
     bool m_wasInUse { false };
     bool m_isFirst { true };
+    bool m_isReady { false };
     QDBusUnixFileDescriptor m_buttons; // while it is open, logind leaves them to us
     Brightness* m_lights { nullptr };
+    uint m_warning { 0 };        // the balloon about the battery
+    QPointer<QDialog> m_reserve; // the window that it is almost empty
     uint m_shown { 0 }; // the notification with the brightness
 };
 

@@ -333,6 +333,22 @@ public:
             }
         } else {
             for (auto const& [program, text] : Programs()) {
+                // Those of the system are there unless someone has hidden them.
+                static constexpr struct {
+                    char const* id;
+                    char const* name;
+                    char const* icon;
+                } own[] = { { "Vitre32.Volume", QT_TRANSLATE_NOOP("Vitre::SettingsPage", "Volume"), "notification-volume" }, { "Vitre32.Network", QT_TRANSLATE_NOOP("Vitre::SettingsPage", "Network"), "notification-network" },
+                    { "Vitre32.Power", QT_TRANSLATE_NOOP("Vitre::SettingsPage", "Power"), "notification-power" }, { "Vitre32.ActionCenter", QT_TRANSLATE_NOOP("Vitre::SettingsPage", "Action Center"), "notification-action-center" },
+                    { "Vitre32.Hardware", QT_TRANSLATE_NOOP("Vitre::SettingsPage", "Safely Remove Hardware"), "remove-hardware" } };
+                auto const* system = std::ranges::find_if(own, [&](auto const& each) { return program == QLatin1String(each.id); });
+                if (system != std::end(own)) {
+                    bool const isThere = settings.Get("TrayIcons", program.toStdString()).value_or("Show") == "Show";
+                    auto* row = new IconRow(QIcon::fromTheme(QLatin1String(system->icon), QIcon::fromTheme(QStringLiteral("preferences-system"))), tr(system->name), text, { tr("Show icon and notifications"), tr("Only show notifications") }, isThere ? 0 : 1);
+                    column->addWidget(row);
+                    m_rows << std::pair { program, row };
+                    continue;
+                }
                 bool const isShown = settings.Get("TrayIcons", program.toStdString()).value_or("Hide") == "Show";
                 auto const* entry = m_launcher.FindForWindow(program);
                 auto* row = new IconRow(entry ? Launcher::IconFor(entry) : QIcon::fromTheme(program, QIcon::fromTheme(QStringLiteral("application-x-executable"))), entry ? QString::fromStdString(entry->name) : program, text, { tr("Show icon and notifications"), tr("Only show notifications") }, isShown ? 0 : 1);

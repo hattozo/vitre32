@@ -5,6 +5,7 @@
 
 #include "ControlPages.h"
 #include "DiscImage.h"
+#include "Favorites.h"
 #include "FileTable.h"
 #include "DialogFrame.h"
 #include "FolderTree.h"
@@ -144,6 +145,7 @@ void MainWindow::CreateVistaPane()
     bool const isSeven = XdgPaths::IsSince("7");
     m_foldersTitle->setVisible(!isSeven);
     connect(m_links, &LinksPane::Chosen, this, [this](QString const& path) { Navigate(path); });
+    connect(m_links, &LinksPane::FavoritesChanged, this, &MainWindow::UpdateLinks);
     connect(m_links, &LinksPane::Dropped, this, [this](QStringList const& files, QString const& place, bool move) {
         DropOn(*this, m_links->DroppedAt(), place, files, move, [this, files](QString const& folder, bool isMove) { Q_EMIT m_folders->Dropped(files, folder, isMove); }, [this] {
             UpdateLinks();
@@ -386,7 +388,8 @@ void MainWindow::FitVista()
 
 void MainWindow::UpdateLinks()
 {
-    m_links->SetLinks(PlaceLinks(m_path == ControlPlace || IsLibrary() ? Here() : m_path, m_library, false));
+    auto const here = m_path == ControlPlace || IsLibrary() ? Here() : m_path;
+    m_links->SetLinks(PlaceLinks(here, m_library, false), here);
 }
 
 void MainWindow::ShowLibraryBar()
@@ -646,15 +649,13 @@ void MainWindow::UpdateCommands()
         if (!folder.isEmpty())
             commands << Command { {}, tr("Include in library"), {}, [this, folder](QMenu& menu) { AddToLibraryMenu(menu, folder); } };
         if (selected.size() == 1 && QFileInfo(selected.first()).isDir()) {
-            commands << Command { {}, tr("Add to Favorites"), [path = selected.first(), this] {
-                auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
-                int next = 1;
-                while (settings.Get("Favorites", "Place" + std::to_string(next)))
-                    ++next;
-                settings.Set("Favorites", "Place" + std::to_string(next), path.toStdString());
-                settings.Save(XdgPaths::SettingsFile());
-                UpdateLinks();
-            } };
+            if (!Favorites::Has(selected.first())) {
+                commands << Command { {}, tr("Add to Favorites"), [path = selected.first(), this] {
+                    Favorites::Add({ path });
+                    UpdateLinks();
+                    UpdateCommands();
+                } };
+            }
         }
         commands << Command { {}, tr("New folder"), trigger(m_newFolder) };
     }

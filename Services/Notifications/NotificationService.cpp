@@ -160,8 +160,8 @@ uint NotificationService::Notify(QString const& program, uint replaces, QString 
     } else {
         auto const bus = QDBusConnection::sessionBus();
         uint const process = calledFromDBus() ? bus.interface()->servicePid(message().service()).value() : 0;
-        auto question = QDBusMessage::createMethodCall(QStringLiteral("org.vitre32.Taskbar"), QStringLiteral("/Tray"), QStringLiteral("org.vitre32.Tray"), QStringLiteral("PlaceOf"));
-        question << notification.program << program << process;
+        auto question = QDBusMessage::createMethodCall(QStringLiteral("org.vitre32.Taskbar"), QStringLiteral("/Tray"), QStringLiteral("org.vitre32.Tray"), QStringLiteral("ShowFor"));
+        question << notification.id << notification.program << program << process;
         question.setAutoStartService(false);
         if (auto const answer = bus.call(question, QDBus::Block, 200); answer.type() == QDBusMessage::ReplyMessage)
             notification.anchor = answer.arguments().value(0).toInt();

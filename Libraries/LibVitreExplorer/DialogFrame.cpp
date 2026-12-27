@@ -3,6 +3,8 @@
 // the originals.
 #include "DialogFrame.h"
 
+#include "Favorites.h"
+
 #include "FileTable.h"
 #include "LibraryBar.h"
 #include "LibraryLocations.h"
@@ -55,7 +57,14 @@ QList<LinksPane::Link> PlaceLinks(QString const& here, std::optional<Library> co
             links << LinksPane::Link { IconOfPlace(path), NameOfPlace(path), path, false, path == here };
     };
     auto const recent = [&] { links << LinksPane::Link { QIcon::fromTheme(QStringLiteral("document-open-recent")), tr("Recent Places"), QStringLiteral("recent:/"), false, here == QLatin1String("recent:/") }; };
-    auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    auto const favorites = [&] {
+        for (auto const& entry : Favorites::All()) {
+            bool const isRecent = entry.place == QLatin1String("recent:/");
+            if (isRecent ? !isDialog || !IsSeven() : !Favorites::CanBe(entry.place))
+                continue;
+            links << LinksPane::Link { isRecent ? QIcon::fromTheme(QStringLiteral("document-open-recent")) : IconOfPlace(entry.place), entry.Name(), entry.place, false, entry.place == here, true };
+        }
+    };
     if (IsSeven()) {
         auto const heading = [&](char const* icon, char const* fallback, QString const& name, QString const& path = {}) {
             if (!links.isEmpty())
@@ -63,13 +72,7 @@ QList<LinksPane::Link> PlaceLinks(QString const& here, std::optional<Library> co
             links << LinksPane::Link { QIcon::fromTheme(QLatin1String(icon), QIcon::fromTheme(QLatin1String(fallback))), name, path, true, !path.isEmpty() && path == here };
         };
         heading("vitre32-favorites", "bookmarks", tr("Favorites"));
-        add(QStandardPaths::writableLocation(QStandardPaths::DesktopLocation));
-        add(QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
-        if (isDialog)
-            recent();
-        add(QDir::homePath());
-        for (int i = 1; i < 9; ++i)
-            add(QString::fromStdString(settings.Get("Favorites", "Place" + std::to_string(i)).value_or("")));
+        favorites();
         heading("vitre32-libraries", "folder-documents", tr("Libraries"), LibrariesPlace);
         for (auto const& each : Library::All()) {
             if (auto const path = ControlPlace + each.Page(); each.isShown)
@@ -87,12 +90,8 @@ QList<LinksPane::Link> PlaceLinks(QString const& here, std::optional<Library> co
         add(QStandardPaths::writableLocation(QStandardPaths::DesktopLocation));
         add(ComputerPlace);
     }
-    for (auto const place : { QStandardPaths::DocumentsLocation, QStandardPaths::PicturesLocation, QStandardPaths::MusicLocation, QStandardPaths::DownloadLocation })
-        add(QStandardPaths::writableLocation(place));
-    // Those of the menu Favorites
-    for (int i = 1; auto const place = settings.Get("Favorites", "Place" + std::to_string(i)); ++i)
-        add(QString::fromStdString(*place));
-    return links.mid(0, 12);
+    favorites();
+    return links;
 }
 
 namespace {
@@ -256,8 +255,9 @@ public:
         m_links = new LinksPane;
         QObject::connect(m_links, &LinksPane::Chosen, &dialog, [this](QString const& place) { m_parts->go(place); });
         QObject::connect(m_links, &LinksPane::Dropped, &dialog, [this](QStringList const& files, QString const& place, bool move) {
-            DropOn(m_parts->dialog, m_links->DroppedAt(), place, files, move, [files](QString const& folder, bool isMove) { TransferFiles(files, folder, isMove); }, [this] { m_links->SetLinks(PlaceLinks(m_place, m_shown, true)); });
+            DropOn(m_parts->dialog, m_links->DroppedAt(), place, files, move, [files](QString const& folder, bool isMove) { TransferFiles(files, folder, isMove); }, [this] { m_links->SetLinks(PlaceLinks(m_place, m_shown, true), m_place); });
         });
+        QObject::connect(m_links, &LinksPane::FavoritesChanged, &dialog, [this] { m_links->SetLinks(PlaceLinks(m_place, m_shown, true), m_place); });
         auto* area = new QScrollArea;
         area->setFrameStyle(QFrame::NoFrame);
         area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -337,7 +337,7 @@ public:
             address.ShowSearch(place.title);
         if (place.isLoading)
             address.Begin();
-        m_links->SetLinks(PlaceLinks(place.path, place.library, true));
+        m_links->SetLinks(PlaceLinks(place.path, place.library, true), place.library ? ControlPlace + place.library->Page() : place.path);
         bool const isInLibrary = IsSeven() && place.library && place.title.isEmpty();
         m_library->setVisible(isInLibrary);
         if (isInLibrary)

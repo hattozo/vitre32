@@ -2,6 +2,7 @@
 // The libraries of Windows 7. All places are measured in the original.
 #include "LibraryPages.h"
 
+#include "Favorites.h"
 #include "FileOperation.h"
 
 #include "VistaBars.h"
@@ -21,6 +22,8 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QDirIterator>
+#include <QApplication>
+#include <QDrag>
 #include <QDragEnterEvent>
 #include <QMimeData>
 #include <QFileDialog>
@@ -114,6 +117,22 @@ protected:
         painter.setPen(QColor(109, 109, 109));
         painter.drawText(area.translated(0, 16), Qt::AlignLeft | Qt::AlignVCenter, Tr("Library"));
     }
+    void mousePressEvent(QMouseEvent* event) override
+    {
+        m_pressedAt = event->position().toPoint();
+        QAbstractButton::mousePressEvent(event);
+    }
+    void mouseMoveEvent(QMouseEvent* event) override
+    {
+        if (!(event->buttons() & Qt::LeftButton) || (event->position().toPoint() - m_pressedAt).manhattanLength() < QApplication::startDragDistance())
+            return;
+        setDown(false);
+        auto* drag = new QDrag(this);
+        drag->setMimeData(Favorites::MakeDrag({ ControlPlace + m_library.Page() }));
+        drag->setPixmap(icon().pixmap(48, 48));
+        drag->setHotSpot({ 24, 36 });
+        drag->exec(Qt::CopyAction);
+    }
     void dragEnterEvent(QDragEnterEvent* event) override
     {
         if (!FileClipboard::FilesOf(event->mimeData()).isEmpty())
@@ -149,6 +168,7 @@ protected:
 
 private:
     Library m_library;
+    QPoint m_pressedAt;
 };
 
 class LibrariesPage final : public SettingsPage {

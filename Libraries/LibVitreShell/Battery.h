@@ -30,6 +30,11 @@ public:
     Status const& Current() const { return m_status; } // all of them together
     QList<Status> Each() const;
 
+    // Whether the user wants to hear that it is worn out, since Windows 7
+    static bool WarnsOfWear();
+    static constexpr int Low = 10;     // percent, for its pictures
+    static constexpr int Reserve = 7;
+
     // "1:23 hours (82%) remaining", the words of Windows 2000
     static QString Describe(Status const&);
     // The icon for the tray

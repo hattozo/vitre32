@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copying and moving files, where mistakes lose data; and the window.
 #include <LibVitreExplorer/DialogFrame.h>
+#include <LibVitreExplorer/Favorites.h>
 #include <LibVitreExplorer/FileTable.h>
 #include <LibVitreExplorer/LibraryBar.h>
 #include <LibVitreShell/FileDialog.h>
@@ -1768,6 +1769,78 @@ private Q_SLOTS:
         Q_EMIT address->Chosen(ControlPlace + empty.Page());
         QCOMPARE(window.windowTitle(), QStringLiteral("Nothing"));
         QVERIFY(!files->isVisible());
+    }
+
+    void KeepsFavorites()
+    {
+        if (!HasVistaExplorer())
+            QSKIP("only with a style of Windows Vista");
+        for (auto const* name : { "favorites/one", "favorites/two" })
+            QVERIFY(QDir().mkpath(Path(name)));
+        auto const one = Path("favorites/one");
+        auto const two = Path("favorites/two");
+        auto const places = [] {
+            QStringList all;
+            for (auto const& entry : Favorites::All())
+                all << entry.place;
+            return all;
+        };
+        auto const standard = places();
+        QVERIFY(!standard.isEmpty() && !Favorites::Has(one));
+        Favorites::Add({ one, two, Path("favorites/gone") }); // which isn't there
+        QCOMPARE(places(), standard + (QStringList { one, two }));
+        Favorites::Add({ two }, one); // it only moves
+        QCOMPARE(places(), standard + (QStringList { two, one }));
+        Favorites::Rename(two, QStringLiteral("Another"));
+        QCOMPARE(Favorites::All()[standard.size()].Name(), QStringLiteral("Another"));
+        Favorites::Remove(standard.first());
+        QVERIFY(!Favorites::Has(standard.first()));
+        Favorites::Restore();
+        QCOMPARE(places(), standard + (QStringList { two, one }));
+        // A library and all of them can be one, but no file.
+        auto const library = Library::MakeNew({ one }, QStringLiteral("Mine"));
+        Library::Save(library);
+        std::unique_ptr<QMimeData> const drag(Favorites::MakeDrag({ ControlPlace + library.Page() }));
+        QCOMPARE(Favorites::PlacesOf(drag.get()), QStringList { ControlPlace + library.Page() });
+        QVERIFY(!drag->hasUrls());
+        Write("favorites/file.txt", "1");
+        QMimeData files;
+        files.setUrls({ QUrl::fromLocalFile(one), QUrl::fromLocalFile(Path("favorites/file.txt")) });
+        QVERIFY(Favorites::PlacesOf(&files).isEmpty());
+
+        // What is dropped above the first one comes before it, and the menu can remove one.
+        MainWindow window(Path("favorites"));
+        window.setAttribute(Qt::WA_DeleteOnClose, false);
+        window.show();
+        auto* pane = window.findChild<LinksPane*>();
+        QVERIFY(pane);
+        QPointF const at(60, XdgPaths::IsSince("7") ? 10 + 21 + 1 : 34 + 1);
+        // The constructors with QPointF are too new for some systems.
+        QT_WARNING_PUSH
+        QT_WARNING_DISABLE_DEPRECATED
+        QDragEnterEvent enter(at.toPoint(), Qt::CopyAction, drag.get(), Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(pane, &enter);
+        QVERIFY(enter.isAccepted());
+        QDragMoveEvent move(at.toPoint(), Qt::CopyAction, drag.get(), Qt::LeftButton, Qt::NoModifier);
+        QT_WARNING_POP
+        QCoreApplication::sendEvent(pane, &move);
+        QVERIFY(move.isAccepted());
+        QDropEvent drop(at, Qt::CopyAction, drag.get(), Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(pane, &drop);
+        QCOMPARE(places().first(), ControlPlace + library.Page());
+        QTest::qWait(50); // the pane shows it a moment later
+        QTimer::singleShot(0, this, [] {
+            auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+            QVERIFY(menu);
+            for (auto* action : menu->actions()) {
+                if (action->text().startsWith(QLatin1String("Remove")))
+                    action->trigger();
+            }
+            menu->close();
+        });
+        QContextMenuEvent ask(QContextMenuEvent::Mouse, at.toPoint(), pane->mapToGlobal(at.toPoint()));
+        QCoreApplication::sendEvent(pane, &ask);
+        QTRY_VERIFY(!Favorites::Has(ControlPlace + library.Page()));
     }
 
     void PagesOpenOnce()

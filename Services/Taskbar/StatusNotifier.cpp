@@ -181,7 +181,8 @@ void TrayItem::Apply(QVariantMap const& values)
     auto const status = text("Status");
     m_passive = status == QLatin1String("Passive");
     QIcon found;
-    if (status == QLatin1String("NeedsAttention"))
+    // Qt puts the picture of the message there, while in Windows the program keeps its own.
+    if (status == QLatin1String("NeedsAttention") && !text("AttentionIconName").startsWith(QLatin1String("dialog-")))
         found = icon("AttentionIconName", "AttentionIconPixmap");
     if (found.isNull())
         found = icon("IconName", "IconPixmap");

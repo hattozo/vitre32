@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "VistaBars.h"
 
+#include "Favorites.h"
 #include "LibraryLocations.h"
 
 #include "VistaViews.h"
@@ -19,9 +20,13 @@
 #include <LibVitreWayland/ShellClient.h>
 
 #include <cmath>
+#include <QApplication>
+#include <QContextMenuEvent>
 #include <QDir>
+#include <QDrag>
 #include <QDropEvent>
 #include <QFile>
+#include <QFileInfo>
 #include <QHBoxLayout>
 #include <QHelpEvent>
 #include <QLineEdit>
@@ -30,7 +35,9 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QProcess>
 #include <QStorageInfo>
+#include <QTimer>
 #include <QToolTip>
 #include <QTabBar>
 #include <QUrl>
@@ -1231,9 +1238,10 @@ LinksPane::LinksPane()
     setMinimumHeight(60);
 }
 
-void LinksPane::SetLinks(QList<Link> links)
+void LinksPane::SetLinks(QList<Link> links, QString const& here)
 {
     m_all = std::move(links);
+    m_here = here;
     Hide();
 }
 
@@ -1267,9 +1275,19 @@ void LinksPane::paintEvent(QPaintEvent*)
     QPainter painter(this);
     bool const isClassic = IsClassicExplorer();
     painter.fillRect(rect(), VistaViewColor());
+    // Where something will be put between the favorites
+    auto const drawLine = [&] {
+        if (m_insert < 0)
+            return;
+        int const y = m_insert < m_links.size() ? RowAt(m_insert).top() : RowAt(int(m_links.size()) - 1).bottom() + 1;
+        auto const color = palette().color(QPalette::Text);
+        painter.fillRect(20, y - 1, width() - 26, 2, color);
+        painter.fillRect(20, y - 3, 1, 6, color);
+        painter.fillRect(width() - 7, y - 3, 1, 6, color);
+    };
     if (IsSeven()) {
         for (int i = 0; i < m_links.size(); ++i) {
-            QRect const row(1, RowTop + i * RowHeight, width() - 3, RowHeight);
+            auto const row = RowAt(i);
             if (m_links[i].isHere && i != m_hovered && !isClassic)
                 DrawPart(painter, row, "explorer::treeview.treeitem(selectednotfocus)");
             if (i == m_hovered)
@@ -1282,6 +1300,7 @@ void LinksPane::paintEvent(QPaintEvent*)
             painter.setPen(isClassic ? ColorOf(i == m_hovered ? ColorRole::HilightText : ColorRole::WindowText) : QColor(Qt::black));
             painter.drawText(row.adjusted(x + 20, 0, -4, 0), Qt::AlignLeft | Qt::AlignVCenter, painter.fontMetrics().elidedText(m_links[i].name, Qt::ElideRight, width() - x - 25));
         }
+        drawLine();
         return;
     }
     painter.setPen(isClassic ? ColorOf(ColorRole::WindowText) : QColor(115, 115, 115));
@@ -1295,10 +1314,169 @@ void LinksPane::paintEvent(QPaintEvent*)
         painter.setPen(isClassic ? ColorOf(ColorRole::HotTrackingColor) : i == m_hovered ? QColor(51, 153, 255) : QColor(0, 102, 204));
         painter.drawText(row.adjusted(33, 0, -4, 0), Qt::AlignLeft | Qt::AlignVCenter, painter.fontMetrics().elidedText(m_links[i].name, Qt::ElideRight, width() - 37));
     }
+    drawLine();
+}
+
+QRect LinksPane::RowAt(int row) const { return IsSeven() ? QRect(1, RowTop + row * RowHeight, width() - 3, RowHeight) : QRect(0, LinkTop + row * LinkHeight, width(), LinkHeight); }
+
+void LinksPane::Changed()
+{
+    // Not while a menu or a drag is still busy with this
+    QTimer::singleShot(0, this, &LinksPane::FavoritesChanged);
+}
+
+void LinksPane::Toggle(int row)
+{
+    auto const name = m_links[row].name;
+    m_closed.contains(name) ? void(m_closed.removeAll(name)) : void(m_closed << name);
+    Hide();
+}
+
+void LinksPane::Rename(int row)
+{
+    auto const area = RowAt(row);
+    int const left = IsSeven() ? 48 : 30;
+    auto* edit = new QLineEdit(m_links[row].name, this);
+    edit->setAccessibleName(tr("Name"));
+    edit->setGeometry(left, area.top(), width() - left - 4, area.height());
+    edit->selectAll();
+    edit->show();
+    edit->setFocus();
+    connect(edit, &QLineEdit::editingFinished, this, [this, edit, place = m_links[row].path, before = m_links[row].name] {
+        if (edit->property("done").toBool())
+            return;
+        edit->setProperty("done", true);
+        edit->hide();
+        edit->deleteLater();
+        if (auto const name = edit->text().simplified(); name != before) {
+            Favorites::Rename(place, name); // an empty one brings back its own
+            Changed();
+        }
+    });
+}
+
+void LinksPane::mousePressEvent(QMouseEvent* event)
+{
+    m_pressedAt = event->position().toPoint();
+    m_pressed = event->button() == Qt::LeftButton ? At(m_pressedAt) : -1;
+}
+
+// As in the original: that of the heading is about all favorites.
+void LinksPane::contextMenuEvent(QContextMenuEvent* event)
+{
+    int const row = At(event->pos());
+    auto* menu = new QMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    auto const newWindow = [](QString const& place) { return [place] { QProcess::startDetached(OwnProgram(QStringLiteral("FileManager")), { place }); }; };
+    auto const addHere = [&] {
+        auto* add = menu->addAction(tr("Add current location to Favorites"), this, [this] {
+            Favorites::Add({ m_here });
+            Changed();
+        });
+        add->setEnabled(Favorites::CanBe(m_here) && !Favorites::Has(m_here));
+    };
+    auto const restore = [this] {
+        Favorites::Restore();
+        Changed();
+    };
+    auto const sort = [this] {
+        Favorites::Sort();
+        Changed();
+    };
+    bool const isAboutAll = row < 0 ? !IsSeven() : m_links[row].isHeading && m_links[row].path.isEmpty();
+    if (isAboutAll) {
+        if (row >= 0) {
+            menu->setDefaultAction(menu->addAction(m_closed.contains(m_links[row].name) ? tr("Expand") : tr("Collapse"), this, [this, row] { Toggle(row); }));
+            menu->addAction(tr("Sort by name"), this, sort);
+        }
+        menu->addSeparator();
+        menu->addAction(IsSeven() ? tr("Restore favorite links") : tr("Restore Default Favorite Links"), this, restore);
+        menu->addSeparator();
+        addHere();
+    } else if (row >= 0) {
+        auto const& link = m_links[row];
+        auto const place = link.path;
+        if (link.isHeading)
+            menu->addAction(m_closed.contains(link.name) ? tr("Expand") : tr("Collapse"), this, [this, row] { Toggle(row); });
+        menu->setDefaultAction(menu->addAction(tr("Open"), this, [this, place] { Q_EMIT Chosen(place); }));
+        if (Favorites::CanBe(place))
+            menu->addAction(tr("Open in new window"), this, newWindow(place));
+        menu->addSeparator();
+        if (link.isFavorite) {
+            if (place.startsWith(QLatin1Char('/')) && place != QLatin1String("/")) {
+                menu->addAction(tr("Open folder location"), this, [this, place] { Q_EMIT Chosen(QFileInfo(place).absolutePath()); });
+                menu->addSeparator();
+            }
+            menu->addAction(IsSeven() ? tr("Remove") : tr("Remove Link"), this, [this, place] {
+                Favorites::Remove(place);
+                Changed();
+            });
+            menu->addAction(IsSeven() ? tr("Rename") : tr("Rename Link"), this, [this, place] {
+                // The rows may have changed while the menu was open.
+                auto const now = std::ranges::find_if(m_links, [&](Link const& other) { return other.isFavorite && other.path == place; });
+                if (now != m_links.end())
+                    QTimer::singleShot(0, this, [this, row = int(now - m_links.begin())] { Rename(row); });
+            });
+            menu->addSeparator();
+            addHere();
+        } else {
+            auto* add = menu->addAction(tr("Add to Favorites"), this, [this, place] {
+                Favorites::Add({ place });
+                Changed();
+            });
+            add->setEnabled(Favorites::CanBe(place) && !Favorites::Has(place));
+        }
+    }
+    if (menu->isEmpty())
+        delete menu;
+    else
+        menu->popup(event->globalPos());
+    event->accept();
+}
+
+int LinksPane::InsertAt(QPoint at, QStringList const& places, bool isFolderPossible) const
+{
+    if (places.isEmpty())
+        return -1;
+    int first = -1;
+    int last = -1;
+    for (int i = 0; i < m_links.size(); ++i) {
+        if (m_links[i].isFavorite) {
+            first = first < 0 ? i : first;
+            last = i;
+        }
+    }
+    int const row = At(at);
+    if (IsSeven() && row >= 0 && m_links[row].isHeading && m_links[row].path.isEmpty())
+        return last >= 0 ? last + 1 : row + 1;
+    if (first < 0)
+        return IsSeven() ? -1 : 0;
+    if (at.y() < RowAt(first).top() - 3 || (at.y() > RowAt(last).bottom() + (IsSeven() ? 5 : height())))
+        return -1;
+    int const over = std::clamp(row < 0 ? last : row, first, last);
+    auto const area = RowAt(over);
+    // The middle of a folder is the folder itself.
+    int const edge = isFolderPossible ? 5 : area.height() / 2 + 1;
+    if (at.y() < area.top() + edge)
+        return over;
+    return at.y() > area.bottom() - edge ? over + 1 : -1;
 }
 
 void LinksPane::mouseMoveEvent(QMouseEvent* event)
 {
+    if (event->buttons() & Qt::LeftButton && m_pressed >= 0 && m_pressed < m_links.size() && (event->position().toPoint() - m_pressedAt).manhattanLength() >= QApplication::startDragDistance()) {
+        auto const link = m_links[std::exchange(m_pressed, -1)];
+        if (!Favorites::CanBe(link.path) && !link.isFavorite)
+            return;
+        auto* drag = new QDrag(this);
+        drag->setMimeData(Favorites::MakeDrag({ link.path }));
+        drag->setPixmap(link.icon.pixmap(32, 32));
+        drag->setHotSpot({ 16, 24 });
+        drag->exec(Qt::CopyAction); // Wayland has none for links
+        return;
+    }
+    if (event->buttons())
+        return;
     if (int const row = At(event->position().toPoint()); row != m_hovered) {
         m_hovered = row;
         setCursor(row >= 0 ? Qt::PointingHandCursor : Qt::ArrowCursor);
@@ -1309,10 +1487,11 @@ void LinksPane::mouseMoveEvent(QMouseEvent* event)
 
 void LinksPane::mouseReleaseEvent(QMouseEvent* event)
 {
+    // Not at the end of a drag
+    if (std::exchange(m_pressed, -1) < 0)
+        return;
     if (int const row = At(event->position().toPoint()); row >= 0 && event->button() == Qt::LeftButton && m_links[row].isHeading && (event->position().x() < 20 || m_links[row].path.isEmpty())) {
-        auto const name = m_links[row].name;
-        m_closed.contains(name) ? void(m_closed.removeAll(name)) : void(m_closed << name);
-        Hide();
+        Toggle(row);
         return;
     }
     if (int const row = At(event->position().toPoint()); row >= 0 && !m_links[row].path.isEmpty() && event->button() == Qt::LeftButton && rect().contains(event->position().toPoint()))
@@ -1327,8 +1506,8 @@ void LinksPane::leaveEvent(QEvent*)
 
 void LinksPane::dragEnterEvent(QDragEnterEvent* event)
 {
-    if (event->mimeData()->hasUrls())
-        event->acceptProposedAction();
+    if (event->mimeData()->hasUrls() || !Favorites::PlacesOf(event->mimeData()).isEmpty())
+        event->accept();
 }
 
 // What a row stands for if something is dropped on it
@@ -1342,23 +1521,48 @@ QString LinksPane::PlaceOf(int row) const
 
 void LinksPane::dragMoveEvent(QDragMoveEvent* event)
 {
-    int const row = At(event->position().toPoint());
+    auto const at = event->position().toPoint();
+    int const row = At(at);
     bool const canDrop = CanDropOn(PlaceOf(row), FileClipboard::FilesOf(event->mimeData()));
-    m_hovered = canDrop ? row : -1;
+    m_insert = InsertAt(at, Favorites::PlacesOf(event->mimeData()), canDrop && row >= 0 && !m_links[row].isHeading);
+    // On the heading, all of it lights up instead.
+    bool const isHeading = row >= 0 && m_links[row].isHeading;
+    m_hovered = m_insert >= 0 ? (isHeading ? row : -1) : canDrop ? row : -1;
+    if (m_insert >= 0) {
+        // It only becomes a link, whatever the program of the files would like.
+        event->setDropAction(Qt::CopyAction);
+        event->accept();
+    } else {
+        canDrop ? event->acceptProposedAction() : event->ignore();
+    }
+    if (isHeading)
+        m_insert = -1;
     update();
-    canDrop ? event->acceptProposedAction() : event->ignore();
 }
 
 void LinksPane::dropEvent(QDropEvent* event)
 {
-    auto const place = PlaceOf(At(event->position().toPoint()));
+    auto const at = event->position().toPoint();
+    int const row = At(at);
+    auto const place = PlaceOf(row);
     auto const files = FileClipboard::FilesOf(event->mimeData());
+    bool const canDrop = CanDropOn(place, files);
+    auto const places = Favorites::PlacesOf(event->mimeData());
+    int const insert = InsertAt(at, places, canDrop && row >= 0 && !m_links[row].isHeading);
     m_hovered = -1;
+    m_insert = -1;
     update();
-    if (!CanDropOn(place, files))
+    if (insert >= 0) {
+        event->setDropAction(Qt::CopyAction);
+        event->accept();
+        Favorites::Add(places, insert < m_links.size() && m_links[insert].isFavorite ? m_links[insert].path : QString());
+        Changed();
+        return;
+    }
+    if (!canDrop)
         return;
     event->acceptProposedAction();
-    m_droppedAt = mapToGlobal(event->position().toPoint());
+    m_droppedAt = mapToGlobal(at);
     Q_EMIT Dropped(files, place, event->dropAction() == Qt::MoveAction);
 }
 

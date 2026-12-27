@@ -15,10 +15,12 @@
 #include <LibVitreShell/VolumeSlider.h>
 #include <LibVitreTheme/Skin.h>
 
+#include <QCheckBox>
 #include <QCoreApplication>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QRadioButton>
+#include <QStyleOptionButton>
 #include <QToolTip>
 
 #include <algorithm>
@@ -175,7 +177,28 @@ static constexpr int s_batteryWidthOf7 = 261;
 static constexpr int s_firstPlan = 77;
 static constexpr int s_planStep = 22;
 
-static constexpr int s_wornSpace = 62; // for the text about a battery that is worn out
+// What a battery that is worn out adds: some text, and whether to warn of it
+static constexpr int s_wornSpace = 96;
+static constexpr int s_silentSpace = 67; // with one line instead of three
+
+// Its text has two lines, the first of them beside the box, which Qt can't.
+class BatteryFlyout::Check final : public QCheckBox {
+public:
+    using QCheckBox::QCheckBox;
+
+protected:
+    bool hitButton(QPoint const& point) const override { return rect().contains(point); }
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        QStyleOptionButton option;
+        initStyleOption(&option);
+        option.rect = QRect(0, 1, 13, 13);
+        style()->drawPrimitive(QStyle::PE_IndicatorCheckBox, &option, &painter, this);
+        painter.setPen(palette().color(QPalette::WindowText));
+        painter.drawText(rect().adjusted(17, 0, 0, 0), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, accessibleName());
+    }
+};
 
 BatteryFlyout::BatteryFlyout(QWidget* parent)
     : GlassPopup(parent, Qt::Popup, GlassKind::Window, 7)
@@ -189,6 +212,17 @@ BatteryFlyout::BatteryFlyout(QWidget* parent)
             settings.Save(XdgPaths::SettingsFile());
         });
     }
+    m_warn = new Check(this);
+    m_warn->setAccessibleName(tr("Warn me if my battery may need replacement"));
+    m_warn->hide();
+    connect(m_warn, &QAbstractButton::toggled, this, [this](bool isOn) {
+        auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+        if (settings.GetBool("Power", "WarnOfWear").value_or(true) == isOn)
+            return;
+        settings.Set("Power", "WarnOfWear", isOn ? "true" : "false");
+        settings.Save(XdgPaths::SettingsFile());
+        update();
+    });
     // Windows 7 has the brightness first, if there is a screen that can be changed.
     if (XdgPaths::IsSince("7")) {
         m_brightness = new Brightness(this);
@@ -216,7 +250,7 @@ void BatteryFlyout::SetStatus(Battery::Status const& status)
     int const count = isSeven && CurrentPowerPlan(ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}), status.isInUse) < 2 ? 2 : int(m_plans.size());
     if (!isVisible()) {
         m_hasBrightness = m_brightness && m_brightness->IsAvailable();
-        SetContentSize({ isSeven ? s_batteryWidthOf7 : s_batteryWidth, s_firstPlan + count * s_planStep + 11 + (isSeven && status.isWorn ? s_wornSpace : 0) + LinkArea() });
+        SetContentSize({ isSeven ? s_batteryWidthOf7 : s_batteryWidth, s_firstPlan + count * s_planStep + 11 + (!isSeven || !status.isWorn ? 0 : Battery::WarnsOfWear() ? s_wornSpace : s_silentSpace) + LinkArea() });
     }
     update();
 }
@@ -239,6 +273,10 @@ void BatteryFlyout::showEvent(QShowEvent* event)
         if (!m_plans[i]->isHidden())
             m_plans[i]->setGeometry(content.left() + 20, content.top() + s_firstPlan + s_planStep * shown++, content.width() - 30, 20);
     }
+    m_warn->setVisible(isSeven && m_status.isWorn);
+    m_warn->setChecked(Battery::WarnsOfWear());
+    m_warn->setPalette(m_plans.first()->palette());
+    m_warn->setGeometry(content.left() + 17, content.bottom() + 1 - LinkArea() - 38, content.width() - 25, 34);
     auto const place = [&](GlassLink* link, int middle) { link->move(content.left() + (content.width() - link->width()) / 2, middle - link->height() / 2); };
     int const top = content.bottom() + 1 - LinkArea();
     bool const hasBoth = m_links.size() > 1 && m_hasBrightness;
@@ -266,9 +304,10 @@ void BatteryFlyout::PaintContent(QPainter& painter, QRect const& content)
     painter.setPen(hasLook ? QColor(87, 87, 87) : TextColor());
     painter.drawText(content.adjusted(18, 58, 0, 0), Qt::AlignTop | Qt::AlignLeft, tr("Select a power plan:"));
     if (m_status.isWorn && XdgPaths::IsSince("7")) {
-        int const y = content.bottom() + 1 - LinkArea() - s_wornSpace + 4;
-        QIcon::fromTheme(QStringLiteral("dialog-information")).paint(&painter, content.left() + 18, y + 1, 16, 16);
-        painter.drawText(QRect(content.left() + 42, y, content.width() - 50, s_wornSpace - 4), Qt::AlignTop | Qt::AlignLeft | Qt::TextWordWrap, tr("There is a problem with your battery, so your computer might shut down suddenly."));
+        int const y = content.top() + s_firstPlan + s_planStep * int(std::ranges::count_if(m_plans, [](auto const* plan) { return !plan->isHidden(); })) + 13;
+        QIcon::fromTheme(QStringLiteral("dialog-information")).paint(&painter, content.left() + 16, y + 1, 16, 16);
+        painter.drawText(QRect(content.left() + 43, y, content.width() - 50, 50), Qt::AlignTop | Qt::AlignLeft | Qt::TextWordWrap,
+            Battery::WarnsOfWear() ? tr("There is a problem with your battery, so your computer might shut down suddenly.") : tr("Battery health warnings are disabled."));
     }
 }
 
