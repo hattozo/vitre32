@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Recycle Bin
+Exec=@VITRE_EXEC@ trash:/
+Icon=user-trash
+Categories=System;
+OnlyShowIn=Vitre32;
+NoDisplay=true

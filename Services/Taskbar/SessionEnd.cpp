@@ -242,7 +242,7 @@ void SessionEnd::Finish()
     }
     StartSound::Remember();
     // Windows Vista has nothing but the wallpaper, too, until the sound is over.
-    bool const isWelcome = !LogonView::IsAvailable() && Welcome::IsWanted() && CoverScreen::OpenStatus(m_action ? tr("Windows is shutting down...") : tr("Logging off..."));
+    bool const isWelcome = !LogonView::IsAvailable() && Welcome::IsWanted() && CoverScreen::OpenStatus(m_action ? tr("Windows is shutting down...") : tr("Saving your settings..."));
     if (!isWelcome)
         SetEnding(Ending::Hidden);
     Say(isWelcome);

@@ -88,7 +88,7 @@ bool TaskbarWindow::HasSkin()
     return skin && skin->Has("taskbar.backgroundbottom");
 }
 
-int TaskbarWindow::Height() { return HasSevenLook() ? (HasSmallButtons() ? 30 : 40) : HasSkin() ? 30 : 28; }
+int TaskbarWindow::Height() { return HasSevenLook() ? (HasSmallButtons() ? 30 : 40) : HasSkin() || XdgPaths::Edition() == "XP" ? 30 : 28; }
 int TaskbarWindow::Thickness()
 {
     if (!IsVerticalBar())
@@ -126,8 +126,10 @@ QMenu* TaskbarWindow::CurrentMenu() const
 {
     if (m_orbMenu)
         return m_orbMenu;
-    auto const* skin = ThemeWatcher::Instance().Current().GetSkin();
-    return skin && skin->Has("startpanel.userpane") ? static_cast<QMenu*>(m_panel) : m_menu;
+    // That of Windows XP has two columns with a classic scheme, too, unless the user
+    // prefers the older one.
+    bool const isOld = XdgPaths::Edition() != "XP" || ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).GetBool("StartMenu", "Classic").value_or(false);
+    return isOld ? m_menu : static_cast<QMenu*>(m_panel);
 }
 
 TaskbarWindow::TaskbarWindow()
@@ -254,8 +256,9 @@ void TaskbarWindow::ApplySkin()
     } else if (hasSkin) {
         row->setContentsMargins(0, 0, 0, 0);
     } else {
-        // Four at the side of the screen, where the edge is
-        row->setContentsMargins(BarEdge == Qt::RightEdge ? 4 : 2, BarEdge == Qt::BottomEdge ? 4 : 2, BarEdge == Qt::LeftEdge ? 4 : 2, BarEdge == Qt::TopEdge ? 4 : 2);
+        // Four at the side of the screen, where the edge is; in Windows XP, at both
+        int const other = XdgPaths::Edition() == "XP" && !isVertical ? 4 : 2;
+        row->setContentsMargins(BarEdge == Qt::RightEdge ? 4 : 2, BarEdge == Qt::BottomEdge ? 4 : other, BarEdge == Qt::LeftEdge ? 4 : 2, BarEdge == Qt::TopEdge ? 4 : other);
     }
     if (isVista && row->indexOf(m_startButton) >= 0) {
         row->removeWidget(m_startButton);
@@ -475,7 +478,9 @@ bool TaskbarWindow::eventFilter(QObject* object, QEvent* event)
 QString TaskbarWindow::ProgramOf(ShellWindow const& window) const
 {
     auto const id = window.AppId().toLower();
-    return id == QLatin1String("org.vitre32.controlpanel") ? QStringLiteral("org.vitre32.filemanager") : id;
+    // Windows XP shows some folders with icons of their own.
+    static QSet<QString> const s_parts { QStringLiteral("org.vitre32.controlpanel"), QStringLiteral("org.vitre32.mycomputer"), QStringLiteral("org.vitre32.mydocuments"), QStringLiteral("org.vitre32.recyclebin") };
+    return s_parts.contains(id) ? QStringLiteral("org.vitre32.filemanager") : id;
 }
 
 QList<ShellWindow*> TaskbarWindow::WindowsOf(QString const& program) const
@@ -502,7 +507,7 @@ void TaskbarWindow::Regroup()
         return;
     }
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
-    if (HasVistaLook() && settings.GetBool("Taskbar", "Group").value_or(true)) {
+    if ((HasVistaLook() || XdgPaths::Edition() == "XP") && settings.GetBool("Taskbar", "Group").value_or(true)) {
         // Those of the program with the most windows first, until all have space
         int buttons = int(m_shell.Windows().size());
         auto const room = m_windowLayout->geometry().size();
@@ -760,7 +765,7 @@ void TaskbarWindow::contextMenuEvent(QContextMenuEvent* event)
         menu->addAction(XdgPaths::Edition() == "2000" ? tr("&Minimize All Windows") : XdgPaths::IsSince("7") ? tr("&Show the desktop") : tr("&Show the Desktop"), this, [this] {
             for (auto* window : m_shell.Windows())
                 window->SetMinimized(true);
-        })->setEnabled(hasWindows);
+        })->setEnabled(hasWindows || XdgPaths::Edition() == "XP");
     menu->addSeparator();
     menu->addAction(XdgPaths::Edition() == "2000" ? tr("Tas&k Manager...") : isSeven ? tr("Start Tas&k Manager") : tr("Tas&k Manager"), this, [run] { run("SystemMonitor"); });
     menu->addSeparator();
@@ -774,8 +779,8 @@ void TaskbarWindow::contextMenuEvent(QContextMenuEvent* event)
         lock->setChecked(IsLocked());
     }
     menu->addAction(tr("P&roperties"), this, [run] { run("TaskbarSettings"); });
-    // That of Windows 7 ends at the pointer, and lies over the taskbar.
-    if (isSeven && BarEdge == Qt::BottomEdge)
+    // That of XP and 7 ends at the pointer, and lies over the taskbar.
+    if ((isSeven || XdgPaths::Edition() == "XP") && BarEdge == Qt::BottomEdge)
         menu->popup(event->globalPos() - QPoint(0, menu->sizeHint().height()));
     else
         menu->popup(BesideTaskbar(*this, event->globalPos(), menu->sizeHint()));
@@ -784,7 +789,7 @@ void TaskbarWindow::contextMenuEvent(QContextMenuEvent* event)
 void TaskbarWindow::PlaceItself()
 {
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
-    bool const showQuickLaunch = settings.GetBool("Taskbar", "ShowQuickLaunch").value_or(!HasSkin() || HasVistaLook()) && !HasSevenLook();
+    bool const showQuickLaunch = settings.GetBool("Taskbar", "ShowQuickLaunch").value_or(XdgPaths::Edition() != "XP" && (!HasSkin() || HasVistaLook())) && !HasSevenLook();
     m_quickLaunch->setVisible(showQuickLaunch);
     m_quickLaunchGripper->setVisible(showQuickLaunch && !IsVerticalBar() && (!HasSkin() || !IsLocked()));
     if (!m_isMoving)

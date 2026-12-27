@@ -48,8 +48,43 @@ static constexpr int s_slowest = 900;
 static constexpr int s_fastest = 200;
 static constexpr int s_step = 50;
 
+// The page of Windows XP, which Vista and 7 kept. Whether one click opens something is a
+// matter of Folder Options since then.
+void ButtonsTab::ArrangeLikeXp()
+{
+    auto const words = [this](QString const& text, int y, int width) {
+        auto* label = Text(this, text, 24, y, width, 3 * fontMetrics().height());
+        label->setWordWrap(true);
+        label->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+    };
+    (new QGroupBox(tr("Button configuration"), this))->setGeometry(13, 14, 355, 115);
+    m_switch = new QCheckBox(tr("&Switch primary and secondary buttons"), this);
+    m_switch->setGeometry(24, 33, 236, 17);
+    words(tr("Select this check box to make the button on the right the one you use for primary functions such as selecting and dragging."), 56, 234);
+    m_picture = Text(this, {}, 264, 23, 98, 100);
+    m_picture->setAlignment(Qt::AlignCenter);
+    m_picture->setAutoFillBackground(true);
+    m_picture->setBackgroundRole(QPalette::Button);
+    (new QGroupBox(tr("Double-click speed"), this))->setGeometry(13, 131, 355, 105);
+    words(tr("Double-click the folder to test your setting. If the folder does not open or close, try using a slower setting."), 147, 234);
+    Text(this, tr("Speed:"), 24, 194, 45);
+    Text(this, tr("Slow"), 73, 194, 35);
+    m_speed = Slider(this, 102, 195, 110, (s_slowest - s_fastest) / s_step, tr("Double-click speed"));
+    m_speed->setTickInterval(1);
+    Text(this, tr("Fast"), 216, 194, 35);
+    m_test = Text(this, {}, 301, 165, 58, 60);
+}
+
 ButtonsTab::ButtonsTab()
 {
+    if (XdgPaths::Edition() != "2000") {
+        ArrangeLikeXp();
+        PrepareTest();
+        connect(m_switch, &QCheckBox::clicked, this, &SettingsTab::Modified);
+        connect(m_switch, &QCheckBox::toggled, this, &ButtonsTab::ShowHand);
+        ShowHand();
+        return;
+    }
     (new QGroupBox(tr("Button configuration"), this))->setGeometry(13, 14, 355, 138);
     m_right = new QRadioButton(tr("&Right-handed"), this);
     m_right->setGeometry(23, 36, 95, 16);
@@ -81,19 +116,25 @@ ButtonsTab::ButtonsTab()
     Text(this, tr("Fast"), 218, 281, 35);
     Text(this, tr("Test area:"), 223, 250, 55);
     m_test = Text(this, {}, 281, 247, 78, 84);
+    PrepareTest();
+    for (auto* button : { m_right, m_left, m_single, m_double })
+        connect(button, &QRadioButton::clicked, this, &SettingsTab::Modified);
+    connect(m_left, &QRadioButton::toggled, this, &ButtonsTab::ShowHand);
+    m_right->setChecked(true);
+    ShowHand();
+}
+
+void ButtonsTab::PrepareTest()
+{
     m_test->setObjectName(QStringLiteral("TestArea"));
     m_test->setFrameStyle(QFrame::Panel | QFrame::Sunken);
     m_test->setAlignment(Qt::AlignCenter);
     m_test->installEventFilter(this);
     m_test->setPixmap(QIcon::fromTheme(QStringLiteral("folder")).pixmap(32, 32));
-
-    for (auto* button : { m_right, m_left, m_single, m_double })
-        connect(button, &QRadioButton::clicked, this, &SettingsTab::Modified);
-    connect(m_left, &QRadioButton::toggled, this, &ButtonsTab::ShowHand);
     connect(m_speed, &QSlider::valueChanged, this, &SettingsTab::Modified);
-    m_right->setChecked(true);
-    ShowHand();
 }
+
+bool ButtonsTab::IsLeftHanded() const { return m_switch ? m_switch->isChecked() : m_left->isChecked(); }
 
 int ButtonsTab::Time() const { return s_slowest - m_speed->value() * s_step; }
 
@@ -101,13 +142,16 @@ void ButtonsTab::ShowHand()
 {
     auto const select = tr("-  Normal Select\n-  Normal Drag");
     auto const menu = tr("-  Context Menu\n-  Special Drag");
-    m_leftUse->setText(m_left->isChecked() ? menu : select);
-    m_rightUse->setText(m_left->isChecked() ? select : menu);
+    if (m_leftUse) {
+        m_leftUse->setText(IsLeftHanded() ? menu : select);
+        m_rightUse->setText(IsLeftHanded() ? select : menu);
+    }
 
     auto const path = XdgPaths::FindResource("Bitmaps/Mouse.png");
     QImage image(path ? QString::fromStdString(path->string()) : QString());
     if (image.isNull()) {
         m_picture->setAlignment(Qt::AlignCenter);
+        m_picture->setAutoFillBackground(false); // which belongs to the real picture
         m_picture->setPixmap(QIcon::fromTheme(QStringLiteral("input-mouse")).pixmap(48, 48));
         return;
     }
@@ -121,9 +165,9 @@ void ButtonsTab::ShowHand()
             if (line[x] == qRgb(0, 255, 255))
                 line[x] = 0;
             else if (line[x] == qRgb(255, 0, 255))
-                line[x] = m_left->isChecked() ? other : main;
+                line[x] = IsLeftHanded() ? other : main;
             else if (line[x] == qRgb(255, 255, 0))
-                line[x] = m_left->isChecked() ? main : other;
+                line[x] = IsLeftHanded() ? main : other;
         }
     }
     m_picture->setPixmap(QPixmap::fromImage(image));
@@ -149,15 +193,21 @@ bool ButtonsTab::eventFilter(QObject* object, QEvent* event)
 void ButtonsTab::Load(ConfigFile const& settings)
 {
     QSignalBlocker const blocker(this);
-    (settings.GetBool(s_section, "LeftHanded").value_or(false) ? m_left : m_right)->setChecked(true);
-    (settings.GetBool("FileManager", "SingleClick").value_or(false) ? m_single : m_double)->setChecked(true);
+    bool const isLeftHanded = settings.GetBool(s_section, "LeftHanded").value_or(false);
+    if (m_switch) {
+        m_switch->setChecked(isLeftHanded);
+    } else {
+        (isLeftHanded ? m_left : m_right)->setChecked(true);
+        (settings.GetBool("FileManager", "SingleClick").value_or(false) ? m_single : m_double)->setChecked(true);
+    }
     m_speed->setValue((s_slowest - settings.GetInt(s_section, "DoubleClickTime").value_or(500)) / s_step);
 }
 
 void ButtonsTab::Save(ConfigFile& settings)
 {
-    settings.Set(s_section, "LeftHanded", m_left->isChecked() ? "true" : "false");
-    settings.Set("FileManager", "SingleClick", m_single->isChecked() ? "true" : "false");
+    settings.Set(s_section, "LeftHanded", IsLeftHanded() ? "true" : "false");
+    if (m_single)
+        settings.Set("FileManager", "SingleClick", m_single->isChecked() ? "true" : "false");
     settings.Set(s_section, "DoubleClickTime", std::to_string(Time()));
 }
 

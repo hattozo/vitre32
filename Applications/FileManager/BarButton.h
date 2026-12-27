@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
+#include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreTheme/StylePainter.h>
@@ -19,10 +20,10 @@ public:
     static constexpr int Height = 24;
     static constexpr int Top = 2;
 
-    // Those of Windows XP have icons of 24 pixels.
+    // Those of Windows XP have icons of 24 pixels, whatever the color scheme is.
     static bool IsLarge()
     {
-        static bool const s_isLarge = ThemeWatcher::Instance().Current().GetSkin() && !QIcon::fromTheme(QStringLiteral("toolbar-back")).pixmap(24, 24).isNull() && QIcon::fromTheme(QStringLiteral("toolbar-back")).availableSizes().contains(QSize(24, 24));
+        static bool const s_isLarge = (ThemeWatcher::Instance().Current().GetSkin() || XdgPaths::Edition() == "XP") && !QIcon::fromTheme(QStringLiteral("toolbar-back")).pixmap(24, 24).isNull() && QIcon::fromTheme(QStringLiteral("toolbar-back")).availableSizes().contains(QSize(24, 24));
         return s_isLarge;
     }
     static int HeightOf(bool mayBeLarge) { return mayBeLarge && IsLarge() ? 40 : Height; }
@@ -44,7 +45,7 @@ public:
     {
         int const text = HasText() ? fontMetrics().horizontalAdvance(Text()) : 0;
         if (m_isLarge)
-            return { 6 + 24 + (HasText() ? 4 + text : 0) + 6 + (menu() && !m_hideArrow ? s_arrow : 0), HeightOf(true) };
+            return { 6 + 24 + (HasText() ? 4 + text : 0) + (popupMode() == MenuButtonPopup ? 6 + ArrowWidth() : menu() && !m_hideArrow ? s_arrow : 6), HeightOf(true) };
         if (popupMode() == MenuButtonPopup)
             return { (HasText() ? text + 27 : 24) + s_arrow, Height };
         if (menu() && !m_hideArrow)
@@ -57,7 +58,7 @@ protected:
     void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
-        if (ThemeWatcher::Instance().Current().GetSkin()) {
+        if (m_isLarge || ThemeWatcher::Instance().Current().GetSkin()) {
             PaintSkin(painter);
             return;
         }
@@ -124,26 +125,29 @@ private:
         state.pressed = option.state & QStyle::State_Sunken;
         state.checked = isChecked();
         bool const split = popupMode() == MenuButtonPopup;
-        int const mainWidth = split ? width() - s_arrow : width();
+        int const arrow = ArrowWidth();
+        int const mainWidth = split ? width() - arrow : width();
         int const room = m_isLarge ? height() - 2 : height(); // without the lines below
         Rect const all { 0, 0, width(), room };
         StylePainter::DrawButton(canvas, { all.x, all.y, mainWidth, all.height }, theme, ButtonStyle::Tool, state);
         if (split)
-            StylePainter::DrawButton(canvas, { mainWidth, all.y, s_arrow, all.height }, theme, ButtonStyle::Tool, state);
-        int const size = m_isLarge ? 24 : 16;
+            StylePainter::DrawButton(canvas, { mainWidth, all.y, arrow, all.height }, theme, ButtonStyle::Tool, state);
+        int const size = iconSize().width();
         int const left = m_isLarge ? 6 : 4;
         auto const mode = !isEnabled() ? QIcon::Disabled : state.hovered ? QIcon::Active : QIcon::Normal;
         auto const pixmap = icon().pixmap(QSize(size, size), devicePixelRatio(), mode);
         painter.drawPixmap(left, (room - size) / 2, pixmap);
         painter.setPen(ToQColor(theme[isEnabled() ? ColorRole::ButtonText : ColorRole::GrayText]));
         if (HasText())
-            painter.drawText(QRect(left + size + 4, 0, width(), room), Qt::AlignVCenter | Qt::AlignLeft, Text());
+            painter.drawText(QRect(left + size + (size == 18 ? 5 : 4), 0, width(), room - (size == 18 ? 2 : 0)), Qt::AlignVCenter | Qt::AlignLeft, Text());
         if (split || (menu() && !m_hideArrow))
-            StylePainter::DrawArrow(canvas, { width() - s_arrow, 0, s_arrow, room }, Arrow::Down, 3, theme[isEnabled() ? ColorRole::ButtonText : ColorRole::GrayText]);
+            StylePainter::DrawArrow(canvas, { width() - arrow - (split ? 0 : 2), 0, s_arrow, room }, Arrow::Down, 3, theme[isEnabled() ? ColorRole::ButtonText : ColorRole::GrayText]);
     }
 
     bool const m_isLarge;
     static constexpr int s_arrow = 13; // the part with the arrow
+    // Beside a text, the original has more space.
+    int ArrowWidth() const { return m_isLarge && HasText() ? 16 : s_arrow; }
 
     bool HasText() const { return toolButtonStyle() == Qt::ToolButtonTextBesideIcon; }
     // Without the & of the menu
@@ -155,7 +159,7 @@ private:
 // The line between groups of them.
 class BarSeparator final : public QWidget {
 public:
-    BarSeparator() { setFixedSize(6, BarButton::HeightOf(true)); }
+    BarSeparator() { setFixedSize(BarButton::IsLarge() ? 2 : 6, BarButton::HeightOf(true)); }
 
 protected:
     void paintEvent(QPaintEvent*) override
@@ -163,11 +167,13 @@ protected:
         QPainter painter(this);
         auto const& theme = ThemeWatcher::Instance().Current();
         if (auto const* skin = theme.GetSkin()) {
-            painter.fillRect(2, 1, 1, height() - 2, ToQColor(skin->ColorOf("rebar.band", "edgeshadowcolor", theme[ColorRole::ButtonShadow])));
+            painter.fillRect(BarButton::IsLarge() ? 0 : 2, 1, 1, height() - 2, ToQColor(skin->ColorOf("rebar.band", "edgeshadowcolor", theme[ColorRole::ButtonShadow])));
             return;
         }
-        painter.fillRect(2, 2 + BarButton::Top, 1, 20, ToQColor(theme[ColorRole::ButtonShadow]));
-        painter.fillRect(3, 2 + BarButton::Top, 1, 20, ToQColor(theme[ColorRole::ButtonHilight]));
+        int const high = BarButton::IsLarge() ? height() - 9 : 20;
+        int const left = BarButton::IsLarge() ? 0 : 2;
+        painter.fillRect(left, 2 + BarButton::Top, 1, high, ToQColor(theme[ColorRole::ButtonShadow]));
+        painter.fillRect(left + 1, 2 + BarButton::Top, 1, high, ToQColor(theme[ColorRole::ButtonHilight]));
     }
 };
 

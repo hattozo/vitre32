@@ -10,6 +10,7 @@
 
 #include <LibVitreShell/Places.h>
 #include <LibVitreCore/ConfigFile.h>
+#include <LibVitreShell/Account.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 
@@ -197,6 +198,13 @@ void StartMenu::AddLarge(char const* icon, QString const& text, std::function<vo
     connect(addAction(QIcon::fromTheme(QLatin1String(icon)), text), &QAction::triggered, this, [chosen = std::move(chosen)] { chosen(); }, Qt::QueuedConnection);
 }
 
+// In Windows XP, a picture of the screen is behind the question. The entry that was chosen
+// has to have faded out by then.
+void StartMenu::End(bool onlyLogOff)
+{
+    QTimer::singleShot(XdgPaths::Edition() == "XP" ? 400 : 0, this, [this, onlyLogOff] { ShutDownWindow::Open(m_shell, onlyLogOff); });
+}
+
 void StartMenu::Fill()
 {
     m_options = Options();
@@ -223,14 +231,16 @@ void StartMenu::Fill()
     m_documents = AddLargeMenu("documents", tr("&Documents"));
     auto* settings = AddLargeMenu("settings", tr("&Settings"));
     auto* search = AddLargeMenu("search", tr("Sear&ch"));
-    AddLarge("help", tr("&Help"), [] { ShowAboutDialog(); });
+    // That of Windows XP has other words, and two entries for the end.
+    bool const isXp = XdgPaths::Edition() == "XP";
+    AddLarge("help", isXp ? tr("&Help and Support") : tr("&Help"), [] { ShowAboutDialog(); });
     if (!Policy::IsEnabled("NoRun"))
         AddLarge("system-run", tr("&Run..."), [this] { ShowRunDialog(m_launcher); });
     addSeparator();
-    if (isOn("ShowLogOff") && !Policy::IsEnabled("NoLogOff"))
-        AddLarge("system-log-out", tr("&Log Off..."), [this] { ShutDownWindow::Open(m_shell); });
+    if ((isXp || isOn("ShowLogOff")) && !Policy::IsEnabled("NoLogOff"))
+        AddLarge("system-log-out", isXp ? tr("&Log Off %1...").arg(Escaped(UserName())) : tr("&Log Off..."), [this, isXp] { End(isXp); });
     if (!Policy::IsEnabled("NoShutDown") || !Policy::IsEnabled("NoLogOff"))
-        AddLarge("system-shutdown", tr("Sh&ut Down..."), [this] { ShutDownWindow::Open(m_shell); });
+        AddLarge("system-shutdown", isXp ? tr("T&urn Off Computer...") : tr("Sh&ut Down..."), [this] { End(false); });
 
     if (Policy::IsEnabled("NoControlPanel")) {
         // Nothing of it

@@ -12,6 +12,8 @@
 #include "FileTable.h"
 #include "GroupedFiles.h"
 #include "FileOperation.h"
+#include "FileTiles.h"
+#include "TaskPane.h"
 #include "FileTransfer.h"
 #include "MainWindow.h"
 #include "UndoHistory.h"
@@ -137,7 +139,7 @@ private Q_SLOTS:
         // Windows Vista needs an import. TestFileManagerVista names a made-up one.
         if (auto const import = qgetenv("VITRE_TEST_IMPORT"); !import.isEmpty()) {
             qputenv("XDG_DATA_DIRS", import + ":/usr/share");
-            Write("config/Vitre32/Settings.ini", "[Shell]\nEdition=" + qEnvironmentVariable("VITRE_TEST_EDITION", QStringLiteral("Vista")).toUtf8() + '\n');
+            Write("config/Vitre32/Settings.ini", "[Shell]\nEdition=" + qEnvironmentVariable("VITRE_TEST_EDITION", QStringLiteral("Vista")).toUtf8() + "\n[FileManager]\nView=0\n"); // icons, also in Windows XP
             UseExplorerDialogs();
         }
     }
@@ -242,7 +244,7 @@ private Q_SLOTS:
     void VistaWindow()
     {
         if (!HasVistaExplorer()) {
-            QVERIFY(!qEnvironmentVariableIsSet("VITRE_TEST_IMPORT")); // that would skip all of it, unnoticed
+            QVERIFY(!qEnvironmentVariableIsSet("VITRE_TEST_IMPORT") || XdgPaths::Edition() == "XP"); // that would skip all of it, unnoticed
             QSKIP("only with a style of Windows Vista");
         }
         Write("place/inner/file.txt", "1");
@@ -319,7 +321,7 @@ private Q_SLOTS:
     void VistaSearch()
     {
         if (!HasVistaExplorer()) {
-            QVERIFY(!qEnvironmentVariableIsSet("VITRE_TEST_IMPORT")); // that would skip all of it, unnoticed
+            QVERIFY(!qEnvironmentVariableIsSet("VITRE_TEST_IMPORT") || XdgPaths::Edition() == "XP"); // that would skip all of it, unnoticed
             QSKIP("only with a style of Windows Vista");
         }
         Write("place/needle.txt", "1");
@@ -344,7 +346,7 @@ private Q_SLOTS:
     void VistaCopies()
     {
         if (!HasVistaExplorer()) {
-            QVERIFY(!qEnvironmentVariableIsSet("VITRE_TEST_IMPORT")); // that would skip all of it, unnoticed
+            QVERIFY(!qEnvironmentVariableIsSet("VITRE_TEST_IMPORT") || XdgPaths::Edition() == "XP"); // that would skip all of it, unnoticed
             QSKIP("only with a style of Windows Vista");
         }
         // Undoing it needs a trash, but not the user's.
@@ -419,14 +421,16 @@ private Q_SLOTS:
             return window;
         };
         auto window = open();
-        auto* info = window->findChild<InfoPanel*>();
+        // Windows XP has its tasks there instead.
+        auto const panel = [&]() -> QWidget* { return XdgPaths::Edition() == "XP" ? static_cast<QWidget*>(window->findChild<TaskPane*>()) : window->findChild<InfoPanel*>(); };
+        auto* info = panel();
         QVERIFY(info);
         QTRY_VERIFY(info->isVisible());
         save("WebView", "false");
         save("OwnWindow", "true");
         save("SingleClick", "true");
         window = open();
-        info = window->findChild<InfoPanel*>();
+        info = panel();
         QVERIFY(!info->isVisible());
 
         auto* view = window->findChild<IconView*>(QStringLiteral("files"));
@@ -770,7 +774,7 @@ private Q_SLOTS:
         auto* window = new MainWindow(ComputerPlace);
         window->show();
         QCOMPARE(window->windowTitle(), QStringLiteral("My Computer"));
-        auto* disks = window->findChild<IconView*>(QStringLiteral("computer"));
+        auto* disks = window->findChild<QListView*>(QStringLiteral("computer"));
         QVERIFY(disks->isVisible());
         // The Control Panel is a place in it.
         for (auto* action : window->findChildren<QAction*>()) {
@@ -1769,6 +1773,44 @@ private Q_SLOTS:
         Q_EMIT address->Chosen(ControlPlace + empty.Page());
         QCOMPARE(window.windowTitle(), QStringLiteral("Nothing"));
         QVERIFY(!files->isVisible());
+    }
+
+    // The views of Windows XP, and its tasks at the left also with a classic scheme
+    void XpHasTilesAndTasks()
+    {
+        if (XdgPaths::Edition() != "XP")
+            QSKIP("only in Windows XP");
+        QVERIFY(QDir().mkpath(Path("xp/folder")));
+        Write("config/Vitre32/Settings.ini", "[Shell]\nEdition=XP\n");
+        Write("xp/file.txt", "1");
+        MainWindow window(Path("xp"));
+        window.setAttribute(Qt::WA_DeleteOnClose, false);
+        window.resize(700, 500);
+        window.show();
+        auto* tiles = window.findChild<FileTiles*>();
+        QVERIFY(tiles);
+        QTRY_VERIFY(tiles->isVisible() && tiles->model()->rowCount(tiles->rootIndex()) == 2);
+        QCOMPARE(tiles->Now(), FileTiles::Look::Tiles); // as long as nobody chose another one
+        QVERIFY(window.findChild<TaskPane*>()->isVisible());
+        auto const choose = [&](QString const& name) {
+            for (auto* action : window.findChildren<QAction*>()) {
+                if (action->text().remove(QLatin1Char('&')) == name)
+                    action->trigger();
+            }
+        };
+        choose(QStringLiteral("Thumbnails"));
+        QVERIFY(tiles->isVisible());
+        QCOMPARE(tiles->Now(), FileTiles::Look::Thumbnails);
+        choose(QStringLiteral("Details"));
+        QVERIFY(!tiles->isVisible());
+        // Each folder remembers its own.
+        choose(QStringLiteral("Tiles"));
+        MainWindow again(Path("xp"));
+        again.setAttribute(Qt::WA_DeleteOnClose, false);
+        again.show();
+        QCOMPARE(again.findChild<FileTiles*>()->Now(), FileTiles::Look::Tiles);
+        QVERIFY(again.findChild<FileTiles*>()->isVisible());
+        QVERIFY(!again.grab().isNull());
     }
 
     void KeepsFavorites()

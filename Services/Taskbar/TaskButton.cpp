@@ -210,6 +210,25 @@ void TaskButton::PaintAsVista(QPainter& painter, Skin const& skin)
     painter.drawText(area, Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine, painter.fontMetrics().elidedText(text(), Qt::ElideRight, area.width()));
 }
 
+// How many windows a group of Windows XP has, and an arrow at its end. Returns where the
+// name begins.
+int TaskButton::PaintCount(QPainter& painter, QRect const& area, QColor const& number, QColor const& arrow) const
+{
+    auto const pen = painter.pen();
+    auto const plain = painter.font();
+    auto bold = plain;
+    bold.setBold(true);
+    painter.setFont(bold);
+    painter.setPen(number);
+    auto const text = QString::number(m_count);
+    painter.drawText(area, Qt::AlignVCenter | Qt::AlignLeft, text);
+    for (int row = 0; row < 3; ++row)
+        painter.fillRect(width() - 9 + row, height() / 2 - 1 + row, 5 - 2 * row, 1, arrow);
+    painter.setFont(plain);
+    painter.setPen(pen);
+    return area.left() + QFontMetrics(bold).horizontalAdvance(text) + 3;
+}
+
 void TaskButton::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
@@ -249,7 +268,9 @@ void TaskButton::paintEvent(QPaintEvent*)
         icon().paint(&painter, QRect(left, (height() - 16) / 2, 16, 16));
         painter.setFont(font());
         painter.setPen(ToQColor(skin->ColorOf("taskband::toolbar", "textcolor", Color::FromRgb(0xffffff))));
-        QRect const area(33, 0, width() - 33 - 8, height());
+        QRect area(33, 0, width() - 33 - (m_count > 0 ? 18 : 8), height());
+        if (m_count > 0)
+            area.setLeft(PaintCount(painter, area, QColor(255, 199, 60), Qt::white));
         painter.drawText(area, Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine, painter.fontMetrics().elidedText(text(), Qt::ElideRight, area.width()));
         return;
     }
@@ -268,7 +289,9 @@ void TaskButton::paintEvent(QPaintEvent*)
     painter.setFont(LabelFont());
     painter.setPen(ToQColor(theme[isLit ? ColorRole::TitleText : ColorRole::ButtonText]));
     int const left = m_bold ? 23 : 22;
-    QRect const area(left + shift, shift, width() - left - 2, height());
+    QRect area(left + shift, shift, width() - left - (m_count > 0 ? 14 : 2), height());
+    if (m_count > 0)
+        area.setLeft(PaintCount(painter, area, painter.pen().color(), painter.pen().color()));
     painter.drawText(area, Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine, painter.fontMetrics().elidedText(text(), Qt::ElideRight, area.width()));
 }
 

@@ -25,7 +25,6 @@
 #include <QStandardPaths>
 #include <QTimer>
 
-
 namespace Vitre {
 
 // From the settings of Luna, and from Windows XP
@@ -35,6 +34,10 @@ static constexpr int s_user = 64;
 static constexpr int s_more = 40;
 static constexpr int s_logOff = 40;
 static constexpr int s_programs = 6; // of those that are used most
+static constexpr int s_place = 30; // height of a row at the right
+// With a classic scheme
+static constexpr int s_title = 43; // with the edge above it
+static constexpr int s_foot = 37;
 
 static void RunOwn(char const* program, QStringList arguments = {})
 {
@@ -63,6 +66,13 @@ StartPanel::StartPanel(Launcher& launcher, ShellClient& shell, StartMenu& other,
     addAction(QString())->setEnabled(false);
     Fill();
     connect(&other, &StartMenu::Rebuilt, this, &StartPanel::Refresh);
+    connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, &StartPanel::Refresh);
+}
+
+bool StartPanel::IsClassic()
+{
+    auto const* skin = ThemeWatcher::Instance().Current().GetSkin();
+    return !skin || !skin->Has("startpanel.userpane");
 }
 
 QSize StartPanel::sizeHint() const { return { s_width, m_height }; }
@@ -71,9 +81,11 @@ void StartPanel::Fill()
 {
     m_items.clear();
     m_selected = -1;
+    m_isClassic = IsClassic();
+    int const top = m_isClassic ? 45 : 70;
     auto const theme = [](char const* name) { return QIcon::fromTheme(QLatin1String(name)); };
     // The left column
-    int y = 70;
+    int y = top;
     auto const addProgram = [&](DesktopEntry const& entry, QString const& title) {
         Item item { Kind::Program, { 6, y, s_side - 11, 40 }, Launcher::IconFor(&entry) };
         auto const name = QString::fromStdString(entry.name);
@@ -112,18 +124,18 @@ void StartPanel::Fill()
         addProgram(*entry, {});
         ++count;
     }
-    int const left = y + s_more + 6;
+    int const left = y + (m_isClassic ? 34 : s_more + 6);
 
     // The right one
-    y = 70;
+    y = top;
     auto const addPlace = [&](char const* icon, QString const& text, bool isBold, std::function<void()> start, QMenu* menu = nullptr) {
-        Item item { Kind::Place, { s_side + 3, y, s_side - 9, 32 }, theme(icon), text };
+        Item item { Kind::Place, { s_side + (m_isClassic ? 7 : 5), y, s_side - (m_isClassic ? 13 : 11), s_place }, theme(icon), text };
         item.isBold = isBold;
         item.isLeft = false;
         item.start = std::move(start);
         item.menu = menu;
         m_items << item;
-        y += 32;
+        y += s_place;
     };
     auto const line = [&] {
         m_items << Item { Kind::Line, { s_side + 5, y, s_side - 14, 8 }, {}, {}, {}, false, false };
@@ -144,7 +156,8 @@ void StartPanel::Fill()
     line();
     if (!Policy::IsEnabled("NoControlPanel"))
         addPlace("control-panel", tr("Control Panel"), false, [] { RunOwn("FileManager", { QStringLiteral("control:/") }); });
-    addPlace("preferences-desktop-default-applications", tr("Default Programs"), false, [] { RunOwn("Applets", { QStringLiteral("defaults") }); });
+    addPlace("preferences-desktop-default-applications", tr("Set Program Access and Defaults"), false, [] { RunOwn("Applets", { QStringLiteral("defaults") }); });
+    addPlace("printer", tr("Printers and Faxes"), false, [] { RunOwn("Applets", { QStringLiteral("printers") }); });
     addPlace("add-remove-programs", tr("Package Manager"), false, [] { RunOwn("PackageManager"); });
     line();
     addPlace("help", tr("Help and Support"), false, [] { ShowAboutDialog(); });
@@ -152,24 +165,26 @@ void StartPanel::Fill()
     if (!Policy::IsEnabled("NoRun"))
         addPlace("system-run", tr("Run..."), false, [this] { ShowRunDialog(m_launcher); });
 
-    int const bottom = std::max(left, y + 30);
-    Item more { Kind::AllPrograms, { 6, bottom - 32, s_side - 11, 29 }, {}, tr("All Programs") };
-    more.isBold = true;
+    int const bottom = std::max(left, y + (m_isClassic ? 8 : 30));
+    Item more { Kind::AllPrograms, { 6, bottom - (m_isClassic ? 30 : 32), s_side - 11, m_isClassic ? 28 : 29 }, {}, tr("All Programs") };
+    more.isBold = !m_isClassic;
     more.menu = m_other.Programs();
-    m_items << Item { Kind::Line, { 6, bottom - 40, s_side - 11, 8 } } << more;
-    m_height = bottom + s_logOff;
+    m_items << Item { Kind::Line, { 6, bottom - (m_isClassic ? 37 : 40), s_side - 11, 8 } } << more;
+    m_height = bottom + (m_isClassic ? s_foot : s_logOff);
     QFontMetrics const metrics(font());
-    int right = s_width - 3;
+    int right = s_width - (m_isClassic ? 4 : 2);
     for (auto const& [kind, text] : { std::pair { Kind::TurnOff, tr("Turn Off Computer") }, { Kind::LogOff, tr("Log Off") } }) {
-        int const width = 24 + 6 + metrics.horizontalAdvance(text) + 8;
-        Item item { kind, { right - width, bottom + 5, width, 28 }, {}, text };
+        // Without a skin, the picture begins at the left of it.
+        int const width = m_isClassic ? 27 + metrics.horizontalAdvance(text) + 4 : 24 + 6 + metrics.horizontalAdvance(text) + 8;
+        Item item { kind, { right - width, bottom + (m_isClassic ? 8 : 5), width, m_isClassic ? 24 : 28 }, {}, text };
         item.start = [this, onlyLogOff = kind == Kind::LogOff] { ShutDownWindow::Open(m_shell, onlyLogOff); };
         m_items << item;
-        right -= width + 4;
+        right -= width + (m_isClassic ? 8 : 1);
     }
     Item user { Kind::User, { 5, 5, 54, 54 }, {}, {} };
     user.start = [] { RunOwn("Applets", { QStringLiteral("users") }); };
-    m_items << user;
+    if (!m_isClassic)
+        m_items << user;
     setFixedSize(s_width, m_height);
 }
 
@@ -181,10 +196,14 @@ void StartPanel::showEvent(QShowEvent* event)
 
 void StartPanel::paintEvent(QPaintEvent*)
 {
+    QPainter painter(this);
+    if (m_isClassic) {
+        PaintClassic(painter);
+        return;
+    }
     auto const* skin = ThemeWatcher::Instance().Current().GetSkin();
     if (!skin)
         return;
-    QPainter painter(this);
     painter.setCompositionMode(QPainter::CompositionMode_Source);
     painter.fillRect(rect(), Qt::transparent);
     painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
@@ -227,7 +246,7 @@ void StartPanel::paintEvent(QPaintEvent*)
             painter.restore();
             painter.setFont(normal);
             painter.setPen(Qt::white);
-            painter.drawText(area.adjusted(29, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft, item.text);
+            painter.drawText(area.adjusted(30, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft, item.text);
             continue;
         }
         if (isSelected)
@@ -242,7 +261,7 @@ void StartPanel::paintEvent(QPaintEvent*)
         }
         int const icon = item.isLeft ? 32 : 24;
         item.icon.paint(&painter, area.x() + 4, area.y() + (area.height() - icon) / 2, icon, icon);
-        auto const text = area.adjusted(4 + icon + 3, 0, item.menu ? -14 : -3, 0);
+        auto const text = area.adjusted(4 + icon + (item.isLeft ? 4 : 3), 0, item.menu ? -14 : -3, 0);
         if (!item.subtitle.isEmpty()) {
             painter.drawText(text.adjusted(0, 6, 0, 0), Qt::AlignTop | Qt::AlignLeft, item.text);
             painter.setFont(normal);
@@ -254,6 +273,90 @@ void StartPanel::paintEvent(QPaintEvent*)
         }
         if (item.menu)
             StylePainter::DrawArrow(canvas, { area.right() - 12, area.y(), 9, area.height() }, Arrow::Right, 4, isSelected ? theme[ColorRole::HilightText] : Color::FromRgb(0));
+    }
+}
+
+void StartPanel::PaintClassic(QPainter& painter)
+{
+    using R = ColorRole;
+    auto const& theme = ThemeWatcher::Instance().Current();
+    auto const color = [&](R role) { return ToQColor(theme[role]); };
+    QtCanvas canvas(painter);
+    painter.fillRect(rect(), color(R::ButtonFace));
+    // Raised, as every menu
+    painter.fillRect(1, 1, width() - 3, 1, color(R::ButtonHilight));
+    painter.fillRect(1, 1, 1, m_height - 3, color(R::ButtonHilight));
+    painter.fillRect(1, m_height - 2, width() - 2, 1, color(R::ButtonShadow));
+    painter.fillRect(width() - 2, 1, 1, m_height - 2, color(R::ButtonShadow));
+    painter.fillRect(0, m_height - 1, width(), 1, color(R::ButtonDkShadow));
+    painter.fillRect(width() - 1, 0, 1, m_height, color(R::ButtonDkShadow));
+    auto const etched = [&](int x, int y, int width, int height) {
+        bool const isUpright = height > width;
+        painter.fillRect(x, y, isUpright ? 1 : width, isUpright ? height : 1, color(R::ButtonShadow));
+        painter.fillRect(x + isUpright, y + !isUpright, isUpright ? 1 : width, isUpright ? height : 1, color(R::ButtonHilight));
+    };
+    QRect const title(3, 3, width() - 6, s_title - 3);
+    QLinearGradient shade(title.topLeft(), title.topRight());
+    shade.setColorAt(0, color(R::ActiveTitle));
+    shade.setColorAt(1, color(R::GradientActiveTitle));
+    painter.fillRect(title, shade);
+    auto large = font();
+    large.setPixelSize(19);
+    large.setBold(true);
+    large.setItalic(true);
+    painter.setFont(large);
+    painter.setPen(color(R::TitleText));
+    painter.drawText(title.adjusted(9, 0, -9, 0), Qt::AlignVCenter | Qt::AlignLeft, QFontMetrics(large).elidedText(UserName(), Qt::ElideRight, title.width() - 18));
+    int const bottom = m_height - s_foot;
+    etched(3, bottom, width() - 6, 1);
+    etched(s_side + 3, s_title, 1, bottom - s_title);
+
+    auto const normal = font();
+    auto bold = normal;
+    bold.setBold(true);
+    for (int i = 0; i < m_items.size(); ++i) {
+        auto const& item = m_items[i];
+        auto const& area = item.area;
+        bool const isSelected = i == m_selected;
+        if (item.kind == Kind::Line) {
+            item.isLeft ? etched(9, area.y() + 5, s_side - 10, 1) : etched(s_side + 9, area.y() + 5, width() - s_side - 12, 1);
+            continue;
+        }
+        if (item.kind == Kind::LogOff || item.kind == Kind::TurnOff) {
+            // Three pictures in a row; the first is for a dock.
+            auto const pictures = ImportedBitmap(isSelected ? "StartLogOffHot" : "StartLogOff");
+            int const number = item.kind == Kind::LogOff ? 1 : 2;
+            if (!pictures.isNull())
+                painter.drawPixmap(area.x(), area.y(), pictures, number * 24, 0, 24, 24);
+            else // an import from before there were these
+                QIcon::fromTheme(item.kind == Kind::LogOff ? QStringLiteral("system-log-out") : QStringLiteral("system-shutdown")).paint(&painter, QRect(area.topLeft(), QSize(24, 24)));
+            painter.setFont(normal);
+            painter.setPen(color(R::MenuText));
+            painter.drawText(area.adjusted(28, 0, 4, 0), Qt::AlignVCenter | Qt::AlignLeft, item.text);
+            continue;
+        }
+        if (isSelected)
+            painter.fillRect(area, color(R::Hilight));
+        painter.setPen(color(isSelected ? R::HilightText : R::MenuText));
+        painter.setFont(item.isBold ? bold : normal);
+        auto const arrow = theme[isSelected ? R::HilightText : R::MenuText];
+        if (item.kind == Kind::AllPrograms) {
+            painter.drawText(area.adjusted(39, 0, -40, 0), Qt::AlignVCenter | Qt::AlignLeft, item.text);
+            StylePainter::DrawArrow(canvas, { area.x() + 39 + QFontMetrics(normal).horizontalAdvance(item.text) + 11, area.y(), 9, area.height() }, Arrow::Right, 4, arrow);
+            continue;
+        }
+        int const icon = item.isLeft ? 32 : 24;
+        item.icon.paint(&painter, area.x() + 4, area.y() + (area.height() - icon) / 2, icon, icon);
+        auto const text = area.adjusted(4 + icon + (item.isLeft ? 4 : 3), 0, item.menu ? -14 : -3, 0);
+        if (!item.subtitle.isEmpty()) {
+            painter.drawText(text.adjusted(0, 6, 0, 0), Qt::AlignTop | Qt::AlignLeft, item.text);
+            painter.setFont(normal);
+            painter.drawText(text.adjusted(0, 19, 0, 0), Qt::AlignTop | Qt::AlignLeft, painter.fontMetrics().elidedText(item.subtitle, Qt::ElideRight, text.width()));
+        } else {
+            painter.drawText(text, Qt::AlignVCenter | Qt::AlignLeft | Qt::TextWordWrap, item.text);
+        }
+        if (item.menu)
+            StylePainter::DrawArrow(canvas, { area.right() - 10, area.y(), 9, area.height() }, Arrow::Right, 4, arrow);
     }
 }
 

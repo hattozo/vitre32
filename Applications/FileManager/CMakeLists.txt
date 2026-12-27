@@ -5,7 +5,7 @@ add_executable(FileManager
     ControlPages.cpp
     DiscImage.cpp
     Drives.cpp
-    FileOperation.cpp
+    FileOperation.cpp FileTiles.cpp
     FileTransfer.cpp
     FolderTree.cpp
     Main.cpp
@@ -38,6 +38,10 @@ install(TARGETS FileManager RootFiles RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEX
 
 vitre_add_desktop_entry(FileManager)
 vitre_add_desktop_entry(ControlPanel FileManager)
+# Only for the icons of their windows, in Windows XP
+foreach(place MyComputer MyDocuments RecycleBin)
+    vitre_add_desktop_entry(${place} FileManager)
+endforeach()
 install(FILES vitre32-mimeapps.list DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
 configure_file(vitre32-mimeapps.list "${PROJECT_BINARY_DIR}/Share/applications/vitre32-mimeapps.list" COPYONLY)
 

@@ -32,8 +32,10 @@ AddressBar::AddressBar(QWidget* parent)
     layout->setSpacing(0);
     auto* label = new QLabel(tr("A&ddress"));
     if (BarButton::IsLarge()) {
-        label->setText(tr("Address"));
-        label->setEnabled(false); // it only looks like that
+        if (ThemeWatcher::Instance().Current().GetSkin()) {
+            label->setText(tr("Address"));
+            label->setEnabled(false); // it only looks like that
+        }
         setFixedHeight(22);
         layout->setContentsMargins(5, 0, 6, 0);
     }
@@ -56,7 +58,9 @@ AddressBar::AddressBar(QWidget* parent)
     m_box->setCompleter(completer);
     layout->addSpacing(2);
     auto* go = new BarButton(true);
-    go->setFixedWidth(43);
+    go->setFixedWidth(BarButton::IsLarge() ? 47 : 43);
+    if (BarButton::IsLarge())
+        go->setIconSize({ 18, 18 });
     layout->addWidget(go, 0, Qt::AlignBottom);
     go->setText(tr("Go"));
     auto green = ImportedBitmap("WelcomeGo");

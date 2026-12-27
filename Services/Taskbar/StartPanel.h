@@ -8,7 +8,8 @@
 namespace Vitre {
 
 // The start menu of Windows XP: the user on top, programs at the left and places
-// at the right. "All Programs" and the documents come from the other one.
+// at the right. "All Programs" and the documents come from the other one. With a classic
+// scheme it is gray, and the user's name stands in a title without a picture.
 class StartPanel final : public QMenu {
     Q_OBJECT
 public:
@@ -42,6 +43,8 @@ private:
         QMenu* menu { nullptr };
         QString id {}; // of a program
     };
+    static bool IsClassic();
+    void PaintClassic(QPainter&);
     void Fill();
     int ItemAt(QPoint) const;
     void Select(int item, bool opens);
@@ -54,6 +57,7 @@ private:
     QList<Item> m_items;
     int m_selected { -1 };
     int m_height { 0 };
+    bool m_isClassic { false }; // as it was filled
     QTimer* m_opens; // a menu, once the pointer rests
 };
 

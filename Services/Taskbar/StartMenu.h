@@ -28,6 +28,7 @@ protected:
 
 private:
     void Rebuild();
+    void End(bool onlyLogOff);
     void Fill();
     void FillPrograms();
     void AddWinePrograms(std::vector<DesktopEntry> const& exported);

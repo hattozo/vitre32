@@ -39,6 +39,7 @@ private:
     void UpdateColors();
 
     Calculator m_calculator;
+    int m_keyHeight { 28 };
     QLineEdit* m_display;
     QLabel* m_error;
     QList<Key> m_keys;

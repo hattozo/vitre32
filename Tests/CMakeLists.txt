@@ -51,7 +51,7 @@ set_property(TEST TestStyle APPEND PROPERTY ENVIRONMENT
 
 set(file_manager "${PROJECT_SOURCE_DIR}/Applications/FileManager")
 vitre_add_test(TestFileManager
-    SOURCES FileManager/TestFileManager.cpp ${file_manager}/ArchiveOperation.cpp ${file_manager}/DiscImage.cpp ${file_manager}/Drives.cpp ${file_manager}/FileOperation.cpp ${file_manager}/ControlPages.cpp ${file_manager}/VistaDialogs.cpp ${file_manager}/MainWindowVista.cpp
+    SOURCES FileManager/TestFileManager.cpp ${file_manager}/ArchiveOperation.cpp ${file_manager}/DiscImage.cpp ${file_manager}/Drives.cpp ${file_manager}/FileOperation.cpp ${file_manager}/FileTiles.cpp ${file_manager}/ControlPages.cpp ${file_manager}/VistaDialogs.cpp ${file_manager}/MainWindowVista.cpp
         ${file_manager}/FileTransfer.cpp ${file_manager}/FolderOptions.cpp ${file_manager}/InfoPanel.cpp ${file_manager}/UndoHistory.cpp ${file_manager}/UnmountedDrives.cpp ${file_manager}/MainWindow.cpp ${file_manager}/AddressBar.cpp ${file_manager}/FolderTree.cpp
         ${file_manager}/PropertiesDialog.cpp ${file_manager}/SearchWindow.cpp ${file_manager}/SettingsPages.cpp ${file_manager}/AccessPages.cpp ${file_manager}/AccountPages.cpp ${file_manager}/ActionPages.cpp ${file_manager}/DefaultPages.cpp ${file_manager}/DisplayPages.cpp ${file_manager}/LibraryPages.cpp ${file_manager}/PlacePages.cpp ${file_manager}/TaskPane.cpp ${file_manager}/ThemeCover.cpp ${file_manager}/TileView.cpp ${file_manager}/TrashView.cpp
     LIBRARIES LibVitreExplorer LibVitreCapture LibVitreSettings LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::DBus Qt6::Network Qt6::Widgets Qt6::Test)
@@ -69,6 +69,11 @@ set_tests_properties(TestFileManagerVista PROPERTIES TIMEOUT 60
 add_test(NAME TestFileManagerSeven COMMAND TestFileManager VistaWindow KeepsFavorites LibraryWindow PagesOpenOnce RemembersItsSize DialogOfVista fileDialogOpens fileDialogSaves)
 set_tests_properties(TestFileManagerSeven PROPERTIES TIMEOUT 60
     ENVIRONMENT "VITRE_RES_DIR=${CMAKE_CURRENT_SOURCE_DIR}/Data/Vitre32;VITRE_TEST_EDITION=7;VITRE_TEST_IMPORT=${CMAKE_CURRENT_SOURCE_DIR}/Data/Imported;VITRE_SCHEME=Plain Glass;QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORMTHEME=vitre32;QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins")
+
+# Windows XP with a classic scheme, which needs no style: its bars, panes and views
+add_test(NAME TestFileManagerXp COMMAND TestFileManager)
+set_tests_properties(TestFileManagerXp PROPERTIES TIMEOUT 90
+    ENVIRONMENT "VITRE_RES_DIR=${CMAKE_CURRENT_SOURCE_DIR}/Data/Vitre32;VITRE_TEST_EDITION=XP;VITRE_TEST_IMPORT=${CMAKE_CURRENT_SOURCE_DIR}/Data/Imported;VITRE_SCHEME=Windows Standard;QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORMTHEME=vitre32;QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins")
 
 find_package(Qt6 REQUIRED COMPONENTS PrintSupport)
 set(notepad "${PROJECT_SOURCE_DIR}/Applications/Notepad")

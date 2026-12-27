@@ -9,6 +9,7 @@
 #include "BandLines.h"
 #include "ControlPages.h"
 #include "FileOperation.h"
+#include "FileTiles.h"
 #include "InfoPanel.h"
 #include "Favorites.h"
 #include "FileTable.h"
@@ -84,6 +85,10 @@
 #include <array>
 
 namespace Vitre {
+
+// Only Windows XP has these two views: its numbers after those of 2000
+static bool HasTiles() { return XdgPaths::Edition() == "XP"; }
+static constexpr int s_tiles = 3;
 
 static constexpr auto s_filter = QDir::AllEntries | QDir::NoDotAndDotDot | QDir::AllDirs | QDir::System;
 // What other file managers use to tell cutting from copying.
@@ -405,7 +410,9 @@ void MainWindow::StepTab(int step)
 
 QAbstractItemView* MainWindow::ViewOf(QObject const* viewport) const
 {
-    for (auto* view : { static_cast<QAbstractItemView*>(m_tree), static_cast<QAbstractItemView*>(m_icons), static_cast<QAbstractItemView*>(m_table), static_cast<QAbstractItemView*>(m_list), static_cast<QAbstractItemView*>(m_computer) }) {
+    for (auto* view : { static_cast<QAbstractItemView*>(m_tree), static_cast<QAbstractItemView*>(m_icons), static_cast<QAbstractItemView*>(m_table), static_cast<QAbstractItemView*>(m_list), static_cast<QAbstractItemView*>(m_tiles), static_cast<QAbstractItemView*>(m_computer) }) {
+        if (!view)
+            continue;
         if (view->viewport() == viewport)
             return view;
     }
@@ -505,6 +512,11 @@ void MainWindow::CreateViews()
     m_list->setResizeMode(QListView::Adjust);
     m_list->setIconSize({ 16, 16 });
     SetUpView(*m_list);
+    if (HasTiles()) {
+        m_tiles = new FileTiles;
+        m_tiles->setObjectName(QStringLiteral("tiles"));
+        SetUpView(*m_tiles);
+    }
 
     // A drive can be dragged to the favorites, but never as files: all of it would be copied.
     class DrivesModel final : public QStandardItemModel {
@@ -653,6 +665,8 @@ void MainWindow::CreateViews()
     m_views = new QStackedWidget;
     for (auto* view : { static_cast<QWidget*>(m_icons), static_cast<QWidget*>(m_table), static_cast<QWidget*>(m_list), static_cast<QWidget*>(m_computer), static_cast<QWidget*>(m_control), static_cast<QWidget*>(m_categories), static_cast<QWidget*>(m_trashView) })
         m_views->addWidget(view);
+    if (m_tiles)
+        m_views->addWidget(m_tiles);
     if (m_isVista) {
         LayOutLikeVista();
         return;
@@ -897,7 +911,9 @@ void MainWindow::CreateActions()
 
     m_viewActions = new QActionGroup(this);
     int number = 0;
-    QStringList names { tr("Lar&ge Icons"), tr("&Details"), tr("&List") };
+    QStringList names { HasTiles() ? tr("Ico&ns") : tr("Lar&ge Icons"), tr("&Details"), tr("&List") };
+    if (HasTiles())
+        names << tr("Tile&s") << tr("T&humbnails");
     if (m_isVista) {
         names.clear();
         for (int i = 0; i < ViewsPopup::Count; ++i)
@@ -958,7 +974,7 @@ void MainWindow::CreateActions()
         view->addMenu(panes);
     }
     view->addSeparator();
-    view->addActions(m_viewActions->actions());
+    view->addActions(ViewsInOrder());
     view->addSeparator();
     auto* go = view->addMenu(tr("G&o To"));
     go->addActions({ m_back, m_forward, m_up });
@@ -995,7 +1011,7 @@ void MainWindow::CreateToolBars()
         lines->SetFlag(box);
     }
     // The style paints one picture behind all of them.
-    if (BandLines::IsSkinned())
+    if (ThemeWatcher::Instance().Current().GetSkin())
         setProperty("vitreRebar", 24 + BarButton::HeightOf(true) + 22);
     menuBar()->setProperty("vitreMenuBand", true); // its items are wider: see VitreStyle
 
@@ -1007,7 +1023,7 @@ void MainWindow::CreateToolBars()
     tools->layout()->setSpacing(0);
     new BandLines(tools, false, BarButton::HeightOf(true));
     auto* grip = new QWidget;
-    grip->setFixedSize(BandLines::IsSkinned() ? 3 : BandLines::Left + 1, 24);
+    grip->setFixedSize(BandLines::IsSkinned() ? (ThemeWatcher::Instance().Current().GetSkin() ? 3 : 0) : BandLines::Left + 1, 24);
     tools->addWidget(grip);
     auto const add = [tools](QAction* action, char const* icon, char const* fallback, bool withText) {
         auto* button = new BarButton(withText, true);
@@ -1075,7 +1091,7 @@ void MainWindow::CreateToolBars()
     views->setToolTip(tr("Views"));
     views->setPopupMode(QToolButton::InstantPopup);
     auto* menu = new QMenu(views);
-    menu->addActions(m_viewActions->actions());
+    menu->addActions(ViewsInOrder());
     views->setMenu(menu);
     tools->addWidget(views);
 
@@ -1109,7 +1125,7 @@ void MainWindow::MakeSearchBar()
     row->setContentsMargins(4, 0, 6, BarButton::IsLarge() ? 0 : BandLines::Below);
     row->setSpacing(4);
     auto* label = new QLabel(tr("Search"));
-    label->setEnabled(!BarButton::IsLarge()); // it only looks like that
+    label->setEnabled(!BarButton::IsLarge() || !ThemeWatcher::Instance().Current().GetSkin()); // it only looks like that
     label->setContentsMargins(0, 1, 0, 0);
     row->addWidget(label);
     m_searchText = new QLineEdit;
@@ -1176,8 +1192,16 @@ void MainWindow::FillFavorites(QMenu& menu)
 
 QAbstractItemView* MainWindow::CurrentView() const { return qobject_cast<QAbstractItemView*>(m_views->currentWidget()); }
 
+QList<QAction*> MainWindow::ViewsInOrder() const
+{
+    auto const all = m_viewActions->actions();
+    return HasTiles() ? QList<QAction*> { all[s_tiles + 1], all[s_tiles], all[0], all[2], all[1] } : all;
+}
+
 void MainWindow::SetView(int number, bool settingsChanged)
 {
+    if (m_tiles && number >= s_tiles)
+        m_tiles->SetLook(number == s_tiles ? FileTiles::Look::Tiles : FileTiles::Look::Thumbnails);
     m_viewActions->actions().at(number)->setChecked(true);
     if (m_vistaIcons && number != ViewsPopup::Details && number != ViewsPopup::List)
         m_vistaIcons->SetSize(number == ViewsPopup::Tiles ? VistaIcons::Size::Tiles : VistaIcons::Size(number));
@@ -1198,6 +1222,8 @@ void MainWindow::SetView(int number, bool settingsChanged)
 int MainWindow::PageOfView() const
 {
     int const number = int(m_viewActions->actions().indexOf(m_viewActions->checkedAction()));
+    if (m_tiles && number >= s_tiles)
+        return m_views->indexOf(m_tiles);
     if (!m_isVista)
         return number;
     if (m_grouped && (m_grouped->Groups() != GroupBy::None || m_grouped->HasFolders()))
@@ -1487,6 +1513,8 @@ void MainWindow::Navigate(QString const& wanted, bool remember)
     m_icons->setRootIndex(root);
     m_table->setRootIndex(root);
     m_list->setRootIndex(root);
+    if (m_tiles)
+        m_tiles->setRootIndex(root);
     if (m_grouped) {
         m_grouped->setRootIndex(root);
         if (auto const folders = IsLibrary() ? m_library->Existing() : QStringList(); folders.size() > 1) {
@@ -1528,9 +1556,24 @@ bool MainWindow::IsShown(QString const& place)
     return XdgPaths::IsSince("Vista") && !ControlPages::IsElsewhere(page) && !OnlyOne(PageName(page)).Start();
 }
 
+// The compositor and the taskbar take the icon of a window from the program that it says
+// it is. Windows XP shows that of the place.
+static QString ProgramOf(QString const& path)
+{
+    if (XdgPaths::Edition() == "XP") {
+        if (path == ComputerPlace)
+            return QStringLiteral("org.vitre32.MyComputer");
+        if (path == TrashPlace)
+            return QStringLiteral("org.vitre32.RecycleBin");
+        if (path == QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) && path != QDir::homePath())
+            return QStringLiteral("org.vitre32.MyDocuments");
+    }
+    return QStringLiteral("org.vitre32.FileManager");
+}
+
 void MainWindow::LocationChanged()
 {
-    SetWindowProgram(*this, m_path == ControlPlace && !ControlPages::IsElsewhere(m_category) ? QStringLiteral("org.vitre32.ControlPanel") : QStringLiteral("org.vitre32.FileManager"));
+    SetWindowProgram(*this, m_path == ControlPlace && !ControlPages::IsElsewhere(m_category) ? QStringLiteral("org.vitre32.ControlPanel") : ProgramOf(m_path));
     setWindowTitle(RootFiles::IsWindow() ? tr("%1 (Administrator)").arg(NameOfPlace(m_path)) : NameOfPlace(IsLibrary() ? Here() : m_path));
     setWindowIcon(m_path == ControlPlace || m_path == TrashPlace || TaskPane::IsAvailable() || m_isVista ? IconOfPlace(IsLibrary() || m_category == QLatin1String("Libraries") || m_category.startsWith(QLatin1String("Library-")) ? Here() : m_path) : QIcon::fromTheme(QStringLiteral("system-file-manager")));
     for (auto* action : m_fileOnly)
@@ -1723,7 +1766,7 @@ void MainWindow::ShowCut()
     }
     if (!m_model->SetCut(files))
         return;
-    for (auto* view : { static_cast<QAbstractItemView*>(m_icons), static_cast<QAbstractItemView*>(m_table), static_cast<QAbstractItemView*>(m_list), static_cast<QAbstractItemView*>(m_grouped) }) {
+    for (auto* view : { static_cast<QAbstractItemView*>(m_icons), static_cast<QAbstractItemView*>(m_table), static_cast<QAbstractItemView*>(m_list), static_cast<QAbstractItemView*>(m_tiles), static_cast<QAbstractItemView*>(m_grouped) }) {
         if (view)
             view->viewport()->update();
     }
@@ -1904,8 +1947,8 @@ void MainWindow::LoadView()
     bool isGood = false;
     int view = parts.first().toInt(&isGood);
     if (!isGood)
-        view = m_isVista ? settings.GetInt("FileManager", "VistaView").value_or(int(ViewsPopup::Details)) : settings.GetInt("FileManager", "View").value_or(0);
-    SetView(std::clamp(view, 0, m_isVista ? int(ViewsPopup::Count) - 1 : 2), false);
+        view = m_isVista ? settings.GetInt("FileManager", "VistaView").value_or(int(ViewsPopup::Details)) : settings.GetInt("FileManager", "View").value_or(HasTiles() ? s_tiles : 0);
+    SetView(std::clamp(view, 0, m_isVista ? int(ViewsPopup::Count) - 1 : HasTiles() ? s_tiles + 1 : 2), false);
     int const column = std::clamp(parts.value(1).toInt(), 0, std::max(0, m_table->header()->count() - 1));
     auto const order = parts.value(2) == QLatin1String("Descending") ? Qt::DescendingOrder : Qt::AscendingOrder;
     if (m_table->header()->sortIndicatorSection() != column || m_table->header()->sortIndicatorOrder() != order)
@@ -2041,7 +2084,7 @@ void MainWindow::ShowContextMenu(QAbstractItemView& view, QPoint position)
     if (!index.isValid()) {
         m_selection->clearSelection();
         auto* views = menu->addMenu(tr("&View"));
-        views->addActions(m_viewActions->actions());
+        views->addActions(ViewsInOrder());
         AddOrders(*menu);
         if (m_grouped)
             AddGroups(*menu);
@@ -2297,7 +2340,8 @@ void MainWindow::UpdateTasks()
             tasks.tasks << Task { icon("edit-undo"), chosen.size() == 1 ? tr("Restore this item") : tr("Restore the selected items"), [this] { m_restore->trigger(); } };
         else if (!m_trashView->Items().isEmpty())
             tasks.tasks << Task { icon("edit-undo"), tr("Restore all items"), [this] { m_trashView->Restore(m_trashView->Items()); } };
-        groups << tasks;
+        if (!tasks.tasks.isEmpty())
+            groups << tasks;
         places.tasks << Task { icon("user-desktop"), tr("Desktop"), [this] { Navigate(QStandardPaths::writableLocation(QStandardPaths::DesktopLocation)); } } << place(documents) << place(ComputerPlace);
     } else {
         Group tasks { tr("File and Folder Tasks") };
@@ -2330,7 +2374,7 @@ void MainWindow::UpdateTasks()
     }
     if (!places.tasks.isEmpty())
         groups << places;
-    auto const date = [](QFileInfo const& file) { return tr("Date Modified: %1").arg(QLocale().toString(file.lastModified(), QLocale::LongFormat)); };
+    auto const date = [](QFileInfo const& file) { return tr("Date Modified: %1").arg(QLocale().toString(file.lastModified().date(), QLocale::LongFormat) + QStringLiteral(", ") + QLocale().toString(file.lastModified().time(), QLocale::ShortFormat)); };
     if (selected.size() == 1) {
         QFileInfo const file(selected.first());
         details.details << file.fileName() << m_model->index(selected.first()).siblingAtColumn(FileModel::Type).data().toString() << date(file);

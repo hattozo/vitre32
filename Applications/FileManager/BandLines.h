@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
+#include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreTheme/StylePainter.h>
@@ -33,7 +34,8 @@ public:
         setGeometry(bar->rect());
     }
 
-    static bool IsSkinned() { return ThemeWatcher::Instance().Current().GetSkin(); }
+    // Those of Windows XP are the same with a classic scheme, in other colors.
+    static bool IsSkinned() { return ThemeWatcher::Instance().Current().GetSkin() || XdgPaths::Edition() == "XP"; }
 
     // Windows' flag at the right, which has a line of its own.
     void SetFlag(QPixmap const& flag) { m_flag = flag; }
@@ -55,9 +57,10 @@ protected:
         int const flag = width() - (IsSkinned() ? 0 : 2) - FlagWidth;
         if (!m_flag.isNull())
             painter.drawPixmap(flag, IsSkinned() ? 0 : 2, m_flag);
-        if (auto const* skin = theme.GetSkin()) {
+        if (IsSkinned()) {
             // One pale line below each. Windows XP locks them, so they have no grip.
-            auto const shadow = ToQColor(skin->ColorOf("rebar.band", "edgeshadowcolor", theme[ColorRole::ButtonShadow]));
+            auto const* skin = theme.GetSkin();
+            auto const shadow = ToQColor(skin ? skin->ColorOf("rebar.band", "edgeshadowcolor", theme[ColorRole::ButtonShadow]) : theme[ColorRole::ButtonShadow]);
             if (!m_isLast) {
                 painter.fillRect(0, height() - 2, width(), 1, shadow);
                 painter.fillRect(0, height() - 1, width(), 1, Qt::white);

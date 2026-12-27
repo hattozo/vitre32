@@ -33,7 +33,8 @@ QPixmap Picture(char const* name)
 
 bool IsAvailable()
 {
-    return ThemeWatcher::Instance().Current().GetSkin() && XdgPaths::Edition() == "XP" && !ImportedBitmap("WelcomeSelected").isNull();
+    // Whatever the color scheme is
+    return XdgPaths::Edition() == "XP" && !ImportedBitmap("WelcomeSelected").isNull();
 }
 
 bool IsWanted()
@@ -97,7 +98,7 @@ void PaintBackground(QPainter& painter, QSize screen, QString const& instruction
 void PaintStatus(QPainter& painter, QSize screen, QString const& text)
 {
     PaintAreas(painter, screen);
-    PaintLogo(painter, Middle(screen), text);
+    PaintLogo(painter, Middle(screen) + QPoint(194, 0), text);
 }
 
 void PaintTile(QPainter& painter, QPoint corner, Tile const& tile)

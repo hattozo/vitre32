@@ -5,6 +5,7 @@
 #include "SevenTabs.h"
 #include "StartButtonTab.h"
 #include "WorkspacesTab.h"
+#include "XpTabs.h"
 
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreWayland/OnlyOne.h>
@@ -30,13 +31,20 @@ int main(int argc, char** argv)
         window.show();
         return app.exec();
     }
-    window.SetSize(339, 375);
+    bool const isXp = XdgPaths::Edition() == "XP";
+    isXp ? window.SetSize(404, 454) : window.SetSize(339, 375);
     auto* general = new GeneralTab;
     auto* clock = new ClockTab;
     QObject::connect(general, &GeneralTab::SecondsChosen, clock, &ClockTab::ShowSeconds);
     QObject::connect(clock, &ClockTab::SecondsShown, general, &GeneralTab::SetSeconds);
-    window.AddTab(general, QCoreApplication::translate("TaskbarSettings", "General"), QStringLiteral("general"));
-    window.AddTab(new AdvancedTab, QCoreApplication::translate("TaskbarSettings", "Advanced"), QStringLiteral("advanced"));
+    if (isXp) {
+        delete general; // its pages are other ones
+        window.AddTab(new XpTaskbarTab, QCoreApplication::translate("TaskbarSettings", "Taskbar"), QStringLiteral("general"));
+        window.AddTab(new XpStartTab, QCoreApplication::translate("TaskbarSettings", "Start Menu"), QStringLiteral("menu"));
+    } else {
+        window.AddTab(general, QCoreApplication::translate("TaskbarSettings", "General"), QStringLiteral("general"));
+    }
+    window.AddTab(new AdvancedTab, isXp ? QCoreApplication::translate("TaskbarSettings", "Classic Menu") : QCoreApplication::translate("TaskbarSettings", "Advanced"), QStringLiteral("advanced"));
     window.AddTab(new StartButtonTab, QCoreApplication::translate("TaskbarSettings", "Start Button"), QStringLiteral("start"));
     window.AddTab(clock, QCoreApplication::translate("TaskbarSettings", "Clock"), QStringLiteral("clock"));
     window.AddTab(new WorkspacesTab, QCoreApplication::translate("TaskbarSettings", "Virtual Desktops"), QStringLiteral("workspaces"));

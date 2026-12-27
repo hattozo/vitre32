@@ -29,6 +29,7 @@ class QTreeView;
 
 namespace Vitre {
 
+class FileTiles;
 class FileTable;
 
 class AddressBar;
@@ -130,6 +131,7 @@ private:
     void CopyOrMoveTo(bool move);
     void SetUpView(QAbstractItemView&);
     void SetView(int number, bool settingsChanged = true);
+    QList<QAction*> ViewsInOrder() const; // as in the menus
     QAbstractItemView* CurrentView() const;
 
     int PageOfView() const;
@@ -199,6 +201,7 @@ private:
     QToolBar* m_tools { nullptr };
     QToolBar* m_location { nullptr };
     QListView* m_list;
+    FileTiles* m_tiles { nullptr }; // of Windows XP
     QListView* m_computer; // the disks, and the Control Panel
     QStandardItemModel* m_computerModel;
     InfoPanel* m_info { nullptr };

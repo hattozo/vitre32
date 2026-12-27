@@ -857,6 +857,8 @@ static MenuMetrics MetricsFor(QWidget const* menu, int textHeight)
     int const height = StylePainter::MenuItemHeight(textHeight);
     if (icon == 0 && HasVistaControls(CurrentTheme()))
         return { 16, 3, VistaMenuTextLeft(CurrentTheme()), qMax(textHeight + (HasSevenMenus(CurrentTheme()) ? 6 : 7), VistaMenuItemHeight), VistaMenuSeparatorHeight + (HasSevenMenus(CurrentTheme()) ? 1 : 0) };
+    if (icon >= 32 && XdgPaths::Edition() == "XP") // smaller ones in as much space
+        return { 24, 5, 40, qMax(height, icon), 8 };
     if (icon >= 32)
         return { icon, 2, icon + 10, qMax(height, icon), 8 };
     if (auto const* skin = ThemeWatcher::Instance().Current().GetSkin(); icon > 0 && skin && skin->Has("startmenu::toolbar"))
@@ -1020,6 +1022,8 @@ void VitreStyle::DrawScrollBarPart(ControlElement element, QStyleOptionSlider co
 }
 
 // The thumb lights up while the mouse holds it.
+// In the styles of Windows XP, too, the thumb points to the lines beside it.
+static bool HasPointedThumbs(Theme const& theme) { return theme.GetSkin() && theme.GetSkin()->Has("trackbar.thumbbottom"); }
 static bool IsHeld(QStyleOptionSlider const& slider) { return (slider.state & QStyle::State_Sunken) && (slider.activeSubControls & QStyle::SC_SliderHandle); }
 
 void VitreStyle::drawComplexControl(ComplexControl control, QStyleOptionComplex const* option, QPainter* painter, QWidget const* widget) const
@@ -1035,7 +1039,7 @@ void VitreStyle::drawComplexControl(ComplexControl control, QStyleOptionComplex 
         break;
     case CC_Slider:
         if (auto const* slider = qstyleoption_cast<QStyleOptionSlider const*>(option)) {
-            if (slider->tickPosition == QSlider::NoTicks || HasVistaControls(CurrentTheme())) {
+            if (slider->tickPosition == QSlider::NoTicks || HasVistaControls(CurrentTheme()) || HasPointedThumbs(CurrentTheme())) {
                 DrawSlider(*slider, *painter, widget);
                 return;
             }
@@ -1171,7 +1175,7 @@ void VitreStyle::DrawSlider(QStyleOptionSlider const& slider, QPainter& painter,
     auto const thumb = FromQRect(proxy()->subControlRect(CC_Slider, &slider, SC_SliderHandle, widget));
     auto const area = FromQRect(slider.rect);
     bool const horizontal = slider.orientation == Qt::Horizontal;
-    if (HasVistaControls(theme)) {
+    if (HasVistaControls(theme) || (slider.tickPosition != QSlider::NoTicks && HasPointedThumbs(theme))) {
         DrawVistaSlider(painter, slider, ToQRect(thumb), theme, IsHeld(slider));
         return;
     }
@@ -1219,6 +1223,8 @@ QRect VitreStyle::subControlRect(ComplexControl control, QStyleOptionComplex con
 
 // Explorer's menu
 static bool IsMenuBand(QWidget const* widget) { return widget && widget->property("vitreMenuBand").toBool(); }
+// Without a grip, as since Windows XP
+static bool HasPlainBands() { return ThemeWatcher::Instance().Current().GetSkin() || XdgPaths::Edition() == "XP"; }
 static int MenuOfConsole(QWidget const* widget) { return widget ? widget->property("vitreMenuBand").toInt() : 0; }
 static bool IsConsoleMenu(QWidget const* widget) { return widget && widget->property("vitreMenuBand").toInt() == 2; }
 
@@ -1272,13 +1278,13 @@ int VitreStyle::pixelMetric(PixelMetric metric, QStyleOption const* option, QWid
     case PM_MenuBarHMargin:
         if (MenuOfConsole(widget) >= 2)
             return 2;
-        return IsMenuBand(widget) ? (ThemeWatcher::Instance().Current().GetSkin() ? 1 : 11) : QProxyStyle::pixelMetric(metric, option, widget); // beside its grip
+        return IsMenuBand(widget) ? (HasPlainBands() ? 1 : 11) : QProxyStyle::pixelMetric(metric, option, widget); // beside its grip
     case PM_MenuBarVMargin:
         if (IsConsoleMenu(widget))
             return 0;
         if (MenuOfConsole(widget) == 4)
             return 0;
-        return IsMenuBand(widget) ? (ThemeWatcher::Instance().Current().GetSkin() ? 1 : 3) : QProxyStyle::pixelMetric(metric, option, widget);
+        return IsMenuBand(widget) ? (HasPlainBands() ? 1 : 3) : QProxyStyle::pixelMetric(metric, option, widget);
 
     case PM_ToolBarIconSize:
     case PM_ButtonIconSize:

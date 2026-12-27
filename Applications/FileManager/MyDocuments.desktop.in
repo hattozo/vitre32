@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=My Documents
+Exec=@VITRE_EXEC@
+Icon=my-documents
+Categories=System;
+OnlyShowIn=Vitre32;
+NoDisplay=true

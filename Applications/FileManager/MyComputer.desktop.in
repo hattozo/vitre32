@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=My Computer
+Exec=@VITRE_EXEC@ computer:/
+Icon=my-computer
+Categories=System;
+OnlyShowIn=Vitre32;
+NoDisplay=true

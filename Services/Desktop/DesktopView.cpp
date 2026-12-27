@@ -115,8 +115,9 @@ void DesktopView::paintEvent(QPaintEvent* event)
     {
         QPainter painter(viewport());
         painter.setClipRegion(event->region());
-        // In Windows Vista, it goes on below the taskbar, where WallpaperView has it.
-        m_wallpaper.Paint(painter, XdgPaths::IsSince("Vista") ? QRect(viewport()->mapFromGlobal(screen()->geometry().topLeft()), screen()->size()) : viewport()->rect());
+        // Since Windows XP, it goes on below the taskbar. Through that of Vista, it can be
+        // seen there, where WallpaperView has it.
+        m_wallpaper.Paint(painter, XdgPaths::Edition() != "2000" ? QRect(viewport()->mapFromGlobal(screen()->geometry().topLeft()), screen()->size()) : viewport()->rect());
     }
     if (!m_iconsHidden && !AreIconsOff())
         IconView::paintEvent(event);

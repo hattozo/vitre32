@@ -152,10 +152,10 @@ ToolBox::ToolBox(PaintCanvas& canvas)
     auto const strip = ImportedBitmap("PaintTools");
     for (int i = 0; i < 16; ++i) {
         auto* button = new QToolButton(this);
-        button->setGeometry(4 + i % 2 * 25, (XdgPaths::IsSince("Vista") ? 4 : 2) + i / 2 * 25, 25, 25);
+        button->setGeometry(4 + i % 2 * 25, (XdgPaths::IsSince("Vista") ? 4 : XdgPaths::Edition() == "XP" ? 7 : 2) + i / 2 * 25, 25, 25);
         button->setIcon(strip.isNull() ? Drawn(Tool(i)) : Keyed(strip.copy(i * 16, 0, 16, 16), 0xffff0000));
         button->setIconSize({ 16, 16 });
-        button->setAutoRaise(XdgPaths::IsSince("Vista"));
+        button->setAutoRaise(XdgPaths::Edition() != "2000");
         button->setCheckable(true);
         button->setFocusPolicy(Qt::NoFocus);
         button->setToolTip(tr(s_tools[i].name));
@@ -172,7 +172,7 @@ ToolBox::ToolBox(PaintCanvas& canvas)
     });
     auto* options = new OptionBox(canvas);
     options->setParent(this);
-    options->setGeometry(9, 208, 41, 66);
+    options->setGeometry(9, XdgPaths::Edition() == "XP" ? 211 : 208, 41, 66);
     setMinimumHeight(280);
 }
 

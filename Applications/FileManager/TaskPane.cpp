@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "TaskPane.h"
 
+#include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 
@@ -39,33 +40,58 @@ protected:
     {
         QPainter painter(this);
         auto const* skin = CurrentSkin();
-        if (!skin)
-            return;
+        auto const& theme = ThemeWatcher::Instance().Current();
         QtCanvas canvas(painter);
-        QLinearGradient gradient(0, 0, 0, height());
-        gradient.setColorAt(0, ToQColor(skin->ColorOf("explorerbar", "gradientcolor1", Color::FromRgb(0x7ba2e7))));
-        gradient.setColorAt(1, ToQColor(skin->ColorOf("explorerbar", "gradientcolor2", Color::FromRgb(0x6375d6))));
-        painter.fillRect(rect(), gradient);
+        if (skin) {
+            QLinearGradient gradient(0, 0, 0, height());
+            gradient.setColorAt(0, ToQColor(skin->ColorOf("explorerbar", "gradientcolor1", Color::FromRgb(0x7ba2e7))));
+            gradient.setColorAt(1, ToQColor(skin->ColorOf("explorerbar", "gradientcolor2", Color::FromRgb(0x6375d6))));
+            painter.fillRect(rect(), gradient);
+        } else {
+            painter.fillRect(rect(), ToQColor(theme[ColorRole::Window]));
+        }
         auto bold = font();
         bold.setBold(true);
         for (int i = 0; i < m_groups.size(); ++i) {
             auto const& group = m_groups[i];
             auto const& place = m_places[i];
             std::string const kind = group.isSpecial ? "special" : "normal";
-            auto const textColor = ToQColor(skin->ColorOf("explorerbar." + kind + "grouphead", "textcolor", Color::FromRgb(0x215dc6)));
+            // With a classic scheme, a group is a box in the color of the title
+            auto const box = ToQColor(theme[group.isSpecial ? ColorRole::ActiveTitle : ColorRole::ButtonFace]);
+            auto const textColor = ToQColor(skin ? skin->ColorOf("explorerbar." + kind + "grouphead", "textcolor", Color::FromRgb(0x215dc6)) : theme[group.isSpecial ? ColorRole::TitleText : ColorRole::ButtonText]);
             bool const isHot = m_hovered == i * 100;
-            skin->Draw(canvas, FromQRect(place.header), "explorerbar." + kind + "grouphead");
+            if (skin)
+                skin->Draw(canvas, FromQRect(place.header), "explorerbar." + kind + "grouphead");
+            else
+                painter.fillRect(place.header, box);
             painter.setFont(bold);
-            painter.setPen(isHot && !group.isSpecial ? QColor(0x428eff) : textColor);
+            painter.setPen(skin && isHot && !group.isSpecial ? QColor(0x428eff) : textColor);
             // A picture that is higher than the title
             if (!group.icon.isNull())
                 group.icon.paint(&painter, QRect(place.header.x(), place.header.bottom() - 31, 32, 32));
             painter.drawText(place.header.adjusted(group.icon.isNull() ? 12 : 32, 1, -25, 0), Qt::AlignVCenter | Qt::AlignLeft, painter.fontMetrics().elidedText(group.title, Qt::ElideRight, place.header.width() - 37));
             bool const isOpen = !m_closed.contains(group.title);
-            skin->Draw(canvas, { place.header.right() - 23, place.header.top() + 2, 21, 21 }, "explorerbar." + kind + (isOpen ? "groupcollapse" : "groupexpand"), isHot ? 1 : 0);
+            if (skin) {
+                skin->Draw(canvas, { place.header.right() - 23, place.header.top() + 2, 21, 21 }, "explorerbar." + kind + (isOpen ? "groupcollapse" : "groupexpand"), isHot ? 1 : 0);
+            } else {
+                // Two angles, one above the other
+                int const middle = place.header.right() - 13;
+                for (int angle = 0; angle < 2; ++angle) {
+                    for (int step = 0; step < 4; ++step) {
+                        int const y = place.header.top() + (place.header.height() - 8) / 2 + angle * 4 + (isOpen ? step : 3 - step);
+                        painter.fillRect(middle - step, y, step ? 2 : 1, 1, textColor);
+                        painter.fillRect(middle + step - (step ? 1 : 0), y, step ? 2 : 1, 1, textColor);
+                    }
+                }
+            }
             if (!isOpen)
                 continue;
-            skin->Draw(canvas, FromQRect(place.body), "explorerbar." + kind + "groupbackground");
+            if (skin) {
+                skin->Draw(canvas, FromQRect(place.body), "explorerbar." + kind + "groupbackground");
+            } else {
+                painter.setPen(box);
+                painter.drawRect(place.body.adjusted(0, -1, -1, -1));
+            }
             for (int k = 0; k < group.tasks.size(); ++k) {
                 auto const& area = place.tasks[k];
                 bool const isOver = m_hovered == i * 100 + k + 1;
@@ -74,16 +100,16 @@ protected:
                 auto underlined = font();
                 underlined.setUnderline(isOver);
                 painter.setFont(underlined);
-                painter.setPen(isOver ? QColor(0x428eff) : QColor(0x215dc6));
+                painter.setPen(!skin ? ToQColor(theme[ColorRole::WindowText]) : isOver ? QColor(0x428eff) : QColor(0x215dc6));
                 painter.drawText(area.adjusted(23, 2, 0, 0), Qt::AlignTop | Qt::AlignLeft | Qt::TextWordWrap, task.text);
             }
             int y = place.body.top() + 9;
-            painter.setPen(Qt::black);
+            painter.setPen(ToQColor(theme[ColorRole::WindowText]));
             for (int k = 0; k < group.details.size(); ++k) {
                 painter.setFont(k == 0 ? bold : font());
                 QRect const line(place.body.left() + 12, y, place.body.width() - 24, 1000);
                 QRect used;
-                painter.drawText(line, Qt::AlignTop | Qt::AlignLeft | Qt::TextWrapAnywhere | Qt::TextWordWrap, group.details[k], &used);
+                painter.drawText(line, Qt::AlignTop | Qt::AlignLeft | Qt::TextWordWrap, group.details[k], &used);
                 y += used.height() + (k == 0 ? 0 : 6);
             }
         }
@@ -148,8 +174,9 @@ private:
         for (auto const& group : m_groups) {
             if (!group.icon.isNull())
                 y += 6;
-            Place place { { s_margin, y, wide, s_header }, {}, {} };
-            y += s_header;
+            int const header = CurrentSkin() || group.isSpecial ? s_header : 23;
+            Place place { { s_margin, y, wide, header }, {}, {} };
+            y += header;
             if (!m_closed.contains(group.title)) {
                 int const top = y;
                 y += 9;
@@ -159,8 +186,8 @@ private:
                     y += height + 3;
                 }
                 for (int k = 0; k < group.details.size(); ++k)
-                    y += QFontMetrics(k == 0 ? bold : font()).boundingRect(QRect(0, 0, wide - 24, 1000), int(Qt::TextWrapAnywhere) | int(Qt::TextWordWrap), group.details[k]).height() + (k == 0 ? 0 : 6);
-                y += 6;
+                    y += QFontMetrics(k == 0 ? bold : font()).boundingRect(QRect(0, 0, wide - 24, 1000), Qt::TextWordWrap, group.details[k]).height() + (k == 0 ? 0 : 6);
+                y += CurrentSkin() ? 6 : 8;
                 place.body = { s_margin, top, wide, y - top };
             }
             m_places << place;
@@ -187,7 +214,7 @@ TaskPane::TaskPane()
 }
 
 // Windows Vista has a bar with commands instead.
-bool TaskPane::IsAvailable() { return CurrentSkin() && !CurrentSkin()->Has("commandmodule.modulebackground"); }
+bool TaskPane::IsAvailable() { return CurrentSkin() ? !CurrentSkin()->Has("commandmodule.modulebackground") : XdgPaths::Edition() == "XP"; }
 
 void TaskPane::SetGroups(QList<Group> groups) { m_page->Set(std::move(groups)); }
 

@@ -27,6 +27,9 @@
 
 #include <utility>
 
+#include <algorithm>
+#include <cmath>
+
 namespace Vitre {
 
 static QPointer<CoverScreen> s_open;
@@ -140,6 +143,13 @@ void CoverWindow::mouseReleaseEvent(QMouseEvent* event)
 // The screen
 
 // Every other pixel is black, and the others stay as they are.
+// Filmed in Windows XP: after a while, each step leaves five sixths of the color, and a
+// little of it stays in the end.
+static constexpr int s_fadeWait = 1200; // milliseconds
+static constexpr int s_fadeStep = 250;
+static constexpr int s_fadeSteps = 16;
+static constexpr int s_fadeTime = s_fadeWait + s_fadeStep * s_fadeSteps;
+
 static void PaintBackground(QPainter& painter, QRect const& area, CoverScreen::Background background, FadingPicture const& picture, double progress)
 {
     if (background == CoverScreen::Background::Logon) {
@@ -169,9 +179,9 @@ static void PaintBackground(QPainter& painter, QRect const& area, CoverScreen::B
             return;
         }
         painter.drawImage(area, picture.gray);
-        painter.setOpacity(1 - progress);
-        if (progress < 1)
-            painter.drawImage(area, picture.colored);
+        int const steps = std::clamp(int(std::floor((progress * s_fadeTime - s_fadeWait) / s_fadeStep)) + 1, 0, s_fadeSteps);
+        painter.setOpacity(std::pow(5 / 6.0, steps));
+        painter.drawImage(area, picture.colored);
         painter.setOpacity(1);
         return;
     }
@@ -390,7 +400,7 @@ CoverScreen::CoverScreen(Background background, FadingPicture picture)
     }
     m_fade.setStartValue(0.0);
     m_fade.setEndValue(1.0);
-    m_fade.setDuration(3000);
+    m_fade.setDuration(s_fadeTime);
     if (!m_picture.gray.isNull()) {
         connect(&m_fade, &QVariantAnimation::valueChanged, this, qOverload<>(&QWidget::update));
         m_fade.start();

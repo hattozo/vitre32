@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "DateTab.h"
+#include <LibVitreQtTheme/ThemeWatcher.h>
+#include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreCore/XdgPaths.h>
 
 #include "TimeService.h"
 
@@ -19,6 +22,8 @@
 #include <functional>
 
 namespace Vitre {
+
+static bool IsXp() { return XdgPaths::Edition() == "XP"; }
 
 // The days of one month.
 class MonthGrid final : public QFrame {
@@ -47,8 +52,9 @@ protected:
         QPainter painter(this);
         auto const area = contentsRect();
         painter.fillRect(area, palette().base());
-        painter.fillRect(QRect(area.topLeft(), QSize(area.width(), s_row)), palette().color(QPalette::Dark));
-        painter.setPen(palette().color(QPalette::Button));
+        auto const& theme = ThemeWatcher::Instance().Current();
+        painter.fillRect(QRect(area.topLeft(), QSize(area.width(), s_row)), IsXp() ? ToQColor(theme[ColorRole::InactiveTitle]) : palette().color(QPalette::Dark));
+        painter.setPen(IsXp() ? ToQColor(theme[ColorRole::InactiveTitleText]) : palette().color(QPalette::Button));
         QLocale const locale;
         for (int column = 0; column < 7; ++column)
             painter.drawText(Cell(column, 0), Qt::AlignCenter, locale.dayName(Day(column), QLocale::NarrowFormat));
@@ -124,7 +130,20 @@ protected:
             double const angle = degrees * 3.14159265358979 / 180;
             return center + QPoint(int(std::lround(std::sin(angle) * radius)), -int(std::lround(std::cos(angle) * radius)));
         };
-        for (int hour = 0; hour < 12; ++hour) {
+        // Windows XP has larger ones, and a small one for each minute.
+        for (int minute = 0; minute < 60 && IsXp(); ++minute) {
+            auto const dot = at(6 * minute, 61);
+            if (minute % 5) {
+                painter.fillRect(dot.x(), dot.y(), 2, 2, Qt::white);
+                painter.fillRect(dot.x(), dot.y(), 2, 1, palette().color(QPalette::Dark));
+                painter.fillRect(dot.x(), dot.y() + 1, 1, 1, palette().color(QPalette::Dark));
+                continue;
+            }
+            painter.fillRect(dot.x() - 1, dot.y() - 1, 4, 4, Qt::black);
+            painter.fillRect(dot.x() - 1, dot.y() - 1, 3, 3, Qt::cyan);
+            painter.fillRect(dot.x(), dot.y(), 2, 2, QColor(0, 128, 128));
+        }
+        for (int hour = 0; hour < 12 && !IsXp(); ++hour) {
             auto const dot = at(30 * hour, 62);
             painter.fillRect(dot.x() - 1, dot.y(), 1, 2, Qt::cyan);
             painter.fillRect(dot.x(), dot.y(), 1, 2, Qt::black);

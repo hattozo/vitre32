@@ -33,6 +33,7 @@ protected:
     bool hitButton(QPoint const&) const override;
 
 private:
+    int PaintCount(QPainter&, QRect const& area, QColor const& number, QColor const& arrow) const;
     void PaintAsVista(QPainter&, Skin const&);
     QFont LabelFont() const;
     void SetHot(bool);

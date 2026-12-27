@@ -5,6 +5,7 @@
 #include "Thumbnail.h"
 
 #include <LibVitreQtTheme/QtCanvas.h>
+#include <LibVitreTheme/StylePainter.h>
 
 #include <QKeyEvent>
 #include <QMouseEvent>
@@ -28,9 +29,10 @@ GroupMenu::GroupMenu(QList<ShellWindow*> const& windows, QString const& program,
     setAttribute(Qt::WA_TranslucentBackground);
     setMouseTracking(true);
     SetPopupEffect(*this, PopupEffect::None);
-    WhenItHasASurface(*this, [this] {
-        SetGlass(*this, GlassKind::Shell, rect());
-    });
+    if (HasVistaLook())
+        WhenItHasASurface(*this, [this] {
+            SetGlass(*this, GlassKind::Shell, rect());
+        });
     m_shown = std::min(int(windows.size()), std::max(1, (taskbar->screen()->geometry().height() - (IsVerticalBar() ? 0 : BarOnScreen(*taskbar).height())) / s_item));
     setFixedSize(std::max(width + 9, 120), m_shown * s_item + 2);
     for (auto* window : windows) {
@@ -71,7 +73,7 @@ void GroupMenu::Select(int item)
         return;
     m_selected = item;
     update();
-    if (item < 0) {
+    if (item < 0 || !HasVistaLook()) { // Windows XP has no pictures
         m_thumbnail.Leave();
         return;
     }
@@ -82,18 +84,24 @@ void GroupMenu::Select(int item)
 void GroupMenu::paintEvent(QPaintEvent*)
 {
     auto const* skin = ThemeWatcher::Instance().Current().GetSkin();
-    if (!skin)
-        return;
     QPainter painter(this);
+    auto const& theme = ThemeWatcher::Instance().Current();
     painter.setCompositionMode(QPainter::CompositionMode_Source);
-    painter.fillRect(rect(), HasGlassLook() ? Qt::transparent : QColor(50, 53, 60));
+    painter.fillRect(rect(), HasGlassLook() ? Qt::transparent : skin ? QColor(50, 53, 60) : ToQColor(theme[ColorRole::ButtonFace]));
     painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
     QtCanvas canvas(painter);
-    skin->Draw(canvas, FromQRect(rect()), HasGlassLook() ? "taskbandgroupmenucomposited::toolbar" : "taskbandgroupmenu::toolbar");
-    painter.setPen(Qt::white);
+    if (skin)
+        skin->Draw(canvas, FromQRect(rect()), HasGlassLook() ? "taskbandgroupmenucomposited::toolbar" : "taskbandgroupmenu::toolbar");
+    else
+        StylePainter::DrawButton(canvas, FromQRect(rect()), theme, ButtonStyle::Push, {});
+    auto const color = skin ? QColor(Qt::white) : ToQColor(theme[ColorRole::ButtonText]);
+    painter.setPen(color);
     for (int item = m_first; item < std::min(int(m_windows.size()), m_first + m_shown); ++item) {
         auto const area = AreaOf(item);
-        if (item == m_selected)
+        if (item == m_selected && !skin)
+            painter.fillRect(area.adjusted(1, 0, -1, 0), ToQColor(theme[ColorRole::Hilight]));
+        painter.setPen(item == m_selected && !skin ? ToQColor(theme[ColorRole::HilightText]) : color);
+        if (item == m_selected && skin)
             skin->Draw(canvas, FromQRect(area), HasGlassLook() ? "taskbandgroupmenucomposited::toolbar.button" : "taskbandgroupmenu::toolbar.button", 1);
         m_icon.paint(&painter, area.left() + 11, area.top() + (s_item - 16) / 2, 16, 16);
         auto const text = area.adjusted(34, 0, -8, 0);

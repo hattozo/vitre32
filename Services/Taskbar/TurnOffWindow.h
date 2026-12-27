@@ -20,6 +20,7 @@ public:
 
 protected:
     void paintEvent(QPaintEvent*) override;
+    void keyPressEvent(QKeyEvent*) override;
 
 private:
     QPixmap const m_background;

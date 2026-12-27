@@ -296,20 +296,21 @@ void TileView::paintEvent(QPaintEvent*)
     int const offset = verticalOffset();
     auto bold = font();
     bold.setBold(true);
+    bool const isClassic = !theme.GetSkin();
     if (isCategories) {
-        painter.fillRect(viewport()->rect(), QColor(0x6375d6));
+        painter.fillRect(viewport()->rect(), isClassic ? ToQColor(theme[ColorRole::Window]) : QColor(0x6375d6));
         QFont large(QStringLiteral("Franklin Gothic Medium"));
         large.setPixelSize(29);
         large.setBold(true);
         large.setStyleStrategy(QFont::PreferAntialias);
         painter.setFont(large);
-        painter.setPen(QColor(0xd6dff5));
+        painter.setPen(isClassic ? ToQColor(theme[ColorRole::WindowText]) : QColor(0xd6dff5));
         painter.drawText(QRect(24, 20 - offset, viewport()->width(), 40), Qt::AlignLeft | Qt::AlignTop, m_title);
     } else {
         painter.fillRect(viewport()->rect(), palette().base());
         for (auto const& title : m_titles) {
             painter.setFont(bold);
-            painter.setPen(Qt::black);
+            painter.setPen(ToQColor(theme[ColorRole::WindowText]));
             painter.drawText(13, title.y + 14 - offset, title.text);
             QLinearGradient line(0, 0, 300, 0);
             line.setColorAt(0, QColor(0x70bfff));
@@ -335,7 +336,7 @@ void TileView::paintEvent(QPaintEvent*)
         auto const box = painter.fontMetrics().boundingRect(place, Qt::AlignVCenter | Qt::AlignLeft | Qt::TextWordWrap, all);
         if (isSelected)
             painter.fillRect(box.adjusted(-2, -1, 2, 1), palette().color(hasFocus() ? QPalette::Active : QPalette::Inactive, QPalette::Highlight));
-        painter.setPen(isCategories ? QColor(Qt::white) : isSelected && hasFocus() ? palette().color(QPalette::HighlightedText) : ToQColor(theme[ColorRole::WindowText]));
+        painter.setPen(isCategories && !isClassic ? QColor(Qt::white) : isSelected && hasFocus() ? palette().color(QPalette::HighlightedText) : ToQColor(theme[ColorRole::WindowText]));
         painter.drawText(box, Qt::AlignTop | Qt::AlignLeft | Qt::TextWordWrap, text);
         if (!detail.isEmpty()) {
             if (!isSelected)
