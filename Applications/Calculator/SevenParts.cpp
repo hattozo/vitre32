@@ -103,15 +103,66 @@ int CalcKey::Picture() const
 
 void CalcKey::Press()
 {
-    if (isEnabled())
-        animateClick();
+    if (!isEnabled())
+        return;
+    m_time.start();
+    m_timer.start(16, this);
+    animateClick();
+}
+
+// It lights up quickly and goes out slowly, as filmed.
+void CalcKey::timerEvent(QTimerEvent* event)
+{
+    if (event->timerId() != m_timer.timerId()) {
+        QAbstractButton::timerEvent(event);
+        return;
+    }
+    double const passed = double(m_time.restart());
+    bool const isPressed = isDown() || isChecked();
+    double const goal = isEnabled() && underMouse() ? 1 : 0;
+    m_light = goal > m_light ? std::min(goal, m_light + passed / 250) : std::max(goal, m_light - passed / 1000);
+    m_press = isPressed ? 1 : std::max(0.0, m_press - passed / 330);
+    if (m_light == goal && (isPressed || m_press == 0))
+        m_timer.stop();
+    update();
+}
+
+bool CalcKey::event(QEvent* event)
+{
+    switch (event->type()) {
+    case QEvent::HoverEnter:
+    case QEvent::HoverLeave:
+    case QEvent::MouseButtonPress:
+    case QEvent::MouseButtonRelease:
+        if (!m_timer.isActive()) {
+            m_time.start();
+            m_timer.start(16, this);
+        }
+        break;
+    default:
+        break;
+    }
+    return QAbstractButton::event(event);
 }
 
 void CalcKey::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
-    int const state = !isEnabled() ? 3 : isDown() || isChecked() ? 2 : underMouse() ? 1 : 0;
-    painter.drawPixmap(rect(), CalcPicture(Picture()), QRect(state * width(), 0, width(), height()));
+    bool const isPressed = isDown() || isChecked();
+    auto const face = [&](int state, double strength) {
+        painter.setOpacity(strength);
+        painter.drawPixmap(rect(), CalcPicture(Picture()), QRect(state * width(), 0, width(), height()));
+        painter.setOpacity(1);
+    };
+    if (!isEnabled() || isPressed) {
+        face(isEnabled() ? 2 : 3, 1);
+    } else {
+        face(0, 1);
+        if (m_light > 0)
+            face(1, m_light);
+        if (m_press > 0)
+            face(2, m_press);
+    }
     painter.setPen(CalcInk);
     if (m_id == QLatin1String("back")) {
         int const middle = height() / 2;

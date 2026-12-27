@@ -35,10 +35,10 @@ set_property(TEST TestStyle APPEND PROPERTY ENVIRONMENT
 
 set(file_manager "${PROJECT_SOURCE_DIR}/Applications/FileManager")
 vitre_add_test(TestFileManager
-    SOURCES FileManager/TestFileManager.cpp ${file_manager}/ArchiveOperation.cpp ${file_manager}/DiscImage.cpp ${file_manager}/Drives.cpp ${file_manager}/FileOperation.cpp ${file_manager}/FileTable.cpp ${file_manager}/GroupedFiles.cpp ${file_manager}/ControlPages.cpp ${file_manager}/VistaBars.cpp ${file_manager}/VistaDialogs.cpp ${file_manager}/VistaViews.cpp ${file_manager}/SearchResults.cpp ${file_manager}/MainWindowVista.cpp
-        ${file_manager}/FileTransfer.cpp ${file_manager}/FolderOptions.cpp ${file_manager}/InfoPanel.cpp ${file_manager}/UndoHistory.cpp ${file_manager}/MainWindow.cpp ${file_manager}/AddressBar.cpp ${file_manager}/FolderTree.cpp
+    SOURCES FileManager/TestFileManager.cpp ${file_manager}/ArchiveOperation.cpp ${file_manager}/DiscImage.cpp ${file_manager}/Drives.cpp ${file_manager}/FileOperation.cpp ${file_manager}/ControlPages.cpp ${file_manager}/VistaDialogs.cpp ${file_manager}/MainWindowVista.cpp
+        ${file_manager}/FileTransfer.cpp ${file_manager}/FolderOptions.cpp ${file_manager}/InfoPanel.cpp ${file_manager}/UndoHistory.cpp ${file_manager}/UnmountedDrives.cpp ${file_manager}/MainWindow.cpp ${file_manager}/AddressBar.cpp ${file_manager}/FolderTree.cpp
         ${file_manager}/PropertiesDialog.cpp ${file_manager}/SearchWindow.cpp ${file_manager}/SettingsPages.cpp ${file_manager}/AccessPages.cpp ${file_manager}/AccountPages.cpp ${file_manager}/ActionPages.cpp ${file_manager}/DisplayPages.cpp ${file_manager}/LibraryPages.cpp ${file_manager}/PlacePages.cpp ${file_manager}/TaskPane.cpp ${file_manager}/ThemeCover.cpp ${file_manager}/TileView.cpp ${file_manager}/TrashView.cpp
-    LIBRARIES LibVitreCapture LibVitreSettings LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::DBus Qt6::Network Qt6::Widgets Qt6::Test)
+    LIBRARIES LibVitreExplorer LibVitreCapture LibVitreSettings LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::DBus Qt6::Network Qt6::Widgets Qt6::Test)
 target_include_directories(TestFileManager PRIVATE "${file_manager}")
 set_target_properties(TestFileManager PROPERTIES AUTOMOC ON)
 add_dependencies(TestFileManager VitreStyle VitrePlatformTheme RootFiles)
@@ -47,10 +47,10 @@ set_property(TEST TestFileManager APPEND PROPERTY ENVIRONMENT
     "QT_QPA_PLATFORMTHEME=vitre32"
     "QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins")
 # The same with a style that has what Explorer of Windows Vista needs
-add_test(NAME TestFileManagerVista COMMAND TestFileManager VistaWindow VistaSearch VistaCopies)
+add_test(NAME TestFileManagerVista COMMAND TestFileManager VistaWindow VistaSearch VistaCopies DialogOfVista LongNamesStayNarrow fileDialogOpens fileDialogSaves)
 set_tests_properties(TestFileManagerVista PROPERTIES TIMEOUT 60
     ENVIRONMENT "VITRE_RES_DIR=${CMAKE_CURRENT_SOURCE_DIR}/Data/Vitre32;VITRE_TEST_IMPORT=${CMAKE_CURRENT_SOURCE_DIR}/Data/Imported;VITRE_SCHEME=Plain Glass;QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORMTHEME=vitre32;QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins")
-add_test(NAME TestFileManagerSeven COMMAND TestFileManager VistaWindow LibraryWindow PagesOpenOnce RemembersItsSize)
+add_test(NAME TestFileManagerSeven COMMAND TestFileManager VistaWindow LibraryWindow PagesOpenOnce RemembersItsSize DialogOfVista fileDialogOpens fileDialogSaves)
 set_tests_properties(TestFileManagerSeven PROPERTIES TIMEOUT 60
     ENVIRONMENT "VITRE_RES_DIR=${CMAKE_CURRENT_SOURCE_DIR}/Data/Vitre32;VITRE_TEST_EDITION=7;VITRE_TEST_IMPORT=${CMAKE_CURRENT_SOURCE_DIR}/Data/Imported;VITRE_SCHEME=Plain Glass;QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORMTHEME=vitre32;QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins")
 
@@ -129,7 +129,7 @@ set_property(TEST TestImageViewer APPEND PROPERTY ENVIRONMENT
 find_package(Qt6 REQUIRED COMPONENTS Network)
 set(system_monitor "${PROJECT_SOURCE_DIR}/Applications/SystemMonitor")
 vitre_add_test(TestSystemMonitor
-    SOURCES SystemMonitor/TestSystemMonitor.cpp ${system_monitor}/GraphWidget.cpp ${system_monitor}/MonitorWindow.cpp
+    SOURCES SystemMonitor/TestSystemMonitor.cpp ${system_monitor}/GraphWidget.cpp ${system_monitor}/MonitorWindow.cpp ${system_monitor}/Priority.cpp
         ${system_monitor}/NetworkTab.cpp ${system_monitor}/PerformanceTab.cpp ${system_monitor}/ProcessModel.cpp
         ${system_monitor}/ServicesTab.cpp ${system_monitor}/StorageTab.cpp ${system_monitor}/Tabs.h ${system_monitor}/ApplicationsTab.cpp ${system_monitor}/ProcessTree.cpp ${system_monitor}/ProgramPath.cpp
         "${PROJECT_SOURCE_DIR}/Services/Taskbar/Dialogs.cpp" "${PROJECT_SOURCE_DIR}/Services/Taskbar/EndTask.cpp"

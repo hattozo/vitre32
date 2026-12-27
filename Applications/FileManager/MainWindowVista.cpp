@@ -6,6 +6,7 @@
 #include "ControlPages.h"
 #include "DiscImage.h"
 #include "FileTable.h"
+#include "DialogFrame.h"
 #include "FolderTree.h"
 #include "InfoPanel.h"
 #include "SearchResults.h"
@@ -13,6 +14,7 @@
 #include "TileView.h"
 #include "TrashView.h"
 #include "LibraryPages.h"
+#include "UnmountedDrives.h"
 #include "VistaBars.h"
 #include "VistaViews.h"
 
@@ -404,44 +406,7 @@ void MainWindow::FitVista()
 
 void MainWindow::UpdateLinks()
 {
-    QList<LinksPane::Link> links;
-    auto const add = [&](QString const& path) {
-        bool const isPlace = !path.startsWith(QLatin1Char('/'));
-        if (!path.isEmpty() && (isPlace || QFileInfo(path).isDir()) && std::none_of(links.begin(), links.end(), [&](auto const& link) { return link.path == path; }))
-            links << LinksPane::Link { IconOfPlace(path), NameOfPlace(path), path, false, path == m_path };
-    };
-    if (XdgPaths::IsSince("7")) {
-        auto const heading = [&](char const* icon, char const* fallback, QString const& name, QString const& path = {}) {
-            if (!links.isEmpty())
-                links << LinksPane::Link {};
-            links << LinksPane::Link { QIcon::fromTheme(QLatin1String(icon), QIcon::fromTheme(QLatin1String(fallback))), name, path, true, !path.isEmpty() && path == Here() };
-        };
-        heading("vitre32-favorites", "bookmarks", tr("Favorites"));
-        add(QStandardPaths::writableLocation(QStandardPaths::DesktopLocation));
-        add(QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
-        add(QDir::homePath());
-        auto const own = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
-        for (int i = 1; i < 9; ++i)
-            add(QString::fromStdString(own.Get("Favorites", "Place" + std::to_string(i)).value_or("")));
-        heading("vitre32-libraries", "folder-documents", tr("Libraries"), LibrariesPlace);
-        for (auto const& library : Library::All()) {
-            if (auto const path = ControlPlace + library.Page(); library.isShown)
-                links << LinksPane::Link { library.Icon(), library.name, path, false, path == Here() || (m_library && m_library->key == library.key) };
-        }
-        heading("computer", "my-computer", tr("Computer"), ComputerPlace);
-        for (auto const& volume : Volumes())
-            links << LinksPane::Link { volume.icon, volume.name, volume.path, false, volume.path == m_path };
-        heading("network-workgroup", "network-server", tr("Network"), ControlPlace + QStringLiteral("NetworkCenter"));
-        m_links->SetLinks(links);
-        return;
-    }
-    for (auto const place : { QStandardPaths::DocumentsLocation, QStandardPaths::PicturesLocation, QStandardPaths::MusicLocation, QStandardPaths::DownloadLocation })
-        add(QStandardPaths::writableLocation(place));
-    // Those of the menu Favorites
-    auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
-    for (int i = 1; auto const place = settings.Get("Favorites", "Place" + std::to_string(i)); ++i)
-        add(QString::fromStdString(*place));
-    m_links->SetLinks(links.mid(0, 12));
+    m_links->SetLinks(PlaceLinks(m_path == ControlPlace || IsLibrary() ? Here() : m_path, m_library, false));
 }
 
 void MainWindow::ShowLibraryBar()
@@ -589,8 +554,10 @@ void MainWindow::UpdateCommands()
 
     if (m_path == ComputerPlace && !m_isSearching) {
         auto const chosen = m_computer->selectionModel()->selectedIndexes();
-        if (!chosen.isEmpty()) {
+        if (chosen.size() == 1) {
             auto const path = chosen.first().data(Qt::UserRole).toString();
+            if (UnmountedDrives::IsPlace(path))
+                commands << Command { icon("drive-removable-media", "drive-harddisk"), tr("Mount"), [this, path] { MountDrive(path, false); } };
             if (DiscImage::CanUnmount(path)) {
                 commands << Command { icon("media-eject"), tr("Eject"), [this, path] {
                     if (DiscImage::Unmount(path, this) && m_path == ComputerPlace)
@@ -705,7 +672,16 @@ void MainWindow::UpdateDetails()
                 contents.fields << DetailsPane::Contents::Field { tr("Processor:"), processor };
             if (auto const memory = SysInfo::ReadMemory())
                 contents.fields << DetailsPane::Contents::Field { tr("Memory:"), InfoPanel::ThreeDigits(qint64(memory->totalBytes)) };
+        } else if (chosen.size() > 1) {
+            contents.title = tr("%1 items selected").arg(chosen.size());
+            contents.icon = QIcon::fromTheme(QStringLiteral("drive-harddisk"));
         } else {
+            if (auto const* drive = m_unmounted->Find(chosen.first().data(Qt::UserRole).toString())) {
+                contents.icon = chosen.first().data(Qt::DecorationRole).value<QIcon>();
+                contents.title = drive->name;
+                contents.subtitle = tr("Not mounted");
+                contents.fields << DetailsPane::Contents::Field { tr("Total size:"), InfoPanel::ThreeDigits(drive->size) } << DetailsPane::Contents::Field { tr("File system:"), drive->fileSystem };
+            }
             for (auto const& volume : Volumes()) {
                 if (volume.path != chosen.first().data(Qt::UserRole).toString())
                     continue;

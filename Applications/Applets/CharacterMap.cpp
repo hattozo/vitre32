@@ -184,6 +184,7 @@ protected:
     {
         if (int const index = At(event->position().toPoint()); index >= 0 && event->button() == Qt::LeftButton) {
             m_isLarge = true;
+            setCursor(Qt::BlankCursor); // or it would lie on the large one
             Choose(index);
         }
     }
@@ -195,6 +196,7 @@ protected:
     void mouseReleaseEvent(QMouseEvent*) override
     {
         m_isLarge = false;
+        unsetCursor();
         update();
     }
     void mouseDoubleClickEvent(QMouseEvent* event) override

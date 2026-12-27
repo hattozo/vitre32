@@ -35,6 +35,7 @@ add_executable(WindowServer
     TextRenderer.cpp
     Toplevel.cpp
     MessageSounds.cpp
+    OwnIcon.cpp
     WindowIcons.cpp
     WindowMotion.cpp
     WindowSwitcher.cpp

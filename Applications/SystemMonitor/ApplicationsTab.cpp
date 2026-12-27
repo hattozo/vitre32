@@ -92,7 +92,7 @@ void ApplicationsTab::Add(ShellWindow& window)
     item->setData(0, Qt::UserRole, QVariant::fromValue(static_cast<QObject*>(&window)));
     auto const update = [this, &window, item] {
         item->setText(0, window.Title().isEmpty() ? window.AppId() : window.Title());
-        item->setIcon(0, Launcher::IconFor(m_launcher.FindForWindow(window.AppId())));
+        item->setIcon(0, m_launcher.IconForWindow(window.AppId(), window.Icon()));
         item->setText(1, window.IsResponding() ? tr("Running") : tr("Not Responding"));
         item->setData(0, Qt::UserRole + 1, window.ProcessId() == QCoreApplication::applicationPid());
         HideOwn();

@@ -61,6 +61,7 @@ VolumeApplet::VolumeApplet(QWidget* parent)
     , m_slider(new QSlider(Qt::Vertical))
     , m_muteBox(new QCheckBox(tr("Mute")))
 {
+    setProperty(TrayIconProperty, true);
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
     m_showPercent = settings.GetBool("Taskbar", "ShowVolumePercent").value_or(false);
     setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);

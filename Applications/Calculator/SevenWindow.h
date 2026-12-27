@@ -3,6 +3,7 @@
 
 #include "SevenEngine.h"
 
+#include <QVariantAnimation>
 #include <QMainWindow>
 
 class QActionGroup;
@@ -38,6 +39,7 @@ private:
     void SetMode(Mode);
     void SetPane(Pane);
     void Build();
+    void Grow(QSize);
     CalcKey* AddKey(QString const& id, QString const& text, int column, int row, std::function<void()> act, QString const& shortcuts = {}, int wide = 1, int high = 1);
     void Remember(char const* key, std::string const& value);
 
@@ -100,6 +102,8 @@ private:
     std::vector<Number> m_list;
     std::vector<Step> m_history;
 
+    QVariantAnimation m_growth;
+    bool m_isOtherMode { false }; // while it is built anew
     QWidget* m_center { nullptr };
     CalcDisplay* m_display { nullptr };
     CalcPanel* m_panel { nullptr };

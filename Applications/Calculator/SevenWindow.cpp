@@ -7,6 +7,7 @@
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreShell/HelpMenu.h>
 
+#include <QPointer>
 #include <QActionGroup>
 #include <QApplication>
 #include <QClipboard>
@@ -126,6 +127,7 @@ void SevenWindow::SetMode(Mode mode)
     auto const value = IsProgrammer() ? Number(Whole()) : Value();
     ClearAll();
     m_mode = mode;
+    m_isOtherMode = true;
     if (IsProgrammer()) {
         m_base = 10;
         m_whole = std::abs(value) < 9.2e18L ? FitInto(std::int64_t(value), m_bits) : 0;
@@ -378,8 +380,46 @@ void SevenWindow::Build()
     if (auto* old = takeCentralWidget())
         old->deleteLater();
     setCentralWidget(center);
-    setFixedSize(width + (m_panel ? s_panelWidth : 0), std::max(height, m_panel ? m_panel->height() + 2 * s_margin : 0) + menuBar()->sizeHint().height());
+    Grow({ width + (m_panel ? s_panelWidth : 0), std::max(height, m_panel ? m_panel->height() + 2 * s_margin : 0) + menuBar()->sizeHint().height() });
     Update();
+}
+
+// The window takes its new size in 0.2 s, slowly at both ends. Another mode is empty until
+// then, and so is the place of a pane that opens.
+void SevenWindow::Grow(QSize wanted)
+{
+    m_growth.stop();
+    m_growth.disconnect();
+    bool const isMode = std::exchange(m_isOtherMode, false);
+    bool const isAnimated = isVisible() && size() != wanted && ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).GetBool("Appearance", "AnimateControls").value_or(true);
+    if (!isAnimated) {
+        setFixedSize(wanted);
+        return;
+    }
+    QList<QPointer<QWidget>> later;
+    for (auto* child : m_center->findChildren<QWidget*>(Qt::FindDirectChildrenOnly)) {
+        if ((isMode || child == m_panel) && !child->isHidden()) {
+            child->hide();
+            later << child;
+        }
+    }
+    auto const from = size();
+    m_growth.setStartValue(0.0);
+    m_growth.setEndValue(1.0);
+    m_growth.setDuration(200);
+    m_growth.setEasingCurve(QEasingCurve::InOutSine);
+    connect(&m_growth, &QVariantAnimation::valueChanged, this, [this, from, wanted](QVariant const& value) {
+        double const part = value.toDouble();
+        setFixedSize(from + (wanted - from) * part);
+    });
+    connect(&m_growth, &QVariantAnimation::finished, this, [this, wanted, later] {
+        setFixedSize(wanted);
+        for (auto const& child : later) {
+            if (child)
+                child->show();
+        }
+    });
+    m_growth.start();
 }
 
 // Numbers

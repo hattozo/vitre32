@@ -125,6 +125,12 @@ std::optional<fs::path> FindResource(fs::path const& relative)
         if (auto path = dir / relative; fs::exists(path, ec))
             return path;
     }
+    // A new version of Vitre32 repeats the import in the background, for the next session. What
+    // only that has can be seen at once, except icons, whose theme would be there twice.
+    if (auto prepared = DataHome() / "Vitre32/NextImport" / Edition(); *relative.begin() != "Icons" && fs::is_regular_file(prepared / "Manifest.ini", ec)) {
+        if (auto path = prepared / relative; fs::exists(path, ec))
+            return path;
+    }
     return {};
 }
 

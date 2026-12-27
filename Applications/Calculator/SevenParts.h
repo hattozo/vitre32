@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
+#include <QBasicTimer>
+#include <QElapsedTimer>
 #include <QAbstractButton>
 #include <QStringList>
 
@@ -43,6 +45,8 @@ public:
     void Press(); // looks pressed for a moment
 
 protected:
+    bool event(QEvent*) override;
+    void timerEvent(QTimerEvent*) override;
     void paintEvent(QPaintEvent*) override;
 
 private:
@@ -50,6 +54,10 @@ private:
     Kind m_kind;
     QString m_id;
     QString m_shortcuts;
+    double m_light { 0 }; // how far the pointer has lit it up
+    double m_press { 0 }; // what is left of having been pressed
+    QElapsedTimer m_time;
+    QBasicTimer m_timer;
 };
 
 class CalcBits final : public QWidget {

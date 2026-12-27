@@ -9,12 +9,18 @@
 #include <LibVitreWayland/LayerShell.h>
 
 #include <QApplication>
+#include <QContextMenuEvent>
 #include <QHelpEvent>
+#include <QMouseEvent>
+#include <QScopedValueRollback>
 #include <QToolTip>
 #include <QWidget>
 #include <QScreen>
 #include <QPointer>
 #include <QTimer>
+
+#include <memory>
+#include <utility>
 
 namespace {
 
@@ -35,14 +41,26 @@ public:
     }
 };
 
-// The icons of the tray look pressed in Windows 7. Whatever opens on the press may take
-// the release for itself.
+// The icons of the tray look pressed in Windows 7 for as long as the button is held, and
+// only then something opens, which would take the pointer away. So they get the press
+// together with the release.
 class PressPainter final : public QObject {
 public:
     using QObject::QObject;
     bool eventFilter(QObject* object, QEvent* event) override
     {
-        if (event->type() != QEvent::MouseButtonPress && event->type() != QEvent::MouseButtonRelease)
+        if (Vitre::IconOfClosed && (event->type() == QEvent::MouseButtonRelease || (event->type() == QEvent::MouseMove && !static_cast<QMouseEvent*>(event)->buttons()))) {
+            auto& icon = *std::exchange(Vitre::IconOfClosed, nullptr);
+            icon.setProperty(Vitre::HeldProperty, false);
+            icon.setAttribute(Qt::WA_UnderMouse, icon.rect().contains(icon.mapFromGlobal(static_cast<QMouseEvent*>(event)->globalPosition().toPoint())));
+            icon.update();
+        }
+        bool const isPress = event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick;
+        if (!isPress && event->type() != QEvent::MouseButtonRelease && event->type() != QEvent::ContextMenu)
+            return false;
+        if (object->isWidgetType() && !m_isSending && Vitre::HasSevenLook() && object->property(Vitre::TrayIconProperty).toBool() && Hold(*static_cast<QWidget*>(object), *event, isPress))
+            return true;
+        if (event->type() == QEvent::ContextMenu)
             return false;
         if (m_last)
             m_last->update();
@@ -54,7 +72,47 @@ public:
     }
 
 private:
+    // Whether the icon shall not hear of it yet
+    bool Hold(QWidget& icon, QEvent& event, bool isPress)
+    {
+        if (isPress) {
+            m_held = &icon;
+            icon.setProperty(Vitre::HeldProperty, true);
+            m_press.reset(static_cast<QMouseEvent*>(event.clone()));
+            m_menu.reset();
+            icon.update();
+            return true;
+        }
+        if (event.type() == QEvent::ContextMenu) {
+            // By the keyboard there is no press before it.
+            if (m_held != &icon || static_cast<QContextMenuEvent&>(event).reason() != QContextMenuEvent::Mouse)
+                return false;
+            m_menu.reset(static_cast<QContextMenuEvent*>(event.clone()));
+            return true;
+        }
+        auto const& release = static_cast<QMouseEvent&>(event);
+        if (m_held != &icon || !m_press || release.button() != m_press->button())
+            return false;
+        m_held = nullptr;
+        icon.setProperty(Vitre::HeldProperty, false);
+        icon.update();
+        auto const press = std::move(m_press);
+        auto const menu = std::move(m_menu);
+        if (!icon.rect().contains(release.position().toPoint()))
+            return true;
+        QPointer<QWidget> const still = &icon;
+        QScopedValueRollback const sending(m_isSending, true);
+        QCoreApplication::sendEvent(&icon, press.get());
+        if (still && menu)
+            QCoreApplication::sendEvent(&icon, menu.get());
+        return !still;
+    }
+
     QPointer<QWidget> m_last;
+    QPointer<QWidget> m_held;
+    std::unique_ptr<QMouseEvent> m_press;
+    std::unique_ptr<QContextMenuEvent> m_menu;
+    bool m_isSending { false };
 };
 
 }

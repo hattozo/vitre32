@@ -20,6 +20,8 @@
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 
+#include <LibVitreCore/ConfigFile.h>
+
 #include <QApplication>
 #include <QHeaderView>
 #include <QMouseEvent>
@@ -80,6 +82,8 @@ public:
 
 }
 
+static std::filesystem::path ColumnsFile() { return XdgPaths::SettingsFile().parent_path() / "Folders.ini"; }
+
 QStyledItemDelegate* FileTable::MakeCells(QObject* parent) { return new CellDelegate(parent); }
 
 FileTable::FileTable(QWidget* parent)
@@ -94,6 +98,20 @@ FileTable::FileTable(QWidget* parent)
     setIconSize({ 16, 16 });
     setAllColumnsShowFocus(!m_isVista || IsClassicExplorer());
     header()->setStretchLastSection(false);
+    m_saveColumns.setSingleShot(true);
+    m_saveColumns.setInterval(500);
+    connect(header(), &QHeaderView::sectionResized, this, [this] {
+        if (!m_isFitting && header()->underMouse())
+            m_saveColumns.start();
+    });
+    connect(&m_saveColumns, &QTimer::timeout, this, [this] {
+        QStringList widths;
+        for (int column = 0; column < header()->count(); ++column)
+            widths << QString::number(header()->sectionSize(column));
+        auto file = ConfigFile::Load(ColumnsFile()).value_or(ConfigFile {});
+        file.Set("Columns", XdgPaths::Edition(), widths.join(QLatin1Char(',')).toStdString());
+        file.Save(ColumnsFile());
+    });
     if (m_isVista) {
         setMouseTracking(true);
         // Windows Vista has the date before the size.
@@ -112,14 +130,26 @@ FileTable::FileTable(QWidget* parent)
 
 void FileTable::FitColumns()
 {
-    for (int column = 0; column < header()->count(); ++column)
-        resizeColumnToContents(column);
+    m_isFitting = true;
+    // What the user has chosen counts everywhere.
+    auto const own = QString::fromStdString(ConfigFile::Load(ColumnsFile()).value_or(ConfigFile {}).Get("Columns", XdgPaths::Edition()).value_or("")).split(QLatin1Char(','), Qt::SkipEmptyParts);
+    if (own.size() == header()->count()) {
+        for (int column = 0; column < header()->count(); ++column)
+            header()->resizeSection(column, std::clamp(own[column].toInt(), 20, 4000));
+    } else if (m_isVista) {
+        // As wide as in the original, however long the names are
+        std::array const widths { XdgPaths::IsSince("7") ? 260 : 160, 80, 120, 120 };
+        for (int column = 0; column < std::min(header()->count(), int(widths.size())); ++column)
+            header()->resizeSection(column, widths[std::size_t(column)]);
+    } else {
+        for (int column = 0; column < header()->count(); ++column) {
+            resizeColumnToContents(column);
+            header()->resizeSection(column, std::min(header()->sectionSize(column), 400)); // one long name is not worth more
+        }
+    }
+    m_isFitting = false;
     if (!m_isVista)
         return;
-    // As wide as in the original at least
-    static constexpr std::array widths { 160, 80, 120, 120 };
-    for (int column = 0; column < std::min(header()->count(), int(widths.size())); ++column)
-        header()->resizeSection(column, std::max(widths[std::size_t(column)], header()->sectionSize(column)));
     if (header()->visualIndex(FileModel::Modified) != 1) {
         header()->moveSection(header()->visualIndex(FileModel::Modified), 1);
         header()->moveSection(header()->visualIndex(FileModel::Type), 2);

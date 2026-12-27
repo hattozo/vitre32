@@ -88,7 +88,7 @@ void StartPanel::Fill()
         auto const* entry = m_launcher.DefaultForType(QLatin1String(type));
         if (!entry)
             entry = m_launcher.FirstInCategory(qstrcmp(type, "x-scheme-handler/https") == 0 ? "WebBrowser" : "Email");
-        if (entry) {
+        if (entry && !IsForgotten(title)) {
             addProgram(*entry, title);
             shown << QString::fromStdString(entry->id);
         }
@@ -103,7 +103,7 @@ void StartPanel::Fill()
         ids << QLatin1String(id);
     int count = 0;
     for (auto const& id : ids) {
-        auto const* entry = count < s_programs && !shown.contains(id) ? m_launcher.Find(id) : nullptr;
+        auto const* entry = count < s_programs && !shown.contains(id) && !IsForgotten(id) ? m_launcher.Find(id) : nullptr;
         if (!entry)
             continue;
         shown << id;
@@ -407,7 +407,7 @@ void StartPanel::contextMenuEvent(QContextMenuEvent* event)
         return;
     }
     menu->addAction(tr("Remove from This &List"), this, [this, item] {
-        ForgetUse(item.id);
+        ForgetUse(item.isBold ? item.text : item.id); // "Internet" and "E-mail" go by their names
         Fill();
         update();
     });

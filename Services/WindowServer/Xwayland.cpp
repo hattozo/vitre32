@@ -59,6 +59,54 @@ private:
     WlListener m_destroy;
 };
 
+// The icon that a window has itself, which wlroots doesn't read.
+class WindowPicture {
+public:
+    WindowPicture(wlr_xwayland_surface* window, std::function<void(OwnIcon)> changed)
+        : m_window(window)
+        , m_changed(std::move(changed))
+    {
+        s_all[window->window_id] = this;
+    }
+    ~WindowPicture() { s_all.erase(m_window->window_id); }
+    WindowPicture(WindowPicture const&) = delete;
+    WindowPicture& operator=(WindowPicture const&) = delete;
+
+    static void Heard(xcb_property_notify_event_t const& event)
+    {
+        if (auto const it = s_all.find(event.window); it != s_all.end() && event.atom == Property())
+            it->second->Read();
+    }
+
+    void Read()
+    {
+        static constexpr std::uint32_t s_most = 1 << 20; // words
+        auto* connection = wlr_xwayland_get_xwm_connection(s_xwayland);
+        auto* reply = xcb_get_property_reply(connection, xcb_get_property(connection, 0, m_window->window_id, Property(), XCB_ATOM_CARDINAL, 0, s_most), nullptr);
+        if (reply && reply->format == 32)
+            m_changed(OwnIcon({ static_cast<std::uint32_t const*>(xcb_get_property_value(reply)), std::size_t(xcb_get_property_value_length(reply)) / 4 }));
+        std::free(reply);
+    }
+
+private:
+    static xcb_atom_t Property()
+    {
+        static xcb_atom_t const s_atom = [] {
+            static constexpr char name[] = "_NET_WM_ICON";
+            auto* connection = wlr_xwayland_get_xwm_connection(s_xwayland);
+            auto* reply = xcb_intern_atom_reply(connection, xcb_intern_atom(connection, 0, sizeof name - 1, name), nullptr);
+            auto const atom = reply ? reply->atom : xcb_atom_t(XCB_ATOM_NONE);
+            std::free(reply);
+            return atom;
+        }();
+        return s_atom;
+    }
+    static inline std::unordered_map<xcb_window_t, WindowPicture*> s_all;
+
+    wlr_xwayland_surface* m_window;
+    std::function<void(OwnIcon)> m_changed;
+};
+
 // The parts of a window that X11 cuts out ("shape"), which Xwayland leaves to
 // us. Wine makes them for windows with a transparent background, such as the
 // splash screens of many programs. What was cut out is black in the picture of
@@ -91,11 +139,13 @@ public:
     {
         auto* connection = wlr_xwayland_get_xwm_connection(xwayland);
         auto const* extension = xcb_get_extension_data(connection, &xcb_shape_id);
-        if (!extension || !extension->present)
-            return;
-        s_firstEvent = extension->first_event;
+        if (extension && extension->present)
+            s_firstEvent = extension->first_event;
         xwayland->user_event_handler = [](wlr_xwayland*, xcb_generic_event_t* event) {
-            if ((event->response_type & 0x7f) != s_firstEvent + XCB_SHAPE_NOTIFY)
+            // wlroots needs these, too.
+            if ((event->response_type & 0x7f) == XCB_PROPERTY_NOTIFY)
+                WindowPicture::Heard(*reinterpret_cast<xcb_property_notify_event_t*>(event));
+            if (!s_firstEvent || (event->response_type & 0x7f) != s_firstEvent + XCB_SHAPE_NOTIFY)
                 return false;
             auto const* notify = reinterpret_cast<xcb_shape_notify_event_t*>(event);
             if (auto const it = s_all.find(notify->affected_window); it != s_all.end() && notify->shape_kind == XCB_SHAPE_SK_BOUNDING)
@@ -234,11 +284,15 @@ public:
         : Toplevel(server)
         , m_window(window)
         , m_shape(server, window)
+        , m_picture(window, [this](OwnIcon icon) { SetOwnIcon(std::move(icon)); })
     {
         window->data = this;
         auto& events = window->events;
         // The surface comes and goes separately from the window.
-        m_associate.Connect(events.associate, [this](void*) { Associated(); });
+        m_associate.Connect(events.associate, [this](void*) {
+            m_picture.Read();
+            Associated();
+        });
         m_dissociate.Connect(events.dissociate, [this](void*) { Dissociated(); });
         m_destroy.Connect(events.destroy, [this](void*) { GetServer().RemoveToplevel(this); });
         m_pingTimeout.Connect(events.ping_timeout, [this](void*) { PingTimedOut(); });
@@ -474,6 +528,7 @@ private:
 
     wlr_xwayland_surface* m_window;
     WindowShape m_shape;
+    WindowPicture m_picture;
     SurfaceNode m_scene;
     int m_looks { 0 }; // for a message box
     std::chrono::steady_clock::time_point m_mappedAt;

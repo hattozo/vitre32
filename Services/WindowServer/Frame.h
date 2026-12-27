@@ -38,6 +38,7 @@ public:
         // How far the glass goes on into the content. Without a title and an icon
         // then, as that is also seen there.
         int glassTop { 0 };
+        bool showsTitle { false }; // but some want it all the same
         int glassBottom { 0 }; // the same from below, which changes nothing at the title
         bool operator==(Look const&) const = default;
     };
@@ -70,7 +71,7 @@ private:
     bool IsEnabled(Button) const;
     // Dialogs have none.
     // On glass, a window whose icon nobody knows has its title further to the left.
-    bool HasIcon() const { return (m_look.canMinimize || m_look.canMaximize || m_look.keepsIcon) && m_look.glassTop == 0 && (m_look.icon || !m_look.glass); }
+    bool HasIcon() const { return (m_look.canMinimize || m_look.canMaximize || m_look.keepsIcon) && (m_look.glassTop == 0 || m_look.showsTitle) && (m_look.icon || !m_look.glass); }
     void DrawAll(Canvas&, Theme const&) const;
     void DrawTop(Theme const&, TextRenderer const&);
     void DrawGlassButtons(Canvas&, Theme const&) const;

@@ -368,7 +368,7 @@ void Toplevel::SetPlacement(Placement placement)
         }
         // The window waits until its titlebar has arrived: see HasFlown(). By the
         // user's wish, that is not so since Vista, which does it at once.
-        if (!XdgPaths::IsSince("Vista") && !wlr_box_empty(&to) && m_server.AnimateWindow(TitleBarOf(Geometry()), TitleBarOf(to), Title(), m_server.Icons().For(AppId()))) {
+        if (!XdgPaths::IsSince("Vista") && !wlr_box_empty(&to) && m_server.AnimateWindow(TitleBarOf(Geometry()), TitleBarOf(to), Title(), SmallIcon())) {
             m_flyingTo = placement;
             Acknowledge();
             return;
@@ -535,7 +535,7 @@ void Toplevel::SetMinimized(bool minimized)
         m_server.Motions().Minimize(*this, m_taskbarButton);
     if (IsOnCurrentWorkspace() && !isPossible) {
         auto const bar = TitleBarOf(Geometry());
-        m_isLeaving = m_server.AnimateWindow(minimized ? bar : m_taskbarButton, minimized ? m_taskbarButton : bar, Title(), m_server.Icons().For(AppId())) && minimized;
+        m_isLeaving = m_server.AnimateWindow(minimized ? bar : m_taskbarButton, minimized ? m_taskbarButton : bar, Title(), SmallIcon()) && minimized;
     }
     if (m_foreign)
         wlr_foreign_toplevel_handle_v1_set_minimized(m_foreign, minimized);
@@ -633,7 +633,7 @@ void Toplevel::RefreshFrame(bool force)
     look.width = box.width;
     look.height = box.height;
     look.title = ShownTitle();
-    look.icon = m_server.Icons().For(AppId());
+    look.icon = SmallIcon();
     look.state = m_activated ? WindowState::Active : WindowState::Inactive;
     look.maximized = m_placement == Placement::Maximized;
     look.canMinimize = CanMinimize();
@@ -641,7 +641,7 @@ void Toplevel::RefreshFrame(bool force)
     look.keepsIcon = m_byTray;
     // The question about a program that hangs has its icon.
     if (auto const* hanging = m_server.Hanging(); hanging && AppId() == s_hangQuestion && XdgPaths::IsSince("Vista")) {
-        look.icon = m_server.Icons().For(hanging->AppId());
+        look.icon = hanging->SmallIcon();
         look.keepsIcon = true;
     }
     look.resizable = IsResizable();
@@ -654,8 +654,13 @@ void Toplevel::RefreshFrame(bool force)
     // show it, as Media Player 12 does while something plays.
     if (look.title.starts_with("\u200B"))
         look.title.clear();
-    if (look.glassTop > 0)
+    // Dialogs for files have their title above the address, and say so with this.
+    if (look.title.starts_with("\u2060")) {
+        look.title.erase(0, 3);
+        look.showsTitle = look.keepsIcon = look.glassTop > 0;
+    } else if (look.glassTop > 0) {
         look.title.clear();
+    }
     m_frame->Update(look, m_server.CurrentTheme(), m_server.TitleText(), force);
 
     static bool const s_testGlass = std::getenv("VITRE_TEST_GLASS");
@@ -679,6 +684,31 @@ void Toplevel::ExtendGlass(int top, int bottom)
     bool const isNew = std::exchange(m_glassTop, top) != top;
     if (std::exchange(m_glassBottom, bottom) != bottom || isNew)
         RefreshFrame();
+}
+
+void Toplevel::SetOwnIcon(OwnIcon icon)
+{
+    if (icon == m_ownIcon)
+        return;
+    m_ownIcon = std::move(icon);
+    m_smallIcon.reset();
+    if (auto const pixels = m_ownIcon.At(WindowIcons::Size); !pixels.empty())
+        std::copy(pixels.begin(), pixels.end(), m_smallIcon.emplace().begin());
+    RefreshFrame(true);
+    m_server.Shell().IconChanged(*this);
+}
+
+WindowIcons::Pixels const* Toplevel::SmallIcon() const
+{
+    auto const* known = m_server.Icons().For(AppId());
+    return known ? known : m_smallIcon ? &*m_smallIcon : nullptr;
+}
+
+std::vector<std::uint32_t> Toplevel::LargeIcon() const
+{
+    if (!m_ownIcon.IsEmpty() && !m_server.Icons().For(AppId()))
+        return m_ownIcon.At(WindowIcons::LargeSize);
+    return m_server.Icons().Large(AppId());
 }
 
 void Toplevel::MarkAsDialog()

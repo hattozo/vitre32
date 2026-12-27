@@ -4,6 +4,7 @@
 #include <LibVitreShell/Thumbnails.h>
 
 #include <LibVitreShell/Libraries.h>
+#include <LibVitreShell/Places.h>
 
 #include <QElapsedTimer>
 #include <QTimer>
@@ -31,6 +32,22 @@ bool HasVistaExplorer();
 bool IsClassicExplorer();
 // The band below the address with the tabs, which is only there with more than one
 QWidget* CreateTabBand(QTabBar&);
+
+// The pages of the Control Panel, which only Explorer has. The bar with the address knows
+// them by these, and without them there is none.
+struct ControlPlaces {
+    struct Category {
+        QString id;
+        QString name;
+        QIcon icon;
+    };
+    std::function<bool(QString const&)> isElsewhere { [](QString const& page) { return page.startsWith(QLatin1String("Librar")); } };
+    std::function<QString(QString const&)> parentOf { [](QString const& page) { return page.startsWith(QLatin1String("Library-")) ? QStringLiteral("Libraries") : QString(); } };
+    std::function<QString(QString const&)> nameOf { [](QString const& page) { return NameOfPlace(ControlPlace + page); } };
+    std::function<QIcon(QString const&)> iconOf { [](QString const& page) { return IconOfPlace(ControlPlace + page); } };
+    std::function<QList<Category>()> categories { [] { return QList<Category>(); } };
+};
+ControlPlaces& ControlNames();
 
 // The places from the root to here, each with a list of what else is there. A
 // click on the free space lets the user type.

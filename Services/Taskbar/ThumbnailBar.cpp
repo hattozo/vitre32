@@ -21,7 +21,7 @@ namespace Vitre {
 static constexpr int s_border = 9;
 static constexpr QSize s_picture(200, 144); // with its frame
 static constexpr int s_itemWidth = 217;
-static constexpr int s_itemHeight = 182;
+static constexpr int s_itemHeight = 38; // without the picture
 static constexpr int s_pictureTop = 30;
 static constexpr int s_gap = 9; // to the taskbar
 static constexpr int s_rowHeight = 30; // of a title without a picture
@@ -248,7 +248,11 @@ void ThumbnailBar::Arrange()
     QSize size;
     if (m_hasPictures) {
         m_itemWidth = std::min(s_itemWidth, room / int(m_now.windows.size()));
-        size = QSize(int(m_now.windows.size()) * m_itemWidth, s_itemHeight) + QSize(2 * Border(), 2 * Border());
+        // Only as high as the highest picture
+        m_pictureHeight = 0;
+        for (auto* window : std::as_const(m_now.windows))
+            m_pictureHeight = std::max(m_pictureHeight, PictureSizeOf(window).height());
+        size = QSize(int(m_now.windows.size()) * m_itemWidth, s_itemHeight + m_pictureHeight) + QSize(2 * Border(), 2 * Border());
     } else {
         m_itemWidth = s_rowWidth;
         SetContentSize({ s_rowWidth, std::min(int(m_now.windows.size()) * s_rowHeight, screen.height() - 100) });
@@ -265,7 +269,10 @@ void ThumbnailBar::Arrange()
         return;
     }
     QRect const goal(corner, size);
-    QRect const stage = IsVerticalBar() ? QRect(corner.x(), screen.top(), size.width(), screen.height()) : QRect(screen.left(), corner.y(), screen.width(), size.height());
+    int const highest = s_itemHeight + s_picture.height() + 2 * Border(); // room for the next program
+    QRect const stage = IsVerticalBar() ? QRect(corner.x(), screen.top(), size.width(), screen.height())
+        : BarEdge == Qt::TopEdge                       ? QRect(screen.left(), corner.y(), screen.width(), highest)
+                                                       : QRect(screen.left(), corner.y() + size.height() - highest, screen.width(), highest);
     bool const glides = isVisible() && !m_leaving.isEmpty() && stage == m_stage && m_glide.state() == QAbstractAnimation::Stopped;
     m_from = glides ? m_frame : goal;
     m_to = goal;
@@ -286,17 +293,23 @@ QRect ThumbnailBar::AreaOf(int item) const
     return m_hasPictures ? QRect(content.x() + item * m_itemWidth, content.y(), m_itemWidth, content.height()) : QRect(content.x(), content.y() + item * s_rowHeight, content.width(), s_rowHeight);
 }
 
-// With its frame, in the middle of the place for it
+// With its frame
+QSize ThumbnailBar::PictureSizeOf(ShellWindow* shown) const
+{
+    QSize const most(std::min(s_picture.width(), m_itemWidth - 17), s_picture.height());
+    auto const window = m_sizes.value(shown);
+    if (window.isEmpty())
+        return most;
+    double const scale = std::min({ 1.0, double(most.width() - 2) / window.width(), double(most.height() - 2) / window.height() });
+    return { std::max(8, qRound(window.width() * scale)) + 2, std::max(8, qRound(window.height() * scale)) + 2 };
+}
+
+// In the middle of the place for it
 QRect ThumbnailBar::PictureOf(int item) const
 {
     auto const area = AreaOf(item);
-    QRect const place(area.x() + 8, area.y() + s_pictureTop, std::min(s_picture.width(), m_itemWidth - 17), s_picture.height());
-    auto const window = m_sizes.value(m_now.windows[item]);
-    if (window.isEmpty())
-        return place;
-    QSize const inside = place.size() - QSize(2, 2);
-    double const scale = std::min({ 1.0, double(inside.width()) / window.width(), double(inside.height()) / window.height() });
-    QSize const size(std::max(8, qRound(window.width() * scale)) + 2, std::max(8, qRound(window.height() * scale)) + 2);
+    QRect const place(area.x() + 8, area.y() + s_pictureTop, std::min(s_picture.width(), m_itemWidth - 17), m_pictureHeight);
+    auto const size = PictureSizeOf(m_now.windows[item]);
     return { place.x() + (place.width() - size.width()) / 2, place.y() + (place.height() - size.height()) / 2, size.width(), size.height() };
 }
 

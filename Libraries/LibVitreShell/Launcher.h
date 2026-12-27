@@ -21,6 +21,8 @@ public:
     std::vector<DesktopEntry> const& Entries();
     DesktopEntry const* Find(QString const& id);
     DesktopEntry const* FindForWindow(QString const& appId);
+    // That of its program, or else its own
+    QIcon IconForWindow(QString const& appId, QIcon const& own);
     DesktopEntry const* FirstInCategory(char const* category);
 
     static QIcon IconFor(DesktopEntry const*);

@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //   FileManager [PATH | computer:/ | control:/ | trash:/ | --empty-trash | --search [NAME] |
 //                --paste DIRECTORY | --properties PATH]
+#include "ControlPages.h"
 #include "FolderTree.h"
 #include "Drives.h"
 #include "MainWindow.h"
 #include "PropertiesDialog.h"
 #include "SearchWindow.h"
 #include "TrashView.h"
+#include "VistaBars.h"
 
 #include <LibVitreShell/RootFiles.h>
 
@@ -40,6 +42,13 @@ int main(int argc, char** argv)
     }
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("File Manager"));
+    // Only Explorer has the Control Panel.
+    ControlNames() = { &ControlPages::IsElsewhere, &ControlPages::ParentOf, &ControlPages::NameOf, &ControlPages::IconOf, [] {
+        QList<ControlPlaces::Category> categories;
+        for (auto const& each : ControlPages::Categories())
+            categories << ControlPlaces::Category { each.id, each.name, each.icon };
+        return categories;
+    } };
     app.setDesktopFileName(QStringLiteral("org.vitre32.FileManager"));
     auto const argument = app.arguments().value(1);
     if (asRoot) {

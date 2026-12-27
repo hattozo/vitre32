@@ -388,12 +388,13 @@ void OrbMenu::AddMain()
         m_items << item;
         y += s_programStep;
     };
-    for (auto const& [type, category, title] : { std::tuple { "x-scheme-handler/https", "WebBrowser", tr("Internet") }, { "x-scheme-handler/mailto", "Email", tr("E-mail") } }) {
+    // Windows 7 has no places of their own for the web and mail.
+    for (auto const& [type, category, title] : HasSevenLook() ? std::vector<std::tuple<char const*, char const*, QString>> {} : std::vector<std::tuple<char const*, char const*, QString>> { std::tuple { "x-scheme-handler/https", "WebBrowser", tr("Internet") }, { "x-scheme-handler/mailto", "Email", tr("E-mail") } }) {
         auto const* entry = m_launcher.DefaultForType(QLatin1String(type));
         if (!entry)
             entry = m_launcher.FirstInCategory(category);
-        if (entry)
-            add(*entry, HasSevenLook() ? QString() : title);
+        if (entry && !IsForgotten(title) && !shown.contains(QString::fromStdString(entry->id)))
+            add(*entry, title);
     }
     for (auto const& id : Pinned()) {
         if (auto const* entry = shown.contains(id) || y > now.listEnd - 3 * s_programStep ? nullptr : m_launcher.Find(id))
@@ -410,7 +411,7 @@ void OrbMenu::AddMain()
     for (int count = 0; auto const& id : ids) {
         if (count == s_programs || y + s_programStep > now.listEnd + 2)
             break;
-        if (auto const* entry = shown.contains(id) ? nullptr : m_launcher.Find(id)) {
+        if (auto const* entry = shown.contains(id) || IsForgotten(id) ? nullptr : m_launcher.Find(id)) {
             add(*entry, {});
             ++count;
         }
@@ -1202,7 +1203,15 @@ bool OrbMenu::event(QEvent* event)
 void OrbMenu::mouseMoveEvent(QMouseEvent* event)
 {
     int const item = ItemAt(event->position().toPoint());
-    setCursor(item >= 0 && m_items[item].kind == Kind::User ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    bool isOnName = item >= 0 && m_items[item].kind == Kind::User;
+    // In "All Programs" only above the icon and the name, and not beside them
+    if (item >= 0 && m_view == View::Programs && m_items[item].kind == Kind::Row) {
+        auto const area = Shown(m_items[item]);
+        int const from = area.x() + 2 + m_items[item].depth * 19;
+        int const x = event->position().toPoint().x();
+        isOnName = x >= from && x < from + 22 + fontMetrics().horizontalAdvance(m_items[item].text);
+    }
+    setCursor(isOnName ? Qt::PointingHandCursor : Qt::ArrowCursor);
     // The one that Enter would choose stays.
     if (item >= 0 || m_view != View::Results)
         SetSelected(item);
@@ -1389,7 +1398,12 @@ void OrbMenu::contextMenuEvent(QContextMenuEvent* event)
     }
     auto pinned = Pinned();
     bool const isPinned = pinned.contains(item.id);
-    if (item.subtitle.isEmpty()) {
+    if (!item.subtitle.isEmpty()) {
+        menu->addAction(tr("Remove from this &list"), this, [this, name = item.text] {
+            ForgetUse(name); // "Internet" and "E-mail" go by their names
+            Fill();
+        });
+    } else {
         menu->addAction(isPinned ? tr("&Unpin from Start Menu") : tr("P&in to Start Menu"), this, [this, id = item.id, isPinned]() mutable {
             auto ids = Pinned();
             isPinned ? void(ids.removeAll(id)) : ids.append(id);

@@ -4,8 +4,11 @@
 #include <QDialog>
 #include <QStringList>
 
+#include "Libraries.h"
+
 #include <atomic>
 #include <memory>
+#include <optional>
 
 class QAbstractItemView;
 class QComboBox;
@@ -21,6 +24,7 @@ class QTreeView;
 
 namespace Vitre {
 
+class FileDialogFrame;
 class FileModel;
 class FileProxy;
 class PathBar;
@@ -78,6 +82,9 @@ protected:
 
 private:
     QWidget* MakeBar();
+    void MakeButtons();
+    void LayOut(QPushButton& cancel);
+    void LayOutFrame(QPushButton& cancel);
     void Navigate(QString const& path, bool remember = true);
     void GoInHistory(int step);
     void ShowRecent();
@@ -98,6 +105,17 @@ private:
     void Finish(QStringList const& files);
     QString WithSuffix(QString const& path) const;
 
+    // Folders, and what is none: Computer, libraries and what was used lately
+    void GoTo(QString const& place, bool remember = true);
+    static bool IsPlace(QString const& path); // no folder, but one can go there
+    void ShowPlaces(QString const& place, QStringList const& paths);
+    void TellFrame(QString const& title, bool isLoading);
+    void changeEvent(QEvent*) override;
+
+    std::unique_ptr<FileDialogFrame> const m_frame; // since Windows Vista
+    std::optional<Library> m_library;
+    QString m_place; // where it is, if that is no folder
+    QList<QAbstractItemView*> m_allViews;
     Mode const m_mode;
     QString m_directory;
     QStringList m_history;
@@ -120,9 +138,9 @@ private:
     QToolButton* m_back;
     QToolButton* m_forward;
     QToolButton* m_up;
-    PathBar* m_path;
+    PathBar* m_path { nullptr };
     QLineEdit* m_search;
-    PlacesTree* m_places;
+    PlacesTree* m_places { nullptr };
     QSplitter* m_middle;
     QStackedWidget* m_views;
     QListView* m_icons;

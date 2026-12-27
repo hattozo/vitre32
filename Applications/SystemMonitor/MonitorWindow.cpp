@@ -7,6 +7,8 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 #include "MonitorWindow.h"
+
+#include "Priority.h"
 #include "ProgramPath.h"
 #include "ServicesTab.h"
 
@@ -350,6 +352,31 @@ void MonitorWindow::CreateMenus()
         menu->setAttribute(Qt::WA_DeleteOnClose);
         menu->addActions(m_processActions);
         menu->setDefaultAction(kill);
+        menu->addSeparator();
+        // As in the original, with a mark at the one that it has
+        auto* priorities = menu->addMenu(tr("Set &Priority"));
+        auto* group = new QActionGroup(priorities);
+        auto const now = Priority::Of(Selected()->pid);
+        for (auto const priority : Priority::All) {
+            auto* action = priorities->addAction(Priority::NameOf(priority), this, [this, priority, process = *Selected()] {
+                if (Priority::Of(process.pid) == priority)
+                    return;
+                auto const name = QString::fromStdString(process.name);
+                bool const isVista = XdgPaths::IsSince("Vista");
+                QMessageBox box(QMessageBox::Warning, tr("Windows Task Manager"), isVista ? tr("Do you want to change the priority of '%1'?").arg(name) : tr("WARNING: Changing the priority class of this process may cause undesired results including system instability. Are you sure you want to change the priority class?"), QMessageBox::NoButton, this);
+                if (isVista)
+                    box.setInformativeText(tr("Changing the priority of certain processes could cause system instability."));
+                auto* change = box.addButton(isVista ? tr("Change priority") : tr("&Yes"), QMessageBox::AcceptRole);
+                box.addButton(isVista ? tr("Cancel") : tr("&No"), QMessageBox::RejectRole);
+                box.exec();
+                if (box.clickedButton() == change)
+                    Priority::Set(process.pid, name, priority, this);
+            });
+            action->setCheckable(true);
+            action->setChecked(now == priority);
+            group->addAction(action);
+        }
+        priorities->setEnabled(now.has_value());
         menu->addSeparator();
         menu->addAction(m_showTree);
         menu->addSeparator();

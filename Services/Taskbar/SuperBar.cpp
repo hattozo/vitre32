@@ -233,8 +233,11 @@ void SuperBar::Fill(Item& item) const
         entry = m_launcher.FindForWindow(item.windows.first()->AppId());
     item.id = entry ? QString::fromStdString(entry->id) : QString();
     item.name = entry ? QString::fromStdString(entry->name) : item.windows.isEmpty() ? item.key : item.windows.first()->AppId();
-    if (item.icon.isNull()) {
-        item.icon = Launcher::IconFor(entry);
+    // The window may have brought its own later.
+    auto const own = entry || item.windows.isEmpty() ? qint64(0) : item.windows.first()->Icon().cacheKey();
+    if (item.icon.isNull() || own != item.ownIcon) {
+        item.ownIcon = own;
+        item.icon = entry || item.windows.isEmpty() ? Launcher::IconFor(entry) : m_launcher.IconForWindow(item.windows.first()->AppId(), item.windows.first()->Icon());
         item.light = ColorOf(item.icon);
     }
 }
@@ -470,7 +473,8 @@ void SuperBar::PaintButton(QPainter& painter, Item const& item, QRect const& are
             auto const size = skin.SizeOf("taskband2.stack");
             painter.save();
             painter.setClipRect(QRect(button.right() + 1, area.y(), behind, area.height()));
-            skin.Draw(canvas, { area.right() + 1 - size.width, area.y(), size.width, area.height() }, isActive ? "taskband2.stackchecked" : "taskband2.stack", count > 2 ? 1 : 0);
+            // Its pictures are for one window, which has none, for two, and for more.
+            skin.Draw(canvas, { button.right() + 1, area.y(), size.width, area.height() }, isActive ? "taskband2.stackchecked" : "taskband2.stack", count > 2 ? 2 : 1);
             painter.restore();
         }
         // The light of one that wants attention shines through the button.

@@ -107,7 +107,13 @@ void GlassPopup::ShowFrom(QWidget& icon, bool centered)
 void GlassPopup::mousePressEvent(QMouseEvent* event)
 {
     // The icon would open it again.
-    setAttribute(Qt::WA_NoMouseReplay, m_icon && m_icon->rect().contains(m_icon->mapFromGlobal(event->globalPosition().toPoint())));
+    bool const isOnIcon = m_icon && m_icon->rect().contains(m_icon->mapFromGlobal(event->globalPosition().toPoint()));
+    setAttribute(Qt::WA_NoMouseReplay, isOnIcon);
+    if (isOnIcon && HasSevenLook()) {
+        IconOfClosed = m_icon;
+        m_icon->setProperty(HeldProperty, true);
+        m_icon->update();
+    }
     QWidget::mousePressEvent(event);
     // Its shadow lies over the taskbar, but is not a part of it.
     if (windowType() == Qt::Popup && !Frame().contains(event->position().toPoint()))

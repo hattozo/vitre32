@@ -489,6 +489,7 @@ public:
         ShowScreens();
     }
     bool HasPane() const override { return false; }
+    bool IsCentered() const override { return true; }
     int ContentHeight(int) const override { return 440; }
 
 private:
@@ -917,15 +918,29 @@ private:
     {
         SettingsPage::resizeEvent(event);
         int const foot = height() - 52;
-        m_none->setGeometry(width() - 23 - 80, 70, 80, 23);
-        m_all->setGeometry(width() - 23 - 168, 70, 80, 23);
-        m_area->setGeometry(23, 102, width() - 46, std::max(100, foot - 58 - 102));
-        m_position->move(23, foot - 50);
-        m_mode->setGeometry(23, foot - 31, 130, 23);
-        m_every->move(180, foot - 50);
-        m_interval->setGeometry(180, foot - 31, 130, 23);
+        // At most that wide, and then in the middle
+        int const wide = std::min(826, width() - 46);
+        int const left = std::max(23, (width() - wide) / 2);
+        for (auto* child : findChildren<QWidget*>(Qt::FindDirectChildrenOnly)) {
+            if (!child->property("vitreX").isValid())
+                child->setProperty("vitreX", child->x());
+            if (child != m_accept && child != m_cancel && child != m_apply)
+                child->move(child->property("vitreX").toInt() + left - 23, child->y());
+        }
+        if (width() > 872) {
+            int const back = left + wide - m_cancel->geometry().right() - 1;
+            m_cancel->move(m_cancel->x() + back, m_cancel->y());
+            m_accept->move(m_accept->x() + back, m_accept->y());
+        }
+        m_none->setGeometry(left + wide - 80, 70, 80, 23);
+        m_all->setGeometry(left + wide - 168, 70, 80, 23);
+        m_area->setGeometry(left, 102, wide, std::max(100, foot - 58 - 102));
+        m_position->move(left, foot - 50);
+        m_mode->setGeometry(left, foot - 31, 130, 23);
+        m_every->move(left + 157, foot - 50);
+        m_interval->setGeometry(left + 157, foot - 31, 130, 23);
         m_shuffle->adjustSize();
-        m_shuffle->move(324, foot - 28);
+        m_shuffle->move(left + 301, foot - 28);
         Arrange();
     }
 

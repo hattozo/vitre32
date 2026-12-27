@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copying and moving files, where mistakes lose data; and the window.
+#include <LibVitreExplorer/DialogFrame.h>
+#include <LibVitreExplorer/FileTable.h>
+#include <LibVitreExplorer/LibraryBar.h>
 #include <LibVitreShell/FileDialog.h>
+#include <LibVitreShell/Usage.h>
 #include <LibVitreShell/FileModel.h>
 #include "InfoPanel.h"
 #include "FileTable.h"
@@ -9,6 +13,7 @@
 #include "FileTransfer.h"
 #include "MainWindow.h"
 #include "UndoHistory.h"
+#include "UnmountedDrives.h"
 #include "AddressBar.h"
 #include "ArchiveOperation.h"
 #include "DiscImage.h"
@@ -53,6 +58,7 @@
 #include <QStandardPaths>
 #include <QLabel>
 #include <QLineEdit>
+#include <QHeaderView>
 #include <QListView>
 #include <QMenu>
 #include <QMenuBar>
@@ -64,6 +70,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
+#include <QStackedWidget>
 #include <QTreeView>
 #include <QToolBar>
 #include <QTreeWidget>
@@ -121,6 +128,7 @@ private Q_SLOTS:
         if (auto const import = qgetenv("VITRE_TEST_IMPORT"); !import.isEmpty()) {
             qputenv("XDG_DATA_DIRS", import + ":/usr/share");
             Write("config/Vitre32/Settings.ini", "[Shell]\nEdition=" + qEnvironmentVariable("VITRE_TEST_EDITION", QStringLiteral("Vista")).toUtf8() + '\n');
+            UseExplorerDialogs();
         }
     }
 
@@ -1041,6 +1049,129 @@ private Q_SLOTS:
             QVERIFY(command.last().endsWith(QLatin1String("wine")));
     }
 
+    // Only what the frame of Windows Vista and 7 adds
+    void DialogOfVista()
+    {
+        if (!HasVistaExplorer())
+            QSKIP("only with a style of Windows Vista");
+        Write("in/below/deep.txt", "x");
+        Write("in/a.txt", "x");
+        FileDialog dialog(FileDialog::Mode::Save);
+        dialog.SetDirectory(Path("in"));
+        dialog.SetName(QStringLiteral("new.txt"));
+        dialog.show();
+        auto* address = dialog.findChild<BreadcrumbBar*>();
+        auto* links = dialog.findChild<LinksPane*>();
+        QVERIFY(address && links);
+        QAbstractButton* fold = nullptr;
+        for (auto* button : dialog.findChildren<QAbstractButton*>()) {
+            if (button->accessibleName().endsWith(QLatin1String("Folders")))
+                fold = button;
+        }
+        QVERIFY(fold);
+        // Windows Vista begins without the files, and 7 with them.
+        QCOMPARE(links->isVisible(), XdgPaths::IsSince("7"));
+        if (!links->isVisible())
+            fold->click();
+        QVERIFY(links->isVisible());
+        int const high = dialog.height();
+        fold->click();
+        QVERIFY(!links->isVisible() && dialog.height() < high);
+        fold->click();
+        QCOMPARE(dialog.height(), high);
+
+        Q_EMIT address->Chosen(Path("in/below"));
+        QCOMPARE(dialog.Directory(), Path("in/below"));
+        QCOMPARE(dialog.Files(), QStringList { Path("in/below/new.txt") });
+        // Computer is no folder: new files still go where the user was.
+        Q_EMIT links->Chosen(ComputerPlace);
+        QCOMPARE(dialog.Directory(), Path("in/below"));
+        auto* view = dialog.findChild<QTreeView*>();
+        QVERIFY(view->model()->rowCount(view->rootIndex()) >= 1);
+        QTest::mouseClick(view->viewport(), Qt::BackButton);
+        QTRY_COMPARE(view->model()->rowCount(view->rootIndex()), 1);
+        // The title is drawn above the address.
+        QVERIFY(dialog.windowTitle().startsWith(QChar(0x2060)) && dialog.windowTitle().endsWith(QLatin1String("Save As")));
+        QVERIFY(!dialog.grab().isNull());
+
+        FileDialog folder(FileDialog::Mode::Directory);
+        folder.SetDirectory(Path("in"));
+        folder.show();
+        QCOMPARE(folder.Files(), QStringList { Path("in") });
+        QVERIFY(folder.windowTitle().endsWith(QLatin1String("Select Folder")));
+        if (!XdgPaths::IsSince("7"))
+            return;
+        // A library with several folders shows the files of all, and saves to the first.
+        auto library = Library::MakeNew({ Path("in"), Path("in/below") }, QStringLiteral("Both"));
+        Library::Save(library);
+        FileDialog open(FileDialog::Mode::Open);
+        open.SetDirectory(Path("target"));
+        open.show();
+        Q_EMIT open.findChild<LinksPane*>()->Chosen(ControlPlace + library.Page());
+        auto* files = open.findChild<QTreeView*>();
+        QTRY_COMPARE(files->model()->rowCount(files->rootIndex()), 3);
+        QCOMPARE(open.Directory(), Path("in"));
+        QVERIFY(open.findChild<LibraryBar*>()->isVisible());
+        Library::Remove(library.key);
+    }
+
+    void LongNamesStayNarrow()
+    {
+        Write("long/" + QByteArray(180, 'w') + ".txt", "x");
+        FileModel model;
+        FileTable table;
+        table.setModel(&model);
+        table.setRootIndex(model.setRootPath(Path("long")));
+        QTRY_COMPARE(model.rowCount(table.rootIndex()), 1);
+        table.FitColumns();
+        QVERIFY(table.columnWidth(0) <= 400);
+        // The user can still make it wider, which stays.
+        table.show();
+        table.header()->setAttribute(Qt::WA_UnderMouse);
+        table.header()->resizeSection(0, 700);
+        QTest::qWait(600);
+        table.FitColumns();
+        QCOMPARE(table.columnWidth(0), 700);
+    }
+
+    void FindsUnmountedDrives()
+    {
+        using Objects = UnmountedDrives::Objects;
+        auto const block = QStringLiteral("org.freedesktop.UDisks2.Block");
+        auto const files = QStringLiteral("org.freedesktop.UDisks2.Filesystem");
+        Objects objects;
+        objects[QDBusObjectPath("/drives/stick")] = { { QStringLiteral("org.freedesktop.UDisks2.Drive"), { { "ConnectionBus", "usb" } } } };
+        auto const add = [&](char const* name, QVariantMap properties, QByteArrayList const& mounted, QString const& type = {}) {
+            properties["Device"] = QByteArray("/dev/") + name + '\0';
+            objects[QDBusObjectPath(QStringLiteral("/block/") + QLatin1String(name))] = { { block, properties }, { files, { { "MountPoints", QVariant::fromValue(mounted) } } }, { QStringLiteral("org.freedesktop.UDisks2.Partition"), { { "Type", type } } } };
+        };
+        QVariantMap const stick { { "Drive", QVariant::fromValue(QDBusObjectPath("/drives/stick")) }, { "IdLabel", "HOLIDAY" }, { "Size", 8000000000LL } };
+        add("sdb1", stick, {});
+        add("sdb2", stick, { "/run/media/me/OTHER" });
+        add("sda1", {}, {}, QStringLiteral("c12a7328-f81f-11d2-ba4b-00a0c93ec93b"));
+        add("sda2", { { "HintIgnore", true } }, {});
+        add("sda3", {}, {});
+        add("loop0", {}, {});
+        auto const found = UnmountedDrives::Parse(objects);
+        QCOMPARE(found.size(), 2);
+        QCOMPARE(found[0].name, QStringLiteral("Local Disk (/dev/sda3)"));
+        QVERIFY(!found[0].isRemovable);
+        QCOMPARE(found[1].name, QStringLiteral("HOLIDAY"));
+        QVERIFY(found[1].isRemovable && found[1].size == 8000000000LL && UnmountedDrives::IsPlace(UnmountedDrives::PlaceOf(found[1])));
+    }
+
+    void ForgetsPrograms()
+    {
+        auto const id = QStringLiteral("some.program.desktop");
+        CountUse(id);
+        CountUse(id);
+        QVERIFY(MostUsed().contains(id) && !IsForgotten(id));
+        ForgetUse(id);
+        QVERIFY(!MostUsed().contains(id) && IsForgotten(id));
+        CountUse(id);
+        QVERIFY(!IsForgotten(id));
+    }
+
     void fileDialogOpens()
     {
         for (auto const* name : { "in/file 10.txt", "in/file 2.txt", "in/picture.png", "in/.hidden.txt", "in/below/deep file.txt" })
@@ -1049,7 +1180,8 @@ private Q_SLOTS:
         dialog.SetFilters({ FileDialog::ParseFilter(QStringLiteral("Texts (*.txt *.md)")), FileDialog::ParseFilter(QStringLiteral("All files (*)")) });
         dialog.SetDirectory(Path("in"));
         dialog.show();
-        auto* view = dialog.findChild<QListView*>();
+        auto* view = qobject_cast<QAbstractItemView*>(dialog.findChild<QStackedWidget*>()->currentWidget());
+        QVERIFY(view);
         auto const names = [&] {
             QStringList list;
             for (int row = 0; row < view->model()->rowCount(view->rootIndex()); ++row)

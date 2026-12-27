@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "MonitorWindow.h"
+#include "Priority.h"
 
 #include <LibVitreWayland/OnlyOne.h>
 
@@ -66,6 +67,7 @@ int main(int argc, char** argv)
     Vitre::OnlyOne onlyOne(QStringLiteral("SystemMonitor"), Vitre::OnlyOne::IfHanging::Replace);
     if (!onlyOne.Start(parser.value(tab)))
         return 0;
+    Vitre::Priority::RaiseMyself();
     Vitre::MonitorWindow window;
     window.OpenTab(parser.value(tab));
     QObject::connect(&onlyOne, &Vitre::OnlyOne::Wanted, &window, [&window](QString const& page) {

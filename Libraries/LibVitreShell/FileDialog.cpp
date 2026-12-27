@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "FileDialog.h"
 
+#include "FileDialogFrame.h"
+
 #include "NaturalOrder.h"
 #include "FileModel.h"
 #include "Launcher.h"
@@ -132,6 +134,8 @@ protected:
         // The way to the directory has to stay.
         if (files && files->filePath(parent) != m_directory)
             return true;
+        if (path.contains(QLatin1String(":/")) && !path.startsWith(QLatin1Char('/')))
+            return true; // a library
         QFileInfo const file(path);
         if (!m_showHidden && file.fileName().startsWith(QLatin1Char('.')))
             return false;
@@ -376,15 +380,15 @@ FileFilter FileDialog::ParseFilter(QString const& text)
 
 FileDialog::FileDialog(Mode mode, QWidget* parent)
     : QDialog(parent)
+    , m_frame(FileDialogFrame::Make() && XdgPaths::IsSince("Vista") ? FileDialogFrame::Make()() : nullptr)
     , m_mode(mode)
     , m_model(new FileModel(this))
     , m_found(new QStandardItemModel(this))
     , m_thumbnails(new Thumbnails(this))
-    , m_places(new PlacesTree)
     , m_middle(new QSplitter)
     , m_views(new QStackedWidget)
-    , m_icons(new QListView)
-    , m_table(new QTreeView)
+    , m_icons(m_frame ? m_frame->MakeIcons() : new QListView)
+    , m_table(m_frame ? m_frame->MakeTable() : new QTreeView)
     , m_empty(new QLabel(m_views))
     , m_name(new QLineEdit)
     , m_names(new QStringListModel(this))
@@ -394,24 +398,29 @@ FileDialog::FileDialog(Mode mode, QWidget* parent)
 {
     m_proxy = new FileProxy(*m_thumbnails, this);
     setWindowTitle(mode == Mode::Save ? tr("Save As") : mode == Mode::Directory ? tr("Browse for Folder") : tr("Open"));
-    setSizeGripEnabled(true);
+    setSizeGripEnabled(!m_frame);
     m_model->setFilter(QDir::AllEntries | QDir::AllDirs | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot);
     m_proxy->setSourceModel(m_model);
     m_proxy->SetOnlyDirectories(mode == Mode::Directory);
 
     // All views show the same.
-    m_icons->setModel(m_proxy);
-    m_table->setModel(m_proxy);
+    m_allViews = { m_icons, m_table };
+    if (m_frame)
+        m_allViews << m_frame->MakeOthers();
+    for (auto* view : std::as_const(m_allViews))
+        view->setModel(m_proxy);
     m_table->setRootIsDecorated(false);
     m_table->setItemsExpandable(false);
     m_table->setUniformRowHeights(true);
     m_table->setSortingEnabled(true);
     m_table->sortByColumn(FileModel::Name, Qt::AscendingOrder);
-    m_table->setAllColumnsShowFocus(true);
-    m_icons->setResizeMode(QListView::Adjust);
-    m_icons->setUniformItemSizes(true);
-    m_icons->setTextElideMode(Qt::ElideMiddle);
-    for (auto* view : { static_cast<QAbstractItemView*>(m_icons), static_cast<QAbstractItemView*>(m_table) }) {
+    if (!m_frame) {
+        m_table->setAllColumnsShowFocus(true);
+        m_icons->setResizeMode(QListView::Adjust);
+        m_icons->setUniformItemSizes(true);
+        m_icons->setTextElideMode(Qt::ElideMiddle);
+    }
+    for (auto* view : std::as_const(m_allViews)) {
         view->setSelectionMode(mode == Mode::OpenSeveral ? QAbstractItemView::ExtendedSelection : QAbstractItemView::SingleSelection);
         view->setSelectionBehavior(QAbstractItemView::SelectRows);
         view->setEditTriggers(QAbstractItemView::EditKeyPressed);
@@ -427,55 +436,11 @@ FileDialog::FileDialog(Mode mode, QWidget* parent)
     m_empty->setMargin(12);
     m_empty->move(2, 20);
 
-    m_places->setMinimumWidth(80);
-    m_places->Fill(mode == Mode::Open || mode == Mode::OpenSeveral);
-    m_places->Chosen = [this](QString const& path) {
-        if (path == RecentPlace)
-            ShowRecent();
-        else
-            Navigate(path);
-    };
-
-    auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(6, 6, 6, 6);
-    layout->setSpacing(6);
-    layout->addWidget(MakeBar());
-    m_middle->addWidget(m_places);
-    m_middle->addWidget(m_views);
-    m_middle->setStretchFactor(1, 1);
-    m_middle->setChildrenCollapsible(false);
-    m_middle->setHandleWidth(4);
-    layout->addWidget(m_middle, 1);
-
-    auto* bottom = new QGridLayout;
-    bottom->setHorizontalSpacing(8);
-    bottom->setVerticalSpacing(5);
-    auto* nameLabel = new QLabel(mode == Mode::Directory ? tr("Folder:") : tr("File &name:"));
-    nameLabel->setBuddy(m_name);
-    auto* typeLabel = new QLabel(mode == Mode::Save ? tr("Save as &type:") : tr("Files of &type:"));
-    typeLabel->setBuddy(m_filter);
     auto* cancel = new QPushButton(tr("Cancel"));
-    for (auto* button : { m_accept, cancel })
-        button->setFixedSize(75, 23);
     m_accept->setDefault(true);
     cancel->setAutoDefault(false);
-    bottom->addWidget(nameLabel, 0, 0);
-    bottom->addWidget(m_name, 0, 1);
-    bottom->addWidget(m_accept, 0, 2);
-    bottom->addWidget(typeLabel, 1, 0);
-    bottom->addWidget(m_filter, 1, 1);
-    bottom->addWidget(cancel, 1, 2);
-    bottom->setColumnStretch(1, 1);
-    bottom->setColumnMinimumWidth(0, 126);
-    layout->addLayout(bottom);
-    auto* extras = new QVBoxLayout(m_extras);
-    extras->setContentsMargins(134, 0, 0, 0);
-    m_extras->hide();
-    layout->addWidget(m_extras);
-    if (mode == Mode::Directory) {
-        typeLabel->hide();
-        m_filter->hide();
-    }
+    MakeButtons();
+    m_frame ? LayOutFrame(*cancel) : LayOut(*cancel);
 
     auto* completer = new QCompleter(m_names, m_name);
     completer->setCaseSensitivity(Qt::CaseInsensitive);
@@ -507,7 +472,7 @@ FileDialog::FileDialog(Mode mode, QWidget* parent)
     auto const relist = [this] {
         auto const root = m_isFound ? QModelIndex() : m_proxy->mapFromSource(m_model->index(m_directory));
         // The views lose it when a directory on the way was read again.
-        for (auto* view : { static_cast<QAbstractItemView*>(m_icons), static_cast<QAbstractItemView*>(m_table) }) {
+        for (auto* view : std::as_const(m_allViews)) {
             if (view->rootIndex() != root)
                 view->setRootIndex(root);
         }
@@ -544,24 +509,194 @@ FileDialog::FileDialog(Mode mode, QWidget* parent)
     shortcut(QKeySequence(Qt::ALT | Qt::Key_Left), [this] { GoInHistory(-1); });
     shortcut(QKeySequence(Qt::ALT | Qt::Key_Right), [this] { GoInHistory(1); });
     shortcut(QKeySequence(Qt::ALT | Qt::Key_Up), [this] { m_up->click(); });
-    shortcut(QKeySequence(Qt::CTRL | Qt::Key_L), [this] { m_path->Edit(); });
-    shortcut(QKeySequence(Qt::CTRL | Qt::Key_F), [this] { m_search->setFocus(); });
+    shortcut(QKeySequence(Qt::CTRL | Qt::Key_L), [this] {
+        if (m_path)
+            m_path->Edit();
+    });
+    shortcut(QKeySequence(Qt::CTRL | Qt::Key_F), [this] {
+        if (!m_frame)
+            m_search->setFocus();
+    });
     shortcut(QKeySequence(Qt::CTRL | Qt::Key_H), [this] { m_proxy->SetShowHidden(!m_proxy->ShowsHidden()); });
     shortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N), [this] { NewFolder(); });
 
     auto const state = ConfigFile::Load(StateFile()).value_or(ConfigFile {});
-    resize(std::clamp(state.GetInt("Window", "Width").value_or(660), 460, 4000), std::clamp(state.GetInt("Window", "Height").value_or(430), 320, 4000));
+    if (!m_frame)
+        resize(std::clamp(state.GetInt("Window", "Width").value_or(660), 460, 4000), std::clamp(state.GetInt("Window", "Height").value_or(430), 320, 4000));
     m_proxy->SetShowHidden(state.GetBool("View", "ShowHidden").value_or(false));
-    SetView(View(std::clamp(state.GetInt("View", "Mode").value_or(int(View::List)), 0, int(View::Details))));
+    if (!m_frame)
+        SetView(View(std::clamp(state.GetInt("View", "Mode").value_or(int(View::List)), 0, int(View::Details))));
     m_directory = QString::fromStdString(state.Get("Window", "Directory").value_or(""));
     if (!QFileInfo(m_directory).isDir())
         m_directory = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
     if (!QFileInfo(m_directory).isDir())
         m_directory = QDir::homePath();
-    m_middle->setSizes({ std::clamp(state.GetInt("Window", "Tree").value_or(180), 80, 1000), 1000 });
+    if (!m_frame)
+        m_middle->setSizes({ std::clamp(state.GetInt("Window", "Tree").value_or(180), 80, 1000), 1000 });
     SetAcceptLabel({});
     SetFilters({});
     m_name->setFocus();
+}
+
+void FileDialog::LayOut(QPushButton& cancel)
+{
+    m_places = new PlacesTree;
+    m_places->setMinimumWidth(80);
+    m_places->Fill(m_mode == Mode::Open || m_mode == Mode::OpenSeveral);
+    m_places->Chosen = [this](QString const& path) {
+        if (path == RecentPlace)
+            ShowRecent();
+        else
+            Navigate(path);
+    };
+
+    auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(6, 6, 6, 6);
+    layout->setSpacing(6);
+    layout->addWidget(MakeBar());
+    m_middle->addWidget(m_places);
+    m_middle->addWidget(m_views);
+    m_middle->setStretchFactor(1, 1);
+    m_middle->setChildrenCollapsible(false);
+    m_middle->setHandleWidth(4);
+    layout->addWidget(m_middle, 1);
+
+    auto* bottom = new QGridLayout;
+    bottom->setHorizontalSpacing(8);
+    bottom->setVerticalSpacing(5);
+    auto* nameLabel = new QLabel(m_mode == Mode::Directory ? tr("Folder:") : tr("File &name:"));
+    nameLabel->setBuddy(m_name);
+    auto* typeLabel = new QLabel(m_mode == Mode::Save ? tr("Save as &type:") : tr("Files of &type:"));
+    typeLabel->setBuddy(m_filter);
+    for (auto* button : { m_accept, &cancel })
+        button->setFixedSize(75, 23);
+    bottom->addWidget(nameLabel, 0, 0);
+    bottom->addWidget(m_name, 0, 1);
+    bottom->addWidget(m_accept, 0, 2);
+    bottom->addWidget(typeLabel, 1, 0);
+    bottom->addWidget(m_filter, 1, 1);
+    bottom->addWidget(&cancel, 1, 2);
+    bottom->setColumnStretch(1, 1);
+    bottom->setColumnMinimumWidth(0, 126);
+    layout->addLayout(bottom);
+    auto* extras = new QVBoxLayout(m_extras);
+    extras->setContentsMargins(134, 0, 0, 0);
+    m_extras->hide();
+    layout->addWidget(m_extras);
+    if (m_mode == Mode::Directory) {
+        typeLabel->hide();
+        m_filter->hide();
+    }
+}
+
+FileDialogFrame::Maker& FileDialogFrame::Make()
+{
+    static Maker s_maker;
+    return s_maker;
+}
+
+void FileDialog::LayOutFrame(QPushButton& cancel)
+{
+    auto* extras = new QVBoxLayout(m_extras);
+    extras->setContentsMargins(0, 0, 0, 0);
+    m_extras->hide();
+    m_frame->LayOut({ *this, m_mode == Mode::Save ? FileDialogFrame::Kind::Save : m_mode == Mode::Directory ? FileDialogFrame::Kind::Directory : FileDialogFrame::Kind::Open,
+        *m_views, *m_name, *m_filter, *m_accept, cancel, *m_extras,
+        [this](QString const& place) {
+            // What the user has typed may also be a file.
+            if (QFileInfo const chosen(place); chosen.isFile() && m_mode != Mode::Directory) {
+                Navigate(chosen.absolutePath());
+                SetName(chosen.fileName());
+            } else if (IsPlace(place) || chosen.isDir()) {
+                GoTo(place);
+            } else {
+                QMessageBox::warning(this, tr("Open"), tr("There is no folder \"%1\".").arg(place));
+            }
+        },
+        [this](int step) { GoInHistory(step); }, [this] { return m_history; }, [this] { return int(m_position); },
+        [this](QString const& words) { Search(words); },
+        [this] {
+            m_model->setRootPath(QString());
+            GoTo(m_place.isEmpty() ? m_directory : m_place, false);
+        },
+        [this] { NewFolder(); },
+        [this] {
+            if (auto const index = CurrentView()->currentIndex(); index.isValid() && !m_isFound)
+                CurrentView()->edit(index.siblingAtColumn(0));
+        },
+        [this] { MoveToTrash(); }, [this] { return Selected(); }, [this] { return m_proxy->ShowsHidden(); }, [this](bool show) { m_proxy->SetShowHidden(show); } });
+    connect(m_model, &QFileSystemModel::directoryLoaded, this, [this](QString const& path) {
+        if (path == m_directory)
+            m_frame->Loaded();
+    });
+}
+
+bool FileDialog::IsPlace(QString const& path) { return path == RecentPlace || path == ComputerPlace || path == LibrariesPlace || path.startsWith(ControlPlace + QStringLiteral("Library-")); }
+
+void FileDialog::GoTo(QString const& place, bool remember)
+{
+    if (!IsPlace(place)) {
+        Navigate(place, remember);
+        return;
+    }
+    auto const library = Library::FindPage(place.startsWith(ControlPlace) ? place.mid(ControlPlace.size()) : QString());
+    if (library && library->Existing().size() == 1) {
+        // Its only folder, but the user is still in the library.
+        m_library = library;
+        m_place = place;
+        Navigate(library->SaveFolder(), remember);
+        return;
+    }
+    QStringList paths;
+    if (place == RecentPlace) {
+        paths = RecentFiles(s_mostRecent);
+    } else if (place == ComputerPlace) {
+        for (auto const& volume : Volumes())
+            paths << volume.path;
+    } else if (place == LibrariesPlace) {
+        for (auto const& each : Library::All())
+            paths << ControlPlace + each.Page();
+    } else if (library) {
+        // The files of all folders together
+        for (auto const& folder : library->Existing()) {
+            for (auto const& file : QDir(folder).entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden))
+                paths << file.filePath();
+        }
+    }
+    if (remember && m_history.value(m_position) != place) {
+        m_history = m_history.mid(0, m_position + 1) << place;
+        m_position = m_history.size() - 1;
+    }
+    m_library = library;
+    // New files go there.
+    if (library && !library->SaveFolder().isEmpty())
+        m_directory = library->SaveFolder();
+    ShowPlaces(place, paths);
+}
+
+void FileDialog::ShowPlaces(QString const& place, QStringList const& paths)
+{
+    ShowFound({}, NameOfPlace(place));
+    m_place = place;
+    Found(paths);
+    if (place == RecentPlace)
+        m_proxy->sort(FileModel::Modified, Qt::DescendingOrder);
+    TellFrame({}, false);
+}
+
+void FileDialog::TellFrame(QString const& title, bool isLoading)
+{
+    if (m_frame)
+        m_frame->Show({ m_place.isEmpty() ? m_directory : m_place, title, m_library, isLoading });
+}
+
+// The compositor draws no title above an address of glass, except for dialogs, which begin
+// theirs with this.
+void FileDialog::changeEvent(QEvent* event)
+{
+    QDialog::changeEvent(event);
+    if (event->type() == QEvent::WindowTitleChange && m_frame && !windowTitle().startsWith(QChar(0x2060)))
+        setWindowTitle(QChar(0x2060) + windowTitle());
 }
 
 FileDialog::~FileDialog()
@@ -570,14 +705,28 @@ FileDialog::~FileDialog()
         *m_stopSearch = true;
 }
 
+// A frame has others, and only asks what these can do.
+void FileDialog::MakeButtons()
+{
+    m_back = new QToolButton(this);
+    m_forward = new QToolButton(this);
+    m_up = new QToolButton(this);
+    m_search = new QLineEdit(this);
+    for (auto* widget : { static_cast<QWidget*>(m_back), static_cast<QWidget*>(m_forward), static_cast<QWidget*>(m_up), static_cast<QWidget*>(m_search) })
+        widget->setVisible(!m_frame);
+    connect(m_back, &QToolButton::clicked, this, [this] { GoInHistory(-1); });
+    qApp->installEventFilter(this); // for the side buttons of the mouse
+    connect(m_forward, &QToolButton::clicked, this, [this] { GoInHistory(1); });
+    connect(m_up, &QToolButton::clicked, this, [this] { Navigate(m_isFound ? m_directory : QFileInfo(m_directory).absolutePath()); });
+}
+
 QWidget* FileDialog::MakeBar()
 {
     auto* bar = new QWidget;
     auto* row = new QHBoxLayout(bar);
     row->setContentsMargins(0, 0, 0, 0);
     row->setSpacing(2);
-    auto const add = [&](char const* icon, char const* fallback, QString const& name) {
-        auto* button = new QToolButton;
+    auto const dress = [&](QToolButton* button, char const* icon, char const* fallback, QString const& name) {
         button->setAutoRaise(true);
         button->setIcon(Launcher::ToolbarIcon(icon, fallback));
         button->setIconSize({ 16, 16 });
@@ -586,15 +735,14 @@ QWidget* FileDialog::MakeBar()
         button->setAccessibleName(name);
         button->setFocusPolicy(Qt::TabFocus);
         row->addWidget(button);
+    };
+    auto const add = [&](char const* icon, char const* fallback, QString const& name) {
+        auto* button = new QToolButton;
+        dress(button, icon, fallback, name);
         return button;
     };
-    m_back = add("back", "go-previous", tr("Back"));
-    m_forward = add("forward", "go-next", tr("Forward"));
-    m_up = add("up", "go-up", tr("Up One Level"));
-    connect(m_back, &QToolButton::clicked, this, [this] { GoInHistory(-1); });
-    qApp->installEventFilter(this); // for the side buttons of the mouse
-    connect(m_forward, &QToolButton::clicked, this, [this] { GoInHistory(1); });
-    connect(m_up, &QToolButton::clicked, this, [this] { Navigate(m_isFound ? m_directory : QFileInfo(m_directory).absolutePath()); });
+    for (auto const& [button, icon, fallback, name] : { std::tuple { m_back, "back", "go-previous", tr("Back") }, { m_forward, "forward", "go-next", tr("Forward") }, { m_up, "up", "go-up", tr("Up One Level") } })
+        dress(button, icon, fallback, name);
 
     m_path = new PathBar;
     row->addWidget(m_path, 1);
@@ -610,7 +758,6 @@ QWidget* FileDialog::MakeBar()
         }
     });
     row->addSpacing(4);
-    m_search = new QLineEdit;
     m_search->setFixedWidth(130);
     m_search->setPlaceholderText(tr("Search"));
     m_search->setAccessibleName(tr("Search"));
@@ -677,22 +824,32 @@ void FileDialog::Navigate(QString const& path, bool remember)
         *m_stopSearch = true;
     bool const isFirst = m_position < 0;
     m_directory = QDir(path).absolutePath();
+    // Still in the library?
+    if (m_library && std::ranges::none_of(m_library->folders, [&](auto const& folder) { return m_directory == folder || m_directory.startsWith(folder + QLatin1Char('/')); }))
+        m_library.reset();
+    if (!m_library || m_directory != m_library->SaveFolder())
+        m_place.clear();
+    auto const here = m_place.isEmpty() ? m_directory : m_place;
     {
         QSignalBlocker const blocker(m_search);
         m_search->clear();
     }
-    if (remember && m_history.value(m_position) != m_directory) {
-        m_history = m_history.mid(0, m_position + 1) << m_directory;
+    if (remember && m_history.value(m_position) != here) {
+        m_history = m_history.mid(0, m_position + 1) << here;
         m_position = m_history.size() - 1;
     }
     m_back->setEnabled(m_position > 0);
     m_forward->setEnabled(m_position + 1 < m_history.size());
     m_up->setEnabled(!directory.isRoot());
+    bool const isKnown = !m_model->canFetchMore(m_model->index(m_directory));
     m_model->setRootPath(m_directory);
     m_proxy->SetDirectory(m_directory);
     SetModel(false);
-    m_path->SetPath(m_directory);
-    m_places->Show(m_directory);
+    TellFrame({}, !isKnown);
+    if (!m_frame) {
+        m_path->SetPath(m_directory);
+        m_places->Show(m_directory);
+    }
     if (m_mode == Mode::Directory)
         m_name->setText(m_directory);
     else if (m_mode != Mode::Save && !m_hasTyped && remember && !isFirst)
@@ -705,7 +862,7 @@ void FileDialog::GoInHistory(int step)
     if (m_position + step < 0 || m_position + step >= m_history.size())
         return;
     m_position += step;
-    Navigate(m_history[m_position], false);
+    GoTo(m_history[m_position], false);
 }
 
 void FileDialog::SetModel(bool found)
@@ -714,9 +871,10 @@ void FileDialog::SetModel(bool found)
     if (auto* wanted = found ? static_cast<QAbstractItemModel*>(m_found) : m_model; m_proxy->sourceModel() != wanted)
         m_proxy->setSourceModel(wanted);
     auto const root = found ? QModelIndex() : m_proxy->mapFromSource(m_model->index(m_directory));
-    m_icons->setRootIndex(root);
-    m_table->setRootIndex(root);
-    m_table->header()->resizeSection(FileModel::Name, 200);
+    for (auto* view : std::as_const(m_allViews))
+        view->setRootIndex(root);
+    if (!m_frame)
+        m_table->header()->resizeSection(FileModel::Name, 200);
     m_empty->hide();
 }
 
@@ -726,7 +884,9 @@ void FileDialog::ShowFound(QIcon const& icon, QString const& title)
         *m_stopSearch = true;
     m_found->clear();
     m_found->setHorizontalHeaderLabels({ tr("Name"), tr("Size"), tr("Type"), tr("Modified") });
-    m_path->SetTitle(icon, title);
+    m_place.clear();
+    if (m_path)
+        m_path->SetTitle(icon, title);
     SetModel(true);
 }
 
@@ -737,6 +897,17 @@ void FileDialog::Found(QStringList const& paths)
             return;
         QFileInfo const file(path);
         QList<QStandardItem*> row;
+        // Libraries and drives have names of their own.
+        if (IsPlace(path) || m_place == ComputerPlace) {
+            for (auto const& text : { NameOfPlace(path), QString(), IsPlace(path) ? tr("Library") : tr("Local Disk"), QString() }) {
+                row << new QStandardItem(text);
+                row.last()->setEditable(false);
+                row.last()->setData(path, s_pathRole);
+            }
+            row.first()->setIcon(IconOfPlace(path));
+            m_found->appendRow(row);
+            continue;
+        }
         row << new QStandardItem(Launcher::IconForFile(file), file.fileName());
         row << new QStandardItem(file.isDir() ? QString() : tr("%1 KB").arg(QLocale().toString((file.size() + 1023) / 1024)));
         row << new QStandardItem(QMimeDatabase().mimeTypeForFile(file, QMimeDatabase::MatchExtension).comment());
@@ -762,11 +933,12 @@ void FileDialog::Search(QString const& words)
 {
     if (words.isEmpty()) {
         if (m_isFound)
-            Navigate(m_directory, false);
+            GoTo(m_history.value(m_position, m_directory), false);
         return;
     }
     ShowFound(QIcon::fromTheme(QStringLiteral("system-search")), tr("Search Results in %1").arg(NameOfPlace(m_directory)));
     m_stopSearch = std::make_shared<std::atomic<bool>>(false);
+    TellFrame(NameOfPlace(m_directory), true);
     auto* thread = QThread::create([self = QPointer<FileDialog>(this), stop = m_stopSearch, directory = m_directory, words = words.split(QLatin1Char(' '), Qt::SkipEmptyParts), hidden = m_proxy->ShowsHidden()] {
         QStringList batch;
         int count = 0;
@@ -794,6 +966,10 @@ void FileDialog::Search(QString const& words)
             if (!batch.isEmpty())
                 send();
         }
+        QMetaObject::invokeMethod(qApp, [self, stop] {
+            if (self && self->m_frame && !*stop)
+                self->m_frame->Loaded();
+        }, Qt::QueuedConnection);
     });
     connect(thread, &QThread::finished, thread, &QObject::deleteLater);
     thread->start(QThread::LowPriority);
@@ -837,6 +1013,9 @@ QStringList FileDialog::Selected() const
 void FileDialog::SelectionChanged()
 {
     auto paths = Selected();
+    if (m_frame)
+        m_frame->SelectionChanged();
+    paths.removeIf(IsPlace);
     if (!paths.isEmpty())
         Q_EMIT CurrentChanged(paths.first());
     if (m_mode == Mode::Directory) {
@@ -864,8 +1043,8 @@ void FileDialog::SelectionChanged()
 void FileDialog::Activated(QModelIndex const& index)
 {
     auto const path = PathOf(index);
-    if (QFileInfo(path).isDir())
-        Navigate(path);
+    if (IsPlace(path) || QFileInfo(path).isDir())
+        GoTo(path);
     else
         Accept();
 }
@@ -950,14 +1129,16 @@ void FileDialog::SetFilter(int index) { m_filter->setCurrentIndex(index); }
 
 void FileDialog::SetAcceptLabel(QString const& text)
 {
-    m_accept->setText(!text.isEmpty() ? text : m_mode == Mode::Save ? tr("&Save") : m_mode == Mode::Directory ? tr("OK") : tr("&Open"));
-    m_accept->setFixedWidth(std::max(75, m_accept->sizeHint().width()));
+    m_accept->setText(!text.isEmpty() ? text : m_mode == Mode::Save ? tr("&Save") : m_mode == Mode::Directory ? (m_frame ? tr("Select Folder") : tr("OK")) : tr("&Open"));
+    m_frame ? m_frame->AcceptLabelChanged() : m_accept->setFixedWidth(std::max(75, m_accept->sizeHint().width()));
 }
 
 void FileDialog::AddExtra(QWidget* widget)
 {
     m_extras->layout()->addWidget(widget);
     m_extras->show();
+    if (m_frame)
+        m_frame->ExtrasChanged();
 }
 
 QStringList FileDialog::Files() const
@@ -1054,14 +1235,18 @@ void FileDialog::Finish(QStringList const& files)
 void FileDialog::done(int result)
 {
     auto state = ConfigFile::Load(StateFile()).value_or(ConfigFile {});
-    state.Set("Window", "Width", std::to_string(width()));
-    state.Set("Window", "Height", std::to_string(height()));
-    state.Set("Window", "Tree", std::to_string(m_places->width()));
-    state.Set("View", "Mode", std::to_string(int(m_view)));
+    if (!m_frame) {
+        state.Set("Window", "Width", std::to_string(width()));
+        state.Set("Window", "Height", std::to_string(height()));
+        state.Set("Window", "Tree", std::to_string(m_places->width()));
+        state.Set("View", "Mode", std::to_string(int(m_view)));
+    }
     state.Set("View", "ShowHidden", m_proxy->ShowsHidden() ? "true" : "false");
     if (result == Accepted)
         state.Set("Window", "Directory", m_directory.toStdString());
     state.Save(StateFile());
+    if (m_frame)
+        m_frame->Save();
     if (m_stopSearch)
         *m_stopSearch = true;
     QDialog::done(result);

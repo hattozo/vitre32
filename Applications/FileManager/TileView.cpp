@@ -240,14 +240,17 @@ void TileView::PaintDrives(QPainter& painter)
             continue;
         DrawVistaSelection(painter, area, selectionModel()->isSelected(index), index == m_hovered, hasFocus());
         index.data(Qt::DecorationRole).value<QIcon>().paint(&painter, QRect(area.x() + 2, area.y(), 48, 48));
-        QRect const text(area.x() + 55, area.y() + 1, area.width() - 58, 15);
         double const used = index.data(UsedRole).toDouble();
+        // Without a bar, both lines stand together in the middle.
+        int const first = area.y() + (used >= 0 ? 1 : 9);
+        int const second = area.y() + (used >= 0 ? 32 : 25);
+        QRect const text(area.x() + 55, first, area.width() - 58, 15);
         if (isClassic) {
             auto const name = fontMetrics().elidedText(index.data().toString(), Qt::ElideMiddle, text.width());
             auto const detail = index.data(DetailRole).toString();
             int const wide = std::min(text.width(), std::max({ used >= 0 ? 116 : 0, fontMetrics().horizontalAdvance(name), fontMetrics().horizontalAdvance(detail) }) + 2);
             bool const isSelected = selectionModel()->isSelected(index);
-            painter.setPen(DrawClassicSelection(painter, QRect(text.x() - 1, area.y() + 3, wide, 40), isSelected, hasFocus()));
+            painter.setPen(DrawClassicSelection(painter, QRect(text.x() - 1, first + 2, wide, second + 9 - first), isSelected, hasFocus()));
             painter.drawText(text.translated(0, 1), Qt::AlignLeft | Qt::AlignVCenter, name);
             if (used >= 0) {
                 QRect const bar(text.x() - 1, area.y() + 17, 116, 13);
@@ -255,7 +258,7 @@ void TileView::PaintDrives(QPainter& painter)
                     painter.fillRect(bar.adjusted(-1, -1, 1, 1), palette().color(QPalette::Base));
                 DrawClassicMeter(painter, bar, used);
             }
-            painter.drawText(QRect(text.x(), area.y() + 29, text.width(), 15), Qt::AlignLeft | Qt::AlignVCenter, detail);
+            painter.drawText(QRect(text.x(), used >= 0 ? area.y() + 29 : second + 1, text.width(), 15), Qt::AlignLeft | Qt::AlignVCenter, detail);
             continue;
         }
         painter.setPen(Qt::black);
@@ -270,7 +273,7 @@ void TileView::PaintDrives(QPainter& painter)
             painter.restore();
         }
         painter.setPen(QColor(109, 109, 109));
-        painter.drawText(QRect(text.x(), area.y() + 32, text.width(), 15), Qt::AlignLeft | Qt::AlignVCenter, index.data(DetailRole).toString());
+        painter.drawText(QRect(text.x(), second, text.width(), 15), Qt::AlignLeft | Qt::AlignVCenter, index.data(DetailRole).toString());
     }
     if (auto const band = Band(); !band.isNull()) {
         QStyleOptionRubberBand option;

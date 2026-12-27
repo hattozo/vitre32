@@ -11,6 +11,7 @@
 #include <QFontMetrics>
 #include <QGuiApplication>
 #include <QPainter>
+#include <QPointer>
 #include <QToolTip>
 #include <QScreen>
 #include <QWidget>
@@ -67,7 +68,13 @@ inline bool IsVerticalBar() { return BarEdge == Qt::LeftEdge || BarEdge == Qt::R
 // In Windows 7, each icon of the tray has a place that lights up under the pointer.
 // The icon is in its middle.
 inline QSize TrayCell() { return !HasSevenLook() ? QSize(16, 16) : IsVerticalBar() ? QSize(24, 24) : QSize(24, HasSmallButtons() ? 30 : 40); }
-inline bool IsPressed(QWidget const& widget) { return widget.underMouse() && (QGuiApplication::mouseButtons() & (Qt::LeftButton | Qt::RightButton)); }
+// Widgets with this look pressed in Windows 7, and act on the release (PressPainter).
+inline constexpr char TrayIconProperty[] = "vitreTrayIcon";
+inline constexpr char HeldProperty[] = "vitreHeld"; // the button of the mouse is down on it
+// The one that was pressed to close its window. The press belongs to that window, and Qt
+// tells the icon nothing of the pointer until that has left it.
+inline QPointer<QWidget> IconOfClosed;
+inline bool IsPressed(QWidget const& widget) { return (widget.underMouse() || widget.property(HeldProperty).toBool()) && (QGuiApplication::mouseButtons() & (Qt::LeftButton | Qt::RightButton)); }
 
 inline QRect PaintTrayCell(QPainter& painter, QWidget const& widget, bool isPressed = false, int iconWidth = 16)
 {

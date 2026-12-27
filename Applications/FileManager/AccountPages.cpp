@@ -169,6 +169,12 @@ private:
 class AccountPage : public SettingsPage {
 public:
     bool HasPane() const override { return false; }
+    bool IsCentered() const override { return !HasPane(); }
+    void PaintBands(QPainter& painter, QRect const& all) const override
+    {
+        if (m_do)
+            painter.fillRect(all.x(), all.y() + m_line, all.width(), 1, QColor(204, 204, 204));
+    }
     int ContentHeight(int) const override { return m_line + 60; }
 
 protected:

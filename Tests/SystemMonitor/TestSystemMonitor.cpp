@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "MonitorWindow.h"
 #include "ServicesTab.h"
+#include "Priority.h"
 #include "ProgramPath.h"
 
 #include <LibVitreWayland/OnlyOne.h>
@@ -38,6 +39,25 @@ class TestSystemMonitor final : public QObject {
     }
 
 private Q_SLOTS:
+    void setsPriorities()
+    {
+        for (auto const each : Priority::All)
+            QCOMPARE(int(Priority::ClassOf(Priority::NiceOf(each))), int(each));
+        QCOMPARE(int(Priority::ClassOf(-20)), int(Priority::Class::Realtime));
+        QProcess process;
+        process.start(QStringLiteral("sleep"), { QStringLiteral("30") });
+        QVERIFY(process.waitForStarted());
+        auto const pid = pid_t(process.processId());
+        auto const before = Priority::Of(pid);
+        QVERIFY(before);
+        // Lower is always allowed.
+        QVERIFY(Priority::Set(pid, QStringLiteral("sleep"), Priority::Class::Low, nullptr));
+        QCOMPARE(int(*Priority::Of(pid)), int(Priority::Class::Low));
+        process.kill();
+        process.waitForFinished();
+        QVERIFY(!Priority::Of(pid));
+    }
+
     void findsPrograms()
     {
         ProcessInfo self;

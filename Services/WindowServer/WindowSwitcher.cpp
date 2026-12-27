@@ -115,7 +115,7 @@ void WindowSwitcher::Draw()
                 canvas.FillRect(cell.Shrunken(s_selection), theme[R::ButtonFace]);
             }
             int const inset = (s_cell - s_iconSize) / 2;
-            BlendIcon(pixels, width, height, { cell.x + inset, cell.y + inset, s_iconSize, s_iconSize }, m_server.Icons().Large(m_windows[std::size_t(i)]->AppId()));
+            BlendIcon(pixels, width, height, { cell.x + inset, cell.y + inset, s_iconSize, s_iconSize }, m_windows[std::size_t(i)]->LargeIcon());
         }
 
         Rect const box { isXp ? s_left : s_boxLeft, height - below - boxHeight, inner + (isXp ? 0 : 1), boxHeight };

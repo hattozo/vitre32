@@ -5,7 +5,10 @@
 #include "LayerShell.h"
 #include "ShellListener.h"
 
+#include <QFile>
 #include <QGuiApplication>
+#include <QImage>
+#include <QPixmap>
 #include <QPointer>
 #include <QTimer>
 #include <QWidget>
@@ -44,7 +47,7 @@ static void IsDark()
 static vitre_shell_v1* Shell()
 {
     static auto* const shell = [] {
-        auto* bound = static_cast<vitre_shell_v1*>(BindGlobal(&vitre_shell_v1_interface, 17, [](void* object) {
+        auto* bound = static_cast<vitre_shell_v1*>(BindGlobal(&vitre_shell_v1_interface, 18, [](void* object) {
             static auto const listener = [] {
                 auto l = EmptyShellListener();
                 l.effects = [](void*, vitre_shell_v1*, std::uint32_t effects) { s_effects = effects; };
@@ -235,6 +238,8 @@ ShellWindow::ShellWindow(ShellClient& client, zwlr_foreign_toplevel_handle_v1* h
                 self->m_client.m_windows.append(self);
                 if (auto* shell = self->m_client.m_shell; shell && vitre_shell_v1_get_version(shell) >= VITRE_SHELL_V1_GET_TOPLEVEL_STATE_SINCE_VERSION)
                     vitre_shell_v1_get_toplevel_state(shell, self->m_handle);
+                if (auto* shell = self->m_client.m_shell; shell && vitre_shell_v1_get_version(shell) >= VITRE_SHELL_V1_GET_TOPLEVEL_ICON_SINCE_VERSION)
+                    vitre_shell_v1_get_toplevel_icon(shell, self->m_handle);
                 Q_EMIT self->m_client.WindowAdded(self);
             }
             Q_EMIT self->Changed();
@@ -392,7 +397,7 @@ ShellClient::ShellClient(QObject* parent)
             auto* self = static_cast<ShellClient*>(data);
             std::string_view const interface(type);
             if (interface == vitre_shell_v1_interface.name) {
-                self->m_shell = static_cast<vitre_shell_v1*>(wl_registry_bind(registry, name, &vitre_shell_v1_interface, std::min(version, 17u)));
+                self->m_shell = static_cast<vitre_shell_v1*>(wl_registry_bind(registry, name, &vitre_shell_v1_interface, std::min(version, 18u)));
                 static auto const shellListener = [] {
                     auto l = EmptyShellListener();
                     l.workspace_count = [](void* d, vitre_shell_v1*, std::uint32_t count) {
@@ -424,6 +429,24 @@ ShellClient::ShellClient(QObject* parent)
                             if (window->m_handle != handle)
                                 continue;
                             wanted ? window->m_attention.start() : window->m_attention.invalidate();
+                            Q_EMIT window->Changed();
+                        }
+                    };
+                    l.toplevel_icon = [](void* d, vitre_shell_v1*, zwlr_foreign_toplevel_handle_v1* handle, std::uint32_t first, std::uint32_t width, std::uint32_t height, std::int32_t descriptor) {
+                        QFile file;
+                        if (!file.open(descriptor, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle) || width > 256 || height > 256)
+                            return;
+                        file.seek(0);
+                        auto const pixels = file.read(qint64(width) * height * 4);
+                        if (pixels.isEmpty() || pixels.size() != qint64(width) * height * 4)
+                            return;
+                        QImage const picture(reinterpret_cast<uchar const*>(pixels.constData()), int(width), int(height), int(width) * 4, QImage::Format_ARGB32_Premultiplied);
+                        for (auto* window : QList(static_cast<ShellClient*>(d)->m_windows)) {
+                            if (window->m_handle != handle)
+                                continue;
+                            if (first)
+                                window->m_icon = {};
+                            window->m_icon.addPixmap(QPixmap::fromImage(picture.copy()));
                             Q_EMIT window->Changed();
                         }
                     };

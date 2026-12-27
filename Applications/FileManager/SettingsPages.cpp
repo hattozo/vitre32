@@ -188,10 +188,16 @@ void SettingsPage::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
     painter.fillRect(rect(), IsClassic() ? ToQColor(ThemeWatcher::Instance().Current()[ColorRole::Window]) : QColor(Qt::white));
+    SettingsPage::PaintBands(painter, rect());
+}
+
+void SettingsPage::PaintBands(QPainter& painter, QRect const& all) const
+{
     if (!m_accept)
         return;
-    painter.fillRect(0, height() - s_foot, width(), s_foot, IsClassic() ? ToQColor(ThemeWatcher::Instance().Current()[ColorRole::ButtonFace]) : QColor(240, 240, 240));
-    painter.fillRect(0, height() - s_foot, width(), 1, QColor(223, 223, 223));
+    QRect const foot(all.x(), all.bottom() + 1 - s_foot, all.width(), s_foot);
+    painter.fillRect(foot, IsClassic() ? ToQColor(ThemeWatcher::Instance().Current()[ColorRole::ButtonFace]) : QColor(240, 240, 240));
+    painter.fillRect(QRect(foot.topLeft(), QSize(foot.width(), 1)), QColor(223, 223, 223));
 }
 
 namespace {
@@ -335,6 +341,7 @@ public:
     }
 
     bool HasPane() const override { return false; }
+    bool IsCentered() const override { return XdgPaths::IsSince("7"); }
 
 private:
     QSlider* AddSlider(int x, int y, int width, int most)
@@ -1443,6 +1450,7 @@ public:
     }
 
     bool HasPane() const override { return false; }
+    bool IsCentered() const override { return XdgPaths::IsSince("7"); }
 
 private:
     // The row is only there if a screen can be changed.
@@ -1480,7 +1488,14 @@ private:
         }
         QPainter painter(this);
         painter.fillRect(rect(), IsClassic() ? ToQColor(ThemeWatcher::Instance().Current()[ColorRole::Window]) : QColor(Qt::white));
-        painter.fillRect(0, m_line, width(), 1, QColor(204, 204, 204));
+        PaintBands(painter, rect());
+    }
+    void PaintBands(QPainter& painter, QRect const& all) const override
+    {
+        if (m_light)
+            painter.fillRect(all.x(), all.y() + m_line, all.width(), 1, QColor(204, 204, 204));
+        else
+            SettingsPage::PaintBands(painter, all);
     }
     static constexpr int s_left = 102;
 
@@ -1597,6 +1612,7 @@ public:
     }
 
     bool HasPane() const override { return false; }
+    bool IsCentered() const override { return XdgPaths::IsSince("7"); }
 
 private:
     QString Edition() const { return m_edition->currentData().toString(); }

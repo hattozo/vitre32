@@ -17,6 +17,7 @@
 #include "TaskPane.h"
 #include "TileView.h"
 #include "TrashView.h"
+#include "UnmountedDrives.h"
 #include "SearchResults.h"
 #include "UndoHistory.h"
 #include "LibraryPages.h"
@@ -433,7 +434,7 @@ bool MainWindow::MiddleClicked(QObject* object, QPoint position)
         : view == m_computer         ? index.data(Qt::UserRole).toString()
         : m_model->isDir(index)      ? m_model->filePath(index.siblingAtColumn(0))
                                      : QString();
-    if (!path.isEmpty())
+    if (!path.isEmpty() && !UnmountedDrives::IsPlace(path))
         OpenTab(path, true);
     return true;
 }
@@ -516,8 +517,19 @@ void MainWindow::CreateViews()
     m_computer->setObjectName(QStringLiteral("computer"));
     m_computer->setModel(m_computerModel);
     m_computer->setMovement(QListView::Static);
-    m_computer->setSelectionMode(QAbstractItemView::SingleSelection);
-    connect(m_computer, &QAbstractItemView::activated, this, [this](QModelIndex const& index) { OpenFolder(index.data(Qt::UserRole).toString()); });
+    m_computer->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    connect(m_computer, &QAbstractItemView::activated, this, [this](QModelIndex const& index) {
+        auto const path = index.data(Qt::UserRole).toString();
+        UnmountedDrives::IsPlace(path) ? MountDrive(path) : OpenFolder(path);
+    });
+    m_unmounted = new UnmountedDrives(this);
+    connect(m_unmounted, &UnmountedDrives::Changed, this, [this] {
+        // Not under the hands of the user, if it is all the same
+        if (m_path == ComputerPlace && !m_isSearching && DrivesNow() != m_drivesShown)
+            ShowComputer();
+        else if (m_isVista && m_links && DrivesNow() != m_drivesShown)
+            UpdateLinks();
+    });
     connect(m_computer->selectionModel(), &QItemSelectionModel::selectionChanged, this, &MainWindow::UpdateStatus);
 
     m_computer->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -535,6 +547,12 @@ void MainWindow::CreateViews()
         auto const path = index.data(Qt::UserRole).toString();
         auto* menu = new QMenu(this);
         menu->setAttribute(Qt::WA_DeleteOnClose);
+        if (UnmountedDrives::IsPlace(path)) {
+            menu->setDefaultAction(menu->addAction(tr("&Open"), this, [this, path] { MountDrive(path); }));
+            menu->addAction(tr("&Mount"), this, [this, path] { MountDrive(path, false); });
+            menu->popup(m_computer->viewport()->mapToGlobal(position));
+            return;
+        }
         bool const isSeven = XdgPaths::IsSince("7");
         menu->setDefaultAction(menu->addAction(tr("&Open"), this, [this, path] { OpenFolder(path); }));
         if (!isSeven)
@@ -1137,8 +1155,34 @@ QString MainWindow::ParentOf(QString const& path) const
     return parent;
 }
 
+// What is mounted, and what isn't
+QStringList MainWindow::DrivesNow() const
+{
+    QStringList drives;
+    for (auto const& volume : Volumes())
+        drives << volume.path;
+    for (auto const& drive : m_unmounted->All())
+        drives << UnmountedDrives::PlaceOf(drive) + drive.name;
+    return drives;
+}
+
+void MainWindow::MountDrive(QString const& place, bool opens)
+{
+    auto const* found = m_unmounted->Find(place);
+    if (!found)
+        return;
+    auto const drive = *found; // the list changes meanwhile
+    if (auto const path = UnmountedDrives::Mount(drive, this); path.isEmpty())
+        return;
+    else if (opens)
+        OpenFolder(path);
+    else if (m_path == ComputerPlace)
+        ShowComputer();
+}
+
 void MainWindow::ShowComputer()
 {
+    m_drivesShown = DrivesNow();
     m_computerModel->clear();
     auto const add = [this](QIcon const& icon, QString const& name, QString const& path, QString const& group = {}) {
         auto* item = new QStandardItem(icon, name);
@@ -1146,6 +1190,19 @@ void MainWindow::ShowComputer()
         item->setEditable(false);
         item->setData(path, Qt::UserRole);
         m_computerModel->appendRow(item);
+    };
+    auto const addUnmounted = [this, &add](bool isRemovable) {
+        for (auto const& drive : m_unmounted->All()) {
+            // udisks may tell of it a moment later than the kernel.
+            if (drive.isRemovable != isRemovable)
+                continue;
+            add(QIcon::fromTheme(drive.isOptical ? QStringLiteral("drive-optical") : drive.isRemovable ? QStringLiteral("drive-removable-media") : QStringLiteral("drive-harddisk"), QIcon::fromTheme(QStringLiteral("drive-harddisk"))),
+                drive.name, UnmountedDrives::PlaceOf(drive), isRemovable ? tr("Devices with Removable Storage") : tr("Hard Disk Drives"));
+            auto* item = m_computerModel->item(m_computerModel->rowCount() - 1);
+            item->setData(tr("%1, not mounted").arg(InfoPanel::ThreeDigits(drive.size)), TileView::DetailRole);
+            item->setData(-1.0, TileView::UsedRole);
+            item->setToolTip(tr("Not mounted. Open it to see its files."));
+        }
     };
     if (m_isVista) {
         for (auto const& volume : Volumes()) {
@@ -1155,6 +1212,8 @@ void MainWindow::ShowComputer()
             item->setData(tr("%1 free of %2").arg(InfoPanel::ThreeDigits(volume.free), InfoPanel::ThreeDigits(volume.total)), TileView::DetailRole);
             item->setData(volume.total > 0 ? 1 - double(volume.free) / double(volume.total) : -1.0, TileView::UsedRole);
         }
+        addUnmounted(false);
+        addUnmounted(true);
         m_computerModel->sort(0); // by group, then
         m_computerModel->setSortRole(TileView::GroupRole);
         m_computerModel->sort(0, Qt::DescendingOrder);
@@ -1170,10 +1229,13 @@ void MainWindow::ShowComputer()
                 if (canGo == isRemovable)
                     add(volume.icon, volume.name, volume.path, isRemovable ? tr("Devices with Removable Storage") : tr("Hard Disk Drives"));
             }
+            addUnmounted(isRemovable);
         }
     } else {
         for (auto const& volume : Volumes())
             add(volume.icon, volume.name, volume.path);
+        addUnmounted(false);
+        addUnmounted(true);
         add(IconOfPlace(ControlPlace), NameOfPlace(ControlPlace), ControlPlace);
     }
     m_selection->clear();
@@ -1704,7 +1766,11 @@ void MainWindow::ShowProperties()
             XdgPaths::IsSince("Vista") ? Navigate(ControlPlace + QStringLiteral("SystemInformation")) : void(Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/SystemProperties") }));
             return;
         }
-        files = { chosen.first().data(Qt::UserRole).toString() };
+        for (auto const& index : chosen)
+            files << index.data(Qt::UserRole).toString();
+        files.removeIf(&UnmountedDrives::IsPlace);
+        if (files.isEmpty())
+            return;
     }
     if (files.isEmpty())
         files << m_path;
@@ -2143,9 +2209,11 @@ void MainWindow::UpdateTasks()
         details.details << NameOfPlace(m_path) << (IsVirtual() ? tr("System Folder") : tr("File Folder"));
         auto const marked = m_path == ComputerPlace ? m_computer->selectionModel()->selectedIndexes() : QModelIndexList {};
         for (auto const& volume : Volumes()) {
-            if (!marked.isEmpty() && volume.path == marked.first().data(Qt::UserRole).toString())
+            if (marked.size() == 1 && volume.path == marked.first().data(Qt::UserRole).toString())
                 details.details = { marked.first().data().toString(), volume.type, tr("Free Space: %1").arg(InfoPanel::ThreeDigits(volume.free)), tr("Total Size: %1").arg(InfoPanel::ThreeDigits(volume.total)) };
         }
+        if (marked.size() > 1)
+            details.details = { tr("%1 items selected.").arg(marked.size()) };
         if (!IsVirtual())
             details.details << date(QFileInfo(m_path));
     }
@@ -2172,6 +2240,10 @@ void MainWindow::UpdateInfo()
         auto const selection = (m_path == ControlPlace ? m_control : m_computer)->selectionModel()->selectedIndexes();
         if (selection.isEmpty())
             return;
+        if (selection.size() > 1) {
+            m_info->SetItem({}, { tr("%1 items selected.").arg(selection.size()) });
+            return;
+        }
         auto const name = selection.first().data().toString();
         m_info->SetItem(name, { selection.first().data(Qt::ToolTipRole).toString() });
         for (auto const& volume : Volumes()) {

@@ -119,7 +119,7 @@ void Flip::Arrange()
             auto const& place = m_places[std::size_t(i)];
             auto const* window = m_windows[std::size_t(i)];
             BlendIcon(pixels, m_size.width, m_size.height, { place.Right() - 30, place.Bottom() - 28, WindowIcons::LargeSize, WindowIcons::LargeSize },
-                window ? m_server.Icons().Large(window->AppId()) : m_server.Icons().LargeNamed("user-desktop"));
+                window ? window->LargeIcon() : m_server.Icons().LargeNamed("user-desktop"));
         }
     });
     Draw();

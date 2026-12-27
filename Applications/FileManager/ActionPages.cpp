@@ -231,6 +231,7 @@ public:
         AddFoot(tr("OK"));
     }
     bool HasPane() const override { return false; }
+    bool IsCentered() const override { return true; }
 
 private:
     void Accept() override
@@ -381,7 +382,7 @@ private:
     void resizeEvent(QResizeEvent* event) override
     {
         SettingsPage::resizeEvent(event);
-        int const wide = std::min(600, width() - 192);
+        int const wide = width() - 192;
         int const top = 96;
         int const end = height() - 52 - (m_isSystem ? 44 : 74);
         m_area->setGeometry(96, top, wide, std::max(100, end - top));

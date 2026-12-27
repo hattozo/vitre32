@@ -41,6 +41,7 @@ bool NetworkApplet::IsWanted()
 NetworkApplet::NetworkApplet(QWidget* parent)
     : QWidget(parent)
 {
+    setProperty(TrayIconProperty, true);
     connect(&m_timer, &QTimer::timeout, this, &NetworkApplet::Update);
     connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, &NetworkApplet::Update);
     m_timer.start(500);

@@ -40,6 +40,8 @@ sudo dnf install ./Ports/Out/*.rpm
 
 A package that you have built once works on your other computers too, as long as they have the same system and are up to date: copy the file from `Ports/Out` and only do the last step.
 
+Packages for Debian need Debian 14 (testing) or sid, whether you built them or took them from GitHub. Debian 13 can't install them: its Qt is too old and it has no wlroots 0.20.
+
 **2. Start it.** Either way works, and nothing else has to be enabled or copied:
 - If your computer has a login screen, log out and choose **Vitre32** there. The choice is often in a corner or behind a gear.
 - If it starts with a text console, log on there as yourself and type `vitre32`.

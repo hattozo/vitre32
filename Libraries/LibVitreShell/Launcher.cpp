@@ -19,6 +19,7 @@
 #include <QPainter>
 #include <QPalette>
 #include <QProcess>
+#include <QSet>
 #include <QStandardPaths>
 #include <QStyle>
 #include <QTimer>
@@ -99,6 +100,12 @@ DesktopEntry const* Launcher::FirstInCategory(char const* category)
             first = &entry;
     }
     return first;
+}
+
+QIcon Launcher::IconForWindow(QString const& appId, QIcon const& own)
+{
+    auto const* entry = FindForWindow(appId);
+    return !entry && !own.isNull() ? own : IconFor(entry);
 }
 
 QIcon Launcher::IconFor(DesktopEntry const* entry)
@@ -306,7 +313,13 @@ QIcon Launcher::IconForFile(QFileInfo const& file)
     if (auto const icon = ReadProgramIcon(file); !icon.isNull())
         return icon;
     auto const type = QMimeDatabase().mimeTypeForFile(file);
+    // GNOME's theme, which stands behind all others, has these. Windows has its own
+    // picture for what it doesn't know.
+    static QSet<QString> const s_foreign { QStringLiteral("application-x-generic"), QStringLiteral("application-certificate"), QStringLiteral("application-x-addon"), QStringLiteral("application-x-appliance"),
+        QStringLiteral("application-x-firmware"), QStringLiteral("inode-symlink"), QStringLiteral("model"), QStringLiteral("text-x-preview"), QStringLiteral("x-package-repository") };
     for (auto const& name : { type.iconName(), type.genericIconName(), QStringLiteral("unknown") }) {
+        if (s_foreign.contains(name))
+            continue;
         if (auto const icon = QIcon::fromTheme(name); !icon.isNull())
             return icon;
     }

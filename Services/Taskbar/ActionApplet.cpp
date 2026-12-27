@@ -85,6 +85,7 @@ void ActionFlyout::PaintContent(QPainter& painter, QRect const& content)
 ActionApplet::ActionApplet(QWidget* parent)
     : QWidget(parent)
 {
+    setProperty(TrayIconProperty, true);
     connect(&m_watcher, &IssueWatcher::Changed, this, &ActionApplet::Update);
     connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, &ActionApplet::Update);
     Update();

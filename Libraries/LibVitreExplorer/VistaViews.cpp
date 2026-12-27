@@ -124,10 +124,9 @@ void IconCells::paint(QPainter* painter, QStyleOptionViewItem const& option, QMo
             return;
         }
         // The type and the size below the name
-        auto const* model = qobject_cast<FileModel const*>(index.model());
         QStringList below { index.siblingAtColumn(FileModel::Type).data().toString() };
-        if (model && !model->isDir(index))
-            below << index.siblingAtColumn(FileModel::Size).data().toString();
+        if (auto const size = index.siblingAtColumn(FileModel::Size).data().toString(); !size.isEmpty())
+            below << size;
         int y = cell.y() + (cell.height() - (1 + int(below.size())) * lineHeight) / 2;
         painter->drawText(QRect(beside.x(), y, beside.width(), lineHeight), Qt::AlignLeft | Qt::AlignVCenter, lines.first());
         if (!isClassic)
@@ -164,8 +163,9 @@ static void PaintPhoto(QPainter&, QRect const& area, QPixmap const&, bool isPale
 void IconCells::PaintIcon(QPainter& painter, QRect const& area, QModelIndex const& index) const
 {
     bool const isPale = index.data(IconDelegate::PaleRole).toBool();
-    if (auto const* model = qobject_cast<FileModel const*>(index.model()); model && area.width() >= 48) {
-        if (auto const file = model->fileInfo(index); Thumbnails::IsPicture(file)) {
+    // Others may stand between the files and this, which filter them.
+    if (auto const path = index.siblingAtColumn(0).data(QFileSystemModel::FilePathRole).toString(); !path.isEmpty() && area.width() >= 48) {
+        if (QFileInfo const file(path); Thumbnails::IsPicture(file)) {
             if (auto const picture = m_thumbnails.For(file); !picture.isNull()) {
                 PaintPhoto(painter, area, picture, isPale);
                 return;

@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <csignal>
+#include <cstdlib>
 #include <filesystem>
 #include <utility>
 #include <unistd.h>
@@ -23,6 +24,34 @@
 namespace Vitre {
 
 static ShellProtocol* From(wl_resource* resource) { return static_cast<ShellProtocol*>(wl_resource_get_user_data(resource)); }
+
+// A file without a name
+static int FileWith(std::vector<std::uint32_t> const& pixels)
+{
+    auto const* directory = std::getenv("XDG_RUNTIME_DIR");
+    auto name = std::string(directory && *directory ? directory : "/tmp") + "/vitre32-icon-XXXXXX";
+    int const file = ::mkstemp(name.data());
+    if (file < 0)
+        return -1;
+    ::unlink(name.c_str());
+    auto const size = pixels.size() * sizeof(pixels[0]);
+    if (::write(file, pixels.data(), size) == ssize_t(size))
+        return file;
+    ::close(file);
+    return -1;
+}
+
+static void SendIcon(wl_resource* resource, wl_resource* handle, OwnIcon const& icon)
+{
+    bool isFirst = true;
+    for (auto const& picture : icon.Pictures()) {
+        int const file = FileWith(picture.pixels);
+        if (file < 0)
+            return;
+        vitre_shell_v1_send_toplevel_icon(resource, handle, std::exchange(isFirst, false), std::uint32_t(picture.width), std::uint32_t(picture.height), file);
+        ::close(file); // libwayland has a copy
+    }
+}
 
 static struct vitre_shell_v1_interface const s_implementation = {
     .destroy = [](wl_client*, wl_resource* resource) { wl_resource_destroy(resource); },
@@ -183,12 +212,17 @@ static struct vitre_shell_v1_interface const s_implementation = {
         if (auto* shell = From(resource))
             shell->Effects().ShowThumbnail(wlr_surface_from_resource(surface), shell->ToplevelOf(handle), { x, y, std::max(0, width), std::max(0, height) }, true, std::min(opacity, 255u) / 255.0);
     },
+    .get_toplevel_icon = [](wl_client*, wl_resource* resource, wl_resource* handle) {
+        auto* shell = From(resource);
+        if (auto const* toplevel = shell ? shell->ToplevelOf(handle) : nullptr)
+            SendIcon(resource, handle, toplevel->GetOwnIcon());
+    },
 };
 
 ShellProtocol::ShellProtocol(Server& server)
     : m_server(server)
     , m_effects(server)
-    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 17, this, Bind))
+    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 18, this, Bind))
 {
 }
 
@@ -419,6 +453,20 @@ void ShellProtocol::AttentionChanged(Toplevel const& toplevel)
         for (auto* resource : m_resources) {
             if (wl_resource_get_client(resource) == wl_resource_get_client(handle) && wl_resource_get_version(resource) >= VITRE_SHELL_V1_TOPLEVEL_ATTENTION_SINCE_VERSION)
                 vitre_shell_v1_send_toplevel_attention(resource, handle, toplevel.WantsAttention());
+        }
+    }
+}
+
+void ShellProtocol::IconChanged(Toplevel const& toplevel)
+{
+    if (!toplevel.ForeignHandle())
+        return;
+    wl_resource* handle = nullptr;
+    wl_resource_for_each(handle, &toplevel.ForeignHandle()->resources)
+    {
+        for (auto* resource : m_resources) {
+            if (wl_resource_get_client(resource) == wl_resource_get_client(handle) && wl_resource_get_version(resource) >= VITRE_SHELL_V1_TOPLEVEL_ICON_SINCE_VERSION)
+                SendIcon(resource, handle, toplevel.GetOwnIcon());
         }
     }
 }

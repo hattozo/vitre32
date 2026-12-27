@@ -62,6 +62,8 @@ private:
     void Close();
     QRect AreaOf(int) const;
     QRect PictureOf(int) const;
+    QSize PictureSizeOf(ShellWindow*) const;
+    int m_pictureHeight { 0 }; // of the highest one
     QRect CrossOf(int) const;
     int ItemAt(QPoint) const;
 

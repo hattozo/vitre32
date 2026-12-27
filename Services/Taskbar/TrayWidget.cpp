@@ -33,6 +33,7 @@ public:
         , m_item(item)
     {
         setFixedSize(TrayCell());
+        setProperty(TrayIconProperty, true);
     }
 
 protected:
@@ -82,6 +83,7 @@ public:
         , m_picture(std::move(picture))
     {
         setFixedSize(TrayCell());
+        setProperty(TrayIconProperty, true);
     }
 
 protected:

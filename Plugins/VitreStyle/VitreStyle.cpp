@@ -10,6 +10,8 @@
  */
 #include "VitreStyle.h"
 
+#include "ChildWindow.h"
+
 #include <LibVitreCore/Sound.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
@@ -322,6 +324,12 @@ void VitreStyle::drawPrimitive(PrimitiveElement element, QStyleOption const* opt
     auto const rect = FromQRect(option->rect);
 
     switch (element) {
+    case PE_FrameWindow:
+        if (ChildWindow::HasFrame(CurrentTheme())) {
+            ChildWindow::DrawFrame(*painter, *option, CurrentTheme());
+            return;
+        }
+        break;
     case PE_FrameDefaultButton:
         return; // DrawButton() draws the outline
 
@@ -1024,6 +1032,16 @@ void VitreStyle::drawComplexControl(ComplexControl control, QStyleOptionComplex 
             return;
         }
         break;
+    case CC_TitleBar:
+        if (auto const* bar = qstyleoption_cast<QStyleOptionTitleBar const*>(option); bar && ChildWindow::HasFrame(CurrentTheme())) {
+            ChildWindow::DrawTitle(*painter, *bar, CurrentTheme());
+            return;
+        }
+        break;
+    case CC_MdiControls:
+        if (ChildWindow::DrawMenuButtons(*painter, *option, *proxy(), widget, CurrentTheme()))
+            return;
+        break;
     default:
         break;
     }
@@ -1163,6 +1181,8 @@ void VitreStyle::DrawSlider(QStyleOptionSlider const& slider, QPainter& painter,
 
 QRect VitreStyle::subControlRect(ComplexControl control, QStyleOptionComplex const* option, SubControl subControl, QWidget const* widget) const
 {
+    if (auto const* bar = qstyleoption_cast<QStyleOptionTitleBar const*>(option); bar && control == CC_TitleBar && ChildWindow::HasFrame(CurrentTheme()))
+        return visualRect(bar->direction, bar->rect, ChildWindow::PlaceOf(*bar, subControl, CurrentTheme()));
     auto rect = QProxyStyle::subControlRect(control, option, subControl, widget);
     // Before the icon of a box to type in, such as Explorer's address, Windows
     // has less space.
@@ -1178,6 +1198,14 @@ static bool IsMenuBand(QWidget const* widget) { return widget && widget->propert
 int VitreStyle::pixelMetric(PixelMetric metric, QStyleOption const* option, QWidget const* widget) const
 {
     switch (metric) {
+    case PM_TitleBarHeight:
+        if (ChildWindow::HasFrame(CurrentTheme()))
+            return ChildWindow::Border(CurrentTheme()) + CurrentTheme()[MetricRole::CaptionHeight] + 1;
+        return QProxyStyle::pixelMetric(metric, option, widget);
+    case PM_MdiSubWindowFrameWidth:
+        if (ChildWindow::HasFrame(CurrentTheme()))
+            return ChildWindow::Border(CurrentTheme());
+        return QProxyStyle::pixelMetric(metric, option, widget);
     case PM_ButtonDefaultIndicator:
         return 0;
     case PM_ButtonShiftHorizontal:
@@ -1252,6 +1280,14 @@ int VitreStyle::pixelMetric(PixelMetric metric, QStyleOption const* option, QWid
 int VitreStyle::styleHint(StyleHint hint, QStyleOption const* option, QWidget const* widget, QStyleHintReturn* data) const
 {
     switch (hint) {
+    case SH_TitleBar_NoBorder:
+        return ChildWindow::HasFrame(CurrentTheme()) || QProxyStyle::styleHint(hint, option, widget, data);
+    case SH_WindowFrame_Mask:
+        if (auto* mask = qstyleoption_cast<QStyleHintReturnMask*>(data); mask && option && ChildWindow::HasFrame(CurrentTheme())) {
+            mask->region = ChildWindow::Shape(option->rect, CurrentTheme());
+            return 1;
+        }
+        return QProxyStyle::styleHint(hint, option, widget, data);
     case SH_GroupBox_TextLabelColor:
         if (auto const* skin = CurrentTheme().GetSkin(); skin && option && option->state & State_Enabled)
             return int(ToQColor(skin->ColorOf("button.groupbox", "textcolor", CurrentTheme()[ColorRole::ButtonText])).rgba());

@@ -3,6 +3,7 @@
 
 #include "Frame.h"
 #include "GeometryLabel.h"
+#include "OwnIcon.h"
 #include "Server.h"
 #include "SceneRenderer.h"
 #include "Shadow.h"
@@ -88,6 +89,11 @@ public:
     // Its program wants the user to look at it, which only counts for windows that
     // aren't active.
     void SetAttention(bool);
+    // Only windows of X11 have one of their own.
+    OwnIcon const& GetOwnIcon() const { return m_ownIcon; }
+    // That of its program, or else its own
+    WindowIcons::Pixels const* SmallIcon() const;
+    std::vector<std::uint32_t> LargeIcon() const;
     bool WantsAttention() const { return m_wantsAttention; }
     bool IsOnTop() const; // or because of a window that it belongs to
     void SetWorkspace(int);
@@ -125,6 +131,7 @@ protected:
     };
 
     explicit Toplevel(Server&);
+    void SetOwnIcon(OwnIcon);
 
     // To the client
     virtual bool IsReady() const = 0;                      // may be sent requests
@@ -201,6 +208,8 @@ private:
     bool m_dialog { false };
     bool m_activated { false };
     bool m_wantsAttention { false };
+    OwnIcon m_ownIcon;
+    std::optional<WindowIcons::Pixels> m_smallIcon; // of that
     bool m_grabbed { false };
     int m_hoveredButton { -1 };
     int m_pressedButton { -1 };

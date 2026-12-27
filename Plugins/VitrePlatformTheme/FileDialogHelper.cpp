@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "FileDialogHelper.h"
 
+#include <LibVitreExplorer/DialogFrame.h>
 #include <LibVitreShell/FileDialog.h>
 
 #include <QApplication>
@@ -38,6 +39,7 @@ void FileDialogHelper::Create()
         : o.acceptMode() == O::AcceptSave                                             ? Mode::Save
         : o.fileMode() == O::ExistingFiles                                            ? Mode::OpenSeveral
                                                                                       : Mode::Open;
+    UseExplorerDialogs();
     m_dialog = std::make_unique<FileDialog>(mode);
     if (!o.windowTitle().isEmpty())
         m_dialog->setWindowTitle(o.windowTitle());

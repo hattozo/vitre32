@@ -5,7 +5,7 @@
     SPDX-License-Identifier: BSD-2-Clause
   </copyright>
 
-  <interface name="vitre_shell_v1" version="17">
+  <interface name="vitre_shell_v1" version="18">
     <description summary="workspaces and theme of the Vitre32 desktop">
       For Vitre32's own shell components, such as the taskbar's workspace
       picker. On binding, the compositor sends workspace_count and
@@ -479,6 +479,24 @@
         "org.vitre32.NotResponding" opens above that window.
       </description>
       <arg name="toplevel" type="object" interface="zwlr_foreign_toplevel_handle_v1"/>
+    </event>
+
+    <request name="get_toplevel_icon" since="18">
+      <description summary="ask for toplevel_icon"/>
+      <arg name="toplevel" type="object" interface="zwlr_foreign_toplevel_handle_v1"/>
+    </request>
+
+    <event name="toplevel_icon" since="18">
+      <description summary="the icon that a window has itself">
+        Only windows of X11 have one. It comes once for each size, from the smallest to
+        the largest, as an answer and when it changes. The first one replaces all from
+        before. Whoever knows the program by its app id should prefer the icon of that.
+      </description>
+      <arg name="toplevel" type="object" interface="zwlr_foreign_toplevel_handle_v1"/>
+      <arg name="first" type="uint"/>
+      <arg name="width" type="uint"/>
+      <arg name="height" type="uint"/>
+      <arg name="pixels" type="fd" summary="a file with them, premultiplied, 4 bytes each"/>
     </event>
 
     <enum name="modifiers" bitfield="true">

@@ -33,6 +33,7 @@ static QString ShortDate(QDate date)
 ClockWidget::ClockWidget(QWidget* parent)
     : QWidget(parent)
 {
+    setProperty(TrayIconProperty, true);
     LoadFormat();
     connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, &ClockWidget::LoadFormat);
     setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);

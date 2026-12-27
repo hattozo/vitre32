@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "FileChooser.h"
 
+#include <LibVitreExplorer/DialogFrame.h>
+
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDBusArgument>
@@ -106,6 +108,7 @@ uint FileChooser::Start(QString const& path, FileDialog::Mode mode, QString cons
     message.setDelayedReply(true);
     auto& request = m_requests[path];
     request.message = message;
+    UseExplorerDialogs();
     request.dialog = std::make_unique<FileDialog>(mode);
     auto& dialog = *request.dialog;
     if (!title.isEmpty())

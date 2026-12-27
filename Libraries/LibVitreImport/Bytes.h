@@ -12,6 +12,10 @@ namespace Vitre::Import {
 // Thrown for anything in an ISO that isn't as it should be.
 struct Error : std::runtime_error {
     using std::runtime_error::runtime_error;
+    Error(Error const&) = default;
+    Error& operator=(Error const&) = default;
+    // In one place, or GCC loses it when it optimizes while linking, as for Fedora.
+    ~Error() override;
 };
 
 // Little-endian data from an ISO. It is not trusted: every read is checked.

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
+#include <unistd.h>
+
 #include "Protocols.h"
 
 namespace Vitre {
@@ -37,6 +39,7 @@ inline vitre_shell_v1_listener EmptyShellListener()
         .curtain_closed = [](void*, Shell*) {},
         .toplevel_attention = [](void*, Shell*, zwlr_foreign_toplevel_handle_v1*, std::uint32_t) {},
         .toplevel_hangs = [](void*, Shell*, zwlr_foreign_toplevel_handle_v1*) {},
+        .toplevel_icon = [](void*, vitre_shell_v1*, zwlr_foreign_toplevel_handle_v1*, std::uint32_t, std::uint32_t, std::uint32_t, std::int32_t file) { ::close(file); },
     };
 }
 

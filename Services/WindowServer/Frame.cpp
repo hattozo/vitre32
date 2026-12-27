@@ -185,7 +185,9 @@ void Frame::DrawTop(Theme const& theme, TextRenderer const& text)
         if (m_look.glass) {
             if (m_look.maximized) {
                 textColor = theme.GetSkin()->ColorOf("dwmwindow.topframe(maximized)", "textcolor", Color::FromRgb(0xffffff));
-            } else if (!m_look.title.empty()) {
+            }
+            // White letters need none: those of maximized windows in Windows Vista.
+            if (!m_look.title.empty() && !(m_look.maximized && textColor.r > 128)) {
                 auto around = m_layout.text;
                 around.width = std::min(around.width, text.Measure(m_look.title));
                 GlassFrame::DrawTitleLight(canvas, around, theme, m_look.state);

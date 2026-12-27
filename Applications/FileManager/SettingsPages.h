@@ -9,6 +9,7 @@ class QAbstractButton;
 class QCheckBox;
 class QComboBox;
 class QLabel;
+class QPainter;
 class QPushButton;
 class QRadioButton;
 class QSlider;
@@ -23,6 +24,11 @@ public:
     static SettingsPage* Make(QString const& page, QWidget* parent);
     // Whether links stand at its left
     virtual bool HasPane() const { return true; }
+    // Whether it stands in the middle of a window that is wider than `Block`
+    virtual bool IsCentered() const { return false; }
+    static constexpr int Block = 786;
+    // What goes on beside it: the gray strip with the buttons, or a line
+    virtual void PaintBands(QPainter&, QRect const& all) const;
     // For that width. What the window has no room for is scrolled.
     virtual int ContentHeight(int) const { return 0; }
     virtual int ItemCount() const { return 0; } // of a page that looks like a folder

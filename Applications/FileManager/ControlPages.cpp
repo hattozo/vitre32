@@ -144,7 +144,7 @@ ControlPages::ControlPages(Launcher& launcher)
     m_slide.setEasingCurve(QEasingCurve::OutQuad);
     auto const move = [this] {
         if (m_inner && m_filter.isEmpty())
-            m_inner->move(PaneSpace() - Aside(), -verticalScrollBar()->value());
+            m_inner->move(m_inner->IsCentered() ? m_inner->x() : PaneSpace() - Aside(), -verticalScrollBar()->value());
         viewport()->update();
     };
     connect(&m_slide, &QVariantAnimation::valueChanged, this, move);
@@ -458,14 +458,16 @@ void ControlPages::ArrangeHome()
     auto const applets = Applets();
     auto const categories = Categories();
     bool const isSeven = IsSeven();
-    int const left = isSeven ? 62 : PaneWidth;
-    int const half = isSeven ? std::min(312, (viewport()->width() - left - 40) / 2) : (viewport()->width() - PaneWidth) / 2;
+    // In Windows 7, all of it stands in the middle.
+    int const block = std::clamp(viewport()->width() - 144, 400, 700);
+    int const left = isSeven ? std::max(8, (viewport()->width() - block) / 2) : PaneWidth;
+    int const half = isSeven ? block / 2 : (viewport()->width() - PaneWidth) / 2;
     auto const large = LargeFont(font());
     if (isSeven) {
-        Write(tr("Adjust your computer's settings"), 71, 20, half * 2, large, TitleColor);
+        Write(tr("Adjust your computer's settings"), left, 20, half * 2, large, TitleColor);
         auto const view = tr("View by:");
         auto const icons = tr("Category");
-        int const end = left + 2 * half - 20;
+        int const end = left + 2 * half - 21;
         int const space = fontMetrics().horizontalAdvance(icons) + 4;
         Write(icons, end - space, 23, space + 4, font(), LinkColor, [this] { OpenViewMenu(); }, LinkHot);
         AddTriangle(end + 4, 28);
@@ -484,7 +486,7 @@ void ControlPages::ArrangeHome()
         { "access", { tr("Optimize visual display") } },
     };
     for (int column = 0; column < 2; ++column) {
-        int const x = left + (column == 0 ? 9 : half - 2);
+        int const x = isSeven ? left + column * half : left + (column == 0 ? 9 : half - 2);
         int const width = half - 13;
         int y = isSeven ? 64 : 18;
         for (int i = column * InFirstColumn; i < (column + 1) * InFirstColumn; ++i) {
@@ -492,11 +494,11 @@ void ControlPages::ArrangeHome()
             auto const open = [this, id = category.id] { Q_EMIT Chosen(id); };
             Item icon;
             icon.kind = Item::Kind::Icon;
-            icon.area = QRect(x + 5, y + 4, 48, 48);
+            icon.area = QRect(x + (isSeven ? 0 : 5), y + 4, 48, 48);
             icon.icon = category.icon;
             icon.action = open;
             m_items << icon;
-            int const text = x + 63;
+            int const text = x + (isSeven ? 61 : 63);
             int const space = width - 63;
             int end = Write(category.name, text, y + 5, space, large, SectionColor, open, SectionHot);
             for (auto const& name : shown.value(category.id)) {
@@ -715,7 +717,11 @@ void ControlPages::ArrangeInner()
     int const left = PaneSpace();
     int const width = viewport()->width() - left;
     int const height = std::max(viewport()->height(), m_inner->ContentHeight(width));
-    m_inner->setGeometry(left - Aside(), -verticalScrollBar()->value(), width, height);
+    // One without links at its left is a block in the middle, as in the original.
+    if (m_inner->IsCentered() && width > SettingsPage::Block)
+        m_inner->setGeometry((width - SettingsPage::Block) / 2, -verticalScrollBar()->value(), SettingsPage::Block, height);
+    else
+        m_inner->setGeometry(left - Aside(), -verticalScrollBar()->value(), width, height);
     m_height = height;
     if (left == 0)
         return;
@@ -1134,6 +1140,9 @@ void ControlPages::paintEvent(QPaintEvent*)
     auto const all = viewport()->rect();
     int const offset = verticalScrollBar()->value();
     painter.fillRect(all, skin ? QColor(Qt::white) : ToQColor(ThemeWatcher::Instance().Current()[ColorRole::Window]));
+    // Its lines go on to both sides.
+    if (m_inner && m_inner->IsCentered() && m_filter.isEmpty())
+        m_inner->PaintBands(painter, QRect(0, m_inner->y(), all.width(), m_inner->height()));
     int const aside = Aside();
     painter.translate(-aside, 0);
     if (m_section >= 0 && m_section < m_sections.size() && skin)

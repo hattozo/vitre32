@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "VistaBars.h"
 
-#include "ControlPages.h"
 #include "VistaViews.h"
 
 #include <LibVitreCore/ConfigFile.h>
@@ -213,6 +212,12 @@ void BreadcrumbBar::DrawProgress(QPainter& painter) const
     painter.setOpacity(1);
 }
 
+ControlPlaces& ControlNames()
+{
+    static ControlPlaces s_places;
+    return s_places;
+}
+
 BreadcrumbBar::BreadcrumbBar()
     : m_edit(new QLineEdit(this))
 {
@@ -254,12 +259,12 @@ void BreadcrumbBar::SetPath(QString const& path, std::optional<Library> const& l
     m_edit->hide();
     auto const add = [this](QString const& place, QString const& name) { m_crumbs << Crumb { place, name }; };
     if (path.startsWith(ControlPlace)) {
-        if (!ControlPages::IsElsewhere(path.mid(ControlPlace.size())))
+        if (!ControlNames().isElsewhere(path.mid(ControlPlace.size())))
             add(ControlPlace, NameOfPlace(ControlPlace));
-        if (auto const parent = ControlPages::ParentOf(path.mid(ControlPlace.size())); !parent.isEmpty() && XdgPaths::IsSince("7"))
-            add(ControlPlace + parent, ControlPages::NameOf(parent));
+        if (auto const parent = ControlNames().parentOf(path.mid(ControlPlace.size())); !parent.isEmpty() && XdgPaths::IsSince("7"))
+            add(ControlPlace + parent, ControlNames().nameOf(parent));
         if (path != ControlPlace)
-            add(path, ControlPages::NameOf(path.mid(ControlPlace.size())));
+            add(path, ControlNames().nameOf(path.mid(ControlPlace.size())));
     } else if (path == ComputerPlace || path == TrashPlace) {
         add(path, NameOfPlace(path));
     } else if (library) {
@@ -364,7 +369,7 @@ void BreadcrumbBar::paintEvent(QPaintEvent*)
     auto const text = isClassic ? ColorOf(ColorRole::ButtonText) : QColor(Qt::black);
     auto const press = [&](QRect const& area, char const* part, int state) { isClassic ? DrawClassicButton(painter, area, state) : DrawPart(painter, area, part, state); };
     auto const page = m_path.startsWith(ControlPlace) ? m_path.mid(ControlPlace.size()) : QString();
-    auto const icon = m_isSearch ? QIcon::fromTheme(QStringLiteral("system-search")) : !page.isEmpty() && XdgPaths::IsSince("7") ? ControlPages::IconOf(page) : m_path.startsWith(ControlPlace) ? IconOfPlace(ControlPlace) : IconOfPlace(m_path);
+    auto const icon = m_isSearch ? QIcon::fromTheme(QStringLiteral("system-search")) : !page.isEmpty() && XdgPaths::IsSince("7") ? ControlNames().iconOf(page) : m_path.startsWith(ControlPlace) ? IconOfPlace(ControlPlace) : IconOfPlace(m_path);
     icon.paint(&painter, 4, (height() - 16) / 2, 16, 16);
     int const middle = height() / 2;
     auto const stateOf = [this](Place const& place) { return m_open == place || m_pressed == place ? 2 : m_hovered == place ? 1 : 0; };
@@ -467,7 +472,7 @@ void BreadcrumbBar::FillWith(QMenu& menu, QString const& directory, QString cons
         for (auto const& library : Library::All())
             add(ControlPlace + library.Page(), library.name, library.Icon());
     } else if (directory == ControlPlace) {
-        for (auto const& category : ControlPages::Categories())
+        for (auto const& category : ControlNames().categories())
             add(ControlPlace + category.id, category.name, category.icon);
     } else {
         auto filter = QDir::Dirs | QDir::NoDotAndDotDot;
@@ -494,7 +499,7 @@ void BreadcrumbBar::OpenMenu(Place place)
     QPoint corner;
     if (place.part == History) {
         for (auto const& path : m_history)
-            menu->addAction(IconOfPlace(path), Quoted(path.startsWith(ControlPlace + QStringLiteral("Librar")) ? NameOfPlace(path) : path.startsWith(ControlPlace) ? ControlPages::NameOf(path.mid(ControlPlace.size())) : path == ComputerPlace || path == TrashPlace ? NameOfPlace(path) : path), this, [this, path] { Q_EMIT Chosen(path); });
+            menu->addAction(IconOfPlace(path), Quoted(path.startsWith(ControlPlace + QStringLiteral("Librar")) ? NameOfPlace(path) : path.startsWith(ControlPlace) ? ControlNames().nameOf(path.mid(ControlPlace.size())) : path == ComputerPlace || path == TrashPlace ? NameOfPlace(path) : path), this, [this, path] { Q_EMIT Chosen(path); });
         corner = { 0, height() };
         menu->setMinimumWidth(RefreshArea().left());
     } else if (place.crumb < 0) {

@@ -398,7 +398,7 @@ void TaskbarWindow::AddWindow(ShellWindow* window)
 {
     connect(window, &ShellWindow::Hangs, this, [this, window] {
         auto const* entry = m_launcher.FindForWindow(window->AppId());
-        AskAboutHanging(*window, entry ? QString::fromStdString(entry->name) : window->AppId().isEmpty() ? QString(window->Title()).remove(QStringLiteral(" (Not Responding)")) : window->AppId(), Launcher::IconFor(entry));
+        AskAboutHanging(*window, entry ? QString::fromStdString(entry->name) : window->AppId().isEmpty() ? QString(window->Title()).remove(QStringLiteral(" (Not Responding)")) : window->AppId(), m_launcher.IconForWindow(window->AppId(), window->Icon()));
     });
     auto* button = new TaskButton;
     button->setCheckable(true);
@@ -415,7 +415,7 @@ void TaskbarWindow::AddWindow(ShellWindow* window)
     auto const update = [this, window, button] {
         button->setText(window->Title().isEmpty() ? window->AppId() : window->Title());
         button->setToolTip(button->text());
-        button->setIcon(Launcher::IconFor(m_launcher.FindForWindow(window->AppId())));
+        button->setIcon(m_launcher.IconForWindow(window->AppId(), window->Icon()));
         button->setChecked(window->IsActive() && !window->IsMinimized());
         if (auto* group = m_groups.value(ProgramOf(*window)); group || !button->property("program").isValid() || button->property("program").toString() != ProgramOf(*window)) {
             button->setProperty("program", ProgramOf(*window));
@@ -531,7 +531,7 @@ void TaskbarWindow::Regroup()
         }
         auto const* entry = m_launcher.FindForWindow(windows.first()->AppId());
         button->setText(entry ? QString::fromStdString(entry->name) : windows.first()->AppId());
-        button->setIcon(Launcher::IconFor(entry));
+        button->setIcon(m_launcher.IconForWindow(windows.first()->AppId(), windows.first()->Icon()));
         button->SetCount(int(windows.size()));
         button->setChecked(std::ranges::any_of(windows, [](auto const* window) { return window->IsActive() && !window->IsMinimized(); }));
     }

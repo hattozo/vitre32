@@ -381,6 +381,30 @@ TEST(ShapesAreCutOut)
     CHECK(client.Screenshot()->At(X + 200, Y + 150) != Green);
 }
 
+// Programs of Wine have no .desktop file that would tell.
+TEST(WindowsBringTheirIcon)
+{
+    constexpr std::uint32_t Pink = 0xff00ff;
+    Client client;
+    WaitForEmptyDesktop(client);
+    X11 x11;
+    auto const set = [&](xcb_window_t window, std::uint32_t color, bool isBroken) {
+        std::vector<std::uint32_t> icon { 16, 16 };
+        icon.resize(2 + 256, 0xff000000 | color);
+        icon.insert(icon.end(), { 0xffffffff, 7, 1 }); // more than there is
+        if (isBroken)
+            icon = { 0x10000, 0x10000, 1, 2, 3 };
+        xcb_change_property(x11.connection, XCB_PROP_MODE_REPLACE, window, x11.Atom("_NET_WM_ICON"), XCB_ATOM_CARDINAL, 32, std::uint32_t(icon.size()), icon.data());
+        xcb_flush(x11.connection);
+    };
+    auto const window = x11.Create("Icon", Green, 0, 0, 300, 200, false, [&](auto id) { set(id, Pink, false); });
+    CHECK(WaitForPixel(client, x11, X + 8, TitleY, Pink));
+    set(window, Red, false);
+    CHECK(WaitForPixel(client, x11, X + 8, TitleY, Red));
+    set(window, Red, true);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(X + 8, TitleY) != Red; }));
+}
+
 int main()
 {
     if (!std::getenv("DISPLAY"))

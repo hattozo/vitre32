@@ -54,6 +54,7 @@ private:
         QString id;  // empty without such a file
         QString name;
         QIcon icon;
+        qint64 ownIcon { 0 }; // the key of that of the window, if its program is unknown
         QColor light;
         QList<ShellWindow*> windows;
         bool hasLabel { false }; // it is for one window, with the title

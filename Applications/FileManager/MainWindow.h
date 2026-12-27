@@ -47,6 +47,7 @@ class NavigationBar;
 class PreviewPane;
 class SearchResults;
 class TrashView;
+class UnmountedDrives;
 
 class MainWindow final : public QMainWindow {
     Q_OBJECT
@@ -109,6 +110,10 @@ private:
     bool OpenHiddenMenu(QKeyEvent const&);
     bool IsSearching() const { return m_isSearching; }
     void ShowComputer();
+    QStringList DrivesNow() const;
+    void MountDrive(QString const& place, bool opens = true);
+    UnmountedDrives* m_unmounted { nullptr };
+    QStringList m_drivesShown;
     void ShowControlPanel();
     void ShowCategories();
     static QString CategoryOf(DesktopEntry const&);

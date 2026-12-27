@@ -6,6 +6,7 @@ add_executable(SystemMonitor
     MonitorWindow.cpp
     NetworkTab.cpp
     PerformanceTab.cpp
+    Priority.cpp
     ProcessModel.cpp
     ProcessTree.cpp
     ProgramPath.cpp

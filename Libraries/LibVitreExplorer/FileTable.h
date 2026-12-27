@@ -47,6 +47,8 @@ private:
 
     std::optional<Band> m_band;
     QTimer m_scroll; // while the pointer is above or below the table
+    QTimer m_saveColumns;
+    bool m_isFitting { false };
     bool const m_isVista;
     bool m_isTouched { false };
 };

@@ -3,6 +3,8 @@
 
 namespace Vitre::Import {
 
+Error::~Error() = default;
+
 std::string FromUtf16(Bytes const& bytes, std::size_t offset, std::size_t units)
 {
     std::string text;

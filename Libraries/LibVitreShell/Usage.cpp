@@ -9,6 +9,7 @@
 namespace Vitre {
 
 static constexpr char const* s_section = "Programs";
+static constexpr char const* s_forgotten = "Forgotten"; // what the user took out
 static std::filesystem::path File() { return XdgPaths::SettingsFile().parent_path() / "Usage.ini"; }
 
 // In Windows 7, the user can turn it off.
@@ -22,6 +23,7 @@ void CountUse(QString const& id)
     auto const key = id.toStdString();
     int const count = std::clamp(file.GetInt(s_section, key).value_or(0), 0, 1000000) + 1;
     file.Set(s_section, key, std::to_string(count));
+    file.Remove(s_forgotten, key);
     // What was used once long ago makes room for something new.
     if (count >= 60) {
         for (auto const& other : file.Keys(s_section)) {
@@ -38,8 +40,11 @@ void ForgetUse(QString const& id)
 {
     auto file = ConfigFile::Load(File()).value_or(ConfigFile {});
     file.Remove(s_section, id.toStdString());
+    file.Set(s_forgotten, id.toStdString(), "true");
     file.Save(File());
 }
+
+bool IsForgotten(QString const& id) { return ConfigFile::Load(File()).value_or(ConfigFile {}).GetBool(s_forgotten, id.toStdString()).value_or(false); }
 
 QStringList MostUsed()
 {

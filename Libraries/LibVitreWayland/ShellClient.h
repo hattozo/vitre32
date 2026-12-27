@@ -2,6 +2,7 @@
 #pragma once
 
 #include <QElapsedTimer>
+#include <QIcon>
 #include <QList>
 #include <QObject>
 #include <QRect>
@@ -36,6 +37,8 @@ public:
 
     QString Title() const { return m_title; }
     QString AppId() const { return m_appId; }
+    // Its own, which only windows of X11 have. That of its program is usually better.
+    QIcon Icon() const { return m_icon; }
     bool IsActive() const { return m_active; }
     bool IsMinimized() const { return m_minimized; }
     bool IsMaximized() const { return m_maximized; }
@@ -77,6 +80,7 @@ private:
     zwlr_foreign_toplevel_handle_v1* m_handle;
     QString m_title;
     QString m_appId;
+    QIcon m_icon;
     QRect m_buttonArea;
     bool m_active { false };
     bool m_minimized { false };

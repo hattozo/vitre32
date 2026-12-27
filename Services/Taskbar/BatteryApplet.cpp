@@ -27,6 +27,7 @@ static void OpenPower(char const* page) { Launcher::Run({ QCoreApplication::appl
 BatteryApplet::BatteryApplet(QWidget* parent)
     : QWidget(parent)
 {
+    setProperty(TrayIconProperty, true);
     m_clickTimer.setSingleShot(true);
     connect(&m_clickTimer, &QTimer::timeout, this, &BatteryApplet::ShowSchemes);
     connect(&m_battery, &Battery::Changed, this, &BatteryApplet::Update);
