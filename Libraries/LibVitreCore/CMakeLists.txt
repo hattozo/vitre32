@@ -1,9 +1,11 @@
 add_library(LibVitreCore STATIC
+    BootControl.cpp
     ConfigFile.cpp
     Policy.cpp
     DesktopEntry.cpp
     GpuInfo.cpp
     Log.cpp
+    LogonMessage.cpp
     PortablePty.cpp
     Sound.cpp
     ProcessList$<IF:$<PLATFORM_ID:Linux>,Linux,Ps>.cpp

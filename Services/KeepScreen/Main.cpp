@@ -138,7 +138,11 @@ int main(int argc, char** argv)
         if (!isText)
             textSince = Clock::now();
         OpenCards();
-        if (console >= 2 && console <= 7) {
+        // LogonManager has given up, and a text console takes its place.
+        bool const hasFailed = isText && ::access("/run/vitre32-logon/failed", F_OK) == 0;
+        if (hasFailed) {
+            ShowConsole(true);
+        } else if (console >= 2 && console <= 7) {
             // A session that somebody started there looks after itself.
             ShowConsole(true);
         } else if (!isText) {

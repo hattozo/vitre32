@@ -5,6 +5,5 @@ Description=Keeping the picture on the screens between sessions
 DefaultDependencies=no
 
 [Service]
-ExecCondition=grep -q "^command *=.*vitre32-login" /etc/greetd/config.toml
 ExecStart=@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/KeepScreen 1
 Restart=on-failure

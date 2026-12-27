@@ -1,0 +1,11 @@
+# Checks passwords and starts sessions, as root. It uses the consoles of Linux.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_library(PAM_LIBRARY pam REQUIRED)
+    add_executable(LogonManager Console.cpp Main.cpp Manager.cpp Worker.cpp)
+    target_compile_definitions(LogonManager PRIVATE VITRE_LOGIN_SCREEN="${CMAKE_INSTALL_FULL_BINDIR}/vitre32-login")
+    target_link_libraries(LogonManager PRIVATE LibVitreCore "${PAM_LIBRARY}")
+    install(TARGETS LogonManager RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
+    configure_file(vitre32-logon.service.in vitre32-logon.service @ONLY)
+    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/vitre32-logon.service" DESTINATION "${CMAKE_INSTALL_PREFIX}/lib/systemd/system")
+    install(FILES vitre32-login.conf DESTINATION "${CMAKE_INSTALL_PREFIX}/lib/sysusers.d")
+endif()

@@ -18,7 +18,7 @@
 
 namespace Vitre {
 
-VistaWindow::VistaWindow(GreetdClient& client, QList<Session> sessions, QStringList const& users, QString state, QStringList importCommand)
+VistaWindow::VistaWindow(LogonClient& client, QList<Session> sessions, QStringList const& users, QString state, QStringList importCommand)
     : m_client(client)
     , m_sessions(std::move(sessions))
     , m_state(std::move(state))
@@ -68,8 +68,8 @@ VistaWindow::VistaWindow(GreetdClient& client, QList<Session> sessions, QStringL
             new StatusMessages::StoppingServices(this, [this](QString const& text) { ShowStatus(text); });
         QTimer::singleShot(800, this, [this, action] { Power::Do(action, this, [this] { ShowEverybody(); }); });
     });
-    connect(&client, &GreetdClient::Told, this, [this](QString const& text) { m_told = text; });
-    connect(&client, &GreetdClient::Asked, this, [this](QString const& question, bool isSecret) {
+    connect(&client, &LogonClient::Told, this, [this](QString const& text) { m_told = text; });
+    connect(&client, &LogonClient::Asked, this, [this](QString const& question, bool isSecret) {
         bool ok = false;
         auto const answer = QInputDialog::getText(this, windowTitle(), question, isSecret ? QLineEdit::Password : QLineEdit::Normal, {}, &ok);
         if (ok) {
@@ -79,9 +79,9 @@ VistaWindow::VistaWindow(GreetdClient& client, QList<Session> sessions, QStringL
             Ask();
         }
     }, Qt::QueuedConnection);
-    connect(&client, &GreetdClient::Refused, this, [this] { Refuse(tr("The user name or password is incorrect."), true); }, Qt::QueuedConnection);
-    connect(&client, &GreetdClient::Failed, this, [this](QString const& why) { Refuse(tr("You could not be logged on: %1").arg(why), true); }, Qt::QueuedConnection);
-    connect(&client, &GreetdClient::Started, this, [this] {
+    connect(&client, &LogonClient::Refused, this, [this] { Refuse(tr("The user name or password is incorrect."), true); }, Qt::QueuedConnection);
+    connect(&client, &LogonClient::Failed, this, [this](QString const& why) { Refuse(tr("You could not be logged on: %1").arg(why), true); }, Qt::QueuedConnection);
+    connect(&client, &LogonClient::Started, this, [this] {
         if (!m_isImporting) {
             // Those of the last time stay, such as of the orb.
             auto remembered = ConfigFile::Load(m_state.toStdString()).value_or(ConfigFile {});

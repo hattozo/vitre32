@@ -170,7 +170,7 @@ private:
         if (service.isEmpty() || (!isStartup && (!m_acts.contains(act) || !m_acts[act]->isEnabled())))
             return;
         // These carry the desktop itself.
-        static QStringList const s_needed { QStringLiteral("dbus.service"), QStringLiteral("dbus-broker.service"), QStringLiteral("systemd-logind.service"), QStringLiteral("greetd.service"), QStringLiteral("display-manager.service"), QStringLiteral("systemd-udevd.service"), QStringLiteral("systemd-journald.service"), QStringLiteral("polkit.service") };
+        static QStringList const s_needed { QStringLiteral("dbus.service"), QStringLiteral("dbus-broker.service"), QStringLiteral("systemd-logind.service"), QStringLiteral("vitre32-logon.service"), QStringLiteral("display-manager.service"), QStringLiteral("systemd-udevd.service"), QStringLiteral("systemd-journald.service"), QStringLiteral("polkit.service") };
         if (act != QLatin1String("start") && act != QLatin1String("enable") && act != QLatin1String("thaw") && s_needed.contains(service)
             && QMessageBox::warning(this, Tr("Services"), Tr("The desktop needs \"%1\". Without it, your session may end, and what is not saved is lost. Do you want to go on?").arg(service), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
             return;

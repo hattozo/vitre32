@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: BSD-2-Clause
-# The login screen of Vitre32, which greetd starts. See greetd.toml.
+# The login screen of Vitre32, which LogonManager starts.
 set -eu
 # The console is seen for a moment whenever one session follows another, so
 # leave nothing there. The messages are in: journalctl -t vitre32-login
@@ -23,7 +23,7 @@ if [ "${1:-}" = --import ]; then
     exec "@VITRE_PROGRAMS@/WindowServer" -- "@VITRE_PROGRAMS@/Setup" --login-screen
 fi
 if [ "${1:-}" = --second ]; then
-    # Beside the session of somebody else, see vitre32-switch-user.socket
+    # Beside the session of somebody else, for "Switch User"
     export VITRE_SECOND_LOGIN=1
 fi
 # Written by that wizard: screens and keyboard

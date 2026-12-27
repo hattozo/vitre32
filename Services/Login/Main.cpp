@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// The login screen, which runs as the session of a WindowServer. greetd tells
-// it in $GREETD_SOCK where to find it.
+// The login screen, which runs as the session of a WindowServer. LogonManager
+// tells it in $VITRE_LOGON_SOCKET where to find it.
 #include "LoginWindow.h"
 #include "OrbWindow.h"
 #include "VistaWindow.h"
@@ -28,7 +28,7 @@ int main(int argc, char** argv)
     app.setDesktopFileName(QStringLiteral("org.vitre32.Login"));
     app.setQuitOnLastWindowClosed(false);
 
-    GreetdClient client(qEnvironmentVariable("GREETD_SOCK"));
+    LogonClient client(qEnvironmentVariable("VITRE_LOGON_SOCKET"));
     auto const directory = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + QStringLiteral("/Vitre32");
     QDir().mkpath(directory);
     QStringList import;
@@ -37,7 +37,7 @@ int main(int argc, char** argv)
     auto const state = directory + QStringLiteral("/Login.ini");
     auto const sessions = LoadSessions();
     auto const users = UserNames();
-    // Only one of them exists at a time, as both listen to greetd.
+    // Only one of them exists at a time, as both listen to LogonManager.
     std::unique_ptr<QWidget> window;
     std::function<void(bool)> open = [&](bool welcome) {
         window.reset();

@@ -2,6 +2,7 @@
 // The wizard for the login screen, with a sudo that only pretends.
 #include <SetupWizard.h>
 
+#include <QCheckBox>
 #include <QAbstractButton>
 #include <QFile>
 #include <QLabel>
@@ -151,7 +152,7 @@ private Q_SLOTS:
         QFETCH(QByteArray, status);
         QFETCH(QByteArray, wanted);
         auto const helper = m_directory.filePath("bin/SetUpLogin");
-        Write(helper, "#!/bin/sh\necho " + status + "\n");
+        Write(helper, "#!/bin/sh\necho " + status + "\n"); // for the boot screen, too
         QFile::setPermissions(helper, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
         qputenv("VITRE_TEST_LOGIN_HELPER", helper.toUtf8());
         auto const shared = m_directory.filePath("shared.ini");
@@ -185,10 +186,65 @@ private Q_SLOTS:
             QVERIFY(file.open(QIODevice::ReadOnly));
             auto const arguments = file.readAll();
             QVERIFY(arguments.contains(helper.toUtf8() + ' ' + wanted));
+            QCOMPARE(arguments.contains("boot-screen on"), status == "off");
             // The artwork goes along.
             QCOMPARE(arguments.contains("data/Vitre32/Windows/2000"), status == "off");
         }
         qunsetenv("VITRE_TEST_LOGIN_HELPER");
+    }
+
+    // The boot screen is a choice of its own, and nobody has to have it.
+    void offersTheBootScreen()
+    {
+        if (!QFileInfo(QStringLiteral("/run/systemd/system")).isDir())
+            QSKIP("only with systemd");
+        auto const helper = m_directory.filePath("bin/SetUpLogin");
+        auto const begin = [&](QByteArray const& login, QByteArray const& boot) {
+            Write(helper, "#!/bin/sh\nif [ \"$1\" = boot-screen ]; then echo " + boot + "; else echo " + login + "; fi\n");
+            QFile::setPermissions(helper, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+            QFile::remove(m_directory.filePath("arguments"));
+        };
+        auto const change = [&](SetupWizard& wizard, bool isOn) {
+            wizard.show();
+            for (int i = 0; i < 10 && wizard.currentId() != int(SetupWizard::Login); ++i)
+                wizard.next();
+            if (auto const choices = wizard.currentPage()->findChildren<QRadioButton*>(); !choices.isEmpty())
+                choices.at(1)->click(); // our login screen
+            auto* box = wizard.currentPage()->findChild<QCheckBox*>();
+            bool const was = box->isChecked();
+            box->setChecked(isOn);
+            wizard.next();
+            wizard.currentPage()->findChild<QLineEdit*>()->setText("secret");
+            wizard.button(QWizard::NextButton)->click();
+            for (int i = 0; i < 100 && wizard.currentId() != int(SetupWizard::Finished); ++i)
+                QTest::qWait(20);
+            QFile file(m_directory.filePath("arguments"));
+            return QPair { was, file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray() };
+        };
+        qputenv("VITRE_TEST_LOGIN_HELPER", helper.toUtf8());
+        auto const shared = m_directory.filePath("shared.ini");
+        Write(shared, "[Shell]\nEdition=2000\n");
+        qputenv("VITRE_TEST_LOGIN_SETTINGS", shared.toUtf8());
+        begin("off", "off");
+        {
+            SetupWizard wizard; // it is suggested, but not taken
+            auto const [was, arguments] = change(wizard, false);
+            QVERIFY(was && arguments.contains(" enable") && !arguments.contains("boot-screen"));
+        }
+        begin("on", "on");
+        {
+            SetupWizard wizard; // it is there, and is not wanted any more
+            auto const [was, arguments] = change(wizard, false);
+            QVERIFY(was && arguments.contains("boot-screen off") && !arguments.contains("enable"));
+        }
+        begin("on", "off");
+        {
+            SetupWizard wizard;
+            auto const [was, arguments] = change(wizard, true);
+            QVERIFY(!was && arguments.contains("boot-screen on") && !arguments.contains("enable"));
+        }
+        qunsetenv("VITRE_TEST_LOGIN_HELPER");
+        qunsetenv("VITRE_TEST_LOGIN_SETTINGS");
     }
 
     // Whoever chooses another version needn't change the login screen by hand.

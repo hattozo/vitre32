@@ -14,13 +14,13 @@ BuildRequires:  cmake ninja-build gcc-c++ pkgconf wayland-devel wayland-protocol
 BuildRequires:  qt6-qtbase-devel qt6-qtbase-private-devel qt6-qtwayland-devel qt6-qtmultimedia-devel qt6-qtsvg-devel
 BuildRequires:  pkgconfig(wlroots-0.20) pkgconfig(wayland-server) pkgconfig(xkbcommon) pkgconfig(libinput)
 BuildRequires:  pkgconfig(libdrm) pkgconfig(gbm) pkgconfig(pixman-1) pkgconfig(pangocairo) pkgconfig(fontconfig)
-BuildRequires:  pkgconfig(libpng) pkgconfig(xcb) pkgconfig(xcb-ewmh) pkgconfig(xcb-icccm) pkgconfig(egl) pkgconfig(glesv2) pkgconfig(libpipewire-0.3)
+BuildRequires:  pkgconfig(freetype2) pkgconfig(libpng) pkgconfig(xcb) pkgconfig(xcb-ewmh) pkgconfig(xcb-icccm) pkgconfig(egl) pkgconfig(glesv2) pkgconfig(libpipewire-0.3)
 BuildRequires:  pam-devel
 # It uses parts of Qt that change with every version.
 %{?_qt6:Requires: %{_qt6}%{?_isa} = %{_qt6_version}}
 Requires:       xorg-x11-server-Xwayland dbus-daemon adwaita-icon-theme shared-mime-info 7zip
 Recommends:     xdg-desktop-portal pipewire wireplumber qt6-qtsvg qt6-qtmultimedia
-Suggests:       greetd alsa-utils ffmpeg-free polkit wine fluidsynth fluid-soundfont-gm ddcutil ntfsprogs
+Suggests:       alsa-utils ffmpeg-free polkit wine fluidsynth fluid-soundfont-gm ddcutil ntfsprogs
 
 %description
 A desktop environment with its own compositor, taskbar, Explorer, Control Panel,
@@ -38,6 +38,9 @@ that you own.
 %install
 %cmake_install
 
+%preun
+if [ "$1" = 0 ]; then %{_prefix}/lib/Vitre32/SetUpLogin disable || :; fi
+
 %post
 %{_prefix}/lib/Vitre32/SetUpLogin update || :
 
@@ -45,10 +48,15 @@ that you own.
 %license LICENSE Licenses
 %{_bindir}/vitre32
 %{_bindir}/vitre32-login
-%{_prefix}/lib/systemd/system/vitre32-switch-user*
+%{_prefix}/lib/systemd/system/vitre32-logon.service
+%{_prefix}/lib/systemd/system/vitre32-boot-screen.service
+%{_prefix}/lib/systemd/system/emergency.service.d/vitre32.conf
+%{_prefix}/lib/systemd/system/rescue.service.d/vitre32.conf
+%{_prefix}/lib/dracut/modules.d/90vitre32
+%{_prefix}/lib/initcpio
+%{_datadir}/initramfs-tools
+%{_prefix}/lib/sysusers.d/vitre32-login.conf
 %{_prefix}/lib/systemd/system/vitre32-keep-screen.service
-%{_prefix}/lib/systemd/system/greetd.service.wants/vitre32-keep-screen.service
-%{_prefix}/lib/systemd/system/sockets.target.wants/vitre32-switch-user.socket
 %{_prefix}/lib/Vitre32
 %{_libdir}/libVitre32QtTheme.so*
 %{_libdir}/qt6/plugins/*/*vitre32*.so

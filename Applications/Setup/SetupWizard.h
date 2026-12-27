@@ -37,6 +37,8 @@ public:
     QString Iso;     // empty to go on without
     // Whether to change the login screen of the computer
     enum class LoginChange { None, Enable, Disable, Match } ChangeLogin { LoginChange::None };
+    // And whether the computer shows the boot screen of that version while it starts
+    enum class BootChange { None, On, Off } ChangeBoot { BootChange::None };
 
     // What the pages chose, and that this has been done.
     QLabel* m_finished; // the text of the last page
@@ -119,7 +121,9 @@ private:
     QRadioButton* m_keep;
     QRadioButton* m_match; // the version that was just chosen
     QLabel* m_matchText;
+    QCheckBox* m_boot;
     bool m_isOn;
+    bool m_isBootOn;
 };
 
 // Asks for the password of an administrator, for sudo.

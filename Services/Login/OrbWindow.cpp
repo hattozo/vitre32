@@ -37,7 +37,9 @@ bool OrbWindow::IsWanted()
 {
     if (!LogonView::IsAvailable() || (ImportedBitmap("Orb1").isNull() && ImportedBitmap("BootFlag").isNull()))
         return false;
-    // Windows 7 has another one, which begins before anything of ours can run.
+    // What Windows 7 shows in its place belongs to the boot screen, which may have done so.
+    if (XdgPaths::IsSince("7") && qEnvironmentVariableIsSet("VITRE_HAD_BOOT_SCREEN"))
+        return false;
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
     return settings.GetBool("Login", "ShowOrb").value_or(XdgPaths::Edition() == "Vista");
 }

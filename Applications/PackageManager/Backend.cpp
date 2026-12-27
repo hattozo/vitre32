@@ -216,7 +216,7 @@ public:
         }
         return {};
     }
-    QStringList Vital() const override { return { "pacman", "glibc", "bash", "systemd", "filesystem", "linux", "sudo", "greetd" }; }
+    QStringList Vital() const override { return { "pacman", "glibc", "bash", "systemd", "filesystem", "linux", "sudo" }; }
 };
 
 // What other users of Arch Linux offer: not packages, but scripts that build them. The list
@@ -441,7 +441,7 @@ public:
         }
         return {};
     }
-    QStringList Vital() const override { return { "apt", "dpkg", "libc6", "bash", "systemd", "sudo", "greetd" }; }
+    QStringList Vital() const override { return { "apt", "dpkg", "libc6", "bash", "systemd", "sudo" }; }
 };
 
 // What Fedora and openSUSE have in common
@@ -475,7 +475,7 @@ public:
         return owners;
     }
     bool SimulationNeedsRoot() const override { return true; }
-    QStringList Vital() const override { return { "rpm", "dnf", "dnf5", "zypper", "glibc", "bash", "systemd", "sudo", "greetd" }; }
+    QStringList Vital() const override { return { "rpm", "dnf", "dnf5", "zypper", "glibc", "bash", "systemd", "sudo" }; }
 };
 
 class Dnf final : public Rpm {
@@ -759,7 +759,7 @@ public:
         }
         return {};
     }
-    QStringList Vital() const override { return { "apk-tools", "musl", "busybox", "alpine-base", "greetd" }; }
+    QStringList Vital() const override { return { "apk-tools", "musl", "busybox", "alpine-base" }; }
 };
 
 // The BSDs list packages alike: "name-1.2  What it is"
@@ -883,7 +883,7 @@ public:
         }
         return {};
     }
-    QStringList Vital() const override { return { "pkg", "sudo", "greetd" }; }
+    QStringList Vital() const override { return { "pkg", "sudo" }; }
 };
 
 class OpenBsdPkg final : public Bsd {

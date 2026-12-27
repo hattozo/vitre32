@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-#include "GreetdClient.h"
+#include "LogonClient.h"
 #include "Sessions.h"
 
 #include <LibVitreShell/LogonView.h>
@@ -14,7 +14,7 @@ class VistaWindow final : public LogonView {
     Q_OBJECT
 public:
     // As for LoginWindow
-    VistaWindow(GreetdClient&, QList<Session>, QStringList const& users, QString state, QStringList importCommand);
+    VistaWindow(LogonClient&, QList<Session>, QStringList const& users, QString state, QStringList importCommand);
 
 Q_SIGNALS:
     void LoggedOn();
@@ -39,7 +39,7 @@ private:
     void Refuse(QString const& why, bool isError);
     void FillOptions();
 
-    GreetdClient& m_client;
+    LogonClient& m_client;
     QList<Session> const m_sessions;
     QString const m_state;
     QStringList const m_importCommand;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-#include "GreetdClient.h"
+#include "LogonClient.h"
 #include "Sessions.h"
 
 #include <QPixmap>
@@ -19,7 +19,7 @@ class WelcomeWindow final : public QWidget {
     Q_OBJECT
 public:
     // As for LoginWindow
-    WelcomeWindow(GreetdClient&, QList<Session>, QStringList const& users, QString state);
+    WelcomeWindow(LogonClient&, QList<Session>, QStringList const& users, QString state);
 
 Q_SIGNALS:
     void LoggedOn();
@@ -56,7 +56,7 @@ private:
     int Visible() const; // how many tiles fit
     int At(QPoint) const;
 
-    GreetdClient& m_client;
+    LogonClient& m_client;
     QList<Session> const m_sessions;
     QString const m_state;
     QList<User> m_users;

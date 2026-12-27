@@ -26,6 +26,15 @@ vitre_add_test(TestVT SOURCES VT/TestVT.cpp LIBRARIES LibVitreVT)
 vitre_add_test(TestCalculator SOURCES Calculator/TestCalculator.cpp "${PROJECT_SOURCE_DIR}/Applications/Calculator/Calculator.cpp" "${PROJECT_SOURCE_DIR}/Applications/Calculator/SevenEngine.cpp" LIBRARIES LibVitreCore)
 target_include_directories(TestCalculator PRIVATE "${PROJECT_SOURCE_DIR}/Applications/Calculator")
 
+if(TARGET LogonManager)
+    vitre_add_test(TestLogonManager SOURCES LogonManager/TestLogonManager.cpp LIBRARIES LibVitreCore)
+    target_compile_definitions(TestLogonManager PRIVATE VITRE_LOGON_MANAGER="$<TARGET_FILE:LogonManager>")
+    add_dependencies(TestLogonManager LogonManager)
+endif()
+if(TARGET BootScenes)
+    vitre_add_test(TestBootScreen SOURCES BootScreen/TestBootScreen.cpp LIBRARIES BootScenes)
+endif()
+
 find_package(Qt6 REQUIRED COMPONENTS Test)
 vitre_add_test(TestStyle
     SOURCES Style/TestStyle.cpp Style/Gallery.cpp
@@ -68,8 +77,8 @@ set_property(TEST TestNotepad APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offsc
 
 find_package(Qt6 REQUIRED COMPONENTS Network)
 set(login "${PROJECT_SOURCE_DIR}/Services/Login")
-vitre_add_test(TestLogin SOURCES Login/TestLogin.cpp ${login}/GreetdClient.cpp ${login}/LoginWindow.cpp ${login}/WelcomeWindow.cpp ${login}/VistaWindow.cpp ${login}/OrbWindow.cpp ${login}/Sessions.cpp
-    LIBRARIES LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::DBus Qt6::Network Qt6::Widgets Qt6::Test)
+vitre_add_test(TestLogin SOURCES Login/TestLogin.cpp ${login}/LogonClient.cpp ${login}/LoginWindow.cpp ${login}/WelcomeWindow.cpp ${login}/VistaWindow.cpp ${login}/OrbWindow.cpp ${login}/Sessions.cpp
+    LIBRARIES LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::DBus Qt6::Widgets Qt6::Test)
 target_include_directories(TestLogin PRIVATE "${login}")
 set_target_properties(TestLogin PROPERTIES AUTOMOC ON)
 set_property(TEST TestLogin APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

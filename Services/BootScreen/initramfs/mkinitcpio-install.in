@@ -1,0 +1,23 @@
+#!/bin/bash
+# SPDX-License-Identifier: BSD-2-Clause
+# The boot screen of Vitre32 in an image of mkinitcpio. SetUpLogin turns it on.
+
+build() {
+    [[ -r /var/lib/Vitre32/BootPictures ]] || return 0
+    add_binary "@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/BootScreen"
+    add_file /var/lib/Vitre32/BootPictures
+    if [[ -e "$BUILDROOT/usr/lib/systemd/systemd" ]]; then
+        add_systemd_unit vitre32-boot-screen.service
+        add_symlink /usr/lib/systemd/system/sysinit.target.wants/vitre32-boot-screen.service ../vitre32-boot-screen.service
+        local unit
+        for unit in emergency rescue; do
+            add_file "/usr/lib/systemd/system/$unit.service.d/vitre32.conf"
+        done
+    else
+        add_runscript
+    fi
+}
+
+help() {
+    echo "Shows the boot screen of Vitre32. Without systemd, it has to come after hooks that ask for passwords."
+}

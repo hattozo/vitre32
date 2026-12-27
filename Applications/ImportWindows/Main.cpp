@@ -5,10 +5,29 @@
 #include <LibVitreImport/Share.h>
 #include <LibVitreImport/VisualStyle.h>
 
+#include <cstdlib>
 #include <iostream>
 #include <string_view>
+#include <sys/wait.h>
+#include <unistd.h>
 
 using namespace Vitre;
+
+// The boot screen has the look of the login screen, so it changes along with it.
+static void RenewBootScreen()
+{
+    std::error_code ec;
+    auto const setup = std::filesystem::path(std::filesystem::read_symlink("/proc/self/exe", ec)).parent_path() / "SetUpLogin";
+    if (ec || ::geteuid() != 0 || std::getenv("VITRE_SETTING_UP") || !std::filesystem::exists(setup, ec))
+        return;
+    std::cout << std::flush;
+    if (pid_t const id = ::fork(); id == 0) {
+        ::execl(setup.c_str(), "SetUpLogin", "renew-boot-screen", nullptr);
+        ::_exit(127);
+    } else if (id > 0) {
+        ::waitpid(id, nullptr, 0);
+    }
+}
 
 int main(int argc, char** argv)
 {
@@ -41,15 +60,18 @@ int main(int argc, char** argv)
             std::cout << "Copied to " << shared.string() << '\n';
             if (arguments.size() >= 3)
                 Import::ShareSettings(arguments[2], Import::LoginSettings, shared.filename().string(), arguments.size() == 4 ? std::filesystem::path(arguments[3]) : std::filesystem::path());
+            RenewBootScreen();
             return 0;
         }
         if (arguments.size() == 2 && arguments[0] == "--share-newer") {
             if (int const count = Import::ShareNewer(arguments[1]); count > 0)
                 std::cout << "The login screen has the newer artwork of " << count << " version(s) of Windows\n";
+            RenewBootScreen();
             return 0;
         }
         if ((arguments.size() == 2 || arguments.size() == 3) && arguments[0] == "--share-settings") {
             Import::ShareSettings(arguments[1], Import::LoginSettings, {}, arguments.size() == 3 ? std::filesystem::path(arguments[2]) : std::filesystem::path());
+            RenewBootScreen();
             return 0;
         }
         std::filesystem::path target;

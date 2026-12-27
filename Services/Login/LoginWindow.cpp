@@ -24,7 +24,7 @@
 
 namespace Vitre {
 
-LoginWindow::LoginWindow(GreetdClient& client, QList<Session> sessions, QStringList const& users, QString state, QStringList importCommand)
+LoginWindow::LoginWindow(LogonClient& client, QList<Session> sessions, QStringList const& users, QString state, QStringList importCommand)
     : m_client(client)
     , m_sessions(std::move(sessions))
     , m_state(std::move(state))
@@ -112,11 +112,11 @@ LoginWindow::LoginWindow(GreetdClient& client, QList<Session> sessions, QStringL
     connect(m_import, &QPushButton::clicked, this, &LoginWindow::Import);
     connect(m_shutDown, &QPushButton::clicked, this, [this] { ShutDown(this); });
     connect(m_options, &QPushButton::clicked, this, [this] { ShowOptions(m_session->isHidden()); });
-    connect(&client, &GreetdClient::Told, this, [this](QString const& text) {
+    connect(&client, &LogonClient::Told, this, [this](QString const& text) {
         m_message->setText(text);
         m_message->show();
     });
-    connect(&client, &GreetdClient::Asked, this, [this](QString const& question, bool isSecret) {
+    connect(&client, &LogonClient::Asked, this, [this](QString const& question, bool isSecret) {
         bool ok = false;
         auto const answer = QInputDialog::getText(this, windowTitle(), question, isSecret ? QLineEdit::Password : QLineEdit::Normal, {}, &ok);
         if (ok) {
@@ -126,19 +126,19 @@ LoginWindow::LoginWindow(GreetdClient& client, QList<Session> sessions, QStringL
             SetBusy(false);
         }
     }, Qt::QueuedConnection);
-    connect(&client, &GreetdClient::Refused, this, [this] {
+    connect(&client, &LogonClient::Refused, this, [this] {
         SetBusy(false);
         QMessageBox::warning(this, tr("Logon Message"), tr("The system could not log you on. Make sure your User name is correct, then type your password again. Letters in passwords must be typed using the correct case."));
         m_password->clear();
         m_password->setFocus();
     }, Qt::QueuedConnection);
-    connect(&client, &GreetdClient::Failed, this, [this](QString const& why) {
+    connect(&client, &LogonClient::Failed, this, [this](QString const& why) {
         SetBusy(false);
         QMessageBox::critical(this, tr("Logon Message"), tr("You could not be logged on: %1").arg(why));
         m_password->clear();
         m_password->setFocus();
     }, Qt::QueuedConnection);
-    connect(&client, &GreetdClient::Started, this, [this] {
+    connect(&client, &LogonClient::Started, this, [this] {
         ConfigFile state;
         state.Set("Last", "User", m_user->text().trimmed().toStdString());
         state.Set("Last", "Session", m_sessions.value(m_session->currentIndex()).id.toStdString());

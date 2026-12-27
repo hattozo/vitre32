@@ -28,7 +28,7 @@ namespace Vitre::Import {
 namespace fs = std::filesystem;
 
 // Raise it when an earlier import lacks something that programs rely on.
-static constexpr char const* s_formatVersion = "29"; // raise it when an import gives more than before
+static constexpr char const* s_formatVersion = "30"; // raise it when an import gives more than before
 
 static std::optional<fs::path> FindIn(fs::path const& directory, std::string_view name)
 {
@@ -682,7 +682,20 @@ private:
                 throw Error(item.file + " has no bitmap " + item.resource);
             auto const to = m_out / "Bitmaps" / (item.names[0] + ".png");
             fs::create_directories(to.parent_path());
-            WritePng(isFile ? ReadBmp(*data) : ReadDib(*data), to);
+            // Those that Windows shows while it starts have no colors of their own. They have
+            // those of another one, in which they begin somewhere.
+            std::vector<std::uint8_t> colored;
+            if (item.position > 0) {
+                auto const colors = file.Find({ PortableExecutable::Bitmap, {} }, { std::uint32_t(item.position), {} });
+                if (!colors || item.last < 0 || item.last >= 16 || data->U32(0) != 40 || colors->U32(0) != 40 || data->U16(14) != 4 || colors->U16(14) != 4)
+                    throw Error(item.file + " has other colors for the bitmap " + item.resource + " than expected");
+                auto const unused = std::size_t(item.last);
+                auto const table = colors->Slice(40 + 4 * unused, 4 * (16 - unused));
+                (void)data->Slice(40, 64);
+                colored.assign(data->Data(), data->Data() + data->Size());
+                std::copy_n(table.Data(), table.Size(), colored.begin() + 40);
+            }
+            WritePng(isFile ? ReadBmp(*data) : ReadDib(colored.empty() ? *data : Bytes(colored)), to);
         });
     }
 

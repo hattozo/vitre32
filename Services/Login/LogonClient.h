@@ -1,20 +1,25 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-#include <QJsonObject>
-#include <QLocalSocket>
+#include <LibVitreCore/LogonMessage.h>
+
+#include <QObject>
+#include <QSocketNotifier>
 #include <QStringList>
+
+#include <memory>
 
 namespace Vitre {
 
-// Speaks with greetd, see greetd-ipc(7): it asks questions, usually one for the
+// Speaks with LogonManager (LogonMessage.h): it asks questions, usually one for the
 // password, and then starts a session.
-class GreetdClient final : public QObject {
+class LogonClient final : public QObject {
     Q_OBJECT
 public:
-    explicit GreetdClient(QString const& socket, QObject* parent = nullptr);
+    explicit LogonClient(QString const& socket, QObject* parent = nullptr);
+    ~LogonClient() override;
 
-    bool IsUsable() const { return m_socket.state() == QLocalSocket::ConnectedState; }
+    bool IsUsable() const { return m_socket >= 0; }
     bool IsBusy() const { return m_state != State::Idle; }
 
     // Logs this user in, and starts the command once everything is right.
@@ -31,16 +36,16 @@ Q_SIGNALS:
     void Started(); // the login screen has to end now
 
 private:
-    enum class State { Idle, Creating, Answering, Starting, Cancelling };
+    enum class State { Idle, Checking, Starting, Cancelling };
 
-    void Send(QJsonObject const&);
+    void Send(QStringList const&);
     void Read();
-    void Received(QJsonObject const&);
-    void Respond(QJsonValue const&);
+    void Received(Logon::Message const&);
     void Forget();
+    void HangUp();
 
-    QLocalSocket m_socket;
-    QByteArray m_data;
+    int m_socket { -1 };
+    std::unique_ptr<QSocketNotifier> m_notifier;
     State m_state { State::Idle };
     QString m_password;
     QStringList m_command;

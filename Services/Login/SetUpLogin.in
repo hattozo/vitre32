@@ -2,17 +2,21 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Makes Vitre32's login screen the one of this computer, or goes back:
 #   SetUpLogin status                       prints "on" or "off"
-#   SetUpLogin enable [IMPORT [SETTINGS]]   as root; installs greetd if needed, and
-#                                           gives the login screen this artwork
+#   SetUpLogin enable [IMPORT [SETTINGS]]   as root; also gives the login screen this artwork
 #   SetUpLogin disable                      as root; the one from before
 #   SetUpLogin update                       as root; what newer versions need
+#   SetUpLogin boot-screen on|off|status    as root; what is to be seen before that. It
+#                                           needs our login screen
+#   SetUpLogin renew-boot-screen            as root; after the login screen has changed
 # Everything takes effect with the next start of the computer.
 set -eu
 
-config=/etc/greetd/config.toml
 units=/etc/systemd/system
-extra=$units/greetd.service.d/vitre32.conf
-state=/etc/greetd/before-vitre32 # the login service and the target from before
+unit=vitre32-logon.service
+user=vitre32-login # brought by sysusers.d
+places=/var/lib/Vitre32
+state=$places/BeforeLogin # the login service and the target from before
+programs="@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32"
 
 fail() {
     echo "SetUpLogin: $*" >&2
@@ -26,35 +30,77 @@ current() {
     fi
 }
 
-is_on() { [ "$(current)" = greetd.service ] && grep -q '^command *=.*vitre32-login' "$config" 2>/dev/null; }
+is_on() { [ "$(current)" = "$unit" ]; }
 
-# The wallet of KDE and the keyring of GNOME have the password of the user, and
-# open with the logon, as with other login screens. Without them these lines
-# mean nothing, hence the dashes.
-pam=/etc/pam.d/greetd
-mark='# Vitre32: open the wallet'
-open_wallet() {
-    [ -f "$pam" ] && ! grep -q 'pam_kwallet\|pam_gnome_keyring' "$pam" || return 0
-    cat >>"$pam" <<EOF
--auth       optional     pam_kwallet5.so $mark
--auth       optional     pam_gnome_keyring.so $mark
--session    optional     pam_kwallet5.so auto_start $mark
--session    optional     pam_gnome_keyring.so auto_start $mark
+# What PAM does for a logon is a matter of each system, so these files go through
+# its own ones. Whoever changes them removes the first line, and they stay.
+pam=/etc/pam.d
+mark='#%PAM-1.0 (from Vitre32, which renews this file as long as this line is there)'
+write_pam() {
+    [ ! -e "$pam/$1" ] || [ "$(head -n 1 "$pam/$1")" = "$mark" ] || return 0
+    {
+        echo "$mark"
+        cat
+    } >"$pam/$1.new"
+    chmod 644 "$pam/$1.new"
+    mv "$pam/$1.new" "$pam/$1"
+}
+has_pam() { [ -r "$pam/$1" ] || [ -r "/usr/lib/pam.d/$1" ]; }
+set_up_pam() {
+    # The keyring of the kernel and who has logged on, where the files below lack them
+    more=
+    if has_pam system-local-login; then
+        files="system-local-login system-local-login system-local-login system-local-login" # Arch Linux
+    elif has_pam common-auth; then
+        files="common-auth common-account common-password common-session" # Debian, openSUSE
+        more="session required pam_loginuid.so
+session optional pam_keyinit.so force revoke
+session required pam_limits.so
+session required pam_env.so"
+    elif has_pam password-auth; then
+        files="password-auth password-auth password-auth password-auth" # Fedora
+        more="session required pam_loginuid.so
+session optional pam_keyinit.so force revoke"
+    elif has_pam login; then
+        files="login login login login"
+    else
+        fail "it is not known how this system checks passwords"
+    fi
+    # shellcheck disable=SC2086
+    set -- $files
+    # The wallet of KDE and the keyring of GNOME have the password of the user, and
+    # open with the logon. Without them these lines mean nothing, hence the dashes.
+    write_pam vitre32-logon <<EOF
+auth requisite pam_nologin.so
+auth include $1
+-auth optional pam_kwallet5.so
+-auth optional pam_gnome_keyring.so
+account include $2
+password include $3
+${more:+$more
+}session include $4
+-session optional pam_kwallet5.so auto_start
+-session optional pam_gnome_keyring.so auto_start
+EOF
+    # The login screen itself, which has no password
+    write_pam vitre32-greeter <<EOF
+auth required pam_permit.so
+account required pam_permit.so
+password required pam_deny.so
+session required pam_unix.so
+-session optional pam_systemd.so
+session optional pam_env.so
 EOF
 }
-leave_wallet() { [ ! -f "$pam" ] || sed -i "/$mark\$/d" "$pam"; }
-
-# The user of the login screen has another name in Debian. What the package of
-# greetd brought says it, unless somebody has changed that.
-greeter() {
-    named=$(sed -n 's/^user *= *"\([^"]*\)".*/\1/p' "$config" 2>/dev/null | head -n 1)
-    for name in "$named" greeter _greetd greetd; do
-        if [ -n "$name" ] && [ "$name" != root ] && id "$name" >/dev/null 2>&1; then
-            echo "$name"
-            return
-        fi
+remove_pam() {
+    for file in "$pam/vitre32-logon" "$pam/vitre32-greeter"; do
+        [ ! -e "$file" ] || [ "$(head -n 1 "$file")" != "$mark" ] || rm -f "$file"
     done
-    return 1
+}
+
+make_user() {
+    id "$user" >/dev/null 2>&1 || systemd-sysusers vitre32-login.conf >&2 || true
+    id "$user" >/dev/null 2>&1 || fail "there is no user $user, and none could be made"
 }
 
 # The login screen has a copy of the artwork, which newer versions import more of. That
@@ -69,29 +115,88 @@ renew_artwork() {
 # What the login screen remembers, and where each user's sound goes, which it
 # needs for that of the start (StartSound.h). As in /tmp, everybody may write a
 # file into the second one, but not change those of others.
-places=/var/lib/Vitre32
 make_places() {
-    user=$(greeter) || return 0
-    mkdir -p "$places" && chmod 755 "$places" || return 0
-    mkdir -p "$places/Login" "$places/Sound" || return 0
-    chown "$user" "$places/Login" && chmod 755 "$places/Login" || true
-    chmod 1777 "$places/Sound" || true
+    mkdir -p "$places" && chmod 755 "$places"
+    mkdir -p "$places/Login" "$places/Sound"
+    chown -R "$user" "$places/Login"
+    chmod 755 "$places/Login"
+    chmod 1777 "$places/Sound"
 }
 
-install_greetd() {
-    if command -v pacman >/dev/null; then
-        pacman -S --needed --noconfirm greetd
-    elif command -v apt-get >/dev/null; then
-        # It would ask which login screen to use.
-        DEBIAN_FRONTEND=noninteractive apt-get install -y greetd
-    elif command -v dnf >/dev/null; then
-        dnf install -y greetd
-    elif command -v zypper >/dev/null; then
-        zypper --non-interactive install greetd
+# The boot screen has the look of the login screen. It is a part of the initramfs, which
+# is made anew whenever its pictures change.
+boot=$places/BootPictures
+share=/usr/local/share/Vitre32
+is_boot_on() { [ -e "$boot" ]; }
+
+# Fails if nothing has changed.
+make_boot_pictures() {
+    settings=$share/Login/Vitre32/Settings.ini
+    edition=$(sed -n '/^\[Shell\]/,/^\[/s/^Edition=//p' "$settings" 2>/dev/null | head -n 1)
+    edition=${edition:-2000}
+    fonts=$share/Windows/$edition/Fonts
+    [ -d "$fonts" ] || fonts=@CMAKE_INSTALL_FULL_DATADIR@/Vitre32/Fonts
+    if [ -r "$settings" ]; then set -- "$settings"; else set --; fi
+    "$programs/MakeBootScreen" "$edition" "$share/Windows/$edition/Bitmaps" "$fonts" "$boot.next" "$@" >&2 || return 1
+    if [ -e "$boot" ] && cmp -s "$boot" "$boot.next"; then
+        rm -f "$boot.next"
+        return 1
+    fi
+    mv "$boot.next" "$boot"
+}
+
+# All that make one replace the old image only once the new one is complete. Still, the
+# computer should not be turned off meanwhile.
+make_initramfs() {
+    set --
+    if command -v mkinitcpio >/dev/null; then
+        set -- mkinitcpio -P
+    elif command -v update-initramfs >/dev/null; then
+        set -- update-initramfs -u -k all
+    elif command -v dracut >/dev/null; then
+        set -- dracut --force --regenerate-all
     else
-        fail "greetd is not installed, and there is no known package manager to do so"
-    fi >&2
-    command -v greetd >/dev/null || fail "greetd could not be installed"
+        return 1
+    fi
+    systemd-inhibit --what=shutdown:sleep --who=Vitre32 --why="The boot screen is being set up" "$@" >&2
+}
+remove_boot_files() {
+    rm -f "$boot" /etc/mkinitcpio.conf.d/vitre32.conf /etc/dracut.conf.d/vitre32.conf
+}
+turn_boot_screen_on() {
+    if command -v mkinitcpio >/dev/null; then
+        mkdir -p /etc/mkinitcpio.conf.d
+        printf '%s\n' '# From Vitre32: its boot screen' 'HOOKS+=(vitre32)' >/etc/mkinitcpio.conf.d/vitre32.conf
+    elif command -v dracut >/dev/null && ! command -v update-initramfs >/dev/null; then
+        mkdir -p /etc/dracut.conf.d
+        printf '%s\n' '# From Vitre32: its boot screen' 'add_dracutmodules+=" vitre32 "' >/etc/dracut.conf.d/vitre32.conf
+    elif ! command -v update-initramfs >/dev/null; then
+        echo "SetUpLogin: no boot screen, as it is not known how this system makes its initramfs" >&2
+        return 1
+    fi
+    mkdir -p "$places"
+    make_boot_pictures || is_boot_on || {
+        remove_boot_files
+        return 1
+    }
+    make_initramfs || {
+        # The old image is still there, but may not stay the only one that works.
+        remove_boot_files
+        make_initramfs || true
+        echo "SetUpLogin: the boot screen could not be turned on" >&2
+        return 1
+    }
+}
+turn_boot_screen_off() {
+    is_boot_on || return 0
+    remove_boot_files
+    make_initramfs || fail "the initramfs could not be made without the boot screen"
+}
+# In the background, as this takes a while
+renew_boot_screen() {
+    if is_boot_on && make_boot_pictures; then
+        systemd-run --quiet --collect --unit=vitre32-make-initramfs "$programs/SetUpLogin" make-initramfs >&2 || make_initramfs || true
+    fi
 }
 
 case ${1:-} in
@@ -99,87 +204,115 @@ status)
     if is_on; then echo on; else echo off; fi
     exit
     ;;
-enable | disable | update) ;;
+boot-screen)
+    case ${2:-} in
+    status)
+        if is_boot_on; then echo on; else echo off; fi
+        exit
+        ;;
+    on | off) ;;
+    *) set -- usage ;;
+    esac
+    ;;
+*) ;;
+esac
+case ${1:-} in
+enable | disable | update | boot-screen | renew-boot-screen | make-initramfs) ;;
 *)
-    echo "usage: SetUpLogin status | enable [IMPORT [SETTINGS]] | disable | update" >&2
+    echo "usage: SetUpLogin status | enable [IMPORT [SETTINGS]] | disable | update | boot-screen on|off|status" >&2
     exit 2
     ;;
 esac
 [ "$(id -u)" = 0 ] || fail "only root can do this"
+export VITRE_SETTING_UP=1 # ImportWindows leaves the boot screen to us
+case $1 in
+make-initramfs)
+    make_initramfs
+    exit
+    ;;
+renew-boot-screen)
+    renew_boot_screen
+    exit 0
+    ;;
+boot-screen)
+    if [ "$2" = off ]; then
+        turn_boot_screen_off
+        exit
+    fi
+    is_on || fail "the boot screen needs the login screen of Vitre32"
+    turn_boot_screen_on
+    exit
+    ;;
+esac
 if [ "$1" = update ]; then
-    if grep -q '^command *=.*vitre32-login' "$config" 2>/dev/null; then
-        open_wallet
-        make_places
-        renew_artwork
+    is_on || exit 0
+    make_user
+    set_up_pam
+    make_places
+    renew_artwork
+    if is_boot_on; then
+        # The program itself may be another one, too. pacman makes a new image anyway.
+        if command -v mkinitcpio >/dev/null; then make_boot_pictures || true; else make_boot_pictures || true && make_initramfs || true; fi
     fi
     exit 0
 fi
 [ -d /run/systemd/system ] || fail "this needs systemd"
 
-before=$(current)
 if [ "$1" = enable ]; then
+    before=$(current)
     # Before anything is changed.
-    command -v greetd >/dev/null || install_greetd
+    [ -x "$programs/LogonManager" ] || fail "LogonManager is missing"
+    make_user
+    set_up_pam
+    make_places
     if ! is_on; then
-        user=$(greeter) || fail "there is no user for the login screen, which the package of greetd should bring"
         target=$(systemctl get-default)
-        mkdir -p /etc/greetd
-        [ ! -e "$config" ] || cp -p "$config" "$config.before-vitre32"
-        printf '%s\n%s\n' "$before" "$target" >"$state"
+        # One that would start our login screen itself is nothing to go back to.
+        if [ "$before" = greetd.service ] && grep -q vitre32-login /etc/greetd/config.toml 2>/dev/null; then
+            echo >"$state"
+        else
+            echo "$before" >"$state"
+        fi
+        echo "$target" >>"$state"
         # Whatever goes wrong now, nobody may be left without a login screen.
         undo() {
-            if [ -e "$config.before-vitre32" ]; then mv "$config.before-vitre32" "$config"; else rm -f "$config"; fi
-            rm -f "$state"
-            systemctl disable greetd.service || true
+            systemctl disable "$unit" || true
             [ -z "$before" ] || systemctl enable "$before" || true
             systemctl set-default "$target" || true
-            rm -f "$extra"
-            rmdir "${extra%/*}" || true
+            rm -f "$state"
         } >&2
         trap undo EXIT
-        install -m 644 "@CMAKE_INSTALL_FULL_DATADIR@/Vitre32/greetd.toml" "$config"
-        sed -i "s/^user = .*/user = \"$user\"/" "$config"
-        # It is on the first console, which Debian leaves to a text logon.
-        mkdir -p "${extra%/*}"
-        printf '%s\n' '# From Vitre32' '[Unit]' 'After=getty@tty1.service' 'Conflicts=getty@tty1.service' >"$extra"
         # Otherwise a computer that starts with a text console goes on doing so.
         [ "$target" = graphical.target ] || systemctl set-default graphical.target >&2
-        [ -z "$before" ] || [ "$before" = greetd.service ] || systemctl disable "$before" >&2
-        systemctl enable greetd.service >&2
-        is_on || fail "greetd could not be turned on"
+        [ -z "$before" ] || systemctl disable "$before" >&2
+        systemctl enable "$unit" >&2
+        is_on || fail "the login screen could not be turned on"
         trap - EXIT
     fi
-    open_wallet
-    make_places
     if [ -n "${2:-}" ]; then
         # Without the artwork it looks plain, but works.
-        "@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/ImportWindows" --share "$2" ${3:+"$3"} >&2 || echo "SetUpLogin: the artwork could not be copied" >&2
+        "$programs/ImportWindows" --share "$2" ${3:+"$3"} >&2 || echo "SetUpLogin: the artwork could not be copied" >&2
     fi
 else
     is_on || exit 0
     old=
     target=
     [ ! -r "$state" ] || { read -r old && read -r target; } <"$state" || true
-    if [ -n "$old" ] && [ "$old" != greetd.service ]; then
+    if [ -n "$old" ] && [ "$old" != "$unit" ]; then
         systemctl cat "$old" >/dev/null 2>&1 || fail "$old is not installed any more"
-        systemctl disable greetd.service >&2
+        systemctl disable "$unit" >&2
         systemctl enable "$old" >&2 || {
-            systemctl enable greetd.service >&2
+            systemctl enable "$unit" >&2
             fail "$old could not be turned on"
         }
-    fi
-    if [ -z "$old" ]; then
+    else
         # There was none, so the text console comes back.
-        systemctl disable greetd.service >&2 || true
+        systemctl disable "$unit" >&2 || true
     fi
     case $target in ?*.target) systemctl set-default "$target" >&2 || true ;; esac
-    rm -f "$extra"
-    rmdir "${extra%/*}" 2>/dev/null || true
-    if [ -e "$config.before-vitre32" ]; then
-        mv "$config.before-vitre32" "$config"
-    fi
+    turn_boot_screen_off
+    remove_pam
     rm -f "$state"
-    leave_wallet
     rm -rf "$places/Login" "$places/Sound"
     rmdir "$places" 2>/dev/null || true
 fi

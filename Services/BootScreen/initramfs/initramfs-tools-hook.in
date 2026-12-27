@@ -1,0 +1,12 @@
+#!/bin/sh
+# SPDX-License-Identifier: BSD-2-Clause
+# The boot screen of Vitre32 in an image of initramfs-tools
+set -e
+if [ "${1:-}" = prereqs ]; then
+    exit 0
+fi
+. /usr/share/initramfs-tools/hook-functions
+[ -r /var/lib/Vitre32/BootPictures ] || exit 0
+copy_exec "@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/BootScreen"
+mkdir -p "$DESTDIR/var/lib/Vitre32"
+cp /var/lib/Vitre32/BootPictures "$DESTDIR/var/lib/Vitre32/"

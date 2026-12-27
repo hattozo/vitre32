@@ -1,0 +1,19 @@
+#!/bin/bash
+# SPDX-License-Identifier: BSD-2-Clause
+# The boot screen of Vitre32 in an image of dracut. SetUpLogin turns it on.
+
+# Only if somebody asks for it
+check() { return 255; }
+
+depends() { echo systemd; }
+
+install() {
+    [[ -r /var/lib/Vitre32/BootPictures ]] || return 0
+    inst_binary "@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/BootScreen"
+    inst_simple /var/lib/Vitre32/BootPictures
+    inst_simple "@VITRE_UNITS@/vitre32-boot-screen.service"
+    inst_simple "@VITRE_UNITS@/emergency.service.d/vitre32.conf"
+    inst_simple "@VITRE_UNITS@/rescue.service.d/vitre32.conf"
+    mkdir -p "$initdir@VITRE_UNITS@/sysinit.target.wants"
+    ln -sf ../vitre32-boot-screen.service "$initdir@VITRE_UNITS@/sysinit.target.wants/"
+}

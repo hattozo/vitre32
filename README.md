@@ -67,11 +67,18 @@ Packages for Debian need Debian 14 (testing) or sid, whether you built them or t
 ```sh
 vitre32 login-screen on
 ```
-This installs `greetd` if it is missing, writes its settings, turns off the login screen that you had and makes the computer start with this one. Don't do any of that by hand. It takes effect with the next start of the computer, and `vitre32 login-screen off` puts everything back. Vitre32 can only do this with systemd.
+It turns off the login screen that you had and makes the computer start with this one. It takes effect with the next start of the computer, and `vitre32 login-screen off` puts everything back. Vitre32 can only do this with systemd.
+
+**5. The boot screen, if you want that, too.** The wizard asks for it on the same page. It has the look of the version of your login screen, or shows the name of your system without an ISO:
+```sh
+vitre32 boot-screen on
+```
+This makes the initramfs anew, which takes a moment, and `vitre32 boot-screen off` removes it again. Until it begins, the kernel shows its messages; the option `quiet` in the settings of your boot loader hides most of them. If you ever want to see the text, add `vitre32.boot=0` there for one start.
 
 ### If something goes wrong
 - **The login screen doesn't work:** press Ctrl+Alt+F2, log on there, type `vitre32 login-screen off` and restart.
-- **The desktop doesn't start:** the reason is at the end of `~/.local/state/Vitre32/Session.log`. For the login screen, it is in `journalctl -b -t vitre32-login -u greetd`.
+- **The computer hangs at the boot screen:** after 90 seconds it shows the text console, which says why. `vitre32.boot=0` at the kernel leaves the boot screen out.
+- **The desktop doesn't start:** the reason is at the end of `~/.local/state/Vitre32/Session.log`. For the login screen, it is in `journalctl -b -t vitre32-login -u vitre32-logon`.
 - **It stopped working after an update of the system:** Qt was probably updated. Build the package again (`git pull`, then step 1).
 
 To try it without installing: `cmake -B Build -G Ninja && cmake --build Build && ./Run.sh`. What this needs is in the list of commands in `CLAUDE.md`. `Ports/README.md` has more about the packages.

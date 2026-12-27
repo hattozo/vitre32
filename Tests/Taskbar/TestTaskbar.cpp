@@ -434,9 +434,10 @@ TEST(QuickLaunchCanBeRearranged)
         return false;
     };
     CHECK(client.WaitFor([&] { return hasIcon(first) && hasIcon(second); }));
-    ::usleep(500000); // as the usual ones may still be there, which look the same
+    ::usleep(1500000); // as the usual ones may still be there, which look the same, or come once more
     client.Drag(first, 706, second + 8, 706, BTN_LEFT);
     CHECK(client.WaitFor([&] { return read().find("QuickLaunch=second.desktop,missing.desktop,test.desktop\n") != std::string::npos; }));
+    ::usleep(1500000); // the file is written before the icons have moved
     client.Drag(second, 706, first - 10, 706, BTN_LEFT);
     CHECK(client.WaitFor([&] { return read().find("QuickLaunch=test.desktop,missing.desktop,second.desktop\n") != std::string::npos; }));
     fs::remove(applications / "second.desktop");

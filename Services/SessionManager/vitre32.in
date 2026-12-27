@@ -4,6 +4,9 @@
 #                                        console, or in a window of another desktop
 #   vitre32 login-screen on|off|status   whether the computer starts with Vitre32's
 #                                        login screen; asks for the password
+#   vitre32 boot-screen on|off|status    whether the computer shows the boot screen of that
+#                                        version while it starts, which needs the login
+#                                        screen; asks for the password
 #   vitre32 import WINDOWS.ISO           takes artwork from an ISO
 set -eu
 programs="@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32"
@@ -33,6 +36,13 @@ import)
     [ $# = 2 ] || usage
     exec "$programs/ImportWindows" "$2"
     ;;
+boot-screen)
+    case ${2:-} in
+    status) exec "$programs/SetUpLogin" boot-screen status ;;
+    on | off) as_root "$programs/SetUpLogin" boot-screen "$2" ;;
+    *) usage ;;
+    esac
+    ;;
 login-screen)
     case ${2:-} in
     status) exec "$programs/SetUpLogin" status ;;
@@ -48,6 +58,7 @@ login-screen)
         as_root "$programs/SetUpLogin" "$@"
         echo "The login screen of Vitre32 comes with the next start of the computer."
         echo "To go back: vitre32 login-screen off"
+        [ "$("$programs/SetUpLogin" boot-screen status)" = on ] || echo "For the boot screen, too: vitre32 boot-screen on"
         ;;
     off)
         as_root "$programs/SetUpLogin" disable

@@ -1,12 +1,11 @@
 update() {
     # Only does something where the login screen is turned on
+    [ ! -d /run/systemd/system ] || systemctl daemon-reload || true
     /usr/lib/Vitre32/SetUpLogin update || true
-    # Otherwise "Switch User" would only be there after the next start.
-    if [ -d /run/systemd/system ]; then
-        systemctl daemon-reload
-        systemctl start vitre32-switch-user.socket || true
-    fi
 }
+
+# Without it, the computer would start with a login screen that is not there.
+pre_remove() { /usr/lib/Vitre32/SetUpLogin disable || true; }
 
 post_upgrade() { update; }
 

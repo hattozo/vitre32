@@ -1,0 +1,6 @@
+#!/usr/bin/ash
+# SPDX-License-Identifier: BSD-2-Clause
+
+run_hook() {
+    [ "$(getarg vitre32.boot)" = 0 ] || "@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/BootScreen" /var/lib/Vitre32/BootPictures >/dev/null 2>&1 &
+}

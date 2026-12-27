@@ -22,7 +22,7 @@ jobs:
       - name: Install what it needs
         run: >
           pacman -Syu --noconfirm --needed git cmake ninja qt6-base qt6-multimedia qt6-svg wlroots0.20 wayland wayland-protocols
-          libxkbcommon libinput libdrm mesa pango fontconfig libpng libxcb xcb-util-wm xorg-xwayland seatd dbus pam adwaita-icon-theme
+          libxkbcommon libinput libdrm mesa pango fontconfig freetype2 libpng libxcb xcb-util-wm xorg-xwayland seatd dbus pam adwaita-icon-theme
           pipewire wireplumber xdg-desktop-portal python-gobject gst-plugin-pipewire 7zip ttf-dejavu fluidsynth soundfont-fluid
       - uses: actions/checkout@v4
       - run: cmake -B Build -G Ninja

@@ -1,0 +1,3 @@
+# From Vitre32: whoever needs a console must see it.
+[Service]
+ExecStartPre=-@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/BootScreen --text

@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "SwitchUser.h"
 
+#include <LibVitreCore/LogonMessage.h>
+
 #include <QDBusArgument>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusObjectPath>
 #include <QDBusPendingCall>
-#include <QFile>
 #include <QFileInfo>
 #include <QList>
-#include <QLocalSocket>
 #include <QVariantMap>
 
+#include <sys/socket.h>
+#include <sys/time.h>
 #include <unistd.h>
 
 namespace Vitre::SwitchUser {
@@ -19,8 +21,6 @@ namespace Vitre::SwitchUser {
 static constexpr QLatin1String s_service("org.freedesktop.login1");
 static constexpr QLatin1String s_path("/org/freedesktop/login1");
 static constexpr QLatin1String s_manager("org.freedesktop.login1.Manager");
-// The unit vitre32-switch-user.socket: whoever connects to it gets a login screen.
-static constexpr QLatin1String s_socket("/run/vitre32-switch-user.socket");
 
 namespace {
 
@@ -96,8 +96,7 @@ bool IsAvailable()
         return false;
     if (!OtherManager().isEmpty())
         return true;
-    QFile settings(QStringLiteral("/etc/greetd/config.toml"));
-    if (QFileInfo::exists(s_socket) && settings.open(QIODevice::ReadOnly) && settings.readAll().contains("vitre32-login"))
+    if (QFileInfo::exists(QString::fromLatin1(Logon::SwitchSocket)))
         return true;
     return !LoginScreen().isEmpty();
 }
@@ -115,9 +114,15 @@ bool ShowLoginScreen()
         auto const question = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.DisplayManager"), OtherManager(), QStringLiteral("org.freedesktop.DisplayManager.Seat"), QStringLiteral("SwitchToGreeter"));
         return QDBusConnection::systemBus().call(question, QDBus::Block, 5000).type() == QDBusMessage::ReplyMessage;
     }
-    QLocalSocket socket;
-    socket.connectToServer(s_socket);
-    return socket.waitForConnected(2000);
+    // It says whether we may, and then shows it.
+    int const socket = Logon::Connect(Logon::SwitchSocket);
+    if (socket < 0)
+        return false;
+    timeval const patience { 2, 0 };
+    ::setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &patience, sizeof patience);
+    auto const answer = Logon::Receive(socket);
+    ::close(socket);
+    return answer && !answer->empty() && answer->front() == "yes";
 }
 
 QString SessionOf(QString const& login)

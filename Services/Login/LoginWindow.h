@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-#include "GreetdClient.h"
+#include "LogonClient.h"
 #include "Sessions.h"
 
 #include <QDialog>
@@ -21,7 +21,7 @@ public:
     // `state` is the file that remembers who was here last.
     // `importCommand` starts the wizard for the ISO. It runs as the user who logs
     // on for that, as the login screen itself can't read anyone's files.
-    LoginWindow(GreetdClient&, QList<Session>, QStringList const& users, QString state, QStringList importCommand = {});
+    LoginWindow(LogonClient&, QList<Session>, QStringList const& users, QString state, QStringList importCommand = {});
 
     // Shows a button that goes back to the Welcome screen of Windows XP.
     void OfferWelcome();
@@ -43,7 +43,7 @@ private:
     void SetBusy(bool);
     void ShowOptions(bool);
 
-    GreetdClient& m_client;
+    LogonClient& m_client;
     QList<Session> const m_sessions;
     QString const m_state;
     QStringList const m_importCommand;

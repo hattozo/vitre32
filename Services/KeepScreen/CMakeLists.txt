@@ -7,8 +7,4 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     install(TARGETS KeepScreen RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
     configure_file(vitre32-keep-screen.service.in vitre32-keep-screen.service @ONLY)
     install(FILES "${CMAKE_CURRENT_BINARY_DIR}/vitre32-keep-screen.service" DESTINATION "${CMAKE_INSTALL_PREFIX}/lib/systemd/system")
-    # greetd brings it along, and it does nothing if its login screen isn't ours.
-    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/wants")
-    file(CREATE_LINK ../vitre32-keep-screen.service "${CMAKE_CURRENT_BINARY_DIR}/wants/vitre32-keep-screen.service" SYMBOLIC)
-    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/wants/vitre32-keep-screen.service" DESTINATION "${CMAKE_INSTALL_PREFIX}/lib/systemd/system/greetd.service.wants")
 endif()

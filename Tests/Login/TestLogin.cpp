@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Logs on to a pretended greetd, never to a real one.
+// Logs on to a pretended LogonManager, never to a real one (see TestLogonManager).
 #include <LoginWindow.h>
 #include <OrbWindow.h>
 #include <LibVitreShell/StatusMessages.h>
@@ -7,86 +7,89 @@
 #include <WelcomeWindow.h>
 
 #include <QComboBox>
-#include <QJsonArray>
-#include <QJsonDocument>
 #include <QLabel>
 #include <QLineEdit>
-#include <QLocalServer>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QSignalSpy>
+#include <QSocketNotifier>
 #include <QTimer>
+
+#include <memory>
+#include <sys/socket.h>
+#include <unistd.h>
 
 using namespace Vitre;
 
 // Knows one user, whose password is "secret". A user "careful" also needs a code.
-class Greetd final : public QObject {
+class Manager final : public QObject {
 public:
-    QLocalServer server;
-    QList<QJsonObject> requests;
-    QLocalSocket* socket { nullptr };
+    QString path;
+    QList<QStringList> requests;
     QString user;
     int step { 0 };
 
-    explicit Greetd(QString const& path)
+    explicit Manager(QString const& where)
+        : path(where)
+        , m_listener(Logon::Listen(where.toStdString(), 0600))
+        , m_waiting(m_listener, QSocketNotifier::Read)
     {
-        server.listen(path);
-        connect(&server, &QLocalServer::newConnection, this, [this] {
-            socket = server.nextPendingConnection();
-            connect(socket, &QLocalSocket::readyRead, this, [this] {
-                while (socket->bytesAvailable() >= 4) {
-                    quint32 size = 0;
-                    socket->read(reinterpret_cast<char*>(&size), 4);
-                    while (socket->bytesAvailable() < size && socket->waitForReadyRead(1000)) { }
-                    Handle(QJsonDocument::fromJson(socket->read(size)).object());
+        connect(&m_waiting, &QSocketNotifier::activated, this, [this] {
+            m_client = ::accept(m_listener, nullptr, nullptr);
+            m_said = std::make_unique<QSocketNotifier>(m_client, QSocketNotifier::Read);
+            connect(m_said.get(), &QSocketNotifier::activated, this, [this] {
+                auto const message = Logon::Receive(m_client);
+                if (!message) {
+                    m_said->setEnabled(false);
+                    return;
                 }
+                QStringList request;
+                for (auto const& text : *message)
+                    request << QString::fromStdString(text);
+                Handle(request);
             });
         });
     }
-
-    void Send(QJsonObject const& message)
+    ~Manager() override
     {
-        auto const text = QJsonDocument(message).toJson(QJsonDocument::Compact);
-        auto const size = quint32(text.size());
-        // In pieces, as a real one may
-        socket->write(reinterpret_cast<char const*>(&size), 4);
-        socket->flush();
-        socket->write(text.left(5));
-        socket->flush();
-        socket->write(text.mid(5));
-        socket->flush();
+        ::close(m_client);
+        ::close(m_listener);
     }
-    void Ask(char const* kind, char const* text) { Send({ { "type", "auth_message" }, { "auth_message_type", kind }, { "auth_message", text } }); }
 
-    void Handle(QJsonObject const& request)
+    void Send(Logon::Message const& message) { Logon::Send(m_client, message); }
+    void Handle(QStringList const& request)
     {
         requests << request;
-        auto const type = request["type"].toString();
-        if (type == "create_session") {
-            user = request["username"].toString();
-            step = 0;
-            Ask("info", "Welcome");
-        } else if (type == "post_auth_message_response") {
-            if (step == 0) {
-                step = 1;
-                Ask("secret", "Password:");
-            } else if (step == 1 && request["response"] != "secret") {
-                Send({ { "type", "error" }, { "error_type", "auth_error" }, { "description", "pam_authenticate: AUTH_ERR" } });
+        auto const& type = request.first();
+        if (type == "login") {
+            user = request.value(1);
+            step = 1;
+            Send({ "tell", "Welcome" });
+            Send({ "ask", "secret", "Password:" });
+        } else if (type == "answer") {
+            if (step == 1 && request.value(1) != "secret") {
+                Send({ "refused" });
             } else if (step == 1 && user == "careful") {
                 step = 2;
-                Ask("visible", "Code:");
-            } else if (step == 2 && request["response"] != "42") {
-                Send({ { "type", "error" }, { "error_type", "auth_error" }, { "description", "" } });
+                Send({ "ask", "visible", "Code:" });
+            } else if (step == 2 && request.value(1) != "42") {
+                Send({ "refused" });
             } else {
-                Send({ { "type", "success" } });
+                Send({ "ready" });
             }
         } else {
-            Send({ { "type", "success" } });
+            Send({ type == "cancel" ? "cancelled" : "started" });
         }
     }
+
+private:
+    int m_listener;
+    int m_client { -1 };
+    QSocketNotifier m_waiting;
+    std::unique_ptr<QSocketNotifier> m_said;
 };
 
 class TestLogin final : public QObject {
@@ -114,8 +117,8 @@ class TestLogin final : public QObject {
 private Q_SLOTS:
     void logsOn()
     {
-        Greetd greetd(m_directory.filePath("a"));
-        GreetdClient client(greetd.server.fullServerName());
+        Manager manager(m_directory.filePath("a"));
+        LogonClient client(manager.path);
         QVERIFY(client.IsUsable());
         auto const state = m_directory.filePath("Login.ini");
         {
@@ -128,10 +131,10 @@ private Q_SLOTS:
             Press(window, "OK");
             QTRY_COMPARE(window.result(), int(QDialog::Accepted));
         }
-        QCOMPARE(greetd.requests.first()["username"], "someone");
-        QCOMPARE(greetd.requests.last()["type"], "start_session");
-        QCOMPARE(greetd.requests.last()["cmd"].toArray(), (QJsonArray { "other", "--flag" }));
-        QVERIFY(greetd.requests.last()["env"].toArray().contains("XDG_SESSION_TYPE=wayland"));
+        QCOMPARE(manager.requests.first(), (QStringList { "login", "someone" }));
+        QCOMPARE(manager.requests.last().first(), "start");
+        QCOMPARE(manager.requests.last().mid(1, 3), (QStringList { "2", "other", "--flag" }));
+        QVERIFY(manager.requests.last().contains("XDG_SESSION_TYPE=wayland"));
         // It knows who was here, but not the password.
         LoginWindow again(client, m_sessions, { "a", "b" }, state);
         QCOMPARE(again.findChild<QComboBox*>()->currentIndex(), 1);
@@ -151,8 +154,8 @@ private Q_SLOTS:
         auto const clean = qScopeGuard([&] { policies.remove(); });
         QTRY_VERIFY(StatusMessages::AreVerbose());
 
-        Greetd greetd(m_directory.filePath("v"));
-        GreetdClient client(greetd.server.fullServerName());
+        Manager manager(m_directory.filePath("v"));
+        LogonClient client(manager.path);
         LoginWindow window(client, m_sessions, { "someone" }, m_directory.filePath("Verbose.ini"));
         window.show();
         Password(window)->setText("secret");
@@ -170,8 +173,8 @@ private Q_SLOTS:
 
     void welcomesPeople()
     {
-        Greetd greetd(m_directory.filePath("w"));
-        GreetdClient client(greetd.server.fullServerName());
+        Manager manager(m_directory.filePath("w"));
+        LogonClient client(manager.path);
         auto const state = m_directory.filePath("Welcome.ini");
         WelcomeWindow window(client, m_sessions, { "somebody", "someone", "third" }, state);
         window.resize(800, 600);
@@ -191,8 +194,8 @@ private Q_SLOTS:
         QTest::keyClicks(password, "secret");
         QTest::keyClick(password, Qt::Key_Return);
         QTRY_COMPARE(done.size(), 1);
-        QCOMPARE(greetd.requests.last()["type"], "start_session");
-        QCOMPARE(greetd.user, "someone");
+        QCOMPARE(manager.requests.last().first(), "start");
+        QCOMPARE(manager.user, "someone");
         // They are chosen already the next time.
         WelcomeWindow again(client, m_sessions, { "somebody", "someone" }, state);
         again.resize(800, 600);
@@ -203,8 +206,8 @@ private Q_SLOTS:
     // Without its pictures, but everything works.
     void showsPeopleAsInVista()
     {
-        Greetd greetd(m_directory.filePath("v"));
-        GreetdClient client(greetd.server.fullServerName());
+        Manager manager(m_directory.filePath("v"));
+        LogonClient client(manager.path);
         auto const state = m_directory.filePath("Vista.ini");
         VistaWindow window(client, m_sessions, { "somebody", "someone", "third" }, state, {});
         window.resize(800, 600);
@@ -244,8 +247,8 @@ private Q_SLOTS:
         QTest::keyClicks(field(), "secret");
         QTest::keyClick(field(), Qt::Key_Return);
         QTRY_COMPARE_WITH_TIMEOUT(done.size(), 1, 6000);
-        QCOMPARE(greetd.requests.last()["type"], "start_session");
-        QCOMPARE(greetd.user, "someone");
+        QCOMPARE(manager.requests.last().first(), "start");
+        QCOMPARE(manager.user, "someone");
         QFile file(state);
         QVERIFY(file.open(QIODevice::ReadOnly));
         QVERIFY(!file.readAll().contains("secret"));
@@ -254,8 +257,8 @@ private Q_SLOTS:
     // Who is alone is asked for the password at once, and without anybody, for a name.
     void asksForNamesAsInVista()
     {
-        Greetd greetd(m_directory.filePath("n"));
-        GreetdClient client(greetd.server.fullServerName());
+        Manager manager(m_directory.filePath("n"));
+        LogonClient client(manager.path);
         auto const count = [](QWidget& window) {
             auto const all = window.findChildren<QLineEdit*>();
             return std::count_if(all.begin(), all.end(), [](auto const* edit) { return edit->isVisible(); });
@@ -271,8 +274,8 @@ private Q_SLOTS:
         QTest::keyClick(fields[0], Qt::Key_Return); // goes on to the password
         QTest::keyClicks(fields[1], "secret");
         QTest::keyClick(fields[1], Qt::Key_Return);
-        QTRY_VERIFY(!greetd.requests.isEmpty() && greetd.requests.last()["type"] == "start_session");
-        QCOMPARE(greetd.user, "someone");
+        QTRY_VERIFY(!manager.requests.isEmpty() && manager.requests.last().first() == "start");
+        QCOMPARE(manager.user, "someone");
     }
 
     void asksAboutSecurity()
@@ -308,8 +311,8 @@ private Q_SLOTS:
 
     void refusesWrongPasswords()
     {
-        Greetd greetd(m_directory.filePath("b"));
-        GreetdClient client(greetd.server.fullServerName());
+        Manager manager(m_directory.filePath("b"));
+        LogonClient client(manager.path);
         LoginWindow window(client, m_sessions, { "someone" }, m_directory.filePath("none.ini"));
         window.show();
         int messages = 0;
@@ -327,7 +330,7 @@ private Q_SLOTS:
         QTRY_VERIFY(Password(window)->isEnabled());
         QVERIFY(Password(window)->text().isEmpty());
         QTRY_VERIFY(!client.IsBusy());
-        QCOMPARE(greetd.requests.last()["type"], "cancel_session");
+        QCOMPARE(manager.requests.last().first(), "answer");
         // The next try starts from the beginning.
         Password(window)->setText("secret");
         Press(window, "OK");
@@ -337,8 +340,8 @@ private Q_SLOTS:
 
     void asksForMore()
     {
-        Greetd greetd(m_directory.filePath("c"));
-        GreetdClient client(greetd.server.fullServerName());
+        Manager manager(m_directory.filePath("c"));
+        LogonClient client(manager.path);
         LoginWindow window(client, m_sessions, { "careful" }, m_directory.filePath("none2.ini"));
         window.show();
         QTimer answers;
@@ -352,13 +355,13 @@ private Q_SLOTS:
         Password(window)->setText("secret");
         Press(window, "OK");
         QTRY_COMPARE(window.result(), int(QDialog::Accepted));
-        QCOMPARE(greetd.requests.last()["type"], "start_session");
+        QCOMPARE(manager.requests.last().first(), "start");
     }
 
     void importsAsTheUser()
     {
-        Greetd greetd(m_directory.filePath("d"));
-        GreetdClient client(greetd.server.fullServerName());
+        Manager manager(m_directory.filePath("d"));
+        LogonClient client(manager.path);
         LoginWindow window(client, m_sessions, { "someone" }, m_directory.filePath("none3.ini"), { "/bin/login", "--import" });
         window.show();
         QPushButton* import = nullptr;
@@ -371,19 +374,19 @@ private Q_SLOTS:
         QVERIFY(import->isVisible());
         // It needs to know who.
         import->click();
-        QVERIFY(greetd.requests.isEmpty() && !client.IsBusy());
+        QVERIFY(manager.requests.isEmpty() && !client.IsBusy());
         Password(window)->setText("secret");
         import->click();
         QTRY_COMPARE(window.result(), int(QDialog::Accepted));
-        QCOMPARE(greetd.requests.last()["cmd"].toArray(), (QJsonArray { "/bin/login", "--import" }));
+        QCOMPARE(manager.requests.last().mid(1, 3), (QStringList { "2", "/bin/login", "--import" }));
     }
 
     void worksWithoutTheService()
     {
-        GreetdClient client(QStringLiteral(""));
+        LogonClient client(QStringLiteral(""));
         QVERIFY(!client.IsUsable());
         QString why;
-        connect(&client, &GreetdClient::Failed, this, [&](QString const& text) { why = text; });
+        connect(&client, &LogonClient::Failed, this, [&](QString const& text) { why = text; });
         client.LogIn("a", "b", { "c" }, {});
         QVERIFY(!why.isEmpty());
     }

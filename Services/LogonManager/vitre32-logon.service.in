@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: BSD-2-Clause
+[Unit]
+Description=Login screen and sessions of Vitre32
+After=systemd-user-sessions.service systemd-logind.service getty@tty1.service plymouth-quit-wait.service
+Conflicts=getty@tty1.service
+Wants=vitre32-keep-screen.service
+# If the login screen fails again and again, a text console takes its place.
+OnFailure=getty@tty1.service
+StartLimitIntervalSec=300
+StartLimitBurst=4
+
+[Service]
+ExecStart=@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/LogonManager
+# Sessions go on without it, and it finds them again.
+Restart=on-failure
+# It has given up, see Manager.h.
+RestartPreventExitStatus=3
+RestartSec=1
+IgnoreSIGPIPE=no
+SendSIGHUP=yes
+TimeoutStopSec=30s
+KeyringMode=shared
+
+[Install]
+Alias=display-manager.service
