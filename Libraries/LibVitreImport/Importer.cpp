@@ -254,11 +254,14 @@ private:
 
     void UnpackImage()
     {
-        // It is unpacked for a moment, and has 3.5 GB in the case of Vista.
+        // It is unpacked for a moment, and is the largest part of the ISO.
         std::error_code ec;
         auto const space = fs::space(m_work.Path(), ec);
-        if (!ec && space.available < std::uintmax_t(6) << 30)
-            throw Error("unpacking Windows " + m_result.edition + " needs 6 GB of free space for a moment, in " + m_target.string());
+        std::error_code sizeError;
+        auto const size = fs::file_size(m_iso, sizeError);
+        auto const needed = std::max((sizeError ? 0 : size) + (std::uintmax_t(3) << 29), std::uintmax_t(4) << 30);
+        if (!ec && space.available < needed)
+            throw Error("unpacking Windows " + m_result.edition + " needs " + std::to_string((needed >> 30) + 1) + " GB of free space for a moment, in " + m_target.string() + ", which has " + std::to_string(space.available >> 30) + " GB");
         Report("Unpacking Windows from the ISO", 5);
         auto const packed = m_work.Path() / "Packed";
         SevenZip::Extract(m_iso, { "sources/install.wim" }, packed);
@@ -307,14 +310,25 @@ private:
             paths.push_back(number + "/" + name);
             paths.push_back(name);
         }
-        SevenZip::Extract(*image, paths, m_work.Path() / "Files");
+        try {
+            SevenZip::Extract(*image, paths, m_work.Path() / "Files");
+        } catch (Error const& error) {
+            // One damaged file is no reason to do without all others.
+            if (!FindIn(m_work.Path() / "Files", "imageres.dll"))
+                throw;
+            Problem(error.what());
+        }
         // Those of other sound schemes have the same names, so each needs a directory.
         for (auto const& item : m_items["SoundFolders"]) {
             auto const& name = item.names[0];
             if (name.find('/') != std::string::npos || name[0] == '.')
                 continue;
             auto const place = "Windows/Media/" + name + "/*.wav";
-            SevenZip::Extract(*image, { number + "/" + place, place }, m_work.Path() / "Media" / name);
+            try {
+                SevenZip::Extract(*image, { number + "/" + place, place }, m_work.Path() / "Media" / name);
+            } catch (Error const& error) {
+                Problem(name + ": " + error.what());
+            }
         }
         fs::remove_all(packed);
         FindFiles();

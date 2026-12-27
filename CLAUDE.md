@@ -318,6 +318,7 @@ Since Vista, `BatteryApplet` has the pictures of a strip (`BatteryTray`, in whic
 - wlroots headers are only included through `Services/WindowServer/Wlr.h`, which renames what C++ rejects (`static` in array parameters, `class`, `namespace`, `delete`). Anything they include from elsewhere must be included before that.
 - Whatever has a timer (`wl_event_source`) must be destroyed before the `wl_display`, or libwayland writes to freed memory at the end of a session, which no sanitizer sees.
 - Pictures of a style for higher resolutions (`imageselecttype=dpi`) come after the one for 96 dpi, those of titlebars go by the size of the button (`Skin::DrawGlyph`).
+- Windows' images have many files at two places, as hard links. `7z e` deletes the first one if both have the same name, and fails, so `SevenZip::Extract` unpacks with directories and flattens them itself.
 - `ImportWindows` from `Build/` needs `VITRE_RES_DIR=$PWD/Base/Res`, or it reads the tables of the installed version.
 - wlroots destroys scene nodes together with their surface. Holding one longer needs a destroy listener, as in `SurfaceNode`.
 - Wine asks X11 for the space of maximized windows (`Xwayland::UpdateWorkArea`). With a wrong answer, programs that draw their own frame, such as FL Studio, cover the taskbar. Wine 11.11 (in Vinegar) asks for a titlebar for maximized windows that have their own, and cuts off the top of their content; 11.23 no longer does.

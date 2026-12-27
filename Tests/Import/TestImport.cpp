@@ -707,6 +707,37 @@ TEST(ReadsTheRegistry)
 }
 
 // The smallest Windows Vista there is, packed as the ISO is
+// Windows has many files twice, as links to each other, also under the same name.
+TEST(UnpacksLinkedFiles)
+{
+    TemporaryDirectory const directory(std::filesystem::temp_directory_path());
+    auto const root = directory.Path();
+    for (auto const* place : { "wim/Windows/System32", "wim/Windows/winsxs/one", "wim/Windows/winsxs/two" })
+        std::filesystem::create_directories(root / place);
+    std::ofstream(root / "wim/Windows/System32/game.mui") << "game";
+    std::filesystem::create_hard_link(root / "wim/Windows/System32/game.mui", root / "wim/Windows/winsxs/one/game.mui");
+    std::filesystem::create_hard_link(root / "wim/Windows/System32/game.mui", root / "wim/Windows/winsxs/two/other.mui");
+    std::ofstream(root / "wim/Windows/System32/last.dll") << "last";
+    CHECK(std::system(("cd '" + (root / "wim").string() + "' && $(command -v 7z || command -v 7zz || command -v 7za) a -twim -snh '" + (root / "a.wim").string() + "' . > /dev/null").c_str()) == 0);
+    auto const to = root / "out";
+    SevenZip::Extract(root / "a.wim", { "Windows/System32/*", "Windows/winsxs/*/*.mui", "Windows/none.txt" }, to);
+    for (auto const& [name, content] : { std::pair { "game.mui", "game" }, { "other.mui", "game" }, { "last.dll", "last" } }) {
+        auto const data = ReadFile(to / name);
+        CHECK(std::string(data.begin(), data.end()) == content);
+    }
+    CHECK(std::distance(std::filesystem::directory_iterator(to), {}) == 3);
+
+    // 7-Zip itself says what is wrong.
+    std::ofstream(root / "broken.wim") << "nothing of the kind";
+    std::string reason;
+    try {
+        SevenZip::Extract(root / "broken.wim", { "a" }, to);
+    } catch (Error const& error) {
+        reason = error.what();
+    }
+    CHECK(reason.find("archive") != std::string::npos);
+}
+
 TEST(ImportsFromAnImage)
 {
     TemporaryDirectory const directory(std::filesystem::temp_directory_path());

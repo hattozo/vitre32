@@ -12,7 +12,8 @@ namespace Vitre::Import {
 namespace SevenZip {
 
 // Unpacks files, without their directories. Those that the archive doesn't
-// have are left out. "*.??_" and the like also work.
+// have are left out. "*.??_" and the like also work. If some can't be unpacked, the
+// others are there all the same when it throws.
 void Extract(std::filesystem::path const& archive, std::vector<std::string> const& names, std::filesystem::path const& to);
 
 // Unpacks each of the cabinets.
