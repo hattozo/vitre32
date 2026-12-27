@@ -1,11 +1,12 @@
 # What is to be seen while the computer starts. It only draws on the graphics cards of
 # Linux, and is copied to where the kernel begins, hence with as few libraries as possible.
+# The preview in the Control Panel draws them, too.
+add_library(BootScenes STATIC Pictures.cpp Scene.cpp)
+target_include_directories(BootScenes PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(BootScreenDrm REQUIRED IMPORTED_TARGET libdrm)
     pkg_check_modules(BootScreenFonts REQUIRED IMPORTED_TARGET freetype2)
-    add_library(BootScenes STATIC Pictures.cpp Scene.cpp)
-    target_include_directories(BootScenes PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
     add_executable(BootScreen Main.cpp Outputs.cpp)
     target_link_libraries(BootScreen PRIVATE BootScenes LibVitreCore PkgConfig::BootScreenDrm)
     target_link_options(BootScreen PRIVATE -static-libstdc++ -static-libgcc)

@@ -144,7 +144,7 @@ int SetupWizard::nextId() const
     case Preferences:
         return LoginPage::Helper().isEmpty() ? Finished : Login;
     case Login:
-        return ChangeLogin == LoginChange::None && ChangeBoot == BootChange::None ? Finished : Sharing;
+        return ChangeLogin == LoginChange::None && ChangeBoot == BootChange::None && ChangeMessages == MessageChange::None ? Finished : Sharing;
     case Sharing:
         return Finished;
     case Artwork:
@@ -509,19 +509,22 @@ LoginPage::LoginPage(SetupWizard& wizard)
     , m_keep(new QRadioButton)
     , m_match(new QRadioButton)
     , m_boot(new QCheckBox(tr("Also show the &boot screen of that version while the computer starts")))
+    , m_quiet(new QCheckBox(tr("&Hide the messages of the kernel before it")))
 {
     setTitle(tr("Login Screen"));
     setSubTitle(tr("What should this computer show before anyone has logged on?"));
-    auto const isOn = [](QStringList const& question) {
+    auto const ask = [](QStringList const& question) {
         QProcess status;
         if (auto const helper = Helper(); !helper.isEmpty()) {
             status.start(helper, question);
             status.waitForFinished(3000);
         }
-        return status.readAllStandardOutput().trimmed() == "on";
+        return status.readAllStandardOutput().trimmed();
     };
-    m_isOn = isOn({ QStringLiteral("status") });
-    m_isBootOn = m_isOn && isOn({ QStringLiteral("boot-screen"), QStringLiteral("status") });
+    m_isOn = ask({ QStringLiteral("status") }) == "on";
+    m_isBootOn = m_isOn && ask({ QStringLiteral("boot-screen"), QStringLiteral("status") }) == "on";
+    auto const messages = ask({ QStringLiteral("kernel-messages"), QStringLiteral("status") });
+    m_isQuiet = messages == "hidden";
     if (m_isOn)
         m_use->setText(tr("&Leave it as it is"));
     m_keep->setText(m_isOn ? tr("&Go back to the one from before") : tr("&Keep the one that is there now"));
@@ -543,8 +546,21 @@ LoginPage::LoginPage(SetupWizard& wizard)
     // It belongs to the login screen, which tells it when to end.
     m_boot->setChecked(m_isBootOn || !m_isOn);
     layout->addWidget(m_boot);
-    connect(m_keep, &QRadioButton::toggled, m_boot, &QWidget::setDisabled);
-    m_boot->setDisabled(m_keep->isChecked());
+    // Not all boot loaders are known.
+    m_quiet->setVisible(m_isQuiet || messages == "shown");
+    m_quiet->setChecked(m_isQuiet || !m_isBootOn);
+    m_quiet->setToolTip(tr("Adds the option \"quiet\" to the settings of the boot loader."));
+    auto* indented = new QHBoxLayout;
+    indented->addSpacing(19);
+    indented->addWidget(m_quiet);
+    layout->addLayout(indented);
+    auto const update = [this] {
+        m_boot->setDisabled(m_keep->isChecked());
+        m_quiet->setEnabled(m_boot->isEnabled() && m_boot->isChecked());
+    };
+    connect(m_keep, &QRadioButton::toggled, this, update);
+    connect(m_boot, &QCheckBox::toggled, this, update);
+    update();
     layout->addStretch(1);
     auto* note = new QLabel(tr("A change takes effect with the next start of the computer. Should the new screen ever fail, press Ctrl+Alt+F2, log on there and type:\n\nsudo %1 disable").arg(QCoreApplication::applicationDirPath() + QStringLiteral("/SetUpLogin")));
     note->setWordWrap(true);
@@ -581,6 +597,9 @@ bool LoginPage::validatePage()
     using Change = SetupWizard::LoginChange;
     using Boot = SetupWizard::BootChange;
     m_wizard.ChangeBoot = m_keep->isChecked() || m_boot->isChecked() == m_isBootOn ? Boot::None : m_boot->isChecked() ? Boot::On : Boot::Off;
+    // Without the boot screen, SetUpLogin shows them again if it was what had hidden them.
+    using Messages = SetupWizard::MessageChange;
+    m_wizard.ChangeMessages = m_quiet->isHidden() || !m_quiet->isEnabled() || m_quiet->isChecked() == m_isQuiet ? Messages::None : m_quiet->isChecked() ? Messages::Hide : Messages::Show;
     if (m_match->isChecked()) {
         m_wizard.ChangeLogin = Change::Match;
         return m_wizard.Save();
@@ -639,23 +658,32 @@ void SharingPage::initializePage()
 
 bool SharingPage::isComplete() const { return m_process.state() == QProcess::NotRunning && (m_done || !m_password->text().isEmpty()); }
 
+QString SharingPage::BootCommand() const
+{
+    using Boot = SetupWizard::BootChange;
+    using Messages = SetupWizard::MessageChange;
+    auto const messages = m_wizard.ChangeMessages == Messages::None ? QString() : m_wizard.ChangeMessages == Messages::Hide ? QStringLiteral(" hide") : QStringLiteral(" show");
+    if (m_wizard.ChangeBoot != Boot::None)
+        return (m_wizard.ChangeBoot == Boot::On ? QStringLiteral("boot-screen on") : QStringLiteral("boot-screen off")) + messages;
+    return messages.isEmpty() ? QString() : QStringLiteral("kernel-messages") + messages;
+}
+
 // What runs as root
 QStringList SharingPage::Command() const
 {
     auto const import = ImportOf(m_wizard.Edition);
     auto const settings = QString::fromStdString(XdgPaths::SettingsFile().string());
     using Change = SetupWizard::LoginChange;
-    using Boot = SetupWizard::BootChange;
     auto const helper = LoginPage::Helper();
     if (m_wizard.ChangeLogin == Change::Disable)
         return { helper, QStringLiteral("disable") };
-    auto const boot = m_wizard.ChangeBoot == Boot::On ? QStringLiteral("on") : QStringLiteral("off");
+    auto const boot = BootCommand();
     if (m_wizard.ChangeLogin == Change::None && !m_wizard.IsForLoginScreen())
-        return { helper, QStringLiteral("boot-screen"), boot };
+        return QStringList { helper } + boot.split(QLatin1Char(' '));
     // The boot screen comes after the login screen, whose pictures it takes.
     QStringList first;
-    if (m_wizard.ChangeBoot != Boot::None)
-        first = { QStringLiteral("/bin/sh"), QStringLiteral("-c"), QStringLiteral("\"$@\" && exec \"$0\" boot-screen ") + boot, helper };
+    if (!boot.isEmpty())
+        first = { QStringLiteral("/bin/sh"), QStringLiteral("-c"), QStringLiteral("\"$@\" && exec \"$0\" ") + boot, helper };
     if (m_wizard.ChangeLogin == Change::Enable) {
         first << helper << QStringLiteral("enable");
         if (IsImported(m_wizard.Edition))

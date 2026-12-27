@@ -7,6 +7,8 @@
 #   vitre32 boot-screen on|off|status    whether the computer shows the boot screen of that
 #                                        version while it starts, which needs the login
 #                                        screen; asks for the password
+#   vitre32 kernel-messages hide|show|status   whether the kernel says something before
+#                                        that; changes the settings of the boot loader
 #   vitre32 import WINDOWS.ISO           takes artwork from an ISO
 set -eu
 programs="@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32"
@@ -41,9 +43,16 @@ boot-screen)
     status) exec "$programs/SetUpLogin" boot-screen status ;;
     on | off)
         as_root "$programs/SetUpLogin" boot-screen "$2"
-        [ "$2" = off ] || grep -qw quiet /proc/cmdline ||
-            echo 'The kernel shows its messages before that. The option "quiet" in the settings of your boot loader hides them.'
+        [ "$2" = off ] || [ "$("$programs/SetUpLogin" kernel-messages status)" = hidden ] ||
+            echo "The kernel shows its messages before that. To hide them: vitre32 kernel-messages hide"
         ;;
+    *) usage ;;
+    esac
+    ;;
+kernel-messages)
+    case ${2:-} in
+    status) exec "$programs/SetUpLogin" kernel-messages status ;;
+    hide | show) as_root "$programs/SetUpLogin" kernel-messages "$2" ;;
     *) usage ;;
     esac
     ;;

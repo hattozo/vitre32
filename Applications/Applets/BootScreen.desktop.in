@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Boot Screen
+Comment=Changes what is shown while the computer starts
+Exec=@VITRE_EXEC@ boot
+Icon=system-shutdown
+Categories=Settings;
+StartupWMClass=org.vitre32.BootScreen
+OnlyShowIn=Vitre32;
+NoDisplay=true

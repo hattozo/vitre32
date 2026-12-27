@@ -1322,7 +1322,7 @@ static constexpr struct {
     char const* icon;
     std::array<char const*, 6> programs;
 } s_categories[] = {
-    { "appearance", QT_TRANSLATE_NOOP("Vitre::MainWindow", "Appearance and Themes"), "category-appearance", { "DisplaySettings", "TaskbarSettings", "Fonts" } },
+    { "appearance", QT_TRANSLATE_NOOP("Vitre::MainWindow", "Appearance and Themes"), "category-appearance", { "DisplaySettings", "TaskbarSettings", "Fonts", "BootScreen" } },
     { "hardware", QT_TRANSLATE_NOOP("Vitre::MainWindow", "Printers and Other Hardware"), "category-hardware", { "MouseSettings", "KeyboardSettings", "cups", "printer" } },
     { "network", QT_TRANSLATE_NOOP("Vitre::MainWindow", "Network and Internet Connections"), "category-network", { "NetworkConnections", "nm-", "bluetooth", "blueman" } },
     { "users", QT_TRANSLATE_NOOP("Vitre::MainWindow", "User Accounts"), "system-users", { "UserAccounts" } },

@@ -73,7 +73,11 @@ It turns off the login screen that you had and makes the computer start with thi
 ```sh
 vitre32 boot-screen on
 ```
-This makes the initramfs anew, which takes a moment, and `vitre32 boot-screen off` removes it again. Until it begins, the kernel shows its messages, unless you add the option `quiet` in the settings of your boot loader: with systemd-boot at the end of the line `options` in `/boot/loader/entries/*.conf`, with GRUB in `GRUB_CMDLINE_LINUX_DEFAULT` in `/etc/default/grub`, followed by `sudo grub-mkconfig -o /boot/grub/grub.cfg`. If you ever want to see the text, add `vitre32.boot=0` there for one start.
+This makes the initramfs anew, which takes a moment, and `vitre32 boot-screen off` removes it again. Until it begins, the kernel shows its messages, unless you hide them (`vitre32 kernel-messages show` brings them back):
+```sh
+vitre32 kernel-messages hide
+```
+This adds the option `quiet` to the settings of systemd-boot or GRUB, and leaves fallback entries alone. With another boot loader, add it there yourself. All of this is also in the wizard and in the Control Panel, under Boot Screen. If you ever want to see the text, add `vitre32.boot=0` there for one start.
 
 ### If something goes wrong
 - **The login screen doesn't work:** press Ctrl+Alt+F2, log on there, type `vitre32 login-screen off` and restart.

@@ -61,6 +61,7 @@ std::initializer_list<Group> const s_groups = {
             { T("Change sound effects"), "SoundSettings -t sounds", "sounds scheme audio" },
             { T("Personalize your computer"), nullptr, "theme" },
             { T("Change the background and version of the login screen"), ":LoginScreen", "logon log on welcome picture", "Vista", true },
+            { T("Change what is shown while the computer starts"), ":BootScreen", "boot screen startup kernel messages quiet", "Vista", true },
         } },
     { { T("Performance Options"), "performance-options", "utilities-system-monitor", "Applets performance", nullptr, "performance speed fast slow effects" },
         {

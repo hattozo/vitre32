@@ -76,6 +76,7 @@ static constexpr struct {
     { "PowerOptions", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Power Options"), "" },
     { "PlanSettings", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Edit Plan Settings"), "" },
     { "LoginScreen", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Login Screen"), "" },
+    { "BootScreen", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Boot Screen"), "" },
     { "DevicesAndPrinters", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Devices and Printers"), "" },
     { "UserAccounts", QT_TRANSLATE_NOOP("Vitre::ControlPages", "User Accounts"), "" },
     { "ManageAccounts", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Manage Accounts"), "" },
@@ -351,6 +352,7 @@ QList<ControlPages::Applet> ControlPages::Applets() const
         { "appearance", tr("Personalization"), icon("preferences-desktop-theme"), self->Page("Personalization"),
             { { tr("Change the theme"), self->Page("Personalization") }, { tr("Change desktop background"), isSeven ? self->Page("DesktopBackground") : display("background") }, { tr("Customize colors"), colors }, { tr("Adjust screen resolution"), isSeven ? self->Page("ScreenResolution") : display("settings") }, { tr("Change screen saver"), display("screensaver") } } },
         { "appearance", tr("Login Screen"), icon("system-users"), self->Page("LoginScreen"), { { tr("Change the background and version of the login screen"), self->Page("LoginScreen"), true } } },
+        { "appearance", tr("Boot Screen"), icon("system-shutdown"), self->Page("BootScreen"), { { tr("Change what is shown while the computer starts"), self->Page("BootScreen"), true } } },
         { "appearance", tr("Taskbar and Start Menu"), icon("taskbar-settings"), run("TaskbarSettings"), { { tr("Customize the Start menu"), run("TaskbarSettings") }, { tr("Change the clock"), run("TaskbarSettings") } } },
         { "appearance", tr("Folder Options"), icon("folder-options"), folders, { { tr("Specify single- or double-click to open"), folders }, { tr("Show hidden files and folders"), folders } } },
         { "appearance", tr("Fonts"), icon("folder-fonts"), run("Applets", "fonts"), { { tr("Install or remove a font"), run("Applets", "fonts") } } },
@@ -378,7 +380,7 @@ QList<ControlPages::Applet> ControlPages::Applets() const
         }
     }
     // What other programs bring along
-    static constexpr std::array own { "DisplaySettings", "TaskbarSettings", "Fonts", "MouseSettings", "KeyboardSettings", "NetworkConnections", "UserAccounts", "PackageManager", "DefaultPrograms", "ClockSettings", "RegionalOptions", "SoundSettings", "VolumeMixer", "AccessibilityOptions", "SystemProperties", "SystemMonitor", "PowerOptions", "DeviceManager", "PerformanceOptions", "GameControllers", "IndexingOptions" };
+    static constexpr std::array own { "DisplaySettings", "TaskbarSettings", "Fonts", "MouseSettings", "KeyboardSettings", "NetworkConnections", "UserAccounts", "PackageManager", "DefaultPrograms", "ClockSettings", "RegionalOptions", "SoundSettings", "VolumeMixer", "AccessibilityOptions", "SystemProperties", "SystemMonitor", "PowerOptions", "DeviceManager", "PerformanceOptions", "GameControllers", "IndexingOptions", "BootScreen" };
     for (auto const& entry : m_launcher.Entries()) {
         auto const id = QString::fromStdString(entry.id);
         if (!entry.IsInControlPanel() || std::any_of(own.begin(), own.end(), [&](char const* name) { return id.contains(QLatin1String("vitre32.") + QLatin1String(name)); }))

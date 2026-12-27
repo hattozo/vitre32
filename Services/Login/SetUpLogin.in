@@ -6,7 +6,10 @@
 #   SetUpLogin disable                      as root; the one from before
 #   SetUpLogin update                       as root; what newer versions need
 #   SetUpLogin boot-screen on|off|status    as root; what is to be seen before that. It
-#                                           needs our login screen
+#                                           needs our login screen. "on" or "off" can be
+#                                           followed by one of these:
+#   SetUpLogin kernel-messages hide|show|status   as root; the text before that (see
+#                                           KernelMessages, whose words "status" prints)
 #   SetUpLogin renew-boot-screen            as root; after the login screen has changed
 # Everything takes effect with the next start of the computer.
 set -eu
@@ -187,8 +190,14 @@ turn_boot_screen_on() {
         return 1
     }
 }
+# Without the boot screen, what the computer says at the start is worth to be seen again.
+change_messages() {
+    needed=$("$programs/KernelMessages" "$1") || return 1
+    [ "$needed" != initramfs ] || make_initramfs
+}
 turn_boot_screen_off() {
     is_boot_on || return 0
+    change_messages restore || true
     remove_boot_files
     make_initramfs || fail "the initramfs could not be made without the boot screen"
 }
@@ -210,16 +219,25 @@ boot-screen)
         if is_boot_on; then echo on; else echo off; fi
         exit
         ;;
-    on | off) ;;
+    on | off)
+        case ${3:-hide} in hide | show) ;; *) set -- usage ;; esac
+        ;;
+    *) set -- usage ;;
+    esac
+    ;;
+kernel-messages)
+    case ${2:-} in
+    status) exec "$programs/KernelMessages" status ;;
+    hide | show) ;;
     *) set -- usage ;;
     esac
     ;;
 *) ;;
 esac
 case ${1:-} in
-enable | disable | update | boot-screen | renew-boot-screen | make-initramfs) ;;
+enable | disable | update | boot-screen | kernel-messages | renew-boot-screen | make-initramfs) ;;
 *)
-    echo "usage: SetUpLogin status | enable [IMPORT [SETTINGS]] | disable | update | boot-screen on|off|status" >&2
+    echo "usage: SetUpLogin status | enable [IMPORT [SETTINGS]] | disable | update | boot-screen on|off|status [hide|show] | kernel-messages hide|show|status" >&2
     exit 2
     ;;
 esac
@@ -234,13 +252,18 @@ renew-boot-screen)
     renew_boot_screen
     exit 0
     ;;
+kernel-messages)
+    change_messages "$2" || fail "the settings of the boot loader could not be changed"
+    exit
+    ;;
 boot-screen)
     if [ "$2" = off ]; then
         turn_boot_screen_off
-        exit
+    else
+        is_on || fail "the boot screen needs the login screen of Vitre32"
+        turn_boot_screen_on
     fi
-    is_on || fail "the boot screen needs the login screen of Vitre32"
-    turn_boot_screen_on
+    [ -z "${3:-}" ] || change_messages "$3" || fail "the boot screen is $2, but the settings of the boot loader could not be changed"
     exit
     ;;
 esac

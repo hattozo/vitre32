@@ -36,5 +36,6 @@ void ShowMagnifier();
 void ShowPrinters();
 void ShowRecorder();
 void ShowIndexing(); // since Windows Vista
+void ShowBoot();
 
 }

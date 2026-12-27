@@ -39,6 +39,8 @@ public:
     enum class LoginChange { None, Enable, Disable, Match } ChangeLogin { LoginChange::None };
     // And whether the computer shows the boot screen of that version while it starts
     enum class BootChange { None, On, Off } ChangeBoot { BootChange::None };
+    // And what the kernel says before that
+    enum class MessageChange { None, Hide, Show } ChangeMessages { MessageChange::None };
 
     // What the pages chose, and that this has been done.
     QLabel* m_finished; // the text of the last page
@@ -122,8 +124,10 @@ private:
     QRadioButton* m_match; // the version that was just chosen
     QLabel* m_matchText;
     QCheckBox* m_boot;
+    QCheckBox* m_quiet;
     bool m_isOn;
     bool m_isBootOn;
+    bool m_isQuiet;
 };
 
 // Asks for the password of an administrator, for sudo.
@@ -138,6 +142,7 @@ public:
 private:
     void Ended(bool worked);
     QStringList Command() const;
+    QString BootCommand() const; // for SetUpLogin; empty if nothing changes
 
     SetupWizard& m_wizard;
     QLabel* m_text;

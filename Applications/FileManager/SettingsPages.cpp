@@ -13,6 +13,7 @@
 #include <LibVitreShell/Brightness.h>
 #include <LibVitreShell/Launcher.h>
 #include <LibVitreShell/PowerSchemes.h>
+#include <LibVitreShell/BootSettings.h>
 #include <LibVitreShell/RootDialog.h>
 #include <LibVitreCore/Sound.h>
 #include <LibVitreTheme/Skin.h>
@@ -24,6 +25,7 @@
 #include <QCoreApplication>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFrame>
 #include <QAction>
 #include <QApplication>
 #include <QImageReader>
@@ -1728,6 +1730,71 @@ private:
     bool m_isMissing { false };
 };
 
+// What is to be seen before that. In the versions before Vista, Applets has it.
+
+class BootPage final : public SettingsPage {
+public:
+    explicit BootPage(QWidget* parent)
+        : SettingsPage(parent)
+        , m_now(BootSettings::Read())
+    {
+        auto const edition = BootSettings::Edition();
+        AddTitle(tr("Change what is shown while the computer starts"), 96, 20);
+        AddText(tr("All users of this computer see it, so saving needs the password of an administrator."), 96, 46, 560);
+        auto* frame = new QFrame(this);
+        frame->setFrameStyle(int(QFrame::Box) | int(QFrame::Plain));
+        frame->setGeometry(96, 78, 258, 146);
+        m_preview = new BootPreview(edition, frame);
+        m_preview->setGeometry(1, 1, 256, 144);
+        AddText(tr("The boot screen has the look of the login screen, which is that of Windows %1.").arg(edition), 372, 80, 260);
+        auto* link = AddLink(tr("Change the login screen"), 372, 122);
+        connect(link, &QAbstractButton::clicked, this, [this] { Q_EMIT Chosen(QStringLiteral("LoginScreen")); });
+
+        auto const add = [&](QString const& text, int y, bool isPossible) {
+            auto* box = new QCheckBox(text, this);
+            box->move(96, y);
+            box->adjustSize();
+            box->setEnabled(isPossible);
+            connect(box, &QCheckBox::clicked, this, [this] {
+                m_preview->SetIsOn(m_show->isChecked());
+                m_accept->setEnabled(!m_now.CommandFor(m_show->isChecked(), m_hide->isChecked()).isEmpty());
+            });
+            return box;
+        };
+        m_show = add(tr("&Show the boot screen"), 242, m_now.hasLogin);
+        AddText(tr("Turning it on or off can take a minute."), 114, 262, 500, true);
+        m_hide = add(tr("&Hide the messages of the kernel before it"), 288, m_now.canHide);
+        AddText(tr("This adds the option \"quiet\" to the settings of the boot loader."), 114, 308, 500, true);
+        if (auto const problem = m_now.Problem(); !problem.isEmpty())
+            AddText(problem, 96, 338, 560);
+        m_show->setChecked(m_now.isOn);
+        m_hide->setChecked(m_now.isQuiet);
+        m_preview->SetIsOn(m_now.isOn);
+        AddFoot(tr("Save changes"));
+        m_accept->setEnabled(false);
+    }
+
+    bool HasPane() const override { return false; }
+    bool IsCentered() const override { return XdgPaths::IsSince("7"); }
+
+private:
+    void Accept() override
+    {
+        if (RootDialog::Run(this, tr("Boot Screen"), tr("change what is shown while the computer starts"), m_now.CommandFor(m_show->isChecked(), m_hide->isChecked()))) {
+            SettingsPage::Accept();
+            return;
+        }
+        // Half of it may have been done.
+        m_now = BootSettings::Read();
+        m_accept->setEnabled(!m_now.CommandFor(m_show->isChecked(), m_hide->isChecked()).isEmpty());
+    }
+
+    BootSettings m_now;
+    BootPreview* m_preview;
+    QCheckBox* m_show;
+    QCheckBox* m_hide;
+};
+
 }
 
 SettingsPage* SettingsPage::Make(QString const& page, QWidget* parent)
@@ -1742,6 +1809,8 @@ SettingsPage* SettingsPage::Make(QString const& page, QWidget* parent)
         return new PlanPage(parent);
     if (page == QLatin1String("LoginScreen"))
         return new LoginPage(parent);
+    if (page == QLatin1String("BootScreen"))
+        return new BootPage(parent);
     if (auto* made = MakeDefaultsPage(page, parent))
         return made;
     if (XdgPaths::IsSince("7")) {

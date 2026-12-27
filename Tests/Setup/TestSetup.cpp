@@ -199,20 +199,23 @@ private Q_SLOTS:
         if (!QFileInfo(QStringLiteral("/run/systemd/system")).isDir())
             QSKIP("only with systemd");
         auto const helper = m_directory.filePath("bin/SetUpLogin");
-        auto const begin = [&](QByteArray const& login, QByteArray const& boot) {
-            Write(helper, "#!/bin/sh\nif [ \"$1\" = boot-screen ]; then echo " + boot + "; else echo " + login + "; fi\n");
+        auto const begin = [&](QByteArray const& login, QByteArray const& boot, QByteArray const& messages = "unknown") {
+            Write(helper, "#!/bin/sh\ncase $1 in boot-screen) echo " + boot + " ;; kernel-messages) echo " + messages + " ;; *) echo " + login + " ;; esac\n");
             QFile::setPermissions(helper, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
             QFile::remove(m_directory.filePath("arguments"));
         };
-        auto const change = [&](SetupWizard& wizard, bool isOn) {
+        auto const change = [&](SetupWizard& wizard, bool isOn, bool isQuiet = false) {
             wizard.show();
             for (int i = 0; i < 10 && wizard.currentId() != int(SetupWizard::Login); ++i)
                 wizard.next();
             if (auto const choices = wizard.currentPage()->findChildren<QRadioButton*>(); !choices.isEmpty())
                 choices.at(1)->click(); // our login screen
-            auto* box = wizard.currentPage()->findChild<QCheckBox*>();
+            auto const boxes = wizard.currentPage()->findChildren<QCheckBox*>();
+            auto* box = boxes.at(0);
             bool const was = box->isChecked();
             box->setChecked(isOn);
+            if (boxes.at(1)->isVisible())
+                boxes.at(1)->setChecked(isQuiet);
             wizard.next();
             wizard.currentPage()->findChild<QLineEdit*>()->setText("secret");
             wizard.button(QWizard::NextButton)->click();
@@ -242,6 +245,25 @@ private Q_SLOTS:
             SetupWizard wizard;
             auto const [was, arguments] = change(wizard, true);
             QVERIFY(!was && arguments.contains("boot-screen on") && !arguments.contains("enable"));
+            QVERIFY(!arguments.contains("hide")); // not with a boot loader that isn't known
+        }
+        begin("off", "off", "shown");
+        {
+            SetupWizard wizard; // all at once
+            auto const [was, arguments] = change(wizard, true, true);
+            QVERIFY(was && arguments.contains(" enable") && arguments.contains("boot-screen on hide"));
+        }
+        begin("on", "on", "shown");
+        {
+            SetupWizard wizard; // only the messages
+            auto const [was, arguments] = change(wizard, true, true);
+            QVERIFY(was && arguments.contains("kernel-messages hide") && !arguments.contains("boot-screen"));
+        }
+        begin("on", "on", "hidden");
+        {
+            SetupWizard wizard; // SetUpLogin shows them again by itself
+            auto const [was, arguments] = change(wizard, false);
+            QVERIFY(was && arguments.contains("boot-screen off") && !arguments.contains("hide"));
         }
         qunsetenv("VITRE_TEST_LOGIN_HELPER");
         qunsetenv("VITRE_TEST_LOGIN_SETTINGS");

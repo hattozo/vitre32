@@ -2,6 +2,7 @@
 // Logs on to a pretended LogonManager, never to a real one (see TestLogonManager).
 #include <LoginWindow.h>
 #include <OrbWindow.h>
+#include <LibVitreShell/BootSettings.h>
 #include <LibVitreShell/StatusMessages.h>
 #include <VistaWindow.h>
 #include <WelcomeWindow.h>
@@ -115,6 +116,24 @@ class TestLogin final : public QObject {
     }
 
 private Q_SLOTS:
+    // What the page Boot Screen of the Control Panel asks root for
+    void changesTheBootScreen()
+    {
+        auto const command = [](BootSettings const& now, bool isOn, bool isQuiet) { return now.CommandFor(isOn, isQuiet).mid(1).join(QLatin1Char(' ')); };
+        BootSettings now { true, true, false, true, false };
+        QCOMPARE(command(now, false, false), QString());
+        QCOMPARE(command(now, true, false), QStringLiteral("boot-screen on"));
+        QCOMPARE(command(now, true, true), QStringLiteral("boot-screen on hide"));
+        QCOMPARE(command(now, false, true), QStringLiteral("kernel-messages hide"));
+        now.isOn = now.isQuiet = true;
+        QCOMPARE(command(now, true, false), QStringLiteral("kernel-messages show"));
+        QCOMPARE(command(now, false, true), QStringLiteral("boot-screen off hide"));
+        QVERIFY(now.Problem().isEmpty());
+        now.canHide = false;
+        QCOMPARE(command(now, false, false), QStringLiteral("boot-screen off"));
+        QVERIFY(now.Problem().contains(QLatin1String("quiet")));
+    }
+
     void logsOn()
     {
         Manager manager(m_directory.filePath("a"));
