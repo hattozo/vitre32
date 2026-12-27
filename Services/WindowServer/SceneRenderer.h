@@ -63,6 +63,11 @@ public:
     // Such a part of the scene is not drawn where it is, as something else shows
     // it. Programs and the pointer don't notice. Its PictureNodes are drawn, except
     // those that are a part of it.
+    // Enlarges the finished picture around a point, which stays where it is.
+    void SetMagnification(double by) { m_magnification = by; }
+    double Magnification() const { return m_magnification; }
+    void SetCenter(double x, double y) { m_centerX = x, m_centerY = y; }
+
     void SetHidden(wlr_scene_node*, bool);
     // A part of the screen looks different, and the scene doesn't know. The graphics card
     // has to be told as well, or real screens keep what they show there.
@@ -88,6 +93,7 @@ private:
     // Everything in `damage` anew, which gets larger if glass needs that.
     bool Draw(wlr_scene_output&, wlr_buffer&, pixman_region32_t& damage, bool isFinal);
     bool Show(wlr_scene_output&);
+    bool DrawEnlarged(wlr_scene_output&, wlr_buffer&);
     void Check(wlr_scene_output&, wlr_buffer& shown);
     wlr_texture* TextureOf(wlr_scene_buffer&);
 
@@ -103,6 +109,10 @@ private:
     std::vector<std::uint64_t> m_modifiers;
     bool m_picturesFail { false };
     wlr_swapchain* m_checkChain { nullptr };
+    wlr_swapchain* m_plainChain { nullptr }; // for what is then enlarged
+    double m_magnification { 1 };
+    double m_centerX { 0 };
+    double m_centerY { 0 };
     bool m_isForced { false };
     bool m_checks { false };
 };

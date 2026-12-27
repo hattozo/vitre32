@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "DesktopView.h"
 
+#include <LibVitreCore/Policy.h>
+
 #include "DesktopMenu.h"
 
 #include <LibVitreShell/ProgramFile.h>
@@ -103,6 +105,11 @@ void DesktopView::LoadSettings()
     viewport()->update();
 }
 
+// What can't be seen can't be clicked either.
+QModelIndex DesktopView::indexAt(QPoint const& point) const { return AreIconsOff() ? QModelIndex() : IconView::indexAt(point); }
+
+bool DesktopView::AreIconsOff() const { return m_iconsOff || Policy::IsEnabled("NoDesktop"); }
+
 void DesktopView::paintEvent(QPaintEvent* event)
 {
     {
@@ -111,7 +118,7 @@ void DesktopView::paintEvent(QPaintEvent* event)
         // In Windows Vista, it goes on below the taskbar, where WallpaperView has it.
         m_wallpaper.Paint(painter, XdgPaths::IsSince("Vista") ? QRect(viewport()->mapFromGlobal(screen()->geometry().topLeft()), screen()->size()) : viewport()->rect());
     }
-    if (!m_iconsHidden && !m_iconsOff)
+    if (!m_iconsHidden && !AreIconsOff())
         IconView::paintEvent(event);
 }
 

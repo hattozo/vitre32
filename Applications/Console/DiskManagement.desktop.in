@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Disk Management
+Comment=Shows disks and their volumes.
+Exec=@VITRE_EXEC@ disks
+Icon=disk-management
+Categories=System;
+StartupWMClass=org.vitre32.DiskManagement
+OnlyShowIn=Vitre32;

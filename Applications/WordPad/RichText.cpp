@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "RichText.h"
 
+#include <QBuffer>
+#include <QImage>
 #include <QColor>
 #include <QFont>
 #include <QHash>
 #include <QStringDecoder>
+#include <QUrl>
 #include <QTextBlock>
 #include <QTextCursor>
 #include <QTextDocument>
@@ -25,7 +28,7 @@ static constexpr char16_t s_windows[32] = { 0x20ac, 0x81, 0x201a, 0x0192, 0x201e
 
 namespace {
 
-enum class Into { Text, Fonts, Colors, Nothing };
+enum class Into { Text, Fonts, Colors, Picture, Nothing };
 
 struct State {
     QTextCharFormat letters;
@@ -69,6 +72,8 @@ public:
                     break;
                 }
                 bool const wasPicture = m_state.into == Into::Nothing;
+                if (m_state.into == Into::Picture && (groups.back().into != Into::Picture))
+                    EndPicture(loaded);
                 m_state = groups.back();
                 groups.pop_back();
                 if (wasPicture)
@@ -90,12 +95,39 @@ public:
     }
 
 private:
+    // Its letters are bytes with two digits each.
+    void EndPicture(Loaded& loaded)
+    {
+        auto const data = m_picture.isEmpty() ? QByteArray::fromHex(std::exchange(m_digits, {})) : std::exchange(m_picture, {});
+        m_digits.clear();
+        QImage const image = m_isKnownPicture ? QImage::fromData(data) : QImage();
+        if (image.isNull()) {
+            ++loaded.leftOut;
+            return;
+        }
+        BeginParagraph();
+        auto const name = QStringLiteral("picture:%1").arg(++m_pictures);
+        m_cursor.document()->addResource(QTextDocument::ImageResource, QUrl(name), image);
+        QTextImageFormat format;
+        format.setName(name);
+        if (m_pictureSize.width() > 0 && m_pictureSize.height() > 0) {
+            format.setWidth(ToPixels(m_pictureSize.width()));
+            format.setHeight(ToPixels(m_pictureSize.height()));
+        }
+        m_cursor.insertImage(format);
+    }
+
     static char16_t FromWindows(unsigned char c) { return c >= 0x80 && c < 0xa0 ? s_windows[c - 0x80] : c; }
 
     void Letter(QChar letter)
     {
         if (m_toSkip > 0) {
             --m_toSkip;
+            return;
+        }
+        if (m_state.into == Into::Picture) {
+            if (letter.unicode() < 0x80)
+                m_digits += char(letter.unicode());
             return;
         }
         m_text += letter;
@@ -208,12 +240,14 @@ private:
 
     void Word(QByteArray const& word, bool hasNumber, int number, Loaded& loaded)
     {
-        if (std::exchange(m_isOptional, false)) {
+        if (std::exchange(m_isOptional, false) && word != "shppict") { // a picture for newer programs
             m_state.into = Into::Nothing;
             m_hasBullet = m_hasBullet || word == "pn"; // for the group around it
             return;
         }
         if (word == "bin") {
+            if (m_state.into == Into::Picture)
+                m_picture = m_data.mid(m_at, std::max(0, number));
             m_at = std::min<qsizetype>(m_at + std::max(0, number), m_data.size());
             return;
         }
@@ -243,9 +277,24 @@ private:
         } else if (word == "colortbl") {
             m_state.into = Into::Colors;
             m_hasColor = false;
-        } else if (word == "pict" || word == "object") {
+        } else if (word == "pict") {
+            m_state.into = Into::Picture;
+            m_isKnownPicture = false;
+            m_pictureSize = {};
+            m_digits.clear();
+            m_picture.clear();
+        } else if (m_state.into == Into::Picture) {
+            if (word == "pngblip" || word == "jpegblip")
+                m_isKnownPicture = true;
+            else if (word == "picwgoal")
+                m_pictureSize.setWidth(number);
+            else if (word == "pichgoal")
+                m_pictureSize.setHeight(number);
+        } else if (word == "object") {
             m_state.into = Into::Nothing;
             ++loaded.leftOut;
+        } else if (word == "nonshppict") {
+            m_state.into = Into::Nothing;
         } else if (word == "pntext") {
             m_state.into = Into::Nothing; // the bullet itself, for programs that make no lists
         } else if (word == "stylesheet" || word == "info" || word == "header" || word == "footer" || word == "headerl" || word == "headerr" || word == "footerl" || word == "footerr" || word == "listtable" || word == "listoverridetable" || word == "themedata" || word == "fldinst" || word == "footnote") {
@@ -321,6 +370,10 @@ private:
             paragraph.setTopMargin(std::max(0.0, ToPixels(number)));
         } else if (word == "sa") {
             paragraph.setBottomMargin(std::max(0.0, ToPixels(number)));
+        } else if (word == "sl") {
+            // 240 is one line, if \\slmult says that these are lines.
+            if (number > 0)
+                paragraph.setLineHeight(std::clamp(number, 60, 2400) / 2.4, QTextBlockFormat::ProportionalHeight);
         } else if (word == "tx") {
             auto tabs = paragraph.tabPositions();
             if (tabs.size() < 100)
@@ -337,6 +390,11 @@ private:
             m_state.letters.setFontFamilies({ name });
     }
 
+    QByteArray m_digits;
+    QByteArray m_picture;
+    QSize m_pictureSize;
+    bool m_isKnownPicture { false };
+    int m_pictures { 0 };
     QByteArray const& m_data;
     qsizetype m_at { 0 };
     QTextCursor m_cursor;
@@ -411,12 +469,31 @@ QByteArray Write(QTextDocument const& document)
             body += "\\ri" + QByteArray::number(ToTwips(format.rightMargin()));
         if (format.textIndent() != 0 && !block.textList())
             body += "\\fi" + QByteArray::number(ToTwips(format.textIndent()));
+        if (format.lineHeightType() == QTextBlockFormat::ProportionalHeight && format.lineHeight() != 100)
+            body += "\\sl" + QByteArray::number(int(std::lround(format.lineHeight() * 2.4))) + "\\slmult1";
+        if (format.bottomMargin() > 0)
+            body += "\\sa" + QByteArray::number(ToTwips(format.bottomMargin()));
         for (auto const& tab : format.tabPositions())
             body += "\\tx" + QByteArray::number(ToTwips(tab.position));
         auto const alignment = format.alignment();
         body += alignment & Qt::AlignHCenter ? "\\qc" : alignment & Qt::AlignRight ? "\\qr" : alignment & Qt::AlignJustify ? "\\qj" : "";
         for (auto it = block.begin(); !it.atEnd(); ++it) {
             auto const letters = it.fragment().charFormat();
+            if (letters.isImageFormat()) {
+                auto const picture = letters.toImageFormat();
+                auto const image = qvariant_cast<QImage>(document.resource(QTextDocument::ImageResource, QUrl(picture.name())));
+                if (image.isNull())
+                    continue;
+                QByteArray data;
+                QBuffer buffer(&data);
+                buffer.open(QIODevice::WriteOnly);
+                image.save(&buffer, "PNG");
+                double const width = picture.width() > 0 ? picture.width() : image.width();
+                double const height = picture.height() > 0 ? picture.height() : image.height();
+                for (int i = 0; i < it.fragment().length(); ++i) // the same one several times is one piece
+                    body += "{\\pict\\pngblip\\picw" + QByteArray::number(image.width()) + "\\pich" + QByteArray::number(image.height()) + "\\picwgoal" + QByteArray::number(ToTwips(width)) + "\\pichgoal" + QByteArray::number(ToTwips(height)) + "\r\n" + data.toHex() + "}";
+                continue;
+            }
             body += "\\plain\\f" + QByteArray::number(fontOf(letters));
             double const size = letters.fontPointSize() > 0 ? letters.fontPointSize() : document.defaultFont().pointSizeF() > 0 ? document.defaultFont().pointSizeF() : 10;
             body += "\\fs" + QByteArray::number(int(std::lround(size * 2)));

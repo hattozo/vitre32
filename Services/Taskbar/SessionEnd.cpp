@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "SessionEnd.h"
+
+#include <LibVitreShell/Restrictions.h>
 #include "ClosingView.h"
 #include "CoverScreen.h"
 #include "StatusNotifier.h"
@@ -8,6 +10,7 @@
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreShell/LogonView.h>
 #include <LibVitreShell/StartSound.h>
+#include <LibVitreShell/StatusMessages.h>
 #include <LibVitreShell/SwitchUser.h>
 #include <LibVitreShell/Welcome.h>
 #include <LibVitreWayland/ShellClient.h>
@@ -36,7 +39,7 @@ void SessionEnd::Start(ShellClient& shell, std::optional<Power::Action> action)
 {
     // Once the screen with the question is gone
     QTimer::singleShot(0, qApp, [&shell, action] {
-        if (s_running)
+        if (s_running || Restrictions::Refuses(action ? "NoShutDown" : "NoLogOff"))
             return;
         if (action && SwitchUser::AreOthersLoggedOn()
             && QMessageBox::warning(nullptr, tr("Shut Down Windows"), tr("Other people are logged on to this computer. Shutting down Windows might cause them to lose data.\n\nDo you want to continue shutting down?"), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
@@ -233,12 +236,47 @@ void SessionEnd::Finish()
         m_view->disconnect(this);
         delete screen;
     }
+    if (StatusMessages::AreVerbose()) {
+        FinishVerbosely();
+        return;
+    }
     StartSound::Remember();
     // Windows Vista has nothing but the wallpaper, too, until the sound is over.
     bool const isWelcome = !LogonView::IsAvailable() && Welcome::IsWanted() && CoverScreen::OpenStatus(m_action ? tr("Windows is shutting down...") : tr("Logging off..."));
     if (!isWelcome)
         SetEnding(Ending::Hidden);
     Say(isWelcome);
+}
+
+void SessionEnd::FinishVerbosely()
+{
+    auto const show = [this](QString const& text) { TellStatus(text); };
+    StatusMessages::Run(this, StatusMessages::SavingSettings(), show, [this, show] {
+        StartSound::Remember();
+        show(StatusMessages::PlayingSound(m_action.has_value()));
+        auto const* event = !m_action && Sound::FileFor("WindowsLogoff", Sound::CurrentScheme()) ? "WindowsLogoff" : "SystemExit";
+        QTimer::singleShot(std::max(Sound::PlayAtEnd(event), std::chrono::milliseconds(700)), this, [this, show] {
+            if (!m_action) {
+                LogonView::IsAvailable() ? TurnDark() : Leave();
+                return;
+            }
+            StatusMessages::Run(this, StatusMessages::ShuttingDown(), show, [this] {
+                // From here on, the picture has to outlast this program.
+                m_isLeaving = true;
+                new StatusMessages::StoppingServices(this, [this](QString const& text) { TellStatus(text); });
+                Leave();
+            });
+        });
+    });
+}
+
+void SessionEnd::TellStatus(QString const& text)
+{
+    if (m_isLeaving)
+        SetEnding(Ending::None);
+    CoverScreen::OpenVerbose(text);
+    if (m_isLeaving)
+        QTimer::singleShot(60, this, [] { SetEnding(Ending::Frozen); });
 }
 
 // The whole sound, as nothing plays any more once the system goes down
@@ -289,6 +327,7 @@ void SessionService::LogOff() { SessionEnd::Start(m_shell, {}); }
 
 void SessionEnd::GoBack()
 {
+    m_isLeaving = false;
     SetEnding(Ending::None);
     if (auto* screen = CoverScreen::Current())
         screen->close();

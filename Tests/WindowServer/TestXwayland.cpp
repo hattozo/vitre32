@@ -9,6 +9,9 @@
 #include <fcntl.h>
 #include <functional>
 #include <linux/input-event-codes.h>
+#include <fcntl.h>
+#include <sys/wait.h>
+#include <unistd.h>
 #include <xcb/shape.h>
 #include <xcb/xcb.h>
 #include <xcb/xfixes.h>
@@ -281,8 +284,10 @@ static void TurnTheCamera(bool isHidden)
 TEST(GamesTurnTheCamera) { TurnTheCamera(true); }
 TEST(EditorsTurnTheCamera) { TurnTheCamera(false); }
 
-// What is copied on one side can be pasted on the other.
-TEST(ClipboardIsShared)
+// What is copied on one side can be pasted on the other. The Wine of Vinegar only sends
+// that it has something once it hears of anything else, and that is after its window was
+// left (`isLate`).
+static void ShareTheClipboard(bool isLate)
 {
     Client client;
     client.StartInput();
@@ -324,10 +329,22 @@ TEST(ClipboardIsShared)
     auto const property = x11.Atom("VITRE_TEST");
 
     // From X11: the window owns the clipboard while it is active.
+    if (isLate) {
+        std::uint32_t const mask = XCB_EVENT_MASK_PROPERTY_CHANGE;
+        xcb_change_window_attributes(x11.connection, x11.screen->root, XCB_CW_EVENT_MASK, &mask);
+        xcb_flush(x11.connection);
+        for (int i = 0; i < 20; ++i) {
+            x11.Handle();
+            ::usleep(10000);
+        }
+    }
     xcb_set_selection_owner(x11.connection, window, clipboard, XCB_CURRENT_TIME);
-    xcb_flush(x11.connection);
+    if (!isLate)
+        xcb_flush(x11.connection);
     auto const answer = [&] {
         while (auto* event = xcb_poll_for_event(x11.connection)) {
+            if ((event->response_type & 0x7f) == XCB_PROPERTY_NOTIFY)
+                xcb_flush(x11.connection);
             if ((event->response_type & 0x7f) == XCB_SELECTION_REQUEST) {
                 auto const& request = *reinterpret_cast<xcb_selection_request_event_t*>(event);
                 if (request.target == targets) {
@@ -398,7 +415,8 @@ TEST(ClipboardIsShared)
     CHECK(fixes && fixes->present);
     std::free(xcb_xfixes_query_version_reply(x11.connection, xcb_xfixes_query_version(x11.connection, 5, 0), nullptr));
     xcb_xfixes_select_selection_input(x11.connection, window, clipboard, XCB_XFIXES_SELECTION_EVENT_MASK_SET_SELECTION_OWNER);
-    xcb_flush(x11.connection);
+    // An answer, so that X knows of it before the compositor tells it of the copy
+    std::free(xcb_get_input_focus_reply(x11.connection, xcb_get_input_focus(x11.connection), nullptr));
     wl_data_device_set_selection(device, source, client.clickSerial);
     client.Sync();
     int heard = 0;
@@ -435,6 +453,59 @@ TEST(ClipboardIsShared)
         return got == "from Wayland" || refusals > 0;
     }));
     CHECK(refusals == 0 && got == "from Wayland");
+}
+TEST(ClipboardIsShared) { ShareTheClipboard(false); }
+TEST(ClipboardIsSharedWithLateOnes) { ShareTheClipboard(true); }
+
+// When a window of Wine closes, Wine asks for any other window of its programs to become
+// active. That must not come before the one that was used last.
+TEST(ClosingActivatesTheLastWindow)
+{
+    Client client;
+    client.StartInput();
+    WaitForEmptyDesktop(client);
+    int ends[2];
+    CHECK(::pipe2(ends, O_CLOEXEC) == 0);
+    auto const child = ::fork();
+    if (child == 0) {
+        ::close(ends[1]);
+        X11 other;
+        auto const window = other.Create("Other", Green, 0, 0, 300, 200, false);
+        for (char what = 0; ::read(ends[0], &what, 1) == 1;) {
+            xcb_client_message_event_t message {};
+            message.response_type = XCB_CLIENT_MESSAGE;
+            message.format = 32;
+            message.window = window;
+            message.type = other.Atom("_NET_ACTIVE_WINDOW");
+            message.data.data32[0] = 1;
+            xcb_send_event(other.connection, 0, other.screen->root, XCB_EVENT_MASK_SUBSTRUCTURE_NOTIFY | XCB_EVENT_MASK_SUBSTRUCTURE_REDIRECT, reinterpret_cast<char const*>(&message));
+            xcb_flush(other.connection);
+        }
+        ::_exit(0);
+    }
+    ::close(ends[0]);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(X + 150, Y + 100) == Green; }));
+    TestWindow mine(client, "Mine", 0xff0000ff);
+    CHECK(client.WaitFor([&] { return client.keyboardSurface == mine.surface; }));
+    {
+        X11 x11;
+        x11.Create("Closing", 0xff00ff, 0, 0, 300, 200, false);
+        CHECK(WaitForPixel(client, x11, X + 150, Y + 100, 0xff00ff));
+        CHECK(client.WaitFor([&] { return client.keyboardSurface != mine.surface; }));
+    }
+    CHECK(client.WaitFor([&] { return client.keyboardSurface == mine.surface; }));
+    CHECK(::write(ends[1], "x", 1) == 1);
+    for (int i = 0; i < 30; ++i) {
+        client.Sync();
+        ::usleep(10000);
+    }
+    CHECK(client.keyboardSurface == mine.surface);
+    // Later, it is the wish of somebody.
+    ::usleep(1000000);
+    CHECK(::write(ends[1], "x", 1) == 1);
+    CHECK(client.WaitFor([&] { return client.keyboardSurface != mine.surface; }));
+    ::close(ends[1]);
+    ::waitpid(child, nullptr, 0);
 }
 
 // Alt goes first, so that the window gets the keyboard while Tab is still held.

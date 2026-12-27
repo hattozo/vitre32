@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "StartMenu.h"
 
+#include <LibVitreCore/Policy.h>
+
 #include <LibVitreShell/WinePrograms.h>
 
 #include "Dialogs.h"
@@ -222,13 +224,17 @@ void StartMenu::Fill()
     auto* settings = AddLargeMenu("settings", tr("&Settings"));
     auto* search = AddLargeMenu("search", tr("Sear&ch"));
     AddLarge("help", tr("&Help"), [] { ShowAboutDialog(); });
-    AddLarge("system-run", tr("&Run..."), [this] { ShowRunDialog(m_launcher); });
+    if (!Policy::IsEnabled("NoRun"))
+        AddLarge("system-run", tr("&Run..."), [this] { ShowRunDialog(m_launcher); });
     addSeparator();
-    if (isOn("ShowLogOff"))
+    if (isOn("ShowLogOff") && !Policy::IsEnabled("NoLogOff"))
         AddLarge("system-log-out", tr("&Log Off..."), [this] { ShutDownWindow::Open(m_shell); });
-    AddLarge("system-shutdown", tr("Sh&ut Down..."), [this] { ShutDownWindow::Open(m_shell); });
+    if (!Policy::IsEnabled("NoShutDown") || !Policy::IsEnabled("NoLogOff"))
+        AddLarge("system-shutdown", tr("Sh&ut Down..."), [this] { ShutDownWindow::Open(m_shell); });
 
-    if (isOn("ExpandControlPanel")) {
+    if (Policy::IsEnabled("NoControlPanel")) {
+        // Nothing of it
+    } else if (isOn("ExpandControlPanel")) {
         auto* panel = settings->addMenu(QIcon::fromTheme(QStringLiteral("control-panel")), tr("&Control Panel"));
         panel->setProperty(s_shellMenu, s_smallIcon);
         for (auto const& entry : m_launcher.Entries()) {

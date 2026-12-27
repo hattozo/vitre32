@@ -3,6 +3,8 @@
 #include "WordPadWindow.h"
 
 #include <QRandomGenerator>
+#include <QImage>
+#include <QUrl>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTextBlock>
@@ -45,6 +47,41 @@ private Q_SLOTS:
         QCOMPARE(document.findBlockByNumber(1).blockFormat().leftMargin(), 48.0);
         QVERIFY(document.findBlockByNumber(2).textList() && document.findBlockByNumber(2).textList() == document.findBlockByNumber(3).textList());
         QVERIFY(!document.findBlockByNumber(4).textList());
+    }
+
+    void keepsPictures()
+    {
+        QImage image(6, 4, QImage::Format_ARGB32);
+        image.fill(QColor(10, 200, 30));
+        QTextDocument document;
+        document.addResource(QTextDocument::ImageResource, QUrl("p"), image);
+        QTextCursor cursor(&document);
+        cursor.insertText("before ");
+        QTextImageFormat format;
+        format.setName("p");
+        format.setWidth(60);
+        format.setHeight(40);
+        cursor.insertImage(format);
+        cursor.insertText(" after");
+        QTextBlockFormat paragraph;
+        paragraph.setLineHeight(150, QTextBlockFormat::ProportionalHeight);
+        cursor.mergeBlockFormat(paragraph);
+        QTextDocument again;
+        auto const loaded = RichText::Read(RichText::Write(document), again);
+        QVERIFY(loaded.isGood && loaded.leftOut == 0);
+        QCOMPARE(again.toPlainText(), document.toPlainText());
+        QTextCursor at(&again);
+        at.setPosition(8);
+        auto const picture = at.charFormat().toImageFormat();
+        QCOMPARE(QSizeF(picture.width(), picture.height()), QSizeF(60, 40));
+        auto const loadedImage = qvariant_cast<QImage>(again.resource(QTextDocument::ImageResource, QUrl(picture.name())));
+        QCOMPARE(loadedImage.size(), image.size());
+        QCOMPARE(loadedImage.pixelColor(2, 2), QColor(10, 200, 30));
+        QCOMPARE(at.blockFormat().lineHeight(), 150.0);
+        // One that is broken is counted, and the text goes on.
+        auto const broken = RichText::Read("{\\rtf1 a{\\*\\shppict{\\pict\\pngblip 89504e47zz}}b{\\nonshppict{\\pict\\wmetafile8 00}}}", again);
+        QCOMPARE(broken.leftOut, 1);
+        QCOMPARE(again.toPlainText(), QStringLiteral("ab"));
     }
 
     void keepsFormats()

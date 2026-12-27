@@ -73,6 +73,9 @@ public:
     static CoverScreen* Current();
     // Replaces the one that may be open.
     static CoverScreen* OpenStatus(QString const& text);
+    // The same in all versions, also those that normally show nothing then. Only the text
+    // changes if it is open already.
+    static CoverScreen* OpenVerbose(QString const& text);
     ~CoverScreen() override;
 
     void Push(CoverWindow*);

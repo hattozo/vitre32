@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "StartPanel.h"
 
+#include <LibVitreCore/Policy.h>
+
 #include "Dialogs.h"
 #include "ShutDownWindow.h"
 
@@ -140,13 +142,15 @@ void StartPanel::Fill()
     addPlace("my-computer", tr("My Computer"), true, [] { RunOwn("FileManager", { QStringLiteral("computer:/") }); });
     m_items.last().properties = [] { RunOwn("SystemProperties"); };
     line();
-    addPlace("control-panel", tr("Control Panel"), false, [] { RunOwn("FileManager", { QStringLiteral("control:/") }); });
+    if (!Policy::IsEnabled("NoControlPanel"))
+        addPlace("control-panel", tr("Control Panel"), false, [] { RunOwn("FileManager", { QStringLiteral("control:/") }); });
     addPlace("preferences-desktop-default-applications", tr("Default Programs"), false, [] { RunOwn("Applets", { QStringLiteral("defaults") }); });
     addPlace("add-remove-programs", tr("Package Manager"), false, [] { RunOwn("PackageManager"); });
     line();
     addPlace("help", tr("Help and Support"), false, [] { ShowAboutDialog(); });
     addPlace("search", tr("Search"), false, [] { RunOwn("FileManager", { QStringLiteral("--search") }); });
-    addPlace("system-run", tr("Run..."), false, [this] { ShowRunDialog(m_launcher); });
+    if (!Policy::IsEnabled("NoRun"))
+        addPlace("system-run", tr("Run..."), false, [this] { ShowRunDialog(m_launcher); });
 
     int const bottom = std::max(left, y + 30);
     Item more { Kind::AllPrograms, { 6, bottom - 32, s_side - 11, 29 }, {}, tr("All Programs") };

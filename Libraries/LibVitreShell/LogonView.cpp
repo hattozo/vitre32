@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "LogonView.h"
 
+#include <LibVitreCore/Policy.h>
+
 #include "Banner.h"
 
 #include <LibVitreCore/ConfigFile.h>
@@ -422,15 +424,20 @@ void LogonView::ShowSecurity(bool canSwitch)
         m_links << link;
         link->show();
     };
-    add(tr("Loc&k this computer"), Choice::Lock);
+    if (!Policy::IsEnabled("NoLock"))
+        add(tr("Loc&k this computer"), Choice::Lock);
     if (canSwitch)
         add(tr("S&witch User"), Choice::SwitchUser);
-    add(tr("&Log off"), Choice::LogOff);
-    add(tr("&Change a password..."), Choice::ChangePassword);
-    add(tr("Start &Task Manager"), Choice::TaskManager);
+    if (!Policy::IsEnabled("NoLogOff"))
+        add(tr("&Log off"), Choice::LogOff);
+    if (!Policy::IsEnabled("NoPasswordChange"))
+        add(tr("&Change a password..."), Choice::ChangePassword);
+    if (!Policy::IsEnabled("NoTaskManager"))
+        add(tr("Start &Task Manager"), Choice::TaskManager);
     connect(AddButton(tr("Cancel")), &QAbstractButton::clicked, this, [this] { Q_EMIT Canceled(true); });
     Arrange();
-    m_links.first()->setFocus();
+    if (!m_links.isEmpty())
+        m_links.first()->setFocus();
 }
 
 void LogonView::ShowMessage(QString const& text, bool isError)

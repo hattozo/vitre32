@@ -4,6 +4,7 @@
 #include "Wlr.h"
 
 #include <cstdint>
+#include <chrono>
 #include <functional>
 #include <optional>
 #include <vector>
@@ -19,7 +20,8 @@ namespace Vitre {
 // has put it elsewhere, the real one follows.
 //
 // Each move waits for the answer (some 0.1 ms), as it counts from where the program has put
-// the pointer. After a while without any of this, they no longer do.
+// the pointer. After a while without any of this, only a few still do, in case the program
+// was only slow to begin.
 class XPointer {
 public:
     struct Place {
@@ -64,6 +66,7 @@ private:
     bool m_isHeld { false }; // a program has put it back during this drag
     bool m_hasMoved { false }; // since the question
     int m_attempts { 0 };
+    std::chrono::steady_clock::time_point m_lastAnswer; // when nothing had moved meanwhile
     std::optional<Place> m_suspected; // where it seems to be. The same again is no accident.
 };
 

@@ -17,9 +17,15 @@ public:
         QString program; // in a second line, or empty
         std::function<void()> act;
         int remembered { 0 }; // an AutoPlay::Action for "Always do this"
+        QString group {};     // since Windows Vista
     };
     // `key` is the kind in the settings, and `kind` its name.
     AutoPlayWindow(QIcon const&, QString const& name, QString const& key, QString const& kind, QList<Choice>);
+
+private:
+    using Act = std::function<void(Choice const&, bool always)>;
+    void MakeVista(QIcon const&, QString const& name, QString const& kind, QList<Choice> const&, Act const&);
+    void MakeClassic(QIcon const&, QString const& name, QString const& kind, QList<Choice> const&, Act const&);
 };
 
 }

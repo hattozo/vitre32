@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //   Applets keyboard | accessibility | power [schemes | meter] | regional | fonts [FILE] | users | network |
 //       mobility | defaults | performance | cleanup | charmap | notes | sysinfo | controllers |
-//       services | events | recorder | indexing
+//       magnifier | printers | recorder | indexing
 #include "Widgets.h"
 
 #include <LibVitreExplorer/DialogFrame.h>
@@ -37,8 +37,8 @@ int main(int argc, char** argv)
         { "notes", "StickyNotes", ShowStickyNotes },
         { "sysinfo", "SystemInformation", ShowSystemInformation },
         { "controllers", "GameControllers", ShowGameControllers },
-        { "services", "Services", ShowServices },
-        { "events", "EventViewer", ShowEvents },
+        { "magnifier", "Magnifier", ShowMagnifier },
+        { "printers", "Printers", ShowPrinters },
         { "recorder", "SoundRecorder", ShowRecorder },
         { "indexing", "IndexingOptions", ShowIndexing },
         { "fonts", "Fonts", [] { ShowFonts(QUrl::fromUserInput(QCoreApplication::arguments().value(2), QString(), QUrl::AssumeLocalFile).toLocalFile()); } },
@@ -56,6 +56,6 @@ int main(int argc, char** argv)
         applet.show();
         return app.exec();
     }
-    std::cerr << "usage: Applets keyboard | accessibility | power | regional | fonts [FILE] | users | network | mobility | defaults | performance | cleanup | charmap | notes | sysinfo | controllers | services | events | recorder | indexing\n";
+    std::cerr << "usage: Applets keyboard | accessibility | power | regional | fonts [FILE] | users | network | mobility | defaults | performance | cleanup | charmap | notes | sysinfo | controllers | magnifier | printers | recorder | indexing\n";
     return 2;
 }

@@ -2,12 +2,14 @@
 // Logs on to a pretended greetd, never to a real one.
 #include <LoginWindow.h>
 #include <OrbWindow.h>
+#include <LibVitreShell/StatusMessages.h>
 #include <VistaWindow.h>
 #include <WelcomeWindow.h>
 
 #include <QComboBox>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QLabel>
 #include <QLineEdit>
 #include <QLocalServer>
 #include <QMessageBox>
@@ -137,6 +139,33 @@ private Q_SLOTS:
         QVERIFY(file.open(QIODevice::ReadOnly));
         auto const text = file.readAll();
         QVERIFY(text.contains("someone") && !text.contains("secret"));
+    }
+
+    // "Verbose vs normal status messages"
+    void namesEachStep()
+    {
+        QFile policies(qEnvironmentVariable("VITRE_TEST_POLICIES"));
+        QVERIFY(!policies.fileName().isEmpty() && policies.open(QIODevice::WriteOnly));
+        policies.write("[Policies]\nVerboseStatus=Enabled\n");
+        policies.close();
+        auto const clean = qScopeGuard([&] { policies.remove(); });
+        QTRY_VERIFY(StatusMessages::AreVerbose());
+
+        Greetd greetd(m_directory.filePath("v"));
+        GreetdClient client(greetd.server.fullServerName());
+        LoginWindow window(client, m_sessions, { "someone" }, m_directory.filePath("Verbose.ini"));
+        window.show();
+        Password(window)->setText("secret");
+        Press(window, "OK");
+        QStringList seen;
+        QTRY_VERIFY_WITH_TIMEOUT(([&] {
+            for (auto* label : window.findChildren<QLabel*>()) {
+                if (label->text().endsWith("settings...") && label->isVisible() && !seen.contains(label->text()))
+                    seen << label->text();
+            }
+            return window.result() == int(QDialog::Accepted);
+        }()), 10000);
+        QCOMPARE(seen, StatusMessages::LoggingOn());
     }
 
     void welcomesPeople()

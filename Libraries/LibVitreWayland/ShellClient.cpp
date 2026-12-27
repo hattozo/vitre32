@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "ShellClient.h"
 
+#include <LibVitreCore/Policy.h>
+
 #include "Global.h"
 #include "LayerShell.h"
 #include "ShellListener.h"
@@ -47,7 +49,7 @@ static void IsDark()
 static vitre_shell_v1* Shell()
 {
     static auto* const shell = [] {
-        auto* bound = static_cast<vitre_shell_v1*>(BindGlobal(&vitre_shell_v1_interface, 18, [](void* object) {
+        auto* bound = static_cast<vitre_shell_v1*>(BindGlobal(&vitre_shell_v1_interface, 19, [](void* object) {
             static auto const listener = [] {
                 auto l = EmptyShellListener();
                 l.effects = [](void*, vitre_shell_v1*, std::uint32_t effects) { s_effects = effects; };
@@ -397,7 +399,7 @@ ShellClient::ShellClient(QObject* parent)
             auto* self = static_cast<ShellClient*>(data);
             std::string_view const interface(type);
             if (interface == vitre_shell_v1_interface.name) {
-                self->m_shell = static_cast<vitre_shell_v1*>(wl_registry_bind(registry, name, &vitre_shell_v1_interface, std::min(version, 18u)));
+                self->m_shell = static_cast<vitre_shell_v1*>(wl_registry_bind(registry, name, &vitre_shell_v1_interface, std::min(version, 19u)));
                 static auto const shellListener = [] {
                     auto l = EmptyShellListener();
                     l.workspace_count = [](void* d, vitre_shell_v1*, std::uint32_t count) {
@@ -578,8 +580,19 @@ void ShellClient::SetPowerSource(bool onBattery)
     Flush();
 }
 
+bool ShellClient::SetMagnification(int percent)
+{
+    if (!m_shell || vitre_shell_v1_get_version(m_shell) < VITRE_SHELL_V1_SET_MAGNIFICATION_SINCE_VERSION)
+        return false;
+    vitre_shell_v1_set_magnification(m_shell, std::uint32_t(percent));
+    Flush();
+    return true;
+}
+
 void ShellClient::Lock()
 {
+    if (Policy::IsEnabled("NoLock"))
+        return;
     if (m_shell && vitre_shell_v1_get_version(m_shell) >= VITRE_SHELL_V1_LOCK_SINCE_VERSION)
         vitre_shell_v1_lock(m_shell);
     Flush();

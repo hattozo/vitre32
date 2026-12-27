@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "OrbMenu.h"
 
+#include <LibVitreCore/Policy.h>
+
 #include "Dialogs.h"
 #include "FileSearch.h"
 #include "Look.h"
@@ -322,7 +324,8 @@ void OrbMenu::AddPlaces()
         add("network-wireless", tr("Connect To"), tr("View the available wireless networks that you can connect to."), [] { WirelessWindow::Open(); });
     }
     line();
-    add("control-panel", tr("Control Panel"), tr("Change settings and customize the functionality of your computer."), [] { RunOwn("FileManager", { QStringLiteral("control:/") }); });
+    if (!Policy::IsEnabled("NoControlPanel"))
+        add("control-panel", tr("Control Panel"), tr("Change settings and customize the functionality of your computer."), [] { RunOwn("FileManager", { QStringLiteral("control:/") }); });
     if (isSeven)
         add("printer", tr("Devices and Printers"), tr("View and manage devices, printers, and print jobs"), [] { RunOwn("FileManager", { QStringLiteral("control:/DevicesAndPrinters") }); });
     add("preferences-desktop-default-applications", tr("Default Programs"), tr("Choose default programs for web browsing, e-mail, playing music, and other activities."), [] { RunOwn("FileManager", { QStringLiteral("control:/DefaultPrograms") }); });

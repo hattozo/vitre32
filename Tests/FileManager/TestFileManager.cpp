@@ -126,6 +126,13 @@ private Q_SLOTS:
         m_dir = std::make_unique<QTemporaryDir>();
         QDir().mkpath(Path("target"));
         qputenv("XDG_CONFIG_HOME", Path("config").toUtf8()); // never the user's own settings
+        // Nor the windows that the user has open, which OnlyOne finds there
+        QDir().mkpath(Path("runtime"));
+        QFile::setPermissions(Path("runtime"), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        qputenv("XDG_RUNTIME_DIR", Path("runtime").toUtf8());
+        // Some cases change this one. Without it, the next would see the user's files.
+        static auto const s_data = qgetenv("XDG_DATA_HOME");
+        qputenv("XDG_DATA_HOME", s_data.isEmpty() ? Path("data").toUtf8() : s_data);
         // Windows Vista needs an import. TestFileManagerVista names a made-up one.
         if (auto const import = qgetenv("VITRE_TEST_IMPORT"); !import.isEmpty()) {
             qputenv("XDG_DATA_DIRS", import + ":/usr/share");
@@ -1703,6 +1710,9 @@ private Q_SLOTS:
     // Types come from the names, or a large folder would take seconds.
     void NeverReadsFilesForTheirType()
     {
+        // Wine may have given other names to the types of the user. Qt looks for changes only
+        // every five seconds.
+        auto const name = QMimeDatabase().mimeTypeForName(QStringLiteral("text/plain")).comment();
         QDir().mkpath(Path("types"));
         QVERIFY(::mkfifo(QFile::encodeName(Path("types/pipe.txt")).constData(), 0600) == 0); // reading it would never end
         Write("types/a.txt", "1");
@@ -1710,7 +1720,7 @@ private Q_SLOTS:
         auto const root = model.setRootPath(Path("types"));
         QTRY_COMPARE(model.rowCount(root), 1); // pipes are no files
         model.sort(FileModel::Type, Qt::AscendingOrder);
-        QCOMPARE(model.type(model.index(Path("types/a.txt"))), QMimeDatabase().mimeTypeForName(QStringLiteral("text/plain")).comment());
+        QCOMPARE(model.type(model.index(Path("types/a.txt"))), name);
     }
 
     // All of this needs Windows 7: see TestFileManagerSeven.

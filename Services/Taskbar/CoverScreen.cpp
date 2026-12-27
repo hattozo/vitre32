@@ -8,6 +8,7 @@
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreQtTheme/WindowPainter.h>
 #include <LibVitreShell/LogonView.h>
+#include <LibVitreShell/StatusMessages.h>
 #include <LibVitreShell/Welcome.h>
 #include <LibVitreWayland/LayerShell.h>
 #include <LibVitreWayland/MainScreen.h>
@@ -281,6 +282,48 @@ CoverScreen* CoverScreen::OpenStatus(QString const& text)
     delete s_open;
     s_status = text;
     return Open(Background::Status, QStringLiteral("status"));
+}
+
+// The window of Windows 2000
+class VerboseWindow final : public CoverWindow {
+public:
+    VerboseWindow()
+        : CoverWindow(QCoreApplication::translate("Vitre::CoverScreen", "Please wait..."), StatusMessages::ClassicStatus::Size, false)
+        , m_status(new StatusMessages::ClassicStatus)
+    {
+        m_status->setParent(Content());
+    }
+    void SetText(QString const& text) { m_status->SetText(text); }
+
+protected:
+    void Cancel() override { }
+
+private:
+    StatusMessages::ClassicStatus* m_status;
+};
+
+CoverScreen* CoverScreen::OpenVerbose(QString const& text)
+{
+    if (LogonView::IsAvailable())
+        return OpenStatus(text);
+    if (Welcome::IsWanted()) {
+        if (!s_open || s_open->m_background != Background::Status)
+            return OpenStatus(text);
+        s_status = text;
+        s_open->update();
+        return s_open;
+    }
+    static QPointer<VerboseWindow> s_window;
+    if (!s_window) {
+        delete s_open;
+        auto* screen = Open(Background::Plain, QStringLiteral("status"));
+        if (!screen)
+            return nullptr;
+        s_window = new VerboseWindow;
+        screen->Push(s_window);
+    }
+    s_window->SetText(text);
+    return s_open;
 }
 
 // What the screens show now

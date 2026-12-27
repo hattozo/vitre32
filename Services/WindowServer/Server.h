@@ -105,6 +105,7 @@ public:
     void RemoveOutput(Output*);
     void OutputsChanged();
     void UsableAreaChanged();
+    void SetMagnification(double);
     void RunOwn(char const* program); // of the same directory
     // After anything that changes which windows are above the others.
     void UpdateLayers();

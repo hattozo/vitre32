@@ -134,6 +134,9 @@ private:
 
     int PageOfView() const;
     void LoadGroups();
+    void LoadView(); // how this folder was shown the last time
+    void SaveView();
+    void ApplyView(bool toAll); // or forgets those of all folders
     void SetGroups(GroupBy, bool descends);
     void AddGroups(QMenu&);
     // With the page of the Control Panel, or the library
@@ -273,6 +276,7 @@ private:
     QAction* m_moveTo;
     QAction* m_searchHere;
     QActionGroup* m_viewActions;
+    bool m_isLoadingView { true }; // so nothing that changes is the wish of the user
     QAction* m_restore;
     QAction* m_emptyTrash;
     QList<QAction*> m_fileOnly; // of the menu File

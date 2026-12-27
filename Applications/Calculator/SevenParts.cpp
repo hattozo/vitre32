@@ -122,7 +122,8 @@ void CalcKey::timerEvent(QTimerEvent* event)
     double const goal = isEnabled() && underMouse() ? 1 : 0;
     m_light = goal > m_light ? std::min(goal, m_light + passed / 250) : std::max(goal, m_light - passed / 1000);
     m_press = isPressed ? 1 : std::max(0.0, m_press - passed / 330);
-    if (m_light == goal && (isPressed || m_press == 0))
+    // Nothing tells when a key that was pressed with the keyboard is released.
+    if (m_light == goal && !isDown() && (isPressed || m_press == 0))
         m_timer.stop();
     update();
 }

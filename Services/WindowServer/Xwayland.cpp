@@ -32,6 +32,10 @@ namespace {
 void Manage(Server&, wlr_xwayland_surface*);
 wlr_xwayland* s_xwayland; // there is only one
 XClipboard* s_clipboard { nullptr };
+struct {
+    std::chrono::steady_clock::time_point at;
+    pid_t program { 0 };
+} s_lastClosed; // the last window of X11 that went away
 
 // Shows a surface. The scene removes a surface's nodes by itself when the
 // surface is destroyed, which may happen before or after we hear of it.
@@ -341,7 +345,7 @@ public:
                 RequestedFullscreen(m_window->fullscreen);
         });
         m_requestActivate.Connect(events.request_activate, [this](void*) {
-            if (IsMapped())
+            if (IsMapped() && !IsAnsweringToClosing())
                 GetServer().Focus(this);
         });
         m_requestAttention.Connect(events.request_demands_attention, [this](void*) { SetAttention(m_window->demands_attention); });
@@ -358,6 +362,8 @@ public:
 
     ~XwaylandToplevel() override
     {
+        if (s_clipboard)
+            s_clipboard->Forget(m_window);
         m_window->data = nullptr;
         if (m_window->surface)
             m_window->surface->data = nullptr;
@@ -419,8 +425,21 @@ private:
             else if (m_window->maximized_horz && m_window->maximized_vert)
                 RequestedMaximized(true);
         });
-        m_unmap.Connect(surface->events.unmap, [this](void*) { Unmapped(); });
+        m_unmap.Connect(surface->events.unmap, [this](void*) {
+            s_lastClosed = { std::chrono::steady_clock::now(), m_window->pid };
+            if (s_clipboard)
+                s_clipboard->Forget(m_window);
+            Unmapped();
+        });
         MapIfAlreadyDrawn(surface);
+    }
+
+    // When a window closes, Wine chooses the next one among all of its programs, and asks for
+    // it to be activated. That is for us to decide, unless it is of the same program.
+    bool IsAnsweringToClosing() const
+    {
+        using namespace std::chrono_literals;
+        return std::chrono::steady_clock::now() - s_lastClosed.at < 1s && m_window->pid != s_lastClosed.program && m_mappedAt < s_lastClosed.at;
     }
 
     // The sound of a message box, once it has drawn its icon
@@ -472,9 +491,10 @@ private:
 
     void SendActivated(bool activated) override
     {
-        wlr_xwayland_surface_activate(m_window, activated);
-        if (activated && s_clipboard)
-            s_clipboard->WindowActivated();
+        if (s_clipboard)
+            s_clipboard->Activate(m_window, activated);
+        else
+            wlr_xwayland_surface_activate(m_window, activated);
         if (activated)
             wlr_xwayland_surface_restack(m_window, nullptr, XCB_STACK_MODE_ABOVE);
     }

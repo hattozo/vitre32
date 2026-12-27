@@ -59,8 +59,11 @@ public:
     SurfaceEffects& Effects() { return m_effects; }
     Server& GetServer() const { return m_server; }
 
+    void Magnify(wl_resource* by, double factor); // until that program is gone
+
 private:
     void Forget(wl_resource*);
+    wl_resource* m_magnifier { nullptr };
     void SendWorkspaces(wl_resource*);
     void SendMonitors(wl_resource*);
     static void Bind(wl_client*, void* data, std::uint32_t version, std::uint32_t id);

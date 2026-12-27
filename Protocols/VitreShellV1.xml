@@ -5,7 +5,7 @@
     SPDX-License-Identifier: BSD-2-Clause
   </copyright>
 
-  <interface name="vitre_shell_v1" version="18">
+  <interface name="vitre_shell_v1" version="19">
     <description summary="workspaces and theme of the Vitre32 desktop">
       For Vitre32's own shell components, such as the taskbar's workspace
       picker. On binding, the compositor sends workspace_count and
@@ -498,6 +498,14 @@
       <arg name="height" type="uint"/>
       <arg name="pixels" type="fd" summary="a file with them, premultiplied, 4 bytes each"/>
     </event>
+
+    <request name="set_magnification" since="19">
+      <description summary="enlarge what is on the screens">
+        Around the pointer, which stays where it is. It ends with the program that
+        asked for it.
+      </description>
+      <arg name="percent" type="uint" summary="100 to 1600"/>
+    </request>
 
     <enum name="modifiers" bitfield="true">
       <entry name="shift" value="1"/>

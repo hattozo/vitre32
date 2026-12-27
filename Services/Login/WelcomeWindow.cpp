@@ -14,6 +14,7 @@
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <LibVitreShell/StatusMessages.h>
 #include <QPainter>
 #include <QPushButton>
 #include <QTimer>
@@ -106,10 +107,18 @@ WelcomeWindow::WelcomeWindow(GreetdClient& client, QList<Session> sessions, QStr
         for (auto* child : findChildren<QWidget*>(Qt::FindDirectChildrenOnly))
             child->hide();
         update();
-        QTimer::singleShot(700, this, [this] {
+        auto const leave = [this] {
             SetEnding(Ending::Frozen); // until the desktop is there
             Q_EMIT LoggedOn();
-        });
+        };
+        if (StatusMessages::AreVerbose()) {
+            StatusMessages::Run(this, StatusMessages::LoggingOn(), [this](QString const& text) {
+                m_status = text;
+                update();
+            }, leave);
+            return;
+        }
+        QTimer::singleShot(700, this, leave);
     });
 }
 
@@ -225,7 +234,10 @@ void WelcomeWindow::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
     if (m_isDone) {
-        Welcome::PaintGreeting(painter, size());
+        if (m_status.isEmpty())
+            Welcome::PaintGreeting(painter, size());
+        else
+            Welcome::PaintStatus(painter, size(), m_status);
         return;
     }
     Welcome::PaintBackground(painter, size(), tr("To begin, click your user name"));

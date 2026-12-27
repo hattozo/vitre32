@@ -4,6 +4,7 @@
 #include <xcb/xcb.h>
 #include <xcb/xcbext.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <utility>
@@ -12,7 +13,9 @@ namespace Vitre {
 
 static constexpr int s_pause = 3;     // milliseconds until it asks again, as the program needs a moment
 static constexpr int s_attempts = 15; // after the last move
-static constexpr int s_quiet = 100;   // answers without a surprise, after which moves no longer wait
+static constexpr int s_longPause = 12; // from then on: a busy program may take its time to put it back
+static constexpr int s_quiet = 100;   // answers without a surprise, after which most moves no longer wait
+static constexpr auto s_probe = std::chrono::milliseconds(40); // but one that often
 
 XPointer::XPointer(wl_event_loop* loop, wlr_seat* seat, char const* display, std::function<void(Place, std::uint32_t)> move, std::function<void(Place)> follow)
     : m_seat(seat)
@@ -57,7 +60,7 @@ bool XPointer::Hold(Place by, std::uint32_t time)
 {
     if (auto const window = Window(); window != m_window || !window)
         Begin(window);
-    if (!m_window || (!m_isHeld && m_quiet > s_quiet))
+    if (!m_window || (!m_isHeld && m_quiet > s_quiet && std::chrono::steady_clock::now() - m_lastAnswer < s_probe))
         return false;
     m_waiting.push_back({ by, time });
     if (!m_question)
@@ -147,6 +150,7 @@ void XPointer::Answered()
         Ask();
         return;
     }
+    m_lastAnswer = std::chrono::steady_clock::now();
     if (std::abs(now.x - m_told.x) > 1 || std::abs(now.y - m_told.y) > 1) {
         // X may not have heard of the last move yet, but it has when it answers again.
         if (auto const before = std::exchange(m_suspected, now); !before || before->x != now.x || before->y != now.y) {
@@ -161,8 +165,10 @@ void XPointer::Answered()
     if (!m_waiting.empty()) {
         ++m_quiet;
         MakeMoves();
-    } else if (m_attempts > 0 && --m_attempts > 0) {
-        wl_event_source_timer_update(m_timer, s_pause);
+    } else {
+        // For as long as the button is held
+        m_attempts = std::max(0, m_attempts - 1);
+        wl_event_source_timer_update(m_timer, m_attempts > 0 ? s_pause : s_longPause);
     }
 }
 

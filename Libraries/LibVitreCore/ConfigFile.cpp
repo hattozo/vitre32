@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "ConfigFile.h"
 
+#include "Policy.h"
+#include "XdgPaths.h"
+
 #include <algorithm>
 #include <cerrno>
 #include <charconv>
@@ -21,7 +24,30 @@ static std::string_view Trim(std::string_view s)
     return s.substr(first, s.find_last_not_of(" \t\r") - first + 1);
 }
 
+// Only for the settings of the user. Nothing if there are no policies.
+static std::shared_ptr<void const> PoliciesFor(std::filesystem::path const& path)
+{
+    // To know them, the version of Windows is needed, which is in the settings.
+    if (Policy::IsBusy() || path != XdgPaths::SettingsFile())
+        return {};
+    auto overlay = Policy::Now();
+    if (overlay.forced.empty() && overlay.frozen.empty())
+        return {};
+    return std::make_shared<Policy::Overlay const>(std::move(overlay));
+}
+
 std::optional<ConfigFile> ConfigFile::Load(std::filesystem::path const& path)
+{
+    auto file = Read(path);
+    if (auto policies = PoliciesFor(path)) {
+        if (!file)
+            file.emplace();
+        file->m_policies = std::move(policies);
+    }
+    return file;
+}
+
+std::optional<ConfigFile> ConfigFile::Read(std::filesystem::path const& path)
 {
     std::error_code ec;
     if (!std::filesystem::is_regular_file(path, ec))
@@ -62,8 +88,29 @@ ConfigFile ConfigFile::Parse(std::string_view text)
     return file;
 }
 
+std::optional<std::string> ConfigFile::Forced(std::string_view section, std::string_view key) const
+{
+    if (m_policies) {
+        for (auto const& each : static_cast<Policy::Overlay const*>(m_policies.get())->forced) {
+            if (each.section == section && each.key == key)
+                return each.value;
+        }
+    }
+    return {};
+}
+
+bool ConfigFile::IsFrozen(std::string_view section, std::string_view key) const
+{
+    if (!m_policies)
+        return false;
+    auto const& frozen = static_cast<Policy::Overlay const*>(m_policies.get())->frozen;
+    return Forced(section, key) || std::any_of(frozen.begin(), frozen.end(), [&](auto const& each) { return each.first == section && (each.second.empty() || each.second == key); });
+}
+
 std::optional<std::string> ConfigFile::Get(std::string_view section, std::string_view key) const
 {
+    if (auto forced = Forced(section, key))
+        return forced;
     // The last duplicate wins.
     for (auto it = m_lines.rbegin(); it != m_lines.rend(); ++it) {
         if (it->kind == Kind::Entry && it->section == section && it->key == key)
@@ -117,11 +164,20 @@ std::vector<std::string> ConfigFile::Keys(std::string_view section) const
 
 void ConfigFile::Remove(std::string_view section, std::string_view key)
 {
+    if (IsFrozen(section, key))
+        return;
     std::erase_if(m_lines, [&](auto const& line) { return line.kind == Kind::Entry && line.section == section && line.key == key; });
+}
+
+void ConfigFile::RemoveSection(std::string_view section)
+{
+    std::erase_if(m_lines, [&](auto const& line) { return line.kind == Kind::Entry && line.section == section; });
 }
 
 void ConfigFile::Set(std::string_view section, std::string_view key, std::string_view value)
 {
+    if (IsFrozen(section, key))
+        return;
     std::string clean(value);
     std::replace_if(clean.begin(), clean.end(), [](char c) { return c == '\n' || c == '\r'; }, ' ');
 

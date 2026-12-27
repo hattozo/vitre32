@@ -235,9 +235,9 @@ void HardwareApplet::AutoPlayFor(Medium const& medium)
     }
     QList<AutoPlayWindow::Choice> choices;
     if (player)
-        choices << AutoPlayWindow::Choice { Launcher::IconFor(player), tr("Play"), tr("using %1").arg(QString::fromStdString(player->name)), play, int(Action::Play) };
+        choices << AutoPlayWindow::Choice { Launcher::IconFor(player), tr("Play"), tr("using %1").arg(QString::fromStdString(player->name)), play, int(Action::Play), medium.key == QLatin1String("AudioDisc") ? tr("Audio CD options") : medium.key == QLatin1String("VideoDisc") ? tr("DVD movie options") : tr("Media options") };
     if (medium.key != QLatin1String("AudioDisc"))
-        choices << AutoPlayWindow::Choice { QIcon::fromTheme(QStringLiteral("system-file-manager"), QIcon::fromTheme(QStringLiteral("folder-open"))), tr("Open folder to view files"), tr("using Windows Explorer"), open, int(Action::Open) };
+        choices << AutoPlayWindow::Choice { QIcon::fromTheme(QStringLiteral("system-file-manager"), QIcon::fromTheme(QStringLiteral("folder-open"))), tr("Open folder to view files"), tr("using Windows Explorer"), open, int(Action::Open), tr("General options") };
     choices << AutoPlayWindow::Choice { QIcon::fromTheme(QStringLiteral("process-stop"), QIcon::fromTheme(QStringLiteral("window-close"))), tr("Take no action"), {}, {}, int(Action::Nothing) };
     auto const kinds = AutoPlay::Kinds();
     auto const kind = std::ranges::find_if(kinds, [&](auto const& each) { return medium.key == QLatin1String(each.key); });

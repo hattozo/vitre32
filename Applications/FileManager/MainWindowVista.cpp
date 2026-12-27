@@ -26,6 +26,7 @@
 #include <LibVitreShell/FileModel.h>
 #include <LibVitreShell/About.h>
 #include <LibVitreShell/Places.h>
+#include <LibVitreShell/Printers.h>
 #include <LibVitreShell/ProgramFile.h>
 #include <LibVitreWayland/ShellClient.h>
 
@@ -236,7 +237,7 @@ void MainWindow::LayOutLikeVista()
         SetClassicControl(true);
         Navigate(ControlPlace);
     });
-    connect(m_pages, &ControlPages::FolderOptionsWanted, this, [this] { ShowFolderOptions(this); });
+    connect(m_pages, &ControlPages::FolderOptionsWanted, this, [this] { ShowFolderOptions(this, [this](bool all) { ApplyView(all); }); });
     m_views->addWidget(m_pages);
 
     // The classic view has the same at its left.
@@ -273,6 +274,11 @@ void MainWindow::LayOutLikeVista()
     };
     connect(m_table->header(), &QHeaderView::sectionResized, this, size);
     connect(m_table->header(), &QHeaderView::sectionMoved, this, size);
+    connect(&columns, &QHeaderView::sectionMoved, this, [this, &columns](int column, int, int place) {
+        auto* header = m_table->header();
+        if (columns.underMouse() && header->visualIndex(column) != place)
+            header->moveSection(header->visualIndex(column), place);
+    });
 
     for (auto* view : m_views->findChildren<QAbstractItemView*>()) {
         view->setFrameStyle(QFrame::NoFrame);
@@ -371,7 +377,7 @@ void MainWindow::FitVista()
     // The libraries and Games are places of Explorer, but Games has no tree.
     bool const isControl = m_path == ControlPlace && !ControlPages::IsElsewhere(m_category);
     m_commands->setVisible(!isControl);
-    m_pane->setVisible(!isControl && m_showsPane && m_category != QLatin1String("Games"));
+    m_pane->setVisible(!isControl && m_showsPane && m_category != QLatin1String("Games") && m_category != QLatin1String("DevicesAndPrinters"));
     if (XdgPaths::IsSince("7"))
         UpdateLinks(); // which one is here
     m_details->setVisible(!isControl && m_showDetails->isChecked());
@@ -521,7 +527,7 @@ void MainWindow::UpdateCommands()
         layout->addActions({ m_showMenu, m_showDetails, m_showPreview, m_showNavigation });
         if (XdgPaths::IsSince("7"))
             layout->addAction(m_allFolders);
-        menu.addAction(tr("F&older and Search Options"), this, [this] { ShowFolderOptions(this); });
+        menu.addAction(tr("F&older and Search Options"), this, [this] { ShowFolderOptions(this, [this](bool all) { ApplyView(all); }); });
         menu.addSeparator();
         menu.addActions({ m_trash, m_rename, m_properties });
         menu.addSeparator();
@@ -533,6 +539,9 @@ void MainWindow::UpdateCommands()
         commands.first().icon = {};
     m_commands->SetPreview(isSeven && m_path != ControlPlace ? std::function<void()>([this] { m_showPreview->trigger(); }) : nullptr);
     if (m_path == ControlPlace) {
+        if (m_category == QLatin1String("DevicesAndPrinters")) {
+            commands = { Command { {}, tr("Add a device"), run("DeviceManager") }, Command { {}, tr("Add a printer"), [this] { Printers::Add(this); } } };
+        }
         if (m_category == QLatin1String("Games"))
             commands << Command { {}, tr("Tools"), {}, [this, run](QMenu& menu) {
                 menu.addAction(tr("&Hardware"), this, run("DeviceManager"));
@@ -668,7 +677,7 @@ void MainWindow::UpdateDetails()
     if (m_path == ControlPlace && ControlPages::IsElsewhere(m_category)) {
         bool const isGames = m_category == QLatin1String("Games");
         if (!m_category.startsWith(QLatin1String("Library-")))
-            contents.icon = QIcon::fromTheme(isGames ? QStringLiteral("games-explorer") : QStringLiteral("vitre32-libraries"), QIcon::fromTheme(isGames ? QStringLiteral("applications-games") : QStringLiteral("folder-documents")));
+            contents.icon = m_category == QLatin1String("DevicesAndPrinters") ? QIcon::fromTheme(QStringLiteral("devices-and-printers"), QIcon::fromTheme(QStringLiteral("printer"))) : QIcon::fromTheme(isGames ? QStringLiteral("games-explorer") : QStringLiteral("vitre32-libraries"), QIcon::fromTheme(isGames ? QStringLiteral("applications-games") : QStringLiteral("folder-documents")));
         contents.title = count(m_pages->ItemCount());
     } else if (m_isSearching && selected.isEmpty()) {
         contents.icon = QIcon::fromTheme(QStringLiteral("system-search-files"), QIcon::fromTheme(QStringLiteral("system-search")));

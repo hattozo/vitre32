@@ -146,6 +146,7 @@ SceneRenderer::SceneRenderer(wlr_renderer* renderer, wlr_allocator* allocator)
 // The texture that a picture is in, and what it was made from
 struct Picture::Kept {
     Backdrop::Texture texture;
+    Glass glass; // of the window, which is the largest one in it
     std::vector<std::uint64_t> signature;
     std::uint64_t number { 0 }; // another one each time it changes
 };
@@ -165,6 +166,8 @@ SceneRenderer::~SceneRenderer()
         wlr_buffer_drop(m_canvas);
     if (m_checkChain)
         wlr_swapchain_destroy(m_checkChain);
+    if (m_plainChain)
+        wlr_swapchain_destroy(m_plainChain);
 }
 
 void SceneRenderer::SetStripes(int width, int height, std::vector<std::uint32_t> const& pixels)
@@ -194,7 +197,7 @@ bool SceneRenderer::HasGlass(wlr_scene_output& scene) const
 
 bool SceneRenderer::Commit(wlr_scene_output* scene)
 {
-    if (!m_isForced && m_pictures.empty() && m_hidden.empty() && !(m_backdrop && HasGlass(*scene)))
+    if (m_magnification <= 1 && !m_isForced && m_pictures.empty() && m_hidden.empty() && !(m_backdrop && HasGlass(*scene)))
         return wlr_scene_output_commit(scene, nullptr);
     if (!wlr_scene_output_needs_frame(scene))
         return true;
@@ -322,7 +325,7 @@ void SceneRenderer::Paint(wlr_render_pass* pass, wlr_buffer& buffer, Item const&
     }
     if (item.picture) {
         if (auto const& kept = item.picture->m_picture->m_kept)
-            m_backdrop->DrawPicture(buffer, kept->texture, item.quad, item.picture->m_opacity, where);
+            m_backdrop->DrawPicture(buffer, kept->texture, item.quad, item.picture->m_opacity, where, kept->glass);
         return;
     }
     auto const blend = item.isOpaque ? WLR_RENDER_BLEND_MODE_NONE : WLR_RENDER_BLEND_MODE_PREMULTIPLIED;
@@ -491,7 +494,9 @@ bool SceneRenderer::Show(wlr_scene_output& scene)
                 copy.Add(&damage);
                 return copy;
             }();
-            isGood = Draw(scene, *buffer, *&damage, true);
+            if (m_magnification > 1)
+                damage.Add(&Region({ 0, 0, buffer->width, buffer->height }));
+            isGood = m_magnification > 1 ? DrawEnlarged(scene, *buffer) : Draw(scene, *buffer, *&damage, true);
             if (isGood) {
                 // What is new on the screen: this buffer may be some pictures old.
                 damage.Subtract(&before);
@@ -504,13 +509,51 @@ bool SceneRenderer::Show(wlr_scene_output& scene)
                         wlr_output_state_set_signal_timeline(&state, fences.out_timeline, ++fences.out_point);
                 }
                 isGood = wlr_output_commit_state(output, &state);
-                if (isGood && m_checks)
+                if (isGood && m_checks && m_magnification <= 1)
                     Check(scene, *buffer);
             }
             wlr_buffer_unlock(buffer);
         }
     }
     wlr_output_state_finish(&state);
+    return isGood;
+}
+
+// All as usual, and then a part of that as large as the screen
+bool SceneRenderer::DrawEnlarged(wlr_scene_output& scene, wlr_buffer& buffer)
+{
+    if (!m_plainChain || m_plainChain->width != buffer.width || m_plainChain->height != buffer.height) {
+        if (m_plainChain)
+            wlr_swapchain_destroy(m_plainChain);
+        m_plainChain = wlr_swapchain_create(m_allocator, buffer.width, buffer.height, &scene.output->swapchain->format);
+    }
+    auto* plain = m_plainChain ? wlr_swapchain_acquire(m_plainChain) : nullptr;
+    if (!plain)
+        return false;
+    Region damage({ 0, 0, buffer.width, buffer.height });
+    bool isGood = Draw(scene, *plain, *&damage, true);
+    auto* texture = isGood ? wlr_texture_from_buffer(m_renderer, plain) : nullptr;
+    wlr_buffer_pass_options const start {};
+    auto* pass = texture ? wlr_renderer_begin_buffer_pass(m_renderer, &buffer, &start) : nullptr;
+    if (pass) {
+        // What is at the pointer stays there, so it is where the program believes it to be.
+        auto const at = Target(scene).ToBuffer(Point { m_centerX - scene.x, m_centerY - scene.y });
+        double const x = std::clamp(at.x, 0.0, double(buffer.width));
+        double const y = std::clamp(at.y, 0.0, double(buffer.height));
+        wlr_render_texture_options options {};
+        options.texture = texture;
+        options.src_box = { x - x / m_magnification, y - y / m_magnification, buffer.width / m_magnification, buffer.height / m_magnification };
+        options.dst_box = { 0, 0, buffer.width, buffer.height };
+        options.filter_mode = WLR_SCALE_FILTER_BILINEAR;
+        options.blend_mode = WLR_RENDER_BLEND_MODE_NONE;
+        wlr_render_pass_add_texture(pass, &options);
+        isGood = wlr_render_pass_submit(pass);
+    } else {
+        isGood = false;
+    }
+    if (texture)
+        wlr_texture_destroy(texture);
+    wlr_buffer_unlock(plain);
     return isGood;
 }
 
@@ -668,12 +711,15 @@ bool SceneRenderer::Take(Picture& picture, wlr_box const& screen, float scale)
     empty.box = { 0, 0, target.width, target.height };
     empty.blend_mode = WLR_RENDER_BLEND_MODE_NONE;
     wlr_render_pass_add_rect(pass, &empty);
+    Glass largest;
     Region const inside(whole);
     wlr_box const inPicture { int(std::lround((screen.x - area.x) * double(scale))), int(std::lround((screen.y - area.y) * double(scale))),
         int(std::lround(screen.width * double(scale))), int(std::lround(screen.height * double(scale))) };
     for (auto const& item : items) {
         if (item.glass) {
             m_backdrop->DrawPlain(*m_canvas, item.inBuffer, inPicture);
+            if (item.inBuffer.area.width * item.inBuffer.area.height > largest.area.width * largest.area.height)
+                largest = item.inBuffer;
             continue;
         }
         Region where(whole);
@@ -687,6 +733,7 @@ bool SceneRenderer::Take(Picture& picture, wlr_box const& screen, float scale)
     if (!m_backdrop->Keep(*m_canvas, target.width, target.height, picture.m_kept->texture))
         return false;
     picture.m_kept->signature = std::move(signature);
+    picture.m_kept->glass = largest;
     static std::uint64_t s_number = 0;
     picture.m_kept->number = ++s_number;
 

@@ -31,9 +31,13 @@ add_library(LibVitreShell STATIC
     ProgramAliases.cpp
     ProgramFile.cpp
     StartSound.cpp
+    StatusMessages.cpp
     SwitchUser.cpp
     RootCommand.cpp
     RootDialog.cpp
+    PolicyFile.cpp
+    Printers.cpp
+    Restrictions.cpp
     RootFiles.cpp
     SaveQuestion.cpp
     SecureScreen.cpp SettingsTasks.cpp

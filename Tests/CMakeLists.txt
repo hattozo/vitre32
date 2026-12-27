@@ -6,7 +6,9 @@ function(vitre_add_test name)
     add_test(NAME ${name} COMMAND ${name})
     set_tests_properties(${name} PROPERTIES TIMEOUT 60
         # No test may read all disks, or talk to the index of the session around it.
-        ENVIRONMENT "VITRE_NO_INDEX=1;VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;VITRE_TEST_DATA=${CMAKE_CURRENT_SOURCE_DIR}/Data/Vitre32")
+        # nor follow the policies of the computer that it runs on.
+        # The installed style would not fit the libraries of this build.
+        ENVIRONMENT "QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins;VITRE_TEST_POLICIES=${CMAKE_CURRENT_BINARY_DIR}/${name}Policies.ini;VITRE_NO_INDEX=1;VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;VITRE_TEST_DATA=${CMAKE_CURRENT_SOURCE_DIR}/Data/Vitre32")
 endfunction()
 
 vitre_add_test(TestCore SOURCES Core/TestCore.cpp LIBRARIES LibVitreCore)
@@ -102,7 +104,7 @@ set_target_properties(TestSetup PROPERTIES AUTOMOC ON)
 set_property(TEST TestSetup APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 set(wordpad "${PROJECT_SOURCE_DIR}/Applications/WordPad")
-vitre_add_test(TestWordPad SOURCES WordPad/TestWordPad.cpp ${wordpad}/RichText.cpp ${wordpad}/WordPadWindow.cpp
+vitre_add_test(TestWordPad SOURCES WordPad/TestWordPad.cpp ${wordpad}/RichText.cpp ${wordpad}/WordPadSeven.cpp ${wordpad}/WordPadWindow.cpp ${wordpad}/WordRibbon.cpp
     LIBRARIES LibVitreShell LibVitreQtTheme Qt6::PrintSupport Qt6::Widgets Qt6::Test)
 target_include_directories(TestWordPad PRIVATE "${wordpad}")
 set_target_properties(TestWordPad PROPERTIES AUTOMOC ON)
@@ -390,6 +392,8 @@ get_property(tests DIRECTORY PROPERTY TESTS)
 foreach(name IN LISTS tests)
     set_property(TEST ${name} APPEND PROPERTY ENVIRONMENT "XDG_DATA_HOME=${CMAKE_CURRENT_BINARY_DIR}/NoData")
     set_property(TEST ${name} APPEND PROPERTY ENVIRONMENT "XDG_DATA_DIRS=/usr/share") # not an import for all users
+    # Some set an environment of their own, but none may look through the real disks.
+    set_property(TEST ${name} APPEND PROPERTY ENVIRONMENT "VITRE_NO_INDEX=1")
     set_property(TEST ${name} APPEND PROPERTY ENVIRONMENT_MODIFICATION "FONTCONFIG_FILE=unset:")
     # Nor may the plugins of an installed Vitre32 come in, which need its libraries.
     get_property(environment TEST ${name} PROPERTY ENVIRONMENT)
@@ -419,3 +423,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set_target_properties(TestDevices PROPERTIES AUTOMOC ON)
     set_property(TEST TestDevices APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
+
+set(console "${PROJECT_SOURCE_DIR}/Applications/Console")
+vitre_add_test(TestPolicyFile SOURCES Console/TestPolicyFile.cpp LIBRARIES LibVitreShell Qt6::Test)
+set_target_properties(TestPolicyFile PROPERTIES AUTOMOC ON)
+vitre_add_test(TestTasks SOURCES Console/TestTasks.cpp ${console}/TasksPage.cpp ${console}/ConsoleWindow.cpp ${console}/Console.h LIBRARIES LibVitreExplorer LibVitreShell LibVitreQtTheme Qt6::Widgets Qt6::Test)
+target_include_directories(TestTasks PRIVATE "${console}")
+set_target_properties(TestTasks PROPERTIES AUTOMOC ON)
+set_property(TEST TestTasks APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_STYLE_OVERRIDE=fusion")

@@ -5,6 +5,7 @@
 #include "CoverScreen.h"
 #include "ShutDownWindow.h"
 
+#include <LibVitreCore/Policy.h>
 #include <LibVitreShell/PasswordChanger.h>
 #include <LibVitreShell/Account.h>
 #include <LibVitreShell/Banner.h>
@@ -209,13 +210,15 @@ public:
             shell.Lock();
             Leave();
         });
-        button(tr("&Log Off..."), 143, 207, [this, &shell] { Screen().Push(new LogOffWindow(shell)); });
-        button(tr("&Shut Down..."), 275, 207, [this, &shell] { Screen().Push(new ShutDownWindow(shell)); });
-        button(tr("&Change Password..."), 11, 236, [this] { Screen().Push(new PasswordWindow); });
-        button(tr("&Task Manager"), 143, 236, [this] {
+        lock->setEnabled(!Policy::IsEnabled("NoLock"));
+        button(tr("&Log Off..."), 143, 207, [this, &shell] { Screen().Push(new LogOffWindow(shell)); })->setEnabled(!Policy::IsEnabled("NoLogOff"));
+        button(tr("&Shut Down..."), 275, 207, [this, &shell] { Screen().Push(new ShutDownWindow(shell)); })->setEnabled(!Policy::IsEnabled("NoShutDown"));
+        button(tr("&Change Password..."), 11, 236, [this] { Screen().Push(new PasswordWindow); })->setEnabled(!Policy::IsEnabled("NoPasswordChange"));
+        auto* manager = button(tr("&Task Manager"), 143, 236, [this] {
             Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/SystemMonitor") });
             Leave();
         });
+        manager->setEnabled(!Policy::IsEnabled("NoTaskManager"));
         button(tr("Cancel"), 275, 236, [this] { Leave(); });
         lock->setDefault(true);
         lock->setFocus();
@@ -241,7 +244,7 @@ static void ShowSecurityScreen(ShellClient& shell)
             QTimer::singleShot(0, qApp, then);
     };
     auto const askPasswords = [view] { view->ShowChange({ UserName(), UserPicture({}, 126), {} }); };
-    view->SetPower(true);
+    view->SetPower(!Policy::IsEnabled("NoShutDown"));
     showList();
     using Choice = LogonView::Choice;
     QObject::connect(view, &LogonView::Chosen, screen, [=, &shell](Choice choice) {

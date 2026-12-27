@@ -159,7 +159,26 @@ precision mediump float;
 varying vec2 uv;
 uniform sampler2D picture;
 uniform float opacity;
-void main() { gl_FragColor = texture2D(picture, uv, -0.6) * opacity; })";
+uniform sampler2D below;
+uniform vec4 copied; // where that begins, and one pixel of it
+uniform vec2 pixels; // the size of the picture
+uniform vec4 area; // of its glass
+uniform float corner;
+uniform vec4 glow; // the light that the glass has more of where it is bright, and how much is seen through it
+float inside(vec2 at, vec4 box, float radius) {
+    vec2 d = abs(at - box.xy - box.zw * 0.5) - box.zw * 0.5 + radius;
+    return clamp(0.5 - (length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - radius), 0.0, 1.0);
+}
+void main() {
+    vec4 color = texture2D(picture, uv, -0.6);
+    if (glow.a > 0.0) {
+        // The picture was made for something of middle brightness.
+        float bright = dot(texture2D(below, (gl_FragCoord.xy - copied.xy) * copied.zw).rgb, vec3(0.2126, 0.7152, 0.0722));
+        float share = min((1.0 - color.a) / glow.a, 1.0) * inside(uv * pixels, area, corner);
+        color.rgb = max(color.rgb + glow.rgb * (bright - 0.45) * share, 0.0);
+    }
+    gl_FragColor = color * opacity;
+})";
 
 GLuint Compile(GLenum kind, char const* source)
 {
@@ -245,6 +264,12 @@ struct Backdrop::Programs {
     GLint screen { glass.Place("screen") };
     GLint behind { glass.Place("behind") };
     GLint opacity { picture.Place("opacity") };
+    GLint below { picture.Place("below") };
+    GLint copied { picture.Place("copied") };
+    GLint pixels { picture.Place("pixels") };
+    GLint glassArea { picture.Place("area") };
+    GLint glassCorner { picture.Place("corner") };
+    GLint glow { picture.Place("glow") };
 
     bool AreGood() const { return copy.id && blur.id && glass.id && picture.id; }
     ~Programs()
@@ -551,7 +576,7 @@ void Backdrop::Free(Texture& texture)
     texture = {};
 }
 
-bool Backdrop::DrawPicture(wlr_buffer& buffer, Texture const& texture, Quad const& quad, double opacity, pixman_region32_t const& where)
+bool Backdrop::DrawPicture(wlr_buffer& buffer, Texture const& texture, Quad const& quad, double opacity, pixman_region32_t const& where, Glass const& glass)
 {
     if (!texture.id)
         return true;
@@ -573,6 +598,24 @@ bool Backdrop::DrawPicture(wlr_buffer& buffer, Texture const& texture, Quad cons
         places[3 * i + 2] = float(depth);
     }
     glBindFramebuffer(GL_FRAMEBUFFER, output);
+    float const through = glass.behind < 0 ? 1 - glass.tint[3] : glass.behind;
+    bool const hasGlow = glass.glow > 0 && through > 0 && !wlr_box_empty(&glass.area);
+    wlr_box around {};
+    if (hasGlow) {
+        // How bright it is behind the glass, pixel by pixel, as nothing is blurred there
+        auto const& extents = where.extents;
+        around = { extents.x1, extents.y1, extents.x2 - extents.x1, extents.y2 - extents.y1 };
+        wlr_box const all { 0, 0, buffer.width, buffer.height };
+        if (!wlr_box_intersection(&around, &around, &all))
+            return true;
+        GLint alpha = 0;
+        glGetIntegerv(GL_ALPHA_BITS, &alpha);
+        glActiveTexture(GL_TEXTURE0);
+        Resize(m_copy, around.width, around.height, alpha ? GL_RGBA : GL_RGB);
+        glBindFramebuffer(GL_FRAMEBUFFER, output);
+        glBindTexture(GL_TEXTURE_2D, m_copy.texture);
+        glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, around.x, around.y, around.width, around.height);
+    }
     glViewport(0, 0, buffer.width, buffer.height);
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
@@ -580,6 +623,17 @@ bool Backdrop::DrawPicture(wlr_buffer& buffer, Texture const& texture, Quad cons
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     glUseProgram(m_programs->picture.id);
     glActiveTexture(GL_TEXTURE0);
+    glUniform4f(m_programs->glow, glass.tint[0] * glass.glow, glass.tint[1] * glass.glow, glass.tint[2] * glass.glow, hasGlow ? through : 0);
+    glUniform1i(m_programs->below, 1);
+    if (hasGlow) {
+        glUniform4f(m_programs->copied, float(around.x), float(around.y), 1 / float(m_copy.width), 1 / float(m_copy.height));
+        glUniform2f(m_programs->pixels, float(texture.width), float(texture.height));
+        glUniform4f(m_programs->glassArea, float(glass.area.x), float(glass.area.y), float(glass.area.width), float(glass.area.height));
+        glUniform1f(m_programs->glassCorner, float(glass.corner));
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, m_copy.texture);
+        glActiveTexture(GL_TEXTURE0);
+    }
     glBindTexture(GL_TEXTURE_2D, texture.id);
     glUniform1f(m_programs->opacity, float(opacity));
     glUniform2f(m_programs->picture.size, float(buffer.width), float(buffer.height));
@@ -610,7 +664,7 @@ bool Backdrop::Draw(wlr_buffer&, Glass const&) { return false; }
 bool Backdrop::DrawPlain(wlr_buffer&, Glass const&, wlr_box const&) { return false; }
 bool Backdrop::Keep(wlr_buffer&, int, int, Texture&) { return false; }
 void Backdrop::Free(Texture&) { }
-bool Backdrop::DrawPicture(wlr_buffer&, Texture const&, Quad const&, double, pixman_region32_t const&) { return false; }
+bool Backdrop::DrawPicture(wlr_buffer&, Texture const&, Quad const&, double, pixman_region32_t const&, Glass const&) { return false; }
 void Backdrop::SetStripes(int, int, std::vector<std::uint32_t> const&) { }
 
 }

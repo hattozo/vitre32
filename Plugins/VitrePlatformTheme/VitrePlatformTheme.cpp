@@ -6,6 +6,7 @@
 #include <LibVitreQtTheme/QtTheme.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 
+#include <QIcon>
 #include <QVariant>
 #include <qpa/qplatformtheme.h>
 #include <qpa/qplatformthemeplugin.h>
@@ -105,6 +106,11 @@ public:
                 paths << QString::fromStdString((dir / "icons").string());
             paths.prepend(QString::fromStdString((XdgPaths::DataHome() / "icons").string()));
             paths.removeDuplicates();
+            // A newer import has icons for newer programs, but only becomes the theme with the
+            // next session. Until then, it is asked last.
+            auto const theme = XdgPaths::IconTheme();
+            auto const prepared = XdgPaths::DataHome() / "Vitre32/NextImport" / XdgPaths::Edition() / "Icons" / theme;
+            QIcon::setFallbackSearchPaths({ QString::fromStdString((prepared / "48x48").string()), QString::fromStdString((prepared / "32x32").string()) });
             return paths;
         }
         case ToolBarIconSize:

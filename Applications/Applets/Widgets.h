@@ -32,8 +32,8 @@ void ShowCharacterMap();
 void ShowStickyNotes();
 void ShowSystemInformation();
 void ShowGameControllers();
-void ShowServices();
-void ShowEvents();
+void ShowMagnifier();
+void ShowPrinters();
 void ShowRecorder();
 void ShowIndexing(); // since Windows Vista
 

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // "Event Viewer" (eventvwr.msc): what programs and the system have written into the
 // journal, sorted as Windows sorts it. It needs that of systemd.
-#include "Widgets.h"
+#include "Console.h"
 
 #include <LibVitreCore/XdgPaths.h>
-#include <LibVitreShell/HelpMenu.h>
 
 #include <QApplication>
 #include <QClipboard>
@@ -18,16 +17,13 @@
 #include <QJsonObject>
 #include <QLineEdit>
 #include <QLocale>
-#include <QMainWindow>
-#include <QMenuBar>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QProcess>
 #include <QSplitter>
 #include <QStandardPaths>
-#include <QStatusBar>
-#include <QToolBar>
 #include <QTreeWidget>
+#include <QVBoxLayout>
 
 #include <unistd.h>
 
@@ -94,25 +90,12 @@ public:
     }
 };
 
-class EventsWindow final : public QMainWindow {
+class EventsPage final : public ConsolePage {
 public:
-    EventsWindow()
+    explicit EventsPage(int log)
+        : ConsolePage(false)
+        , m_log(log)
     {
-        setAttribute(Qt::WA_DeleteOnClose);
-        setWindowTitle(Tr("Event Viewer"));
-        setWindowIcon(QIcon::fromTheme(QStringLiteral("event-viewer"), QIcon::fromTheme(QStringLiteral("text-x-generic"))));
-        m_logs = new QTreeWidget;
-        m_logs->setHeaderHidden(true);
-        m_logs->setAccessibleName(Tr("Logs"));
-        auto* top = new QTreeWidgetItem(m_logs, { Tr("Event Viewer (Local)") });
-        top->setIcon(0, windowIcon());
-        for (auto const& log : Logs()) {
-            auto* item = new QTreeWidgetItem(top, { Tr(log.name) });
-            item->setIcon(0, windowIcon());
-            item->setToolTip(0, Tr(log.about));
-        }
-        top->setExpanded(true);
-
         m_events = new QTreeWidget;
         m_events->setHeaderLabels(XdgPaths::IsSince("Vista") ? QStringList { Tr("Level"), Tr("Date and Time"), Tr("Source"), Tr("Process"), Tr("Event") } : QStringList { Tr("Type"), Tr("Date and Time"), Tr("Source"), Tr("Process"), Tr("Event") });
         m_events->setRootIsDecorated(false);
@@ -130,59 +113,44 @@ public:
         right->addWidget(m_text);
         right->setStretchFactor(0, 1);
         right->setSizes({ 300, 130 });
-        auto* middle = new QSplitter;
-        middle->addWidget(m_logs);
-        middle->addWidget(right);
-        middle->setStretchFactor(1, 1);
-        middle->setSizes({ 180, 600 });
-        for (auto* each : { middle, right })
-            each->setChildrenCollapsible(false);
-        setCentralWidget(middle);
-
-        auto* file = menuBar()->addMenu(Tr("&File"));
-        file->addAction(Tr("&Save List As..."), QKeySequence::Save, this, [this] { SaveAs(); });
-        file->addSeparator();
-        file->addAction(Tr("E&xit"), this, &QWidget::close);
-        auto* action = menuBar()->addMenu(Tr("&Action"));
-        auto* copy = action->addAction(QIcon::fromTheme(QStringLiteral("edit-copy")), Tr("&Copy Event"), this, [this] { QApplication::clipboard()->setText(m_text->toPlainText()); });
-        auto* refresh = action->addAction(QIcon::fromTheme(QStringLiteral("view-refresh")), Tr("Re&fresh"), QKeySequence(Qt::Key_F5), this, [this] { Load(); });
-        AddHelpMenu(*this, Tr("Event Viewer"));
-        auto* tools = addToolBar(Tr("Tools"));
-        tools->setMovable(false);
-        tools->setIconSize({ 16, 16 });
-        tools->addActions({ refresh, copy });
-        tools->addSeparator();
+        right->setChildrenCollapsible(false);
+        auto* all = new QWidget;
+        auto* column = new QVBoxLayout(all);
+        column->setContentsMargins(0, 0, 0, 0);
+        column->setSpacing(0);
         m_filter = new QLineEdit;
-        m_filter->setPlaceholderText(Tr("Find"));
+        m_filter->setPlaceholderText(Tr("Find in this log"));
         m_filter->setAccessibleName(Tr("Find"));
         m_filter->setClearButtonEnabled(true);
-        m_filter->setMaximumWidth(220);
-        tools->addWidget(m_filter);
-        setContextMenuPolicy(Qt::NoContextMenu);
+        column->addWidget(m_filter);
+        column->addWidget(right, 1);
+        SetContent(all);
+        Add(Tr("&Find..."), "edit-find", [this] { m_filter->setFocus(); });
+        Add(Tr("&Save All Events As..."), "document-save-as", [this] { SaveAs(); });
+        m_copy = Add(Tr("&Copy"), "edit-copy", [this] { QApplication::clipboard()->setText(m_text->toPlainText()); }, OfItem);
+        GiveMenu(*m_events, [this](QPoint at) { return m_events->itemAt(at) != nullptr; });
         connect(m_filter, &QLineEdit::textChanged, this, [this] { Filter(); });
-        connect(m_logs, &QTreeWidget::currentItemChanged, this, [this] { Load(); });
-        connect(m_events, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem const* item) { m_text->setPlainText(item ? Details(*item) : QString()); });
-        statusBar();
-        resize(820, 540);
-        m_logs->setCurrentItem(top->child(2));
+        connect(m_events, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem const* item) {
+            m_text->setPlainText(item ? Details(*item) : QString());
+            m_copy->setEnabled(item);
+            Q_EMIT Changed();
+        });
+        m_copy->setEnabled(false);
     }
+    bool HasRefresh() const override { return true; }
+    void Refresh() override { Load(); }
+    QString ItemName() const override { return m_events->currentItem() ? Tr("Event, %1").arg(m_events->currentItem()->text(2)) : QString(); }
 
 private:
     void Load()
     {
-        auto const* item = m_logs->currentItem();
-        auto const number = item && item->parent() ? item->parent()->indexOfChild(const_cast<QTreeWidgetItem*>(item)) : -1;
         m_events->clear();
         m_text->clear();
         if (QStandardPaths::findExecutable(QStringLiteral("journalctl")).isEmpty()) {
-            statusBar()->showMessage(Tr("This needs the journal of systemd, which this computer doesn't have."));
+            Q_EMIT Says(Tr("This needs the journal of systemd, which this computer doesn't have."));
             return;
         }
-        if (number < 0) {
-            m_text->setPlainText(Tr("Choose one of the logs at the left."));
-            return;
-        }
-        statusBar()->showMessage(Tr("Reading the log..."));
+        Q_EMIT Says(Tr("Reading the log..."));
         auto* process = new QProcess(this);
         process->setStandardErrorFile(QProcess::nullDevice());
         int const request = ++m_request;
@@ -191,7 +159,7 @@ private:
             if (request == m_request)
                 Fill(process->readAllStandardOutput());
         });
-        process->start(QStringLiteral("journalctl"), QStringList { QStringLiteral("--output=json"), QStringLiteral("--no-pager"), QStringLiteral("--reverse"), QStringLiteral("--lines=%1").arg(s_most) } + Logs()[number].arguments, QIODevice::ReadOnly);
+        process->start(QStringLiteral("journalctl"), QStringList { QStringLiteral("--output=json"), QStringLiteral("--no-pager"), QStringLiteral("--reverse"), QStringLiteral("--lines=%1").arg(s_most) } + Logs()[m_log].arguments, QIODevice::ReadOnly);
     }
 
     void Fill(QByteArray const& text)
@@ -248,7 +216,7 @@ private:
             item->setHidden(!fits);
             shown += fits;
         }
-        statusBar()->showMessage(shown == s_most ? Tr("The newest %1 events").arg(QLocale().toString(shown)) : Tr("%1 events").arg(QLocale().toString(shown)));
+        Q_EMIT Says(shown == s_most ? Tr("The newest %1 events").arg(QLocale().toString(shown)) : Tr("%1 events").arg(QLocale().toString(shown)));
     }
 
     void SaveAs()
@@ -266,7 +234,8 @@ private:
             QMessageBox::warning(this, Tr("Event Viewer"), Tr("The file could not be saved."));
     }
 
-    QTreeWidget* m_logs;
+    int const m_log;
+    QAction* m_copy;
     QTreeWidget* m_events;
     QPlainTextEdit* m_text;
     QLineEdit* m_filter;
@@ -275,6 +244,13 @@ private:
 
 }
 
-void ShowEvents() { (new EventsWindow)->show(); }
+ConsolePage* MakeEventsPage(QString const& log)
+{
+    for (int i = 0; i < Logs().size(); ++i) {
+        if (log == QLatin1String(Logs()[i].name))
+            return new EventsPage(i);
+    }
+    return new EventsPage(int(Logs().size()) - 1);
+}
 
 }

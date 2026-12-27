@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
+#include <functional>
+
 class QWidget;
 
 namespace Vitre {
@@ -16,6 +18,7 @@ struct FolderOptions {
     static FolderOptions Load();
 };
 
-void ShowFolderOptions(QWidget* parent);
+// `applyView` gives all folders the view of the one that is open, or else the default one.
+void ShowFolderOptions(QWidget* parent, std::function<void(bool)> applyView = {});
 
 }

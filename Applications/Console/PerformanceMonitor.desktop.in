@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Performance Monitor
+Comment=Shows how busy this computer is.
+Exec=@VITRE_EXEC@ performance
+Icon=performance-monitor
+Categories=System;
+StartupWMClass=org.vitre32.PerformanceMonitor
+OnlyShowIn=Vitre32;

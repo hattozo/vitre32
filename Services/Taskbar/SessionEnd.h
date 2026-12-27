@@ -39,6 +39,9 @@ private:
     void Cancel();
     void Finish();
     void Say(bool isScreenShown); // with the sound, and then the end
+    // With the policy "Verbose vs normal status messages", which names each step
+    void FinishVerbosely();
+    void TellStatus(QString const&);
     void TurnDark(); // since Windows Vista, before that
     void Leave();
     void GoBack(); // the system refused
@@ -58,6 +61,7 @@ private:
     QList<Background> m_background;
     bool m_isInBackground { false }; // no window is left, and those are ending
     bool m_isForced { false };
+    bool m_isLeaving { false };
 };
 
 // So that other programs of ours can ask for it, such as Task Manager. Only for

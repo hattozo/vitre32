@@ -178,7 +178,7 @@ ControlPages::~ControlPages()
 }
 
 // Which are only here because they are made like one
-bool ControlPages::IsElsewhere(QString const& id) { return id == QLatin1String("Games") || id == QLatin1String("Libraries") || id.startsWith(QLatin1String("Library-")); }
+bool ControlPages::IsElsewhere(QString const& id) { return id == QLatin1String("Games") || id == QLatin1String("DevicesAndPrinters") || id == QLatin1String("Libraries") || id.startsWith(QLatin1String("Library-")); }
 
 bool ControlPages::HasPaneNow() const
 {
@@ -221,7 +221,7 @@ QIcon ControlPages::IconOf(QString const& page)
         { QStringLiteral("Libraries"), "vitre32-libraries" }, { QStringLiteral("AdministrativeTools"), "administrative-tools" }, { QStringLiteral("Games"), "games-explorer" }, { QStringLiteral("PowerOptions"), "power-options" },
         { QStringLiteral("ActionCenter"), "action-center" }, { QStringLiteral("Display"), "display-settings" }, { QStringLiteral("Personalization"), "preferences-desktop-theme" },
         { QStringLiteral("EaseOfAccess"), "preferences-desktop-accessibility" }, { QStringLiteral("NetworkCenter"), "network-workgroup" }, { QStringLiteral("SystemInformation"), "my-computer" },
-        { QStringLiteral("DevicesAndPrinters"), "printer" }, { QStringLiteral("NotificationAreaIcons"), "notification-icons" }, { QStringLiteral("SystemIcons"), "notification-icons" },
+        { QStringLiteral("DevicesAndPrinters"), "devices-and-printers" }, { QStringLiteral("NotificationAreaIcons"), "notification-icons" }, { QStringLiteral("SystemIcons"), "notification-icons" },
         { QStringLiteral("DefaultPrograms"), "preferences-desktop-default-applications" }, { QStringLiteral("AutoPlay"), "autoplay" },
     };
     if (auto const library = Library::FindPage(page))
@@ -230,7 +230,7 @@ QIcon ControlPages::IconOf(QString const& page)
     for (auto parent = ParentOf(top); !parent.isEmpty(); parent = ParentOf(top))
         top = parent;
     auto const* name = top == QLatin1String("UserAccounts") ? "system-users" : s_icons.value(top, "control-panel");
-    char const* fallback = page == QLatin1String("Games") ? "applications-games" : page == QLatin1String("Libraries") ? "folder-documents" : "control-panel";
+    char const* fallback = page == QLatin1String("DevicesAndPrinters") ? "printer" : page == QLatin1String("Games") ? "applications-games" : page == QLatin1String("Libraries") ? "folder-documents" : "control-panel";
     return QIcon::fromTheme(QLatin1String(name), QIcon::fromTheme(QLatin1String(fallback)));
 }
 
@@ -330,7 +330,7 @@ QList<ControlPages::Applet> ControlPages::Applets() const
             { { tr("Change what the power buttons do"), run("Applets", "power") }, { tr("Change when the computer sleeps"), self->Page("PlanSettings") } } },
         { "system", tr("Device Manager"), icon("device-manager"), run("DeviceManager"), { { tr("View hardware and devices"), run("DeviceManager"), true } } },
         { "system", tr("Administrative Tools"), icon("administrative-tools"), self->Page("AdministrativeTools"),
-            { { tr("Free up disk space"), run("Applets", "cleanup") }, { tr("Adjust the appearance and performance of Windows"), run("Applets", "performance") }, { tr("View system information"), run("Applets", "sysinfo") }, { tr("View event logs"), run("Applets", "events") }, { tr("View local services"), run("Applets", "services") } } },
+            { { tr("Free up disk space"), run("Applets", "cleanup") }, { tr("Adjust the appearance and performance of Windows"), run("Applets", "performance") }, { tr("View system information"), run("Applets", "sysinfo") }, { tr("View event logs"), run("Console", "events") }, { tr("View local services"), run("Console", "services") }, { tr("Schedule tasks"), run("Console", "tasks") }, { tr("Edit group policy"), run("Console", "policy") } } },
         { "system", tr("Indexing Options"), QIcon::fromTheme(QStringLiteral("indexing-options"), icon("system-search")), run("Applets", "indexing"), { { tr("Change how Windows searches"), run("Applets", "indexing") } } },
         { "hardware", tr("Game Controllers"), QIcon::fromTheme(QStringLiteral("game-controllers"), icon("input-gaming")), run("Applets", "controllers"), { { tr("Set up USB game controllers"), run("Applets", "controllers") } } },
         { "system", tr("Task Manager"), icon("utilities-system-monitor"), run("SystemMonitor"), { { tr("See which programs use the computer"), run("SystemMonitor") } } },
@@ -338,7 +338,7 @@ QList<ControlPages::Applet> ControlPages::Applets() const
         { "security", tr("Passwords"), icon("system-users"), self->Page("ChangePassword"), { { tr("Change your password"), self->Page("ChangePassword") } } },
         { "network", tr("Network and Sharing Center"), icon("network-workgroup"), self->Page("NetworkCenter"),
             { { tr("View network status and tasks"), self->Page("NetworkCenter") }, { tr("Connect to a network"), run("Applets", "network") } } },
-        { "hardware", tr("Devices and Printers"), icon("printer"), self->Page("DevicesAndPrinters"), { { tr("View devices and printers"), self->Page("DevicesAndPrinters") } } },
+        { "hardware", tr("Devices and Printers"), QIcon::fromTheme(QStringLiteral("devices-and-printers"), icon("printer")), self->Page("DevicesAndPrinters"), { { tr("View devices and printers"), self->Page("DevicesAndPrinters") } } },
         { "hardware", tr("Power Options"), icon("power-options"), self->Page("PowerOptions"), { { tr("Choose a power plan"), self->Page("PowerOptions") } } },
         { "hardware", tr("Mouse"), icon("preferences-desktop-mouse"), run("MouseSettings"), { { tr("Button settings"), run("MouseSettings") }, { tr("Change the mouse pointer display or speed"), run("MouseSettings") } } },
         { "hardware", tr("Keyboard"), icon("preferences-desktop-keyboard"), run("Applets", "keyboard"), { { tr("Change how the keyboard works"), run("Applets", "keyboard") } } },
@@ -835,107 +835,6 @@ void ControlPages::ArrangeDefaults()
     m_height = y + 10;
 }
 
-void ControlPages::ArrangeDevices()
-{
-    AddPaneLinks(tr("Tasks"), { { tr("Device Manager"), Run({ QStringLiteral("DeviceManager") }), true }, { tr("Sound"), Run({ QStringLiteral("SoundSettings") }) }, { tr("Mouse"), Run({ QStringLiteral("MouseSettings") }) }, { tr("Keyboard"), Run({ QStringLiteral("Applets"), QStringLiteral("keyboard") }) } }, tr("See also"),
-        { { tr("System"), Page("SystemInformation") }, { tr("Power Options"), Page("PowerOptions") } });
-    struct Device {
-        QString name;
-        char const* icon;
-        Action action;
-    };
-    auto const read = [](QString const& path) {
-        QFile file(path);
-        return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.read(256)).simplified() : QString();
-    };
-    QList<Device> devices { { QSysInfo::machineHostName().section(QLatin1Char('.'), 0, 0), "computer", Page("SystemInformation") } };
-    for (auto const* screen : QGuiApplication::screens()) {
-        auto const name = (screen->manufacturer() + QLatin1Char(' ') + screen->model()).simplified();
-        devices << Device { name.isEmpty() ? screen->name() : name, "video-display", Run({ QStringLiteral("DisplaySettings"), QStringLiteral("-t"), QStringLiteral("settings") }) };
-    }
-    // Those with a name on USB, but no hubs
-    QDir const usb(QStringLiteral("/sys/bus/usb/devices"));
-    QStringList known;
-    for (auto const& entry : usb.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-        auto const path = usb.filePath(entry) + QLatin1Char('/');
-        auto const product = read(path + QStringLiteral("product"));
-        if (product.isEmpty() || entry.contains(QLatin1Char(':')) || read(path + QStringLiteral("bDeviceClass")) == QLatin1String("09") || known.contains(product))
-            continue;
-        known << product;
-        char const* icon = "drive-removable-media";
-        Action action = Run({ QStringLiteral("DeviceManager") });
-        for (auto const& part : QDir(path).entryList({ entry + QStringLiteral(":*") }, QDir::Dirs)) {
-            auto const kind = read(path + part + QStringLiteral("/bInterfaceClass"));
-            auto const protocol = read(path + part + QStringLiteral("/bInterfaceProtocol"));
-            if (kind == QLatin1String("03")) {
-                bool const isMouse = protocol == QLatin1String("02") || product.contains(QLatin1String("mouse"), Qt::CaseInsensitive);
-                icon = isMouse ? "preferences-desktop-mouse" : "preferences-desktop-keyboard";
-                action = isMouse ? Run({ QStringLiteral("MouseSettings") }) : Run({ QStringLiteral("Applets"), QStringLiteral("keyboard") });
-                if (isMouse)
-                    break;
-            } else if (kind == QLatin1String("01")) {
-                icon = "audio-headset";
-                action = Run({ QStringLiteral("SoundSettings") });
-                break;
-            } else if (kind == QLatin1String("07")) {
-                icon = "printer";
-                break;
-            } else if (kind == QLatin1String("0e")) {
-                icon = "camera-web";
-                break;
-            } else if (kind == QLatin1String("e0")) {
-                icon = "bluetooth";
-            }
-        }
-        devices << Device { product, icon, action };
-    }
-    QList<Device> printers;
-    // Those of CUPS, whose settings are a web page
-    if (QFile file(QStringLiteral("/etc/printcap")); file.open(QIODevice::ReadOnly)) {
-        for (auto const& line : file.readAll().split('\n')) {
-            auto const name = QString::fromUtf8(line.left(line.indexOf('|'))).trimmed();
-            if (!line.startsWith('#') && line.contains('|') && !name.isEmpty())
-                printers << Device { name, "printer", [] { Launcher::Run({ QStringLiteral("xdg-open"), QStringLiteral("http://localhost:631/printers/") }); } };
-        }
-    }
-
-    int const left = PaneWidth + 14;
-    int const step = 96;
-    int const columns = std::max(1, (viewport()->width() - left - 10) / step);
-    int y = 14;
-    for (auto const& [title, list] : { std::pair { tr("Devices"), devices }, { tr("Printers and Faxes"), printers } }) {
-        auto const text = tr("%1 (%2)").arg(title).arg(list.size());
-        auto const large = LargeFont(font());
-        int const end = Write(text, left, y, 300, large, TitleColor);
-        int const width = QFontMetrics(large).horizontalAdvance(text) + 8;
-        Item line;
-        line.kind = Item::Kind::Line;
-        line.area = QRect(left + width, (y + end) / 2 + 1, viewport()->width() - 14 - left - width, 1);
-        m_items << line;
-        y = end + 14;
-        int bottom = y;
-        for (qsizetype i = 0; i < list.size(); ++i) {
-            if (i > 0 && i % columns == 0)
-                y = bottom + 16;
-            int const x = left + int(i % columns) * step;
-            Item icon;
-            icon.kind = Item::Kind::Icon;
-            icon.area = QRect(x + (step - 48) / 2, y, 48, 48);
-            icon.icon = QIcon::fromTheme(QLatin1String(list[i].icon), QIcon::fromTheme(QStringLiteral("device-manager")));
-            icon.action = list[i].action;
-            m_items << icon;
-            // Centered, as far as two lines go
-            auto const name = fontMetrics().elidedText(list[i].name, Qt::ElideRight, 2 * (step - 12));
-            int const wide = std::min(step - 8, fontMetrics().horizontalAdvance(name) + 4);
-            bottom = std::max(bottom, Write(name, x + (step - wide) / 2, y + 54, wide, font(), Qt::black, list[i].action, LinkHot));
-        }
-        if (list.isEmpty())
-            bottom = Write(tr("No printer was found."), left + 12, y, 400, font(), Qt::black);
-        y = bottom + 22;
-    }
-    m_height = y;
-}
-
 void ControlPages::ArrangeSystem()
 {
     auto const properties = [](char const* tab) { return Run({ QStringLiteral("SystemProperties"), QStringLiteral("-t"), QLatin1String(tab) }); };
@@ -1170,8 +1069,6 @@ void ControlPages::Arrange()
         ArrangeNetwork();
     } else if (m_page == QLatin1String("DefaultPrograms")) {
         ArrangeDefaults();
-    } else if (m_page == QLatin1String("DevicesAndPrinters")) {
-        ArrangeDevices();
     } else if (m_inner) {
         ArrangeInner();
     } else {

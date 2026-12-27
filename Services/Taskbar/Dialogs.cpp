@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Dialogs.h"
 
+#include <LibVitreShell/Restrictions.h>
+
 #include "Look.h"
 
 #include <LibVitreCore/ConfigFile.h>
@@ -158,6 +160,8 @@ void RunText(Launcher& launcher, QString const& text)
 
 void ShowRunDialog(Launcher& launcher)
 {
+    if (Restrictions::Refuses("NoRun"))
+        return;
     static QPointer<QDialog> open;
     if (ShowExisting(open))
         return;

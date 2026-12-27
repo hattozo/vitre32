@@ -5,6 +5,7 @@
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreSettings/SettingsWindow.h>
 #include <LibVitreShell/Launcher.h>
+#include <LibVitreShell/Restrictions.h>
 
 #include <QButtonGroup>
 #include <QCheckBox>
@@ -100,7 +101,7 @@ private:
 
 class ViewPage final : public SettingsTab {
 public:
-    ViewPage()
+    explicit ViewPage(std::function<void(bool)> applyView)
         : m_hidden(new QCheckBox(Tr("Show &hidden files and folders"), this))
         , m_folders(new QCheckBox(Tr("Show the &Folders pane in new windows"), this))
         , m_isVista(XdgPaths::IsSince("Vista"))
@@ -112,6 +113,26 @@ public:
             y += 20;
             connect(box, &QCheckBox::clicked, this, &SettingsTab::Modified);
         }
+        // Below the settings, as there are only few
+        auto* views = new QGroupBox(Tr("Folder views"), this);
+        views->setGeometry(13, m_isVista ? 115 : 95, 339, 100);
+        auto* about = new QLabel(Tr("You can apply the view (such as Details or Icons) and the sorting that you are using for this folder to all folders."), views);
+        about->setWordWrap(true);
+        about->setGeometry(12, 18, 315, 42);
+        auto* apply = new QPushButton(Tr("App&ly to Folders"), views);
+        apply->setGeometry(70, 66, 110, 23);
+        apply->setEnabled(bool(applyView));
+        connect(apply, &QPushButton::clicked, this, [this, applyView] {
+            if (QMessageBox::question(this, Tr("Folder Views"), Tr("Do you want all folders to match this folder's view settings?")) == QMessageBox::Yes)
+                applyView(true);
+        });
+        auto* reset = new QPushButton(Tr("&Reset Folders"), views);
+        reset->setGeometry(188, 66, 110, 23);
+        reset->setEnabled(bool(applyView));
+        connect(reset, &QPushButton::clicked, this, [this, applyView] {
+            if (QMessageBox::question(this, Tr("Folder Views"), Tr("Do you want to reset all folders to the default view settings?")) == QMessageBox::Yes)
+                applyView(false);
+        });
         if (!m_isVista)
             return;
         m_confirm = new QCheckBox(Tr("Ask before files go to the &Recycle Bin"), this);
@@ -239,8 +260,10 @@ private:
 
 }
 
-void ShowFolderOptions(QWidget* parent)
+void ShowFolderOptions(QWidget* parent, std::function<void(bool)> applyView)
 {
+    if (Restrictions::Refuses("NoFolderOptions", parent))
+        return;
     static QPointer<SettingsWindow> s_open;
     if (s_open) {
         s_open->raise();
@@ -251,7 +274,7 @@ void ShowFolderOptions(QWidget* parent)
     s_open->setAttribute(Qt::WA_DeleteOnClose);
     s_open->setFixedSize(380, 443);
     s_open->AddTab(new GeneralPage, Tr("General"), QStringLiteral("general"));
-    s_open->AddTab(new ViewPage, Tr("View"), QStringLiteral("view"));
+    s_open->AddTab(new ViewPage(std::move(applyView)), Tr("View"), QStringLiteral("view"));
     s_open->AddTab(new TypesPage, Tr("File Types"), QStringLiteral("types"));
     s_open->show();
 }

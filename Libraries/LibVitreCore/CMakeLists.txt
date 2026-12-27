@@ -1,5 +1,6 @@
 add_library(LibVitreCore STATIC
     ConfigFile.cpp
+    Policy.cpp
     DesktopEntry.cpp
     GpuInfo.cpp
     Log.cpp

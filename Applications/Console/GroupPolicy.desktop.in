@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Group Policy Editor
+X-Vitre32-Name-Vista=Local Group Policy Editor
+Comment=Sets policies for this computer and its users.
+Exec=@VITRE_EXEC@ policy
+Icon=group-policy
+Categories=System;
+StartupWMClass=org.vitre32.GroupPolicy
+OnlyShowIn=Vitre32;

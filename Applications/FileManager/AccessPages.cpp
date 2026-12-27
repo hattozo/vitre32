@@ -83,7 +83,7 @@ public:
                     Launcher::Run(command);
             });
         };
-        tool("access-magnify", tr("Start Magnifier"), tr("KMag is one."), FindTool({ "kmag", "magnus" }), 48, 122);
+        tool("access-magnify", tr("Start Magnifier"), QString(), QStringList { QCoreApplication::applicationDirPath() + QStringLiteral("/Applets"), QStringLiteral("magnifier") }, 48, 122);
         tool("access-speak", tr("Start Narrator"), tr("Orca is one."), FindTool({ "orca" }), 310, 122);
         tool("access-screen-keyboard", tr("Start On-Screen Keyboard"), tr("Onboard and wvkbd are such programs."), FindTool({ "wvkbd-mobintl", "onboard", "squeekboard" }), 48, 153);
         auto* contrast = new ToolButton("access-high-contrast", tr("Set up High Contrast"), this);

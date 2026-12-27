@@ -56,6 +56,8 @@ public:
     // The scene changed: find out what is under the cursor now.
     void Refresh();
     void SetCursor(char const* name);
+    double CursorX() const { return m_cursor->x; }
+    double CursorY() const { return m_cursor->y; }
     void HideCursor(); // until the next SetCursor()
     // The window can't be interacted with any more.
     void Forget(Toplevel*);

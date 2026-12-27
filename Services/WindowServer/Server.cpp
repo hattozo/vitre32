@@ -25,6 +25,7 @@
 #include "Xwayland.h"
 
 #include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/Policy.h>
 #include <LibVitreCore/Sound.h>
 #include <LibVitreCore/XdgPaths.h>
 
@@ -353,7 +354,7 @@ void Server::CreateGlobals()
 std::string Server::ThemeSignature() const
 {
     std::string signature;
-    for (auto const& path : { XdgPaths::SettingsFile(), Theme::ActivePath() }) {
+    for (auto const& path : { XdgPaths::SettingsFile(), Theme::ActivePath(), Policy::FileOf(Policy::Scope::User), Policy::FileOf(Policy::Scope::Computer) }) {
         struct stat st {};
         signature += path.string();
         if (::stat(path.c_str(), &st) == 0) {
@@ -666,6 +667,9 @@ void Server::NotifyActivity()
 {
     wlr_idle_notifier_v1_notify_activity(m_idleNotifier, m_input->Seat());
     m_power->NotifyActivity();
+    // The picture moves with the pointer.
+    if (m_sceneRenderer->Magnification() > 1)
+        DamageScreens();
 }
 
 std::vector<Toplevel*> Server::WindowsToCycle() const
@@ -1102,6 +1106,14 @@ void Server::SwitchWorkspace(int workspace)
 }
 
 // The session's process
+
+void Server::SetMagnification(double by)
+{
+    if (m_sceneRenderer->Magnification() == by)
+        return;
+    m_sceneRenderer->SetMagnification(by);
+    DamageScreens();
+}
 
 void Server::RunOwn(char const* program)
 {

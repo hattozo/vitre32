@@ -4,6 +4,7 @@
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreShell/Account.h>
+#include <LibVitreShell/StatusMessages.h>
 #include <LibVitreShell/SwitchUser.h>
 #include <LibVitreWayland/ShellClient.h>
 
@@ -63,6 +64,8 @@ VistaWindow::VistaWindow(GreetdClient& client, QList<Session> sessions, QStringL
             return;
         }
         ShowStatus(action == Power::Action::Restart ? tr("Restarting...") : tr("Shutting down..."));
+        if (StatusMessages::AreVerbose())
+            new StatusMessages::StoppingServices(this, [this](QString const& text) { ShowStatus(text); });
         QTimer::singleShot(800, this, [this, action] { Power::Do(action, this, [this] { ShowEverybody(); }); });
     });
     connect(&client, &GreetdClient::Told, this, [this](QString const& text) { m_told = text; });
@@ -88,13 +91,18 @@ VistaWindow::VistaWindow(GreetdClient& client, QList<Session> sessions, QStringL
         }
         // Long enough to be read. The session starts once this one has ended, and
         // everything stays dark until its desktop is there.
-        ShowStatus(tr("Welcome"));
-        QTimer::singleShot(1200, this, [this] {
+        auto const leave = [this] {
             CloseCurtain(this, [this] {
                 SetEnding(Ending::Frozen);
                 Q_EMIT LoggedOn();
             });
-        });
+        };
+        if (StatusMessages::AreVerbose()) {
+            StatusMessages::Run(this, StatusMessages::LoggingOn(), [this](QString const& text) { ShowStatus(text); }, leave);
+            return;
+        }
+        ShowStatus(tr("Welcome"));
+        QTimer::singleShot(1200, this, leave);
     });
 }
 

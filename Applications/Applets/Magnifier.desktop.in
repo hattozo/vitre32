@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Magnifier
+Comment=Enlarges what is on the screen.
+Exec=@VITRE_EXEC@ magnifier
+Icon=magnifier
+Categories=Accessibility;Utility;
+StartupWMClass=org.vitre32.Magnifier
+OnlyShowIn=Vitre32;

@@ -711,6 +711,15 @@ void VitreStyle::drawControl(ControlElement element, QStyleOption const* option,
         break;
 
     case CE_HeaderLabel:
+        if (auto const* header = qstyleoption_cast<QStyleOptionHeader const*>(option); header && widget && widget->parentWidget() && widget->parentWidget()->property("vitreConsoleList").toBool()) {
+            // Those of the management console are a little further to the right.
+            auto name = *header;
+            int const up = theme.GetSkin() ? 1 : 0;
+            int const right = theme.GetSkin() && !HasVistaControls(theme) ? 3 : 2;
+            name.rect.adjust(right, -up, 0, -up);
+            QProxyStyle::drawControl(element, &name, painter, widget);
+            return;
+        }
         if (auto const* header = qstyleoption_cast<QStyleOptionHeader const*>(option); header && IsPlainHeader(widget)) {
             painter->setPen(QColor(76, 96, 122));
             // All names begin at the left, also above numbers.
@@ -1210,6 +1219,8 @@ QRect VitreStyle::subControlRect(ComplexControl control, QStyleOptionComplex con
 
 // Explorer's menu
 static bool IsMenuBand(QWidget const* widget) { return widget && widget->property("vitreMenuBand").toBool(); }
+static int MenuOfConsole(QWidget const* widget) { return widget ? widget->property("vitreMenuBand").toInt() : 0; }
+static bool IsConsoleMenu(QWidget const* widget) { return widget && widget->property("vitreMenuBand").toInt() == 2; }
 
 int VitreStyle::pixelMetric(PixelMetric metric, QStyleOption const* option, QWidget const* widget) const
 {
@@ -1225,8 +1236,9 @@ int VitreStyle::pixelMetric(PixelMetric metric, QStyleOption const* option, QWid
     case PM_ButtonDefaultIndicator:
         return 0;
     case PM_ButtonShiftHorizontal:
-    case PM_ButtonShiftVertical:
         return 1;
+    case PM_ButtonShiftVertical:
+        return widget && widget->parentWidget() && widget->parentWidget()->property("vitreStill").toBool() ? 0 : 1;
     case PM_DefaultFrameWidth:
     case PM_SpinBoxFrameWidth:
     case PM_ComboBoxFrameWidth:
@@ -1258,8 +1270,14 @@ int VitreStyle::pixelMetric(PixelMetric metric, QStyleOption const* option, QWid
         return HasSevenMenus(CurrentTheme()) ? -6 : -3;
     case PM_SmallIconSize:
     case PM_MenuBarHMargin:
+        if (MenuOfConsole(widget) >= 2)
+            return 2;
         return IsMenuBand(widget) ? (ThemeWatcher::Instance().Current().GetSkin() ? 1 : 11) : QProxyStyle::pixelMetric(metric, option, widget); // beside its grip
     case PM_MenuBarVMargin:
+        if (IsConsoleMenu(widget))
+            return 0;
+        if (MenuOfConsole(widget) == 4)
+            return 0;
         return IsMenuBand(widget) ? (ThemeWatcher::Instance().Current().GetSkin() ? 1 : 3) : QProxyStyle::pixelMetric(metric, option, widget);
 
     case PM_ToolBarIconSize:

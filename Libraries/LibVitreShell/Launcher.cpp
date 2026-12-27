@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Launcher.h"
 
+#include "Restrictions.h"
+
 #include "MissingParts.h"
 #include "OpenWithDialog.h"
 #include "ProgramFile.h"
@@ -193,6 +195,10 @@ bool Launcher::Run(QStringList command, QString const& workingDirectory, QString
 {
     if (command.isEmpty())
         return false;
+    if (!Restrictions::Allows(command)) {
+        Restrictions::Tell();
+        return true; // that is all there is to say
+    }
     if (RootFiles::StartFromWindow(command, workingDirectory, id))
         return true;
     // The portal only lets programs with a name use global shortcuts and some

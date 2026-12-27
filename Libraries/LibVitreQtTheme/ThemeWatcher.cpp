@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "ThemeWatcher.h"
 
+#include <LibVitreCore/Policy.h>
 #include <LibVitreCore/XdgPaths.h>
 
 #include <QCoreApplication>
@@ -12,7 +13,13 @@ namespace Vitre {
 static std::string ReadSettings()
 {
     auto const file = ConfigFile::Load(XdgPaths::SettingsFile());
-    return file ? file->ToString() : std::string {};
+    auto text = file ? file->ToString() : std::string {};
+    // Policies change what the settings mean.
+    for (auto const scope : { Policy::Scope::Computer, Policy::Scope::User }) {
+        if (auto const policies = ConfigFile::Load(Policy::FileOf(scope)))
+            text += policies->ToString();
+    }
+    return text;
 }
 
 ThemeWatcher& ThemeWatcher::Instance()
@@ -46,8 +53,14 @@ void ThemeWatcher::Watch()
     // One save causes several notifications.
     m_timer->setInterval(50);
     connect(m_timer, &QTimer::timeout, this, &ThemeWatcher::Reload);
-    connect(m_watcher, &QFileSystemWatcher::fileChanged, m_timer, qOverload<>(&QTimer::start));
-    connect(m_watcher, &QFileSystemWatcher::directoryChanged, m_timer, qOverload<>(&QTimer::start));
+    // It never starts anew while it runs, or a directory that always changes would put
+    // that off forever.
+    auto const soon = [this] {
+        if (m_timer && !m_timer->isActive())
+            m_timer->start();
+    };
+    connect(m_watcher, &QFileSystemWatcher::fileChanged, m_timer, soon);
+    connect(m_watcher, &QFileSystemWatcher::directoryChanged, m_timer, soon);
     connect(m_watcher, &QObject::destroyed, this, [this] {
         m_watcher = nullptr;
         m_timer = nullptr;
@@ -62,7 +75,7 @@ void ThemeWatcher::UpdateWatchedPaths()
     // Directories too: saving replaces the file, which ends a watch on it.
     QStringList wanted;
     std::error_code ec;
-    for (auto const& file : { XdgPaths::SettingsFile(), Theme::ActivePath() }) {
+    for (auto const& file : { XdgPaths::SettingsFile(), Theme::ActivePath(), Policy::FileOf(Policy::Scope::User), Policy::FileOf(Policy::Scope::Computer) }) {
         if (file.empty())
             continue;
         if (std::filesystem::exists(file, ec))

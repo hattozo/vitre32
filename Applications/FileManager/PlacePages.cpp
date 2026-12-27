@@ -7,6 +7,7 @@
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreShell/Launcher.h>
+#include <LibVitreShell/Printers.h>
 #include <LibVitreShell/Places.h>
 #include <LibVitreShell/Usage.h>
 
@@ -181,12 +182,18 @@ public:
             char const* command;
             char const* text;
         } static constexpr tools[] = {
+            { QT_TR_NOOP("Computer Management"), "computer-management", "my-computer", "Console computer", QT_TR_NOOP("All of these in one window") },
             { QT_TR_NOOP("Device Manager"), "device-manager", "device-manager", "DeviceManager", QT_TR_NOOP("Hardware and its drivers") },
             { QT_TR_NOOP("Disk Cleanup"), "disk-cleanup", "drive-harddisk", "Applets cleanup", QT_TR_NOOP("Frees space on the disk") },
-            { QT_TR_NOOP("Event Viewer"), "event-viewer", "text-x-generic", "Applets events", QT_TR_NOOP("What programs have reported") },
+            { QT_TR_NOOP("Disk Management"), "disk-management", "drive-harddisk", "Console disks", QT_TR_NOOP("Disks and their volumes") },
+            { QT_TR_NOOP("Event Viewer"), "event-viewer", "text-x-generic", "Console events", QT_TR_NOOP("What programs have reported") },
+            { QT_TR_NOOP("Local Group Policy Editor"), "group-policy", "text-x-generic", "Console policy", QT_TR_NOOP("Rules for this computer") },
+            { QT_TR_NOOP("Local Users and Groups"), "local-users", "user-accounts", "Console users", QT_TR_NOOP("Who may use this computer") },
+            { QT_TR_NOOP("Performance Monitor"), "performance-monitor", "utilities-system-monitor", "Console performance", QT_TR_NOOP("How busy it is") },
             { QT_TR_NOOP("Performance Options"), "performance-options", "utilities-system-monitor", "Applets performance", QT_TR_NOOP("Looks or speed") },
-            { QT_TR_NOOP("Services"), "services-manager", "system-run", "Applets services", QT_TR_NOOP("Programs in the background") },
+            { QT_TR_NOOP("Services"), "services-manager", "system-run", "Console services", QT_TR_NOOP("Programs in the background") },
             { QT_TR_NOOP("System Information"), "system-information", "my-computer", "Applets sysinfo", QT_TR_NOOP("All about this computer") },
+            { QT_TR_NOOP("Task Scheduler"), "task-scheduler", "appointment-new", "Console tasks", QT_TR_NOOP("Programs at certain times") },
             { QT_TR_NOOP("Task Manager"), "utilities-system-monitor", "utilities-system-monitor", "SystemMonitor", QT_TR_NOOP("Programs that are running") },
         };
         int number = 0;
@@ -209,6 +216,26 @@ private:
     int m_count { 0 };
 };
 
+class DevicesPage final : public SettingsPage {
+public:
+    explicit DevicesPage(QWidget* parent)
+        : SettingsPage(parent)
+        , m_view(new Printers::View(this))
+    {
+    }
+    bool HasPane() const override { return false; }
+    int ItemCount() const override { return m_view->ItemCount(); }
+    int ContentHeight(int width) const override { return m_view->HeightFor(width); }
+
+private:
+    void resizeEvent(QResizeEvent* event) override
+    {
+        SettingsPage::resizeEvent(event);
+        m_view->setGeometry(rect());
+    }
+    Printers::View* m_view;
+};
+
 }
 
 SettingsPage* MakePlacePage(QString const& page, QWidget* parent)
@@ -217,6 +244,8 @@ SettingsPage* MakePlacePage(QString const& page, QWidget* parent)
         return library;
     if (page == QLatin1String("Games"))
         return new GamesPage(parent);
+    if (page == QLatin1String("DevicesAndPrinters"))
+        return new DevicesPage(parent);
     if (page == QLatin1String("AdministrativeTools"))
         return new ToolsPage(parent);
     return nullptr;

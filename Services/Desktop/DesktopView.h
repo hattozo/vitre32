@@ -22,6 +22,7 @@ public:
     void ShowIcons(bool); // the wallpaper always stays
 
 protected:
+    QModelIndex indexAt(QPoint const&) const override;
     void paintEvent(QPaintEvent*) override;
     void resizeEvent(QResizeEvent*) override;
     void contextMenuEvent(QContextMenuEvent*) override;
@@ -60,6 +61,7 @@ private:
     bool m_singleClick { false }; // is enough to open something
     bool m_iconsHidden { false }; // at the end of a session
     bool m_iconsOff { false };    // as the user wants it
+    bool AreIconsOff() const; // also by a policy
     bool m_autoArrange { false };
     int m_iconSize { 48 }; // since Windows Vista
     QHash<QString, QPoint> m_places; // column and row, by the model's key

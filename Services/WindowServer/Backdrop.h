@@ -36,8 +36,9 @@ public:
     // From the upper left of the buffer
     bool Keep(wlr_buffer&, int width, int height, Texture&);
     void Free(Texture&);
-    // Within these parts of the buffer only
-    bool DrawPicture(wlr_buffer&, Texture const&, Quad const&, double opacity, pixman_region32_t const& where);
+    // Within these parts of the buffer only. `glass` is that of the picture, in its pixels,
+    // which depends on how bright it is behind it.
+    bool DrawPicture(wlr_buffer&, Texture const&, Quad const&, double opacity, pixman_region32_t const& where, Glass const& glass);
 
 private:
     struct Programs;

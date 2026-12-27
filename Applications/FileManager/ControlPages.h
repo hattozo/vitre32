@@ -99,7 +99,6 @@ private:
     void ArrangePersonalization();
     void ArrangeSystem();
     void ArrangeInner();
-    void ArrangeDevices();
     void ArrangeDefaults();
     int PaneSpace() const;
     void ArrangeNetwork();

@@ -66,6 +66,7 @@ private:
     QPushButton* m_turnOff;
     QPushButton* m_classic;
     QString m_message;
+    QString m_status; // instead of the greeting, with the policy for that
     bool m_isDone { false }; // and only greets
     int m_selected { -1 };
     int m_hovered { -1 };

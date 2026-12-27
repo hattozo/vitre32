@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Scheduled Tasks
+X-Vitre32-Name-Vista=Task Scheduler
+Comment=Starts programs at the times that you choose.
+Exec=@VITRE_EXEC@ tasks
+Icon=task-scheduler
+Categories=System;
+StartupWMClass=org.vitre32.TaskScheduler
+OnlyShowIn=Vitre32;

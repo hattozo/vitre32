@@ -28,6 +28,8 @@ Output::Output(Server& server, wlr_output* output)
             m_server.GetPeek().Advance();
             m_server.Snap().Advance();
             m_server.AdvanceCycle();
+            // The enlarged picture follows the pointer.
+            m_server.GetSceneRenderer().SetCenter(m_server.GetInput().CursorX(), m_server.GetInput().CursorY());
             m_server.GetSceneRenderer().Commit(m_sceneOutput);
         }
         if (m_image != before)

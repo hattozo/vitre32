@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Computer Management
+Comment=All tools to manage this computer in one window.
+Exec=@VITRE_EXEC@ computer
+Icon=computer-management
+Categories=System;
+StartupWMClass=org.vitre32.ComputerManagement
+OnlyShowIn=Vitre32;

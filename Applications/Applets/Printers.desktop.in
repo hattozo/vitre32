@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Printers
+X-Vitre32-Name-XP=Printers and Faxes
+X-Vitre32-Before=Vista
+Comment=Shows printers and helps you add new ones.
+Exec=@VITRE_EXEC@ printers
+Icon=printer
+Categories=Settings;HardwareSettings;Printing;
+StartupWMClass=org.vitre32.Printers
+OnlyShowIn=Vitre32;

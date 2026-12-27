@@ -31,6 +31,7 @@
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/QtTheme.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
+#include <LibVitreShell/Restrictions.h>
 #include <LibVitreShell/About.h>
 #include <LibVitreShell/Banner.h>
 #include <LibVitreShell/FileClipboard.h>
@@ -61,6 +62,7 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QScopedValueRollback>
 #include <QScrollBar>
 #include <QSplitter>
 #include <QStackedWidget>
@@ -85,12 +87,6 @@ namespace Vitre {
 static constexpr auto s_filter = QDir::AllEntries | QDir::NoDotAndDotDot | QDir::AllDirs | QDir::System;
 // What other file managers use to tell cutting from copying.
 
-static void Remember(char const* key, int value)
-{
-    auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
-    settings.Set("FileManager", key, std::to_string(value));
-    settings.Save(XdgPaths::SettingsFile());
-}
 static void Remember(char const* key, bool value)
 {
     auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
@@ -257,11 +253,9 @@ MainWindow::MainWindow(QString const& path, bool withFolders)
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
     ApplyOptions();
     connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, &MainWindow::ApplyOptions);
-    if (m_isVista)
-        SetView(std::clamp(settings.GetInt("FileManager", "VistaView").value_or(int(ViewsPopup::Details)), 0, int(ViewsPopup::Count) - 1), false);
-    else
-        SetView(std::clamp(settings.GetInt("FileManager", "View").value_or(0), 0, 2), false);
+    connect(m_table->header(), &QHeaderView::sortIndicatorChanged, this, &MainWindow::SaveView);
     Navigate(path);
+    m_isLoadingView = false;
 }
 
 // Tabs
@@ -967,7 +961,7 @@ void MainWindow::CreateActions()
     tools->addSeparator();
     tools->addAction(m_showHidden);
     tools->addSeparator();
-    tools->addAction(make(tr("Folder &Options..."), "", {}, [this] { ShowFolderOptions(this); }));
+    tools->addAction(make(tr("Folder &Options..."), "", {}, [this] { ShowFolderOptions(this, [this](bool all) { ApplyView(all); }); }));
     auto* help = menuBar()->addMenu(tr("&Help"));
     help->addAction(tr("&About Vitre32"), this, [this] {
         CreateAboutDialog(this)->open();
@@ -1163,7 +1157,7 @@ void MainWindow::SetView(int number, bool settingsChanged)
     if (!IsVirtual() && !IsSearching())
         m_views->setCurrentIndex(PageOfView());
     if (settingsChanged)
-        Remember(m_isVista ? "VistaView" : "View", number);
+        SaveView();
     if (m_isVista)
         UpdateCommands();
     m_views->currentWidget()->setFocus();
@@ -1380,6 +1374,14 @@ void MainWindow::ShowTrash()
 
 void MainWindow::Navigate(QString const& wanted, bool remember)
 {
+    // Libraries and the like are only called pages.
+    if (m_isVista ? wanted.startsWith(ControlPlace) && !ControlPages::IsElsewhere(wanted.mid(ControlPlace.size())) : wanted == ControlPlace) {
+        if (Restrictions::Refuses("NoControlPanel", this)) {
+            if (m_path.isEmpty())
+                Navigate(ComputerPlace, remember);
+            return;
+        }
+    }
     if (isVisible() && wanted != Here())
         Sound::Play("Navigating");
     EndSearch();
@@ -1469,6 +1471,7 @@ void MainWindow::Navigate(QString const& wanted, bool remember)
         }
         LoadGroups();
     }
+    LoadView();
     m_views->setCurrentIndex(PageOfView());
     LocationChanged();
     if (!file.isEmpty())
@@ -1855,6 +1858,53 @@ void MainWindow::AddArchiveMenus(QMenu& menu)
 
 // Each folder keeps its groups, as in Windows.
 static std::string KeyOf(QString const& path) { return QUrl::toPercentEncoding(path, "/").toStdString(); }
+
+// The view, the column by which it is sorted and whether downwards, as "4,0,Ascending". The
+// numbers of the views are other ones since Windows Vista. What the settings have is for
+// the folders that nobody has changed yet.
+void MainWindow::LoadView()
+{
+    QScopedValueRollback const loading(m_isLoadingView, true);
+    auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    auto const* section = m_isVista ? "Views" : "ClassicViews";
+    auto const file = ConfigFile::Load(FoldersFile()).value_or(ConfigFile {});
+    auto const text = file.Get(section, KeyOf(Here())).value_or(file.Get(section, "*").value_or("")); // the star is for all others
+    auto const parts = QString::fromStdString(text).split(QLatin1Char(','));
+    bool isGood = false;
+    int view = parts.first().toInt(&isGood);
+    if (!isGood)
+        view = m_isVista ? settings.GetInt("FileManager", "VistaView").value_or(int(ViewsPopup::Details)) : settings.GetInt("FileManager", "View").value_or(0);
+    SetView(std::clamp(view, 0, m_isVista ? int(ViewsPopup::Count) - 1 : 2), false);
+    int const column = std::clamp(parts.value(1).toInt(), 0, std::max(0, m_table->header()->count() - 1));
+    auto const order = parts.value(2) == QLatin1String("Descending") ? Qt::DescendingOrder : Qt::AscendingOrder;
+    if (m_table->header()->sortIndicatorSection() != column || m_table->header()->sortIndicatorOrder() != order)
+        m_table->sortByColumn(column, order);
+}
+
+void MainWindow::ApplyView(bool toAll)
+{
+    auto file = ConfigFile::Load(FoldersFile()).value_or(ConfigFile {});
+    auto const* section = m_isVista ? "Views" : "ClassicViews";
+    auto const value = std::to_string(m_viewActions->actions().indexOf(m_viewActions->checkedAction())) + ',' + std::to_string(m_table->header()->sortIndicatorSection()) + (m_table->header()->sortIndicatorOrder() == Qt::DescendingOrder ? ",Descending" : ",Ascending");
+    file.RemoveSection(section);
+    file.RemoveSection("Groups");
+    if (toAll)
+        file.Set(section, "*", value);
+    file.Save(FoldersFile());
+    if (!toAll)
+        Navigate(Here(), false);
+}
+
+void MainWindow::SaveView()
+{
+    if (m_isLoadingView || m_path.isEmpty() || IsVirtual())
+        return;
+    auto file = ConfigFile::Load(FoldersFile()).value_or(ConfigFile {});
+    auto const* header = m_table->header();
+    file.Set(m_isVista ? "Views" : "ClassicViews", KeyOf(Here()), std::to_string(m_viewActions->actions().indexOf(m_viewActions->checkedAction())) + ',' + std::to_string(header->sortIndicatorSection()) + (header->sortIndicatorOrder() == Qt::DescendingOrder ? ",Descending" : ",Ascending"));
+    file.Save(FoldersFile());
+}
+
 static constexpr char const* s_groupNames[] = { "None", "Name", "Modified", "Type", "Size" };
 
 void MainWindow::LoadGroups()

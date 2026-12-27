@@ -69,6 +69,7 @@ foreach(component
         Services/WineStyle
         Services/FileIndexer
         Applications/Applets
+        Applications/Console
         Applications/Calculator
         Applications/ClockSettings
         Applications/DeviceManager

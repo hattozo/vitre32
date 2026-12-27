@@ -22,6 +22,8 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <LibVitreCore/Policy.h>
+
 using namespace Vitre;
 namespace fs = std::filesystem;
 
@@ -69,6 +71,59 @@ std::optional<int> WaitFor(PortablePty& pty)
     return {};
 }
 
+}
+
+TEST(PoliciesLieOverTheSettings)
+{
+    TempDir const directory;
+    auto const before = std::string(std::getenv("XDG_CONFIG_HOME") ? std::getenv("XDG_CONFIG_HOME") : "");
+    ::setenv("XDG_CONFIG_HOME", directory.path.c_str(), 1);
+    ::setenv("VITRE_TEST_POLICIES", (directory.path / "Computer.ini").c_str(), 1);
+    fs::create_directories(XdgPaths::SettingsFile().parent_path());
+    ConfigFile settings;
+    settings.Set("Taskbar", "ShowClock", "true");
+    settings.Set("Desktop", "Wallpaper", "/mine.jpg");
+    CHECK(settings.Save(XdgPaths::SettingsFile()));
+    auto const now = [] { return ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}); };
+    auto const set = [](Policy::Scope scope, char const* id, Policy::Value const& value) {
+        CHECK(ConfigFile::Parse(Policy::TextWith(scope, id, value)).Save(Policy::FileOf(scope)));
+    };
+    using Policy::Scope;
+    using Policy::State;
+    CHECK(now().GetBool("Taskbar", "ShowClock") == true && !Policy::IsEnabled("NoRun"));
+
+    set(Scope::User, "HideClock", { State::Enabled, "", "because" });
+    set(Scope::User, "NoRun", { State::Enabled, "", "" });
+    CHECK(now().GetBool("Taskbar", "ShowClock") == false && Policy::IsEnabled("NoRun"));
+    CHECK(Policy::Read(Scope::User, "HideClock").comment == "because");
+    // What the user had chosen stays in the file, also when a program saves something else.
+    auto changed = now();
+    changed.Set("Taskbar", "ShowClock", "false");
+    changed.Set("Taskbar", "AutoHide", "true");
+    CHECK(changed.Save(XdgPaths::SettingsFile()));
+    // The computer's come first.
+    set(Scope::Computer, "HideClock", { State::Disabled, "", "" });
+    CHECK(now().GetBool("Taskbar", "ShowClock") == true);
+    set(Scope::Computer, "HideClock", {});
+    CHECK(now().GetBool("Taskbar", "ShowClock") == false);
+    set(Scope::User, "HideClock", {});
+    CHECK(now().GetBool("Taskbar", "ShowClock") == true && now().GetBool("Taskbar", "AutoHide") == true);
+
+    set(Scope::User, "Wallpaper", { State::Enabled, "/theirs.jpg", "" });
+    CHECK(now().Get("Desktop", "Wallpaper") == "/theirs.jpg");
+    set(Scope::User, "Wallpaper", {});
+    set(Scope::User, "NoBackgroundChange", { State::Enabled, "", "" });
+    changed = now();
+    changed.Set("Desktop", "Wallpaper", "/other.jpg");
+    CHECK(changed.Get("Desktop", "Wallpaper") == "/mine.jpg");
+
+    CHECK(Policy::MayRun("/usr/bin/firefox"));
+    set(Scope::User, "DisallowRun", { State::Enabled, "Firefox.exe|notepad", "" });
+    CHECK(!Policy::MayRun("/usr/bin/firefox") && !Policy::MayRun("Notepad") && Policy::MayRun("gimp"));
+    set(Scope::User, "RestrictRun", { State::Enabled, "gimp", "" });
+    CHECK(Policy::MayRun("gimp") && !Policy::MayRun("krita"));
+    before.empty() ? ::unsetenv("XDG_CONFIG_HOME") : ::setenv("XDG_CONFIG_HOME", before.c_str(), 1);
+    ::unsetenv("VITRE_TEST_POLICIES");
 }
 
 TEST(ConfigParsesValues)

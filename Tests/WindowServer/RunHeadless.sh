@@ -27,9 +27,9 @@ clean_up() {
 }
 trap clean_up EXIT
 chmod 700 "$directory"
-mkdir "$directory/config"
+mkdir "$directory/config" "$directory/computer"
 # A session of ours has pointers of its own, which are not those that the tests expect.
 unset XCURSOR_PATH XCURSOR_THEME XCURSOR_SIZE
-VITRE_SKIP_SETUP=${VITRE_SKIP_SETUP-1} VITRE_NO_SOUNDS=${VITRE_NO_SOUNDS-1} VITRE_NO_AUTOSTART=1 VITRE_NO_INDEX=${VITRE_NO_INDEX-1} XDG_RUNTIME_DIR=$directory XDG_CONFIG_HOME=$directory/config \
+VITRE_SKIP_SETUP=${VITRE_SKIP_SETUP-1} VITRE_NO_SOUNDS=${VITRE_NO_SOUNDS-1} VITRE_NO_AUTOSTART=1 VITRE_TEST_POLICIES=${VITRE_TEST_POLICIES:-$directory/computer/Policies.ini} VITRE_NO_INDEX=${VITRE_NO_INDEX-1} XDG_RUNTIME_DIR=$directory XDG_CONFIG_HOME=$directory/config \
 WLR_BACKENDS=headless WLR_RENDERER=${VITRE_TEST_RENDERER:-pixman} WLR_HEADLESS_OUTPUTS=${VITRE_TEST_SCREENS:-1} \
     "$server" ${VITRE_TEST_SERVER_OPTIONS:-} --allow-virtual-input -- "$@"

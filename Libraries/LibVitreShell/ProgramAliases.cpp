@@ -34,7 +34,13 @@ constexpr Entry s_entries[] = {
     { "mspaint pbrush paintbrush", "Paint" },
     { "calc", "Calculator" },
     { "explorer iexplorer", "FileManager" },
-    { "taskmgr perfmon perfmon.msc resmon procexp", "SystemMonitor" },
+    { "taskmgr resmon procexp", "SystemMonitor" },
+    { "perfmon perfmon.msc", "PerformanceMonitor" },
+    { "gpedit gpedit.msc gpedit.dll secpol.msc", "GroupPolicy" },
+    { "taskschd.msc schtasks", "TaskScheduler" },
+    { "mmc mmc.exe compmgmt.msc compmgmtlauncher", "ComputerManagement" },
+    { "lusrmgr lusrmgr.msc", "LocalUsers" },
+    { "diskmgmt diskmgmt.msc diskpart", "DiskManagement" },
     { "control", "ControlPanel" },
     { "wmplayer mplayer2 mplay32", "MediaPlayer" },
     { "charmap", "CharacterMap" },
@@ -60,6 +66,7 @@ constexpr Entry s_entries[] = {
     { "srchadmin.dll", "IndexingOptions" },
     { "wordpad write", "WordPad" },
     { "everything", "SearchEverything" },
+    { "magnify", "Magnifier" },
     { "devmgmt.msc hdwwiz hdwwiz.cpl", "DeviceManager" },
     { "appwiz.cpl optionalfeatures", "PackageManager" },
     { "desk.cpl", "DisplaySettings", "Personalization" },
@@ -73,7 +80,7 @@ constexpr Entry s_entries[] = {
     { "intl.cpl", "RegionalOptions" },
     { "access.cpl utilman", "AccessibilityOptions", "EaseOfAccess" },
     { "joy.cpl", "GameControllers" },
-    { "nusrmgr.cpl netplwiz lusrmgr.msc", "UserAccounts", "UserAccounts" },
+    { "nusrmgr.cpl netplwiz", "UserAccounts", "UserAccounts" },
     { "wscui.cpl", "ControlPanel", "ActionCenter" },
     { "computerdefaults", "DefaultPrograms" },
     { "fontview", "Fonts" },
@@ -153,6 +160,13 @@ bool RunAlias(Launcher& launcher, QString const& text)
     auto const name = NameIn(word);
     if (name.isEmpty() || word.startsWith(QLatin1Char('/')))
         return false;
+    // "mmc gpedit.msc" and "control printers"
+    if (name == QLatin1String("mmc") && !rest.isEmpty() && RunAlias(launcher, rest))
+        return true;
+    if (name == QLatin1String("control") && rest.toLower() == QLatin1String("printers")) {
+        Launcher::Run(XdgPaths::IsSince("Vista") ? QStringList { Own("FileManager"), QStringLiteral("control:/DevicesAndPrinters") } : QStringList { Own("Applets"), QStringLiteral("printers") });
+        return true;
+    }
     if (name == QLatin1String("winver")) {
         auto* about = CreateAboutDialog(nullptr);
         about->setAttribute(Qt::WA_DeleteOnClose);

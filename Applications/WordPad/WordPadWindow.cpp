@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "WordPadWindow.h"
 
+#include "WordRibbon.h"
+
 #include "RichText.h"
 
 #include <LibVitreCore/ConfigFile.h>
@@ -55,8 +57,9 @@ static constexpr double s_inch = 96; // pixels
 // The scale above the text, with the indents of the paragraph
 class Ruler final : public QWidget {
 public:
-    explicit Ruler(QTextEdit& edit)
+    Ruler(QTextEdit& edit, WordPadWindow const& window)
         : m_edit(edit)
+        , m_window(window)
     {
         setFixedHeight(24);
         connect(&edit, &QTextEdit::cursorPositionChanged, this, qOverload<>(&QWidget::update));
@@ -68,8 +71,9 @@ protected:
     {
         QPainter painter(this);
         painter.fillRect(rect(), palette().color(QPalette::Button));
-        bool const isMetric = QLocale().measurementSystem() == QLocale::MetricSystem;
-        double const unit = isMetric ? s_inch / 2.54 : s_inch;
+        bool const isMetric = m_isMetric();
+        double const zoom = m_window.Zoom() / 100.0;
+        double const unit = (isMetric ? s_inch / 2.54 : s_inch) * zoom;
         int const parts = isMetric ? 4 : 8;
         double const zero = m_edit.document()->documentMargin() + m_edit.frameWidth() - m_edit.horizontalScrollBar()->value();
         QRect const band(int(zero), 5, width() - int(zero) - 18, 14);
@@ -87,21 +91,25 @@ protected:
         }
         auto const format = m_edit.textCursor().blockFormat();
         auto const marker = [&](double at, bool isAbove) {
-            int const x = int(zero + at);
+            int const x = int(zero + at * zoom);
             painter.setBrush(palette().color(QPalette::Button));
             painter.drawPolygon(isAbove ? QPolygon({ { x - 4, 3 }, { x + 4, 3 }, { x + 4, 6 }, { x, 10 }, { x - 4, 6 } }) : QPolygon({ { x - 4, 21 }, { x + 4, 21 }, { x + 4, 17 }, { x, 13 }, { x - 4, 17 } }));
         };
         marker(format.leftMargin() + format.textIndent(), true);
         marker(format.leftMargin(), false);
         for (auto const& tab : format.tabPositions()) {
-            int const x = int(zero + tab.position);
+            int const x = int(zero + tab.position * zoom);
             painter.drawLine(x, 12, x, 17);
             painter.drawLine(x, 17, x + 4, 17);
         }
     }
 
+public:
+    std::function<bool()> m_isMetric;
+
 private:
     QTextEdit& m_edit;
+    WordPadWindow const& m_window;
 };
 
 WordPadWindow::WordPadWindow()
@@ -113,7 +121,8 @@ WordPadWindow::WordPadWindow()
     auto* column = new QVBoxLayout(center);
     column->setContentsMargins(0, 0, 0, 0);
     column->setSpacing(0);
-    m_ruler = new Ruler(*m_edit);
+    m_ruler = new Ruler(*m_edit, *this);
+    m_ruler->m_isMetric = &WordPadWindow::IsMetric;
     column->addWidget(m_ruler);
     column->addWidget(m_edit, 1);
     setCentralWidget(center);
@@ -129,8 +138,10 @@ WordPadWindow::WordPadWindow()
     MakeMenus();
     MakeFormatBar();
     statusBar()->showMessage(tr("For Help, press F1"));
+    if (XdgPaths::IsSince("7") && WordRibbon::IsPossible())
+        MakeRibbon(*column);
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
-    resize(std::clamp(settings.GetInt(s_section, "Width").value_or(680), 300, 4000), std::clamp(settings.GetInt(s_section, "Height").value_or(500), 200, 4000));
+    resize(std::clamp(settings.GetInt(s_section, "Width").value_or(m_ribbon ? 755 : 680), 300, 4000), std::clamp(settings.GetInt(s_section, "Height").value_or(500), 200, 4000));
     connect(m_edit, &QTextEdit::currentCharFormatChanged, this, &WordPadWindow::ShowFormat);
     connect(m_edit, &QTextEdit::cursorPositionChanged, this, &WordPadWindow::ShowFormat);
     connect(m_edit->document(), &QTextDocument::modificationChanged, this, &WordPadWindow::UpdateTitle);
@@ -140,6 +151,14 @@ WordPadWindow::WordPadWindow()
     });
     New();
     m_edit->setFocus();
+}
+
+QWidget* WordPadWindow::RulerWidget() const { return m_ruler; }
+
+bool WordPadWindow::IsMetric()
+{
+    auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    return settings.GetBool(s_section, "Metric").value_or(QLocale().measurementSystem() == QLocale::MetricSystem);
 }
 
 bool WordPadWindow::IsPlain(QString const& path) { return QFileInfo(path).suffix().compare(QLatin1String("rtf"), Qt::CaseInsensitive) != 0; }
@@ -156,6 +175,18 @@ void WordPadWindow::New()
     ShowFormat();
 }
 
+void WordPadWindow::AskToOpen()
+{
+    if (!MayDiscard())
+        return;
+    FileDialog dialog(FileDialog::Mode::Open, this);
+    dialog.SetFilters({ { tr("Rich Text Format"), { QStringLiteral("*.rtf") } }, { tr("Text Documents"), { QStringLiteral("*.txt") } }, { tr("All Files"), { QStringLiteral("*") } } }, 2);
+    if (!m_path.isEmpty())
+        dialog.SetDirectory(QFileInfo(m_path).absolutePath());
+    if (dialog.exec() == QDialog::Accepted)
+        Open(dialog.Files().first());
+}
+
 void WordPadWindow::MakeMenus()
 {
     auto const icon = [](char const* name) { return name ? QIcon::fromTheme(QLatin1String(name)) : QIcon(); };
@@ -170,16 +201,7 @@ void WordPadWindow::MakeMenus()
         if (MayDiscard())
             New();
     });
-    auto* open = add(file, tr("&Open..."), "document-open", QKeySequence::Open, [this] {
-        if (!MayDiscard())
-            return;
-        FileDialog dialog(FileDialog::Mode::Open, this);
-        dialog.SetFilters({ { tr("Rich Text Format"), { QStringLiteral("*.rtf") } }, { tr("Text Documents"), { QStringLiteral("*.txt") } }, { tr("All Files"), { QStringLiteral("*") } } }, 2);
-        if (!m_path.isEmpty())
-            dialog.SetDirectory(QFileInfo(m_path).absolutePath());
-        if (dialog.exec() == QDialog::Accepted)
-            Open(dialog.Files().first());
-    });
+    auto* open = add(file, tr("&Open..."), "document-open", QKeySequence::Open, [this] { AskToOpen(); });
     auto* save = add(file, tr("&Save"), "document-save", QKeySequence::Save, [this] { Save(); });
     add(file, tr("Save &As..."), nullptr, {}, [this] { SaveAs(); });
     file->addSeparator();

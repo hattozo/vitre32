@@ -104,18 +104,26 @@ FileTable::FileTable(QWidget* parent)
         if (!m_isFitting && header()->underMouse())
             m_saveColumns.start();
     });
+    connect(header(), &QHeaderView::sectionMoved, this, [this] {
+        if (!m_isFitting)
+            m_saveColumns.start();
+    });
     connect(&m_saveColumns, &QTimer::timeout, this, [this] {
         QStringList widths;
         for (int column = 0; column < header()->count(); ++column)
             widths << QString::number(header()->sectionSize(column));
         auto file = ConfigFile::Load(ColumnsFile()).value_or(ConfigFile {});
         file.Set("Columns", XdgPaths::Edition(), widths.join(QLatin1Char(',')).toStdString());
+        QStringList order;
+        for (int place = 0; place < header()->count(); ++place)
+            order << QString::number(header()->logicalIndex(place));
+        file.Set("ColumnOrder", XdgPaths::Edition(), order.join(QLatin1Char(',')).toStdString());
         file.Save(ColumnsFile());
     });
     if (m_isVista) {
         setMouseTracking(true);
         // Windows Vista has the date before the size.
-        header()->setFirstSectionMovable(false);
+        header()->setFirstSectionMovable(true); // also the names may stand elsewhere, as tried in 7
         if (XdgPaths::IsSince("7") && !IsClassicExplorer())
             header()->setFixedHeight(31);
         m_scroll.setInterval(40);
@@ -131,6 +139,7 @@ FileTable::FileTable(QWidget* parent)
 void FileTable::FitColumns()
 {
     m_isFitting = true;
+    auto const order = QString::fromStdString(ConfigFile::Load(ColumnsFile()).value_or(ConfigFile {}).Get("ColumnOrder", XdgPaths::Edition()).value_or("")).split(QLatin1Char(','), Qt::SkipEmptyParts);
     // What the user has chosen counts everywhere.
     auto const own = QString::fromStdString(ConfigFile::Load(ColumnsFile()).value_or(ConfigFile {}).Get("Columns", XdgPaths::Edition()).value_or("")).split(QLatin1Char(','), Qt::SkipEmptyParts);
     if (own.size() == header()->count()) {
@@ -147,13 +156,19 @@ void FileTable::FitColumns()
             header()->resizeSection(column, std::min(header()->sectionSize(column), 400)); // one long name is not worth more
         }
     }
-    m_isFitting = false;
-    if (!m_isVista)
-        return;
-    if (header()->visualIndex(FileModel::Modified) != 1) {
-        header()->moveSection(header()->visualIndex(FileModel::Modified), 1);
-        header()->moveSection(header()->visualIndex(FileModel::Type), 2);
+    // Where the user has dragged them, or as the original has them
+    QList<int> places;
+    for (auto const& column : order) {
+        if (int const number = column.toInt(); number >= 0 && number < header()->count() && !places.contains(number))
+            places << number;
     }
+    if (places.isEmpty() && m_isVista)
+        places = { FileModel::Name, FileModel::Modified, FileModel::Type };
+    for (int place = 0; place < places.size() && places[place] < header()->count(); ++place) {
+        if (int const now = header()->visualIndex(places[place]); now != place)
+            header()->moveSection(now, place);
+    }
+    m_isFitting = false;
 }
 
 void FileTable::drawRow(QPainter* painter, QStyleOptionViewItem const& option, QModelIndex const& index) const

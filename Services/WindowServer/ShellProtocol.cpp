@@ -217,12 +217,16 @@ static struct vitre_shell_v1_interface const s_implementation = {
         if (auto const* toplevel = shell ? shell->ToplevelOf(handle) : nullptr)
             SendIcon(resource, handle, toplevel->GetOwnIcon());
     },
+    .set_magnification = [](wl_client*, wl_resource* resource, std::uint32_t percent) {
+        if (auto* shell = From(resource))
+            shell->Magnify(resource, std::clamp(percent, 100u, 1600u) / 100.0);
+    },
 };
 
 ShellProtocol::ShellProtocol(Server& server)
     : m_server(server)
     , m_effects(server)
-    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 18, this, Bind))
+    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 19, this, Bind))
 {
 }
 
@@ -258,9 +262,17 @@ void ShellProtocol::Bind(wl_client* client, void* data, std::uint32_t version, s
         vitre_shell_v1_send_lock_requested(resource);
 }
 
+void ShellProtocol::Magnify(wl_resource* by, double factor)
+{
+    m_magnifier = by;
+    m_server.SetMagnification(factor);
+}
+
 void ShellProtocol::Forget(wl_resource* resource)
 {
     std::erase(m_resources, resource);
+    if (m_magnifier == resource)
+        Magnify(nullptr, 1);
     std::erase(m_monitorWatchers, resource);
     m_preparedMonitors.erase(resource);
     std::erase_if(m_keyGrabs, [&](auto const& grab) { return grab.resource == resource; });

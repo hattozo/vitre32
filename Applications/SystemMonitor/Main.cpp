@@ -4,6 +4,8 @@
 
 #include <LibVitreWayland/OnlyOne.h>
 
+#include <LibVitreShell/Restrictions.h>
+
 #include <QApplication>
 #include <QCommandLineParser>
 
@@ -64,6 +66,8 @@ int main(int argc, char** argv)
     QCommandLineOption const tab({ QStringLiteral("t"), QStringLiteral("open-tab") }, QStringLiteral("Tab: applications, processes, graphs, graphics, fs or network"), QStringLiteral("tab"));
     parser.addOption(tab);
     parser.process(app);
+    if (Vitre::Restrictions::Refuses("NoTaskManager"))
+        return 1;
     Vitre::OnlyOne onlyOne(QStringLiteral("SystemMonitor"), Vitre::OnlyOne::IfHanging::Replace);
     if (!onlyOne.Start(parser.value(tab)))
         return 0;

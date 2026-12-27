@@ -109,7 +109,8 @@ GroupedFiles::GroupedFiles(QWidget* parent)
     viewport()->setAttribute(Qt::WA_Hover);
     m_header->setSectionsClickable(true);
     m_header->setSortIndicatorShown(true);
-    m_header->setFirstSectionMovable(false);
+    m_header->setSectionsMovable(true);
+    m_header->setFirstSectionMovable(true);
     m_header->setStretchLastSection(false);
     m_header->setHighlightSections(false);
     m_rebuild.setSingleShot(true);

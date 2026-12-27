@@ -7,6 +7,8 @@
 #include "MainWindow.h"
 #include "SettingsTabs.h"
 
+#include <LibVitreShell/Restrictions.h>
+
 #include <QApplication>
 #include <QMessageBox>
 
@@ -26,6 +28,8 @@ int main(int argc, char** argv)
         settings->show();
         return app.exec();
     }
+    if (Restrictions::Refuses("NoCommandPrompt"))
+        return 1;
     QStringList command;
     bool keepOpen = false;
     for (int i = 1; i < arguments.size(); ++i) {

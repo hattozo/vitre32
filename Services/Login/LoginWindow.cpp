@@ -4,6 +4,7 @@
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreShell/Banner.h>
+#include <LibVitreShell/StatusMessages.h>
 #include <LibVitreShell/Power.h>
 #include <LibVitreShell/SwitchUser.h>
 #include <LibVitreWayland/ShellClient.h>
@@ -142,8 +143,22 @@ LoginWindow::LoginWindow(GreetdClient& client, QList<Session> sessions, QStringL
         state.Set("Last", "User", m_user->text().trimmed().toStdString());
         state.Set("Last", "Session", m_sessions.value(m_session->currentIndex()).id.toStdString());
         state.Save(m_state.toStdString());
-        SetEnding(Ending::Frozen); // until the desktop is there
-        QDialog::accept();
+        auto const leave = [this] {
+            SetEnding(Ending::Frozen); // until the desktop is there
+            QDialog::accept();
+        };
+        if (!StatusMessages::AreVerbose()) {
+            leave();
+            return;
+        }
+        auto* status = new StatusMessages::ClassicStatus;
+        status->setParent(this, Qt::Dialog | Qt::CustomizeWindowHint | Qt::WindowTitleHint);
+        status->setWindowTitle(tr("Please wait..."));
+        status->setWindowModality(Qt::WindowModal);
+        StatusMessages::Run(status, StatusMessages::LoggingOn(), [status](QString const& text) {
+            status->SetText(text);
+            status->show();
+        }, leave);
     });
 }
 

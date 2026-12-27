@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Local Users and Groups
+Comment=Manages users and groups of this computer.
+Exec=@VITRE_EXEC@ users
+Icon=local-users
+Categories=System;
+StartupWMClass=org.vitre32.LocalUsers
+OnlyShowIn=Vitre32;
