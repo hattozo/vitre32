@@ -342,6 +342,7 @@ Since Vista, `BatteryApplet` has the pictures of a strip (`BatteryTray`, in whic
 - `QWidget::setMask()` on a translucent window also stops the area outside from being repainted. To let only the mouse through, use `windowHandle()->setMask()`.
 - With `AUTOMOC`, a header with `Q_OBJECT` but no source file of the same name must be listed in `CMakeLists.txt`.
 
+- Link-time optimization (`-flto`, which Fedora turns on for packages) makes `ld.bfd` lose functions of the static libraries, so the spec turns it off.
 - `QFileSystemModel` reports changes only for its own four columns, and `FileModel` has others.
 - Tests must set `XDG_CONFIG_HOME` and `XDG_DATA_HOME`, or they change the user's settings and trash. `Tests/CMakeLists.txt` hides the user's imported artwork from all of them.
 

@@ -1,3 +1,7 @@
+# With link-time optimization, which Fedora turns on, the linker of binutils loses
+# functions of the static libraries: "undefined reference to Vitre::Import::Bytes::U32".
+%global _lto_cflags %{nil}
+
 Name:           vitre32
 Version:        0.1.0
 Release:        %{?vitre_release}%{!?vitre_release:1}%{?dist}

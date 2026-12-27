@@ -13,7 +13,19 @@ fi
 # Private directories, so that neither the user's settings nor a running
 # session can be affected.
 directory=$(mktemp -d "${TMPDIR:-/tmp}/Vitre32Headless.XXXXXX")
-trap 'rm -rf "$directory"' EXIT
+# A program that was just ended may still write there for a moment. That must not turn
+# a test that passed into one that failed, nor the other way round.
+clean_up() {
+    result=$?
+    trap - EXIT
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25; do
+        rm -rf "$directory" 2>/dev/null && exit "$result"
+        sleep 0.2
+    done
+    echo "$directory could not be removed" >&2
+    exit "$result"
+}
+trap clean_up EXIT
 chmod 700 "$directory"
 mkdir "$directory/config"
 VITRE_SKIP_SETUP=${VITRE_SKIP_SETUP-1} VITRE_NO_SOUNDS=${VITRE_NO_SOUNDS-1} VITRE_NO_AUTOSTART=1 XDG_RUNTIME_DIR=$directory XDG_CONFIG_HOME=$directory/config \
