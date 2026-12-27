@@ -23,6 +23,8 @@ static constexpr int s_pulse = 1000;
 static constexpr int s_default = 4;     // the state of a push button
 static constexpr int s_defaultLit = 5;
 
+static constexpr double s_scrollTime = 0.45;
+
 bool HasVistaControls(Theme const& theme)
 {
     auto const* skin = theme.GetSkin();
@@ -61,7 +63,11 @@ int Fader::DurationOf(char const* part, int from, int to)
     return from < states && to < states ? it->value(2 + from * states + to) : 0;
 }
 
-void Fader::Draw(QPainter& painter, QRect const& rect, QWidget const* widget, int key, char const* part, int state)
+void Fader::Draw(QPainter& painter, QRect const& rect, QWidget const* widget, int key, char const* part, int state) { Draw(painter, rect, widget, key, part, state, -1); }
+
+void Fader::DrawScrollPart(QPainter& painter, QRect const& rect, QWidget const* widget, int key, char const* part, int state, int kind) { Draw(painter, rect, widget, key, part, state, kind); }
+
+void Fader::Draw(QPainter& painter, QRect const& rect, QWidget const* widget, int key, char const* part, int state, int kind)
 {
     auto const* skin = ThemeWatcher::Instance().Current().GetSkin();
     if (!skin)
@@ -76,7 +82,7 @@ void Fader::Draw(QPainter& painter, QRect const& rect, QWidget const* widget, in
     auto const id = qMakePair(widget, key);
     auto it = m_fades.find(id);
     if (it == m_fades.end()) {
-        it = m_fades.insert(id, { state, state, now, 0 });
+        it = m_fades.insert(id, { kind, state, state, now, 0 });
         connect(widget, &QObject::destroyed, this, [this, id] { m_fades.remove(id); });
     }
     auto& fade = *it;
@@ -84,9 +90,11 @@ void Fader::Draw(QPainter& painter, QRect const& rect, QWidget const* widget, in
     bool const isPulsing = pulses && (fade.to == s_default || fade.to == s_defaultLit);
     if (isPulsing) {
         if (now - fade.start >= fade.duration)
-            fade = { fade.to, fade.to == s_default ? s_defaultLit : s_default, now, s_pulse };
+            fade = { kind, fade.to, fade.to == s_default ? s_defaultLit : s_default, now, s_pulse };
     } else if (fade.to != state) {
-        fade = { fade.to, state, now, DurationOf(part, fade.to, state) };
+        // Those of scrollbars take less than half of what the style says, as filmed.
+        int const duration = kind < 0 ? DurationOf(part, fade.to, state) : int(DurationOf("scrollbar.thumbbtnvert", fade.kind, kind) * s_scrollTime);
+        fade = { kind, fade.to, state, now, duration };
     }
     double const progress = fade.duration > 0 ? qBound(0.0, double(now - fade.start) / fade.duration, 1.0) : 1.0;
     if (progress >= 1) {

@@ -105,7 +105,7 @@ void ThumbnailBar::HearFrom(ShellWindow* window)
             m_next->windows.removeAll(window);
         bool const isMine = m_now.windows.removeAll(window) > 0;
         if (m_peeked == window)
-            m_peeked = nullptr;
+            Look(-1); // or all others would stay glass
         m_sizes.remove(window);
         if (!isVisible() || !isMine)
             return;

@@ -81,6 +81,7 @@ foreach(component
         Applications/MissingParts
         Applications/MouseSettings
         Applications/Notepad
+        Applications/WordPad
         Applications/PackageManager
         Applications/Paint
         Applications/Setup

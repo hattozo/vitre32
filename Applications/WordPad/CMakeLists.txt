@@ -1,0 +1,6 @@
+find_package(Qt6 REQUIRED COMPONENTS PrintSupport)
+add_executable(WordPad Main.cpp RichText.cpp WordPadWindow.cpp)
+set_target_properties(WordPad PROPERTIES AUTOMOC ON)
+target_link_libraries(WordPad PRIVATE LibVitreExplorer LibVitreShell LibVitreQtTheme Qt6::PrintSupport Qt6::Widgets)
+install(TARGETS WordPad RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
+vitre_add_desktop_entry(WordPad)

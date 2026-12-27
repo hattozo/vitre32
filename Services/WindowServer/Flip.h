@@ -33,6 +33,7 @@ private:
     void Arrange();
     void Draw(); // all but the pictures
     void Refresh();
+    void ShowSelected(); // in its place, while all others are glass
     Rect CellOf(int index) const; // of the picture, within the window
     int Columns() const;
 
@@ -48,6 +49,8 @@ private:
     std::vector<std::unique_ptr<PictureNode>> m_pictures;
     wlr_scene_buffer* m_icons;
     Rect m_size;
+    std::chrono::steady_clock::time_point const m_since { std::chrono::steady_clock::now() };
+    bool m_isPeeking { false };
     wl_event_source* m_timer;
 };
 

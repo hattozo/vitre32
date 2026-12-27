@@ -12,6 +12,7 @@
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
+#include <LibVitreShell/FileClipboard.h>
 #include <LibVitreShell/FileDialogFrame.h>
 #include <LibVitreTheme/Skin.h>
 #include <LibVitreWayland/ShellClient.h>
@@ -254,6 +255,9 @@ public:
 
         m_links = new LinksPane;
         QObject::connect(m_links, &LinksPane::Chosen, &dialog, [this](QString const& place) { m_parts->go(place); });
+        QObject::connect(m_links, &LinksPane::Dropped, &dialog, [this](QStringList const& files, QString const& place, bool move) {
+            DropOn(m_parts->dialog, m_links->DroppedAt(), place, files, move, [files](QString const& folder, bool isMove) { TransferFiles(files, folder, isMove); }, [this] { m_links->SetLinks(PlaceLinks(m_place, m_shown, true)); });
+        });
         auto* area = new QScrollArea;
         area->setFrameStyle(QFrame::NoFrame);
         area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -415,11 +419,21 @@ private:
         bool const isSeven = IsSeven();
         QList<Command> commands;
         commands << Command { isSeven && !IsClassicExplorer() ? QIcon() : icon("vitre32-organize", "folder-open"), Tr("Organize"), {}, [this](QMenu& menu) {
+            bool const hasFile = !m_parts->selected().isEmpty();
+            auto* cut = menu.addAction(QIcon::fromTheme(QStringLiteral("edit-cut")), Tr("Cu&t"), &menu, [this] { m_parts->copy(true); });
+            auto* copy = menu.addAction(QIcon::fromTheme(QStringLiteral("edit-copy")), Tr("&Copy"), &menu, [this] { m_parts->copy(false); });
+            cut->setEnabled(hasFile);
+            copy->setEnabled(hasFile);
+            menu.addAction(QIcon::fromTheme(QStringLiteral("edit-paste")), Tr("&Paste"), &menu, [this] { m_parts->paste(); })->setEnabled(m_parts->canPaste());
+            menu.addSeparator();
+            if (m_parts->selectAll)
+                menu.addAction(Tr("Select &all"), &menu, [this] { m_parts->selectAll(); });
+            menu.addAction(Tr("R&efresh"), &menu, [this] { m_parts->refresh(); });
             menu.addAction(Tr("New &folder"), &menu, [this] { m_parts->newFolder(); });
             menu.addSeparator();
-            bool const hasFile = !m_parts->selected().isEmpty();
             menu.addAction(Tr("&Delete"), &menu, [this] { m_parts->moveToTrash(); })->setEnabled(hasFile);
             menu.addAction(Tr("&Rename"), &menu, [this] { m_parts->rename(); })->setEnabled(hasFile);
+            menu.addAction(Tr("P&roperties"), &menu, [this] { m_parts->properties(); });
             menu.addSeparator();
             auto* hidden = menu.addAction(Tr("Show &hidden files"), &menu, [this](bool show) { m_parts->showHidden(show); });
             hidden->setCheckable(true);

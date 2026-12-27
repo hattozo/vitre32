@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "HardwareApplet.h"
 #include "Look.h"
+#include "Applets.h"
+#include "AutoPlayWindow.h"
 #include "Balloon.h"
 
+#include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/Sound.h>
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreShell/AutoPlay.h>
+#include <LibVitreShell/Launcher.h>
 
 #include <QDBusArgument>
 #include <QDBusConnection>
@@ -13,6 +18,7 @@
 #include <QDBusObjectPath>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -21,6 +27,9 @@
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
+
+#include <algorithm>
+#include <memory>
 
 namespace Vitre {
 
@@ -125,12 +134,114 @@ void HardwareApplet::Refresh()
             }
             drives << found;
         }
+        // What was put in since the last time
+        QStringList media;
+        for (auto it = objects.begin(); it != objects.end(); ++it) {
+            auto const drive = it->value(s_drive);
+            bool const isOptical = drive.value(QStringLiteral("Optical")).toBool();
+            if (drive.isEmpty() || !drive.value(QStringLiteral("MediaAvailable")).toBool() || !(isOptical || drive.value(QStringLiteral("ConnectionBus")) == QLatin1String("usb") || drive.value(QStringLiteral("Removable")).toBool()))
+                continue;
+            media << it.key().path();
+            if (!m_media || m_media->contains(it.key().path()))
+                continue;
+            Medium medium { it.key().path(), {}, (drive.value(QStringLiteral("Vendor")).toString() + QLatin1Char(' ') + drive.value(QStringLiteral("Model")).toString()).simplified(), isOptical ? QStringLiteral("Disc") : QStringLiteral("Drive"), {} };
+            if (isOptical && drive.value(QStringLiteral("OpticalBlank")).toBool())
+                medium.key = QStringLiteral("BlankDisc");
+            else if (isOptical && drive.value(QStringLiteral("OpticalNumAudioTracks")).toUInt() > 0 && drive.value(QStringLiteral("OpticalNumDataTracks")).toUInt() == 0)
+                medium.key = QStringLiteral("AudioDisc");
+            for (auto other = objects.begin(); other != objects.end(); ++other) {
+                auto const block = other->value(s_block);
+                if (block.value(QStringLiteral("Drive")).value<QDBusObjectPath>().path() != medium.drive || !other->contains(s_files) || block.value(QStringLiteral("HintIgnore")).toBool() || block.value(QStringLiteral("HintSystem")).toBool())
+                    continue;
+                medium.block = other.key().path();
+                if (auto const label = block.value(QStringLiteral("IdLabel")).toString(); !label.isEmpty())
+                    medium.name = label;
+                // Films are on discs with this file system, as a rule.
+                if (isOptical && block.value(QStringLiteral("IdType")) == QLatin1String("udf") && drive.value(QStringLiteral("Media")).toString().contains(QLatin1String("dvd")))
+                    medium.key = QStringLiteral("VideoDisc");
+                if (auto const points = qdbus_cast<QByteArrayList>(other->value(s_files).value(QStringLiteral("MountPoints"))); !points.isEmpty())
+                    medium.mounted = QFile::decodeName(points.first().constData());
+                break;
+            }
+            // The kernel needs a moment for the parts of a drive, which come one after another.
+            if (medium.block.isEmpty() && medium.key == QLatin1String("Drive")) {
+                media.removeLast();
+                continue;
+            }
+            AutoPlayFor(medium);
+        }
+        m_media = media;
         if (drives == m_drives)
             return;
         m_drives = drives;
         setVisible(!m_drives.isEmpty());
         update();
     });
+}
+
+// Mounts it first if need be
+void HardwareApplet::OpenFiles(Medium const& medium)
+{
+    auto const show = [](QString const& path) { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager"), path }); };
+    if (!medium.mounted.isEmpty()) {
+        show(medium.mounted);
+        return;
+    }
+    if (medium.block.isEmpty()) {
+        show(QStringLiteral("computer:/"));
+        return;
+    }
+    auto message = QDBusMessage::createMethodCall(s_udisks, medium.block, s_files, QStringLiteral("Mount"));
+    message << QVariantMap {};
+    auto* watcher = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(message, 60 * 1000), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [watcher, show] {
+        watcher->deleteLater();
+        QDBusPendingReply<QString> const reply = *watcher;
+        // Computer has more to say about a drive that can't be mounted.
+        show(reply.isError() ? QStringLiteral("computer:/") : reply.value());
+    });
+}
+
+void HardwareApplet::AutoPlayFor(Medium const& medium)
+{
+    // The desktop around a nested session does the same.
+    if (qEnvironmentVariableIsSet("VITRE_NESTED") && !qEnvironmentVariableIsSet("VITRE_TEST_AUTOPLAY"))
+        return;
+    auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    using Action = AutoPlay::Action;
+    QString const type = medium.key == QLatin1String("AudioDisc") ? QStringLiteral("x-content/audio-cdda") : medium.key == QLatin1String("VideoDisc") ? QStringLiteral("x-content/video-dvd") : QString();
+    auto launcher = std::make_shared<Launcher>();
+    auto const* player = type.isEmpty() ? nullptr : launcher->DefaultForType(type);
+    auto const play = [launcher, id = player ? QString::fromStdString(player->id) : QString()] {
+        if (auto const* program = launcher->Find(id))
+            launcher->Launch(*program);
+    };
+    auto const open = [this, medium] { OpenFiles(medium); };
+    switch (AutoPlay::For(settings, medium.key)) {
+    case Action::Nothing:
+    case Action::Default:
+        return;
+    case Action::Open:
+        open();
+        return;
+    case Action::Play:
+        if (player) {
+            play();
+            return;
+        }
+        break;
+    case Action::Ask:
+        break;
+    }
+    QList<AutoPlayWindow::Choice> choices;
+    if (player)
+        choices << AutoPlayWindow::Choice { Launcher::IconFor(player), tr("Play"), tr("using %1").arg(QString::fromStdString(player->name)), play, int(Action::Play) };
+    if (medium.key != QLatin1String("AudioDisc"))
+        choices << AutoPlayWindow::Choice { QIcon::fromTheme(QStringLiteral("system-file-manager"), QIcon::fromTheme(QStringLiteral("folder-open"))), tr("Open folder to view files"), tr("using Windows Explorer"), open, int(Action::Open) };
+    choices << AutoPlayWindow::Choice { QIcon::fromTheme(QStringLiteral("process-stop"), QIcon::fromTheme(QStringLiteral("window-close"))), tr("Take no action"), {}, {}, int(Action::Nothing) };
+    auto const kinds = AutoPlay::Kinds();
+    auto const kind = std::ranges::find_if(kinds, [&](auto const& each) { return medium.key == QLatin1String(each.key); });
+    (new AutoPlayWindow(QIcon::fromTheme(kind != kinds.end() ? QLatin1String(kind->icon) : QLatin1String("drive-removable-media"), QIcon::fromTheme(QStringLiteral("drive-removable-media"))), medium.name.isEmpty() ? tr("Removable Disk") : medium.name, medium.key, medium.key == QLatin1String("Drive") ? tr("removable drives") : kind != kinds.end() ? AutoPlay::NameOf(*kind) : QString(), choices))->show();
 }
 
 void HardwareApplet::paintEvent(QPaintEvent*)

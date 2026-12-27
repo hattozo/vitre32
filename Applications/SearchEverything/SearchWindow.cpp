@@ -3,21 +3,25 @@
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreExplorer/VistaBars.h>
 #include <LibVitreShell/HelpMenu.h>
 #include <LibVitreShell/HumanSize.h>
 
 #include <QActionGroup>
 #include <QApplication>
 #include <QClipboard>
+#include <QComboBox>
 #include <QDir>
 #include <QInputDialog>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
+#include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QSplitter>
 #include <QStatusBar>
 #include <QTimer>
 #include <QUrl>
@@ -44,12 +48,39 @@ EverythingWindow::EverythingWindow(QString const& text)
     m_input->setAccessibleName(tr("Search"));
     m_input->setMaxLength(1000);
     m_input->installEventFilter(this);
-    column->addWidget(m_input);
-    column->addWidget(m_list, 1);
+    auto* top = new QHBoxLayout;
+    top->setSpacing(2);
+    m_filters = new QComboBox;
+    m_filters->setAccessibleName(tr("Filter"));
+    m_filters->setFocusPolicy(Qt::TabFocus);
+    top->addWidget(m_input, 1);
+    top->addWidget(m_filters);
+    column->addLayout(top);
+    m_middle = new QSplitter;
+    m_middle->setChildrenCollapsible(false);
+    m_preview = new PreviewPane;
+    m_middle->addWidget(m_list);
+    m_middle->addWidget(m_preview);
+    m_middle->setStretchFactor(0, 1);
+    m_middle->setSizes({ 500, 250 });
+    column->addWidget(m_middle, 1);
+    m_settled = new QTimer(this);
+    m_settled->setSingleShot(true);
+    m_settled->setInterval(1000);
+    connect(m_settled, &QTimer::timeout, this, &EverythingWindow::KeepInHistory);
     setCentralWidget(content);
     statusBar()->addWidget(m_status, 1);
     statusBar()->addPermanentWidget(m_state);
     MakeMenus();
+    MakeViewMenu();
+    connect(&m_shell, &ShellClient::WindowAdded, this, [this](ShellWindow* window) {
+        connect(window, &ShellWindow::Changed, this, &EverythingWindow::FindOwnWindow);
+        FindOwnWindow();
+    });
+    connect(&m_shell, &ShellClient::WindowRemoved, this, [this](ShellWindow* window) {
+        if (window == m_window)
+            m_window = nullptr;
+    });
     resize(std::clamp(settings.GetInt(s_section, "Width").value_or(770), 300, 4000), std::clamp(settings.GetInt(s_section, "Height").value_or(500), 200, 4000));
     if (auto const header = settings.Get(s_section, "Header"))
         m_list->RestoreHeader(QByteArray::fromBase64(QByteArray::fromStdString(*header)));
@@ -57,6 +88,8 @@ EverythingWindow::EverythingWindow(QString const& text)
     connect(m_input, &QLineEdit::textChanged, this, [this](QString const& now) {
         setWindowTitle(now.trimmed().isEmpty() ? tr("Search Everything") : tr("%1 - Search Everything").arg(now.trimmed()));
         Search(false);
+        m_settled->start();
+        SetOnTop();
     });
     connect(m_input, &QLineEdit::returnPressed, m_list, [this] {
         m_list->setFocus();
@@ -129,6 +162,8 @@ void EverythingWindow::ShowStatus()
         m_status->setText(tr("%1 objects").arg(locale.toString(m_list->Count())));
     }
     m_state->setText(!m_index.IsReady() ? tr("Reading the disks: %1 files so far...").arg(locale.toString(m_index.Files() + m_index.Folders())) : tr("%1 ms").arg(locale.toString(m_milliseconds, 'f', m_milliseconds < 10 ? 1 : 0)));
+    if (m_preview->isVisibleTo(this))
+        m_preview->Set(m_list->SelectedCount() == 1 && m_list->CurrentRow() ? QFile::decodeName(m_list->CurrentRow()->path.c_str()) : QString());
     for (auto* action : m_needSelection)
         action->setEnabled(m_list->SelectedCount() > 0);
 }
@@ -197,7 +232,13 @@ void EverythingWindow::MakeMenus()
         search->addAction(action);
     }
     m_kinds->actions().first()->setChecked(true);
-    connect(m_kinds, &QActionGroup::triggered, this, [this] { Search(false); });
+    for (auto const* kind : m_kinds->actions())
+        m_filters->addItem(QString(kind->text()).remove(QLatin1Char('&')));
+    connect(m_kinds, &QActionGroup::triggered, this, [this](QAction* kind) {
+        m_filters->setCurrentIndex(int(m_kinds->actions().indexOf(kind)));
+        Search(false);
+    });
+    connect(m_filters, &QComboBox::activated, this, [this](int number) { m_kinds->actions().at(number)->trigger(); });
 
     AddHelpMenu(*this, tr("Search Everything"));
     auto* help = menuBar()->actions().last()->menu();
@@ -217,6 +258,192 @@ void EverythingWindow::MakeMenus()
     });
     help->insertAction(help->actions().first(), syntax);
     help->insertSeparator(help->actions().at(1));
+}
+
+void EverythingWindow::Remember(char const* key, std::string const& value)
+{
+    auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    settings.Set(s_section, key, value);
+    settings.Save(XdgPaths::SettingsFile());
+}
+
+// In the order of the program that this is modeled on
+void EverythingWindow::MakeViewMenu()
+{
+    auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    auto* view = new QMenu(tr("&View"), this);
+    menuBar()->insertMenu(menuBar()->actions().at(2), view); // before Search
+    auto const toggle = [&](QString const& text, char const* key, bool usually, QKeySequence const& shortcut, QWidget* widget) {
+        auto* action = view->addAction(text);
+        action->setShortcut(shortcut);
+        action->setCheckable(true);
+        action->setChecked(settings.GetBool(s_section, key).value_or(usually));
+        widget->setVisible(action->isChecked());
+        connect(action, &QAction::toggled, this, [this, widget, key](bool isShown) {
+            widget->setVisible(isShown);
+            Remember(key, isShown ? "true" : "false");
+            ShowStatus();
+        });
+    };
+    toggle(tr("F&ilters"), "ShowFilters", false, {}, m_filters);
+    toggle(tr("&Preview"), "ShowPreview", false, QKeySequence(Qt::ALT | Qt::Key_P), m_preview);
+    toggle(tr("Status &Bar"), "ShowStatusBar", true, {}, statusBar());
+    view->addSeparator();
+
+    // One of several, of which each has a name in the settings
+    auto const choose = [this](QMenu* menu, QActionGroup* group, QString const& text, QKeySequence const& shortcut, bool isChosen, std::function<void()> act) {
+        auto* action = menu->addAction(text, this, std::move(act));
+        action->setShortcut(shortcut);
+        action->setCheckable(true);
+        action->setChecked(isChosen);
+        group->addAction(action);
+        return action;
+    };
+    using View = ResultList::View;
+    auto const wanted = View(std::clamp(settings.GetInt(s_section, "View").value_or(0), 0, 3));
+    auto* views = new QActionGroup(this);
+    for (auto const& [text, each, key] : { std::tuple { tr("E&xtra Large Thumbnails"), View::ExtraLarge, Qt::Key_1 }, { tr("&Large Thumbnails"), View::Large, Qt::Key_2 }, { tr("&Medium Thumbnails"), View::Medium, Qt::Key_3 }, { tr("&Details"), View::Details, Qt::Key_6 } }) {
+        // With Shift, the key is what the layout has there.
+        auto* action = choose(view, views, text, QKeySequence(Qt::CTRL | Qt::SHIFT | key), each == wanted, [this, each] {
+            m_list->SetView(each);
+            Remember("View", std::to_string(int(each)));
+        });
+        action->setShortcuts({ QKeySequence(Qt::CTRL | Qt::SHIFT | key), QKeySequence(Qt::CTRL | Qt::ALT | key) });
+    }
+    if (wanted != View::Details)
+        m_list->SetView(wanted);
+    view->addSeparator();
+
+    auto* sizes = view->addMenu(tr("&Window Size"));
+    for (auto const& [text, size, key] : { std::tuple { tr("&Small"), QSize(520, 340), Qt::Key_1 }, { tr("&Medium"), QSize(770, 500), Qt::Key_2 }, { tr("&Large"), QSize(1100, 720), Qt::Key_3 } }) {
+        sizes->addAction(text, QKeySequence(Qt::ALT | key), this, [this, size] {
+            if (isMaximized())
+                showNormal();
+            resize(size);
+        });
+    }
+    auto* zoom = view->addMenu(tr("&Zoom"));
+    auto* closer = zoom->addAction(tr("Zoom &In"), this, [this] { SetZoom(m_zoom + 10); });
+    closer->setShortcuts({ QKeySequence(Qt::CTRL | Qt::Key_Plus), QKeySequence(Qt::CTRL | Qt::Key_Equal) });
+    zoom->addAction(tr("Zoom &Out"), QKeySequence(Qt::CTRL | Qt::Key_Minus), this, [this] { SetZoom(m_zoom - 10); });
+    zoom->addSeparator();
+    zoom->addAction(tr("&Reset"), QKeySequence(Qt::CTRL | Qt::Key_0), this, [this] { SetZoom(100); });
+    if (int const percent = settings.GetInt(s_section, "Zoom").value_or(100); percent != 100)
+        SetZoom(percent);
+
+    auto* sorts = view->addMenu(tr("S&ort by"));
+    auto* bySort = new QActionGroup(this);
+    auto* byOrder = new QActionGroup(this);
+    using Sort = Index::Sort;
+    for (auto const& [text, sort, key] : { std::tuple { tr("&Name"), Sort::Name, Qt::Key_1 }, { tr("&Path"), Sort::Path, Qt::Key_2 }, { tr("&Size"), Sort::Size, Qt::Key_3 }, { tr("&Extension"), Sort::Extension, Qt::Key_4 }, { tr("Date &Modified"), Sort::Modified, Qt::Key_6 } }) {
+        choose(sorts, bySort, text, QKeySequence(Qt::CTRL | key), sort == m_list->SortedBy(), [this, sort] {
+            m_list->SortBy(sort, sort == Sort::Size || sort == Sort::Modified);
+            Search(false);
+        })->setData(int(sort));
+    }
+    sorts->addSeparator();
+    for (auto const& [text, isDescending] : { std::pair { tr("&Ascending"), false }, { tr("&Descending"), true } }) {
+        choose(sorts, byOrder, text, {}, isDescending == m_list->IsDescending(), [this, isDescending] {
+            m_list->SortBy(m_list->SortedBy(), isDescending);
+            Search(false);
+        })->setData(isDescending);
+    }
+    // The headers sort, too.
+    connect(sorts, &QMenu::aboutToShow, this, [this, bySort, byOrder] {
+        for (auto* action : bySort->actions())
+            action->setChecked(action->data().toInt() == int(m_list->SortedBy()));
+        for (auto* action : byOrder->actions())
+            action->setChecked(action->data().toBool() == m_list->IsDescending());
+    });
+
+    auto* places = view->addMenu(tr("&Go To"));
+    auto* back = places->addAction(tr("&Back"), QKeySequence(Qt::ALT | Qt::Key_Left), this, [this] { GoInHistory(-1); });
+    auto* forward = places->addAction(tr("&Forward"), QKeySequence(Qt::ALT | Qt::Key_Right), this, [this] { GoInHistory(1); });
+    auto* line = places->addSeparator();
+    connect(places, &QMenu::aboutToShow, this, [this, places, back, forward, line] {
+        KeepInHistory();
+        back->setEnabled(m_place > 0);
+        forward->setEnabled(m_place + 1 < m_history.size());
+        auto const all = places->actions();
+        for (auto* action : all.mid(all.indexOf(line) + 1))
+            delete action;
+        for (qsizetype i = m_history.size() - 1; i >= std::max<qsizetype>(0, m_history.size() - 12); --i) {
+            auto* action = places->addAction(QString(m_history[i]).replace(QLatin1Char('&'), QLatin1String("&&")), this, [this, i] { GoInHistory(int(i - m_place)); });
+            action->setCheckable(true);
+            action->setChecked(i == m_place);
+        }
+    });
+    // They stay enabled for their keys once the menu is closed.
+    connect(places, &QMenu::aboutToHide, this, [back, forward] {
+        QTimer::singleShot(0, back, [back, forward] {
+            back->setEnabled(true);
+            forward->setEnabled(true);
+        });
+    });
+    view->addAction(tr("&Refresh"), QKeySequence(Qt::Key_F5), this, [this] { Search(true); });
+    view->addSeparator();
+
+    auto* tops = view->addMenu(tr("On &Top"));
+    auto* group = new QActionGroup(this);
+    m_onTop = OnTop(std::clamp(settings.GetInt(s_section, "OnTop").value_or(0), 0, 2));
+    for (auto const& [text, when] : { std::pair { tr("&Never"), OnTop::Never }, { tr("&Always"), OnTop::Always }, { tr("&While Searching"), OnTop::WhileSearching } }) {
+        choose(tops, group, text, {}, when == m_onTop, [this, when] {
+            m_onTop = when;
+            Remember("OnTop", std::to_string(int(when)));
+            SetOnTop();
+        });
+    }
+}
+
+void EverythingWindow::SetZoom(int percent)
+{
+    m_zoom = std::clamp(percent, 50, 400);
+    m_list->SetZoom(m_zoom);
+    Remember("Zoom", std::to_string(m_zoom));
+}
+
+// The searches since the start, without what was only typed on the way
+void EverythingWindow::KeepInHistory()
+{
+    m_settled->stop();
+    auto const now = m_input->text().trimmed();
+    if (now.isEmpty() || m_history.value(m_place) == now)
+        return;
+    m_history = m_history.mid(0, m_place + 1) << now;
+    while (m_history.size() > 100)
+        m_history.removeFirst();
+    m_place = m_history.size() - 1;
+}
+
+void EverythingWindow::GoInHistory(int step)
+{
+    KeepInHistory();
+    auto const wanted = m_place + step;
+    if (wanted < 0 || wanted >= m_history.size())
+        return;
+    m_place = wanted;
+    m_input->setText(m_history[wanted]);
+    m_settled->stop();
+}
+
+void EverythingWindow::FindOwnWindow()
+{
+    if (m_window)
+        return;
+    for (auto* window : m_shell.Windows()) {
+        if (window->AppId() == QGuiApplication::desktopFileName() && window->Title() == windowTitle())
+            m_window = window;
+    }
+    SetOnTop();
+}
+
+void EverythingWindow::SetOnTop()
+{
+    if (!m_window)
+        return;
+    bool const isWanted = m_onTop == OnTop::Always || (m_onTop == OnTop::WhileSearching && !m_input->text().trimmed().isEmpty());
+    if (m_window->IsAlwaysOnTop() != isWanted)
+        m_window->SetAlwaysOnTop(isWanted);
 }
 
 void EverythingWindow::ShowMenu(QPoint at)

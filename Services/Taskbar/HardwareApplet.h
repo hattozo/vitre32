@@ -6,6 +6,8 @@
 #include <QHash>
 #include <QWidget>
 
+#include <optional>
+
 namespace Vitre {
 
 // A drive that can be taken out, from udisks
@@ -39,12 +41,24 @@ private:
     void ShowMenu();
     void Remove(RemovableDrive const&);
     void Next(RemovableDrive);
+    // Something with files, or a disc without any, was put in.
+    struct Medium {
+        QString drive; // of udisks
+        QString block; // with the files, or empty
+        QString name;
+        QString key;   // the kind, as AutoPlay calls it
+        QString mounted;
+        bool operator==(Medium const& other) const { return drive == other.drive && block == other.block; }
+    };
+    void AutoPlayFor(Medium const&);
+    void OpenFiles(Medium const&);
     void Failed(RemovableDrive const&);
     void CheckDriver(QString const& path);
 
     HardwareWatcher m_watcher;
     QTimer m_soon;
     QList<RemovableDrive> m_drives;
+    std::optional<QStringList> m_media; // drives with something in them, once they are known
     qint64 m_lastSound { 0 };
 };
 

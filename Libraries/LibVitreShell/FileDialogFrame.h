@@ -45,6 +45,11 @@ public:
         std::function<void()> newFolder;
         std::function<void()> rename;
         std::function<void()> moveToTrash;
+        std::function<void(bool isCut)> copy;
+        std::function<void()> paste;
+        std::function<bool()> canPaste;
+        std::function<void()> selectAll; // null if only one file is wanted
+        std::function<void()> properties;
         std::function<QStringList()> selected;
         std::function<bool()> showsHidden;
         std::function<void(bool)> showHidden;

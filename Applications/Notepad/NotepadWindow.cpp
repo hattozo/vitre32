@@ -51,7 +51,12 @@ NotepadWindow::NotepadWindow()
     m_edit->setCornerWidget(new QSizeGrip(m_edit));
 
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    // Lucida Console with 10 points in all versions. Without an import, there is none.
     QFont font = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    if (QFontDatabase::families().contains(QStringLiteral("Lucida Console"))) {
+        font = QFont(QStringLiteral("Lucida Console"));
+        font.setPixelSize(13);
+    }
     if (auto const chosen = settings.Get(s_section, "Font"))
         font.fromString(QString::fromStdString(*chosen));
     m_edit->setFont(font);

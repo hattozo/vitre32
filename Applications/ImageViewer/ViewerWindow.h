@@ -10,6 +10,7 @@ class QToolBar;
 namespace Vitre {
 
 class DarkBar;
+class CommandBar;
 class PhotoFoot;
 
 class ViewerWindow final : public QMainWindow {
@@ -30,6 +31,13 @@ protected:
 private:
     enum class Direction { First, Previous, Next, Last };
     void CreateActions();
+    void BuildSeven(); // the bar of Windows Photo Viewer
+    void MakeCopy();
+    void ShowProperties();
+    void EditWith(QMenu&); // the programs that can open it
+    void Burn();
+    void ShowMenu(QPoint at);
+    static QString Name(); // of the program
     void BuildGallery(QList<QAction*> const& file); // the look of Windows Vista
     void Print();
     void Send();
@@ -42,13 +50,14 @@ private:
 
     ImageView* m_view;
     QToolBar* m_tools;
-    DarkBar* m_bar { nullptr }; // both only there
+    QWidget* m_bar { nullptr }; // both only there
     PhotoFoot* m_foot { nullptr };
     QString m_path;
     bool m_sized { false };
     bool m_maximized { false }; // before it filled the screen
     QAction* m_showTools;
     QList<QAction*> m_needImage;
+    QList<QAction*> m_menuActions; // delete, copy and properties
     QList<QAction*> m_backward;
     QList<QAction*> m_forward;
 };

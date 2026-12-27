@@ -29,10 +29,14 @@ public:
     // `key` tells the parts of a widget from each other, for example the arrows of
     // a scrollbar. The default button of a window never comes to rest.
     void Draw(QPainter&, QRect const&, QWidget const*, int key, char const* part, int state);
+    // A part of a scrollbar, whose states have the same times whatever they are called.
+    // They are normal, hot, pressed, disabled, and the pointer elsewhere on the bar.
+    void DrawScrollPart(QPainter&, QRect const&, QWidget const*, int key, char const* part, int state, int kind);
     void Clear();
 
 private:
     struct Fade {
+        int kind { 0 }; // of a part of a scrollbar
         int from { 0 };
         int to { 0 };
         qint64 start { 0 };
@@ -40,6 +44,7 @@ private:
     };
     int DurationOf(char const* part, int from, int to);
     void Step();
+    void Draw(QPainter&, QRect const&, QWidget const*, int key, char const* part, int state, int kind);
 
     QHash<QPair<QWidget const*, int>, Fade> m_fades;
     bool m_isOn { true };

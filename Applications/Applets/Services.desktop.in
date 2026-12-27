@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Services
+Comment=Starts, stops, and configures what runs in the background.
+Exec=@VITRE_EXEC@ services
+Icon=services-manager
+Categories=System;
+StartupWMClass=org.vitre32.Services
+OnlyShowIn=Vitre32;

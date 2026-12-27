@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Input.h"
 
+#include "XPointer.h"
+
 #include "GlassSheet.h"
 #include "LayerSurface.h"
 #include "Output.h"
@@ -52,8 +54,13 @@ Input::Input(Server& server)
         double dy = event->delta_y;
         if (!Moved(*event, dx, dy))
             return;
+        bool const isFree = m_xPointer && !m_constraint && m_grab == Grab::None;
+        if (isFree && m_xPointer->Hold({ dx, dy }, event->time_msec))
+            return;
         wlr_cursor_move(m_cursor, &event->pointer->base, dx, dy);
         Motion(event->time_msec);
+        if (isFree)
+            m_xPointer->Moved();
         m_textCursor.Update();
     });
     m_motionAbsolute.Connect(m_cursor->events.motion_absolute, [this](void* data) {
@@ -1094,9 +1101,30 @@ void Input::Motion(std::uint32_t time)
         SetCursor(CursorForEdges(hit.edges));
 }
 
+void Input::StartXPointer(char const* display)
+{
+    m_xPointer = std::make_unique<XPointer>(
+        wl_display_get_event_loop(m_server.Display()), m_seat, display,
+        [this](XPointer::Place by, std::uint32_t time) {
+            wlr_cursor_move(m_cursor, nullptr, by.x, by.y);
+            Motion(time);
+            wlr_seat_pointer_notify_frame(m_seat);
+            m_textCursor.Update();
+            m_xPointer->Moved();
+        },
+        [this](XPointer::Place by) {
+            wlr_cursor_warp(m_cursor, nullptr, m_cursor->x + by.x, m_cursor->y + by.y);
+            // The window has moved it itself, and needs no event.
+            wlr_seat_pointer_warp(m_seat, m_seat->pointer_state.sx + by.x, m_seat->pointer_state.sy + by.y);
+            m_textCursor.Update();
+        });
+}
+
 void Input::ButtonEvent(wlr_pointer_button_event const& original)
 {
     m_server.NotifyActivity();
+    if (m_xPointer)
+        m_xPointer->Finish();
     // For all devices, also those that libinput does not know. A button that is
     // down must be released as the same one.
     if (m_buttonsDown.empty())

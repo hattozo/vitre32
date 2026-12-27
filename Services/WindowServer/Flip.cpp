@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Flip.h"
 
+#include "GlassSheet.h"
 #include "Output.h"
 #include "PixelBuffer.h"
 #include "Server.h"
 #include "Toplevel.h"
 #include "WindowMotion.h"
 
+#include <LibVitreCore/XdgPaths.h>
 #include <LibVitreTheme/GlassFrame.h>
 
 #include <algorithm>
@@ -14,6 +16,7 @@
 namespace Vitre {
 
 static constexpr int s_refresh = 33; // milliseconds, for what changes in the windows
+static constexpr int s_peekDelay = 750; // as filmed in Windows 7
 
 static Area ToArea(wlr_box const& box) { return { double(box.x), double(box.y), double(box.width), double(box.height) }; }
 
@@ -27,14 +30,23 @@ static std::shared_ptr<Picture> PictureFor(Server& server, Toplevel const* windo
     return std::make_shared<Picture>(renderer, std::vector { window->Tree() }, wlr_box { frame.x - window->X(), frame.y - window->Y(), frame.width, frame.height });
 }
 
-// Flip, with the measures of Windows Vista
+// Flip
 
-static constexpr int s_width = 80; // of a picture at most
-static constexpr int s_height = 57;
-static constexpr int s_step = 96;    // from one to the next
-static constexpr int s_rowStep = 76; // ours, as we have more than fit into a row
+struct Measures {
+    int width; // of a picture at most
+    int height;
+    int step; // from one to the next
+    int rowStep;
+    int top; // above the pictures
+};
+static constexpr Measures s_vista { 80, 57, 96, 76, 53 }; // the step between rows is ours
+static constexpr Measures s_seven { 102, 72, 118, 96, 52 };
+static Measures const& Sizes()
+{
+    static bool const s_isSeven = XdgPaths::IsSince("7");
+    return s_isSeven ? s_seven : s_vista;
+}
 static constexpr int s_margin = 15;
-static constexpr int s_top = 53; // above the pictures
 static constexpr int s_titleHeight = 44;
 static constexpr int s_selection = 8; // around a picture
 static constexpr int s_columns = 7;
@@ -63,6 +75,8 @@ Flip::Flip(Server& server, std::vector<Toplevel*> windows, wlr_box const& screen
 Flip::~Flip()
 {
     wl_event_source_remove(m_timer);
+    if (m_isPeeking)
+        m_server.GetPeek().Hide();
     m_pictures.clear();
     m_glass.reset();
     wlr_scene_node_destroy(&m_tree->node);
@@ -71,14 +85,14 @@ Flip::~Flip()
 int Flip::Columns() const
 {
     int const count = int(m_windows.size());
-    int const fitting = std::max(1, (m_usable.width - 2 * s_margin + s_step - s_width) / s_step);
+    int const fitting = std::max(1, (m_usable.width - 2 * s_margin + Sizes().step - Sizes().width) / Sizes().step);
     return std::min({ count, fitting, std::max(s_columns, (count + s_rows - 1) / s_rows) });
 }
 
 Rect Flip::CellOf(int index) const
 {
     int const columns = Columns();
-    return { s_margin + index % columns * s_step, s_top + index / columns * s_rowStep, s_width, s_height };
+    return { s_margin + index % columns * Sizes().step, Sizes().top + index / columns * Sizes().rowStep, Sizes().width, Sizes().height };
 }
 
 void Flip::Arrange()
@@ -86,7 +100,7 @@ void Flip::Arrange()
     int const count = int(m_windows.size());
     int const columns = Columns();
     int const rows = (count + columns - 1) / columns;
-    m_size = { 0, 0, 2 * s_margin + (columns - 1) * s_step + s_width, s_top + (rows - 1) * s_rowStep + s_height + s_margin };
+    m_size = { 0, 0, 2 * s_margin + (columns - 1) * Sizes().step + Sizes().width, Sizes().top + (rows - 1) * Sizes().rowStep + Sizes().height + s_margin };
     wlr_scene_node_set_position(&m_tree->node, m_screen.x + (m_screen.width - m_size.width) / 2, m_screen.y + (m_screen.height - m_size.height) / 2);
 
     auto const& theme = m_server.CurrentTheme();
@@ -102,7 +116,7 @@ void Flip::Arrange()
     for (int i = 0; i < count; ++i) {
         auto const* window = m_windows[std::size_t(i)];
         auto const size = window ? window->FrameBox() : m_usable;
-        double const scale = std::min({ 1.0, double(s_width) / std::max(1, size.width), double(s_height) / std::max(1, size.height) });
+        double const scale = std::min({ 1.0, double(Sizes().width) / std::max(1, size.width), double(Sizes().height) / std::max(1, size.height) });
         int const width = std::max(1, int(std::lround(size.width * scale)));
         int const height = std::max(1, int(std::lround(size.height * scale)));
         auto const cell = CellOf(i);
@@ -127,11 +141,14 @@ void Flip::Arrange()
 }
 
 // The light behind the title follows the letters here and is much weaker than that of
-// titlebars: at most 0.64 of white in a picture of the original.
+// titlebars: in Vista at most 0.64 of white. That of 7 is wider and has no such limit.
 static void DrawSoftLight(std::uint32_t* pixels, int width, int height, Rect const& area, std::string const& title, TextRenderer const& text)
 {
-    static constexpr int reach = 9;
-    static constexpr float most = 0.64f;
+    bool const isSeven = XdgPaths::IsSince("7");
+    int const half = isSeven ? 5 : 3; // of the mean below
+    int const reach = 3 * half;
+    float const most = isSeven ? 1 : 0.64f;
+    float const strongest = isSeven ? 3.25f : 4;
     int const wide = area.width + 2 * reach;
     int const high = area.height + 2 * reach;
     std::vector<std::uint32_t> letters(std::size_t(wide) * std::size_t(high));
@@ -139,7 +156,7 @@ static void DrawSoftLight(std::uint32_t* pixels, int width, int height, Rect con
     std::vector<float> light(letters.size());
     for (std::size_t i = 0; i < letters.size(); ++i)
         light[i] = float(letters[i] >> 24) / 255;
-    // Three times the mean of 7 pixels, in both directions
+    // Three times the mean of 7 or 11 pixels, in both directions
     auto const blur = [&](int count, int length, int step, int next) {
         std::vector<float> line(static_cast<std::size_t>(length));
         for (int i = 0; i < count; ++i) {
@@ -147,9 +164,9 @@ static void DrawSoftLight(std::uint32_t* pixels, int width, int height, Rect con
                 line[std::size_t(j)] = light[std::size_t(i * next + j * step)];
             for (int j = 0; j < length; ++j) {
                 float sum = 0;
-                for (int k = std::max(0, j - reach / 3); k <= std::min(length - 1, j + reach / 3); ++k)
+                for (int k = std::max(0, j - half); k <= std::min(length - 1, j + half); ++k)
                     sum += line[std::size_t(k)];
-                light[std::size_t(i * next + j * step)] = sum / 7;
+                light[std::size_t(i * next + j * step)] = sum / float(2 * half + 1);
             }
         }
     };
@@ -163,7 +180,7 @@ static void DrawSoftLight(std::uint32_t* pixels, int width, int height, Rect con
             int const toY = area.y - reach + y;
             if (toX < 0 || toY < 0 || toX >= width || toY >= height)
                 continue;
-            float const strength = std::min(most, light[std::size_t(y * wide + x)] * 4);
+            float const strength = std::min(most, light[std::size_t(y * wide + x)] * strongest);
             auto& pixel = pixels[std::size_t(toY * width + toX)];
             std::uint32_t result = 0;
             for (int shift = 0; shift < 32; shift += 8)
@@ -212,7 +229,17 @@ void Flip::Refresh()
         auto const& place = m_places[i];
         m_pictures[i]->Update(Motion::Flat({ double(place.x), double(place.y), double(place.width), double(place.height) }), 1);
     }
+    if (!m_isPeeking && XdgPaths::IsSince("7") && std::chrono::steady_clock::now() - m_since >= std::chrono::milliseconds(s_peekDelay) * WindowMotions::Slowness()) {
+        m_isPeeking = true;
+        ShowSelected();
+    }
     wl_event_source_timer_update(m_timer, s_refresh);
+}
+
+void Flip::ShowSelected()
+{
+    if (m_isPeeking)
+        m_server.GetPeek().Show(Selected(), true);
 }
 
 void Flip::Move(int direction)
@@ -220,6 +247,7 @@ void Flip::Move(int direction)
     int const count = int(m_windows.size());
     m_selected = (m_selected + direction + count) % count;
     Draw();
+    ShowSelected();
 }
 
 bool Flip::Remove(Toplevel* window)
@@ -234,6 +262,7 @@ bool Flip::Remove(Toplevel* window)
     if (m_selected > index || m_selected == int(m_windows.size()))
         --m_selected;
     Arrange();
+    ShowSelected();
     return true;
 }
 

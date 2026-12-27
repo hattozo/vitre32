@@ -22,6 +22,7 @@ add_executable(FileManager
     AccessPages.cpp
     AccountPages.cpp
     ActionPages.cpp
+    DefaultPages.cpp
     DisplayPages.cpp
     PlacePages.cpp
     TaskPane.cpp

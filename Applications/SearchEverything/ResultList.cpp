@@ -11,6 +11,7 @@
 #include <QDateTime>
 #include <QDrag>
 #include <QFile>
+#include <QFontInfo>
 #include <QHeaderView>
 #include <QLocale>
 #include <QMimeData>
@@ -18,13 +19,14 @@
 #include <QPainter>
 #include <QScrollBar>
 #include <QStandardItemModel>
+#include <QTextOption>
 #include <QUrl>
 
 #include <algorithm>
 
 namespace Vitre {
 
-static constexpr std::array s_sorts { Index::Sort::Name, Index::Sort::Path, Index::Sort::Size, Index::Sort::Modified };
+static constexpr std::array s_sorts { Index::Sort::Name, Index::Sort::Path, Index::Sort::Size, Index::Sort::Modified }; // of the columns
 
 static QString Text(std::string const& path) { return QFile::decodeName(path.c_str()); }
 static QString NameIn(QString const& path) { return path.mid(path.lastIndexOf(QLatin1Char('/')) + 1); }
@@ -33,7 +35,10 @@ static QString FolderIn(QString const& path) { return path.left(std::max<qsizety
 ResultList::ResultList()
     : m_header(new QHeaderView(Qt::Horizontal, this))
     , m_columns(new QStandardItemModel(0, 4, this))
+    , m_thumbnails(nullptr, 256)
+    , m_usualFont(QFontInfo(font()).pixelSize())
 {
+    connect(&m_thumbnails, &Thumbnails::Ready, viewport(), qOverload<>(&QWidget::update));
     m_columns->setHorizontalHeaderLabels({ tr("Name"), tr("Path"), tr("Size"), tr("Date Modified") });
     m_columns->horizontalHeaderItem(Size)->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
     for (int const column : { int(Name), int(Path), int(Modified) })
@@ -66,13 +71,44 @@ ResultList::ResultList()
     setAccessibleName(tr("Files"));
 }
 
-int ResultList::RowHeight() const { return std::max(XdgPaths::IsSince("Vista") ? 18 : 17, fontMetrics().height() + 2); }
+int ResultList::RowHeight() const
+{
+    int const line = fontMetrics().height();
+    return m_view != View::Details ? PictureSize() + 2 * line + 14 : std::max(XdgPaths::IsSince("Vista") ? 18 : 17, line + 2);
+}
+
+int ResultList::PictureSize() const { return m_view == View::ExtraLarge ? 256 : m_view == View::Large ? 96 : 48; }
+
+void ResultList::SetView(View view)
+{
+    // What was at the top stays there.
+    auto const first = quint64(verticalScrollBar()->value()) * quint64(PerLine());
+    m_view = view;
+    m_header->setVisible(view == View::Details);
+    Arrange();
+    verticalScrollBar()->setValue(int(first / quint64(PerLine())));
+    AskForVisible();
+    viewport()->update();
+}
+
+void ResultList::SetZoom(int percent)
+{
+    auto changed = font();
+    changed.setPixelSize(std::max(6, m_usualFont * percent / 100));
+    setFont(changed);
+    m_header->setFont(changed);
+    Arrange();
+    AskForVisible();
+    viewport()->update();
+}
 
 void ResultList::SortBy(Index::Sort sort, bool isDescending)
 {
     m_sort = sort;
     m_isDescending = isDescending;
-    m_header->setSortIndicator(int(std::ranges::find(s_sorts, sort) - s_sorts.begin()), isDescending ? Qt::DescendingOrder : Qt::AscendingOrder);
+    // Not every order has a column.
+    auto const column = std::ranges::find(s_sorts, sort);
+    m_header->setSortIndicator(column == s_sorts.end() ? -1 : int(column - s_sorts.begin()), isDescending ? Qt::DescendingOrder : Qt::AscendingOrder);
 }
 
 QByteArray ResultList::HeaderState() const { return m_header->saveState(); }
@@ -110,7 +146,7 @@ void ResultList::SetRows(quint32 first, QList<Index::Row> const& rows)
         return;
     m_pages[first / Page] = rows;
     // What is far away can be asked for again.
-    auto const middle = quint32(quint64(verticalScrollBar()->value()) / Page);
+    auto const middle = quint32(quint64(verticalScrollBar()->value()) * quint64(PerLine()) / Page);
     while (m_pages.size() > 400) {
         auto const farthest = middle - std::min(middle, m_pages.begin()->first) > std::max(middle, m_pages.rbegin()->first) - middle ? m_pages.begin() : std::prev(m_pages.end());
         m_asked.erase(farthest->first);
@@ -129,8 +165,9 @@ void ResultList::AskForVisible()
 {
     if (!m_count)
         return;
-    auto const first = quint64(verticalScrollBar()->value());
-    auto const last = std::min(first + quint64(VisibleRows()) + 1, m_count - 1);
+    auto const wide = quint64(PerLine());
+    auto const first = std::min(quint64(verticalScrollBar()->value()) * wide, m_count - 1);
+    auto const last = std::min(first + (quint64(VisibleRows()) + 2) * wide, m_count - 1);
     for (auto page = quint32(first / Page); page <= quint32(last / Page); ++page) {
         if (std::exchange(m_asked[page], true))
             continue;
@@ -140,13 +177,15 @@ void ResultList::AskForVisible()
 
 void ResultList::Arrange()
 {
-    int const height = m_header->sizeHint().height();
+    bool const isDetails = m_view == View::Details;
+    int const height = isDetails ? m_header->sizeHint().height() : 0;
     setViewportMargins(0, height, 0, 0);
     m_header->setGeometry(viewport()->x(), viewport()->y() - height, viewport()->width(), height);
     // A scrollbar counts with 31 bits, which are enough for two thousand million files.
-    verticalScrollBar()->setRange(0, int(std::min<quint64>(m_count > quint64(VisibleRows()) ? m_count - quint64(VisibleRows()) : 0, 0x7fffffff)));
+    verticalScrollBar()->setRange(0, int(std::min<quint64>(Lines() > quint64(VisibleRows()) ? Lines() - quint64(VisibleRows()) : 0, 0x7fffffff)));
     verticalScrollBar()->setPageStep(VisibleRows());
-    horizontalScrollBar()->setRange(0, std::max(0, m_header->length() - viewport()->width()));
+    verticalScrollBar()->setSingleStep(isDetails ? 3 : 1);
+    horizontalScrollBar()->setRange(0, !isDetails ? 0 : std::max(0, m_header->length() - viewport()->width()));
     horizontalScrollBar()->setPageStep(viewport()->width());
     m_header->setOffset(horizontalScrollBar()->value());
 }
@@ -181,6 +220,10 @@ QIcon ResultList::IconOf(Index::Row const& row) const
 void ResultList::paintEvent(QPaintEvent*)
 {
     QPainter painter(viewport());
+    if (m_view != View::Details) {
+        PaintPictures(painter);
+        return;
+    }
     int const height = RowHeight();
     bool const isActive = hasFocus() || !window()->isActiveWindow();
     bool const isVista = HasVistaExplorer() && !IsClassicExplorer();
@@ -229,6 +272,51 @@ void ResultList::paintEvent(QPaintEvent*)
             option.initFrom(this);
             option.rect = QRect(text.x() - 2, y, fontMetrics().horizontalAdvance(shown) + 5, height);
             style()->drawPrimitive(QStyle::PE_FrameFocusRect, &option, &painter, this);
+        }
+    }
+}
+
+// As the large icons of Explorer
+void ResultList::PaintPictures(QPainter& painter)
+{
+    int const high = RowHeight();
+    int const wide = CellWidth();
+    int const picture = PictureSize();
+    int const line = fontMetrics().height();
+    bool const isActive = hasFocus() || !window()->isActiveWindow();
+    bool const isVista = HasVistaExplorer() && !IsClassicExplorer();
+    auto row = quint64(verticalScrollBar()->value()) * quint64(PerLine());
+    for (int y = 0; y < viewport()->height() && row < m_count; y += high) {
+        for (int column = 0; column < PerLine() && row < m_count; ++column, ++row) {
+            auto const* data = RowOf(row);
+            if (!data)
+                continue;
+            QRect const cell(column * wide, y, wide, high);
+            auto const path = Text(data->path);
+            bool const isSelected = IsSelected(row);
+            if (isVista)
+                DrawVistaSelection(painter, cell.adjusted(2, 1, -2, -1), isSelected, qint64(row) == m_hovered, hasFocus());
+            QRect const place(cell.x() + (wide - picture) / 2, y + 5, picture, picture);
+            // Only for local names that end like a picture, so that nothing else is opened
+            QFileInfo const file(path);
+            auto const thumbnail = !data->isDirectory && Thumbnails::IsPicture(file) ? m_thumbnails.For(file) : QPixmap();
+            if (thumbnail.isNull()) {
+                IconOf(*data).paint(&painter, picture <= 48 ? place : place.adjusted(picture / 8, picture / 8, -picture / 8, -picture / 8));
+            } else {
+                QRect target({}, thumbnail.size().scaled(place.size(), Qt::KeepAspectRatio).boundedTo(thumbnail.size()));
+                target.moveCenter(place.center());
+                painter.setRenderHint(QPainter::SmoothPixmapTransform);
+                painter.drawPixmap(target, thumbnail);
+            }
+            // Two lines of its name, as names without spaces break anywhere
+            QTextOption option(Qt::AlignHCenter | Qt::AlignTop);
+            option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+            QRect const area(cell.x() + 4, place.bottom() + 4, wide - 8, 2 * line);
+            auto const name = fontMetrics().elidedText(NameIn(path), Qt::ElideMiddle, 2 * area.width() - 16);
+            if (isSelected && !isVista)
+                painter.fillRect(area, palette().color(isActive ? QPalette::Active : QPalette::Inactive, QPalette::Highlight));
+            painter.setPen(isVista ? QColor(Qt::black) : palette().color(isActive ? QPalette::Active : QPalette::Inactive, isSelected ? QPalette::HighlightedText : QPalette::Text));
+            painter.drawText(QRectF(area), name, option);
         }
     }
 }
@@ -330,24 +418,26 @@ void ResultList::Choose(qint64 row, Qt::KeyboardModifiers modifiers)
 void ResultList::ShowRow(qint64 row)
 {
     auto const first = qint64(verticalScrollBar()->value());
-    if (row < first)
-        verticalScrollBar()->setValue(int(row));
-    else if (row >= first + VisibleRows())
-        verticalScrollBar()->setValue(int(row - VisibleRows() + 1));
+    auto const line = row / PerLine();
+    if (line < first)
+        verticalScrollBar()->setValue(int(line));
+    else if (line >= first + VisibleRows())
+        verticalScrollBar()->setValue(int(line - VisibleRows() + 1));
 }
 
 // The mouse and the keyboard
 
-qint64 ResultList::RowAt(int y) const
+qint64 ResultList::RowAt(QPoint at) const
 {
-    auto const row = qint64(verticalScrollBar()->value()) + y / RowHeight();
-    return y >= 0 && quint64(row) < m_count ? row : -1;
+    int const column = m_view == View::Details ? 0 : at.x() / CellWidth();
+    auto const row = (qint64(verticalScrollBar()->value()) + at.y() / RowHeight()) * PerLine() + column;
+    return at.y() >= 0 && at.x() >= 0 && column < PerLine() && quint64(row) < m_count ? row : -1;
 }
 
 bool ResultList::viewportEvent(QEvent* event)
 {
     if (event->type() == QEvent::HoverMove || event->type() == QEvent::HoverLeave) {
-        auto const row = event->type() == QEvent::HoverLeave ? -1 : RowAt(int(static_cast<QHoverEvent*>(event)->position().y()));
+        auto const row = event->type() == QEvent::HoverLeave ? -1 : RowAt(static_cast<QHoverEvent*>(event)->position().toPoint());
         if (std::exchange(m_hovered, row) != row)
             viewport()->update();
     }
@@ -356,7 +446,7 @@ bool ResultList::viewportEvent(QEvent* event)
 
 void ResultList::mousePressEvent(QMouseEvent* event)
 {
-    auto const row = RowAt(event->position().toPoint().y());
+    auto const row = RowAt(event->position().toPoint());
     m_pressedAt = event->position().toPoint();
     m_pressed = -1;
     if (row >= 0 && IsSelected(quint64(row)) && !(event->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier))) {
@@ -372,7 +462,7 @@ void ResultList::mousePressEvent(QMouseEvent* event)
 
 void ResultList::mouseMoveEvent(QMouseEvent* event)
 {
-    if (!(event->buttons() & Qt::LeftButton) || (event->position().toPoint() - m_pressedAt).manhattanLength() < QApplication::startDragDistance() || RowAt(m_pressedAt.y()) < 0)
+    if (!(event->buttons() & Qt::LeftButton) || (event->position().toPoint() - m_pressedAt).manhattanLength() < QApplication::startDragDistance() || RowAt(m_pressedAt) < 0)
         return;
     QList<QUrl> urls;
     for (auto const& path : Selection())
@@ -397,7 +487,7 @@ void ResultList::mouseReleaseEvent(QMouseEvent*)
 
 void ResultList::mouseDoubleClickEvent(QMouseEvent* event)
 {
-    if (auto const* row = event->button() == Qt::LeftButton && RowAt(event->position().toPoint().y()) >= 0 ? RowOf(quint64(RowAt(event->position().toPoint().y()))) : nullptr)
+    if (auto const* row = event->button() == Qt::LeftButton && RowAt(event->position().toPoint()) >= 0 ? RowOf(quint64(RowAt(event->position().toPoint()))) : nullptr)
         Q_EMIT Opened(Text(row->path));
 }
 
@@ -405,7 +495,7 @@ void ResultList::contextMenuEvent(QContextMenuEvent* event)
 {
     if (event->reason() == QContextMenuEvent::Keyboard && m_current >= 0) {
         ShowRow(m_current);
-        Q_EMIT MenuWanted(viewport()->mapToGlobal(QPoint(30, int(m_current - verticalScrollBar()->value() + 1) * RowHeight())));
+        Q_EMIT MenuWanted(viewport()->mapToGlobal(QPoint(int(m_current % PerLine()) * CellWidth() % viewport()->width() + 30, int(m_current / PerLine() - verticalScrollBar()->value() + 1) * RowHeight())));
         return;
     }
     if (!m_selected.empty())
@@ -426,10 +516,18 @@ void ResultList::keyPressEvent(QKeyEvent* event)
     auto const last = qint64(m_count) - 1;
     auto to = m_current;
     switch (event->key()) {
-    case Qt::Key_Up: to = std::max<qint64>(0, to - 1); break;
-    case Qt::Key_Down: to = std::min(last, to + 1); break;
-    case Qt::Key_PageUp: to = std::max<qint64>(0, to - VisibleRows()); break;
-    case Qt::Key_PageDown: to = std::min(last, to + VisibleRows()); break;
+    case Qt::Key_Up: to = to < 0 ? 0 : std::max<qint64>(to % PerLine(), to - PerLine()); break;
+    case Qt::Key_Down: to = to < 0 ? 0 : std::min(last, to + PerLine()); break;
+    case Qt::Key_Left:
+    case Qt::Key_Right:
+        if (m_view == View::Details) {
+            QAbstractScrollArea::keyPressEvent(event);
+            return;
+        }
+        to = std::clamp<qint64>(to + (event->key() == Qt::Key_Left ? -1 : 1), 0, std::max<qint64>(0, last));
+        break;
+    case Qt::Key_PageUp: to = std::max<qint64>(0, to - VisibleRows() * PerLine()); break;
+    case Qt::Key_PageDown: to = std::min(last, to + VisibleRows() * PerLine()); break;
     case Qt::Key_Home: to = 0; break;
     case Qt::Key_End: to = last; break;
     default:

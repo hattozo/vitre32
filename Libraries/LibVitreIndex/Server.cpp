@@ -142,7 +142,7 @@ void Server::Serve(Client& client)
         if (kind == Message::Search) {
             search.number = reader.Get<std::uint32_t>();
             search.options = reader.Get<std::uint32_t>();
-            search.sort = Sort(std::min<std::uint8_t>(reader.Get<std::uint8_t>(), std::uint8_t(Sort::Best)));
+            search.sort = Sort(std::min<std::uint8_t>(reader.Get<std::uint8_t>(), std::uint8_t(Sort::Extension)));
             search.isDescending = reader.Get<std::uint8_t>();
             search.text = reader.Text();
             search.folder = reader.Text();
@@ -200,6 +200,10 @@ void Server::Serve(Client& client)
             if (!Send(client, answer))
                 break;
         } else {
+            if (kind == Message::Rebuild) {
+                m_isForgotten = true;
+                Stop();
+            }
             break;
         }
     }
@@ -328,7 +332,10 @@ void Server::KeepFresh()
     isFirst = false;
     if (reporter.joinable())
         reporter.join();
-    if (m_isReady && isChanged && !m_options.stored.empty()) {
+    if (m_isForgotten) {
+        std::error_code ec;
+        std::filesystem::remove(m_options.stored, ec);
+    } else if (m_isReady && isChanged && !m_options.stored.empty()) {
         Tidy(true);
         std::shared_lock const lock(m_tree.Mutex());
         m_tree.Save(m_options.stored);

@@ -1,6 +1,6 @@
 find_package(Qt6 REQUIRED COMPONENTS PrintSupport)
 add_executable(ImageViewer ImageView.cpp Main.cpp PhotoFoot.cpp ViewerWindow.cpp)
 set_target_properties(ImageViewer PROPERTIES AUTOMOC ON)
-target_link_libraries(ImageViewer PRIVATE LibVitreGlass LibVitreShell LibVitreCore Qt6::PrintSupport Qt6::Widgets)
+target_link_libraries(ImageViewer PRIVATE LibVitreExplorer LibVitreGlass LibVitreShell LibVitreCore Qt6::PrintSupport Qt6::Widgets)
 install(TARGETS ImageViewer RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
 vitre_add_desktop_entry(ImageViewer)

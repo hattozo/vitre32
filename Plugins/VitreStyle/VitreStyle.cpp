@@ -680,7 +680,7 @@ void VitreStyle::drawControl(ControlElement element, QStyleOption const* option,
     case CE_ScrollBarSubPage:
     case CE_ScrollBarSlider:
         if (auto const* bar = qstyleoption_cast<QStyleOptionSlider const*>(option)) {
-            DrawScrollBarPart(element, *bar, *painter);
+            DrawScrollBarPart(element, *bar, *painter, widget);
             return;
         }
         break;
@@ -957,7 +957,7 @@ bool VitreStyle::DrawTab(QStyleOptionTab const& tab, QPainter& painter) const
     return true;
 }
 
-void VitreStyle::DrawScrollBarPart(ControlElement element, QStyleOptionSlider const& bar, QPainter& painter) const
+void VitreStyle::DrawScrollBarPart(ControlElement element, QStyleOptionSlider const& bar, QPainter& painter, QWidget const* widget) const
 {
     auto const& theme = CurrentTheme();
     QtCanvas canvas(painter);
@@ -973,6 +973,16 @@ void VitreStyle::DrawScrollBarPart(ControlElement element, QStyleOptionSlider co
     case CE_ScrollBarSlider:
         if (!scrollable) {
             StylePainter::DrawScrollTrack(canvas, rect, theme, false, bar.state & State_Horizontal);
+            return;
+        }
+        if (HasVistaControls(theme) && widget) {
+            bool const isHorizontal = bar.state & State_Horizontal;
+            int const kind = !state.enabled ? 3 : state.pressed ? 2 : state.hovered ? 1 : widget->underMouse() ? 4 : 0;
+            m_fader.DrawScrollPart(painter, bar.rect, widget, 10, isHorizontal ? "scrollbar.thumbbtnhorz" : "scrollbar.thumbbtnvert", kind, kind);
+            auto const* gripper = isHorizontal ? "scrollbar.gripperhorz" : "scrollbar.grippervert";
+            auto const size = theme.GetSkin()->SizeOf(gripper);
+            if ((isHorizontal ? rect.width - size.width : rect.height - size.height) > 6)
+                m_fader.DrawScrollPart(painter, bar.rect, widget, 11, gripper, kind, kind);
             return;
         }
         // The classic one never looks pushed in.
@@ -991,6 +1001,12 @@ void VitreStyle::DrawScrollBarPart(ControlElement element, QStyleOptionSlider co
     bool const horizontal = bar.state & State_Horizontal;
     bool const forward = horizontal && bar.direction == Qt::RightToLeft ? !add : add;
     auto const arrow = horizontal ? (forward ? Arrow::Right : Arrow::Left) : (forward ? Arrow::Down : Arrow::Up);
+    if (HasVistaControls(theme) && widget && rect.width > 9 && rect.height > 9) {
+        int const kind = !state.enabled ? 3 : state.pressed ? 2 : state.hovered ? 1 : widget->underMouse() ? 4 : 0;
+        int const direction = arrow == Arrow::Up ? 0 : arrow == Arrow::Down ? 1 : arrow == Arrow::Left ? 2 : 3;
+        m_fader.DrawScrollPart(painter, bar.rect, widget, add ? 12 : 13, "scrollbar.arrowbtn", kind == 4 ? 16 + direction : 4 * direction + kind, kind);
+        return;
+    }
     StylePainter::DrawArrow(canvas, rect, theme, arrow, StylePainter::ScrollArrowRows(std::min(rect.width, rect.height)), state);
 }
 

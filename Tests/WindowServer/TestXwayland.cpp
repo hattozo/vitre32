@@ -5,10 +5,13 @@
 
 #include "TestClient.h"
 
+#include <algorithm>
+#include <fcntl.h>
 #include <functional>
 #include <linux/input-event-codes.h>
 #include <xcb/shape.h>
 #include <xcb/xcb.h>
+#include <xcb/xfixes.h>
 
 using namespace Vitre::Test;
 
@@ -210,8 +213,9 @@ TEST(WindowMaximizesAndResizes)
     CHECK(client.WaitFor([&] { x11.Handle(); return x11.width == 350 && x11.height == 200; }));
 }
 
-// Wine's way of locking the pointer: hide it, and put it back after every move.
-TEST(GamesTurnTheCamera)
+// Wine's way of locking the pointer: put it back after every move. Games hide it, and
+// programs such as editors of 3D scenes leave it visible.
+static void TurnTheCamera(bool isHidden)
 {
     Client client;
     client.StartInput();
@@ -221,21 +225,23 @@ TEST(GamesTurnTheCamera)
     CHECK(WaitForPixel(client, x11, X + 150, Y + 100, Green));
     client.MovePointer(X + 150, Y + 100);
     auto const pixmap = xcb_generate_id(x11.connection);
-    xcb_create_pixmap(x11.connection, 1, pixmap, x11.screen->root, 1, 1);
+    xcb_create_pixmap(x11.connection, 1, pixmap, x11.screen->root, 16, 16);
     auto const gc = xcb_generate_id(x11.connection);
-    std::uint32_t const black = 0;
-    xcb_create_gc(x11.connection, gc, pixmap, XCB_GC_FOREGROUND, &black);
-    xcb_rectangle_t const all { 0, 0, 1, 1 };
+    std::uint32_t const color = isHidden ? 0 : 1;
+    xcb_create_gc(x11.connection, gc, pixmap, XCB_GC_FOREGROUND, &color);
+    xcb_rectangle_t const all { 0, 0, 16, 16 };
     xcb_poly_fill_rectangle(x11.connection, pixmap, gc, 1, &all);
-    auto const hidden = xcb_generate_id(x11.connection);
-    xcb_create_cursor(x11.connection, hidden, pixmap, pixmap, 0, 0, 0, 0, 0, 0, 0, 0);
-    std::uint32_t const values[] = { XCB_EVENT_MASK_BUTTON_PRESS | XCB_EVENT_MASK_BUTTON_RELEASE | XCB_EVENT_MASK_POINTER_MOTION | XCB_EVENT_MASK_STRUCTURE_NOTIFY, hidden };
+    auto const cursor = xcb_generate_id(x11.connection);
+    xcb_create_cursor(x11.connection, cursor, pixmap, pixmap, 0xffff, 0, 0, 0, 0, 0, 0, 0);
+    std::uint32_t const values[] = { XCB_EVENT_MASK_BUTTON_PRESS | XCB_EVENT_MASK_BUTTON_RELEASE | XCB_EVENT_MASK_POINTER_MOTION | XCB_EVENT_MASK_STRUCTURE_NOTIFY, cursor };
     xcb_change_window_attributes(x11.connection, window, XCB_CW_EVENT_MASK | XCB_CW_CURSOR, values);
-    std::free(xcb_get_input_focus_reply(x11.connection, xcb_get_input_focus(x11.connection), nullptr));
+    auto const settle = [&] { std::free(xcb_get_input_focus_reply(x11.connection, xcb_get_input_focus(x11.connection), nullptr)); };
+    settle();
     client.Button(BTN_RIGHT, true); // the window gets no other events until it is released
-    auto const center = [&] { xcb_warp_pointer(x11.connection, XCB_NONE, window, 0, 0, 0, 0, 150, 100); };
+    // On the whole screen, as Wine does
+    auto const center = [&] { xcb_warp_pointer(x11.connection, x11.screen->root, x11.screen->root, 0, 0, 0, 0, X + 150, Y + 100); };
     center();
-    std::free(xcb_get_input_focus_reply(x11.connection, xcb_get_input_focus(x11.connection), nullptr));
+    settle();
     ::usleep(200000);
 
     int moved = 0;
@@ -257,10 +263,178 @@ TEST(GamesTurnTheCamera)
         if (!came)
             break;
         center();
-        std::free(xcb_get_input_focus_reply(x11.connection, xcb_get_input_focus(x11.connection), nullptr));
+        settle();
     }
+    if (moved != 2000)
+        std::cerr << "moved " << moved << '\n';
     CHECK(moved == 2000);
+    if (!isHidden) {
+        // The pointer that is seen stays where it is held.
+        CHECK(client.WaitFor([&] {
+            auto const image = client.Screenshot(true);
+            return image->At(X + 155, Y + 105) == 0xff0000 && image->At(X + 205, Y + 105) == Green;
+        }));
+    }
     client.Button(BTN_RIGHT, false);
+}
+
+TEST(GamesTurnTheCamera) { TurnTheCamera(true); }
+TEST(EditorsTurnTheCamera) { TurnTheCamera(false); }
+
+// What is copied on one side can be pasted on the other.
+TEST(ClipboardIsShared)
+{
+    Client client;
+    client.StartInput();
+    WaitForEmptyDesktop(client);
+    auto* device = wl_data_device_manager_get_data_device(client.dataManager, client.seat);
+    struct State {
+        wl_data_offer* offer { nullptr };
+        std::vector<std::string> types;
+        std::vector<std::string> coming;
+    } state;
+    static wl_data_offer_listener const offerListener = {
+        .offer = [](void* data, wl_data_offer*, char const* type) { static_cast<State*>(data)->coming.push_back(type); },
+        .source_actions = [](void*, wl_data_offer*, std::uint32_t) {},
+        .action = [](void*, wl_data_offer*, std::uint32_t) {},
+    };
+    static wl_data_device_listener const deviceListener = {
+        .data_offer = [](void* data, wl_data_device*, wl_data_offer* offer) {
+            static_cast<State*>(data)->coming.clear();
+            wl_data_offer_add_listener(offer, &offerListener, data); },
+        .enter = [](void*, wl_data_device*, std::uint32_t, wl_surface*, wl_fixed_t, wl_fixed_t, wl_data_offer*) {},
+        .leave = [](void*, wl_data_device*) {},
+        .motion = [](void*, wl_data_device*, std::uint32_t, wl_fixed_t, wl_fixed_t) {},
+        .drop = [](void*, wl_data_device*) {},
+        .selection = [](void* data, wl_data_device*, wl_data_offer* offer) {
+            auto& now = *static_cast<State*>(data);
+            now.offer = offer;
+            now.types = offer ? now.coming : std::vector<std::string>(); },
+    };
+    wl_data_device_add_listener(device, &deviceListener, &state);
+
+    TestWindow wayland(client, "Wayland", 0xff0000ff);
+    CHECK(client.WaitFor([&] { return client.keyboardSurface == wayland.surface; }));
+    X11 x11;
+    auto const window = x11.Create("Clipboard", Green, 0, 0, 300, 200, false);
+    CHECK(WaitForPixel(client, x11, X + 150, Y + 100, Green));
+    auto const clipboard = x11.Atom("CLIPBOARD");
+    auto const targets = x11.Atom("TARGETS");
+    auto const text = x11.Atom("UTF8_STRING");
+    auto const property = x11.Atom("VITRE_TEST");
+
+    // From X11: the window owns the clipboard while it is active.
+    xcb_set_selection_owner(x11.connection, window, clipboard, XCB_CURRENT_TIME);
+    xcb_flush(x11.connection);
+    auto const answer = [&] {
+        while (auto* event = xcb_poll_for_event(x11.connection)) {
+            if ((event->response_type & 0x7f) == XCB_SELECTION_REQUEST) {
+                auto const& request = *reinterpret_cast<xcb_selection_request_event_t*>(event);
+                if (request.target == targets) {
+                    xcb_atom_t const offered[] = { targets, text };
+                    xcb_change_property(x11.connection, XCB_PROP_MODE_REPLACE, request.requestor, request.property, XCB_ATOM_ATOM, 32, 2, offered);
+                } else {
+                    xcb_change_property(x11.connection, XCB_PROP_MODE_REPLACE, request.requestor, request.property, text, 8, 8, "from X11");
+                }
+                xcb_selection_notify_event_t notify {};
+                notify.response_type = XCB_SELECTION_NOTIFY;
+                notify.time = request.time;
+                notify.requestor = request.requestor;
+                notify.selection = request.selection;
+                notify.target = request.target;
+                notify.property = request.property;
+                xcb_send_event(x11.connection, 0, request.requestor, 0, reinterpret_cast<char const*>(&notify));
+                xcb_flush(x11.connection);
+            }
+            std::free(event);
+        }
+    };
+    for (int i = 0; i < 20; ++i) {
+        answer();
+        client.Sync();
+        ::usleep(10000);
+    }
+    client.Shortcut({ KEY_LEFTALT, KEY_TAB });
+    CHECK(client.WaitFor([&] {
+        answer();
+        return client.keyboardSurface == wayland.surface && std::ranges::find(state.types, "text/plain;charset=utf-8") != state.types.end();
+    }));
+    if (state.offer) {
+        int ends[2];
+        CHECK(::pipe2(ends, O_CLOEXEC | O_NONBLOCK) == 0);
+        wl_data_offer_receive(state.offer, "text/plain;charset=utf-8", ends[1]);
+        client.Sync();
+        ::close(ends[1]);
+        std::string got;
+        CHECK(client.WaitFor([&] {
+            answer();
+            char buffer[64];
+            if (auto const size = ::read(ends[0], buffer, sizeof buffer); size > 0)
+                got.append(buffer, std::size_t(size));
+            return got == "from X11";
+        }));
+        ::close(ends[0]);
+    }
+
+    // From Wayland
+    auto* source = wl_data_device_manager_create_data_source(client.dataManager);
+    static wl_data_source_listener const sourceListener = {
+        .target = [](void*, wl_data_source*, char const*) {},
+        .send = [](void*, wl_data_source*, char const*, int fd) {
+            CHECK(::write(fd, "from Wayland", 12) == 12);
+            ::close(fd); },
+        .cancelled = [](void*, wl_data_source*) {},
+        .dnd_drop_performed = [](void*, wl_data_source*) {},
+        .dnd_finished = [](void*, wl_data_source*) {},
+        .action = [](void*, wl_data_source*, std::uint32_t) {},
+    };
+    wl_data_source_add_listener(source, &sourceListener, nullptr);
+    wl_data_source_offer(source, "text/plain;charset=utf-8");
+    client.MovePointer(X + 5, Y + 5);
+    client.Click(X + 5, Y + 5, BTN_LEFT);
+    CHECK(client.WaitFor([&] { return client.clicks > 0; }));
+    // As Wine, which only looks when it hears that something was copied
+    auto const* fixes = xcb_get_extension_data(x11.connection, &xcb_xfixes_id);
+    CHECK(fixes && fixes->present);
+    std::free(xcb_xfixes_query_version_reply(x11.connection, xcb_xfixes_query_version(x11.connection, 5, 0), nullptr));
+    xcb_xfixes_select_selection_input(x11.connection, window, clipboard, XCB_XFIXES_SELECTION_EVENT_MASK_SET_SELECTION_OWNER);
+    xcb_flush(x11.connection);
+    wl_data_device_set_selection(device, source, client.clickSerial);
+    client.Sync();
+    int heard = 0;
+    auto const listen = [&] {
+        while (auto* event = xcb_poll_for_event(x11.connection)) {
+            heard += (event->response_type & 0x7f) == fixes->first_event + XCB_XFIXES_SELECTION_NOTIFY;
+            std::free(event);
+        }
+        return heard > 0;
+    };
+    CHECK(client.WaitFor(listen)); // but it can't read it yet
+    heard = 0;
+    client.Shortcut({ KEY_LEFTALT, KEY_TAB });
+    CHECK(client.WaitFor([&] { return client.keyboardSurface != wayland.surface; }));
+    CHECK(client.WaitFor(listen)); // so it is told again
+    std::string got;
+    int refusals = 0;
+    xcb_convert_selection(x11.connection, window, clipboard, text, property, XCB_CURRENT_TIME);
+    xcb_flush(x11.connection);
+    CHECK(client.WaitFor([&] {
+        while (auto* event = xcb_poll_for_event(x11.connection)) {
+            if ((event->response_type & 0x7f) == XCB_SELECTION_NOTIFY) {
+                if (reinterpret_cast<xcb_selection_notify_event_t*>(event)->property == XCB_ATOM_NONE) {
+                    ++refusals;
+                } else {
+                    auto* reply = xcb_get_property_reply(x11.connection, xcb_get_property(x11.connection, 1, window, property, XCB_ATOM_ANY, 0, 64), nullptr);
+                    if (reply)
+                        got.assign(static_cast<char const*>(xcb_get_property_value(reply)), std::size_t(xcb_get_property_value_length(reply)));
+                    std::free(reply);
+                }
+            }
+            std::free(event);
+        }
+        return got == "from Wayland" || refusals > 0;
+    }));
+    CHECK(refusals == 0 && got == "from Wayland");
 }
 
 // Alt goes first, so that the window gets the keyboard while Tab is still held.

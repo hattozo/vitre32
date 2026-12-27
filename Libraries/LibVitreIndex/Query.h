@@ -61,7 +61,7 @@ std::size_t FindIgnoringCase(std::string_view in, std::string_view small, std::s
 // All small, also beyond ASCII
 std::string Small(std::string_view);
 
-enum class Sort : std::uint8_t { Name, Path, Size, Modified, Best };
+enum class Sort : std::uint8_t { Name, Path, Size, Modified, Best, Extension };
 // Puts what was found in order. Best: what begins with the word, then where one does, and
 // what is below `home` before others.
 void SortFound(FileTree const&, std::vector<Id>&, Sort, bool isDescending, std::string const& word = {}, Id home = None);

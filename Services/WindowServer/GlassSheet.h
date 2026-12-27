@@ -44,7 +44,7 @@ public:
     Peek(Peek const&) = delete;
     Peek& operator=(Peek const&) = delete;
 
-    void Show(Toplevel* only); // null for the desktop
+    void Show(Toplevel* only, bool isCycling = false); // null for the desktop
     void Hide();
     void Forget(Toplevel const&);
     void Clear(); // at once
@@ -54,9 +54,11 @@ public:
 private:
     struct Covered;
     struct Front;
+    void Arrange(Toplevel* only);
     Server& m_server;
     std::vector<std::unique_ptr<Covered>> m_windows;
     std::vector<std::unique_ptr<Front>> m_fronts;
+    Toplevel const* m_only { nullptr };
     bool m_isShown { false };
     std::chrono::steady_clock::time_point m_last {};
     wl_event_source* m_timer;

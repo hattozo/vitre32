@@ -5,7 +5,8 @@ function(vitre_add_test name)
     target_link_libraries(${name} PRIVATE ${arg_LIBRARIES})
     add_test(NAME ${name} COMMAND ${name})
     set_tests_properties(${name} PROPERTIES TIMEOUT 60
-        ENVIRONMENT "VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;VITRE_TEST_DATA=${CMAKE_CURRENT_SOURCE_DIR}/Data/Vitre32")
+        # No test may read all disks, or talk to the index of the session around it.
+        ENVIRONMENT "VITRE_NO_INDEX=1;VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;VITRE_TEST_DATA=${CMAKE_CURRENT_SOURCE_DIR}/Data/Vitre32")
 endfunction()
 
 vitre_add_test(TestCore SOURCES Core/TestCore.cpp LIBRARIES LibVitreCore)
@@ -38,7 +39,7 @@ set(file_manager "${PROJECT_SOURCE_DIR}/Applications/FileManager")
 vitre_add_test(TestFileManager
     SOURCES FileManager/TestFileManager.cpp ${file_manager}/ArchiveOperation.cpp ${file_manager}/DiscImage.cpp ${file_manager}/Drives.cpp ${file_manager}/FileOperation.cpp ${file_manager}/ControlPages.cpp ${file_manager}/VistaDialogs.cpp ${file_manager}/MainWindowVista.cpp
         ${file_manager}/FileTransfer.cpp ${file_manager}/FolderOptions.cpp ${file_manager}/InfoPanel.cpp ${file_manager}/UndoHistory.cpp ${file_manager}/UnmountedDrives.cpp ${file_manager}/MainWindow.cpp ${file_manager}/AddressBar.cpp ${file_manager}/FolderTree.cpp
-        ${file_manager}/PropertiesDialog.cpp ${file_manager}/SearchWindow.cpp ${file_manager}/SettingsPages.cpp ${file_manager}/AccessPages.cpp ${file_manager}/AccountPages.cpp ${file_manager}/ActionPages.cpp ${file_manager}/DisplayPages.cpp ${file_manager}/LibraryPages.cpp ${file_manager}/PlacePages.cpp ${file_manager}/TaskPane.cpp ${file_manager}/ThemeCover.cpp ${file_manager}/TileView.cpp ${file_manager}/TrashView.cpp
+        ${file_manager}/PropertiesDialog.cpp ${file_manager}/SearchWindow.cpp ${file_manager}/SettingsPages.cpp ${file_manager}/AccessPages.cpp ${file_manager}/AccountPages.cpp ${file_manager}/ActionPages.cpp ${file_manager}/DefaultPages.cpp ${file_manager}/DisplayPages.cpp ${file_manager}/LibraryPages.cpp ${file_manager}/PlacePages.cpp ${file_manager}/TaskPane.cpp ${file_manager}/ThemeCover.cpp ${file_manager}/TileView.cpp ${file_manager}/TrashView.cpp
     LIBRARIES LibVitreExplorer LibVitreCapture LibVitreSettings LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::DBus Qt6::Network Qt6::Widgets Qt6::Test)
 target_include_directories(TestFileManager PRIVATE "${file_manager}")
 set_target_properties(TestFileManager PROPERTIES AUTOMOC ON)
@@ -95,10 +96,17 @@ set_target_properties(TestPackageManager PROPERTIES AUTOMOC ON)
 set_property(TEST TestPackageManager APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 set(setup "${PROJECT_SOURCE_DIR}/Applications/Setup")
-vitre_add_test(TestSetup SOURCES Setup/TestSetup.cpp ${setup}/SetupWizard.cpp LIBRARIES LibVitreImport LibVitreTheme Qt6::Widgets Qt6::Test)
+vitre_add_test(TestSetup SOURCES Setup/TestSetup.cpp ${setup}/SetupWizard.cpp LIBRARIES LibVitreImport LibVitreTheme Qt6::DBus Qt6::Widgets Qt6::Test)
 target_include_directories(TestSetup PRIVATE "${setup}")
 set_target_properties(TestSetup PROPERTIES AUTOMOC ON)
 set_property(TEST TestSetup APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+set(wordpad "${PROJECT_SOURCE_DIR}/Applications/WordPad")
+vitre_add_test(TestWordPad SOURCES WordPad/TestWordPad.cpp ${wordpad}/RichText.cpp ${wordpad}/WordPadWindow.cpp
+    LIBRARIES LibVitreShell LibVitreQtTheme Qt6::PrintSupport Qt6::Widgets Qt6::Test)
+target_include_directories(TestWordPad PRIVATE "${wordpad}")
+set_target_properties(TestWordPad PROPERTIES AUTOMOC ON)
+set_property(TEST TestWordPad APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 set(paint "${PROJECT_SOURCE_DIR}/Applications/Paint")
 vitre_add_test(TestPaint SOURCES Paint/TestPaint.cpp ${paint}/PaintCanvas.cpp ${paint}/Dialogs.cpp ${paint}/Drawing.cpp ${paint}/PaintWindow.cpp ${paint}/Ribbon.cpp ${paint}/ToolBox.cpp
@@ -118,7 +126,7 @@ set_target_properties(TestMidi PROPERTIES AUTOMOC ON)
 set(image_viewer "${PROJECT_SOURCE_DIR}/Applications/ImageViewer")
 vitre_add_test(TestImageViewer
     SOURCES ImageViewer/TestImageViewer.cpp ${image_viewer}/ImageView.cpp ${image_viewer}/PhotoFoot.cpp ${image_viewer}/ViewerWindow.cpp
-    LIBRARIES LibVitreGlass LibVitreShell LibVitreCore Qt6::PrintSupport Qt6::Widgets Qt6::Test)
+    LIBRARIES LibVitreExplorer LibVitreGlass LibVitreShell LibVitreCore Qt6::PrintSupport Qt6::Widgets Qt6::Test)
 target_include_directories(TestImageViewer PRIVATE "${image_viewer}")
 set_target_properties(TestImageViewer PROPERTIES AUTOMOC ON)
 add_dependencies(TestImageViewer VitreStyle VitrePlatformTheme)
@@ -189,7 +197,7 @@ add_test(NAME TestSceneRenderer
     COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/WindowServer/RunHeadless.sh"
         $<TARGET_FILE:WindowServer> $<TARGET_FILE:TestWindowServer>)
 set_tests_properties(TestSceneRenderer PROPERTIES TIMEOUT 120
-    ENVIRONMENT "VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;VITRE_TEST_POWER_SECONDS=1;VITRE_TEST_SCENE_RENDERER=check")
+    ENVIRONMENT "VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;VITRE_TEST_NO_PROGRAMS=1;VITRE_TEST_POWER_SECONDS=1;VITRE_TEST_SCENE_RENDERER=check")
 add_test(NAME TestGlassGpu
     COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/WindowServer/RunHeadless.sh"
         $<TARGET_FILE:WindowServer> $<TARGET_FILE:TestGlass>)
@@ -226,7 +234,7 @@ add_test(NAME TestTaskbar
 set_tests_properties(TestTaskbar PROPERTIES TIMEOUT 120
     ENVIRONMENT "VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins")
 set_tests_properties(TestWindowServer PROPERTIES TIMEOUT 90
-    ENVIRONMENT "VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;VITRE_TEST_POWER_SECONDS=1")
+    ENVIRONMENT "VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;VITRE_TEST_NO_PROGRAMS=1;VITRE_TEST_POWER_SECONDS=1")
 
 vitre_add_test_client(TestNotifications Notifications/TestNotifications.cpp)
 add_dependencies(TestNotifications Notifications WindowServer VitreStyle VitrePlatformTheme)
@@ -313,7 +321,7 @@ add_test(NAME TestShot
 set_tests_properties(TestShot PROPERTIES TIMEOUT 60
     ENVIRONMENT "VITRE_TEST_SCREENS=2;VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins;QT_QPA_PLATFORM=wayland;QT_QPA_PLATFORMTHEME=vitre32;QT_FORCE_STDERR_LOGGING=1")
 
-pkg_check_modules(TestXcb REQUIRED IMPORTED_TARGET xcb xcb-shape)
+pkg_check_modules(TestXcb REQUIRED IMPORTED_TARGET xcb xcb-shape xcb-xfixes)
 vitre_add_test_client(TestXwayland WindowServer/TestXwayland.cpp)
 target_link_libraries(TestXwayland PRIVATE PkgConfig::TestXcb)
 add_test(NAME TestXwayland

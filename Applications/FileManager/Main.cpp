@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //   FileManager [PATH | computer:/ | control:/ | trash:/ | --empty-trash | --search [NAME] |
-//                --paste DIRECTORY | --properties PATH]
+//                --paste DIRECTORY | --transfer copy|move DIRECTORY FILE... | --properties PATH]
 #include "ControlPages.h"
 #include "FolderTree.h"
 #include "Drives.h"
+#include "FileOperation.h"
 #include "MainWindow.h"
 #include "PropertiesDialog.h"
 #include "SearchWindow.h"
@@ -90,6 +91,14 @@ int main(int argc, char** argv)
     }
     if (argument == QLatin1String("--folder-options")) {
         ShowFolderOptions(nullptr);
+        return app.exec();
+    }
+    if (argument == QLatin1String("--transfer")) {
+        // Asked for by a file dialog, whose program must not wait for it
+        auto const files = app.arguments().mid(4);
+        if (files.isEmpty())
+            return 2;
+        FileOperation::Start(app.arguments().value(2) == QLatin1String("move") ? FileTransfer::Kind::Move : FileTransfer::Kind::Copy, files, app.arguments().value(3));
         return app.exec();
     }
     if (argument == QLatin1String("--paste")) {

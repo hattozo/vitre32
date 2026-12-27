@@ -28,7 +28,7 @@ namespace Vitre::Import {
 namespace fs = std::filesystem;
 
 // Raise it when an earlier import lacks something that programs rely on.
-static constexpr char const* s_formatVersion = "27"; // raise it when an import gives more than before
+static constexpr char const* s_formatVersion = "28"; // raise it when an import gives more than before
 
 static std::optional<fs::path> FindIn(fs::path const& directory, std::string_view name)
 {
@@ -212,10 +212,17 @@ private:
                 continue;
             auto& items = m_items[section];
             auto const same = std::find_if(items.begin(), items.end(), [&](Item const& other) { return !other.names.empty() && other.names[0] == item.names[0]; });
-            if (same == items.end())
+            if (same == items.end()) {
                 items.push_back(std::move(item));
-            else
-                *same = std::move(item);
+                continue;
+            }
+            // What had several names keeps those that get nothing new.
+            Item others = *same;
+            std::erase_if(others.names, [&](auto const& name) { return std::ranges::find(item.names, name) != item.names.end(); });
+            bool const isGone = item.file == "-";
+            *same = std::move(item);
+            if (!isGone && !others.names.empty())
+                items.push_back(std::move(others));
         }
     }
 

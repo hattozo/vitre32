@@ -751,6 +751,11 @@ void Server::EndCycle(bool accept)
     // Kept for now, so that nobody sees the windows change behind it.
     auto switcher = std::move(m_switcher);
     m_motions->SetPaused(switcher->Modifier() == WLR_MODIFIER_LOGO);
+    if (m_peek->IsShown()) {
+        // One that comes back from the taskbar, and all that leave for the desktop, have motions of their own.
+        auto const* selected = switcher->Selected();
+        accept && !(selected && selected->IsVisible()) ? m_peek->Clear() : m_peek->Hide();
+    }
     if (accept) {
         if (auto* selected = switcher->Selected()) {
             Focus(selected);
@@ -1100,6 +1105,9 @@ void Server::SwitchWorkspace(int workspace)
 
 void Server::RunOwn(char const* program)
 {
+    // Its window would cover those that a test looks at.
+    if (std::getenv("VITRE_TEST_NO_PROGRAMS"))
+        return;
     std::error_code ec;
     auto directory = std::filesystem::read_symlink("/proc/self/exe", ec).parent_path();
     // Not every system has that, but the session is from the same directory.

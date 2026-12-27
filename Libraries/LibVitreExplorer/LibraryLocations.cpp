@@ -4,6 +4,8 @@
 #include "LibraryBar.h"
 #include "VistaViews.h"
 
+#include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreShell/Places.h>
@@ -19,6 +21,9 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QStyledItemDelegate>
+#include <QTimer>
+
+#include <algorithm>
 
 namespace Vitre {
 
@@ -70,6 +75,84 @@ bool IncludeFolder(Library& library, QWidget* parent)
     if (library.save.isEmpty())
         library.save = folder;
     return true;
+}
+
+bool CanDropOn(QString const& place, QStringList const& files)
+{
+    if (place.startsWith(QLatin1Char('/')) || Library::FindPage(place.startsWith(ControlPlace) ? place.mid(ControlPlace.size()) : QString()))
+        return !files.isEmpty();
+    return (place == LibrariesPlace || place == FavoritesPlace) && !files.isEmpty() && std::ranges::all_of(files, [](auto const& file) { return QFileInfo(file).isDir(); });
+}
+
+static void AddFavorites(QStringList const& folders)
+{
+    auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    QStringList known;
+    while (auto const place = settings.Get("Favorites", "Place" + std::to_string(known.size() + 1)))
+        known << QString::fromStdString(*place);
+    for (auto const& folder : folders) {
+        if (known.contains(folder))
+            continue;
+        known << folder;
+        settings.Set("Favorites", "Place" + std::to_string(known.size()), folder.toStdString());
+    }
+    settings.Save(XdgPaths::SettingsFile());
+}
+
+static void Include(Library library, QStringList const& folders)
+{
+    for (auto const& folder : folders) {
+        if (!library.folders.contains(folder))
+            library.folders << folder;
+    }
+    if (library.save.isEmpty())
+        library.save = library.folders.value(0);
+    Library::Save(library);
+}
+
+void DropOn(QWidget& parent, QPoint at, QString const& place, QStringList const& files, bool isMove, std::function<void(QString const& folder, bool isMove)> transfer, std::function<void()> changed)
+{
+    if (!CanDropOn(place, files))
+        return;
+    if (place.startsWith(QLatin1Char('/'))) {
+        transfer(place, isMove);
+        return;
+    }
+    if (place == FavoritesPlace) {
+        AddFavorites(files);
+        changed();
+        return;
+    }
+    if (place == LibrariesPlace) {
+        for (auto const& folder : files)
+            Library::Save(Library::MakeNew({ folder }, NameOfPlace(folder)));
+        changed();
+        return;
+    }
+    auto const library = *Library::FindPage(place.mid(ControlPlace.size()));
+    auto const target = library.SaveFolder();
+    if (!std::ranges::all_of(files, [](auto const& file) { return QFileInfo(file).isDir(); })) {
+        if (!target.isEmpty())
+            transfer(target, isMove);
+        return;
+    }
+    // Once the drag is over
+    QTimer::singleShot(0, &parent, [&parent, at, library, files, target, transfer, changed] {
+        auto* menu = new QMenu(&parent);
+        menu->setAttribute(Qt::WA_DeleteOnClose);
+        auto* include = menu->addAction(library.Icon(), Tr("&Include in %1").arg(QString(library.name).replace(QLatin1Char('&'), QLatin1String("&&"))), &parent, [library, files, changed] {
+            Include(library, files);
+            changed();
+        });
+        include->setEnabled(std::ranges::any_of(files, [&](auto const& folder) { return !library.folders.contains(folder); }));
+        menu->setDefaultAction(include);
+        menu->addSeparator();
+        for (auto* action : { menu->addAction(Tr("&Copy here"), &parent, [transfer, target] { transfer(target, false); }), menu->addAction(Tr("&Move here"), &parent, [transfer, target] { transfer(target, true); }) })
+            action->setEnabled(!target.isEmpty() && std::ranges::none_of(files, [&](auto const& file) { return QFileInfo(file).absolutePath() == target; }));
+        menu->addSeparator();
+        menu->addAction(Tr("Cancel"));
+        menu->popup(at);
+    });
 }
 
 LibraryLocations::LibraryLocations(Library library, QWidget* parent)

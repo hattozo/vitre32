@@ -325,7 +325,7 @@ void OrbMenu::AddPlaces()
     add("control-panel", tr("Control Panel"), tr("Change settings and customize the functionality of your computer."), [] { RunOwn("FileManager", { QStringLiteral("control:/") }); });
     if (isSeven)
         add("printer", tr("Devices and Printers"), tr("View and manage devices, printers, and print jobs"), [] { RunOwn("FileManager", { QStringLiteral("control:/DevicesAndPrinters") }); });
-    add("preferences-desktop-default-applications", tr("Default Programs"), tr("Choose default programs for web browsing, e-mail, playing music, and other activities."), [] { RunOwn("Applets", { QStringLiteral("defaults") }); });
+    add("preferences-desktop-default-applications", tr("Default Programs"), tr("Choose default programs for web browsing, e-mail, playing music, and other activities."), [] { RunOwn("FileManager", { QStringLiteral("control:/DefaultPrograms") }); });
     add("help", tr("Help and Support"), tr("Find out about this desktop."), [] { ShowAboutDialog(); });
 
     }

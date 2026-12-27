@@ -111,8 +111,9 @@ LibraryBar::LibraryBar()
 
 void LibraryBar::Set(Library const& library, QString const& folder, QString const& arrangement)
 {
-    m_title->setText(folder.isEmpty() ? Tr("%1 library").arg(library.name) : folder);
-    m_includes->setText(folder.isEmpty() ? Tr("Includes:") : Tr("%1 library").arg(library.name));
+    // In a folder of the library, its name takes the place of the locations.
+    m_title->setText(Tr("%1 library").arg(library.name));
+    m_includes->setText(folder.isEmpty() ? Tr("Includes:") : folder);
     int const count = int(library.folders.size());
     static_cast<Word*>(m_locations)->Set(count == 1 ? Tr("1 location") : Tr("%1 locations").arg(count));
     m_locations->setVisible(folder.isEmpty());

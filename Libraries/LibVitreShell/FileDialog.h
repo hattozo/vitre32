@@ -101,6 +101,14 @@ private:
     void ShowContextMenu(QPoint);
     void NewFolder();
     void MoveToTrash();
+    // As in Explorer
+    void Copy(bool isCut);
+    void Paste();
+    void PasteInto(QString const& directory, QStringList const& files, bool isMove);
+    static bool CanPaste();
+    void Refresh();
+    void ShowProperties();
+    bool HandleDrop(QAbstractItemView&, QEvent&);
     void Accept();
     void Finish(QStringList const& files);
     QString WithSuffix(QString const& path) const;

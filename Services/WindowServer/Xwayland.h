@@ -10,6 +10,8 @@ struct wlr_xwayland_surface;
 
 namespace Vitre {
 
+class XClipboard;
+
 // Runs X11 programs through Xwayland.
 //
 // It starts together with Vitre32, and not on demand: Xwayland accepts programs
@@ -45,6 +47,7 @@ private:
     std::set<int> m_knownPrograms; // process ids
     WlListener m_readyListener;
     WlListener m_newSurface;
+    std::unique_ptr<XClipboard> m_clipboard;
 };
 
 }

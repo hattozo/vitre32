@@ -2,6 +2,7 @@
 #pragma once
 
 #include <LibVitreShell/FileIndex.h>
+#include <LibVitreShell/Thumbnails.h>
 
 #include <QAbstractScrollArea>
 #include <QHash>
@@ -20,6 +21,7 @@ class ResultList final : public QAbstractScrollArea {
     Q_OBJECT
 public:
     enum Column { Name, Path, Size, Modified };
+    enum class View { Details, ExtraLarge, Large, Medium }; // but for the first, pictures beside each other
 
     ResultList();
 
@@ -40,6 +42,9 @@ public:
     QStringList Selection() const;
     std::optional<Index::Row> CurrentRow() const;
     void SelectAll();
+    void SetView(View);
+    View CurrentView() const { return m_view; }
+    void SetZoom(int percent);
 
 Q_SIGNALS:
     void RowsWanted(quint32 first, quint32 count);
@@ -64,9 +69,15 @@ protected:
 
 private:
     static constexpr quint32 Page = 256;
+    // A line has one file, or as many pictures as fit beside each other.
     int RowHeight() const;
+    int PictureSize() const;
+    int CellWidth() const { return m_view == View::Details ? viewport()->width() : PictureSize() + (m_view == View::Medium ? 42 : 24); }
+    int PerLine() const { return m_view == View::Details ? 1 : std::max(1, viewport()->width() / CellWidth()); }
+    quint64 Lines() const { return (m_count + quint64(PerLine()) - 1) / quint64(PerLine()); }
     int VisibleRows() const { return std::max(1, viewport()->height() / RowHeight()); }
-    qint64 RowAt(int y) const; // or -1
+    qint64 RowAt(QPoint) const; // or -1
+    void PaintPictures(QPainter&);
     Index::Row const* RowOf(quint64 row) const;
     QIcon IconOf(Index::Row const&) const;
     void Arrange();
@@ -90,6 +101,9 @@ private:
     qint64 m_pressed { -1 }; // chosen already, so that dragging takes all
     Index::Sort m_sort { Index::Sort::Name };
     bool m_isDescending { false };
+    View m_view { View::Details };
+    Thumbnails m_thumbnails;
+    int m_usualFont;
     mutable QHash<QString, QIcon> m_icons; // by the ending
 };
 

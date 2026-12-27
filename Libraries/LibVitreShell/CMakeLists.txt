@@ -6,6 +6,8 @@ add_library(LibVitreShell STATIC
     About.cpp
     Banner.cpp
     Battery.cpp Brightness.cpp
+    AutoPlay.cpp CommandLink.cpp
+    FileClipboard.cpp
     FileDialog.cpp
     FileIndex.cpp
     FileModel.cpp
@@ -43,3 +45,4 @@ add_library(LibVitreShell STATIC
     WinePrograms.cpp)
 set_target_properties(LibVitreShell PROPERTIES OUTPUT_NAME Vitre32Shell AUTOMOC ON)
 target_link_libraries(LibVitreShell PUBLIC LibVitreCore LibVitreImport LibVitreIndex Qt6::Network Qt6::Widgets PRIVATE Qt6::DBus LibVitreQtTheme LibVitreWayland)
+target_compile_definitions(LibVitreShell PRIVATE VITRE_PROGRAM_DIR="${CMAKE_INSTALL_FULL_LIBEXECDIR}/Vitre32")

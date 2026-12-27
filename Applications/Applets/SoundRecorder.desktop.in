@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Sound Recorder
+Comment=Record sound and save it on your computer.
+Exec=@VITRE_EXEC@ recorder
+Icon=sound-recorder
+Categories=AudioVideo;Audio;
+StartupWMClass=org.vitre32.SoundRecorder
+OnlyShowIn=Vitre32;

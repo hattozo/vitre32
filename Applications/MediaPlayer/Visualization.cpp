@@ -11,7 +11,9 @@
 #include "Visualization.h"
 
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreShell/Banner.h>
 
+#include <QIcon>
 #include <QPainter>
 #include <QTimerEvent>
 
@@ -141,6 +143,16 @@ std::array<float, Visualization::Bars> Visualization::Spectrum(std::vector<float
     return bars;
 }
 
+// Versions before have a plain icon.
+void Visualization::DrawNote(QPainter& painter)
+{
+    int const side = std::min({ 128, contentsRect().width() - 8, contentsRect().height() - 8 });
+    QRect place(0, 0, side, side);
+    place.moveCenter(contentsRect().center());
+    if (side >= 16)
+        QIcon::fromTheme(QStringLiteral("audio-x-generic")).paint(&painter, place);
+}
+
 void Visualization::paintEvent(QPaintEvent* event)
 {
     {
@@ -151,7 +163,21 @@ void Visualization::paintEvent(QPaintEvent* event)
             PaintBars(painter);
         } else if (m_kind == Kind::Samples) {
             PaintSamples(painter);
-        } else if (!m_cover.isNull()) {
+        } else if (m_cover.isNull()) {
+            // What Windows Media Player 12 shows for music without one: a pane of glass
+            // with a note that fills the window like a cover
+            static auto const s_pane = ImportedBitmap("NowPlaying/NoCover");
+            static auto const s_back = ImportedBitmap("NowPlaying/NoCoverBack");
+            if (!s_pane.isNull() && !s_back.isNull()) {
+                painter.setRenderHint(QPainter::SmoothPixmapTransform);
+                painter.drawPixmap(contentsRect(), s_back);
+                QRect pane(QPoint(), s_pane.size().scaled(contentsRect().size(), Qt::KeepAspectRatio));
+                pane.moveCenter(contentsRect().center());
+                painter.drawPixmap(pane, s_pane);
+            } else {
+                DrawNote(painter);
+            }
+        } else {
             auto const size = m_cover.size().scaled(contentsRect().size(), Qt::KeepAspectRatio);
             QRect target(QPoint(), size);
             target.moveCenter(contentsRect().center());

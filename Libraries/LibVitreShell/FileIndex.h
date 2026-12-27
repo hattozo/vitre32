@@ -42,6 +42,7 @@ public:
 
     // Found() has the answer, but only to the last one.
     void Search(Request const&);
+    void Rebuild(); // all of it, from the disks
     void AskForRows(quint32 first, quint32 count); // of the last search
     quint64 Files() const { return m_files; }
     quint64 Folders() const { return m_folders; }

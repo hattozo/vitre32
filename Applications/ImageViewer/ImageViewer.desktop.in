@@ -10,3 +10,4 @@ StartupWMClass=org.vitre32.ImageViewer
 OnlyShowIn=Vitre32;
 X-Vitre32-Name-XP=Windows Picture and Fax Viewer
 X-Vitre32-Name-Vista=Windows Photo Gallery
+X-Vitre32-Name-7=Windows Photo Viewer

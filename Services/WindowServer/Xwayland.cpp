@@ -6,6 +6,7 @@
 #include "PopupEffects.h"
 #include "Output.h"
 #include "Toplevel.h"
+#include "XClipboard.h"
 
 #include <LibVitreCore/ProcessList.h>
 #include <LibVitreCore/Sound.h>
@@ -30,6 +31,7 @@ namespace {
 
 void Manage(Server&, wlr_xwayland_surface*);
 wlr_xwayland* s_xwayland; // there is only one
+XClipboard* s_clipboard { nullptr };
 
 // Shows a surface. The scene removes a surface's nodes by itself when the
 // surface is destroyed, which may happen before or after we hear of it.
@@ -471,6 +473,8 @@ private:
     void SendActivated(bool activated) override
     {
         wlr_xwayland_surface_activate(m_window, activated);
+        if (activated && s_clipboard)
+            s_clipboard->WindowActivated();
         if (activated)
             wlr_xwayland_surface_restack(m_window, nullptr, XCB_STACK_MODE_ABOVE);
     }
@@ -728,6 +732,9 @@ Xwayland::Xwayland(Server& server, wlr_xwayland* xwayland, std::function<void()>
     m_readyListener.Connect(xwayland->events.ready, [this, ready = std::move(ready)](void*) {
         m_ready = true;
         WindowShape::Start(m_xwayland);
+        m_server.GetInput().StartXPointer(m_xwayland->display_name);
+        m_clipboard = std::make_unique<XClipboard>(wl_display_get_event_loop(m_server.Display()), m_xwayland, m_server.GetInput().Seat());
+        s_clipboard = m_clipboard.get();
         UpdateWorkArea();
         // The pointer over X11 windows that don't choose one.
         if (auto* cursor = wlr_xcursor_manager_get_xcursor(m_server.GetInput().CursorTheme(), "default", 1)) {
@@ -740,6 +747,8 @@ Xwayland::Xwayland(Server& server, wlr_xwayland* xwayland, std::function<void()>
 
 Xwayland::~Xwayland()
 {
+    s_clipboard = nullptr;
+    m_clipboard.reset();
     m_newSurface.Disconnect();
     m_readyListener.Disconnect();
     wl_event_source_remove(m_primaryTimer);

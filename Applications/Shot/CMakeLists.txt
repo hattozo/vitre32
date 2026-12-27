@@ -9,7 +9,7 @@ add_executable(Shot
     SnippingTool.cpp)
 set_target_properties(Shot PROPERTIES AUTOMOC ON)
 target_compile_options(Shot PRIVATE -Wno-missing-field-initializers)
-target_link_libraries(Shot PRIVATE LibVitreCapture LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::Widgets PkgConfig::WaylandClient)
+target_link_libraries(Shot PRIVATE LibVitreExplorer LibVitreCapture LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::Widgets PkgConfig::WaylandClient)
 vitre_add_wayland_protocol(Shot CLIENT "${WAYLAND_PROTOCOLS_DIR}/staging/ext-data-control/ext-data-control-v1.xml")
 install(TARGETS Shot RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
 vitre_add_desktop_entry(Shot)

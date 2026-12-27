@@ -183,8 +183,9 @@ public:
         } static constexpr tools[] = {
             { QT_TR_NOOP("Device Manager"), "device-manager", "device-manager", "DeviceManager", QT_TR_NOOP("Hardware and its drivers") },
             { QT_TR_NOOP("Disk Cleanup"), "disk-cleanup", "drive-harddisk", "Applets cleanup", QT_TR_NOOP("Frees space on the disk") },
+            { QT_TR_NOOP("Event Viewer"), "event-viewer", "text-x-generic", "Applets events", QT_TR_NOOP("What programs have reported") },
             { QT_TR_NOOP("Performance Options"), "performance-options", "utilities-system-monitor", "Applets performance", QT_TR_NOOP("Looks or speed") },
-            { QT_TR_NOOP("Services"), "system-services", "system-run", "SystemMonitor -t services", QT_TR_NOOP("Programs in the background") },
+            { QT_TR_NOOP("Services"), "services-manager", "system-run", "Applets services", QT_TR_NOOP("Programs in the background") },
             { QT_TR_NOOP("System Information"), "system-information", "my-computer", "Applets sysinfo", QT_TR_NOOP("All about this computer") },
             { QT_TR_NOOP("Task Manager"), "utilities-system-monitor", "utilities-system-monitor", "SystemMonitor", QT_TR_NOOP("Programs that are running") },
         };

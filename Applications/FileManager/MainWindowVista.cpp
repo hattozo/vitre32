@@ -144,9 +144,11 @@ void MainWindow::CreateVistaPane()
     m_foldersTitle->setVisible(!isSeven);
     connect(m_links, &LinksPane::Chosen, this, [this](QString const& path) { Navigate(path); });
     connect(m_links, &LinksPane::Dropped, this, [this](QStringList const& files, QString const& place, bool move) {
-        auto const library = place.startsWith(ControlPlace) ? Library::FindPage(place.mid(ControlPlace.size())) : std::nullopt;
-        if (auto const folder = library ? library->SaveFolder() : place; folder.startsWith(QLatin1Char('/')))
-            Q_EMIT m_folders->Dropped(files, folder, move);
+        DropOn(*this, m_links->DroppedAt(), place, files, move, [this, files](QString const& folder, bool isMove) { Q_EMIT m_folders->Dropped(files, folder, isMove); }, [this] {
+            UpdateLinks();
+            if (Here().startsWith(LibrariesPlace) || IsLibrary())
+                m_refresh->trigger();
+        });
     });
     m_tree->setFrameStyle(QFrame::NoFrame);
     if (isSeven) {

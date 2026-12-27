@@ -36,10 +36,11 @@ public:
     QString Edition; // as in [Shell] Edition
     QString Iso;     // empty to go on without
     // Whether to change the login screen of the computer
-    enum class LoginChange { None, Enable, Disable } ChangeLogin { LoginChange::None };
+    enum class LoginChange { None, Enable, Disable, Match } ChangeLogin { LoginChange::None };
 
     // What the pages chose, and that this has been done.
     QLabel* m_finished; // the text of the last page
+    QCheckBox* m_logOff; // on it, if the new version can only be seen after that
     bool Save();
 
 private:
@@ -55,11 +56,13 @@ class VersionPage final : public QWizardPage {
     Q_OBJECT
 public:
     explicit VersionPage(SetupWizard&);
+    void initializePage() override;
     bool validatePage() override;
 
 private:
     SetupWizard& m_wizard;
     QList<QRadioButton*> m_choices;
+    QList<QLabel*> m_states; // of each: whether its files are here, or its ISO
 };
 
 class ArtworkPage final : public QWizardPage {
@@ -104,6 +107,7 @@ class LoginPage final : public QWizardPage {
     Q_OBJECT
 public:
     explicit LoginPage(SetupWizard&);
+    void initializePage() override;
     bool validatePage() override;
 
     // The program that does it. Empty if this is not installed or not possible.
@@ -113,6 +117,8 @@ private:
     SetupWizard& m_wizard;
     QRadioButton* m_use;
     QRadioButton* m_keep;
+    QRadioButton* m_match; // the version that was just chosen
+    QLabel* m_matchText;
     bool m_isOn;
 };
 

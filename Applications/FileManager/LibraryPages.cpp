@@ -2,11 +2,14 @@
 // The libraries of Windows 7. All places are measured in the original.
 #include "LibraryPages.h"
 
+#include "FileOperation.h"
+
 #include "VistaBars.h"
 #include "VistaViews.h"
 
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
+#include <LibVitreShell/FileClipboard.h>
 #include <LibVitreShell/HumanSize.h>
 #include <LibVitreShell/Launcher.h>
 #include <LibVitreShell/Places.h>
@@ -18,6 +21,8 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QDirIterator>
+#include <QDragEnterEvent>
+#include <QMimeData>
 #include <QFileDialog>
 #include <QFrame>
 #include <QKeyEvent>
@@ -56,6 +61,7 @@ public:
         setAccessibleName(m_library.name);
         setCheckable(true);
         setAutoExclusive(true);
+        setAcceptDrops(true);
         setAttribute(Qt::WA_Hover);
         resize(250, 58);
     }
@@ -63,6 +69,7 @@ public:
     std::function<void()> open;
     std::function<void(QPoint)> menu;
     std::function<void()> changed;
+    std::function<void(QPoint, QStringList const&, bool isMove)> dropped;
 
     void Rename()
     {
@@ -107,6 +114,17 @@ protected:
         painter.setPen(QColor(109, 109, 109));
         painter.drawText(area.translated(0, 16), Qt::AlignLeft | Qt::AlignVCenter, Tr("Library"));
     }
+    void dragEnterEvent(QDragEnterEvent* event) override
+    {
+        if (!FileClipboard::FilesOf(event->mimeData()).isEmpty())
+            event->acceptProposedAction();
+    }
+    void dropEvent(QDropEvent* event) override
+    {
+        event->acceptProposedAction();
+        if (dropped)
+            dropped(mapToGlobal(event->position().toPoint()), FileClipboard::FilesOf(event->mimeData()), event->dropAction() == Qt::MoveAction);
+    }
     void mouseDoubleClickEvent(QMouseEvent* event) override
     {
         if (event->button() == Qt::LeftButton && open)
@@ -146,6 +164,7 @@ public:
         Tint(*title, s_green);
         Tint(*text, s_gray);
         setFocusPolicy(Qt::ClickFocus);
+        setAcceptDrops(true);
         Fill();
     }
     bool HasPane() const override { return false; }
@@ -180,10 +199,31 @@ private:
                 Fill();
                 TellAll();
             };
+            tile->dropped = [this, page = library.Page()](QPoint at, QStringList const& files, bool isMove) { Drop(at, ControlPlace + page, files, isMove); };
             tile->show();
             m_tiles << tile;
         }
         updateGeometry();
+    }
+    void Drop(QPoint at, QString const& place, QStringList const& files, bool isMove)
+    {
+        DropOn(*this, at, place, files, isMove, [files](QString const& folder, bool isMove) { FileOperation::Start(isMove ? FileTransfer::Kind::Move : FileTransfer::Kind::Copy, files, folder); }, [this] {
+            // Not while a tile is still busy with the drop
+            QTimer::singleShot(0, this, [this] {
+                Fill();
+                TellAll();
+            });
+        });
+    }
+    void dragEnterEvent(QDragEnterEvent* event) override
+    {
+        if (CanDropOn(LibrariesPlace, FileClipboard::FilesOf(event->mimeData())))
+            event->acceptProposedAction();
+    }
+    void dropEvent(QDropEvent* event) override
+    {
+        event->acceptProposedAction();
+        Drop(mapToGlobal(event->position().toPoint()), LibrariesPlace, FileClipboard::FilesOf(event->mimeData()), event->dropAction() == Qt::MoveAction);
     }
     void OpenMenu(LibraryTile& tile, QPoint at)
     {
@@ -262,6 +302,7 @@ public:
         AddText(m_library.folders.isEmpty() ? Tr("No folders have been included in this library.") : Tr("None of the folders in this library can be found."), 84, 68, 460);
         auto* include = new QPushButton(Tr("Include a folder"), this);
         include->setGeometry(84, 105, 112, 23);
+        setAcceptDrops(true);
         connect(include, &QPushButton::clicked, this, [this] {
             if (!IncludeFolder(m_library, this))
                 return;
@@ -272,6 +313,22 @@ public:
     bool HasPane() const override { return false; }
 
 protected:
+    // What is dropped into an empty library can only be meant for it.
+    void dragEnterEvent(QDragEnterEvent* event) override
+    {
+        if (CanDropOn(LibrariesPlace, FileClipboard::FilesOf(event->mimeData())))
+            event->acceptProposedAction();
+    }
+    void dropEvent(QDropEvent* event) override
+    {
+        event->acceptProposedAction();
+        m_library.folders << FileClipboard::FilesOf(event->mimeData());
+        m_library.folders.removeDuplicates();
+        if (m_library.save.isEmpty())
+            m_library.save = m_library.folders.value(0);
+        Library::Save(m_library);
+        Q_EMIT Chosen(m_library.Page());
+    }
     void paintEvent(QPaintEvent* event) override
     {
         SettingsPage::paintEvent(event);

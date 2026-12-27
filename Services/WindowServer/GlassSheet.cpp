@@ -164,13 +164,14 @@ static Quad PlaceOf(Toplevel const& window)
     return Motion::Flat({ double(area.x + window.X()), double(area.y + window.Y()), double(area.width), double(area.height) });
 }
 
-void Peek::Show(Toplevel* only)
+void Peek::Show(Toplevel* only, bool isCycling)
 {
-    if (!m_server.HasGlass() || !m_server.GetSceneRenderer().CanDrawPictures() || m_server.IsCycling() || m_server.IsEnding())
+    if (!m_server.HasGlass() || !m_server.GetSceneRenderer().CanDrawPictures() || m_server.IsCycling() != isCycling || m_server.IsEnding())
         return;
     m_server.Motions().Clear(); // a window is only in one of them
     auto& renderer = m_server.GetSceneRenderer();
     m_isShown = true;
+    m_only = only;
     m_last = Clock::now();
     for (auto const& each : m_server.Toplevels()) {
         auto* window = each.get();
@@ -189,8 +190,7 @@ void Peek::Show(Toplevel* only)
         covered->picture = std::make_shared<Picture>(renderer, std::vector { tree }, window->PictureArea());
         covered->sheet = std::make_unique<GlassSheet>(m_server, tree->node.parent, GlassSheet::Kind::Peek);
         covered->node = std::make_unique<PictureNode>(renderer, tree->node.parent, covered->picture);
-        wlr_scene_node_place_above(covered->sheet->Node(), &tree->node);
-        wlr_scene_node_place_above(covered->node->Node(), covered->sheet->Node());
+        wlr_scene_node_place_above(covered->node->Node(), &tree->node);
         renderer.SetHidden(covered->hidden, true);
         m_windows.push_back(std::move(covered));
     }
@@ -199,19 +199,64 @@ void Peek::Show(Toplevel* only)
         front->goal = front->window == only ? 1 : 0;
         isThere = isThere || front->window == only;
     }
-    if (only && !isThere && only->IsMapped()) {
+    // One that is on the screen already shows itself, once those above it are glass. A second
+    // picture of it would make its translucent frame brighter.
+    if (only && !isThere && only->IsMapped() && !only->IsVisible()) {
         auto front = std::make_unique<Front>();
         front->window = only;
         front->picture = std::make_shared<Picture>(renderer, std::vector { only->Tree() }, only->PictureArea());
         // One that is minimized gives no new pictures.
         auto const* output = m_server.OutputUnderCursor();
-        bool const isGood = only->IsVisible() || (output && front->picture->Freeze(output->Area(), output->Handle()->scale, true));
+        bool const isGood = output && front->picture->Freeze(output->Area(), output->Handle()->scale, true);
         front->node = std::make_unique<PictureNode>(renderer, m_server.LayerTree(Layer::WindowsOnTop), front->picture);
         if (isGood)
             m_fronts.push_back(std::move(front));
     }
+    Arrange(only);
     m_server.DamageScreens();
     Advance();
+}
+
+// Whether the first of two is drawn after the other
+static bool IsAbove(wlr_scene_node* node, wlr_scene_node* other)
+{
+    auto const ancestors = [](wlr_scene_node* from) {
+        std::vector<wlr_scene_node*> path;
+        for (; from; from = from->parent ? &from->parent->node : nullptr)
+            path.insert(path.begin(), from);
+        return path;
+    };
+    auto const a = ancestors(node);
+    auto const b = ancestors(other);
+    std::size_t same = 0;
+    while (same < a.size() && same < b.size() && a[same] == b[same])
+        ++same;
+    if (same == 0 || same >= a.size() || same >= b.size())
+        return false;
+    wlr_scene_node* sibling = nullptr;
+    wl_list_for_each(sibling, &a[same]->parent->children, link)
+    {
+        if (sibling == a[same] || sibling == b[same])
+            return sibling == b[same];
+    }
+    return false;
+}
+
+// The glass of the windows above the one to look at lies below it, and that of all
+// others where they are.
+void Peek::Arrange(Toplevel* only)
+{
+    auto* seen = only && only->IsVisible() ? &only->Tree()->node : nullptr;
+    for (auto const& covered : m_windows) {
+        auto* sheet = covered->sheet->Node();
+        if (!sheet)
+            continue;
+        bool const isBelow = seen && covered->hidden != seen && IsAbove(covered->hidden, seen);
+        auto* beside = isBelow ? seen : covered->hidden;
+        if (sheet->parent != beside->parent)
+            wlr_scene_node_reparent(sheet, beside->parent);
+        isBelow ? wlr_scene_node_place_below(sheet, seen) : wlr_scene_node_place_above(sheet, covered->hidden);
+    }
 }
 
 void Peek::Hide()
@@ -267,6 +312,11 @@ void Peek::Advance()
 
 void Peek::Forget(Toplevel const& window)
 {
+    // There is nothing left to look at.
+    if (m_only == &window) {
+        m_only = nullptr;
+        Hide();
+    }
     for (auto const& covered : m_windows) {
         if (covered->window == &window)
             m_server.GetSceneRenderer().SetHidden(covered->hidden, false);

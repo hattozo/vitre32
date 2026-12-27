@@ -33,6 +33,7 @@
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreShell/About.h>
 #include <LibVitreShell/Banner.h>
+#include <LibVitreShell/FileClipboard.h>
 #include <LibVitreShell/HumanSize.h>
 #include <LibVitreShell/IconView.h>
 #include <LibVitreShell/MakeShortcuts.h>
@@ -83,8 +84,6 @@ namespace Vitre {
 
 static constexpr auto s_filter = QDir::AllEntries | QDir::NoDotAndDotDot | QDir::AllDirs | QDir::System;
 // What other file managers use to tell cutting from copying.
-static QString const s_kdeCut = QStringLiteral("application/x-kde-cutselection");
-static QString const s_gnomeFiles = QStringLiteral("x-special/gnome-copied-files");
 
 static void Remember(char const* key, int value)
 {
@@ -1668,20 +1667,7 @@ void MainWindow::CopyToClipboard(bool cut) { CopyToClipboard(cut, Selection()); 
 
 void MainWindow::CopyToClipboard(bool cut, QStringList const& files)
 {
-    QList<QUrl> urls;
-    QByteArray gnome = cut ? "cut" : "copy";
-    for (auto const& path : files) {
-        urls << QUrl::fromLocalFile(path);
-        gnome += '\n' + urls.last().toEncoded();
-    }
-    if (urls.isEmpty())
-        return;
-    auto* data = new QMimeData;
-    data->setUrls(urls);
-    data->setText(files.join(QLatin1Char('\n')));
-    data->setData(s_kdeCut, cut ? "1" : "0");
-    data->setData(s_gnomeFiles, gnome);
-    QApplication::clipboard()->setMimeData(data);
+    FileClipboard::Set(files, cut);
 }
 
 void MainWindow::PasteOnceActive()
@@ -1692,7 +1678,7 @@ void MainWindow::PasteOnceActive()
     }, Qt::SingleShotConnection);
 }
 
-static bool IsCut(QMimeData const& data) { return data.data(s_kdeCut) == "1" || data.data(s_gnomeFiles).startsWith("cut\n"); }
+using FileClipboard::IsCut;
 
 void MainWindow::ShowCut()
 {
@@ -2008,6 +1994,17 @@ void MainWindow::ShowContextMenu(QAbstractItemView& view, QPoint position)
             menu->addAction(m_openInTab);
         menu->setDefaultAction(m_run->isVisible() ? m_run : m_open);
         auto const file = m_model->fileInfo(index.siblingAtColumn(0));
+        // Since Windows XP
+        if (XdgPaths::IsSince("XP") && selected.size() == 1 && file.isFile() && Thumbnails::IsPicture(file)) {
+            menu->addAction(XdgPaths::IsSince("7") ? tr("Set as desktop &background") : tr("Set as Desktop &Background"), this, [this, path = file.absoluteFilePath()] {
+                auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+                settings.Set("Desktop", "Wallpaper", path.toStdString());
+                settings.Remove("Desktop", "Slides"); // or the next one takes its place
+                if (!settings.Save(XdgPaths::SettingsFile()))
+                    QMessageBox::warning(this, windowTitle(), tr("The wallpaper could not be set."));
+            });
+            menu->addAction(tr("&Edit"), this, [path = file.absoluteFilePath()] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/Paint"), path }); });
+        }
         if (!file.isDir() && !Launcher::IsLauncher(file)) {
             auto const programs = m_launcher.ProgramsFor(file);
             auto* with = menu->addMenu(tr("Open &With"));

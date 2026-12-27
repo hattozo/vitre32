@@ -42,7 +42,7 @@ private:
     void DrawMenuItem(QStyleOptionMenuItem const&, QPainter&, QWidget const*) const;
     void DrawSlider(QStyleOptionSlider const&, QPainter&, QWidget const*) const;
     bool DrawTab(QStyleOptionTab const&, QPainter&) const;
-    void DrawScrollBarPart(ControlElement, QStyleOptionSlider const&, QPainter&) const;
+    void DrawScrollBarPart(ControlElement, QStyleOptionSlider const&, QPainter&, QWidget const*) const;
     void DrawComboBox(QStyleOptionComboBox const&, QPainter&, QWidget const*) const;
     void DrawSpinBox(QStyleOptionSpinBox const&, QPainter&, QWidget const*) const;
     void DrawTreeBranch(QStyleOption const&, QPainter&) const;

@@ -2,6 +2,7 @@
 //   PackageManager [--updates | --install FILE | --search [TEXT]]
 #include "PackageWindow.h"
 
+#include <LibVitreExplorer/DialogFrame.h>
 #include <LibVitreWayland/OnlyOne.h>
 
 #include <QApplication>
@@ -12,6 +13,7 @@ int main(int argc, char** argv)
 {
     using namespace Vitre;
     QApplication app(argc, argv);
+    UseExplorerDialogs();
     app.setApplicationName(QStringLiteral("Package Manager"));
     app.setDesktopFileName(QStringLiteral("org.vitre32.PackageManager"));
     auto const wanted = app.arguments().mid(1).join(QLatin1Char(' '));

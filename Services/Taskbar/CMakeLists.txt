@@ -3,6 +3,7 @@ find_package(Qt6 REQUIRED COMPONENTS DBus Network)
 add_executable(Taskbar
     ActionApplet.cpp
     Applets.cpp
+    AutoPlayWindow.cpp
     BatteryApplet.cpp
     ButtonSorter.cpp
     ClockFlyout.cpp
@@ -43,5 +44,5 @@ add_executable(Taskbar
     WorkspacePicker.cpp
     "${PROJECT_SOURCE_DIR}/Applications/FileManager/TaskPane.cpp")
 set_target_properties(Taskbar PROPERTIES AUTOMOC ON)
-target_link_libraries(Taskbar PRIVATE LibVitreCapture LibVitreShell LibVitreWayland LibVitreQtTheme LibVitreExt Qt6::DBus Qt6::Network Qt6::Widgets)
+target_link_libraries(Taskbar PRIVATE LibVitreExplorer LibVitreCapture LibVitreShell LibVitreWayland LibVitreQtTheme LibVitreExt Qt6::DBus Qt6::Network Qt6::Widgets)
 install(TARGETS Taskbar RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")

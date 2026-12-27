@@ -32,8 +32,11 @@ namespace Vitre {
 //   Super+L                         lock the screen
 //   Super+Shift+S                   copy a part of the screen
 //   Super+drag                      move a window, or resize it with the right button
+class XPointer;
+
 class Input {
 public:
+    void StartXPointer(char const* display); // once Xwayland is ready
     explicit Input(Server&);
     ~Input();
     Input(Input const&) = delete;
@@ -210,6 +213,7 @@ private:
     // Games lock the pointer while they turn the camera, or keep it inside of
     // their window. This one applies now.
     wlr_relative_pointer_manager_v1* m_relativePointers;
+    std::unique_ptr<XPointer> m_xPointer; // null without Xwayland
     wlr_pointer_constraints_v1* m_constraints;
     wlr_pointer_constraint_v1* m_constraint { nullptr };
     // Where the last absolute device is, since a locked pointer does not follow.

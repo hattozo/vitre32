@@ -280,6 +280,8 @@ public:
     };
     void SetLinks(QList<Link>);
 
+    QPoint DroppedAt() const { return m_droppedAt; } // on the screen
+
 Q_SIGNALS:
     void Chosen(QString const& path);
     void Dropped(QStringList const& files, QString const& directory, bool move);
@@ -292,6 +294,13 @@ protected:
     void dragEnterEvent(QDragEnterEvent*) override;
     void dragMoveEvent(QDragMoveEvent*) override;
     void dropEvent(QDropEvent*) override;
+    void dragLeaveEvent(QDragLeaveEvent*) override
+    {
+        m_hovered = -1;
+        update();
+    }
+    QString PlaceOf(int row) const;
+    QPoint m_droppedAt;
 
 private:
     int At(QPoint) const;

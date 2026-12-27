@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=WordPad
+Comment=Creates and edits text documents with complex formatting.
+Exec=@VITRE_EXEC@ %F
+Icon=accessories-word-processor
+Categories=Utility;TextEditor;
+MimeType=application/rtf;text/rtf;
+StartupWMClass=org.vitre32.WordPad
+OnlyShowIn=Vitre32;

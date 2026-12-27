@@ -154,6 +154,9 @@ private Q_SLOTS:
         Write(helper, "#!/bin/sh\necho " + status + "\n");
         QFile::setPermissions(helper, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
         qputenv("VITRE_TEST_LOGIN_HELPER", helper.toUtf8());
+        auto const shared = m_directory.filePath("shared.ini");
+        Write(shared, "[Shell]\nEdition=2000\n");
+        qputenv("VITRE_TEST_LOGIN_SETTINGS", shared.toUtf8());
         QFile::remove(m_directory.filePath("arguments"));
         Write(m_directory.filePath("data/Vitre32/Windows/2000/Manifest.ini"), "[Import]\nEdition=2000\n");
         for (bool const change : { false, true }) {
@@ -163,7 +166,8 @@ private Q_SLOTS:
                 wizard.next();
             QCOMPARE(wizard.currentId(), int(SetupWizard::Login));
             // What is there now is chosen, so that nothing changes by accident.
-            auto const choices = wizard.currentPage()->findChildren<QRadioButton*>();
+            auto choices = wizard.currentPage()->findChildren<QRadioButton*>();
+            choices.removeIf([&](auto const* choice) { return !choice->isVisibleTo(&wizard); });
             QCOMPARE(choices.first()->isChecked(), status == "on");
             if (!change) {
                 wizard.next();
@@ -185,6 +189,40 @@ private Q_SLOTS:
             QCOMPARE(arguments.contains("data/Vitre32/Windows/2000"), status == "off");
         }
         qunsetenv("VITRE_TEST_LOGIN_HELPER");
+    }
+
+    // Whoever chooses another version needn't change the login screen by hand.
+    void changesTheLoginScreenToo()
+    {
+        if (!QFileInfo(QStringLiteral("/run/systemd/system")).isDir())
+            QSKIP("only with systemd");
+        auto const helper = m_directory.filePath("bin/SetUpLogin");
+        Write(helper, "#!/bin/sh\necho on\n");
+        QFile::setPermissions(helper, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        qputenv("VITRE_TEST_LOGIN_HELPER", helper.toUtf8());
+        auto const shared = m_directory.filePath("shared.ini");
+        Write(shared, "[Shell]\nEdition=XP\n");
+        qputenv("VITRE_TEST_LOGIN_SETTINGS", shared.toUtf8());
+        QFile::remove(m_directory.filePath("arguments"));
+        Write(m_directory.filePath("data/Vitre32/Windows/2000/Manifest.ini"), "[Import]\nEdition=2000\n");
+        SetupWizard wizard;
+        wizard.show();
+        for (int i = 0; i < 10 && wizard.currentId() != int(SetupWizard::Login); ++i)
+            wizard.next();
+        QCOMPARE(wizard.currentId(), int(SetupWizard::Login));
+        auto const choices = wizard.currentPage()->findChildren<QRadioButton*>();
+        auto const chosen = std::ranges::find_if(choices, [](auto const* choice) { return choice->isChecked(); });
+        QVERIFY(chosen != choices.end() && (*chosen)->text().contains("Windows 2000"));
+        wizard.next();
+        QCOMPARE(wizard.currentId(), int(SetupWizard::Sharing));
+        wizard.currentPage()->findChild<QLineEdit*>()->setText("secret");
+        wizard.button(QWizard::NextButton)->click();
+        QTRY_COMPARE(wizard.currentId(), int(SetupWizard::Finished));
+        QFile file(m_directory.filePath("arguments"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QVERIFY(file.readAll().contains("ImportWindows --share " + m_directory.filePath("data/Vitre32/Windows/2000").toUtf8()));
+        qunsetenv("VITRE_TEST_LOGIN_HELPER");
+        qunsetenv("VITRE_TEST_LOGIN_SETTINGS");
     }
 };
 

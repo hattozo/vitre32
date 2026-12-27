@@ -49,6 +49,7 @@ private:
     std::vector<Id> m_userRoots;     // with the mutex of the tree
     std::uint64_t m_epoch { 0 };     // the same; numbers of entries are other ones after each
     std::atomic<bool> m_isStopping { false };
+    std::atomic<bool> m_isForgotten { false }; // the index, by the wish of the user
     std::atomic<bool> m_isReady { false };
     int m_wake[2] { -1, -1 };
 

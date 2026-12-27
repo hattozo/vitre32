@@ -63,6 +63,9 @@ static void CheckImport(Result const& result)
             CHECK(fs::exists(root / file));
     }
     if (result.edition == "7") {
+        // Names of a line of Vista whose others are new here
+        for (auto const* icon : { "category-appearance", "category-performance", "image-viewer", "autoplay", "event-viewer" })
+            CHECK(fs::exists(root / "Icons/Vitre32-7/32x32" / (std::string(icon) + ".png")));
         // The one that everybody knows is in a library, and only a short one is an event.
         CHECK(fs::file_size(root / "StartSound.wav") > 500000);
         auto const sounds = Vitre::ConfigFile::Load(root / "SoundSchemes/Windows Default.ini");

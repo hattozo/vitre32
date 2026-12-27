@@ -1742,6 +1742,8 @@ SettingsPage* SettingsPage::Make(QString const& page, QWidget* parent)
         return new PlanPage(parent);
     if (page == QLatin1String("LoginScreen"))
         return new LoginPage(parent);
+    if (auto* made = MakeDefaultsPage(page, parent))
+        return made;
     if (XdgPaths::IsSince("7")) {
         for (auto* make : { &MakeActionPage, &MakeDisplayPage, &MakeAccessPage, &MakePlacePage, &MakeAccountPage }) {
             if (auto* made = make(page, parent))

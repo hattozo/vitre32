@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "VistaBars.h"
 
+#include "LibraryLocations.h"
+
 #include "VistaViews.h"
 
 #include <LibVitreCore/ConfigFile.h>
@@ -8,6 +10,7 @@
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/SmallButtons.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
+#include <LibVitreShell/FileClipboard.h>
 #include <LibVitreShell/Banner.h>
 #include <LibVitreShell/Places.h>
 #include <LibVitreTheme/GlassFrame.h>
@@ -855,7 +858,7 @@ void CommandBar::Arrange()
     int x = isSeven ? 8 : 2;
     int const viewsWidth = 28 + GlyphWidth;
     int const viewsAt = width() - 129; // before the preview pane and the help
-    int const end = isSeven ? viewsAt - 8 : width() - 40;
+    int const end = isSeven ? (m_withPopup < 0 ? width() - 46 : viewsAt - 8) : width() - 40;
     m_more = {};
     for (auto const& command : m_commands) {
         int const text = fontMetrics().horizontalAdvance(command.text);
@@ -1328,26 +1331,35 @@ void LinksPane::dragEnterEvent(QDragEnterEvent* event)
         event->acceptProposedAction();
 }
 
+// What a row stands for if something is dropped on it
+QString LinksPane::PlaceOf(int row) const
+{
+    if (row < 0)
+        return {};
+    // Only the heading of the favorites leads nowhere.
+    return m_links[row].isHeading && m_links[row].path.isEmpty() ? FavoritesPlace : m_links[row].path;
+}
+
 void LinksPane::dragMoveEvent(QDragMoveEvent* event)
 {
-    m_hovered = At(event->position().toPoint());
+    int const row = At(event->position().toPoint());
+    bool const canDrop = CanDropOn(PlaceOf(row), FileClipboard::FilesOf(event->mimeData()));
+    m_hovered = canDrop ? row : -1;
     update();
-    bool const canDrop = m_hovered >= 0 && (m_links[m_hovered].path.startsWith(QLatin1Char('/')) || m_links[m_hovered].path.startsWith(ControlPlace + QStringLiteral("Library-")));
     canDrop ? event->acceptProposedAction() : event->ignore();
 }
 
 void LinksPane::dropEvent(QDropEvent* event)
 {
-    int const row = At(event->position().toPoint());
-    QStringList files;
-    for (auto const& url : event->mimeData()->urls()) {
-        if (url.isLocalFile())
-            files << url.toLocalFile();
-    }
-    if (row < 0 || files.isEmpty() || !(m_links[row].path.startsWith(QLatin1Char('/')) || m_links[row].path.startsWith(ControlPlace + QStringLiteral("Library-"))))
+    auto const place = PlaceOf(At(event->position().toPoint()));
+    auto const files = FileClipboard::FilesOf(event->mimeData());
+    m_hovered = -1;
+    update();
+    if (!CanDropOn(place, files))
         return;
     event->acceptProposedAction();
-    Q_EMIT Dropped(files, m_links[row].path, event->dropAction() == Qt::MoveAction);
+    m_droppedAt = mapToGlobal(event->position().toPoint());
+    Q_EMIT Dropped(files, place, event->dropAction() == Qt::MoveAction);
 }
 
 // FoldersTitle

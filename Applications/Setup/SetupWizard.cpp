@@ -5,12 +5,15 @@
 #include <LibVitreCore/NextSession.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreImport/Importer.h>
+#include <LibVitreImport/Share.h>
 #include <LibVitreTheme/Theme.h>
 
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
+#include <QDBusConnection>
+#include <QDBusMessage>
 #include <QDir>
 #include <QDirIterator>
 #include <QFileDialog>
@@ -37,11 +40,12 @@ static constexpr struct {
     char const* edition;
     char const* name;
     char const* description;
+    char const* needed;
 } s_editions[] = {
-    { "2000", QT_TRANSLATE_NOOP("Setup", "Windows &2000"), QT_TRANSLATE_NOOP("Setup", "The classic look, with all of its color schemes. Also works without an ISO.") },
-    { "XP", QT_TRANSLATE_NOOP("Setup", "Windows &XP"), QT_TRANSLATE_NOOP("Setup", "The colorful Luna style. Needs the ISO of Windows XP.") },
-    { "Vista", QT_TRANSLATE_NOOP("Setup", "Windows &Vista"), QT_TRANSLATE_NOOP("Setup", "The first Aero style, with windows of glass. Needs the ISO of Windows Vista.") },
-    { "7", QT_TRANSLATE_NOOP("Setup", "Windows &7"), QT_TRANSLATE_NOOP("Setup", "Aero with large taskbar icons. Needs its ISO.") },
+    { "2000", QT_TRANSLATE_NOOP("Setup", "Windows &2000"), QT_TRANSLATE_NOOP("Setup", "The classic look, with all of its color schemes."), QT_TRANSLATE_NOOP("Setup", "Also works without an ISO.") },
+    { "XP", QT_TRANSLATE_NOOP("Setup", "Windows &XP"), QT_TRANSLATE_NOOP("Setup", "The colorful Luna style."), QT_TRANSLATE_NOOP("Setup", "Needs the ISO of Windows XP.") },
+    { "Vista", QT_TRANSLATE_NOOP("Setup", "Windows &Vista"), QT_TRANSLATE_NOOP("Setup", "The first Aero style, with windows of glass."), QT_TRANSLATE_NOOP("Setup", "Needs the ISO of Windows Vista.") },
+    { "7", QT_TRANSLATE_NOOP("Setup", "Windows &7"), QT_TRANSLATE_NOOP("Setup", "Aero with large taskbar icons."), QT_TRANSLATE_NOOP("Setup", "Needs the ISO of Windows 7.") },
 };
 
 static QString Tr(char const* text) { return QCoreApplication::translate("Setup", text); }
@@ -123,6 +127,9 @@ SetupWizard::SetupWizard(Purpose purpose)
     auto* finished = IsForLoginScreen() ? text(tr("The Login Screen Is Ready"), tr("It now looks like your copy of Windows.\n\nTo close this wizard and see it, click Finish.")) : text(tr("Setup Is Complete"), tr("Your desktop is ready.\n\nEverything can be changed later in the Control Panel, where you also find this wizard.\n\nTo close this wizard, click Finish."));
     finished->setFinalPage(true);
     m_finished = finished->findChild<QLabel*>();
+    m_logOff = new QCheckBox(tr("&Log off now, to see it at once"));
+    m_logOff->hide();
+    static_cast<QVBoxLayout*>(finished->layout())->insertWidget(1, m_logOff);
     setPage(Finished, finished);
     setFixedSize(503, 392);
 }
@@ -157,8 +164,10 @@ static bool IsFirst() { return qEnvironmentVariableIsSet("VITRE_FIRST_SETUP"); }
 void SetupWizard::initializePage(int id)
 {
     QWizard::initializePage(id);
-    if (id == Finished && !IsForLoginScreen() && !IsFirst() && Edition != QString::fromStdString(XdgPaths::Edition()))
-        m_finished->setText(tr("%1 appears the next time that you log on.\n\nUntil then, your desktop stays as it is. Log off when it suits you.\n\nTo close this wizard, click Finish.").arg(NameOf(Edition)));
+    if (id == Finished && !IsForLoginScreen() && !IsFirst() && Edition != QString::fromStdString(XdgPaths::Edition())) {
+        m_finished->setText(tr("%1 appears the next time that you log on.\n\nUntil then, your desktop stays as it is.\n\nTo close this wizard, click Finish.").arg(NameOf(Edition)));
+        m_logOff->show();
+    }
 }
 
 bool SetupWizard::Save()
@@ -191,6 +200,9 @@ void SetupWizard::accept()
         QMessageBox::warning(this, windowTitle(), tr("%1 could not be saved.").arg(QString::fromStdString(XdgPaths::SettingsFile().string())));
         return;
     }
+    // The taskbar asks the programs to close, so nothing that isn't saved gets lost.
+    if (m_logOff->isVisibleTo(this) && m_logOff->isChecked())
+        QDBusConnection::sessionBus().call(QDBusMessage::createMethodCall(QStringLiteral("org.vitre32.Taskbar"), QStringLiteral("/Session"), QStringLiteral("org.vitre32.Session"), QStringLiteral("LogOff")), QDBus::NoBlock);
     QWizard::accept();
 }
 
@@ -230,7 +242,8 @@ VersionPage::VersionPage(SetupWizard& wizard)
         choice->setProperty("edition", edition);
         choice->setEnabled(supported);
         choice->setChecked(supported && edition == wizard.Edition);
-        auto* description = new QLabel(supported ? Tr(entry.description) : tr("%1 Not available yet.").arg(Tr(entry.description)));
+        auto* description = new QLabel;
+        m_states << description;
         description->setIndent(19);
         description->setEnabled(supported);
         layout->addWidget(choice);
@@ -239,6 +252,30 @@ VersionPage::VersionPage(SetupWizard& wizard)
         m_choices << choice;
     }
     layout->addStretch(1);
+}
+
+// Says what is there already, first by the files that were copied and then by the ISOs
+void VersionPage::initializePage()
+{
+    auto const isHere = [](QString const& edition) { return IsImported(edition) || XdgPaths::FindImport(edition.toStdString()); };
+    for (qsizetype i = 0; i < m_states.size(); ++i) {
+        auto const& entry = s_editions[i];
+        bool const supported = Import::IsReady(entry.edition);
+        m_states[i]->setText(Tr(entry.description) + QLatin1Char(' ') + (!supported ? tr("Not available yet.") : isHere(QLatin1String(entry.edition)) ? tr("Ready, as its files were copied before.") : Tr(entry.needed)));
+    }
+    InBackground(
+        this, [] {
+            QStringList found;
+            for (auto const& path : FindIsoFiles())
+                found << QString::fromStdString(Import::Identify(path.toStdString()));
+            return found;
+        },
+        [this, isHere](QStringList const& found) {
+            for (qsizetype i = 0; i < m_states.size(); ++i) {
+                if (found.contains(QLatin1String(s_editions[i].edition)) && Import::IsReady(s_editions[i].edition) && !isHere(QLatin1String(s_editions[i].edition)))
+                    m_states[i]->setText(Tr(s_editions[i].description) + QLatin1Char(' ') + tr("Its ISO is on this computer."));
+            }
+        });
 }
 
 bool VersionPage::validatePage()
@@ -470,6 +507,7 @@ LoginPage::LoginPage(SetupWizard& wizard)
     : m_wizard(wizard)
     , m_use(new QRadioButton(tr("&Use the login screen of Vitre32")))
     , m_keep(new QRadioButton)
+    , m_match(new QRadioButton)
 {
     setTitle(tr("Login Screen"));
     setSubTitle(tr("What should this computer show before anyone has logged on?"));
@@ -479,6 +517,8 @@ LoginPage::LoginPage(SetupWizard& wizard)
         status.waitForFinished(3000);
     }
     m_isOn = status.readAllStandardOutput().trimmed() == "on";
+    if (m_isOn)
+        m_use->setText(tr("&Leave it as it is"));
     m_keep->setText(m_isOn ? tr("&Go back to the one from before") : tr("&Keep the one that is there now"));
     (m_isOn ? m_use : m_keep)->setChecked(true);
     auto* layout = new QVBoxLayout(this);
@@ -490,9 +530,11 @@ LoginPage::LoginPage(SetupWizard& wizard)
         description->setIndent(19);
         layout->addWidget(description);
         layout->addSpacing(8);
+        return description;
     };
+    m_matchText = add(m_match, tr("With the artwork of the version that you have just chosen."));
     bool const hasGreetd = !QStandardPaths::findExecutable(QStringLiteral("greetd")).isEmpty();
-    add(m_use, tr("\"Log On to Windows\", for all users of this computer, with the artwork from your ISO. Other desktops can still be chosen there.")
+    add(m_use, m_isOn ? tr("The login screen of Vitre32 can also be changed later in the Control Panel.") : tr("\"Log On to Windows\", for all users of this computer, with the artwork from your ISO. Other desktops can still be chosen there.")
             + (hasGreetd || m_isOn ? QString() : tr(" This also installs greetd, which checks the passwords.")));
     add(m_keep, m_isOn ? tr("Turns greetd off again.") : tr("Nothing changes. You can run this wizard again later."));
     layout->addStretch(1);
@@ -502,9 +544,37 @@ LoginPage::LoginPage(SetupWizard& wizard)
     layout->addWidget(note);
 }
 
+// What the login screen looks like now
+static QString LoginEdition()
+{
+    auto const file = qEnvironmentVariable("VITRE_TEST_LOGIN_SETTINGS", QString::fromLatin1(Import::LoginSettings));
+    return QString::fromStdString(ConfigFile::Load(file.toStdString()).value_or(ConfigFile {}).Get("Shell", "Edition").value_or("2000"));
+}
+
+// Whoever changes the version most likely wants to see the same before the logon.
+void LoginPage::initializePage()
+{
+    auto const now = LoginEdition();
+    bool const canMatch = m_isOn && IsImported(m_wizard.Edition) && now != m_wizard.Edition;
+    m_match->setVisible(canMatch);
+    m_matchText->setVisible(canMatch);
+    if (!canMatch) {
+        if (m_match->isChecked())
+            m_use->setChecked(true);
+        return;
+    }
+    m_match->setText(tr("&Make it look like %1, too").arg(NameOf(m_wizard.Edition)));
+    m_use->setText(tr("&Leave it as it is (%1)").arg(NameOf(now)));
+    m_match->setChecked(true);
+}
+
 bool LoginPage::validatePage()
 {
     using Change = SetupWizard::LoginChange;
+    if (m_match->isChecked()) {
+        m_wizard.ChangeLogin = Change::Match;
+        return m_wizard.Save();
+    }
     m_wizard.ChangeLogin = m_use->isChecked() == m_isOn ? Change::None : m_isOn ? Change::Disable : Change::Enable;
     // The login screen gets the keyboard that was just chosen.
     return m_wizard.ChangeLogin != Change::Enable || m_wizard.Save();
@@ -612,7 +682,7 @@ void SharingPage::Ended(bool worked)
     // Our own program says what went wrong, and sudo is the reason otherwise.
     auto const said = QString::fromLocal8Bit(m_process.readAllStandardError());
     auto ours = said.indexOf(QLatin1String("ImportWindows: "));
-    if (m_wizard.ChangeLogin != SetupWizard::LoginChange::None)
+    if (m_wizard.ChangeLogin == SetupWizard::LoginChange::Enable || m_wizard.ChangeLogin == SetupWizard::LoginChange::Disable)
         ours = said.lastIndexOf(QLatin1String("SetUpLogin: "));
     m_status->setText(ours >= 0 ? tr("This did not work, and nothing was changed: %1").arg(said.mid(said.indexOf(QLatin1Char(' '), ours) + 1).trimmed())
                                 : tr("The password is wrong, or you may not administer this computer. Letters in passwords must be typed using the correct case."));

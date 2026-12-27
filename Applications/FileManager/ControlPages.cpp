@@ -86,6 +86,11 @@ static constexpr struct {
     { "ChangeAccountName", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Rename Account"), "" },
     { "ChangeAccountType", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Change Account Type"), "" },
     { "DeleteAccount", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Delete Account"), "" },
+    { "DefaultPrograms", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Default Programs"), "" },
+    { "SetDefaultPrograms", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Set Default Programs"), "" },
+    { "SetAssociations", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Set Associations"), "" },
+    { "SetProgramAssociations", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Set Program Associations"), "" },
+    { "AutoPlay", QT_TRANSLATE_NOOP("Vitre::ControlPages", "AutoPlay"), "" },
     // Since Windows 7
     { "AllItems", QT_TRANSLATE_NOOP("Vitre::ControlPages", "All Control Panel Items"), "" },
     { "ActionCenter", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Action Center"), "" },
@@ -106,16 +111,31 @@ static constexpr struct {
 static constexpr int CategoryCount = 10;
 static constexpr int InFirstColumn = 5;
 
+// Windows 7 has put two categories together, and renamed another one.
+static char const* NewNameOf(QString const& id)
+{
+    if (!IsSeven())
+        return nullptr;
+    return id == QLatin1String("system") ? QT_TRANSLATE_NOOP("Vitre::ControlPages", "System and Security") : id == QLatin1String("users") ? QT_TRANSLATE_NOOP("Vitre::ControlPages", "User Accounts and Family Safety") : nullptr;
+}
+
 QList<ControlPages::Category> ControlPages::Categories()
 {
     QList<Category> all;
-    for (int i = 0; i < CategoryCount; ++i)
-        all << Category { QLatin1String(s_pages[i].id), tr(s_pages[i].name), QIcon::fromTheme(QLatin1String(s_pages[i].icon), QIcon::fromTheme(QStringLiteral("control-panel"))) };
+    for (int i = 0; i < CategoryCount; ++i) {
+        QString const id = QLatin1String(s_pages[i].id);
+        if (IsSeven() && id == QLatin1String("security"))
+            continue;
+        auto const* name = NewNameOf(id);
+        all << Category { id, tr(name ? name : s_pages[i].name), QIcon::fromTheme(QLatin1String(s_pages[i].icon), QIcon::fromTheme(QStringLiteral("control-panel"))) };
+    }
     return all;
 }
 
 QString ControlPages::NameOf(QString const& id)
 {
+    if (auto const* name = NewNameOf(id))
+        return tr(name);
     for (auto const& page : s_pages) {
         if (id == QLatin1String(page.id))
             return tr(page.name);
@@ -174,6 +194,9 @@ QString ControlPages::ParentOf(QString const& page)
         return QStringLiteral("Libraries");
     static QHash<QString, QString> const s_parents {
         { QStringLiteral("ActionCenterSettings"), QStringLiteral("ActionCenter") },
+        { QStringLiteral("SetDefaultPrograms"), QStringLiteral("DefaultPrograms") },
+        { QStringLiteral("SetAssociations"), QStringLiteral("DefaultPrograms") },
+        { QStringLiteral("SetProgramAssociations"), QStringLiteral("SetDefaultPrograms") },
         { QStringLiteral("ScreenResolution"), QStringLiteral("Display") },
         { QStringLiteral("WindowColor"), QStringLiteral("Personalization") },
         { QStringLiteral("DesktopBackground"), QStringLiteral("Personalization") },
@@ -199,6 +222,7 @@ QIcon ControlPages::IconOf(QString const& page)
         { QStringLiteral("ActionCenter"), "action-center" }, { QStringLiteral("Display"), "display-settings" }, { QStringLiteral("Personalization"), "preferences-desktop-theme" },
         { QStringLiteral("EaseOfAccess"), "preferences-desktop-accessibility" }, { QStringLiteral("NetworkCenter"), "network-workgroup" }, { QStringLiteral("SystemInformation"), "my-computer" },
         { QStringLiteral("DevicesAndPrinters"), "printer" }, { QStringLiteral("NotificationAreaIcons"), "notification-icons" }, { QStringLiteral("SystemIcons"), "notification-icons" },
+        { QStringLiteral("DefaultPrograms"), "preferences-desktop-default-applications" }, { QStringLiteral("AutoPlay"), "autoplay" },
     };
     if (auto const library = Library::FindPage(page))
         return library->Icon();
@@ -306,7 +330,8 @@ QList<ControlPages::Applet> ControlPages::Applets() const
             { { tr("Change what the power buttons do"), run("Applets", "power") }, { tr("Change when the computer sleeps"), self->Page("PlanSettings") } } },
         { "system", tr("Device Manager"), icon("device-manager"), run("DeviceManager"), { { tr("View hardware and devices"), run("DeviceManager"), true } } },
         { "system", tr("Administrative Tools"), icon("administrative-tools"), self->Page("AdministrativeTools"),
-            { { tr("Free up disk space"), run("Applets", "cleanup") }, { tr("Adjust the appearance and performance of Windows"), run("Applets", "performance") }, { tr("View system information"), run("Applets", "sysinfo") } } },
+            { { tr("Free up disk space"), run("Applets", "cleanup") }, { tr("Adjust the appearance and performance of Windows"), run("Applets", "performance") }, { tr("View system information"), run("Applets", "sysinfo") }, { tr("View event logs"), run("Applets", "events") }, { tr("View local services"), run("Applets", "services") } } },
+        { "system", tr("Indexing Options"), QIcon::fromTheme(QStringLiteral("indexing-options"), icon("system-search")), run("Applets", "indexing"), { { tr("Change how Windows searches"), run("Applets", "indexing") } } },
         { "hardware", tr("Game Controllers"), QIcon::fromTheme(QStringLiteral("game-controllers"), icon("input-gaming")), run("Applets", "controllers"), { { tr("Set up USB game controllers"), run("Applets", "controllers") } } },
         { "system", tr("Task Manager"), icon("utilities-system-monitor"), run("SystemMonitor"), { { tr("See which programs use the computer"), run("SystemMonitor") } } },
         { "security", tr("Updates"), icon("system-software-update"), run("PackageManager"), { { tr("Check for updates"), run("PackageManager") } } },
@@ -320,10 +345,11 @@ QList<ControlPages::Applet> ControlPages::Applets() const
         { "hardware", tr("Sound"), icon("preferences-desktop-sound"), run("SoundSettings"), { { tr("Adjust system volume"), run("VolumeMixer") }, { tr("Change system sounds"), run("SoundSettings") } } },
         { "hardware", tr("Device Manager"), icon("device-manager"), run("DeviceManager"), { { tr("View hardware and devices"), run("DeviceManager"), true } } },
         { "programs", tr("Programs and Features"), icon("add-remove-programs"), run("PackageManager"), { { tr("Uninstall a program"), run("PackageManager") }, { tr("Install a program"), run("PackageManager") } } },
-        { "programs", tr("Default Programs"), icon("preferences-desktop-default-applications"), run("Applets", "defaults"), { { tr("Set your default programs"), run("Applets", "defaults") }, { tr("Make a file type always open in a specific program"), folders } } },
+        { "programs", tr("Default Programs"), icon("preferences-desktop-default-applications"), self->Page("DefaultPrograms"), { { tr("Set your default programs"), self->Page("SetDefaultPrograms") }, { tr("Make a file type always open in a specific program"), self->Page("SetAssociations") }, { tr("Change default settings for media or devices"), self->Page("AutoPlay") } } },
+        { "hardware", tr("AutoPlay"), QIcon::fromTheme(QStringLiteral("autoplay"), icon("media-optical")), self->Page("AutoPlay"), { { tr("Change default settings for media or devices"), self->Page("AutoPlay") }, { tr("Play CDs or other media automatically"), self->Page("AutoPlay") } } },
         { "users", tr("User Accounts"), icon("system-users"), self->Page("UserAccounts"), { { tr("Change your account picture"), self->Page("ChangePicture") }, { tr("Add or remove user accounts"), self->Page("ManageAccounts"), true } } },
         { "appearance", tr("Personalization"), icon("preferences-desktop-theme"), self->Page("Personalization"),
-            { { tr("Change desktop background"), isSeven ? self->Page("DesktopBackground") : display("background") }, { tr("Customize colors"), colors }, { tr("Adjust screen resolution"), isSeven ? self->Page("ScreenResolution") : display("settings") }, { tr("Change screen saver"), display("screensaver") } } },
+            { { tr("Change the theme"), self->Page("Personalization") }, { tr("Change desktop background"), isSeven ? self->Page("DesktopBackground") : display("background") }, { tr("Customize colors"), colors }, { tr("Adjust screen resolution"), isSeven ? self->Page("ScreenResolution") : display("settings") }, { tr("Change screen saver"), display("screensaver") } } },
         { "appearance", tr("Login Screen"), icon("system-users"), self->Page("LoginScreen"), { { tr("Change the background and version of the login screen"), self->Page("LoginScreen"), true } } },
         { "appearance", tr("Taskbar and Start Menu"), icon("taskbar-settings"), run("TaskbarSettings"), { { tr("Customize the Start menu"), run("TaskbarSettings") }, { tr("Change the clock"), run("TaskbarSettings") } } },
         { "appearance", tr("Folder Options"), icon("folder-options"), folders, { { tr("Specify single- or double-click to open"), folders }, { tr("Show hidden files and folders"), folders } } },
@@ -338,13 +364,21 @@ QList<ControlPages::Applet> ControlPages::Applets() const
         all << Applet { "hardware", tr("Windows Mobility Center"), QIcon::fromTheme(QStringLiteral("mobility-center"), QIcon::fromTheme(QStringLiteral("power-options"))), run("Applets", "mobility"), { { tr("Adjust commonly used mobility settings"), run("Applets", "mobility") }, { tr("Adjust screen brightness"), self->Page("PowerOptions") } } };
     }
     if (isSeven) {
-        all.prepend({ "security", tr("Action Center"), icon("action-center"), self->Page("ActionCenter"), { { tr("Review your computer's status and resolve issues"), self->Page("ActionCenter") } } });
-        all.prepend({ "system", tr("Action Center"), icon("action-center"), self->Page("ActionCenter"), { { tr("Review your computer's status and resolve issues"), self->Page("ActionCenter") } } });
+        all.prepend({ "security", tr("Action Center"), icon("action-center"), self->Page("ActionCenter"), { { tr("Review your computer's status"), self->Page("ActionCenter") }, { tr("Find and fix problems"), self->Page("ActionCenter") } } });
+        all.prepend({ "system", tr("Action Center"), icon("action-center"), self->Page("ActionCenter"), { { tr("Review your computer's status"), self->Page("ActionCenter") }, { tr("Find and fix problems"), self->Page("ActionCenter") } } });
         all << Applet { "appearance", tr("Display"), icon("display-settings"), self->Page("Display"), { { tr("Make text and other items larger or smaller"), self->Page("Display") }, { tr("Adjust screen resolution"), self->Page("ScreenResolution") } } };
         all << Applet { "appearance", tr("Notification Area Icons"), icon("notification-icons"), self->Page("NotificationAreaIcons"), { { tr("Customize icons on the taskbar"), self->Page("NotificationAreaIcons") } } };
     }
+    if (isSeven) {
+        // Security is a part of the system there.
+        all.removeIf([](Applet const& applet) { return applet.category == QLatin1String("security") && applet.name != tr("Passwords"); });
+        for (auto& applet : all) {
+            if (applet.category == QLatin1String("security"))
+                applet.category = QStringLiteral("users");
+        }
+    }
     // What other programs bring along
-    static constexpr std::array own { "DisplaySettings", "TaskbarSettings", "Fonts", "MouseSettings", "KeyboardSettings", "NetworkConnections", "UserAccounts", "PackageManager", "DefaultPrograms", "ClockSettings", "RegionalOptions", "SoundSettings", "VolumeMixer", "AccessibilityOptions", "SystemProperties", "SystemMonitor", "PowerOptions", "DeviceManager", "PerformanceOptions", "GameControllers" };
+    static constexpr std::array own { "DisplaySettings", "TaskbarSettings", "Fonts", "MouseSettings", "KeyboardSettings", "NetworkConnections", "UserAccounts", "PackageManager", "DefaultPrograms", "ClockSettings", "RegionalOptions", "SoundSettings", "VolumeMixer", "AccessibilityOptions", "SystemProperties", "SystemMonitor", "PowerOptions", "DeviceManager", "PerformanceOptions", "GameControllers", "IndexingOptions" };
     for (auto const& entry : m_launcher.Entries()) {
         auto const id = QString::fromStdString(entry.id);
         if (!entry.IsInControlPanel() || std::any_of(own.begin(), own.end(), [&](char const* name) { return id.contains(QLatin1String("vitre32.") + QLatin1String(name)); }))
@@ -474,7 +508,7 @@ void ControlPages::ArrangeHome()
         Write(view, end - space - fontMetrics().horizontalAdvance(view) - 14, 23, 80, font(), QColor(90, 90, 90));
     }
     // The tasks that Windows shows there
-    QHash<QString, QStringList> const shown {
+    QHash<QString, QStringList> const old {
         { "system", { tr("View amount of RAM and processor speed"), tr("Check for updates") } },
         { "security", { tr("Check for updates") } },
         { "network", { tr("View network status and tasks"), tr("Connect to a network") } },
@@ -485,11 +519,23 @@ void ControlPages::ArrangeHome()
         { "clock", { tr("Set the time and date"), tr("Change keyboards or other input methods") } },
         { "access", { tr("Optimize visual display") } },
     };
+    QHash<QString, QStringList> const seven {
+        { "system", { tr("Review your computer's status"), tr("Check for updates") } },
+        { "network", { tr("Connect to a network"), tr("View network status and tasks") } },
+        { "hardware", { tr("View devices and printers"), tr("Adjust system volume") } },
+        { "programs", { tr("Uninstall a program") } },
+        { "users", { tr("Add or remove user accounts") } },
+        { "appearance", { tr("Change the theme"), tr("Change desktop background"), tr("Adjust screen resolution") } },
+        { "clock", { tr("Set the time and date"), tr("Change keyboards or other input methods") } },
+        { "access", { tr("Optimize visual display") } },
+    };
+    auto const& shown = isSeven ? seven : old;
+    int const inFirst = isSeven ? InFirstColumn - 1 : InFirstColumn;
     for (int column = 0; column < 2; ++column) {
         int const x = isSeven ? left + column * half : left + (column == 0 ? 9 : half - 2);
         int const width = half - 13;
         int y = isSeven ? 64 : 18;
-        for (int i = column * InFirstColumn; i < (column + 1) * InFirstColumn; ++i) {
+        for (int i = column * inFirst; i < (column == 0 ? inFirst : int(categories.size())); ++i) {
             auto const& category = categories[i];
             auto const open = [this, id = category.id] { Q_EMIT Chosen(id); };
             Item icon;
@@ -763,6 +809,32 @@ void ControlPages::ArrangeInner()
 int ControlPages::PaneSpace() const { return m_inner && !m_inner->HasPane() ? 0 : PaneWidth; }
 
 // What is plugged in, with large pictures
+// "Default Programs", with the places of the original
+void ControlPages::ArrangeDefaults()
+{
+    AddPaneLinks(tr("Tasks"), {}, tr("See also"), { { tr("Programs and Features"), Run({ QStringLiteral("PackageManager") }) } });
+    int const left = PaneSpace() + 23;
+    Write(tr("Choose the programs that Windows uses by default"), left, 20, viewport()->width() - left - 40, LargeFont(font()), TitleColor);
+    int y = 53;
+    for (auto const& [icon, fallback, name, text, action] : std::initializer_list<std::tuple<char const*, char const*, QString, QString, Action>> {
+             { "preferences-desktop-default-applications", "preferences-system", tr("Set your default programs"), tr("Make a program the default for all file types and protocols it can open."), Page("SetDefaultPrograms") },
+             { "set-associations", "folder-options", tr("Associate a file type or protocol with a program"), tr("Make a file type or protocol (such as .mp3 or http://) always open in a specific program."), Page("SetAssociations") },
+             { "autoplay", "media-optical", tr("Change AutoPlay settings"), tr("Play CDs or other media automatically"), Page("AutoPlay") },
+             { "program-access", "add-remove-programs", tr("Set program access and computer defaults"), tr("Control access to certain programs and set defaults for this computer."), Run({ QStringLiteral("Applets"), QStringLiteral("defaults") }) } }) {
+        Item picture;
+        picture.kind = Item::Kind::Icon;
+        picture.area = QRect(left, y + 1, 24, 24);
+        picture.icon = QIcon::fromTheme(QLatin1String(icon), QIcon::fromTheme(QLatin1String(fallback)));
+        picture.action = action;
+        m_items << picture;
+        int const space = viewport()->width() - left - 34 - 20;
+        Write(name, left + 34, y, space, font(), LinkColor, action, LinkHot);
+        Write(text, left + 34, y + 20, space, font(), Qt::black);
+        y += 49;
+    }
+    m_height = y + 10;
+}
+
 void ControlPages::ArrangeDevices()
 {
     AddPaneLinks(tr("Tasks"), { { tr("Device Manager"), Run({ QStringLiteral("DeviceManager") }), true }, { tr("Sound"), Run({ QStringLiteral("SoundSettings") }) }, { tr("Mouse"), Run({ QStringLiteral("MouseSettings") }) }, { tr("Keyboard"), Run({ QStringLiteral("Applets"), QStringLiteral("keyboard") }) } }, tr("See also"),
@@ -945,7 +1017,7 @@ void ControlPages::ArrangeNetwork()
 {
     auto const connections = Run({ QStringLiteral("Applets"), QStringLiteral("network") });
     AddPaneLinks(tr("Tasks"), { { tr("Connect to a network"), connections }, { tr("Manage network connections"), connections } }, tr("See also"),
-        { { tr("System"), Page("SystemInformation") }, { tr("Default Programs"), Run({ QStringLiteral("Applets"), QStringLiteral("defaults") }) } });
+        { { tr("System"), Page("SystemInformation") }, { tr("Default Programs"), Page("DefaultPrograms") } });
     // The adapters that are connected to something
     QList<QNetworkInterface> connected;
     for (auto const& adapter : QNetworkInterface::allInterfaces()) {
@@ -1096,6 +1168,8 @@ void ControlPages::Arrange()
         ArrangeSystem();
     } else if (m_page == QLatin1String("NetworkCenter")) {
         ArrangeNetwork();
+    } else if (m_page == QLatin1String("DefaultPrograms")) {
+        ArrangeDefaults();
     } else if (m_page == QLatin1String("DevicesAndPrinters")) {
         ArrangeDevices();
     } else if (m_inner) {

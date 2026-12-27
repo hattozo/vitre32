@@ -112,6 +112,8 @@ TEST(SortsWhatItFinds)
             tree.Take(tree.Compute());
         CHECK(Find(tree, "file: note", 0, Sort::Modified, true).front() == "/home/Music/NOTE.mp3");
         CHECK(Find(tree, "file:", 0, Sort::Size, true).front() == "/swap");
+        // Without an ending first, then ini, mp3 and txt
+        CHECK(Find(tree, "file: note", 0, Sort::Extension) == (Paths { "/usr/notepad", "/home/.config/notes.ini", "/home/Music/NOTE.mp3", "/home/Notes.txt" }));
         CHECK(Find(tree, "note", 0, Sort::Path) == (Paths { "/home/Notes.txt", "/home/.config/notes.ini", "/home/Music/NOTE.mp3", "/usr/notepad" }));
         auto const all = Find(tree, "");
         CHECK(std::is_sorted(all.begin(), all.end(), [](auto const& a, auto const& b) { return FileTree::Compare(a.substr(a.rfind('/') + 1), b.substr(b.rfind('/') + 1)) < 0; }));

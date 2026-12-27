@@ -4,6 +4,7 @@
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
+#include <LibVitreShell/CommandLink.h>
 #include <LibVitreTheme/Skin.h>
 #include <LibVitreWayland/ShellClient.h>
 
@@ -69,74 +70,6 @@ void EndTask(ShellWindow& window)
 }
 
 namespace {
-
-// A choice with a green arrow
-class CommandLink final : public QAbstractButton {
-public:
-    CommandLink(QString const& text, QWidget* parent)
-        : QAbstractButton(parent)
-    {
-        setText(text);
-        setAccessibleName(text);
-        setAttribute(Qt::WA_Hover);
-        setFocusPolicy(Qt::StrongFocus);
-        resize(479, 41);
-        // The one with the keyboard glows slowly.
-        m_glow.setStartValue(0.0);
-        m_glow.setKeyValueAt(0.5, 1.0);
-        m_glow.setEndValue(0.0);
-        m_glow.setDuration(2000);
-        m_glow.setLoopCount(-1);
-        connect(&m_glow, &QVariantAnimation::valueChanged, this, [this] { update(); });
-    }
-
-protected:
-    void paintEvent(QPaintEvent*) override
-    {
-        QPainter painter(this);
-        QtCanvas canvas(painter);
-        auto const* skin = ThemeWatcher::Instance().Current().GetSkin();
-        int const state = isDown() ? 2 : underMouse() ? 1 : hasFocus() ? 4 : 0;
-        if (skin && skin->Has("button.commandlinkglyph")) {
-            skin->Draw(canvas, FromQRect(rect()), "button.commandlink", state);
-            if (state == 4)
-                skin->DrawFaded(canvas, FromQRect(rect()), "button.commandlink", 5, m_glow.currentValue().toDouble());
-            auto const size = skin->SizeOf("button.commandlinkglyph");
-            skin->Draw(canvas, { 6, (height() - size.height) / 2, size.width, size.height }, "button.commandlinkglyph", state);
-        } else if (hasFocus()) {
-            QStyleOptionFocusRect option;
-            option.initFrom(this);
-            style()->drawPrimitive(QStyle::PE_FrameFocusRect, &option, &painter, this);
-        }
-        auto large = font();
-        large.setPixelSize(16);
-        painter.setFont(large);
-        painter.setPen(underMouse() ? QColor(7, 74, 229) : QColor(21, 28, 85));
-        painter.drawText(rect().adjusted(32, 0, 0, -1), Qt::AlignLeft | Qt::AlignVCenter, text());
-    }
-    void keyPressEvent(QKeyEvent* event) override
-    {
-        if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)
-            click();
-        else if (event->key() == Qt::Key_Up || event->key() == Qt::Key_Down)
-            focusNextPrevChild(event->key() == Qt::Key_Down);
-        else
-            QAbstractButton::keyPressEvent(event);
-    }
-    void focusInEvent(QFocusEvent* event) override
-    {
-        m_glow.start();
-        QAbstractButton::focusInEvent(event);
-    }
-    void focusOutEvent(QFocusEvent* event) override
-    {
-        m_glow.stop();
-        QAbstractButton::focusOutEvent(event);
-    }
-
-private:
-    QVariantAnimation m_glow;
-};
 
 // The arrow in a circle that shows more
 class Expander final : public QAbstractButton {

@@ -9,6 +9,7 @@
 #include "ShotWindow.h"
 #include "SnippingTool.h"
 
+#include <LibVitreExplorer/DialogFrame.h>
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QTimer>
@@ -23,6 +24,7 @@ int main(int argc, char** argv)
         return OwnClipboard(argv[2]);
 
     QApplication app(argc, argv);
+    UseExplorerDialogs();
     if (argc == 2 && std::strcmp(argv[1], "--snip") == 0) {
         app.setApplicationName(QStringLiteral("Snipping Tool"));
         app.setDesktopFileName(QStringLiteral("org.vitre32.SnippingTool"));

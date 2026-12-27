@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "FileDialog.h"
 
+#include "FileClipboard.h"
 #include "FileDialogFrame.h"
 
 #include "NaturalOrder.h"
@@ -11,9 +12,13 @@
 #include "Thumbnails.h"
 
 #include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/Sound.h>
 #include <LibVitreCore/XdgPaths.h>
 
 #include <QApplication>
+#include <QClipboard>
+#include <QDropEvent>
+#include <QMimeData>
 #include <QMouseEvent>
 #include <QComboBox>
 #include <QCompleter>
@@ -427,6 +432,9 @@ FileDialog::FileDialog(Mode mode, QWidget* parent)
         view->setContextMenuPolicy(Qt::CustomContextMenu);
         view->setAccessibleName(tr("Files"));
         view->installEventFilter(this);
+        view->setDragEnabled(true);
+        view->viewport()->setAcceptDrops(true);
+        view->viewport()->installEventFilter(this);
         m_views->addWidget(view);
         connect(view, &QAbstractItemView::activated, this, &FileDialog::Activated);
         connect(view, &QWidget::customContextMenuRequested, this, &FileDialog::ShowContextMenu);
@@ -509,6 +517,7 @@ FileDialog::FileDialog(Mode mode, QWidget* parent)
     shortcut(QKeySequence(Qt::ALT | Qt::Key_Left), [this] { GoInHistory(-1); });
     shortcut(QKeySequence(Qt::ALT | Qt::Key_Right), [this] { GoInHistory(1); });
     shortcut(QKeySequence(Qt::ALT | Qt::Key_Up), [this] { m_up->click(); });
+    shortcut(QKeySequence(Qt::Key_F5), [this] { Refresh(); });
     shortcut(QKeySequence(Qt::CTRL | Qt::Key_L), [this] {
         if (m_path)
             m_path->Edit();
@@ -615,16 +624,14 @@ void FileDialog::LayOutFrame(QPushButton& cancel)
         },
         [this](int step) { GoInHistory(step); }, [this] { return m_history; }, [this] { return int(m_position); },
         [this](QString const& words) { Search(words); },
-        [this] {
-            m_model->setRootPath(QString());
-            GoTo(m_place.isEmpty() ? m_directory : m_place, false);
-        },
+        [this] { Refresh(); },
         [this] { NewFolder(); },
         [this] {
             if (auto const index = CurrentView()->currentIndex(); index.isValid() && !m_isFound)
                 CurrentView()->edit(index.siblingAtColumn(0));
         },
-        [this] { MoveToTrash(); }, [this] { return Selected(); }, [this] { return m_proxy->ShowsHidden(); }, [this](bool show) { m_proxy->SetShowHidden(show); } });
+        [this] { MoveToTrash(); }, [this](bool isCut) { Copy(isCut); }, [this] { Paste(); }, [] { return CanPaste(); },
+        m_mode == Mode::OpenSeveral ? std::function<void()>([this] { CurrentView()->selectAll(); }) : nullptr, [this] { ShowProperties(); }, [this] { return Selected(); }, [this] { return m_proxy->ShowsHidden(); }, [this](bool show) { m_proxy->SetShowHidden(show); } });
     connect(m_model, &QFileSystemModel::directoryLoaded, this, [this](QString const& path) {
         if (path == m_directory)
             m_frame->Loaded();
@@ -635,6 +642,8 @@ bool FileDialog::IsPlace(QString const& path) { return path == RecentPlace || pa
 
 void FileDialog::GoTo(QString const& place, bool remember)
 {
+    if (IsPlace(place) && isVisible() && place != m_place)
+        Sound::Play("Navigating");
     if (!IsPlace(place)) {
         Navigate(place, remember);
         return;
@@ -823,6 +832,9 @@ void FileDialog::Navigate(QString const& path, bool remember)
     if (m_stopSearch)
         *m_stopSearch = true;
     bool const isFirst = m_position < 0;
+    // As in Explorer. The place of a library was heard already.
+    if (auto const wanted = QDir(path).absolutePath(); isVisible() && (wanted != m_directory || (m_place.isEmpty() && m_isFound)) && !IsPlace(m_place.isEmpty() ? QString() : m_library && m_library->SaveFolder() == wanted ? m_place : QString()))
+        Sound::Play("Navigating");
     m_directory = QDir(path).absolutePath();
     // Still in the library?
     if (m_library && std::ranges::none_of(m_library->folders, [&](auto const& folder) { return m_directory == folder || m_directory.startsWith(folder + QLatin1Char('/')); }))
@@ -1056,16 +1068,118 @@ void FileDialog::ShowContextMenu(QPoint position)
     QMenu menu;
     if (index.isValid()) {
         menu.setDefaultAction(menu.addAction(QFileInfo(PathOf(index)).isDir() ? tr("&Open") : tr("&Select"), this, [this, index] { Activated(index); }));
+        auto const path = PathOf(index);
+        bool const isPlace = IsPlace(path);
+        if (auto const explorer = OwnProgram(QStringLiteral("FileManager")); !explorer.isEmpty() && !isPlace && QFileInfo(path).isDir())
+            menu.addAction(tr("Open in New &Window"), this, [explorer, path] { Launcher::Run({ explorer, path }); });
         menu.addSeparator();
-        menu.addAction(tr("&Delete"), this, &FileDialog::MoveToTrash);
+        for (auto* action : { menu.addAction(tr("Cu&t"), this, [this] { Copy(true); }), menu.addAction(tr("&Copy"), this, [this] { Copy(false); }) })
+            action->setEnabled(!isPlace);
+        if (!isPlace && QFileInfo(path).isDir() && CanPaste()) {
+            menu.addAction(tr("&Paste"), this, [this, path] {
+                auto const* data = QApplication::clipboard()->mimeData();
+                PasteInto(path, FileClipboard::FilesOf(data), data && FileClipboard::IsCut(*data));
+            });
+        }
+        menu.addAction(tr("Copy as P&ath"), this, [this] { QApplication::clipboard()->setText(Selected().join(QLatin1Char('\n'))); })->setEnabled(!isPlace);
+        menu.addSeparator();
+        menu.addAction(tr("&Delete"), this, &FileDialog::MoveToTrash)->setEnabled(!isPlace);
         menu.addAction(tr("Rena&me"), this, [view, index] { view->edit(index.siblingAtColumn(0)); })->setEnabled(!m_isFound);
+        menu.addSeparator();
+        menu.addAction(tr("P&roperties"), this, &FileDialog::ShowProperties)->setEnabled(!isPlace);
     } else {
+        menu.addAction(tr("R&efresh"), this, &FileDialog::Refresh);
+        menu.addSeparator();
+        menu.addAction(tr("&Paste"), this, &FileDialog::Paste)->setEnabled(CanPaste());
+        if (m_mode == Mode::OpenSeveral)
+            menu.addAction(tr("Select &All"), view, &QAbstractItemView::selectAll);
+        menu.addSeparator();
         menu.addAction(tr("&New Folder"), this, &FileDialog::NewFolder);
+        auto* sorting = menu.addMenu(tr("S&ort By"));
+        for (auto const& [name, column] : { std::pair { tr("&Name"), FileModel::Name }, { tr("&Size"), FileModel::Size }, { tr("&Type"), FileModel::Type }, { tr("&Date Modified"), FileModel::Modified } }) {
+            auto* action = sorting->addAction(name, this, [this, column] { m_table->sortByColumn(column, m_proxy->sortColumn() == column && m_proxy->sortOrder() == Qt::AscendingOrder ? Qt::DescendingOrder : Qt::AscendingOrder); });
+            action->setCheckable(true);
+            action->setChecked(m_proxy->sortColumn() == column);
+        }
+        menu.addSeparator();
         auto* hidden = menu.addAction(tr("Show Hidden &Files"), this, [this] { m_proxy->SetShowHidden(!m_proxy->ShowsHidden()); });
         hidden->setCheckable(true);
         hidden->setChecked(m_proxy->ShowsHidden());
+        menu.addSeparator();
+        menu.addAction(tr("P&roperties"), this, &FileDialog::ShowProperties);
     }
     menu.exec(view->viewport()->mapToGlobal(position));
+}
+
+void FileDialog::Refresh()
+{
+    m_model->setRootPath(QString());
+    GoTo(m_place.isEmpty() ? m_directory : m_place, false);
+}
+
+// Of what is selected, or else of the folder
+void FileDialog::ShowProperties()
+{
+    auto paths = Selected();
+    paths.removeIf(IsPlace);
+    auto const explorer = OwnProgram(QStringLiteral("FileManager"));
+    if (!explorer.isEmpty())
+        Launcher::Run({ explorer, QStringLiteral("--properties"), paths.isEmpty() ? m_directory : paths.first() });
+}
+
+void FileDialog::Copy(bool isCut)
+{
+    auto files = Selected();
+    files.removeIf(IsPlace);
+    FileClipboard::Set(files, isCut);
+}
+
+bool FileDialog::CanPaste() { return !FileClipboard::FilesOf(QApplication::clipboard()->mimeData()).isEmpty(); }
+
+void FileDialog::Paste()
+{
+    auto const* data = QApplication::clipboard()->mimeData();
+    PasteInto(m_directory, FileClipboard::FilesOf(data), data && FileClipboard::IsCut(*data));
+    if (data && FileClipboard::IsCut(*data))
+        QApplication::clipboard()->clear(); // they will be gone from there
+}
+
+void FileDialog::PasteInto(QString const& directory, QStringList const& files, bool isMove)
+{
+    if (files.isEmpty())
+        return;
+    if (!TransferFiles(files, directory, isMove)) {
+        QMessageBox::warning(this, windowTitle(), tr("The files could not be copied, as Explorer is not installed."));
+        return;
+    }
+    // A folder tells of its new files by itself, unlike the list of a library.
+    if (m_isFound)
+        QTimer::singleShot(1500, this, &FileDialog::Refresh);
+}
+
+// Files from elsewhere, and from here into a folder
+bool FileDialog::HandleDrop(QAbstractItemView& view, QEvent& event)
+{
+    if (event.type() != QEvent::DragEnter && event.type() != QEvent::DragMove && event.type() != QEvent::Drop)
+        return false;
+    auto& drop = static_cast<QDropEvent&>(event);
+    auto files = FileClipboard::FilesOf(drop.mimeData());
+    if (files.isEmpty())
+        return false;
+    auto const index = view.indexAt(drop.position().toPoint());
+    auto const path = index.isValid() ? PathOf(index) : QString();
+    bool const isOnFolder = !path.isEmpty() && !IsPlace(path) && QFileInfo(path).isDir() && !files.contains(path);
+    auto const target = isOnFolder ? path : m_directory;
+    // What is there already stays.
+    files.removeIf([&](auto const& file) { return QFileInfo(file).absolutePath() == target; });
+    if (files.isEmpty()) {
+        event.type() == QEvent::DragEnter ? drop.acceptProposedAction() : drop.ignore();
+        return true;
+    }
+    drop.acceptProposedAction();
+    if (event.type() == QEvent::Drop)
+        PasteInto(target, files, drop.dropAction() == Qt::MoveAction);
+    return true;
 }
 
 void FileDialog::NewFolder()
@@ -1265,6 +1379,12 @@ void FileDialog::keyPressEvent(QKeyEvent* event)
 
 bool FileDialog::eventFilter(QObject* object, QEvent* event)
 {
+    if (event->type() == QEvent::DragEnter || event->type() == QEvent::DragMove || event->type() == QEvent::Drop) {
+        for (auto* view : std::as_const(m_allViews)) {
+            if (object == view->viewport() && HandleDrop(*view, *event))
+                return true;
+        }
+    }
     // The side buttons of a mouse, wherever in the dialog the pointer is.
     // Pressing one twice quickly counts as two.
     if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick) {
@@ -1288,6 +1408,19 @@ bool FileDialog::eventFilter(QObject* object, QEvent* event)
             }
             if (key == Qt::Key_Delete) {
                 MoveToTrash();
+                return true;
+            }
+            auto const* pressed = static_cast<QKeyEvent*>(event);
+            if (pressed->matches(QKeySequence::Copy) || pressed->matches(QKeySequence::Cut)) {
+                Copy(pressed->matches(QKeySequence::Cut));
+                return true;
+            }
+            if (pressed->matches(QKeySequence::Paste)) {
+                Paste();
+                return true;
+            }
+            if ((key == Qt::Key_Return || key == Qt::Key_Enter) && pressed->modifiers() == Qt::AltModifier) {
+                ShowProperties();
                 return true;
             }
             // The style may want something else for it, and the default button

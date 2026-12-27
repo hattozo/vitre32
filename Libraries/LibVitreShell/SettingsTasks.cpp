@@ -137,10 +137,12 @@ std::initializer_list<Group> const s_groups = {
             { T("Check for updates"), nullptr, "update upgrade windows automatic" },
             { T("View installed updates"), nullptr, "update" },
         } },
-    { { T("Default Programs"), "preferences-desktop-default-applications", "preferences-desktop-default-applications", "Applets defaults", nullptr, "default program browser mail" },
+    { { T("Default Programs"), "preferences-desktop-default-applications", "preferences-desktop-default-applications", "Applets defaults", ":DefaultPrograms", "default program browser mail" },
         {
-            { T("Set your default programs"), nullptr, "web standard" },
-            { T("Make a file type always open in a specific program"), nullptr, "extension association open with" },
+            { T("Set your default programs"), "@DefaultPrograms", "web standard" },
+            { T("Make a file type always open in a specific program"), "@Associations", "extension association open with" },
+            { T("Set program access and computer defaults"), "Applets defaults", "standard browser mail" },
+            { T("Change default settings for media or devices"), ":AutoPlay", "autoplay cd dvd usb drive insert", "Vista" },
         } },
     { { T("User Accounts"), "system-users", "system-users", "Applets users", ":UserAccounts", "user account" },
         {
@@ -243,6 +245,10 @@ QString PlaceOf(QString const& place)
     auto const pick = [](bool is, char const* yes, char const* no) { return QString::fromLatin1(is ? yes : no); };
     if (place == QLatin1String("@Background"))
         return pick(isSeven, ":DesktopBackground", "DisplaySettings -t background");
+    if (place == QLatin1String("@DefaultPrograms"))
+        return pick(isVista, ":SetDefaultPrograms", "Applets defaults");
+    if (place == QLatin1String("@Associations"))
+        return pick(isVista, ":SetAssociations", "Applets defaults");
     if (place == QLatin1String("@Plan"))
         return pick(isVista, ":PlanSettings", "Applets power");
     if (place == QLatin1String("@Password"))

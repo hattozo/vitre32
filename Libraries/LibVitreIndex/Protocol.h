@@ -13,6 +13,7 @@ namespace Vitre::Index {
 enum class Message : std::uint8_t {
     Search = 1, // u32 number, u32 options, u8 sort, u8 descending, text, folder
     Rows,       // u32 number, u32 first, u32 count
+    Rebuild,    // forgets all, and ends: who starts it again gets a new index
     Status = 10, // u64 files, u64 folders, u8 ready
     Found,      // u32 number, u64 count, u32 microseconds, u8 covered, rows from 0
     RowsAre,    // u32 number, u32 first, rows

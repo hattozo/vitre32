@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //   Applets keyboard | accessibility | power [schemes | meter] | regional | fonts [FILE] | users | network |
-//       mobility | defaults | performance | cleanup | charmap | notes | sysinfo | controllers
+//       mobility | defaults | performance | cleanup | charmap | notes | sysinfo | controllers |
+//       services | events | recorder | indexing
 #include "Widgets.h"
 
+#include <LibVitreExplorer/DialogFrame.h>
 #include <LibVitreWayland/OnlyOne.h>
 
 #include <QApplication>
@@ -14,6 +16,7 @@ int main(int argc, char** argv)
 {
     using namespace Vitre;
     QApplication app(argc, argv);
+    UseExplorerDialogs();
     auto const name = app.arguments().value(1);
     struct {
         char const* argument;
@@ -34,6 +37,10 @@ int main(int argc, char** argv)
         { "notes", "StickyNotes", ShowStickyNotes },
         { "sysinfo", "SystemInformation", ShowSystemInformation },
         { "controllers", "GameControllers", ShowGameControllers },
+        { "services", "Services", ShowServices },
+        { "events", "EventViewer", ShowEvents },
+        { "recorder", "SoundRecorder", ShowRecorder },
+        { "indexing", "IndexingOptions", ShowIndexing },
         { "fonts", "Fonts", [] { ShowFonts(QUrl::fromUserInput(QCoreApplication::arguments().value(2), QString(), QUrl::AssumeLocalFile).toLocalFile()); } },
     };
     for (auto const& applet : applets) {
@@ -49,6 +56,6 @@ int main(int argc, char** argv)
         applet.show();
         return app.exec();
     }
-    std::cerr << "usage: Applets keyboard | accessibility | power | regional | fonts [FILE] | users | network | mobility | defaults | performance | cleanup | charmap | notes | sysinfo | controllers\n";
+    std::cerr << "usage: Applets keyboard | accessibility | power | regional | fonts [FILE] | users | network | mobility | defaults | performance | cleanup | charmap | notes | sysinfo | controllers | services | events | recorder | indexing\n";
     return 2;
 }

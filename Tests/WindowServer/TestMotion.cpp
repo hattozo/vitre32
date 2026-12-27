@@ -149,6 +149,47 @@ TEST(MinimizedWindowsFlyToTheirButton)
     CHECK(client.WaitFor([&] { auto const image = client.Screenshot(); return image->At(30, 400) == Desktop && image->At(640, 340) == Green; }));
 }
 
+// Its translucent parts must not be drawn twice on the way.
+TEST(PeekLeavesTheWindowAsItIs)
+{
+    Client client;
+    client.StartInput();
+    client.MovePointer(10, 10);
+    TestWindow window(client, "Window", Red, 300, 200);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(640, 360) == Red && client.Window("Window"); }));
+    ::usleep(700000); // until it has opened
+    // In the frame at the left
+    auto const at = [&] { auto const image = client.Screenshot(); int left = 640; while (left > 0 && image->At(left, 400) == Red) --left; return image->At(left - 3, 400); };
+    auto const before = at();
+    vitre_shell_v1_peek(client.shell, client.Window("Window")->handle);
+    client.Sync();
+    auto const isSame = [&](std::uint32_t now) { return std::abs(RedOf(now) - RedOf(before)) <= 4 && std::abs(GreenOf(now) - GreenOf(before)) <= 4; };
+    for (int i = 0; i < 12; ++i)
+        CHECK(isSame(at()));
+    vitre_shell_v1_stop_peek(client.shell);
+    client.Sync();
+    for (int i = 0; i < 12; ++i)
+        CHECK(isSame(at()));
+}
+
+// The window that one looks at through the others is closed, and nobody says that this is over.
+TEST(PeekEndsWithItsWindow)
+{
+    Client client;
+    client.StartInput();
+    client.MovePointer(10, 10);
+    TestWindow other(client, "Other", Green, 800, 570);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(640, 360) == Green; }));
+    {
+        TestWindow window(client, "Window", Red, 300, 200);
+        CHECK(client.WaitFor([&] { return client.Screenshot()->At(640, 360) == Red && client.Window("Window"); }));
+        vitre_shell_v1_peek(client.shell, client.Window("Window")->handle);
+        // The other one is clear by now.
+        CHECK(client.WaitFor([&] { auto const image = client.Screenshot(); return image->At(300, 200) != Green && RedOf(image->At(640, 360)) > 150 && RedOf(image->At(300, 200)) > 40; }));
+    }
+    CHECK(client.WaitFor([&] { auto const image = client.Screenshot(); return image->At(300, 200) == Green && image->At(640, 360) == Green; }));
+}
+
 TEST(FlipShowsPicturesOfWindows)
 {
     Client client;

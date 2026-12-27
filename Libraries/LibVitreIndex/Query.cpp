@@ -557,6 +557,22 @@ static void SortByFit(FileTree const& tree, std::vector<Id>& found, std::string 
         found[i] = keys[i].second;
 }
 
+// The first eight letters of what is behind the last dot, so that numbers have the order
+// of the words
+static std::uint64_t KeyOfEnding(std::string_view name)
+{
+    auto const dot = name.rfind('.');
+    std::uint64_t key = 0;
+    auto const ending = dot == std::string_view::npos || dot == 0 ? std::string_view() : name.substr(dot + 1);
+    for (std::size_t i = 0; i < 8; ++i) {
+        auto letter = i < ending.size() ? static_cast<unsigned char>(ending[i]) : 0;
+        if (letter >= 'A' && letter <= 'Z')
+            letter = static_cast<unsigned char>(letter + 32);
+        key = key << 8 | letter;
+    }
+    return key;
+}
+
 void SortFound(FileTree const& tree, std::vector<Id>& found, Sort sort, bool isDescending, std::string const& word, Id home)
 {
     if (sort == Sort::Best) {
@@ -606,6 +622,9 @@ void SortFound(FileTree const& tree, std::vector<Id>& found, Sort sort, bool isD
             case Sort::Modified:
                 key = std::uint64_t(tree.ModifiedOf(id));
                 break;
+            case Sort::Extension:
+                key = tree.IsDirectory(id) ? 0 : KeyOfEnding(tree.NameOf(id));
+                break;
             case Sort::Best:
             case Sort::Name:
                 break;
@@ -615,7 +634,7 @@ void SortFound(FileTree const& tree, std::vector<Id>& found, Sort sort, bool isD
                 key = key << 32 | i;
             keys[i] = { key, id };
         }
-        if (sort == Sort::Size) {
+        if (sort == Sort::Size || sort == Sort::Extension) {
             // The size needs all of the number, so equal ones are put in order afterwards.
             for (std::size_t i = 0; i < keys.size(); ++i)
                 keys[i].second = Id(i);

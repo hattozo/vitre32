@@ -77,6 +77,21 @@ void FileIndex::Close()
     m_socket.abort();
 }
 
+void FileIndex::Rebuild()
+{
+    if (!IsConnected())
+        return;
+    Index::Writer message(Index::Message::Rebuild);
+    Send(message);
+    m_socket.flush();
+    Close();
+    m_isReady = false;
+    m_files = m_folders = 0;
+    Q_EMIT StatusChanged();
+    // It ends, and SessionManager or this starts the next one.
+    QTimer::singleShot(1500, this, &FileIndex::Connect);
+}
+
 void FileIndex::Send(Index::Writer& message)
 {
     auto const& data = message.Data();

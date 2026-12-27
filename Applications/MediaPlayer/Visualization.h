@@ -33,6 +33,7 @@ protected:
     void timerEvent(QTimerEvent*) override;
 
 private:
+    void DrawNote(QPainter&);
     void PaintBars(QPainter&);
     void PaintSamples(QPainter&);
 

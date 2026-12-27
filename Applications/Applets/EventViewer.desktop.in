@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Event Viewer
+Comment=View messages of programs and of the system.
+Exec=@VITRE_EXEC@ events
+Icon=event-viewer
+Categories=System;
+StartupWMClass=org.vitre32.EventViewer
+OnlyShowIn=Vitre32;

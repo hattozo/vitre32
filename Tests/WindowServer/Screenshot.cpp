@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Saves the first output as a PPM image, after clicking at some points:
 //   Screenshot file.ppm [x y]...
-//   Screenshot file.ppm --alt-tab COUNT      while Alt is held
+//   Screenshot file.ppm --alt-tab COUNT [MILLISECONDS]      while Alt is held, after that time
 //   Screenshot file.ppm --flip-3d COUNT      after Tab that often, while the Windows key is held
 //   Screenshot file.ppm --right X Y          a right click
 //   Screenshot file.ppm --hover X Y          long enough for a tooltip
@@ -90,7 +90,7 @@ int main(int argc, char** argv)
 {
     if (argc == 3 && std::string_view(argv[2]) == "--script")
         return RunScript(argv[1]);
-    if (argc < 2 || (argc % 2 && std::string_view(argv[2]) != "--press" && std::string_view(argv[2]) != "--right" && std::string_view(argv[2]) != "--hover" && std::string_view(argv[2]) != "--frames" && std::string_view(argv[2]) != "--drag" && std::string_view(argv[2]) != "--hold"))
+    if (argc < 2 || (argc % 2 && std::string_view(argv[2]) != "--alt-tab" && std::string_view(argv[2]) != "--press" && std::string_view(argv[2]) != "--right" && std::string_view(argv[2]) != "--hover" && std::string_view(argv[2]) != "--frames" && std::string_view(argv[2]) != "--drag" && std::string_view(argv[2]) != "--hold"))
         return 2;
     Vitre::Test::Client client;
     if (argc > 2)
@@ -137,14 +137,14 @@ int main(int argc, char** argv)
             return 0;
         ::usleep(300000);
     }
-    bool const altTab = argc == 4 && std::string_view(argv[2]) == "--alt-tab";
+    bool const altTab = (argc == 4 || argc == 5) && std::string_view(argv[2]) == "--alt-tab";
     bool const flip3D = argc == 4 && std::string_view(argv[2]) == "--flip-3d";
     if (altTab || flip3D) {
         client.Key(altTab ? KEY_LEFTALT : KEY_LEFTMETA, true);
         for (int i = 0; i < std::atoi(argv[3]); ++i)
             client.Shortcut({ KEY_TAB });
-        if (flip3D)
-            ::usleep(700000);
+        if (flip3D || argc == 5)
+            ::usleep(argc == 5 ? useconds_t(std::atoi(argv[4])) * 1000 : 700000);
     }
     bool const press = argc > 3 && std::string_view(argv[2]) == "--press";
     if (press) {

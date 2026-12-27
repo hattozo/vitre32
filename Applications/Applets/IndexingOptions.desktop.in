@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Indexing Options
+Comment=Change how Windows searches for files
+Exec=@VITRE_EXEC@ indexing
+Icon=indexing-options
+Categories=Settings;
+StartupWMClass=org.vitre32.IndexingOptions
+OnlyShowIn=Vitre32;
+X-Vitre32-Since=Vista

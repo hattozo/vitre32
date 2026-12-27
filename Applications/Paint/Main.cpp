@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "PaintWindow.h"
 
+#include <LibVitreExplorer/DialogFrame.h>
 #include <QApplication>
 #include <QDir>
 #include <QTimer>
@@ -9,6 +10,7 @@
 int main(int argc, char** argv)
 {
     QApplication app(argc, argv);
+    Vitre::UseExplorerDialogs();
     app.setApplicationName(QStringLiteral("Paint"));
     app.setDesktopFileName(QStringLiteral("org.vitre32.Paint"));
     Vitre::PaintWindow window;

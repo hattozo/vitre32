@@ -310,7 +310,7 @@ void PlayerWindow::CreateActions()
     }
     auto* visualization = view->addMenu(tr("&Visualization"));
     auto* kinds = m_kinds = new QActionGroup(this);
-    auto const chosen = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).Get(s_section, "Visualization").value_or(XdgPaths::IsSince("7") ? "AlbumCover" : "Bars");
+    auto const chosen = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).Get(s_section, "Visualization").value_or(XdgPaths::IsSince("XP") ? "AlbumCover" : "Bars");
     for (auto const& [text, name, kind] : { std::tuple { tr("&Bars"), "Bars", Visualization::Kind::Bars }, { tr("&Samples"), "Samples", Visualization::Kind::Samples },
              { tr("&Album Cover"), "AlbumCover", Visualization::Kind::AlbumCover } }) {
         auto* action = make(text, {}, {}, [this, name, kind] {

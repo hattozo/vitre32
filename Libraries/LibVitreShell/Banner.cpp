@@ -15,8 +15,11 @@ static constexpr int s_lineHeight = 5;
 
 QPixmap ImportedBitmap(char const* name)
 {
-    auto const path = XdgPaths::FindResource(std::string("Bitmaps/") + name + ".png");
-    return path ? QPixmap(QString::fromStdString(path->string())) : QPixmap();
+    for (auto const* ending : { ".png", ".jpg" }) {
+        if (auto const path = XdgPaths::FindResource(std::string("Bitmaps/") + name + ending))
+            return QPixmap(QString::fromStdString(path->string()));
+    }
+    return {};
 }
 
 Banner::Banner(char const* bitmap)
