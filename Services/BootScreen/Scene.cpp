@@ -29,19 +29,14 @@ Scene::Scene(Pictures const& pictures, int width, int height)
     : m_pictures(pictures)
     , m_width(width)
     , m_height(height)
-    , m_scale(std::max(1, std::min(pictures.edition == "7" ? height / 768 : height / 480, pictures.edition == "7" ? width / 1024 : width / 640)))
-    , m_w(width / m_scale)
-    , m_h(height / m_scale)
     , m_pixels(std::size_t(width) * std::size_t(height))
 {
 }
 
 void Scene::Fill(int x, int y, int width, int height, std::uint32_t color)
 {
-    // What the division has left over belongs to the last ones.
-    int const right = x + width >= m_w ? m_width : (x + width) * m_scale;
-    int const bottom = y + height >= m_h ? m_height : (y + height) * m_scale;
-    int const left = std::max(0, x * m_scale), top = std::max(0, y * m_scale);
+    int const right = std::min(x + width, m_width), bottom = std::min(y + height, m_height);
+    int const left = std::max(0, x), top = std::max(0, y);
     if (left >= right || top >= bottom)
         return;
     for (int row = top; row < bottom; ++row) {
@@ -56,21 +51,18 @@ void Scene::Paint(Picture const& picture, int x, int y, int fromX, int fromY, in
 {
     width = std::min(width < 0 ? picture.width : width, picture.width - fromX);
     height = std::min(height < 0 ? picture.height : height, picture.height - fromY);
-    for (int row = 0; row < height * m_scale; ++row) {
-        int const to = y * m_scale + row;
-        if (to < 0 || to >= m_height)
-            continue;
-        auto* line = m_pixels.data() + std::ptrdiff_t(to) * m_width;
-        for (int column = std::max(0, -x * m_scale); column < width * m_scale && x * m_scale + column < m_width; ++column) {
-            auto color = picture.At(fromX + column / m_scale, fromY + row / m_scale);
+    for (int row = std::max(0, -y); row < height && y + row < m_height; ++row) {
+        auto* line = m_pixels.data() + std::ptrdiff_t(y + row) * m_width;
+        for (int column = std::max(0, -x); column < width && x + column < m_width; ++column) {
+            auto color = picture.At(fromX + column, fromY + row);
             if (m_brightness < 20) {
                 auto const part = [&](int shift) { return ((color >> shift & 0xff) * std::uint32_t(m_brightness) / 20) << shift; };
                 color = part(16) | part(8) | part(0);
             }
-            line[x * m_scale + column] = color;
+            line[x + column] = color;
         }
-        m_first = std::min(m_first, to);
-        m_last = std::max(m_last, to);
+        m_first = std::min(m_first, y + row);
+        m_last = std::max(m_last, y + row);
     }
 }
 
@@ -81,19 +73,19 @@ void Scene::PaintNamed(char const* name, int x, int y)
 }
 
 // What is at one place on the original's screen and, by the user's picture of a wide one,
-// at another on 1280x720
-static int Between(double narrow, double wide, double part) { return int(std::lround(narrow + (wide - narrow) * std::clamp(part, 0.0, 1.5))); }
+// at another on 1280x720. Larger ones keep the distances of that.
+static int Between(double narrow, double wide, double part) { return int(std::lround(narrow + (wide - narrow) * std::clamp(part, 0.0, 1.0))); }
 static double Wide(int width) { return (width - 640) / 640.0; }
 static double High(int height) { return (height - 480) / 240.0; }
 
 void Scene::Begin2000()
 {
-    Fill(0, 0, m_w, m_h - s_footHeight, s_white);
-    Fill(0, m_h - s_footHeight, m_w, s_footHeight, s_gray);
+    Fill(0, 0, m_width, m_height - s_footHeight, s_white);
+    Fill(0, m_height - s_footHeight, m_width, s_footHeight, s_gray);
     if (auto const* logo = m_pictures.Find("logo"))
-        Paint(*logo, m_w / 2 + Between(-6, -42, Wide(m_w)) - logo->width / 2, Between(201, 348, High(m_h)) - logo->height / 2);
+        Paint(*logo, m_width / 2 + Between(-6, -42, Wide(m_width)) - logo->width / 2, (m_height - s_footHeight - s_bandHeight) / 2 + Between(-7, 20, High(m_height)) - logo->height / 2);
     if (auto const* name = m_pictures.Find("name"))
-        Paint(*name, m_w - Between(16, 20, Wide(m_w)) - name->width, Between(14, 16, High(m_h)));
+        Paint(*name, m_width - Between(16, 20, Wide(m_width)) - name->width, Between(14, 16, High(m_height)));
 }
 
 // Dark at both ends and light between them, however long that is; it moves to the right.
@@ -103,13 +95,13 @@ void Scene::Band(int step)
     if (!band)
         return;
     int const half = band->width / 2;
-    int const top = m_h - s_footHeight - s_bandHeight;
-    int const shift = step * 4 % m_w;
-    Picture line { m_w, 1, std::vector<std::uint32_t>(std::size_t(m_w)) };
+    int const top = m_height - s_footHeight - s_bandHeight;
+    int const shift = step * 4 % m_width;
+    Picture line { m_width, 1, std::vector<std::uint32_t>(std::size_t(m_width)) };
     for (int y = 0; y < std::min(s_bandHeight, band->height); ++y) {
-        for (int x = 0; x < m_w; ++x) {
-            int const from = (x - shift + m_w) % m_w;
-            line.pixels[std::size_t(x)] = band->At(from < half ? from : from >= m_w - half ? std::max(0, band->width - (m_w - from)) : half, y);
+        for (int x = 0; x < m_width; ++x) {
+            int const from = (x - shift + m_width) % m_width;
+            line.pixels[std::size_t(x)] = band->At(from < half ? from : from >= m_width - half ? std::max(0, band->width - (m_width - from)) : half, y);
         }
         Paint(line, 0, top + y);
     }
@@ -120,8 +112,8 @@ void Scene::Bar2000(int blocks)
     auto const* foot = m_pictures.Find("foot");
     if (!foot)
         return;
-    int const x = m_w / 2 + Between(-1, -26, Wide(m_w)) - foot->width / 2;
-    int const y = m_h - 44;
+    int const x = m_width / 2 + Between(-1, -26, Wide(m_width)) - foot->width / 2;
+    int const y = m_height - 44;
     Paint(*foot, x, y);
     for (int i = 0; i < blocks; ++i)
         Fill(x + 78 + 9 * i, y + 1, 8, 8, s_blue);
@@ -131,21 +123,21 @@ void Scene::Bar2000(int blocks)
 void Scene::BeginBar(int brightness)
 {
     m_brightness = brightness;
-    int const x = (m_w - 640) / 2;
-    int const bottom = m_h - 480;
+    int const x = (m_width - 640) / 2;
+    int const bottom = m_height - 480;
     if (m_pictures.edition == "Vista") {
         PaintNamed("bar", x + 257, bottom + 353);
         PaintNamed("text", x + 253, bottom + 389);
         return;
     }
-    int const middle = (m_h - 480) / 2;
+    int const middle = (m_height - 480) / 2;
     if (auto const* logo = m_pictures.Find("logo"))
         Paint(*logo, x + (m_pictures.edition == "XP" ? 209 : (640 - logo->width) / 2), middle + 269 - logo->height);
     PaintNamed("bar", x + 255, middle + 351);
     if (auto const* text = m_pictures.Find("text"))
-        Paint(*text, 22, m_h - 19 - text->height);
+        Paint(*text, 22, m_height - 19 - text->height);
     if (auto const* name = m_pictures.Find("name"))
-        Paint(*name, m_w - 21 - name->width, m_h - 20 - name->height);
+        Paint(*name, m_width - 21 - name->width, m_height - 20 - name->height);
 }
 
 // Three blocks that come from the left and go to the right
@@ -155,9 +147,9 @@ void Scene::Blocks(int step)
     auto const* bar = m_pictures.Find("bar");
     if (!blocks || !bar)
         return;
-    int const x = (m_w - 640) / 2;
+    int const x = (m_width - 640) / 2;
     bool const isVista = m_pictures.edition == "Vista";
-    int const y = isVista ? m_h - 480 + 353 : (m_h - 480) / 2 + 351;
+    int const y = isVista ? m_height - 480 + 353 : (m_height - 480) / 2 + 351;
     Paint(*bar, x + (isVista ? 257 : 255), y);
     int const left = 243 + 8 * step;
     int const from = std::max(0, 259 - left);
@@ -167,15 +159,15 @@ void Scene::Blocks(int step)
 
 void Scene::BeginSeven()
 {
-    int const x = (m_w - 1024) / 2;
-    PaintNamed("title", x + 419, (m_h - 768) / 2 + 525);
-    PaintNamed("text", x + 431, m_h - 768 + 720);
+    int const x = (m_width - 1024) / 2;
+    PaintNamed("title", x + 419, (m_height - 768) / 2 + 525);
+    PaintNamed("text", x + 431, m_height - 768 + 720);
 }
 
 void Scene::Flag(int frame)
 {
     if (auto const* flag = m_pictures.Find("flag"))
-        Paint(*flag, (m_w - 1024) / 2 + 412, (m_h - 768) / 2 + 284, 0, frame * flag->width, flag->width, flag->width);
+        Paint(*flag, (m_width - 1024) / 2 + 412, (m_height - 768) / 2 + 284, 0, frame * flag->width, flag->width, flag->width);
 }
 
 bool Scene::Draw(int milliseconds)
@@ -241,7 +233,7 @@ void Scene::DrawEnd()
             Begin2000();
         Bar2000(s_mostBlocks);
     } else {
-        Fill(0, 0, m_w, m_h, 0);
+        Fill(0, 0, m_width, m_height, 0);
     }
 }
 

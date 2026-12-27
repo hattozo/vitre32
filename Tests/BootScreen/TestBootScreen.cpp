@@ -87,13 +87,13 @@ TEST(XpKeepsItsCorners)
     CHECK((Find(narrow, bright(0x0000ff)) == Box { 22, 450, 221, 460 }));
     CHECK((Find(narrow, bright(0xffff00)) == Box { 546, 447, 618, 459 }));
     CHECK(Find(narrow, bright(0xffffff)).right < 0);
-    // Each point is four on a screen of twice the height.
+    // Nothing is enlarged on a larger screen.
     Scene wide(pictures, 1920, 1080);
     Run(wide, 92 * 19);
-    CHECK((Find(wide, bright(0x0000ff)) == Box { 44, 1080 - 60, 443, 1080 - 39 }));
-    CHECK((Find(wide, bright(0xffff00)) == Box { 1920 - 188, 1080 - 66, 1920 - 43, 1080 - 41 }));
+    CHECK((Find(wide, bright(0x0000ff)) == Box { 22, 1080 - 30, 221, 1080 - 20 }));
+    CHECK((Find(wide, bright(0xffff00)) == Box { 1920 - 94, 1080 - 33, 1920 - 22, 1080 - 21 }));
     auto const logo = Find(wide, bright(0xff0000));
-    CHECK(logo.left - 960 == (209 - 320) * 2 && logo.top - 540 == (123 - 240) * 2);
+    CHECK(logo.left - 960 == 209 - 320 && logo.top - 540 == 123 - 240);
     // The blocks come from the left and leave on the right, always within the bar.
     Box all;
     for (int step = 0; step < 18; ++step) {
@@ -120,14 +120,15 @@ TEST(TheBandFillsTheScreen)
     for (auto const [width, height] : { std::pair { 640, 480 }, { 1280, 720 }, { 1366, 768 }, { 1920, 1080 }, { 800, 600 } }) {
         Scene scene(pictures, width, height);
         scene.Draw(0);
-        int const scale = std::max(1, height / 480);
-        int const bottom = height / scale;
-        CHECK((Find(scene, 0x0070df) == Box { scale, (bottom - 64) * scale, width - 1, (bottom - 54) * scale - 1 }));
+        CHECK((Find(scene, 0x0070df) == Box { 1, height - 64, width - 1, height - 55 }));
         CHECK(Find(scene, 0x00289f).left == 0);
         CHECK(Find(scene, 0xc0c0c0).bottom == height - 1 && Find(scene, 0xffffff).top == 0);
-        CHECK(Find(scene, 0xff0000).bottom < (bottom - 64) * scale);
+        auto const logo = Find(scene, 0xff0000);
+        CHECK(logo.right - logo.left == 391 && logo.bottom - logo.top == 313 && logo.bottom < height - 64);
+        // About in the middle of the white part, also on large screens
+        CHECK(std::abs((logo.top + logo.bottom) / 2 - (height - 64) / 2) <= 21);
         scene.Draw(62 * 5);
-        CHECK(Find(scene, 0x00289f).left == 20 * scale);
+        CHECK(Find(scene, 0x00289f).left == 20);
         CHECK(!scene.Draw(62 * 5 + 10));
         scene.DrawEnd();
         CHECK(Find(scene, 0x00299c).right > 0 && Find(scene, 0xffffff).top == 0);
