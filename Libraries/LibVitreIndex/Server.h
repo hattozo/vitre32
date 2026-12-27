@@ -27,6 +27,11 @@ public:
     bool Run();
     void Stop(); // from any thread or a signal
 
+    // How long to wait between two looks at all directories, if the last one took that long.
+    using Clock = std::chrono::steady_clock;
+    enum class Reason { Search, Program, None }; // someone typed, a program is connected, or neither
+    static Clock::duration PauseAfter(Clock::duration look, Reason);
+
 private:
     struct Client {
         int socket { -1 };
@@ -34,8 +39,6 @@ private:
         std::mutex writing;
         std::atomic<bool> hasEnded { false };
     };
-    using Clock = std::chrono::steady_clock;
-
     void Serve(Client&);
     bool Send(Client&, Writer&);
     void SendStatus(Client&);
@@ -58,6 +61,7 @@ private:
     std::condition_variable m_isWanted;
     bool m_wantsRefresh { true };
     Clock::time_point m_lastRefresh;
+    Clock::duration m_lookTook {};
 };
 
 }

@@ -171,6 +171,18 @@ TEST(KeepsItInAFile)
     CHECK(!other.Load(directory.path / "short") && other.Size() == 1 && !other.Load(directory.path / "none"));
 }
 
+TEST(LooksAreRare)
+{
+    using namespace std::chrono_literals;
+    using Reason = Server::Reason;
+    // Soon after what was typed, unless the disk is slow, and rarely otherwise
+    CHECK(Server::PauseAfter(100ms, Reason::Search) == 5s);
+    CHECK(Server::PauseAfter(2s, Reason::Search) == 40s);
+    CHECK(Server::PauseAfter(100ms, Reason::Program) == 1min);
+    CHECK(Server::PauseAfter(2s, Reason::Program) == 200s);
+    CHECK(Server::PauseAfter(2s, Reason::None) == 10min);
+}
+
 TEST(ServesPrograms)
 {
     Directory const directory;

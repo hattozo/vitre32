@@ -19,9 +19,25 @@ namespace Vitre::Index {
 
 using namespace std::chrono_literals;
 
-static constexpr auto s_whileUsed = 5s;    // between two looks at all directories
+static constexpr auto s_afterSearch = 5s; // at least, between two looks at all directories
+static constexpr auto s_whileUsed = 1min;
 static constexpr auto s_otherwise = 10min;
+static constexpr auto s_betweenChanges = 1s; // while the kernel tells of one after another
 static constexpr auto s_endsAfter = 10min; // without anyone who asks
+
+Server::Clock::duration Server::PauseAfter(Clock::duration look, Reason reason)
+{
+    // On a large or busy disk each look takes longer, and must not become all that it does.
+    switch (reason) {
+    case Reason::Search:
+        return std::max<Clock::duration>(s_afterSearch, look * 20);
+    case Reason::Program:
+        return std::max<Clock::duration>(s_whileUsed, look * 100);
+    case Reason::None:
+        break;
+    }
+    return std::max<Clock::duration>(s_otherwise, look * 100);
+}
 
 Server::Server(Options options)
     : m_options(std::move(options))
@@ -100,6 +116,7 @@ void Server::Serve(Client& client)
         bool isDescending { false };
         std::string text;
         std::string folder;
+        bool operator==(Search const&) const = default;
     } search;
     std::vector<Id> found;
     std::uint64_t epoch = 0;
@@ -140,6 +157,7 @@ void Server::Serve(Client& client)
         Reader reader(*message);
         auto const kind = Message(reader.Get<std::uint8_t>());
         if (kind == Message::Search) {
+            auto before = search;
             search.number = reader.Get<std::uint32_t>();
             search.options = reader.Get<std::uint32_t>();
             search.sort = Sort(std::min<std::uint8_t>(reader.Get<std::uint8_t>(), std::uint8_t(Sort::Extension)));
@@ -160,9 +178,11 @@ void Server::Serve(Client& client)
                 continue;
             }
             {
-                // As if someone looks: is it all still true?
+                // Someone looks: is it all still true? But programs also repeat their search
+                // after each change, and that would never end while anything is written.
+                before.number = search.number;
                 std::lock_guard const lock(m_mutex);
-                if (Clock::now() - m_lastRefresh > s_whileUsed) {
+                if (search != before && Clock::now() - m_lastRefresh > PauseAfter(m_lookTook, Reason::Search)) {
                     m_wantsRefresh = true;
                     m_isWanted.notify_all();
                 }
@@ -278,13 +298,14 @@ void Server::KeepFresh()
     }
     auto lastSaved = Clock::now() - 1h;
     auto lastUsed = Clock::now();
+    auto lastChange = Clock::now() - 1h;
     bool isChanged = false;
     while (!m_isStopping) {
         bool isDue = false;
         {
             std::lock_guard const lock(m_mutex);
             auto const now = Clock::now();
-            isDue = m_wantsRefresh || now - m_lastRefresh > (m_clients.empty() ? std::chrono::duration_cast<Clock::duration>(s_otherwise) : std::chrono::duration_cast<Clock::duration>(s_whileUsed) * 2);
+            isDue = m_wantsRefresh || now - m_lastRefresh > PauseAfter(m_lookTook, m_clients.empty() ? Reason::None : Reason::Program);
             m_wantsRefresh = false;
             if (!m_clients.empty())
                 lastUsed = now;
@@ -293,10 +314,13 @@ void Server::KeepFresh()
         }
         bool isDifferent = false;
         if (isDue) {
+            auto const start = Clock::now();
             isDifferent = m_crawler.Refresh(m_isStopping);
             {
                 std::lock_guard const lock(m_mutex);
                 m_lastRefresh = Clock::now();
+                // The first one reads everything, which says nothing about the next.
+                m_lookTook = isFirst && !isStored ? Clock::duration {} : m_lastRefresh - start;
             }
             if (m_isStopping)
                 break;
@@ -324,7 +348,9 @@ void Server::KeepFresh()
         if (m_isWanted.wait_for(lock, 250ms, [&] { return m_wantsRefresh || m_isStopping; }))
             continue;
         lock.unlock();
-        if (waiting[0].fd >= 0 && ::poll(waiting, 1, 0) > 0 && m_crawler.ReadChanges()) {
+        // The first change is seen at once, and those that follow together.
+        if (waiting[0].fd >= 0 && Clock::now() - lastChange > s_betweenChanges && ::poll(waiting, 1, 0) > 0 && m_crawler.ReadChanges()) {
+            lastChange = Clock::now();
             isChanged = true;
             Tell(true);
         }
