@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "FileSearch.h"
 
+#include <LibVitreShell/FileIndex.h>
+
 #include <QCoreApplication>
 #include <QDirIterator>
+#include <QFile>
 #include <QFileInfo>
 #include <QStandardPaths>
 #include <QThreadPool>
@@ -40,6 +43,38 @@ QStringList FileSearch::Look(QStringList const& folders, std::atomic<bool> const
 
 void FileSearch::Refresh()
 {
+    if (!FileIndex::IsPossible()) {
+        UseFolders();
+        return;
+    }
+    m_asked.clear();
+    m_answer.clear();
+    if (!m_index) {
+        m_index = new FileIndex(this);
+        connect(m_index, &FileIndex::Found, this, [this](FileIndex::Result const& result) {
+            m_answer.clear();
+            for (auto const& row : result.rows)
+                m_answer << QFile::decodeName(row.path.c_str());
+            m_count = qsizetype(result.count);
+            Q_EMIT Ready();
+        });
+        connect(m_index, &FileIndex::Failed, this, [this] {
+            m_index->deleteLater();
+            m_index = nullptr;
+            UseFolders();
+        });
+    }
+    m_index->Connect();
+}
+
+void FileSearch::Close()
+{
+    if (m_index)
+        m_index->Close();
+}
+
+void FileSearch::UseFolders()
+{
     if (m_isBusy || (m_age.isValid() && m_age.elapsed() < s_freshFor))
         return;
     QStringList folders;
@@ -65,7 +100,29 @@ void FileSearch::Refresh()
     });
 }
 
-QStringList FileSearch::Find(QString const& text, int most) const
+QStringList FileSearch::Find(QString const& text, int most)
+{
+    if (!m_index) {
+        auto const found = FindInFolders(text, most);
+        m_count = found.size();
+        return found;
+    }
+    if (text != m_asked) {
+        m_asked = text;
+        using Options = FileIndex::Options;
+        m_index->Search({ text, Options::NoHidden | Options::OnlyOfUser | Options::FromStart, Index::Sort::Best, false, {} });
+        // Until the answer comes, what of the last one still fits
+        auto const words = text.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        m_answer.removeIf([&](QString const& path) {
+            auto const name = QStringView(path).mid(path.lastIndexOf(QLatin1Char('/')) + 1);
+            return !std::ranges::all_of(words, [&](auto const& word) { return name.contains(word, Qt::CaseInsensitive); });
+        });
+        m_count = m_answer.size();
+    }
+    return m_answer.mid(0, most);
+}
+
+QStringList FileSearch::FindInFolders(QString const& text, int most) const
 {
     auto const words = text.split(QLatin1Char(' '), Qt::SkipEmptyParts);
     if (words.isEmpty())

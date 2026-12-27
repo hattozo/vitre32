@@ -19,6 +19,9 @@ namespace Vitre {
 class LogonButton;
 class LogonTile;
 
+// A blue button as on that screen, with letters of 13 pixels
+QAbstractButton* MakeLogonButton(QString const& text, QWidget* parent);
+
 // The whole screen of Windows Vista where one logs on. The login screen, the
 // locked screen, Ctrl+Alt+Del and the end of a session all show it, each with
 // other things in the middle. All sizes come from the original.

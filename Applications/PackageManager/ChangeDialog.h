@@ -73,6 +73,8 @@ private:
     QLineEdit* m_password;
     QProgressBar* m_progress;
     QPlainTextEdit* m_log;
+    QStringList m_files; // that build the packages
+    QPushButton* m_showFiles;
     QPushButton* m_details;
     QPushButton* m_ok;
     QPushButton* m_cancel;

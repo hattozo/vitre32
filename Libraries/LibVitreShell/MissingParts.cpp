@@ -36,6 +36,8 @@ static constexpr OptionalPart s_parts[] = {
         QT_TRANSLATE_NOOP("Vitre::MissingParts", "The Media Player needs them to play MIDI files."), false },
     { "7zip", QT_TRANSLATE_NOOP("Vitre::MissingParts", "7-Zip"),
         QT_TRANSLATE_NOOP("Vitre::MissingParts", "It is needed to read the ISO of Windows, and for archives."), false },
+    { "ntfs", QT_TRANSLATE_NOOP("Vitre::MissingParts", "NTFS-3G"),
+        QT_TRANSLATE_NOOP("Vitre::MissingParts", "Its program ntfsfix repairs drives with the file system of Windows."), false },
 };
 
 namespace {
@@ -48,14 +50,14 @@ struct PackageManager {
     char const* packages[std::size(s_parts)];
 };
 constexpr PackageManager s_managers[] = {
-    { "arch", "pacman -S --needed", { "wine", "xdg-desktop-portal", "pipewire wireplumber", "qt6-multimedia", "fluidsynth soundfont-fluid", "7zip" } },
-    { "debian", "apt install", { "wine", "xdg-desktop-portal", "pipewire wireplumber", "libqt6multimediawidgets6", "fluidsynth fluid-soundfont-gm", "7zip" } },
-    { "fedora", "dnf install", { "wine", "xdg-desktop-portal", "pipewire wireplumber", "qt6-qtmultimedia", "fluidsynth fluid-soundfont-gm", "7zip" } },
-    { "suse", "zypper install", { "wine", "xdg-desktop-portal", "pipewire wireplumber", "libQt6MultimediaWidgets6", "fluidsynth fluid-soundfont-gm", "7zip" } },
-    { "alpine", "apk add -i", { "wine", "xdg-desktop-portal", "pipewire wireplumber", "qt6-qtmultimedia", "", "7zip" } },
-    { "freebsd", "pkg install", { "wine", "xdg-desktop-portal", "pipewire wireplumber", "qt6-multimedia", "", "7-zip" } },
-    { "openbsd", "pkg_add -i", { "", "xdg-desktop-portal", "pipewire wireplumber", "qt6-qtmultimedia", "", "p7zip" } },
-    { "netbsd", "pkgin install", { "wine", "xdg-desktop-portal", "", "qt6-qtmultimedia", "", "p7zip" } },
+    { "arch", "pacman -S --needed", { "wine", "xdg-desktop-portal", "pipewire wireplumber", "qt6-multimedia", "fluidsynth soundfont-fluid", "7zip", "ntfs-3g" } },
+    { "debian", "apt install", { "wine", "xdg-desktop-portal", "pipewire wireplumber", "libqt6multimediawidgets6", "fluidsynth fluid-soundfont-gm", "7zip", "ntfs-3g" } },
+    { "fedora", "dnf install", { "wine", "xdg-desktop-portal", "pipewire wireplumber", "qt6-qtmultimedia", "fluidsynth fluid-soundfont-gm", "7zip", "ntfsprogs" } },
+    { "suse", "zypper install", { "wine", "xdg-desktop-portal", "pipewire wireplumber", "libQt6MultimediaWidgets6", "fluidsynth fluid-soundfont-gm", "7zip", "ntfsprogs" } },
+    { "alpine", "apk add -i", { "wine", "xdg-desktop-portal", "pipewire wireplumber", "qt6-qtmultimedia", "", "7zip", "ntfs-3g-progs" } },
+    { "freebsd", "pkg install", { "wine", "xdg-desktop-portal", "pipewire wireplumber", "qt6-multimedia", "", "7-zip", "fusefs-ntfs" } },
+    { "openbsd", "pkg_add -i", { "", "xdg-desktop-portal", "pipewire wireplumber", "qt6-qtmultimedia", "", "p7zip", "ntfs_3g" } },
+    { "netbsd", "pkgin install", { "wine", "xdg-desktop-portal", "", "qt6-qtmultimedia", "", "p7zip", "fuse-ntfs-3g" } },
 };
 
 PackageManager const* Manager()
@@ -109,7 +111,17 @@ bool MissingParts::IsInstalled(QString const& id)
         return HasProgram("fluidsynth") && !MidiInstruments().isEmpty();
     if (id == QLatin1String("7zip"))
         return HasProgram("7z") || HasProgram("7zz");
+    if (id == QLatin1String("ntfs"))
+        return !NtfsFix().isEmpty();
     return true;
+}
+
+QString MissingParts::NtfsFix()
+{
+    // Some systems keep it where only root looks.
+    auto const program = QStringLiteral("ntfsfix");
+    auto const found = QStandardPaths::findExecutable(program);
+    return found.isEmpty() ? QStandardPaths::findExecutable(program, { QStringLiteral("/usr/sbin"), QStringLiteral("/sbin"), QStringLiteral("/usr/local/sbin") }) : found;
 }
 
 QString MissingParts::MidiInstruments()

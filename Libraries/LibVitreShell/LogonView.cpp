@@ -113,6 +113,10 @@ public:
         resize(sizeHint());
     }
 
+    // Its picture lets most of what is below shine through. Twice above each other, it is
+    // as dark as on black in the original.
+    void SetDense() { m_layers = 2; }
+
     QSize sizeHint() const override
     {
         switch (m_kind) {
@@ -151,7 +155,8 @@ protected:
         switch (m_kind) {
         case Kind::Generic:
         case Kind::Icon:
-            DrawStretched(painter, rect(), named("LogonButton", { 11123, 11119, 11120, 11121, 11122 }), { 4, 3, 4, 3 });
+            for (int i = 0; i < m_layers; ++i)
+                DrawStretched(painter, rect(), named("LogonButton", { 11123, 11119, 11120, 11121, 11122 }), { 4, 3, 4, 3 });
             break;
         case Kind::Power:
             DrawStretched(painter, rect(), named("LogonPower", { 11129, 11126, 11127, 11124, 11128 }), { 4, 1, 4, 1 });
@@ -185,7 +190,18 @@ protected:
 
 private:
     Kind const m_kind;
+    int m_layers { 1 };
 };
+
+QAbstractButton* MakeLogonButton(QString const& text, QWidget* parent)
+{
+    auto* button = new LogonButton(LogonButton::Kind::Generic, text, parent);
+    auto font = button->font();
+    font.setPixelSize(13);
+    button->setFont(font);
+    button->SetDense();
+    return button;
+}
 
 // A picture of a user with the name below
 class LogonTile final : public QAbstractButton {

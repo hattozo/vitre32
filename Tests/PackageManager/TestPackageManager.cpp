@@ -66,6 +66,33 @@ class TestPackageManager final : public QObject {
     }
 
 private Q_SLOTS:
+    void readsTheAur()
+    {
+        auto const aur = PackageBackend::Create(QStringLiteral("aur"));
+        QVERIFY(aur && aur->Database() == QLatin1String("pacman") && aur->ListInstalled().isEmpty());
+        // It is asked for the longest word, and the others have to fit, too.
+        auto const command = aur->Search(QStringLiteral("a&b Helper"));
+        QVERIFY(command.last().endsWith(QLatin1String("/rpc/v5/search/Helper?by=name-desc")));
+        QVERIFY(aur->Search(QStringLiteral("x")).isEmpty());
+        aur->Search(QStringLiteral("helper aur"));
+        QByteArray const answer = R"({"resultcount":3,"results":[{"Name":"one","Version":"1-1","Description":"An AUR helper","Popularity":0.5},{"Name":"two-helper","Version":"2:3-1","Description":"For the aur","Popularity":7.5},{"Name":"other","Version":"1-1","Description":"A helper","Popularity":9}],"type":"search","version":5})";
+        auto const found = aur->ParseFound(answer);
+        QCOMPARE(found.size(), 2);
+        QCOMPARE(found[0].id, QStringLiteral("two-helper"));
+        QCOMPARE(found[0].version, QStringLiteral("2:3-1"));
+        QCOMPARE(found[1].source, QStringLiteral("AUR"));
+        QVERIFY(aur->ParseFound("<html>").isEmpty() && aur->ParseFound({}).isEmpty());
+        QVERIFY(aur->ParseDescription(answer).contains(QLatin1String("An AUR helper")));
+        auto const changes = aur->ParseSimulation("git\t2-1\t1024\trepository\none\t1-1\t\taur\n");
+        QCOMPARE(changes.size(), 2);
+        QVERIFY(changes[1].kind == Kind::Install && changes[1].name == QLatin1String("one") && changes[1].size == -1);
+        auto const updates = aur->ParseUpdates("one 1-1 -> 1-2\n");
+        QCOMPARE(updates.size(), 1);
+        QCOMPARE(updates[0].newVersion, QStringLiteral("1-2"));
+        // It builds as the user, and never removes anything itself.
+        QVERIFY(aur->Perform(Action::Install, found).contains(QLatin1String("build")) && aur->Perform(Action::Remove, found).isEmpty());
+    }
+
     void changesRepositories()
     {
         QTemporaryDir root;

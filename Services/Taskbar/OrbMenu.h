@@ -117,6 +117,7 @@ private:
     ShellClient& m_shell;
     StartMenu& m_other;
     FileSearch* m_files;
+    QList<QAction*> m_aliases; // for the results
     QLineEdit* m_search;
     FadingScrollBar* m_scrollBar;
     View m_view { View::Main };

@@ -7,6 +7,7 @@ add_library(LibVitreShell STATIC
     Banner.cpp
     Battery.cpp Brightness.cpp
     FileDialog.cpp
+    FileIndex.cpp
     FileModel.cpp
     HelpMenu.cpp
     IconDelegate.cpp
@@ -25,6 +26,7 @@ add_library(LibVitreShell STATIC
     PathBar.cpp
     Places.cpp
     Power.cpp
+    ProgramAliases.cpp
     ProgramFile.cpp
     StartSound.cpp
     SwitchUser.cpp
@@ -40,4 +42,4 @@ add_library(LibVitreShell STATIC
     VolumeSlider.cpp
     WinePrograms.cpp)
 set_target_properties(LibVitreShell PROPERTIES OUTPUT_NAME Vitre32Shell AUTOMOC ON)
-target_link_libraries(LibVitreShell PUBLIC LibVitreCore LibVitreImport Qt6::Widgets PRIVATE Qt6::DBus Qt6::Network LibVitreQtTheme LibVitreWayland)
+target_link_libraries(LibVitreShell PUBLIC LibVitreCore LibVitreImport LibVitreIndex Qt6::Network Qt6::Widgets PRIVATE Qt6::DBus LibVitreQtTheme LibVitreWayland)

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "UnmountedDrives.h"
 
+#include <LibVitreShell/MissingParts.h>
+#include <LibVitreShell/RootDialog.h>
+
 #include <QApplication>
 #include <QDBusArgument>
 #include <QDBusConnection>
@@ -9,6 +12,7 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QMessageBox>
+#include <QPushButton>
 
 #include <algorithm>
 
@@ -65,6 +69,7 @@ QList<UnmountedDrives::Drive> UnmountedDrives::Parse(Objects const& objects)
         auto const owner = objects.value(block.value(QStringLiteral("Drive")).value<QDBusObjectPath>()).value(s_drive);
         Drive drive;
         drive.object = it.key().path();
+        drive.device = device;
         drive.isOptical = owner.value(QStringLiteral("Optical")).toBool();
         drive.isRemovable = drive.isOptical || owner.value(QStringLiteral("Removable")).toBool() || owner.value(QStringLiteral("ConnectionBus")) == QLatin1String("usb");
         drive.name = block.value(QStringLiteral("IdLabel")).toString();
@@ -89,7 +94,7 @@ void UnmountedDrives::Refresh()
     });
 }
 
-QString UnmountedDrives::Mount(Drive const& drive, QWidget* parent)
+QString UnmountedDrives::TryToMount(Drive const& drive, QString& error, bool& isUnwanted)
 {
     auto message = QDBusMessage::createMethodCall(s_udisks, drive.object, s_files, QStringLiteral("Mount"));
     message.setInteractiveAuthorizationAllowed(true); // the agent of polkit asks for a password
@@ -99,10 +104,49 @@ QString UnmountedDrives::Mount(Drive const& drive, QWidget* parent)
     QApplication::restoreOverrideCursor();
     if (reply.type() == QDBusMessage::ReplyMessage)
         return reply.arguments().value(0).toString();
+    error = reply.errorMessage();
     // Who closes the window with the password knows why.
-    if (!reply.errorName().endsWith(QLatin1String("NotAuthorizedDismissed")))
-        QMessageBox::warning(parent, tr("Mount"), tr("\"%1\" can't be mounted.").arg(drive.name) + QStringLiteral("\n\n") + reply.errorMessage());
+    isUnwanted = reply.errorName().contains(QLatin1String("NotAuthorized"));
     return {};
+}
+
+QString UnmountedDrives::Mount(Drive const& drive, QWidget* parent)
+{
+    QString error;
+    bool isUnwanted = false;
+    auto place = TryToMount(drive, error, isUnwanted);
+    if (!place.isEmpty() || isUnwanted)
+        return place;
+    // Linux refuses drives of Windows that weren't shut down cleanly.
+    if (drive.fileSystem == QLatin1String("ntfs")) {
+        if (!Repair(drive, error, parent))
+            return {};
+        place = TryToMount(drive, error, isUnwanted);
+        if (!place.isEmpty() || isUnwanted)
+            return place;
+        QMessageBox::warning(parent, tr("Mount"), tr("\"%1\" still can't be mounted. Its file system may need a full check with chkdsk in Windows.").arg(drive.name) + QStringLiteral("\n\n") + error);
+        return {};
+    }
+    QMessageBox::warning(parent, tr("Mount"), tr("\"%1\" can't be mounted.").arg(drive.name) + QStringLiteral("\n\n") + error);
+    return {};
+}
+
+bool UnmountedDrives::Repair(Drive const& drive, QString const& error, QWidget* parent)
+{
+    QMessageBox box(QMessageBox::Warning, tr("Repair Drive"), tr("\"%1\" can't be mounted. Its file system is damaged, or Windows did not shut it down properly.").arg(drive.name), QMessageBox::NoButton, parent);
+    box.setInformativeText(tr("ntfsfix can try to repair it. It only fixes common problems and removes the mark that says that the drive is damaged. It is not a full check like chkdsk in Windows, and what was not written completely may be lost.\n\n"
+                              "If there are important files on the drive, check it with chkdsk in Windows instead. If Windows itself is on it, start Windows and shut it down completely first.\n\n"
+                              "Do you want to repair the drive now?"));
+    box.setDetailedText(error);
+    auto* repair = box.addButton(tr("&Repair"), QMessageBox::AcceptRole);
+    auto* cancel = box.addButton(QMessageBox::Cancel);
+    box.setDefaultButton(cancel);
+    box.setEscapeButton(cancel);
+    box.exec();
+    if (box.clickedButton() != repair || !drive.device.startsWith(QLatin1String("/dev/")) || !MissingParts::Require(QStringLiteral("ntfs"), parent))
+        return false;
+    // -d also removes the mark.
+    return RootDialog::Run(parent, tr("Repair Drive"), tr("repair the drive \"%1\"").arg(drive.name), { MissingParts::NtfsFix(), QStringLiteral("-d"), drive.device });
 }
 
 }

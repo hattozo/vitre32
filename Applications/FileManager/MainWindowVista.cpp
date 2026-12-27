@@ -120,7 +120,7 @@ void MainWindow::CreateVistaBars()
     });
     auto* wait = new QTimer(this); // until the user has typed more
     wait->setSingleShot(true);
-    wait->setInterval(250);
+    wait->setInterval(FileIndex::IsPossible() ? 60 : 250);
     auto const search = [this] { Search(m_navigation->Search().Text()); };
     connect(wait, &QTimer::timeout, this, search);
     connect(&m_navigation->Search(), &SearchField::Changed, wait, qOverload<>(&QTimer::start));
@@ -253,35 +253,7 @@ void MainWindow::LayOutLikeVista()
     m_control->show(); // it was a hidden page before
     m_views->addWidget(m_classicControl);
 
-    m_results = new SearchResults;
-    connect(m_results, &SearchResults::Wanted, this, [this](QString const& path) { Open(QFileInfo(path)); });
-    connect(m_results, &SearchResults::Changed, this, [this] {
-        if (!m_results->IsRunning())
-            m_navigation->Address().Finish();
-        UpdateActions();
-        UpdateStatus();
-    });
-    connect(m_results, &QWidget::customContextMenuRequested, this, [this](QPoint at) {
-        if (!m_results->itemAt(at))
-            return;
-        auto const path = m_results->itemAt(at)->data(0, Qt::UserRole).toString();
-        auto* menu = new QMenu(this);
-        menu->setAttribute(Qt::WA_DeleteOnClose);
-        menu->addActions({ m_run, m_open });
-        menu->setDefaultAction(m_run->isVisible() ? m_run : m_open);
-        menu->addAction(tr("Open File &Location"), this, [this, path] {
-            Navigate(QFileInfo(path).path());
-            SelectWhenListed(path);
-        });
-        menu->addSeparator();
-        menu->addActions({ m_cut, m_copy, m_copyPath });
-        menu->addSeparator();
-        menu->addAction(m_trash);
-        menu->addSeparator();
-        menu->addAction(m_properties);
-        menu->popup(m_results->viewport()->mapToGlobal(at));
-    });
-    m_views->addWidget(m_results);
+    MakeResults();
 
     m_grouped = new GroupedFiles;
     SetUpView(*m_grouped);
@@ -441,6 +413,42 @@ void MainWindow::AddToLibraryMenu(QMenu& menu, QString const& folder)
     });
 }
 
+// Before Windows Vista only once someone uses the search bar
+void MainWindow::MakeResults()
+{
+    if (m_results)
+        return;
+    m_results = new SearchResults;
+    connect(m_results, &SearchResults::Wanted, this, [this](QString const& path) { Open(QFileInfo(path)); });
+    connect(m_results, &SearchResults::Changed, this, [this] {
+        if (!m_results->IsRunning() && m_navigation)
+            m_navigation->Address().Finish();
+        UpdateActions();
+        UpdateStatus();
+    });
+    connect(m_results, &QWidget::customContextMenuRequested, this, [this](QPoint at) {
+        if (!m_results->itemAt(at))
+            return;
+        auto const path = m_results->itemAt(at)->data(0, Qt::UserRole).toString();
+        auto* menu = new QMenu(this);
+        menu->setAttribute(Qt::WA_DeleteOnClose);
+        menu->addActions({ m_run, m_open });
+        menu->setDefaultAction(m_run->isVisible() ? m_run : m_open);
+        menu->addAction(tr("Open File &Location"), this, [this, path] {
+            Navigate(QFileInfo(path).path());
+            SelectWhenListed(path);
+        });
+        menu->addSeparator();
+        menu->addActions({ m_cut, m_copy, m_copyPath });
+        menu->addSeparator();
+        menu->addAction(m_trash);
+        menu->addSeparator();
+        menu->addAction(m_properties);
+        menu->popup(m_results->viewport()->mapToGlobal(at));
+    });
+    m_views->addWidget(m_results);
+}
+
 void MainWindow::Search(QString const& text)
 {
     if (m_path == ControlPlace && m_category != QLatin1String("Libraries")) {
@@ -456,6 +464,7 @@ void MainWindow::Search(QString const& text)
             Navigate(Here(), false);
         return;
     }
+    MakeResults();
     m_isSearching = true;
     m_views->setCurrentWidget(m_results);
     QStringList folders { IsVirtual() ? QDir::homePath() : m_path };

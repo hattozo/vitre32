@@ -2,14 +2,21 @@
 #include "Backend.h"
 
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QRegularExpression>
 #include <QStandardPaths>
+#include <QUrl>
 #include <QXmlStreamReader>
 
 #include <algorithm>
 #include <optional>
+#include <pwd.h>
 #include <unistd.h>
 
 namespace Vitre {
@@ -210,6 +217,121 @@ public:
         return {};
     }
     QStringList Vital() const override { return { "pacman", "glibc", "bash", "systemd", "filesystem", "linux", "sudo", "greetd" }; }
+};
+
+// What other users of Arch Linux offer: not packages, but scripts that build them. The list
+// of what is installed is pacman's, which also removes them.
+class Aur final : public PackageBackend {
+public:
+    QString Id() const override { return QStringLiteral("aur"); }
+    QString Name() const override { return QStringLiteral("AUR"); }
+    QString Database() const override { return QStringLiteral("pacman"); }
+    QStringList FileEndings() const override { return {}; }
+
+    QStringList ListInstalled() const override { return {}; }
+    QList<Package> ParseInstalled(QByteArray const&) const override { return {}; }
+    // It looks for one word in names and descriptions. That is the longest one, and the
+    // others have to fit as well.
+    QStringList Search(QString const& text) const override
+    {
+        m_words = text.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        auto const longest = std::ranges::max_element(m_words, {}, [](auto const& word) { return word.size(); });
+        if (longest == m_words.end() || longest->size() < 2)
+            return {};
+        return { "curl", "-fsS", "--max-time", "20", Address() + QStringLiteral("/rpc/v5/search/%1?by=name-desc").arg(QString::fromLatin1(QUrl::toPercentEncoding(*longest))) };
+    }
+    QList<Package> ParseFound(QByteArray const& text) const override
+    {
+        auto results = QJsonDocument::fromJson(text).object().value(QLatin1String("results")).toArray().toVariantList();
+        // What most use comes first.
+        std::ranges::stable_sort(results, std::ranges::greater {}, [](QVariant const& result) { return result.toMap().value(QStringLiteral("Popularity")).toDouble(); });
+        QList<Package> packages;
+        for (auto const& result : std::as_const(results)) {
+            auto const map = result.toMap();
+            auto package = Make(map.value(QStringLiteral("Name")).toString(), map.value(QStringLiteral("Version")).toString(), map.value(QStringLiteral("Description")).toString());
+            package.source = QStringLiteral("AUR");
+            if (std::ranges::all_of(m_words, [&](auto const& word) { return package.id.contains(word, Qt::CaseInsensitive) || package.summary.contains(word, Qt::CaseInsensitive); }))
+                packages << package;
+            if (packages.size() >= 500)
+                break;
+        }
+        return packages;
+    }
+    QStringList ListUpdates() const override { return { Tool(), "updates" }; }
+    QList<Package> ParseUpdates(QByteArray const& text) const override
+    {
+        auto packages = Pacman().ParseUpdates(text);
+        for (auto& package : packages)
+            package.source = QStringLiteral("AUR");
+        return packages;
+    }
+    QStringList Describe(Package const& package) const override { return { "curl", "-fsS", "--max-time", "20", "--get", "--data-urlencode", "arg[]=" + package.id, Address() + QStringLiteral("/rpc/v5/info") }; }
+    QString ParseDescription(QByteArray const& text) const override
+    {
+        auto const about = QJsonDocument::fromJson(text).object().value(QLatin1String("results")).toArray().first().toObject();
+        QString lines;
+        auto const add = [&](char const* name, QString const& value) {
+            if (!value.isEmpty())
+                lines += QStringLiteral("%1 : %2\n").arg(QLatin1String(name), -15).arg(value);
+        };
+        auto const list = [&](char const* key) {
+            QStringList all;
+            for (auto const& value : about.value(QLatin1String(key)).toArray())
+                all << value.toString();
+            return all.join(QLatin1String("  "));
+        };
+        auto const day = [&](char const* key) {
+            auto const seconds = about.value(QLatin1String(key)).toInteger();
+            return seconds > 0 ? QDateTime::fromSecsSinceEpoch(seconds).toString(QStringLiteral("yyyy-MM-dd")) : QString();
+        };
+        add("Name", about.value(QLatin1String("Name")).toString());
+        add("Version", about.value(QLatin1String("Version")).toString());
+        add("Description", about.value(QLatin1String("Description")).toString());
+        add("URL", about.value(QLatin1String("URL")).toString());
+        add("Licenses", list("License"));
+        add("Depends On", list("Depends"));
+        add("Needed to Build", list("MakeDepends"));
+        add("Conflicts With", list("Conflicts"));
+        add("Maintainer", about.value(QLatin1String("Maintainer")).toString(QStringLiteral("nobody")));
+        add("Votes", QString::number(about.value(QLatin1String("NumVotes")).toInt()));
+        add("Last Changed", day("LastModified"));
+        add("Out of Date", day("OutOfDate"));
+        return lines.trimmed();
+    }
+    // Fetches the build files, but runs nothing of them.
+    QStringList Simulate(Action action, QList<Package> const& packages) const override
+    {
+        return action == Action::Install || action == Action::UpdateAll ? QStringList { Tool(), "plan", Cache() } + Ids(packages) : QStringList {};
+    }
+    QList<PackageChange> ParseSimulation(QByteArray const& text) const override { return Pacman().ParseSimulation(text); }
+    QStringList Perform(Action action, QList<Package> const&) const override
+    {
+        auto const* user = ::getpwuid(::getuid());
+        return (action == Action::Install || action == Action::UpdateAll) && user ? QStringList { Tool(), "build", Cache(), QString::fromLocal8Bit(user->pw_name) } : QStringList {};
+    }
+    QStringList BuildFiles() const override
+    {
+        QStringList files;
+        QFile plan(Cache() + QStringLiteral("/plan"));
+        if (!plan.open(QIODevice::ReadOnly))
+            return {};
+        for (auto const& line : Lines(plan.readAll())) {
+            auto const words = line.split(QLatin1Char(' '));
+            if (words.size() < 3)
+                continue; // of the repositories
+            QDir const directory(Cache() + QLatin1Char('/') + words[1]);
+            for (auto const& file : directory.entryList({ QStringLiteral("PKGBUILD"), QStringLiteral("*.install") }, QDir::Files))
+                files << directory.filePath(file);
+        }
+        files.removeDuplicates();
+        return files;
+    }
+
+private:
+    static QString Address() { return qEnvironmentVariable("VITRE_TEST_AUR", QStringLiteral("https://aur.archlinux.org")); }
+    static QString Tool() { return QCoreApplication::applicationDirPath() + QStringLiteral("/AurTool"); }
+    static QString Cache() { return QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + QStringLiteral("/Vitre32/AUR"); }
+    mutable QStringList m_words; // of the last search
 };
 
 class Apt final : public PackageBackend {
@@ -1002,7 +1124,7 @@ std::unique_ptr<PackageBackend> PackageBackend::Create(QString const& id)
         if (id == QLatin1String(known.id))
             return known.create();
     }
-    return id == QLatin1String("flatpak") ? New<Flatpak>() : nullptr;
+    return id == QLatin1String("flatpak") ? New<Flatpak>() : id == QLatin1String("aur") ? New<Aur>() : nullptr;
 }
 
 std::vector<std::unique_ptr<PackageBackend>> PackageBackend::Available()
@@ -1020,6 +1142,9 @@ std::vector<std::unique_ptr<PackageBackend>> PackageBackend::Available()
             break;
         }
     }
+    // Only on Arch Linux and what is made of it, and not for root, who can't build any.
+    if (!backends.empty() && backends.front()->Id() == QLatin1String("pacman") && Exists("curl") && ::getuid() != 0 && (forced.isEmpty() || qEnvironmentVariableIsSet("VITRE_TEST_AUR")) && !QFileInfo::exists(QStringLiteral("/etc/artix-release")))
+        backends.push_back(New<Aur>());
     if (Exists("flatpak") && (forced.isEmpty() || qEnvironmentVariableIsSet("VITRE_TEST_FLATPAK")))
         backends.push_back(New<Flatpak>());
     return backends;

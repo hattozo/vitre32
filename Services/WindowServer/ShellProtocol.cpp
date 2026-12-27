@@ -424,7 +424,7 @@ Toplevel* ShellProtocol::ToplevelOf(wl_resource* handle) const
 
 void ShellProtocol::SendToplevelState(wl_resource* resource, wl_resource* handle, Toplevel const& toplevel)
 {
-    vitre_shell_v1_send_toplevel_state(resource, handle, toplevel.IsAlwaysOnTop());
+    vitre_shell_v1_send_toplevel_state(resource, handle, (toplevel.IsAlwaysOnTop() ? 1u : 0u) | (toplevel.IsDialogOfAnother() ? 2u : 0u));
 }
 
 // Anything else could listen to all typing, unnoticed. Without a way to tell,

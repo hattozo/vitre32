@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#pragma once
+
+#include "Crawler.h"
+#include "Protocol.h"
+
+#include <chrono>
+#include <condition_variable>
+#include <list>
+#include <mutex>
+
+namespace Vitre::Index {
+
+// The service: answers programs, and keeps the index fresh meanwhile.
+class Server {
+public:
+    struct Options {
+        std::string socket;
+        std::filesystem::path stored; // empty to keep nothing
+        std::vector<std::string> roots; // for tests; empty for all of the computer
+        bool stays { false }; // or ends some minutes after the last program has gone
+    };
+    explicit Server(Options);
+    ~Server();
+
+    // Until Stop(). False if there is another one already, or no place for the socket.
+    bool Run();
+    void Stop(); // from any thread or a signal
+
+private:
+    struct Client {
+        int socket { -1 };
+        std::thread thread;
+        std::mutex writing;
+        std::atomic<bool> hasEnded { false };
+    };
+    using Clock = std::chrono::steady_clock;
+
+    void Serve(Client&);
+    bool Send(Client&, Writer&);
+    void SendStatus(Client&);
+    void Tell(bool isChanged);
+    void KeepFresh();
+    void Tidy(bool isAtEnd);
+
+    Options m_options;
+    FileTree m_tree;
+    Crawler m_crawler;
+    std::vector<Id> m_userRoots;     // with the mutex of the tree
+    std::uint64_t m_epoch { 0 };     // the same; numbers of entries are other ones after each
+    std::atomic<bool> m_isStopping { false };
+    std::atomic<bool> m_isReady { false };
+    int m_wake[2] { -1, -1 };
+
+    std::mutex m_mutex; // for what follows
+    std::list<Client> m_clients;
+    std::condition_variable m_isWanted;
+    bool m_wantsRefresh { true };
+    Clock::time_point m_lastRefresh;
+};
+
+}

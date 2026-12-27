@@ -39,6 +39,7 @@ public:
     QString AppId() const { return m_appId; }
     // Its own, which only windows of X11 have. That of its program is usually better.
     QIcon Icon() const { return m_icon; }
+    bool IsDialog() const { return m_isDialog; } // belongs to another window
     bool IsActive() const { return m_active; }
     bool IsMinimized() const { return m_minimized; }
     bool IsMaximized() const { return m_maximized; }
@@ -82,6 +83,7 @@ private:
     QString m_appId;
     QIcon m_icon;
     QRect m_buttonArea;
+    bool m_isDialog { false };
     bool m_active { false };
     bool m_minimized { false };
     bool m_maximized { false };

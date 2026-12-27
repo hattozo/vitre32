@@ -1,0 +1,166 @@
+#!/bin/bash
+# SPDX-License-Identifier: BSD-2-Clause
+# Installs packages of the Arch User Repository for the Package Manager:
+#
+#   AurTool updates                 newer versions, as "name old -> new"
+#   AurTool plan CACHE NAME...      as the user: fetches the build files, and says what will be installed
+#   AurTool build CACHE USER        as root: builds exactly that as the user, and installs it
+#
+# Between the last two, the user can read the build files. They aren't fetched again, so
+# what is built is what was shown. Nothing of the AUR ever runs as root, except what a
+# package does as it is installed.
+set -u
+aur=${VITRE_TEST_AUR:-https://aur.archlinux.org}
+
+fail() {
+    echo "$*" >&2
+    exit 1
+}
+
+# Lines of "name base version" for these packages
+ask() {
+    local data=() name
+    for name in "$@"; do
+        data+=(--data-urlencode "arg[]=$name")
+    done
+    curl -fsS --max-time 30 "${data[@]}" "$aur/rpc/v5/info" | tr -d '\n' | sed 's/},{/},\n{/g' |
+        sed -n 's/.*"Name":"\([^"]*\)".*"PackageBase":"\([^"]*\)".*"Version":"\([^"]*\)".*/\1 \2 \3/p'
+}
+
+is_name() { [[ $1 =~ ^[A-Za-z0-9@_+][A-Za-z0-9@._+-]*$ ]]; }
+
+case ${1-} in
+updates)
+    installed=$(pacman -Qm 2>/dev/null)
+    [ -n "$installed" ] || exit 0
+    # shellcheck disable=SC2046
+    found=$(ask $(cut -d' ' -f1 <<<"$installed")) || exit 1
+    while read -r name _ version; do
+        [ -n "$name" ] || continue
+        now=$(awk -v name="$name" '$1 == name { print $2 }' <<<"$installed")
+        [ -n "$now" ] && [ "$(vercmp "$version" "$now")" -gt 0 ] && echo "$name $now -> $version"
+    done <<<"$found"
+    exit 0
+    ;;
+
+plan)
+    cache=${2:?}
+    shift 2
+    mkdir -p "$cache" || exit 1
+    rm -f "$cache/plan"
+    export GIT_TERMINAL_PROMPT=0
+    declare -A seen
+    repo=()
+    ours=()
+
+    # Everything that a package needs comes before it.
+    add() {
+        local name=$1 reason=$2 line base version dir dependency plain missing found
+        is_name "$name" || fail "\"$name\" is no name of a package."
+        [ -n "${seen[$name]-}" ] && return
+        seen[$name]=1
+        line=$(ask "$name")
+        [ -n "$line" ] || fail "The AUR has no package \"$name\", or can't be reached."
+        read -r _ base version <<<"$line"
+        is_name "$base" || fail "\"$base\" is no name of a package."
+        dir=$cache/$base
+        if [ -d "$dir/.git" ]; then
+            { git -C "$dir" fetch -q origin && git -C "$dir" reset -q --hard origin/HEAD && git -C "$dir" clean -qfdx; } || fail "The build files of \"$base\" can't be fetched."
+        else
+            rm -rf "$dir"
+            git clone -q "$aur/$base.git" "$dir" || fail "The build files of \"$base\" can't be fetched."
+        fi
+        [ -f "$dir/PKGBUILD" ] && [ -f "$dir/.SRCINFO" ] || fail "\"$base\" has no build files."
+        while read -r dependency; do
+            [ -n "$dependency" ] || continue
+            missing=$(pacman -T "$dependency")
+            [ -n "$missing" ] || continue
+            plain=${dependency%%[<>=]*}
+            is_name "$plain" || fail "\"$base\" needs \"$dependency\", which is no name of a package."
+            # Another part of the same package?
+            grep -qE "^(pkgname|[[:space:]]*provides) = $plain(=.*)?\$" "$dir/.SRCINFO" && continue
+            if found=$(pacman -Sp --print-format '%n' "$dependency" 2>/dev/null); then
+                [ -n "${seen[repo/$plain]-}" ] || repo+=("$plain")
+                seen[repo/$plain]=1
+            elif [ -n "$(ask "$plain")" ]; then
+                add "$plain" dependency
+            else
+                found=$(curl -fsS --max-time 30 "$aur/rpc/v5/search/$plain?by=provides" | grep -o '"Name":"[^"]*"' | head -n 1 | cut -d'"' -f4)
+                [ -n "$found" ] || fail "\"$base\" needs \"$dependency\", which is nowhere to be found."
+                add "$found" dependency
+            fi
+        done < <(sed -nE "s/^[[:space:]]*(make|check)?depends(_$(uname -m))? = //p" "$dir/.SRCINFO" | sort -u)
+        ours+=("$reason $base $name $version")
+    }
+
+    # What every PKGBUILD may take for granted
+    for tool in base-devel git; do
+        [ -z "$(pacman -T "$tool")" ] || repo+=("$tool")
+    done
+    for name in "$@"; do
+        add "$name" wanted
+    done
+    if [ ${#repo[@]} -gt 0 ]; then
+        list=$(pacman -Sp --print-format '%n	%v	%s	repository' -- "${repo[@]}") || fail "What it needs can't be installed: ${repo[*]}"
+        echo "$list"
+    fi
+    for line in "${ours[@]}"; do
+        read -r _ _ name version <<<"$line"
+        printf '%s\t%s\t\taur\n' "$name" "$version"
+    done
+    {
+        for name in "${repo[@]}"; do
+            echo "repository $name"
+        done
+        printf '%s\n' "${ours[@]}"
+    } >"$cache/plan"
+    exit 0
+    ;;
+
+build)
+    cache=${2:?}
+    user=${3:?}
+    [ "$(id -u)" = 0 ] || fail "This has to run as root."
+    [ "$(id -u "$user")" != 0 ] || fail "Packages of the AUR can't be built as root."
+    [ -f "$cache/plan" ] || fail "There is nothing to build."
+    # A copy, so that nobody changes it meanwhile
+    plan=$(cat "$cache/plan")
+    home=$(getent passwd "$user" | cut -d: -f6)
+    as_user() { runuser -u "$user" -- env -i HOME="$home" USER="$user" LOGNAME="$user" PATH=/usr/local/bin:/usr/bin:/usr/bin/core_perl:/usr/bin/vendor_perl LANG=C.UTF-8 "$@"; }
+    repo=()
+    while read -r kind name _; do
+        [ "$kind" = repository ] || continue
+        is_name "$name" || fail "\"$name\" is no name of a package."
+        repo+=("$name")
+    done <<<"$plan"
+    if [ ${#repo[@]} -gt 0 ]; then
+        pacman -S --needed --asdeps --noconfirm --noprogressbar --color never -- "${repo[@]}" || exit 1
+    fi
+    while read -r kind base name _; do
+        case $kind in wanted | dependency) ;; *) continue ;; esac
+        is_name "$base" && is_name "$name" || fail "\"$name\" is no name of a package."
+        dir=$cache/$base
+        echo "Building $name..."
+        as_user bash -c 'cd "$1" && exec makepkg --force --noconfirm --noprogressbar --nocolor PKGDEST="$1/out"' sh "$dir" </dev/null || fail "\"$name\" can't be built."
+        files=()
+        while read -r file; do
+            # Of a package with several parts, only the one that is wanted
+            case ${file##*/} in
+            "$name"-*-*-*.pkg.*) [ -f "$file" ] && files+=("$file") ;;
+            esac
+        done < <(as_user bash -c 'cd "$1" && exec makepkg --packagelist PKGDEST="$1/out"' sh "$dir" </dev/null)
+        # "name-git-1-1-any" also begins with "name-"
+        exact=()
+        for file in "${files[@]}"; do
+            [ "$(bsdtar -xOf "$file" .PKGINFO 2>/dev/null | sed -n 's/^pkgname = //p')" = "$name" ] && exact+=("$file")
+        done
+        [ ${#exact[@]} -gt 0 ] || fail "Building \"$name\" gave no package."
+        reason=()
+        [ "$kind" = dependency ] && reason=(--asdeps)
+        pacman -U --noconfirm --noprogressbar --color never "${reason[@]}" -- "${exact[@]}" || exit 1
+    done <<<"$plan"
+    rm -f "$cache/plan"
+    exit 0
+    ;;
+esac
+fail "Usage: AurTool updates | plan CACHE NAME... | build CACHE USER"

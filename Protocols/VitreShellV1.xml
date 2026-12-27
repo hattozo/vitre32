@@ -195,7 +195,7 @@
     <event name="toplevel_state" since="5">
       <description summary="what other protocols don't tell about a window"/>
       <arg name="toplevel" type="object" interface="zwlr_foreign_toplevel_handle_v1"/>
-      <arg name="always_on_top" type="uint"/>
+      <arg name="flags" type="uint" summary="1: always on top, 2: a dialog of another window"/>
     </event>
 
     <request name="grab_key" since="5">

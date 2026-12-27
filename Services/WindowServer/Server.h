@@ -109,6 +109,9 @@ public:
     // After anything that changes which windows are above the others.
     void UpdateLayers();
     bool HasFullscreen() const; // that covers everything now
+    // While the start menu is open, it and the taskbar lie above programs in full screen.
+    bool IsMenuInFront() const { return m_isMenuInFront; }
+    void SetMenuInFront(bool);
     Monitors& GetMonitors() const { return *m_monitors; }
 
     // Windows
@@ -244,6 +247,7 @@ private:
     Toplevel* m_hanging { nullptr };
     bool m_letsNextLayerFocus { false };
     LayerSurface* m_focusedLayer { nullptr };
+    bool m_isMenuInFront { false };
     std::unique_ptr<Switcher> m_switcher;
     std::unique_ptr<Switcher> m_leavingSwitcher; // which still moves away
     bool m_animateWindows { true };

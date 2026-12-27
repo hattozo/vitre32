@@ -470,7 +470,7 @@ bool Toplevel::IsOnTop() const { return m_onTop || Root()->m_onTop; }
 bool Toplevel::CoversEverything() const
 {
     auto const* root = Root();
-    if (root->m_placement != Placement::Fullscreen)
+    if (root->m_placement != Placement::Fullscreen || m_server.IsMenuInFront())
         return false;
     auto const* focused = m_server.FocusedToplevel();
     return !focused || !focused->m_mapped || focused->Root() == root || focused->IsOnTop() || focused->CurrentOutput() != root->CurrentOutput();

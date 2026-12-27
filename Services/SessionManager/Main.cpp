@@ -366,6 +366,10 @@ int RunComponents(char const* self)
     // ask the desktop around it.
     if (std::error_code ec; !std::getenv("VITRE_NESTED") && fs::exists(programs / "Portal", ec))
         components.push_back({ .program = "Portal", .firstArgument = "--take-over", .isSession = false });
+    // For the searches of the start menu and Explorer. Before Windows Vista, only one
+    // program needs it, and starts it.
+    if (auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()); !std::getenv("VITRE_NESTED") && !(std::getenv("VITRE_NO_INDEX") && *std::getenv("VITRE_NO_INDEX")) && XdgPaths::IsSince("Vista") && (!settings || settings->GetBool("Search", "Index").value_or(true)))
+        components.push_back({ .program = "FileIndexer", .firstArgument = "--stay", .isSession = false });
     if (IsInstalled("wine"))
         components.push_back({ .program = "WineStyle", .isSession = false });
     using Clock = std::chrono::steady_clock;

@@ -54,6 +54,7 @@
 #include <QFileDialog>
 #include <QHeaderView>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListView>
 #include <QLocale>
 #include <QMenuBar>
@@ -752,6 +753,8 @@ void MainWindow::CreateActions()
     m_moveTo = make(tr("Mo&ve To Folder..."), "", {}, [this] { CopyOrMoveTo(true); });
     m_searchHere = make(tr("S&earch..."), "system-search-files", QKeySequence(Qt::Key_F3), [this] { if (m_isVista)
             m_navigation->Search().setFocus();
+        else if (m_searchBar && m_searchBar->isVisible())
+            m_searchText->setFocus();
         else
             (new SearchWindow(IsVirtual() ? QDir::homePath() : m_path))->show();
     });
@@ -843,9 +846,23 @@ void MainWindow::CreateActions()
             m_tools->setVisible(show);
     }));
     bars->addAction(addToLayout(tr("&Address Bar"), "ShowLocationBar", {}, [this](bool show) {
-        if (m_location)
-            m_location->setVisible(show);
+        if (!m_location)
+            return;
+        m_addressAction->setVisible(show);
+        m_location->setVisible(show || (m_searchBar && m_searchBar->isVisible()));
     }));
+    if (!m_isVista) {
+        bars->addAction(addToLayout(tr("Sea&rch Bar"), "ShowSearchBar", {}, [this](bool show) {
+            if (show)
+                MakeSearchBar();
+            if (!m_searchBar)
+                return;
+            m_searchBar->setVisible(show);
+            m_location->setVisible(show || m_addressAction->isVisible());
+            if (!show && m_isSearching)
+                m_searchText->clear();
+        }, false));
+    }
     auto* status = addToLayout(tr("Status &Bar"), "ShowStatusBar", {}, [this](bool show) { statusBar()->setVisible(show); }, !m_isVista && !TaskPane::IsAvailable());
     m_showFolders = addToLayout(tr("&Folders"), "ShowFolderPane", QKeySequence(Qt::CTRL | Qt::Key_P), [this](bool show) {
         m_showsPane = show;
@@ -1060,7 +1077,7 @@ void MainWindow::CreateToolBars()
     location->setMovable(false);
     m_address = new AddressBar;
     m_address->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    location->addWidget(m_address);
+    m_addressAction = location->addWidget(m_address);
     location->layout()->setContentsMargins(0, 0, 0, 0);
     new BandLines(location, true);
     connect(m_address, &AddressBar::Chosen, this, [this](QString const& path) {
@@ -1070,6 +1087,38 @@ void MainWindow::CreateToolBars()
         } else {
             Navigate(path);
         }
+    });
+}
+
+// Beside the address, or alone in its row if that is hidden
+void MainWindow::MakeSearchBar()
+{
+    if (m_searchBar)
+        return;
+    auto* content = new QWidget;
+    content->setFixedHeight(BarButton::IsLarge() ? 22 : BandLines::Height + BandLines::Below);
+    auto* row = new QHBoxLayout(content);
+    row->setContentsMargins(4, 0, 6, BarButton::IsLarge() ? 0 : BandLines::Below);
+    row->setSpacing(4);
+    auto* label = new QLabel(tr("Search"));
+    label->setEnabled(!BarButton::IsLarge()); // it only looks like that
+    label->setContentsMargins(0, 1, 0, 0);
+    row->addWidget(label);
+    m_searchText = new QLineEdit;
+    m_searchText->setFixedSize(170, 22);
+    m_searchText->setClearButtonEnabled(true);
+    m_searchText->setAccessibleName(tr("Search"));
+    row->addWidget(m_searchText, 0, Qt::AlignBottom);
+    content->setFixedWidth(content->sizeHint().width()); // the address gets the rest
+    m_searchBar = m_location->addWidget(content);
+    auto* wait = new QTimer(this); // until the user has typed more
+    wait->setSingleShot(true);
+    wait->setInterval(FileIndex::IsPossible() ? 60 : 250);
+    connect(wait, &QTimer::timeout, this, [this] { Search(m_searchText->text()); });
+    connect(m_searchText, &QLineEdit::textChanged, wait, qOverload<>(&QTimer::start));
+    connect(m_searchText, &QLineEdit::returnPressed, this, [this, wait] {
+        wait->stop();
+        Search(m_searchText->text());
     });
 }
 
@@ -1334,8 +1383,11 @@ void MainWindow::Navigate(QString const& wanted, bool remember)
 {
     if (isVisible() && wanted != Here())
         Sound::Play("Navigating");
-    if (m_isVista)
-        EndSearch();
+    EndSearch();
+    if (m_searchText) {
+        QSignalBlocker const quiet(m_searchText);
+        m_searchText->clear();
+    }
     // Its files are those of its folders. One without any has a page that says so.
     auto library = m_isVista && XdgPaths::IsSince("7") && wanted.startsWith(ControlPlace) ? Library::FindPage(wanted.mid(ControlPlace.size())) : std::nullopt;
     if (library && library->SaveFolder().isEmpty())
@@ -2063,6 +2115,12 @@ void MainWindow::UpdateActions()
 void MainWindow::UpdateStatus()
 {
     UpdateInfo();
+    if (IsSearching() && !m_isVista) {
+        auto const selected = m_results->Selection().size();
+        m_status->setText(selected ? tr("%1 object(s) selected").arg(selected) : m_results->IsRunning() ? tr("Searching...") : tr("%1 object(s)").arg(m_results->topLevelItemCount()));
+        m_sizes->clear();
+        return;
+    }
     if (m_path == TrashPlace) {
         auto const selected = m_trashView->Selection();
         qint64 bytes = m_trashView->SizeOfAll();

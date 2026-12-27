@@ -420,8 +420,10 @@ ShellClient::ShellClient(QObject* parent)
                     l.screenshot_requested = [](void* d, vitre_shell_v1*, std::uint32_t kind) { Q_EMIT static_cast<ShellClient*>(d)->ScreenshotRequested(int(kind)); };
                     l.toplevel_state = [](void* d, vitre_shell_v1*, zwlr_foreign_toplevel_handle_v1* handle, std::uint32_t onTop) {
                         for (auto* window : static_cast<ShellClient*>(d)->m_windows) {
-                            if (window->m_handle == handle)
-                                window->m_onTop = onTop;
+                            if (window->m_handle == handle) {
+                                window->m_onTop = onTop & 1;
+                                window->m_isDialog = onTop & 2;
+                            }
                         }
                     };
                     l.toplevel_attention = [](void* d, vitre_shell_v1*, zwlr_foreign_toplevel_handle_v1* handle, std::uint32_t wanted) {

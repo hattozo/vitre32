@@ -612,6 +612,7 @@ void Server::Focus(Toplevel* toplevel)
             SwitchWorkspace(toplevel->Workspace());
         std::erase(m_recent, toplevel);
         m_recent.insert(m_recent.begin(), toplevel);
+        m_isMenuInFront = false;
     }
 
     if (m_focused != toplevel) {
@@ -1042,8 +1043,15 @@ void Server::LayerUnmapped(LayerSurface* layer)
         FocusMostRecent();
 }
 
+void Server::SetMenuInFront(bool isInFront)
+{
+    if (std::exchange(m_isMenuInFront, isInFront) != isInFront)
+        UpdateLayers();
+}
+
 void Server::PopupGrabEnded()
 {
+    SetMenuInFront(false);
     // A panel's menu closed: the keyboard goes back to the window.
     if (m_focusedLayer && !m_focusedLayer->TakesKeyboardExclusively()) {
         m_focusedLayer = nullptr;
@@ -1056,6 +1064,7 @@ void Server::RequestSystemMenu()
     // The menu belongs to a panel, and needs the keyboard.
     for (auto const& layer : m_layerSurfaces) {
         if (layer->Handle()->surface->mapped && layer->WantsKeyboard() && layer->Handle()->current.layer == ZWLR_LAYER_SHELL_V1_LAYER_TOP) {
+            SetMenuInFront(true);
             FocusLayer(layer.get());
             m_shell->RequestSystemMenu();
             return;

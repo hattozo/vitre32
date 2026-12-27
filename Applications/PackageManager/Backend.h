@@ -50,6 +50,8 @@ public:
 
     virtual QString Id() const = 0; // "pacman"
     virtual QString Name() const = 0;
+    // The one that knows what is installed, if that is another one
+    virtual QString Database() const { return Id(); }
     // Of the files that it can install
     virtual QStringList FileEndings() const = 0;
     // Whether RemoveOnly is any different
@@ -72,6 +74,7 @@ public:
     virtual QHash<QString, QString> ParseOwners(QByteArray const&) const { return {}; } // from the file
     // More about a package, as lines of "Name : value".
     virtual QStringList Describe(Package const&) const = 0;
+    virtual QString ParseDescription(QByteArray const& text) const { return QString::fromUtf8(text).trimmed(); }
 
     // What an action would do. All packages come from the same source, and there
     // are none for UpdateAll and Refresh. Empty if that can't be known before.
@@ -83,6 +86,9 @@ public:
     // without that.
     virtual QStringList Perform(Action, QList<Package> const&) const = 0;
     virtual bool NeedsRoot(Action, QList<Package> const&) const { return true; }
+    // What builds the packages of the last simulation. The user should read it first, as
+    // nobody else has.
+    virtual QStringList BuildFiles() const { return {}; }
     // Nothing works any more without these.
     virtual QStringList Vital() const { return {}; }
 };

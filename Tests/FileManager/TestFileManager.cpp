@@ -4,6 +4,7 @@
 #include <LibVitreExplorer/FileTable.h>
 #include <LibVitreExplorer/LibraryBar.h>
 #include <LibVitreShell/FileDialog.h>
+#include <LibVitreShell/ProgramAliases.h>
 #include <LibVitreShell/Usage.h>
 #include <LibVitreShell/FileModel.h>
 #include "InfoPanel.h"
@@ -70,6 +71,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
+#include <QScopeGuard>
 #include <QStackedWidget>
 #include <QTreeView>
 #include <QToolBar>
@@ -1158,6 +1160,31 @@ private Q_SLOTS:
         QVERIFY(!found[0].isRemovable);
         QCOMPARE(found[1].name, QStringLiteral("HOLIDAY"));
         QVERIFY(found[1].isRemovable && found[1].size == 8000000000LL && UnmountedDrives::IsPlace(UnmountedDrives::PlaceOf(found[1])));
+    }
+
+    void KnowsTheNamesOfWindows()
+    {
+        auto const before = qgetenv("XDG_DATA_DIRS");
+        auto const restore = qScopeGuard([&] { before.isNull() ? void(qunsetenv("XDG_DATA_DIRS")) : void(qputenv("XDG_DATA_DIRS", before)); });
+        qputenv("XDG_DATA_DIRS", Path("data").toUtf8());
+        Write("data/applications/org.vitre32.Terminal.desktop", "[Desktop Entry]\nType=Application\nName=Command Prompt\nExec=true\n");
+        Write("data/applications/org.vitre32.DisplaySettings.desktop", "[Desktop Entry]\nType=Application\nName=Display\nExec=true\n");
+        Launcher launcher;
+        auto const names = [&](char const* text) {
+            QStringList ids;
+            for (auto const& alias : FindAliases(launcher, QString::fromLatin1(text)))
+                ids << alias.id;
+            return ids;
+        };
+        QStringList const terminal { QStringLiteral("org.vitre32.Terminal.desktop") };
+        for (auto const* text : { "cmd", "CMD.EXE", "cmd.exe", "C:\\Windows\\System32\\cmd.exe", "powersh", "Comman" })
+            QCOMPARE(names(text), terminal);
+        QCOMPARE(names("desk.cpl"), QStringList { QStringLiteral("org.vitre32.DisplaySettings.desktop") });
+        // Neither what isn't there nor what one can't mean yet
+        QVERIFY(names("notepad").isEmpty() && names("c").isEmpty() && names("cm").isEmpty() && names("nothing.exe").isEmpty());
+        QVERIFY(!RunAlias(launcher, QStringLiteral("ls -l")) && !RunAlias(launcher, QStringLiteral("/usr/bin/cmd")) && !RunAlias(launcher, QString()));
+        QCOMPARE(ExpandVariables(QStringLiteral("%UserProfile%/Music")), QDir::homePath() + QStringLiteral("/Music"));
+        QCOMPARE(ExpandVariables(QStringLiteral("100% of %nothing% http://a")), QStringLiteral("100% of %nothing% http://a"));
     }
 
     void ForgetsPrograms()

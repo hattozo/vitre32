@@ -65,6 +65,7 @@ public:
         Plain, // where Windows asks for passwords
         Status, // the Welcome screen of Windows XP, which only says something
         Logon, // the logon screen of Windows Vista, see View()
+        Dimmed, // the desktop, but nearly black, as while programs are closing since Windows Vista
     };
 
     // Null if there is no screen, or if one is open already.
@@ -72,10 +73,13 @@ public:
     static CoverScreen* Current();
     // Replaces the one that may be open.
     static CoverScreen* OpenStatus(QString const& text);
+    ~CoverScreen() override;
 
     void Push(CoverWindow*);
     // What Background::Logon shows, or null for others. The caller fills it.
     LogonView* View() const { return m_view; }
+    // Fills all of the main screen.
+    void SetContent(QWidget*);
     // With one button.
     void Tell(QString const& title, QString const& text, bool isWarning);
 
@@ -87,7 +91,6 @@ protected:
 private:
     friend class CoverWindow;
     CoverScreen(Background, FadingPicture);
-    ~CoverScreen() override;
     void Pop(CoverWindow*);
     void Arrange();
 
@@ -95,6 +98,7 @@ private:
     FadingPicture const m_picture;
     QVariantAnimation m_fade;
     LogonView* m_view { nullptr };
+    QWidget* m_content { nullptr };
     QList<CoverWindow*> m_windows;
     QList<QPointer<QWidget>> m_others; // on the other screens
 };

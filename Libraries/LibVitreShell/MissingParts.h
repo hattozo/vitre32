@@ -28,6 +28,7 @@ public:
     // The instruments for MIDI files: those of Windows from the user's ISO, or a
     // sound font of the system. Empty if there are none.
     static QString MidiInstruments();
+    static QString NtfsFix(); // where the program of that name is
 
     // True if it is there. Otherwise this offers to install it, and returns
     // false: that takes a while, and the user has to try again afterwards.

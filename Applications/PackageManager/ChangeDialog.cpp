@@ -42,6 +42,7 @@ ChangeDialog::ChangeDialog(QList<PackageStep> steps, QHash<QString, QHash<QStrin
     , m_password(new QLineEdit)
     , m_progress(new QProgressBar)
     , m_log(new QPlainTextEdit)
+    , m_showFiles(new QPushButton(tr("View Build &Files...")))
     , m_details(new QPushButton(tr("&Details >>")))
     , m_ok(new QPushButton)
     , m_cancel(new QPushButton(tr("Cancel")))
@@ -80,9 +81,10 @@ ChangeDialog::ChangeDialog(QList<PackageStep> steps, QHash<QString, QHash<QStrin
 
     auto* buttons = new QHBoxLayout;
     buttons->setSpacing(6);
+    buttons->addWidget(m_showFiles);
     buttons->addWidget(m_details);
     buttons->addStretch(1);
-    for (auto* button : { m_details, m_ok, m_cancel }) {
+    for (auto* button : { m_showFiles, m_details, m_ok, m_cancel }) {
         button->setFixedHeight(23);
         button->setMinimumWidth(75);
         button->setAutoDefault(false);
@@ -110,6 +112,10 @@ ChangeDialog::ChangeDialog(QList<PackageStep> steps, QHash<QString, QHash<QStrin
         for (auto& step : m_steps)
             step.action = keep ? Action::RemoveOnly : Action::Remove;
         LookAt(0); // the list shows what that changes
+    });
+    connect(m_showFiles, &QPushButton::clicked, this, [this] {
+        for (auto const& file : m_files.mid(0, 12))
+            Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/Notepad"), file });
     });
     connect(m_details, &QPushButton::clicked, this, [this] {
         bool const show = m_log->isHidden();
@@ -168,6 +174,7 @@ void ChangeDialog::SetStage(Stage stage)
     m_details->setVisible(stage == Stage::Working || stage == Stage::Done);
     m_details->setText(m_log->isHidden() ? tr("&Details >>") : tr("&Details <<"));
     m_warning->setVisible(isPreview && !m_warning->text().isEmpty());
+    m_showFiles->setVisible(isPreview && !m_files.isEmpty());
     m_passwordRow->setVisible((isPreview || stage == Stage::Password) && NeedsRoot() && RootCommand::NeedsPassword());
     m_ok->setVisible(isPreview || stage == Stage::Password);
     m_ok->setEnabled(true);
@@ -293,7 +300,7 @@ void ChangeDialog::Looked(int number, QByteArray const& output, int code)
 
 void ChangeDialog::Add(PackageBackend const& backend, QList<PackageChange> const& changes)
 {
-    auto const installed = m_installed.value(backend.Id());
+    auto const installed = m_installed.value(backend.Database());
     for (auto change : changes) {
         if (change.kind == Kind::Install && installed.contains(change.name))
             change.kind = Kind::Upgrade;
@@ -324,7 +331,7 @@ void ChangeDialog::Warn()
             if (m_removed.contains(name))
                 vital << name;
         }
-        auto const all = m_installed.value(step.backend->Id());
+        auto const all = m_installed.value(step.backend->Database());
         for (auto it = all.begin(); it != all.end(); ++it) {
             if (it.key().startsWith(QLatin1String("vitre32")) && m_removed.contains(it.key()))
                 vital << it.key();
@@ -333,6 +340,11 @@ void ChangeDialog::Warn()
     vital.removeDuplicates();
     if (m_steps.first().action == Action::InstallFiles)
         warnings << tr("A package from a file can change anything on this computer. Only install it if you trust where it comes from.");
+    m_files.clear();
+    for (auto const& step : m_steps)
+        m_files << step.backend->BuildFiles();
+    if (!m_files.isEmpty())
+        warnings << tr("Packages of the AUR come from other users, and nobody checks them. They can change anything on this computer. Look at the build files, and only go on if you trust them.");
     if (!vital.isEmpty())
         warnings << tr("Warning: without %1, this computer or this desktop may not start any more.").arg(vital.join(QLatin1String(", ")));
     // Vitre32 uses parts of Qt that change with every version.

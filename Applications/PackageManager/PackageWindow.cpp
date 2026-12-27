@@ -366,7 +366,8 @@ void PackageWindow::LoadInstalled()
                 versions.insert(package.id, package.version);
                 list.rows.append({ package, backend });
             }
-            m_versions.insert(backend->Id(), versions);
+            if (backend->Database() == backend->Id())
+                m_versions.insert(backend->Id(), versions);
             SetMessage(Installed, versions.isEmpty() && !error.isEmpty() ? error : tr("Nothing here matches. Press Enter to look for it among everything that can be installed."));
             Read(backend->ListExplicit(), [this, run, backend](QByteArray const& names, QString const&) {
                 auto& list = m_lists[Installed];
@@ -460,7 +461,7 @@ void PackageWindow::Search()
             auto& list = m_lists[Available];
             if (run != list.run)
                 return;
-            auto const versions = m_versions.value(backend->Id());
+            auto const versions = m_versions.value(backend->Database());
             QList<PackageModel::Row> exact;
             QList<PackageModel::Row> named;
             QList<PackageModel::Row> rest;
@@ -471,8 +472,12 @@ void PackageWindow::Search()
                 (isExact ? exact : has(package.id) || has(package.title) ? named : rest).append({ package, backend });
             }
             // The best ones first, whichever package manager has them.
+            // Those that were built already come before those of the AUR.
+            qsizetype at = 0;
+            while (backend->Id() == QLatin1String("aur") && at < list.rows.size() && list.rows[at].package.id.compare(text, Qt::CaseInsensitive) == 0)
+                ++at;
             for (auto const& row : exact)
-                list.rows.prepend(row);
+                list.rows.insert(at, row);
             list.rows += named + rest;
             // One may take much longer than the others.
             if (list.waiting > 1) {
@@ -501,7 +506,7 @@ void PackageWindow::LoadUpdates()
             auto& list = m_lists[Updates];
             if (run != list.run)
                 return;
-            auto const versions = m_versions.value(backend->Id());
+            auto const versions = m_versions.value(backend->Database());
             for (auto package : backend->ParseUpdates(output)) {
                 if (package.version.isEmpty())
                     package.version = versions.value(package.id);
@@ -600,9 +605,9 @@ void PackageWindow::ShowDetails()
     layout->setContentsMargins(11, 11, 11, 11);
     layout->addWidget(text, 1);
     layout->addWidget(close, 0, Qt::AlignRight);
-    Read(backend->Describe(package), [text = QPointer(text)](QByteArray const& output, QString const& error) {
+    Read(backend->Describe(package), [text = QPointer(text), backend](QByteArray const& output, QString const& error) {
         if (text)
-            text->setPlainText(output.trimmed().isEmpty() ? error : QString::fromUtf8(output).trimmed());
+            text->setPlainText(output.trimmed().isEmpty() ? error : backend->ParseDescription(output));
     });
     dialog->open();
 }
@@ -635,8 +640,10 @@ void PackageWindow::InstallFiles(QStringList const& paths)
     }
     if (!others.isEmpty()) {
         QStringList known;
-        for (auto const& backend : m_backends)
-            known << tr("%1: %2").arg(backend->Name(), backend->FileEndings().join(QLatin1String(", ")));
+        for (auto const& backend : m_backends) {
+            if (!backend->FileEndings().isEmpty())
+                known << tr("%1: %2").arg(backend->Name(), backend->FileEndings().join(QLatin1String(", ")));
+        }
         QMessageBox::warning(this, tr("Package Manager"), tr("This computer can't install:\n\n%1\n\nThese are no packages, or they are for another system. It installs files of these types:\n\n%2").arg(others.join(QLatin1Char('\n')), known.join(QLatin1Char('\n'))));
     }
     if (!steps.isEmpty())

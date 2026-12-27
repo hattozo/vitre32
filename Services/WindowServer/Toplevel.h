@@ -66,6 +66,7 @@ public:
     int Y() const { return m_y; }
 
     // Dialogs only have a Close button, and need no other.
+    bool IsDialogOfAnother() const { return HasParent(); }
     bool CanMinimize() const { return !m_dialog && !HasParent(); }
     void MarkAsDialog();
     // Joins the upper part of the content with the title.

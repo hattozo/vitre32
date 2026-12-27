@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "SessionEnd.h"
+#include "ClosingView.h"
 #include "CoverScreen.h"
+#include "StatusNotifier.h"
 
 #include <LibVitreCore/Sound.h>
+#include <LibVitreCore/XdgPaths.h>
 #include <LibVitreShell/LogonView.h>
 #include <LibVitreShell/StartSound.h>
 #include <LibVitreShell/SwitchUser.h>
@@ -11,6 +14,7 @@
 
 #include <QDBusConnection>
 #include <QDialog>
+#include <QFile>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -19,12 +23,14 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <csignal>
 
 namespace Vitre {
 
 static QPointer<SessionEnd> s_running;
 static constexpr int s_interval = 100;
 static constexpr int s_patience = 50; // looks until the user is asked
+static constexpr int s_forceLooks = 20;
 
 void SessionEnd::Start(ShellClient& shell, std::optional<Power::Action> action)
 {
@@ -63,10 +69,45 @@ void SessionEnd::CloseWindows()
         window->Close();
 }
 
+static bool HasNewScreen() { return XdgPaths::IsSince("Vista") && LogonView::IsAvailable(); }
+
+// Whether it is still there. One that has ended but that nobody has asked about counts as gone.
+static bool IsRunning(qint64 process)
+{
+    if (::kill(pid_t(process), 0) != 0)
+        return false;
+    QFile status(QStringLiteral("/proc/%1/stat").arg(process));
+    return !status.open(QIODevice::ReadOnly) || !QString::fromUtf8(status.readAll()).section(QLatin1Char(')'), -1).startsWith(QLatin1String(" Z"));
+}
+
 // Programs may ask whether to save something, and need time to do so.
 void SessionEnd::Look()
 {
     auto const windows = OpenWindows(m_shell);
+    if (HasNewScreen()) {
+        if (windows.isEmpty() && !m_isInBackground) {
+            m_isInBackground = true;
+            m_looks = 0;
+            CloseBackground();
+        }
+        m_background.removeIf([](Background const& program) { return !IsRunning(program.process); });
+        if (windows.isEmpty() && m_background.isEmpty()) {
+            m_timer.stop();
+            Finish();
+            return;
+        }
+        ++m_looks;
+        if (m_isForced) {
+            // What can't be ended goes down with the session.
+            if (m_looks > s_forceLooks) {
+                m_timer.stop();
+                Finish();
+            }
+        } else if (m_looks >= s_patience) {
+            ShowPrograms();
+        }
+        return;
+    }
     if (windows.isEmpty()) {
         m_timer.stop();
         Finish();
@@ -78,6 +119,62 @@ void SessionEnd::Look()
             names << window->Title();
         Ask(names);
     }
+}
+
+void SessionEnd::ShowPrograms()
+{
+    if (!m_view) {
+        // Something else may cover the screen, such as the one of Ctrl+Alt+Del.
+        auto* screen = CoverScreen::Open(CoverScreen::Background::Dimmed, QStringLiteral("closing"));
+        if (!screen)
+            return;
+        m_view = new ClosingView(m_action);
+        screen->SetContent(m_view);
+        connect(m_view, &ClosingView::Forced, this, &SessionEnd::EndByForce);
+        connect(m_view, &ClosingView::Canceled, this, &SessionEnd::Cancel);
+    }
+    QList<ClosingView::Program> programs;
+    auto windows = OpenWindows(m_shell);
+    // Its question is not another program, unless nothing else is left of it.
+    if (std::ranges::any_of(windows, [](auto const* window) { return !window->IsDialog(); }))
+        windows.removeIf([](auto const* window) { return window->IsDialog(); });
+    for (auto const* window : std::as_const(windows))
+        programs << ClosingView::Program { QString(window->Title()).remove(QChar(0x2060)).remove(QChar(0x200b)), m_launcher.IconForWindow(window->AppId(), window->Icon()), true };
+    bool const areInBackground = programs.isEmpty();
+    for (auto const& program : std::as_const(m_background))
+        programs << ClosingView::Program { program.name, program.icon, true };
+    m_view->SetPrograms(programs, areInBackground);
+}
+
+// A program such as a messenger only hides when its window is closed. Its icon in the tray
+// says that it is there. They end as at the end of any session, and may save something.
+void SessionEnd::CloseBackground()
+{
+    for (auto const* item : StatusNotifierHost::Instance().Items()) {
+        auto const process = qint64(item->Process());
+        if (process <= 1 || process == QCoreApplication::applicationPid() || std::ranges::any_of(m_background, [&](auto const& other) { return other.process == process; }))
+            continue;
+        m_background << Background { process, item->ToolTip().isEmpty() ? item->Program() : item->ToolTip(), item->Icon() };
+        ::kill(pid_t(process), SIGTERM);
+    }
+}
+
+void SessionEnd::EndByForce()
+{
+    m_isForced = true;
+    m_looks = 0;
+    for (auto* window : OpenWindows(m_shell))
+        window->Kill();
+    for (auto const& program : std::as_const(m_background))
+        ::kill(pid_t(program.process), SIGKILL);
+}
+
+void SessionEnd::Cancel()
+{
+    m_timer.stop();
+    if (auto* screen = CoverScreen::Current(); screen && m_view)
+        screen->close();
+    deleteLater();
 }
 
 void SessionEnd::Ask(QStringList const& names)
@@ -130,6 +227,11 @@ void SessionEnd::Finish()
     if (m_question) {
         m_question->disconnect(this);
         m_question->close();
+    }
+    if (auto* screen = CoverScreen::Current(); screen && m_view) {
+        // At once, as the wallpaper has to be there before the sound.
+        m_view->disconnect(this);
+        delete screen;
     }
     StartSound::Remember();
     // Windows Vista has nothing but the wallpaper, too, until the sound is over.

@@ -141,6 +141,12 @@ A real session has a scheme from its first moment on, and a script that writes t
 
 **Classic look of Vista.** With "Windows Standard" or "Windows Classic", Vista keeps its own shell and Explorer, drawn gray, as measured in the real one (`~/Documents/winvista/Captures/Classic`): `OrbMenu` has two sets of `Measures`, `GlassPopup` a thin black frame, the Sidebar is opaque, and Explorer asks `IsClassicExplorer()`. There, only the text of what is selected is marked (`DrawClassicSelection`). So `HasVistaLook()` asks for the visual style and `XdgPaths::IsSince("Vista")` for the version: choose with care.
 
+**File index.** `FileIndexer` (`LibVitreIndex`, without Qt) keeps the names of all files in memory, 60 bytes for each, and finds a word among 5 million in some 6 ms (`Query::Run` looks through the block of all names 16 letters at a time). SessionManager keeps it running since Vista; before, and in 2000 and XP, Search Everything starts it, and it ends ten minutes after the last program has gone. The first look at a computer takes about half a minute; then it is kept in `~/.cache/Vitre32/FileIndex`, and at each start only the directories with another time are read again, which also happens every few seconds while a program is connected (so `Close()` a `FileIndex` that nobody uses). In the folders of the user, inotify tells at once. The kernel can't do that for a whole computer without root. `Protocol.h` has what is said through the socket `$XDG_RUNTIME_DIR/vitre32-index`. Never let a test index the real disks: `VITRE_NO_INDEX=1`, which `RunHeadless.sh` sets, or `VITRE_TEST_INDEX=folder:folder`. `[Search] Index=false` turns it off; then all look through the folders as before.
+
+**Search Everything.** In all versions, by the user's wish as the well-known program of that kind. `ResultList` only has the rows that can be seen, as no view of Qt bears millions.
+
+**Names of programs in Windows.** `ProgramAliases` has them ("cmd.exe", "desk.cpl") for the start menu and Run, which also know `%userprofile%` and the like.
+
 **Names of each version.** `ForEdition` (in `LibVitreCore`) picks a text by version. A .desktop file can have `X-Vitre32-Name-XP`, `X-Vitre32-Name-Vista`, `X-Vitre32-WMClass-Vista` and `X-Vitre32-Before=Vista` (hidden from then on). Titles and entries of menus are those of the originals' resources. `SettingsWindow` has `SetSize`, which makes a window larger for Segoe UI. By the user's wish all windows have those letters since Vista, although Mouse, Keyboard, System, Taskbar and the properties of files have the old ones in the original.
 
 **Boxes of Vista.** `VitreStyle` arranges each `QMessageBox` itself (`ArrangeMessageBox`): white above, a gray strip with the buttons below. `AskToSave` is the window with "Save", "Don't Save" and "Cancel", and a message box before Vista.
@@ -211,6 +217,8 @@ A real session has a scheme from its first moment on, and a script that writes t
 | `[Clock]` | `Zone1`, `Name1`, `Zone2`, `Name2` (additional clocks, 7) |
 | `[StartMenu]` | `Pinned` (.desktop ids, Vista), `PowerButton` (`ShutDown`, `Restart`, `LogOff`, `Lock`, `SwitchUser`, `Sleep`, `Hibernate`), `KeepPrograms`, `KeepItems` (7), `SmallIcons`, `ShowFavorites`, `ShowLogOff`, `ExpandControlPanel`, `ExpandDocuments`, `Hidden` (.desktop ids) |
 | `[Sidebar]` | `Show`, `AlwaysOnTop` (Vista) |
+| `[Search]` | `Index` (whether to keep an index of all files) |
+| `[SearchEverything]` | `Width`, `Height`, `Header`, `MatchCase`, `WholeWord`, `MatchPath`, `Regex` |
 | `[Run]`, `[Favorites]` | `Command1`, `Place1` and so on |
 | `[Calculator]` | `Scientific`; `Mode` (0 to 3), `History`, `DigitGrouping` (7) |
 | `[Mouse]` | `LeftHanded`, `DoubleClickTime` (milliseconds), `Speed` (-5 to 5), `Acceleration`, `Pointers` (an Xcursor theme; none for Windows' own, `Classic` for those before Aero) |
@@ -221,7 +229,7 @@ A real session has a scheme from its first moment on, and a script that writes t
 | `[Power]` | `ScreenOff`, `Suspend` (minutes, 0 for never), `ScreenOffBattery`, `SuspendBattery`; `Brightness`, `BrightnessBattery` (percent, only set if the user chose one); `Scheme`, `ShowDetails`; `PowerButton`, `SleepButton`, `LidClosed`, `CriticalAction` (`Nothing`, `Ask`, `StandBy`, `Hibernate`, `ShutDown`); `LowBattery`, `CriticalBattery` (percent); `Profile`, `ProfileBattery` (of power-profiles-daemon) |
 | `[Notepad]`, `[Paint]` | `Width`, `Height`; `Font`, `WordWrap`, `StatusBar` (XP) |
 | `[Workspaces]` | `Rows`, `Columns` |
-| `[FileManager]` | `View` (0 to 2), `ShowDotfiles`, `ShowToolbar`, `ShowLocationBar`, `ShowStatusBar`, `ShowFolderPane`, `FullAddress`, `ClassicControlPanel` (XP, Vista); `VistaView` (0 to 6), `ShowDetailsPane`, `ShowPreviewPane`, `ShowMenuBar`, `ShowTree`, `ConfirmDelete` (Vista); `WebView`, `OwnWindow`, `SingleClick` (of Folder Options, the last also for the desktop) |
+| `[FileManager]` | `View` (0 to 2), `ShowDotfiles`, `ShowToolbar`, `ShowLocationBar`, `ShowSearchBar` (2000, XP), `ShowStatusBar`, `ShowFolderPane`, `FullAddress`, `ClassicControlPanel` (XP, Vista); `VistaView` (0 to 6), `ShowDetailsPane`, `ShowPreviewPane`, `ShowMenuBar`, `ShowTree`, `ConfirmDelete` (Vista); `WebView`, `OwnWindow`, `SingleClick` (of Folder Options, the last also for the desktop) |
 | `[SnippingTool]` | `Kind`, `HideText`, `Copy`, `AskToSave`, `Overlay`, `ShowInk` (Vista) |
 | `[MediaPlayer]` | `Volume`; `Visualization` (`Bars`, `Samples`, `AlbumCover`) |
 | `[PackageManager]` | `Show` (`Programs`, `Explicit`, `Everything`) |
@@ -241,7 +249,9 @@ A real session has a scheme from its first moment on, and a script that writes t
 
 **LibVitreExplorer.** The bars, views, columns and the bar of libraries of Vista's Explorer, for Explorer itself and the file dialog of all programs. It knows the pages of the Control Panel only through `ControlNames()`, which Explorer fills in at its start.
 
-**Drives that aren't mounted.** `UnmountedDrives` asks udisks for them, and Computer lists them, also when one is plugged in; opening one mounts it. Hidden are the partitions that Windows hides, too. To try it, a made-up udisks on `DBUS_SYSTEM_BUS_ADDRESS` is enough.
+**Search bar before Vista.** Beside the address, off by default (`ShowSearchBar`, View > Toolbars), with the list of results of Vista.
+
+**Drives that aren't mounted.** `UnmountedDrives` asks udisks for them, and Computer lists them, also when one is plugged in; opening one mounts it. Hidden are the partitions that Windows hides, too. If one with NTFS can't be mounted, it offers `ntfsfix -d` after a warning, by the user's wish, and never does that by itself. To try all of it, a made-up udisks on `DBUS_SYSTEM_BUS_ADDRESS` is enough.
 
 **Columns.** `FileTable::FitColumns` gives them the widths of the original since Vista, and never more than 400 pixels before. What the user drags is kept in `[Columns]` of `Folders.ini`, by version.
 
@@ -255,7 +265,7 @@ A real session has a scheme from its first moment on, and a script that writes t
 
 **One window.** Programs that a session needs only once start with `OnlyOne` (in `LibVitreWayland`), which brings the first one to the front instead.
 
-**Package Manager.** By the user's wish it has a practical layout of its own, with the controls of Windows 2000, and everything has to fit on 640x480 with the taskbar. `Backend.cpp` has a class for each package manager, which only knows commands and how to read their output (`TestPackageManager`). `ChangeDialog` shows what a change would do before it asks for the password. pacman's database is never refreshed on its own, as that leads to partial upgrades. `Repositories.cpp` edits the files that say where packages come from: it only computes the new text, `RepositoryDialog` shows it and writes it as root. What the user types must never be able to become a second line there. Removing a package also removes what only it needed, unless "Keep dependencies" is on (`RemoveOnly`). Package files come from the File dialog or are dropped on the window (`InstallFiles`).
+**Package Manager.** By the user's wish it has a practical layout of its own, with the controls of Windows 2000, and everything has to fit on 640x480 with the taskbar. `Backend.cpp` has a class for each package manager, which only knows commands and how to read their output (`TestPackageManager`). `ChangeDialog` shows what a change would do before it asks for the password. pacman's database is never refreshed on its own, as that leads to partial upgrades. `Repositories.cpp` edits the files that say where packages come from: it only computes the new text, `RepositoryDialog` shows it and writes it as root. What the user types must never be able to become a second line there. Removing a package also removes what only it needed, unless "Keep dependencies" is on (`RemoveOnly`). Package files come from the File dialog or are dropped on the window (`InstallFiles`). On Arch Linux, `Aur` finds packages of the AUR through its RPC, and `AurTool` first only fetches their build files (`plan`), which the user can read, and then builds exactly these as the user and installs them as root (`build`). Nothing is fetched again between the two. `VITRE_TEST_AUR` is another address.
 
 **Commands as root.** `RootCommand` (in `LibVitreShell`) gives sudo the password and runs a command that neither ends with the program nor with the session; `RootDialog` asks for it. What other services refuse goes that way, too (`TimeService`). Never try it with the real sudo and a wrong password.
 
@@ -275,7 +285,7 @@ The way there and back is dark since Vista: LockScreen closes the curtain before
 
 **Between two sessions.** The kernel would show the text console between the login screen and the session, in the mode that the screens prefer, and some stay black for seconds after each change. `KeepScreen` (`vitre32-keep-screen.service`, which greetd brings along) prevents that: it keeps the graphics cards open, takes the console away from the screen (`/sys/class/vtconsole`) unless one of the consoles 2 to 7 is in front, and outlasts the shutdown, so the last picture stays until the power is off. Connector names such as `DP-3` change from one start to the next on computers with two cards, so options of the kernel can't help. A compositor stops drawing as it ends (`Server::Ending`), so its last picture is also the first of the next one. A second login screen uses the consoles from 8 on.
 
-**Ending a session.** `SessionEnd` in the taskbar closes all programs, asks if some stay, shows the Welcome screen with "Windows is shutting down..." or else nothing but the wallpaper, plays the sound, and only then does it (`set_ending` in the protocol). An empty battery doesn't wait for any of that.
+**Ending a session.** `SessionEnd` in the taskbar closes all programs. Since Vista also those that only have an icon in the tray, and what is still there after five seconds is listed on the dimmed desktop (`ClosingView`; texts and layout from dialog 20 of `winsrv.dll`, `~/Documents/win7/Captures/Shutdown`; the virtual machine has `AutoEndTasks=1`, which skips that screen until one logs off with 0). Before Vista it asks in a window. Then it shows the Welcome screen with "Windows is shutting down..." or else nothing but the wallpaper, plays the sound, and only then does it (`set_ending` in the protocol). An empty battery doesn't wait for any of that.
 
 **Wallets.** `SetUpLogin` adds pam_kwallet5 and pam_gnome_keyring to `/etc/pam.d/greetd`, also with each update of the package (`update`), so the password of the logon opens them. For KWallet, SessionManager has to run `pam_kwallet_init` before anything that could ask for it.
 
@@ -292,6 +302,8 @@ Since Vista, `BatteryApplet` has the pictures of a strip (`BatteryTray`, in whic
 **Power manager.** `PowerManager` in the taskbar does what PowerDevil does in KDE: the compositor passes on the power and sleep buttons, the lid and the brightness keys (`ShortcutPressed`), and logind leaves them to us through an inhibitor. It also warns of an empty battery and tells the compositor whether other times count (`set_power_source`). It never acts on a made-up battery or in a nested session.
 
 **Console.** It is seen for a moment between two sessions, so `SessionManager` and `vitre32-login` clear it and print nothing there. The login screen's messages are in `journalctl -t vitre32-login`.
+
+**Start menu above full screen.** While it is open, `Server::IsMenuInFront` takes programs in full screen below the taskbar.
 
 **Text cursor.** `TextCursor` inverts what is below the pointer, by reading the last image of the screen. It only does so for cursors that are nothing but black.
 
@@ -315,6 +327,7 @@ Since Vista, `BatteryApplet` has the pictures of a strip (`BatteryTray`, in whic
 
 ## Pitfalls
 
+- `wlr_foreign_toplevel_handle_v1_set_parent` crashes in wlroots 0.20; our own `toplevel_state` says which windows are dialogs.
 - wlroots headers are only included through `Services/WindowServer/Wlr.h`, which renames what C++ rejects (`static` in array parameters, `class`, `namespace`, `delete`). Anything they include from elsewhere must be included before that.
 - Whatever has a timer (`wl_event_source`) must be destroyed before the `wl_display`, or libwayland writes to freed memory at the end of a session, which no sanitizer sees.
 - Pictures of a style for higher resolutions (`imageselecttype=dpi`) come after the one for 96 dpi, those of titlebars go by the size of the button (`Skin::DrawGlyph`).

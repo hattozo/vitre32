@@ -10,6 +10,7 @@ endfunction()
 
 vitre_add_test(TestCore SOURCES Core/TestCore.cpp LIBRARIES LibVitreCore)
 vitre_add_test(TestTheme SOURCES Theme/TestTheme.cpp LIBRARIES LibVitreTheme)
+vitre_add_test(TestIndex SOURCES Index/TestIndex.cpp LIBRARIES LibVitreIndex)
 vitre_add_test(TestExt SOURCES Ext/TestExt.cpp LIBRARIES LibVitreExt)
 vitre_add_test(TestImport SOURCES Import/TestImport.cpp LIBRARIES LibVitreImport LibVitreTheme)
 # Set VITRE_TEST_ISO_DIR to a directory with ISOs of Windows.

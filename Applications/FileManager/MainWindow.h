@@ -16,6 +16,7 @@
 class QAbstractItemView;
 class QActionGroup;
 class QLabel;
+class QLineEdit;
 class QMenu;
 class QMenuBar;
 class QItemSelectionModel;
@@ -105,6 +106,11 @@ private:
     static bool HasClassicControl();
     static void SetClassicControl(bool);
     void EndSearch();
+    void MakeResults();
+    void MakeSearchBar(); // of Windows 2000 and XP, which only has one if the user wants it
+    QAction* m_searchBar { nullptr }; // in m_location
+    QAction* m_addressAction { nullptr };
+    QLineEdit* m_searchText { nullptr };
     void SetMenuShown(bool);
     bool HideMenu();
     bool OpenHiddenMenu(QKeyEvent const&);

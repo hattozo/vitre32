@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Search Everything
+Comment=Finds any file on this computer by its name, as you type
+Exec=@VITRE_EXEC@
+Icon=system-search
+Categories=Utility;
+Keywords=find;files;search;everything;locate;
+StartupWMClass=org.vitre32.SearchEverything
+OnlyShowIn=Vitre32;

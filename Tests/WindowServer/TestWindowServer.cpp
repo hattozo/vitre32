@@ -394,6 +394,22 @@ TEST(FullscreenCoversEverything)
     CHECK(client.WaitFor([&] { return window.width == 300; }));
 }
 
+// The start menu can be used from any program, with the taskbar below it.
+TEST(MenuShowsTheTaskbarInFullscreen)
+{
+    Client client;
+    client.StartInput();
+    TestPanel panel(client, 28, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND, Blue);
+    TestWindow game(client, "Game", Green);
+    xdg_toplevel_set_fullscreen(game.toplevel, nullptr);
+    CHECK(client.WaitFor([&] { return game.width == 1280 && client.Screenshot()->At(600, 710) == Green; }));
+    client.Shortcut({ KEY_LEFTMETA });
+    CHECK(client.WaitFor([&] { return client.menuRequests == 1 && client.Screenshot()->At(600, 710) == Blue; }));
+    CHECK(client.Screenshot()->At(640, 360) == Green);
+    client.Click(640, 360, BTN_LEFT);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(600, 710) == Green; }));
+}
+
 // As in Windows: a game stays in front until the user turns to something else,
 // and never hides its own questions or what is always on top.
 TEST(FullscreenLetsOthersThrough)

@@ -20,6 +20,7 @@ class UnmountedDrives final : public QObject {
 public:
     struct Drive {
         QString object; // of udisks
+        QString device; // "/dev/sdb1"
         QString name;
         QString fileSystem;
         qint64 size { 0 };
@@ -39,6 +40,7 @@ public:
     static bool IsPlace(QString const& path) { return path.startsWith(QLatin1String("unmounted:")); }
 
     // Where its files are from then on, or nothing. Tells the user why it failed.
+    // With a drive of Windows it offers a repair, and tries again after that.
     static QString Mount(Drive const&, QWidget* parent);
     static QList<Drive> Parse(Objects const&);
 
@@ -47,6 +49,8 @@ Q_SIGNALS:
     void Changed();
 
 private:
+    static QString TryToMount(Drive const&, QString& error, bool& isUnwanted);
+    static bool Repair(Drive const&, QString const& error, QWidget* parent);
     void Refresh();
     QList<Drive> m_all;
     QTimer m_soon;

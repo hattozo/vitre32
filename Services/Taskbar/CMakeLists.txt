@@ -21,6 +21,7 @@ add_executable(Taskbar
     PowerManager.cpp
     QuickLaunch.cpp
     RemoteMenu.cpp
+    ClosingView.cpp
     SecurityWindow.cpp
     SessionEnd.cpp
     StatusNotifier.cpp

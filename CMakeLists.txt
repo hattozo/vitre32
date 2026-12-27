@@ -40,6 +40,7 @@ foreach(component
         Libraries/LibVitreCore
         Libraries/LibVitreTheme
         Libraries/LibVitreFont
+        Libraries/LibVitreIndex
         Libraries/LibVitreImport
         Libraries/LibVitreExt
         Libraries/LibVitreVT
@@ -66,6 +67,7 @@ foreach(component
         Services/PolkitAgent
         Services/Portal
         Services/WineStyle
+        Services/FileIndexer
         Applications/Applets
         Applications/Calculator
         Applications/ClockSettings
@@ -83,6 +85,7 @@ foreach(component
         Applications/Paint
         Applications/Setup
         Applications/Shot
+        Applications/SearchEverything
         Applications/SoundSettings
         Applications/SystemMonitor
         Applications/SystemProperties

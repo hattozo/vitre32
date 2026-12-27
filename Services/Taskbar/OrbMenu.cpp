@@ -13,6 +13,7 @@
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/SoftText.h>
 #include <LibVitreQtTheme/SmallButtons.h>
+#include <LibVitreShell/ProgramAliases.h>
 #include <LibVitreShell/Libraries.h>
 #include <LibVitreShell/Account.h>
 #include <LibVitreShell/Banner.h>
@@ -468,6 +469,9 @@ void OrbMenu::AddPrograms()
 
 void OrbMenu::AddResults()
 {
+    // One of them may just be running.
+    for (auto* action : std::exchange(m_aliases, {}))
+        action->deleteLater();
     auto const text = m_search->text().trimmed();
     auto const words = text.split(QLatin1Char(' '), Qt::SkipEmptyParts);
     auto const& now = Now();
@@ -520,6 +524,19 @@ void OrbMenu::AddResults()
         }
     };
     look(*m_other.Programs());
+    // By the names that they have in Windows, such as "cmd.exe"
+    QList<Found> byAlias;
+    for (auto const& alias : FindAliases(m_launcher, text)) {
+        auto const* entry = m_launcher.Find(alias.id);
+        auto const name = entry ? QString::fromStdString(entry->name) : alias.name;
+        programs.removeIf([&](auto const& other) { return other.name == name; });
+        if (std::ranges::any_of(byAlias, [&](auto const& other) { return other.name == name; }))
+            continue;
+        auto* action = new QAction(Launcher::IconFor(entry), name, this);
+        connect(action, &QAction::triggered, this, [this, alias] { alias.command.isEmpty() && m_launcher.Find(alias.id) ? m_launcher.Launch(*m_launcher.Find(alias.id)) : void(Launcher::Run(alias.command)); });
+        m_aliases << action;
+        byAlias << Found { -1, name, action };
+    }
     // What the Control Panel can do, and what other programs bring for it
     struct Setting {
         QIcon icon;
@@ -536,6 +553,7 @@ void OrbMenu::AddResults()
         if (entry.IsInControlPanel() && std::ranges::all_of(words, [&](auto const& word) { return name.contains(word, Qt::CaseInsensitive); }))
             settings << Setting { Launcher::IconFor(&entry), name, QString::fromStdString(entry.comment), QString::fromStdString(entry.id), [this, entry] { m_launcher.Launch(entry); } };
     }
+    programs += byAlias;
     std::ranges::stable_sort(programs, [](auto const& a, auto const& b) { return a.rank != b.rank ? a.rank < b.rank : a.name.localeAwareCompare(b.name) < 0; });
     if (!programs.isEmpty() || !settings.isEmpty())
         heading(!isSeven || programs.isEmpty() ? isSeven ? tr("Control Panel (%1)").arg(settings.size()) : tr("Programs") : tr("Programs (%1)").arg(programs.size()));
@@ -573,7 +591,7 @@ void OrbMenu::AddResults()
         add(setting.icon, setting.name, setting.hint, setting.id, setting.start);
 
     if (!files.isEmpty())
-        heading(isSeven ? tr("Files (%1)").arg(files.size()) : tr("Files"));
+        heading(isSeven ? tr("Files (%1)").arg(std::max(files.size(), m_files->Count())) : tr("Files"));
     for (auto const& path : files.first(shown[2])) {
         QFileInfo const file(path);
         add(file.isDir() ? QIcon::fromTheme(QStringLiteral("folder")) : Launcher::IconForFile(file), file.fileName(), QDir::toNativeSeparators(path), {}, [this, file] { m_launcher.OpenFile(file); });
@@ -1183,6 +1201,7 @@ void OrbMenu::hideEvent(QHideEvent* event)
 {
     m_opens.stop();
     m_changes.stop();
+    m_files->Close();
     QMenu::hideEvent(event);
 }
 

@@ -1,0 +1,5 @@
+add_executable(SearchEverything Main.cpp ResultList.cpp SearchWindow.cpp)
+set_target_properties(SearchEverything PROPERTIES AUTOMOC ON)
+target_link_libraries(SearchEverything PRIVATE LibVitreExplorer LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::Widgets)
+install(TARGETS SearchEverything RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
+vitre_add_desktop_entry(SearchEverything)

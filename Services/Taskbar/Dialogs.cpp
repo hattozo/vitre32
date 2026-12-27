@@ -6,6 +6,7 @@
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/SysInfo.h>
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreShell/ProgramAliases.h>
 #include <LibVitreShell/About.h>
 #include <LibVitreShell/Launcher.h>
 #include <LibVitreWayland/ShellClient.h>
@@ -123,7 +124,9 @@ static void RunCommand(QString const& text, QObject* context, std::function<void
 // Returns false if that is up to RunCommand().
 static bool OpenText(Launcher& launcher, QString const& text)
 {
-    auto path = text;
+    if (RunAlias(launcher, text))
+        return true;
+    auto path = ExpandVariables(text);
     if (path == QLatin1Char('~') || path.startsWith(QLatin1String("~/")))
         path.replace(0, 1, QDir::homePath());
     QFileInfo const file(path);

@@ -145,6 +145,12 @@ static void PaintBackground(QPainter& painter, QRect const& area, CoverScreen::B
         painter.fillRect(area, Qt::black); // other screens, and what the view covers
         return;
     }
+    if (background == CoverScreen::Background::Dimmed) {
+        painter.setCompositionMode(QPainter::CompositionMode_Source);
+        painter.fillRect(area, QColor(0, 0, 0, 224)); // as measured
+        painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
+        return;
+    }
     if (background == CoverScreen::Background::Status) {
         Welcome::PaintStatus(painter, area.size(), s_status);
         return;
@@ -354,6 +360,16 @@ CoverScreen::~CoverScreen()
         delete other;
 }
 
+void CoverScreen::SetContent(QWidget* content)
+{
+    m_content = content;
+    content->setParent(this);
+    content->setGeometry(rect());
+    content->show();
+    setFocusProxy(content);
+    content->setFocus();
+}
+
 void CoverScreen::Push(CoverWindow* window)
 {
     if (!m_windows.isEmpty())
@@ -399,6 +415,8 @@ void CoverScreen::resizeEvent(QResizeEvent*)
 {
     if (m_view)
         m_view->setGeometry(rect());
+    if (m_content)
+        m_content->setGeometry(rect());
     Arrange();
 }
 
