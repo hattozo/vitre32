@@ -80,7 +80,7 @@ To try it without installing: `cmake -B Build -G Ninja && cmake --build Build &&
 If you couldn't tell with Claude being in the contributors list: Yes. Yes it is.
 
 ## Why did ~~you~~ Claude make this?
-Because all the other Windows projects for Linux either looked inaccurate or were really difficult to setup. The ones tThis is supposed to be the best of all worlds. It should be easy to set up, contains everything required in your distro's packaging of choice, and it has a setup wizard for when you launch it for the first time.
+Because all the other Windows projects for Linux either looked inaccurate or were really difficult to setup. Then you have the projects that mod Windows itself and are really accurate but are insecure and break after a single update. This is supposed to be the best of both worlds. It should be easy to set up, contains everything required in your distro's packaging of choice, and it has a setup wizard for when you launch it for the first time.
 
 As for why it's vibe-coded, I'm not investing years of my life into programming my Linux desktop to look like Windows. I have other things to do. I don't really care if this turns you away from the project. This project is for myself, and it is public if anyone also wants to use it or invest time into working on it.
 
