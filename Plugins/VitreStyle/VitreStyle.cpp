@@ -1286,6 +1286,11 @@ int VitreStyle::pixelMetric(PixelMetric metric, QStyleOption const* option, QWid
             return 0;
         return IsMenuBand(widget) ? (HasPlainBands() ? 1 : 3) : QProxyStyle::pixelMetric(metric, option, widget);
 
+    // Qt takes these anew whenever the settings change, whatever the layout had been told.
+    case PM_ToolBarItemMargin:
+    case PM_ToolBarFrameWidth:
+    case PM_ToolBarItemSpacing:
+        return widget && widget->property("vitreNoMargins").toBool() ? 0 : QProxyStyle::pixelMetric(metric, option, widget);
     case PM_ToolBarIconSize:
     case PM_ButtonIconSize:
     case PM_ListViewIconSize:

@@ -393,6 +393,7 @@ Since Vista, `BatteryApplet` has the pictures of a strip (`BatteryTray`, in whic
 - Glass within a picture (`Peek`, motions) is not drawn over what lies behind, so its brightness must be corrected for each pixel, or frames light up.
 - A test that starts without `QT_PLUGIN_PATH` loads the installed style plugin when it runs inside Vitre32, which crashes with the libraries of a newer build.
 - A layout takes a negative margin as "use the default".
+- Each change of the settings is a `StyleChange` for all widgets, after which a `QToolBar` has the margins of the style again. One without any needs the property `vitreNoMargins`.
 - Private Qt API is confined to `LayerShell.cpp` and `VitrePlatformTheme.cpp`, and ties the build to the exact Qt version.
 - Do not create an empty `QFont` in the platform theme: Qt then settles on its default font before the theme can provide one.
 - Qt may log to the journal; set `QT_FORCE_STDERR_LOGGING=1` to see its messages.

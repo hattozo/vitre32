@@ -78,6 +78,7 @@
 #include <QStackedWidget>
 #include <QTreeView>
 #include <QToolBar>
+#include <QLayout>
 #include <QTreeWidget>
 
 #include <atomic>
@@ -767,6 +768,25 @@ private Q_SLOTS:
         QVERIFY(deep.isValid());
         QVERIFY(QDir(Path("tree/aa")).removeRecursively());
         QTRY_COMPARE(tree.rowCount(folder), 2);
+    }
+
+    // Whatever is saved to the settings makes Qt ask for the margins of toolbars again.
+    void BarsStayInPlace()
+    {
+        MainWindow window(Path("target"));
+        window.setAttribute(Qt::WA_DeleteOnClose, false);
+        window.show();
+        auto const bars = window.findChildren<QToolBar*>();
+        QCOMPARE(bars.isEmpty(), HasVistaExplorer());
+        for (auto* bar : bars) {
+            auto const before = bar->layout()->contentsMargins();
+            int const spacing = bar->layout()->spacing();
+            QEvent change(QEvent::StyleChange);
+            QCoreApplication::sendEvent(bar, &change);
+            QCOMPARE(before, QMargins());
+            QCOMPARE(bar->layout()->contentsMargins(), before);
+            QCOMPARE(bar->layout()->spacing(), spacing);
+        }
     }
 
     void showsTheComputer()

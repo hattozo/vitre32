@@ -1019,6 +1019,7 @@ void MainWindow::CreateToolBars()
     tools->setObjectName(QStringLiteral("tools"));
     tools->setMovable(false);
     tools->setIconSize({ 16, 16 });
+    tools->setProperty("vitreNoMargins", true); // for the style, which is asked again later
     tools->layout()->setContentsMargins(0, 0, 0, 0);
     tools->layout()->setSpacing(0);
     new BandLines(tools, false, BarButton::HeightOf(true));
@@ -1102,6 +1103,7 @@ void MainWindow::CreateToolBars()
     m_address = new AddressBar;
     m_address->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_addressAction = location->addWidget(m_address);
+    location->setProperty("vitreNoMargins", true); // for the style, which is asked again later
     location->layout()->setContentsMargins(0, 0, 0, 0);
     new BandLines(location, true);
     connect(m_address, &AddressBar::Chosen, this, [this](QString const& path) {
