@@ -23,6 +23,8 @@ public:
 
     void Look(); // for new cards and monitors
     void Draw(int milliseconds);
+    bool HasCard() const { return !m_cards.empty(); }
+    bool HasScreen() const; // on which something can be seen
     void DrawEnd();
     void Release();       // lets others draw, but keeps what is there
     bool Resume();        // and back again

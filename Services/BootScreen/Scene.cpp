@@ -19,6 +19,9 @@ static constexpr int s_step = 92; // of the bar, and of each of 19 steps to full
 static constexpr int s_fadeSteps = 19;
 static constexpr int s_barSteps = 18;
 // Windows 7
+// Only the text is there for as long as Windows still loads its drivers, which takes 1.6
+// seconds from a fast disk and longer from others. This is what the user remembers.
+static constexpr int s_flagWait = 2000;
 static constexpr int s_flagStep = 67;
 static constexpr int s_flagRepeats = 60; // from there on
 
@@ -199,12 +202,19 @@ bool Scene::Draw(int milliseconds)
     if (edition == "7") {
         auto const* flag = m_pictures.Find("flag");
         int const count = flag ? std::max(1, flag->height / flag->width) : 1;
-        int frame = milliseconds / s_flagStep;
+        if (milliseconds < s_flagWait) {
+            if (m_isWaiting)
+                return false;
+            BeginSeven();
+            m_isWaiting = true;
+            return true;
+        }
+        int frame = (milliseconds - s_flagWait) / s_flagStep;
         if (frame >= count)
             frame = count > s_flagRepeats ? s_flagRepeats + (frame - count) % (count - s_flagRepeats) : count - 1;
         if (frame == m_state)
             return false;
-        if (isFirst)
+        if (isFirst && !m_isWaiting)
             BeginSeven();
         Flag(frame);
         m_state = frame;

@@ -2,18 +2,19 @@
 # Runs from the initramfs on, where the packages of its makers put it (see initramfs/).
 [Unit]
 Description=Boot screen of Vitre32
+# It waits for nothing, to be there as early as possible. What the firmware has set up can
+# be drawn on without udev, and the program looks for the real cards itself.
 DefaultDependencies=no
-After=systemd-udevd.service
 # vitre32.boot=0 at the kernel shows the text.
 ConditionKernelCommandLine=!vitre32.boot=0
 ConditionPathExists=/var/lib/Vitre32/BootPictures
 # It goes on while systemd changes to the real disk.
 IgnoreOnIsolate=yes
+SurviveFinalKillSignal=yes
 
 [Service]
 ExecStart=@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/BootScreen /var/lib/Vitre32/BootPictures
 KillMode=process
 SendSIGKILL=no
-SurviveFinalKillSignal=yes
 StandardOutput=null
 StandardError=kmsg

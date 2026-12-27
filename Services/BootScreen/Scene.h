@@ -49,6 +49,7 @@ private:
     int m_brightness { 20 }; // of 20
     int m_state { -1 };
     int m_other { -1 };
+    bool m_isWaiting { false }; // for the flag of Windows 7
     int m_first { 0 };
     int m_last { -1 };
 };

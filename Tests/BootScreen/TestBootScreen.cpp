@@ -134,6 +134,20 @@ TEST(TheBandFillsTheScreen)
     }
 }
 
+TEST(TheTextWaitsForTheFlag)
+{
+    Pictures pictures;
+    pictures.edition = "7";
+    pictures.pictures["flag"] = Plain(20, 20 * 3, 0xff0000);
+    pictures.pictures["title"] = Plain(30, 10, 0x00ff00);
+    Scene scene(pictures, 1024, 768);
+    CHECK(scene.Draw(0));
+    CHECK(Find(scene, 0x00ff00).left == 419 && Find(scene, 0xff0000).right < 0);
+    CHECK(!scene.Draw(1999));
+    CHECK(scene.Draw(2000));
+    CHECK(Find(scene, 0x00ff00).left == 419 && Find(scene, 0xff0000).left == 412);
+}
+
 TEST(TheFlagGoesOnGlowing)
 {
     Pictures pictures;
@@ -143,7 +157,7 @@ TEST(TheFlagGoesOnGlowing)
         std::fill_n(flag.pixels.begin() + frame * 400, 400, std::uint32_t(frame + 1));
     for (auto const [when, frame] : { std::pair { 0, 0 }, { 59, 59 }, { 104, 104 }, { 105, 60 }, { 149, 104 }, { 150, 60 }, { 1000, 60 + (1000 - 105) % 45 } }) {
         Scene scene(pictures, 1024, 768);
-        scene.Draw(when * 67 + 5);
+        scene.Draw(2000 + when * 67 + 5);
         CHECK((Find(scene, std::uint32_t(frame + 1)) == Box { 412, 284, 431, 303 }));
     }
     // Neither too small a screen nor missing pictures are a problem.
@@ -155,7 +169,7 @@ TEST(TheFlagGoesOnGlowing)
             mixed.edition = edition;
             for (auto const [width, height] : { std::pair { 320, 200 }, { 1, 1 }, { 1080, 1920 } }) {
                 Scene scene(mixed, width, height);
-                Run(scene, 3000);
+                Run(scene, 5000);
                 scene.DrawEnd();
             }
         }

@@ -160,6 +160,11 @@ void Outputs::Show(Card& card, Output& output)
     drmModeDirtyFB(card.file, output.buffer, &area, 1);
 }
 
+bool Outputs::HasScreen() const
+{
+    return std::ranges::any_of(m_cards, [](auto const& card) { return !card.outputs.empty(); });
+}
+
 void Outputs::Draw(int milliseconds)
 {
     for (auto& card : m_cards) {

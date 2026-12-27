@@ -39,7 +39,11 @@ import)
 boot-screen)
     case ${2:-} in
     status) exec "$programs/SetUpLogin" boot-screen status ;;
-    on | off) as_root "$programs/SetUpLogin" boot-screen "$2" ;;
+    on | off)
+        as_root "$programs/SetUpLogin" boot-screen "$2"
+        [ "$2" = off ] || grep -qw quiet /proc/cmdline ||
+            echo 'The kernel shows its messages before that. The option "quiet" in the settings of your boot loader hides them.'
+        ;;
     *) usage ;;
     esac
     ;;

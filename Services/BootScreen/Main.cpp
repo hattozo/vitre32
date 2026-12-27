@@ -108,14 +108,14 @@ int main(int argc, char** argv)
     Boot::Outputs outputs(devices, *pictures);
     setMode(KD_GRAPHICS);
     auto const begin = Clock::now();
-    auto const since = [&] { return int(std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - begin).count()); };
+    auto shown = begin; // since when there is something to be seen
+    bool isShown = false;
     auto nextLook = begin;
     bool isAside = false;
     bool isLeaving = false;
     int client = -1;
     while (!s_stop && !isLeaving && Clock::now() - begin < s_longest) {
         if (Clock::now() >= nextLook) {
-            nextLook = Clock::now() + s_lookEach;
             if (bool const isAsked = IsAsked(run); isAsked != isAside) {
                 isAside = isAsked;
                 if (isAside) {
@@ -128,9 +128,15 @@ int main(int argc, char** argv)
             }
             if (!isAside)
                 outputs.Look();
+            // At the start, the first card may come at any moment.
+            nextLook = Clock::now() + (outputs.HasCard() ? s_lookEach : std::chrono::milliseconds(0));
+            if (!isShown && outputs.HasScreen()) {
+                isShown = true;
+                shown = Clock::now();
+            }
         }
         if (!isAside)
-            outputs.Draw(since());
+            outputs.Draw(int(std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - shown).count()));
         pollfd sources[] { { socket, POLLIN, 0 }, { client, POLLIN, 0 } };
         if (::poll(sources, 2, 16) <= 0)
             continue;
