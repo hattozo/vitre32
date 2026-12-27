@@ -3,13 +3,27 @@ A Wayland desktop environment for Unix-like operating systems that replicates Wi
 
 At the first start, a wizard asks which version of Windows you want, finds your ISO and sets up the rest. It is in the Control Panel if you need it for later.
 
-It is in development: Windows 2000 and XP are done, and Vista and 7 are nearly complete. Without an ISO, the icons are those of ReactOS and the Tango project, which have licenses of their own (see `Licenses/ReactOSIcons`).
+Without an ISO, the icons are those of ReactOS and the Tango project, which have licenses of their own (see `Licenses/ReactOSIcons`). You also won't be able to use Windows XP, Vista, and 7 without an ISO, only 2000.
 
 Programs in Wine follow the color scheme too, and get their old look back when the session ends. To turn that off, put `Restyle=false` under `[Wine]` in `~/.config/Vitre32/Settings.ini`.
 
 Vitre32 contains no files from Microsoft.
 
 ## Setting it up
+### Installing
+#### From GitHub Actions (Recommended)
+This method requires that you have a GitHub account in order to download the artifacts.
+
+**1. Go to the Actions tab at the top of the GitHub page.** Find the latest workflow run, scroll down to find Artifacts, and download the appropriate one for the system you use.
+
+**2. Extract it.** you'll then find a package file that is for your system of choice.
+
+**3. Copy the file location.** And run the command for the appropriate system you have in the terminal.
+- For Arch-based distributions: ``sudo pacman -U (package file path)``
+- For Debian-based distributions: ``sudo apt install (package file path)``
+- For Fedora-based distributions: ``sudo dnf install (package file path)``
+
+#### For source code builders
 **1. Build and install the package.** On the computer where you want it:
 
 Arch Linux:
@@ -42,6 +56,7 @@ A package that you have built once works on your other computers too, as long as
 
 Packages for Debian need Debian 14 (testing) or sid, whether you built them or took them from GitHub. Debian 13 can't install them: its Qt is too old and it has no wlroots 0.20.
 
+### Running 
 **2. Start it.** Either way works, and nothing else has to be enabled or copied:
 - If your computer has a login screen, log out and choose **Vitre32** there. The choice is often in a corner or behind a gear.
 - If it starts with a text console, log on there as yourself and type `vitre32`.
@@ -62,18 +77,18 @@ This installs `greetd` if it is missing, writes its settings, turns off the logi
 To try it without installing: `cmake -B Build -G Ninja && cmake --build Build && ./Run.sh`. What this needs is in the list of commands in `CLAUDE.md`. `Ports/README.md` has more about the packages.
 
 ## Is this made with AI?
-Yes. Yes it is.
+If you couldn't tell with Claude being in the contributors list: Yes. Yes it is.
 
 ## Why did ~~you~~ Claude make this?
-Because all the other Windows projects for Linux either looked inaccurate or were really difficult to setup. This is supposed to be the best of all worlds. It should be easy to set up, contains everything required in your distro's packaging of choice, and it has a setup wizard for when you launch it for the first time.
+Because all the other Windows projects for Linux either looked inaccurate or were really difficult to setup. The ones tThis is supposed to be the best of all worlds. It should be easy to set up, contains everything required in your distro's packaging of choice, and it has a setup wizard for when you launch it for the first time.
 
 As for why it's vibe-coded, I'm not investing years of my life into programming my Linux desktop to look like Windows. I have other things to do. I don't really care if this turns you away from the project. This project is for myself, and it is public if anyone also wants to use it or invest time into working on it.
 
-## Should I daily-drive it?
-Probably not. I won't offer support if you run into issues. You'll have to make PR's yourself, and it's likely that I'll forget to review and merge them.
-
-## How did this start
-I initially wanted to replicate SerenityOS userland as that OS looked nice but ended up going with Windows since I'm more used to it. LOL!
+## How accurate is this?
+It's pretty accurate, almost 1:1. There are still some missing programs and control panel applets here and there, but for the most part, you wouldn't even be able to tell that you're on Linux unless if you were navigating the file structure or something.
 
 ## Is it as easy to use as Windows?
 It should be, but you're still going to have to learn the Unix-isms if you're coming from Windows. You're inherently using a Unix system, so get used to it.
+
+## Should I daily-drive it?
+Probably not. I won't offer support if you run into issues. You'll have to make PR's yourself, and it's likely that I'll forget to review and merge them.
