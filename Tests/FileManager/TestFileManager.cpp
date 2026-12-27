@@ -1827,7 +1827,11 @@ private Q_SLOTS:
         QVERIFY(move.isAccepted());
         QDropEvent drop(at, Qt::CopyAction, drag.get(), Qt::LeftButton, Qt::NoModifier);
         QCoreApplication::sendEvent(pane, &drop);
-        QCOMPARE(places().first(), ControlPlace + library.Page());
+        // Those whose folder is missing, as in a new home directory, stay in the list unseen,
+        // and so does Recent Places, which only the file dialog shows.
+        auto shown = places();
+        shown.removeIf([](QString const& place) { return !Favorites::CanBe(place); });
+        QCOMPARE(shown.first(), ControlPlace + library.Page());
         QTest::qWait(50); // the pane shows it a moment later
         QTimer::singleShot(0, this, [] {
             auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());

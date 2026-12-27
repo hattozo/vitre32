@@ -16,6 +16,8 @@ BuildRequires:  pkgconfig(wlroots-0.20) pkgconfig(wayland-server) pkgconfig(xkbc
 BuildRequires:  pkgconfig(libdrm) pkgconfig(gbm) pkgconfig(pixman-1) pkgconfig(pangocairo) pkgconfig(fontconfig)
 BuildRequires:  pkgconfig(freetype2) pkgconfig(libpng) pkgconfig(xcb) pkgconfig(xcb-ewmh) pkgconfig(xcb-icccm) pkgconfig(egl) pkgconfig(glesv2) pkgconfig(libpipewire-0.3)
 BuildRequires:  pam-devel
+# The boot screen has as few libraries as possible in the initramfs.
+BuildRequires:  libstdc++-static
 # It uses parts of Qt that change with every version.
 %{?_qt6:Requires: %{_qt6}%{?_isa} = %{_qt6_version}}
 Requires:       xorg-x11-server-Xwayland dbus-daemon adwaita-icon-theme shared-mime-info 7zip
