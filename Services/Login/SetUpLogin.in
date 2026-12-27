@@ -178,6 +178,7 @@ turn_boot_screen_on() {
         return 1
     fi
     mkdir -p "$places"
+    renew_artwork # which may have been without the pictures for it
     make_boot_pictures || is_boot_on || {
         remove_boot_files
         return 1

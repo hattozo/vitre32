@@ -15,7 +15,14 @@ std::filesystem::path Share(std::filesystem::path const& import, std::filesystem
 // Copies those again that `imports`, the ~/.local/share/Vitre32/Windows of a user, has
 // from a newer importer than `target`. Returns how many. Throws Error.
 int ShareNewer(std::filesystem::path const& imports, std::filesystem::path const& target = "/usr/local/share/Vitre32/Windows");
+// False if there is nothing in `shared`
 bool IsNewer(std::filesystem::path const& import, std::filesystem::path const& shared);
+
+// Where the login screen and the boot screen have theirs. Only to look at, as tests can
+// put it elsewhere (VITRE_TEST_LOGIN_IMPORTS).
+std::filesystem::path SharedImports();
+// Whether an import has the boot screen of its version, which older ones lack
+bool HasBootScreen(std::filesystem::path const& import);
 
 inline constexpr char const* LoginSettings = "/usr/local/share/Vitre32/Login/Vitre32/Settings.ini";
 

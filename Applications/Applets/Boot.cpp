@@ -48,6 +48,9 @@ public:
         m_show->setChecked(m_now.isOn);
         m_hide->setChecked(m_now.isQuiet);
         m_preview->SetIsOn(m_now.isOn);
+        // Then OK and Apply have something to do already.
+        if (m_now.CanRenew())
+            QTimer::singleShot(0, this, &BootTab::Modified);
     }
     // All of it belongs to the computer, so nothing is left for the settings of the user.
     bool Confirm() override

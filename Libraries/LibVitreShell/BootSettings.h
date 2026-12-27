@@ -23,12 +23,16 @@ struct BootSettings {
     bool isOn { false };
     bool canHide { false }; // the boot loader is a known one
     bool isQuiet { false }; // the kernel says nothing before the boot screen
+    bool isPlain { false }; // the files of its version lack the pictures
+    bool isOutdated { false }; // the user has newer files than the boot screen
 
     static BootSettings Read();
     // What root has to do for these choices. Empty if that is how it is already.
     QStringList CommandFor(bool isOnThen, bool isQuietThen) const;
     // Why something can't be changed, for the user. Empty if everything can.
     QString Problem() const;
+    // Whether there is something to do without another choice
+    bool CanRenew() const { return isOn && isOutdated; }
     static QString Edition(); // of the login screen, which the boot screen follows
 };
 

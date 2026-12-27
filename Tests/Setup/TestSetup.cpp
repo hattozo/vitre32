@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // The wizard for the login screen, with a sudo that only pretends.
 #include <SetupWizard.h>
+#include <LibVitreImport/Importer.h>
 
 #include <QCheckBox>
 #include <QAbstractButton>
 #include <QFile>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QRadioButton>
 #include <QTemporaryDir>
 #include <QTest>
@@ -38,6 +40,8 @@ private Q_SLOTS:
     {
         qputenv("HOME", m_directory.path().toUtf8());
         qputenv("XDG_DATA_HOME", m_directory.filePath("data").toUtf8());
+        qputenv("VITRE_TEST_LOGIN_IMPORTS", m_directory.filePath("shared").toUtf8());
+        Write(m_directory.filePath("shared/2000/Manifest.ini"), "[Import]\nEdition=2000\nFormat=1\n");
         qputenv("XDG_CONFIG_HOME", m_directory.filePath("config").toUtf8());
         auto const sudo = m_directory.filePath("bin/sudo");
         Write(sudo, "#!/bin/sh\nread -r password\necho \"$@\" > \"$HOME/arguments\"\n"
@@ -301,6 +305,67 @@ private Q_SLOTS:
         QVERIFY(file.readAll().contains("ImportWindows --share " + m_directory.filePath("data/Vitre32/Windows/2000").toUtf8()));
         qunsetenv("VITRE_TEST_LOGIN_HELPER");
         qunsetenv("VITRE_TEST_LOGIN_SETTINGS");
+    }
+
+    // The login screen has the same version already, but its files are from before there
+    // were boot screens. What was just copied has to get there.
+    void renewsTheFilesOfTheSameVersion()
+    {
+        if (!QFileInfo(QStringLiteral("/run/systemd/system")).isDir())
+            QSKIP("only with systemd");
+        auto const helper = m_directory.filePath("bin/SetUpLogin");
+        Write(helper, "#!/bin/sh\necho on\n");
+        QFile::setPermissions(helper, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        qputenv("VITRE_TEST_LOGIN_HELPER", helper.toUtf8());
+        auto const settings = m_directory.filePath("shared.ini");
+        Write(settings, "[Shell]\nEdition=2000\n");
+        qputenv("VITRE_TEST_LOGIN_SETTINGS", settings.toUtf8());
+        auto const import = m_directory.filePath("data/Vitre32/Windows/2000");
+        for (bool const isNewer : { true, false }) {
+            Write(import + "/Manifest.ini", isNewer ? "[Import]\nEdition=2000\nFormat=30\n" : "[Import]\nEdition=2000\nFormat=1\n");
+            if (isNewer)
+                Write(import + "/Bitmaps/BootScreen.png", "x");
+            else
+                QFile::remove(import + "/Bitmaps/BootScreen.png");
+            QFile::remove(m_directory.filePath("arguments"));
+            SetupWizard wizard;
+            wizard.show();
+            for (int i = 0; i < 10 && wizard.currentId() != int(SetupWizard::Login); ++i)
+                wizard.next();
+            // It says so if there would only be a plain boot screen.
+            auto const labels = wizard.currentPage()->findChildren<QLabel*>();
+            QCOMPARE(std::ranges::any_of(labels, [](auto const* label) { return label->isVisible() && label->text().contains("lack its boot screen"); }), !isNewer);
+            wizard.next();
+            QCOMPARE(wizard.currentId(), int(isNewer ? SetupWizard::Sharing : SetupWizard::Finished));
+            if (!isNewer)
+                continue;
+            wizard.currentPage()->findChild<QLineEdit*>()->setText("secret");
+            wizard.button(QWizard::NextButton)->click();
+            QTRY_COMPARE(wizard.currentId(), int(SetupWizard::Finished));
+            QFile file(m_directory.filePath("arguments"));
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            QVERIFY(file.readAll().contains("ImportWindows --share " + import.toUtf8()));
+        }
+        qunsetenv("VITRE_TEST_LOGIN_HELPER");
+        qunsetenv("VITRE_TEST_LOGIN_SETTINGS");
+    }
+
+    // Whoever has files from an older version is offered the ISO that they came from.
+    void takesOldFilesAnew()
+    {
+        auto const import = m_directory.filePath("data/Vitre32/Windows/2000");
+        auto const iso = m_directory.filePath("Windows.iso");
+        Write(iso, "x");
+        for (auto const& [format, isOffered] : { std::pair { QByteArray("1"), true }, { QByteArray(Import::FormatVersion()), false } }) {
+            Write(import + "/Manifest.ini", "[Import]\nEdition=2000\nFormat=" + format + "\nIso=" + iso.toUtf8() + "\n");
+            SetupWizard wizard;
+            wizard.show();
+            for (int i = 0; i < 10 && wizard.currentId() != int(SetupWizard::Artwork); ++i)
+                wizard.next();
+            QCOMPARE(wizard.currentPage()->findChild<QListWidget*>()->selectedItems().size(), isOffered ? 1 : 0);
+            QCOMPARE(wizard.currentPage()->findChildren<QRadioButton*>().at(0)->isChecked(), isOffered);
+        }
+        QFile::remove(import + "/Manifest.ini");
     }
 };
 

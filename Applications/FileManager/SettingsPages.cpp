@@ -1576,6 +1576,7 @@ public:
         m_orb->move(360, 134);
         m_orb->adjustSize();
         m_orbNote = AddText({}, 378, 154, 300, true);
+        m_bootNote = AddText(tr("The files of this version were copied by an older version of Vitre32 and lack its boot screen. Setup can take them from the ISO again."), 360, 180, 300, true);
 
         AddText(tr("Background:"), 96, 246, 200);
         m_own = new QRadioButton(tr("That of &Windows"), this);
@@ -1626,6 +1627,8 @@ private:
         auto const before = Edition().toStdString() == m_shared.Get("Shell", "Edition").value_or("") ? m_shared.GetBool("Login", "ShowOrb") : std::nullopt;
         if (isNew)
             m_orb->setChecked(isPossible && before.value_or(Edition() == QLatin1String("Vista")));
+        auto const import = XdgPaths::FindImport(Edition().toStdString());
+        m_bootNote->setVisible(import && !Import::HasBootScreen(*import));
         m_orbNote->setText(isPossible ? tr("Once after the computer was turned on") : tr("Only since Windows Vista"));
         // The older ones have a window, or a design of their own.
         m_own->setEnabled(isPossible);
@@ -1696,9 +1699,9 @@ private:
         // The login screen can't read what the user has imported, so it has a copy,
         // which may be missing or from an older version.
         auto const mine = XdgPaths::FindImport(Edition().toStdString());
-        auto const format = [](std::filesystem::path const& import) { return ConfigFile::Load(import / "Manifest.ini").value_or(ConfigFile {}).Get("Import", "Format").value_or(""); };
         auto const shared = std::filesystem::path("/usr/local/share/Vitre32/Windows") / Edition().toStdString();
-        if (mine && *mine != shared && format(*mine) != format(shared))
+        std::error_code missing;
+        if (mine && *mine != shared && (!std::filesystem::exists(shared / "Manifest.ini", missing) || Import::IsNewer(*mine, shared)))
             command << QStringLiteral("--share") << QString::fromStdString(mine->string()) << file;
         else
             command << QStringLiteral("--share-settings") << file;
@@ -1721,6 +1724,7 @@ private:
     QComboBox* m_edition;
     QCheckBox* m_orb;
     QLabel* m_orbNote;
+    QLabel* m_bootNote;
     QRadioButton* m_own;
     QRadioButton* m_picked;
     QLabel* m_file;
@@ -1771,7 +1775,7 @@ public:
         m_hide->setChecked(m_now.isQuiet);
         m_preview->SetIsOn(m_now.isOn);
         AddFoot(tr("Save changes"));
-        m_accept->setEnabled(false);
+        m_accept->setEnabled(m_now.CanRenew());
     }
 
     bool HasPane() const override { return false; }

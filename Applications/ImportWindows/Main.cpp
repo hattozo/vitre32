@@ -97,6 +97,12 @@ int main(int argc, char** argv)
         for (auto const& problem : result.problems)
             std::cerr << "Left out " << problem << '\n';
         std::cout << "Windows " << result.edition << " is now in " << result.directory.string() << '\n';
+        // The copy of the login screen and the boot screen does not change by itself.
+        if (target.empty() && Import::IsNewer(result.directory, Import::SharedImports() / result.edition)) {
+            std::error_code ec;
+            std::cout << "The login screen and the boot screen still have older files. To renew them:\n  sudo " << std::filesystem::read_symlink("/proc/self/exe", ec).string()
+                      << " --share-newer " << result.directory.parent_path().string() << '\n';
+        }
     } catch (Import::Error const& error) {
         std::cerr << "ImportWindows: " << error.what() << '\n';
         return 1;

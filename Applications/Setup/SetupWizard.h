@@ -88,6 +88,8 @@ private:
     QListWidget* m_files;
     QLabel* m_status;
     int m_search { 0 }; // to tell old answers from new ones
+    bool m_isOld { false }; // what was copied before lacks something
+    bool m_isKept { false }; // by the user's own choice
 };
 
 class CopyingPage final : public QWizardPage {
@@ -114,6 +116,8 @@ public:
     void initializePage() override;
     bool validatePage() override;
 
+    void UpdateBootNote();
+
     // The program that does it. Empty if this is not installed or not possible.
     static QString Helper();
 
@@ -123,6 +127,8 @@ private:
     QRadioButton* m_keep;
     QRadioButton* m_match; // the version that was just chosen
     QLabel* m_matchText;
+    QLabel* m_useText;
+    QLabel* m_bootNote;
     QCheckBox* m_boot;
     QCheckBox* m_quiet;
     bool m_isOn;

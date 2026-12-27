@@ -32,6 +32,11 @@ BootSettings BootSettings::Read()
     auto const messages = ask({ QStringLiteral("kernel-messages"), QStringLiteral("status") });
     result.isQuiet = messages == "hidden";
     result.canHide = result.isQuiet || messages == "shown";
+    auto const edition = Edition().toStdString();
+    auto const shared = Import::SharedImports() / edition;
+    std::error_code ec;
+    result.isPlain = std::filesystem::exists(shared / "Manifest.ini", ec) && !Import::HasBootScreen(shared);
+    result.isOutdated = Import::IsNewer(XdgPaths::DataHome() / "Vitre32/Windows" / edition, shared);
     return result;
 }
 
@@ -39,7 +44,8 @@ QStringList BootSettings::CommandFor(bool isOnThen, bool isQuietThen) const
 {
     auto const messages = isQuietThen ? QStringLiteral("hide") : QStringLiteral("show");
     bool const changesMessages = canHide && isQuietThen != isQuiet;
-    if (isOnThen != isOn) {
+    // Turning it on also brings the newer files of the user.
+    if (isOnThen != isOn || (isOnThen && isOutdated)) {
         QStringList command { Helper(), QStringLiteral("boot-screen"), isOnThen ? QStringLiteral("on") : QStringLiteral("off") };
         // Turning it off may bring the messages back, so this says what the user wants.
         if (canHide && (changesMessages || !isOnThen))
@@ -56,6 +62,10 @@ QString BootSettings::Problem() const
         return tr("This can only be changed if Vitre32 is installed, on a computer with systemd and sudo.");
     if (!hasLogin)
         return tr("The boot screen needs the login screen of Vitre32, which is not in use. Setup can turn it on.");
+    if (isOutdated)
+        return tr("You have newer files of this version of Windows than the boot screen. It gets them once you save the changes.");
+    if (isPlain)
+        return tr("The files of this version of Windows were copied by an older version of Vitre32 and lack the boot screen, so a plain one is shown. Start Setup and take them from the ISO to have the real one.");
     if (!canHide)
         return tr("The boot loader of this computer is not known. To hide the messages, add the option \"quiet\" to its settings yourself.");
     return {};
@@ -79,8 +89,12 @@ BootPreview::BootPreview(QString const& edition, QWidget* parent)
         if (m_scene && m_scene->Draw(int(m_since.elapsed())))
             update();
     });
-    auto const import = XdgPaths::FindImport(edition.toStdString());
-    auto const from = QString::fromStdString(import.value_or("/nonexistent").string());
+    // What it has, or would have if the user saved the changes
+    auto const shared = Import::SharedImports() / edition.toStdString();
+    auto const own = XdgPaths::FindImport(edition.toStdString());
+    std::error_code ec;
+    auto const import = std::filesystem::exists(shared / "Manifest.ini", ec) && !(own && Import::IsNewer(*own, shared)) ? shared : own.value_or("/nonexistent");
+    auto const from = QString::fromStdString(import.string());
     connect(&m_maker, &QProcess::finished, this, &BootPreview::Take);
     if (m_directory.isValid())
         m_maker.start(QCoreApplication::applicationDirPath() + QStringLiteral("/MakeBootScreen"), { edition, from + QStringLiteral("/Bitmaps"), from + QStringLiteral("/Fonts"), m_directory.filePath(QStringLiteral("Pictures")) });

@@ -132,6 +132,12 @@ private Q_SLOTS:
         now.canHide = false;
         QCOMPARE(command(now, false, false), QStringLiteral("boot-screen off"));
         QVERIFY(now.Problem().contains(QLatin1String("quiet")));
+        // Newer files are worth a renewal, also if nothing else changes.
+        now.isOutdated = true;
+        QVERIFY(now.CanRenew());
+        QCOMPARE(command(now, true, true), QStringLiteral("boot-screen on"));
+        now.isOn = false;
+        QCOMPARE(command(now, false, true), QString());
     }
 
     void logsOn()

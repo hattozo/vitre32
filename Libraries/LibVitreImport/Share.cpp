@@ -133,6 +133,18 @@ bool IsNewer(fs::path const& import, fs::path const& shared)
     return old > 0 && format(import) > old;
 }
 
+fs::path SharedImports()
+{
+    auto const* other = std::getenv("VITRE_TEST_LOGIN_IMPORTS");
+    return other ? other : "/usr/local/share/Vitre32/Windows";
+}
+
+bool HasBootScreen(fs::path const& import)
+{
+    std::error_code ec;
+    return fs::exists(import / "Bitmaps/BootScreen.png", ec) || fs::exists(import / "Bitmaps/BootFlag.png", ec);
+}
+
 int ShareNewer(fs::path const& imports, fs::path const& target)
 {
     int count = 0;

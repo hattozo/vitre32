@@ -59,6 +59,13 @@ static QString ImportOf(QString const& edition)
 
 static bool IsImported(QString const& edition) { return QFileInfo::exists(ImportOf(edition) + QStringLiteral("/Manifest.ini")); }
 
+// By an older version of Vitre32, which took less from the ISO
+static bool IsOld(QString const& edition)
+{
+    auto const manifest = ConfigFile::Load((ImportOf(edition) + QStringLiteral("/Manifest.ini")).toStdString());
+    return manifest && manifest->GetInt("Import", "Format").value_or(0) < std::atoi(Import::FormatVersion());
+}
+
 // All later versions consist of pictures.
 static bool NeedsIso(QString const& edition) { return edition != QLatin1String("2000"); }
 
@@ -340,6 +347,7 @@ ArtworkPage::ArtworkPage(SetupWizard& wizard)
         Q_EMIT completeChanged();
     });
     connect(m_use, &QRadioButton::toggled, this, &QWizardPage::completeChanged);
+    connect(m_without, &QRadioButton::clicked, this, [this] { m_isKept = true; });
 }
 
 void ArtworkPage::initializePage()
@@ -347,10 +355,17 @@ void ArtworkPage::initializePage()
     m_use->setText(tr("&Take them from this ISO of %1:").arg(NameOf(m_wizard.Edition)));
     // The login screen needs the user's own, to copy it.
     bool const imported = IsImported(m_wizard.Edition) || (!m_wizard.IsForLoginScreen() && XdgPaths::FindImport(m_wizard.Edition.toStdString()));
-    m_without->setText(imported ? tr("&Keep those that were copied before") : tr("&Go on without an ISO, with free icons"));
+    m_isOld = IsOld(m_wizard.Edition);
+    m_isKept = false;
+    m_without->setText(m_isOld ? tr("&Keep those that were copied before (some new pictures are missing)") : imported ? tr("&Keep those that were copied before") : tr("&Go on without an ISO, with free icons"));
     m_without->setVisible(imported || (!m_wizard.IsForLoginScreen() && !NeedsIso(m_wizard.Edition)));
     (imported ? m_without : m_use)->setChecked(true);
     Search();
+    // Where it was the last time, it needn't be searched for.
+    if (auto const manifest = ConfigFile::Load((ImportOf(m_wizard.Edition) + QStringLiteral("/Manifest.ini")).toStdString()); m_isOld && manifest) {
+        if (auto const iso = QString::fromStdString(manifest->Get("Import", "Iso").value_or("")); QFileInfo(iso).isFile())
+            Add(iso, m_wizard.Edition, false);
+    }
 }
 
 void ArtworkPage::Search()
@@ -389,7 +404,7 @@ void ArtworkPage::Add(QString const& path, QString const& edition, bool chosenBy
     item->setToolTip(tr("%1 (%2)").arg(path, NameOf(edition)));
     item->setData(Qt::UserRole, path);
     // Don't take the choice away from someone who already made one.
-    if (chosenByUser || (m_files->count() == 1 && m_use->isChecked()))
+    if (chosenByUser || (m_files->count() == 1 && (m_use->isChecked() || (m_isOld && !m_isKept))))
         m_files->setCurrentItem(item);
     m_status->clear();
 }
@@ -537,11 +552,11 @@ LoginPage::LoginPage(SetupWizard& wizard)
         description->setWordWrap(true);
         description->setIndent(19);
         layout->addWidget(description);
-        layout->addSpacing(8);
+        layout->addSpacing(6);
         return description;
     };
     m_matchText = add(m_match, tr("With the artwork of the version that you have just chosen."));
-    add(m_use, m_isOn ? tr("The login screen of Vitre32 can also be changed later in the Control Panel.") : tr("\"Log On to Windows\", for all users of this computer, with the artwork from your ISO. Other desktops can still be chosen there."));
+    m_useText = add(m_use, m_isOn ? tr("The login screen of Vitre32 can also be changed later in the Control Panel.") : tr("\"Log On to Windows\", for all users of this computer, with the artwork from your ISO. Other desktops can still be chosen there."));
     add(m_keep, m_isOn ? tr("The computer starts again as it did before.") : tr("Nothing changes. You can run this wizard again later."));
     // It belongs to the login screen, which tells it when to end.
     m_boot->setChecked(m_isBootOn || !m_isOn);
@@ -561,8 +576,14 @@ LoginPage::LoginPage(SetupWizard& wizard)
     connect(m_keep, &QRadioButton::toggled, this, update);
     connect(m_boot, &QCheckBox::toggled, this, update);
     update();
+    m_bootNote = new QLabel;
+    m_bootNote->setWordWrap(true);
+    m_bootNote->setIndent(19);
+    layout->addWidget(m_bootNote);
+    for (auto* button : std::initializer_list<QAbstractButton*> { m_use, m_keep, m_match, m_boot })
+        connect(button, &QAbstractButton::toggled, this, &LoginPage::UpdateBootNote);
     layout->addStretch(1);
-    auto* note = new QLabel(tr("A change takes effect with the next start of the computer. Should the new screen ever fail, press Ctrl+Alt+F2, log on there and type:\n\nsudo %1 disable").arg(QCoreApplication::applicationDirPath() + QStringLiteral("/SetUpLogin")));
+    auto* note = new QLabel(tr("Changes take effect with the next start of the computer. Should the new screen ever fail, press Ctrl+Alt+F2, log on there and type: vitre32 login-screen off"));
     note->setWordWrap(true);
     note->setTextInteractionFlags(Qt::TextSelectableByMouse);
     layout->addWidget(note);
@@ -575,21 +596,44 @@ static QString LoginEdition()
     return QString::fromStdString(ConfigFile::Load(file.toStdString()).value_or(ConfigFile {}).Get("Shell", "Edition").value_or("2000"));
 }
 
-// Whoever changes the version most likely wants to see the same before the logon.
+static std::filesystem::path SharedImport(QString const& edition) { return Import::SharedImports() / edition.toStdString(); }
+
+// Without its pictures, the boot screen is a plain one. Better to know that before.
+void LoginPage::UpdateBootNote()
+{
+    // Whoever leaves the login screen as it is leaves its files, too.
+    bool const isLeft = m_isOn && m_use->isChecked();
+    auto const edition = isLeft ? LoginEdition() : m_wizard.Edition;
+    std::filesystem::path const import = isLeft ? SharedImport(edition) : std::filesystem::path(ImportOf(edition).toStdString());
+    std::error_code ec;
+    bool const isPlain = std::filesystem::exists(import / "Manifest.ini", ec) && !Import::HasBootScreen(import);
+    m_bootNote->setText(tr("Your files of %1 are too old and lack its boot screen, so a plain one is shown. Go back and take them from the ISO again.").arg(NameOf(edition)));
+    m_bootNote->setVisible(isPlain && m_boot->isChecked() && !m_keep->isChecked());
+}
+
+// Whoever changes the version most likely wants to see the same before the logon. And
+// what was just copied from an ISO has to get there, too, also for the same version.
 void LoginPage::initializePage()
 {
     auto const now = LoginEdition();
-    bool const canMatch = m_isOn && IsImported(m_wizard.Edition) && now != m_wizard.Edition;
+    bool const isSame = now == m_wizard.Edition;
+    std::error_code ec;
+    bool const isOutdated = !std::filesystem::exists(SharedImport(now) / "Manifest.ini", ec) || Import::IsNewer(ImportOf(now).toStdString(), SharedImport(now));
+    bool const canMatch = m_isOn && IsImported(m_wizard.Edition) && (!isSame || isOutdated);
     m_match->setVisible(canMatch);
     m_matchText->setVisible(canMatch);
+    m_useText->setVisible(!canMatch); // Vista's letters leave no room for all of them.
     if (!canMatch) {
         if (m_match->isChecked())
             m_use->setChecked(true);
+        UpdateBootNote();
         return;
     }
-    m_match->setText(tr("&Make it look like %1, too").arg(NameOf(m_wizard.Edition)));
+    m_match->setText(isSame ? tr("&Renew its files") : tr("&Make it look like %1, too").arg(NameOf(m_wizard.Edition)));
+    m_matchText->setText(isSame ? tr("The login screen and the boot screen get what was copied from the ISO of %1.").arg(NameOf(now)) : tr("With the artwork of the version that you have just chosen."));
     m_use->setText(tr("&Leave it as it is (%1)").arg(NameOf(now)));
     m_match->setChecked(true);
+    UpdateBootNote();
 }
 
 bool LoginPage::validatePage()
