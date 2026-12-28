@@ -198,6 +198,24 @@ TEST(ProgramsThatKnowPensGetThem)
     pen.Do("out");
     CHECK(client.WaitFor([&] { return !listener.surface && client.pointerSurface == window.surface; }));
 
+    // Some drivers move a mouse as well. What is drawn still belongs to the pen.
+    pen.Do("in");
+    pen.Move(X + 50, Y + 30, 0.25);
+    CHECK(client.WaitFor([&] { return listener.surface == window.surface; }));
+    client.MovePointerBy(3, 0);
+    CHECK(client.WaitFor([&] { return !listener.surface; }));
+    listener.pressure = 0;
+    int const clicks = client.clicks;
+    pen.Do("tip 1");
+    CHECK(client.WaitFor([&] { return listener.isDown && listener.surface == window.surface && std::abs(listener.pressure - 16384) < 3; }));
+    client.MovePointerBy(3, 0);
+    pen.Move(X + 60, Y + 30, 0.5);
+    CHECK(client.WaitFor([&] { return listener.isDown && std::abs(listener.pressure - 32767) < 3; }));
+    pen.Do("tip 0");
+    CHECK(client.WaitFor([&] { return !listener.isDown; }));
+    CHECK(client.clicks == clicks);
+    pen.Do("out");
+
     // A window that goes away below the pen
     {
         TestWindow other(client, "Other", Green, 500, 400);

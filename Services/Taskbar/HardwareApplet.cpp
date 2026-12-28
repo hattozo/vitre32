@@ -9,6 +9,7 @@
 #include <LibVitreCore/Sound.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreShell/AutoPlay.h>
+#include <LibVitreShell/DrawingTablets.h>
 #include <LibVitreShell/Launcher.h>
 
 #include <QDBusArgument>
@@ -77,7 +78,23 @@ HardwareApplet::HardwareApplet(QWidget* parent)
         // The kernel looks for a driver meanwhile, and may have to load one.
         QTimer::singleShot(4000, this, [this, path] { CheckDriver(path); });
     });
+    connect(&m_watcher, &HardwareWatcher::Changed, this, &HardwareApplet::CheckPen);
+    QTimer::singleShot(8000, this, &HardwareApplet::CheckPen);
     connect(&m_watcher, &HardwareWatcher::Unplugged, this, [play] { play("DeviceDisconnect"); });
+}
+
+// By default, OpenTabletDriver makes a mouse of the pen. Programs for drawing then seem to
+// ignore its pressure, and nothing else says why. Only told once.
+void HardwareApplet::CheckPen()
+{
+    if (!IsPenOnlyMouse())
+        return;
+    auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    if (settings.GetBool("Tablet", "ToldOfArtistMode").value_or(false))
+        return;
+    settings.Set("Tablet", "ToldOfArtistMode", "true");
+    settings.Save(XdgPaths::SettingsFile());
+    ShowBalloon(*this, QStringLiteral("dialog-information"), tr("Your pen works as a mouse"), tr("To draw with pressure, open OpenTabletDriver and choose \"Artist Mode\" as the output mode."));
 }
 
 // Whether nobody wants to have a device that was plugged in

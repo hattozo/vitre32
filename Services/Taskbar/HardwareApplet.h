@@ -54,6 +54,7 @@ private:
     void OpenFiles(Medium const&);
     void Failed(RemovableDrive const&);
     void CheckDriver(QString const& path);
+    void CheckPen();
 
     HardwareWatcher m_watcher;
     QTimer m_soon;

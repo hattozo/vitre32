@@ -35,7 +35,7 @@ protected:
         painter.fillRect(list, palette().base());
         if (m_names.isEmpty()) {
             painter.setPen(palette().color(QPalette::Disabled, QPalette::Text));
-            painter.drawText(list, Qt::AlignCenter, QObject::tr("No tablet is connected. These settings are for the next one."));
+            painter.drawText(list, Qt::AlignCenter, IsPenOnlyMouse() ? QObject::tr("OpenTabletDriver only moves the mouse.\nFor pressure, choose \"Artist Mode\" there.") : QObject::tr("No tablet is connected. These settings are for the next one."));
             return;
         }
         int const each = std::min(150, list.width() / int(m_names.size()));

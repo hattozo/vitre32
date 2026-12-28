@@ -52,9 +52,10 @@ HardwareWatcher::Event HardwareWatcher::Parse(QByteArray const& message)
     }
     event.isAdded = action == "add";
     event.isUsbDevice = subsystem == "usb" && type == "usb_device";
-    // Programs that start and end make others all the time.
+    // Programs that start and end make others all the time. A virtual input device is that of a
+    // driver, such as OpenTabletDriver.
     static QList<QByteArray> const wanted { "usb", "block", "net", "input", "drm", "tty", "sound", "bluetooth", "pci", "power_supply" };
-    if (!wanted.contains(subsystem) || event.path.startsWith(QLatin1String("/devices/virtual/")))
+    if (!wanted.contains(subsystem) || (subsystem != "input" && event.path.startsWith(QLatin1String("/devices/virtual/"))))
         event = {};
     return event;
 }

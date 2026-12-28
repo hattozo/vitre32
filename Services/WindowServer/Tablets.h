@@ -101,6 +101,7 @@ private:
         // Where the corner of the surface is
         double originX { 0 };
         double originY { 0 };
+        double pressure { 0 };
         double tiltX { 0 };
         double tiltY { 0 };
         WlListener setCursor;
@@ -180,6 +181,8 @@ private:
     void Button(wlr_tablet_tool_button_event const&);
     // The surface that gets the pen itself, or null
     wlr_surface* ProgramAt(Tablet const&, Tool const&, double x, double y, double& surfaceX, double& surfaceY) const;
+    void Enter(Tool&, Tablet const&, wlr_surface*, double surfaceX, double surfaceY);
+    void TellPressure(Tool const&) const;
     void PressedIn(Tool const&) const;
     void Leave(Tool&);
     void MouseButton(Tool&, std::uint32_t button, bool down, std::uint32_t time);
@@ -190,6 +193,10 @@ private:
     PenRings m_rings;
     Tool* m_near { nullptr }; // whose pointer is shown
     wlr_tablet_manager_v2* m_manager;
+    // Programs of X11 look for pens when they start and never again, and Xwayland has none
+    // before the first tablet. Drivers such as OpenTabletDriver bring that later, so there
+    // is always one that nobody can touch.
+    wlr_tablet m_placeholder {};
     std::vector<std::unique_ptr<Tablet>> m_tablets;
     std::vector<std::unique_ptr<Tool>> m_tools;
     std::vector<std::unique_ptr<Pad>> m_pads;

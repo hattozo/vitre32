@@ -375,7 +375,7 @@ add_test(NAME TestXwayland
     COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/WindowServer/RunHeadless.sh"
         $<TARGET_FILE:WindowServer> $<TARGET_FILE:TestXwayland>)
 set_tests_properties(TestXwayland PROPERTIES TIMEOUT 90 SKIP_RETURN_CODE 77
-    ENVIRONMENT "VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;VITRE_TEST_TABLET=tablet")
+    ENVIRONMENT "VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;VITRE_TEST_TABLET=late-tablet")
 
 find_program(PYTHON3 python3)
 if(PYTHON3)

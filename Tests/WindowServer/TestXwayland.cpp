@@ -250,7 +250,8 @@ static void TurnTheCamera(bool isHidden, bool hasPen = false)
     auto const settle = [&] { std::free(xcb_get_input_focus_reply(x11.connection, xcb_get_input_focus(x11.connection), nullptr)); };
     settle();
     if (hasPen) {
-        pen.open(std::string(std::getenv("XDG_RUNTIME_DIR")) + "/tablet");
+        pen.open(std::string(std::getenv("XDG_RUNTIME_DIR")) + "/late-tablet");
+        tell("plug");
         tell("in");
         tell("move " + std::to_string(X + 150) + ' ' + std::to_string(Y + 100));
         tell("button " + std::to_string(BTN_STYLUS) + " 1");
@@ -374,8 +375,17 @@ static double PressureIn(char const* program)
     } const wanted { { XCB_INPUT_DEVICE_ALL, 1 }, XCB_INPUT_XI_EVENT_MASK_MOTION | XCB_INPUT_XI_EVENT_MASK_BUTTON_PRESS };
     xcb_input_xi_select_events(x11.connection, window, 1, &wanted.head);
     std::free(xcb_get_input_focus_reply(x11.connection, xcb_get_input_focus(x11.connection), nullptr));
-    std::ofstream pen(std::string(std::getenv("XDG_RUNTIME_DIR")) + "/tablet");
+    std::ofstream pen(std::string(std::getenv("XDG_RUNTIME_DIR")) + "/late-tablet");
     auto const tell = [&](std::string const& line) { pen << line << std::endl; };
+    // Programs only look for pens when they start, but drivers may bring one later.
+    auto* devices = xcb_input_xi_query_device_reply(x11.connection, xcb_input_xi_query_device(x11.connection, XCB_INPUT_DEVICE_ALL), nullptr);
+    bool hasPen = false;
+    for (auto it = xcb_input_xi_query_device_infos_iterator(devices); it.rem; xcb_input_xi_device_info_next(&it))
+        hasPen = hasPen || std::string_view(xcb_input_xi_device_info_name(it.data), std::size_t(xcb_input_xi_device_info_name_length(it.data))).find("stylus") != std::string_view::npos;
+    std::free(devices);
+    CHECK(hasPen);
+    tell("nameless");
+    tell("plug");
     tell("in");
     tell("move " + std::to_string(X + 100) + ' ' + std::to_string(Y + 100));
     tell("tip 1");

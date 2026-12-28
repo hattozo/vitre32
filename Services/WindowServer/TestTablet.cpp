@@ -4,8 +4,10 @@
 #include <cstdlib>
 #include <fcntl.h>
 #include <sstream>
+#include <string_view>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <utility>
 
 namespace Vitre {
 
@@ -16,15 +18,15 @@ TestTablet::TestTablet(wl_event_loop* loop, char const* name, std::function<void
         ::mkfifo(path.c_str(), 0600);
         m_file = ::open(path.c_str(), O_RDWR | O_NONBLOCK | O_CLOEXEC);
     }
-    static constexpr wlr_tablet_impl tablet { .name = "test" };
     static constexpr wlr_tablet_pad_impl pad { .name = "test" };
-    wlr_tablet_init(&m_tablet, &tablet, "Test tablet");
+    m_add = add;
     m_tool.type = WLR_TABLET_TOOL_TYPE_PEN;
     m_tool.pressure = true;
     wl_signal_init(&m_tool.events.destroy);
     wlr_tablet_pad_init(&m_pad, &pad, "Test keys");
     m_pad.button_count = 4;
-    add(&m_tablet.base);
+    if (!std::string_view(name).starts_with("late"))
+        Plug();
     add(&m_pad.base);
     if (m_file >= 0)
         m_source = wl_event_loop_add_fd(loop, m_file, WL_EVENT_READABLE, [](int, std::uint32_t, void* data) {
@@ -40,7 +42,25 @@ TestTablet::~TestTablet()
         ::close(m_file);
     wlr_tablet_pad_finish(&m_pad);
     wl_signal_emit_mutable(&m_tool.events.destroy, &m_tool);
-    wlr_tablet_finish(&m_tablet);
+    if (m_isPlugged)
+        wlr_tablet_finish(&m_tablet);
+}
+
+void TestTablet::Plug()
+{
+    static constexpr wlr_tablet_impl tablet { .name = "test" };
+    if (std::exchange(m_isPlugged, true))
+        return;
+    m_tablet = {};
+    wlr_tablet_init(&m_tablet, &tablet, "Test tablet");
+    m_add(&m_tablet.base);
+}
+
+// As wlroots does with pens that have no number, each time they leave the tablet
+void TestTablet::ForgetTool()
+{
+    wl_signal_emit_mutable(&m_tool.events.destroy, &m_tool);
+    wl_signal_init(&m_tool.events.destroy);
 }
 
 void TestTablet::Read()
@@ -63,6 +83,8 @@ void TestTablet::Do(std::string const& line)
     double b = 0;
     double c = 0;
     in >> word >> a >> b >> c;
+    if (!m_isPlugged && word != "plug")
+        return;
     if (m_isLive) {
         timespec now {};
         clock_gettime(CLOCK_MONOTONIC, &now);
@@ -73,6 +95,15 @@ void TestTablet::Do(std::string const& line)
     if (word == "in" || word == "out") {
         wlr_tablet_tool_proximity_event event { .tablet = &m_tablet, .tool = &m_tool, .time_msec = m_time, .x = 0, .y = 0, .state = word == "in" ? WLR_TABLET_TOOL_PROXIMITY_IN : WLR_TABLET_TOOL_PROXIMITY_OUT };
         wl_signal_emit_mutable(&m_tablet.events.proximity, &event);
+        if (word == "out" && m_isNameless)
+            ForgetTool();
+    } else if (word == "nameless") {
+        m_isNameless = true;
+    } else if (word == "plug") {
+        Plug();
+    } else if (word == "unplug" && std::exchange(m_isPlugged, false)) {
+        ForgetTool();
+        wlr_tablet_finish(&m_tablet);
     } else if (word == "move") {
         wlr_tablet_tool_axis_event event {};
         event.tablet = &m_tablet;

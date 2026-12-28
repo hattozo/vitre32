@@ -45,6 +45,9 @@ Tablets::Tablets(Server& server, Input& input)
     , m_rings(server)
     , m_manager(wlr_tablet_v2_create(server.Display()))
 {
+    static constexpr wlr_tablet_impl placeholder { .name = "placeholder" };
+    wlr_tablet_init(&m_placeholder, &placeholder, "Vitre32 pen");
+    wlr_tablet_create(m_manager, input.m_seat, &m_placeholder.base);
     m_holdTimer = wl_event_loop_add_timer(wl_display_get_event_loop(server.Display()), [](void* data) {
         auto& self = *static_cast<Tablets*>(data);
         if (!self.m_waiting.tool)
@@ -79,6 +82,7 @@ Tablets::~Tablets()
 {
     wl_event_source_remove(m_holdTimer);
     wl_event_source_remove(m_glideTimer);
+    wlr_tablet_finish(&m_placeholder);
 }
 
 void Tablets::Load(ConfigFile const& settings)
@@ -371,6 +375,29 @@ void Tablets::LetGo(Tool& tool, std::uint32_t time)
     tool.behindSince = time;
 }
 
+// The pen is above a program that knows pens, which has it from now on.
+void Tablets::Enter(Tool& tool, Tablet const& tablet, wlr_surface* surface, double surfaceX, double surfaceY)
+{
+    if (Active() != &tool) {
+        MouseMoved(); // another pen
+        m_input.HoverFrame(nullptr, {});
+        wlr_seat_pointer_notify_clear_focus(m_input.m_seat);
+        wlr_seat_pointer_notify_frame(m_input.m_seat);
+        m_near = nullptr;
+        m_input.m_cursorName.clear();
+        m_input.SetCursor("default"); // until the program says something else
+    }
+    tool.originX = tool.penX - surfaceX;
+    tool.originY = tool.penY - surfaceY;
+    wlr_tablet_v2_tablet_tool_notify_proximity_in(tool.forPrograms, tablet.tablet, surface);
+    tool.isInProgram = true;
+}
+
+void Tablets::TellPressure(Tool const& tool) const
+{
+    wlr_tablet_v2_tablet_tool_notify_pressure(tool.forPrograms, PenSettings::Pressure(tool.pressure, IsEraser(tool) ? m_pen.eraserFeel : m_pen.tipFeel));
+}
+
 void Tablets::Moved(wlr_tablet_tool_axis_event const& event)
 {
     m_server.NotifyActivity();
@@ -384,6 +411,8 @@ void Tablets::Moved(wlr_tablet_tool_axis_event const& event)
     bool const isAbsolute = Place(tool, event, x, y);
     tool.penX = x;
     tool.penY = y;
+    if (event.updated_axes & WLR_TABLET_TOOL_AXIS_PRESSURE)
+        tool.pressure = event.pressure;
     if (tool.isScrolling) {
         // The page follows the pen.
         Scroll(tool, cursor->y - y, event.time_msec);
@@ -428,24 +457,11 @@ void Tablets::Moved(wlr_tablet_tool_axis_event const& event)
         wlr_cursor_warp_closest(cursor, nullptr, x, y);
     else
         wlr_cursor_move(cursor, tablet->device, x - cursor->x, y - cursor->y);
-    if (!isHeld) {
-        if (Active() != &tool) {
-            MouseMoved(); // another pen
-            m_input.HoverFrame(nullptr, {});
-            wlr_seat_pointer_notify_clear_focus(m_input.m_seat);
-            wlr_seat_pointer_notify_frame(m_input.m_seat);
-            m_near = nullptr;
-            m_input.m_cursorName.clear();
-            m_input.SetCursor("default"); // until the program says something else
-        }
-        tool.originX = x - surfaceX;
-        tool.originY = y - surfaceY;
-        wlr_tablet_v2_tablet_tool_notify_proximity_in(tool.forPrograms, tablet->tablet, surface);
-        tool.isInProgram = true;
-    }
+    if (!isHeld)
+        Enter(tool, *tablet, surface, surfaceX, surfaceY);
     wlr_tablet_v2_tablet_tool_notify_motion(tool.forPrograms, cursor->x - tool.originX, cursor->y - tool.originY);
     if (event.updated_axes & WLR_TABLET_TOOL_AXIS_PRESSURE)
-        wlr_tablet_v2_tablet_tool_notify_pressure(tool.forPrograms, PenSettings::Pressure(event.pressure, IsEraser(tool) ? m_pen.eraserFeel : m_pen.tipFeel));
+        TellPressure(tool);
     if (event.updated_axes & WLR_TABLET_TOOL_AXIS_DISTANCE)
         wlr_tablet_v2_tablet_tool_notify_distance(tool.forPrograms, event.distance);
     if (event.updated_axes & (WLR_TABLET_TOOL_AXIS_TILT_X | WLR_TABLET_TOOL_AXIS_TILT_Y)) {
@@ -516,6 +532,17 @@ void Tablets::Tip(wlr_tablet_tool_tip_event const& event)
     m_server.NotifyActivity();
     auto& tool = Find(event.tool);
     bool const isDown = event.state == WLR_TABLET_TOOL_TIP_DOWN;
+    // Some drivers move a mouse along with the pen, which takes the pen away from the program.
+    if (auto* tablet = Find(event.tablet); tablet && isDown && Active() != &tool && !tool.isNew) {
+        double surfaceX = 0;
+        double surfaceY = 0;
+        if (auto* surface = ProgramAt(*tablet, tool, tool.penX, tool.penY, surfaceX, surfaceY)) {
+            wlr_cursor_warp_closest(m_input.m_cursor, nullptr, tool.penX, tool.penY);
+            Enter(tool, *tablet, surface, surfaceX, surfaceY);
+            wlr_tablet_v2_tablet_tool_notify_motion(tool.forPrograms, surfaceX, surfaceY);
+            TellPressure(tool);
+        }
+    }
     if (Active() == &tool) {
         if (std::exchange(tool.isDown, isDown) == isDown)
             return;

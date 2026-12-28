@@ -3,6 +3,7 @@
 #include <Devices.h>
 #include <NetworkApplet.h>
 
+#include <LibVitreShell/DrawingTablets.h>
 #include <LibVitreShell/HardwareWatcher.h>
 
 #include <QDir>
@@ -124,6 +125,24 @@ private Q_SLOTS:
         QVERIFY(!HardwareWatcher::Parse(QByteArray("remove@/devices/a\0DEVPATH=/devices/a\0SUBSYSTEM=usb\0DEVTYPE=usb_interface\0", 74)).isUsbDevice);
         QVERIFY(HardwareWatcher::Parse(QByteArray("change@/devices/a\0DEVPATH=/devices/a\0SUBSYSTEM=usb\0", 52)).path.isEmpty());
         QVERIFY(HardwareWatcher::Parse("rubbish").path.isEmpty());
+    }
+
+    void hearsOfDriversOfTablets()
+    {
+        QVERIFY(HardwareWatcher::Parse(QByteArray("add@/devices/virtual/input/input9\0DEVPATH=/devices/virtual/input/input9\0SUBSYSTEM=input\0", 90)).isAdded);
+        QVERIFY(HardwareWatcher::Parse(QByteArray("add@/devices/virtual/net/a\0DEVPATH=/devices/virtual/net/a\0SUBSYSTEM=net\0", 74)).path.isEmpty());
+        QTemporaryDir directory;
+        auto const before = qgetenv("VITRE_TEST_SYS");
+        qputenv("VITRE_TEST_SYS", directory.path().toLocal8Bit());
+        auto const add = [&](char const* event, char const* name) {
+            auto const path = directory.filePath(QStringLiteral("class/input/%1/device").arg(QLatin1String(event)));
+            QFile file(path + QStringLiteral("/name"));
+            return QDir().mkpath(path) && file.open(QIODevice::WriteOnly) && file.write(name) > 0;
+        };
+        QVERIFY(add("event1", "Some Mouse\n") && !IsPenOnlyMouse());
+        QVERIFY(add("event2", "OpenTabletDriver Virtual Tablet\n") && IsPenOnlyMouse());
+        QVERIFY(add("event3", "OpenTabletDriver Virtual Artist Tablet\n") && !IsPenOnlyMouse());
+        before.isNull() ? qunsetenv("VITRE_TEST_SYS") : qputenv("VITRE_TEST_SYS", before);
     }
 
     void listsWirelessNetworks()
