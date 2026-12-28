@@ -33,11 +33,14 @@ bool FileOperation::NeedsRoot(FileTransfer::Kind kind, QStringList const& source
 FileOperation::FileOperation(FileTransfer::Kind kind, QStringList sources, QString directory, Undoable undoable)
     : m_kind(kind)
     , m_undoable(undoable)
+    , m_sources(int(sources.size()))
     , m_transfer(kind, sources, directory,
           {
               .resolve = [this](QString const& source, QString const& target, bool directories) {
                   auto answer = FileTransfer::Answer::Cancel;
-                  QMetaObject::invokeMethod(this, [&] { answer = Ask(source, target, directories); }, Qt::BlockingQueuedConnection);
+                  QMetaObject::invokeMethod(this, [&] {
+                      m_conflicts = m_items.conflicts; // the thread waits
+                      answer = Ask(source, target, directories); }, Qt::BlockingQueuedConnection);
                   return answer;
               },
               .progress = [this](QString const& file, qint64 done, qint64 total) {
@@ -45,17 +48,15 @@ FileOperation::FileOperation(FileTransfer::Kind kind, QStringList sources, QStri
                   if (m_sinceUpdate.isValid() && m_sinceUpdate.elapsed() < 50)
                       return;
                   m_sinceUpdate.start();
-                  QMetaObject::invokeMethod(this, [this, file, done, total] { Progress(file, done, total); }, Qt::QueuedConnection);
+                  QMetaObject::invokeMethod(this, [this, file, done, total, items = m_items] { Progress(file, done, total, items); }, Qt::QueuedConnection);
               },
               .cancelled = [this] { return m_cancelled.load(); },
-              .items = [this](qint64 done, qint64 total) {
-                  m_items = done;
-                  m_allItems = total;
-              },
+              .items = [this](FileTransfer::Items const& items) { m_items = items; },
           })
 {
     if (HasVistaExplorer()) {
-        m_vista = new TransferDialog(kind, sources, directory);
+        using Action = TransferDialog::Action;
+        m_vista = new TransferDialog(kind == FileTransfer::Kind::Copy ? Action::Copy : kind == FileTransfer::Kind::Move ? Action::Move : Action::Delete, QFileInfo(sources.value(0)).absolutePath(), directory);
         connect(m_vista, &TransferDialog::Canceled, this, &FileOperation::Canceled);
     } else {
         m_dialog = new QProgressDialog;
@@ -94,10 +95,10 @@ void FileOperation::Canceled()
         m_root->Send({ { QStringLiteral("cancel"), true } });
 }
 
-void FileOperation::Progress(QString const& file, qint64 done, qint64 total)
+void FileOperation::Progress(QString const& file, qint64 done, qint64 total, FileTransfer::Items const& items)
 {
     if (m_vista) {
-        m_vista->SetProgress(file, done, total, m_items, m_allItems);
+        m_vista->SetProgress({ file, done, total, items.done, items.total, items.bytes });
         return;
     }
     m_dialog->setLabelText(m_dialog->fontMetrics().elidedText(QFileInfo(file).fileName(), Qt::ElideMiddle, 300));
@@ -120,11 +121,11 @@ void FileOperation::RunAsRoot(QStringList const& sources, QString const& directo
     auto const answer = m_root->Run({ { QStringLiteral("do"), QStringLiteral("transfer") }, { QStringLiteral("kind"), int(m_kind) }, { QStringLiteral("sources"), QJsonArray::fromStringList(sources) }, { QStringLiteral("directory"), directory } },
         [this](QJsonObject const& message) {
             if (message.contains(QStringLiteral("ask"))) {
+                m_conflicts = qint64(message.value(QStringLiteral("conflicts")).toDouble());
                 m_root->Send({ { QStringLiteral("answer"), int(Ask(message.value(QStringLiteral("from")).toString(), message.value(QStringLiteral("ask")).toString(), message.value(QStringLiteral("directories")).toBool())) } });
             } else {
-                m_items = qint64(message.value(QStringLiteral("items")).toDouble());
-                m_allItems = qint64(message.value(QStringLiteral("allItems")).toDouble());
-                Progress(message.value(QStringLiteral("file")).toString(), qint64(message.value(QStringLiteral("done")).toDouble()), qint64(message.value(QStringLiteral("total")).toDouble()));
+                auto const number = [&](char const* name) { return qint64(message.value(QLatin1String(name)).toDouble()); };
+                Progress(message.value(QStringLiteral("file")).toString(), number("done"), number("total"), { .done = number("items"), .total = number("allItems"), .bytes = number("bytes") });
             }
         });
     if (auto const error = answer.value(QStringLiteral("error")).toString(); !error.isEmpty())
@@ -144,31 +145,54 @@ FileOperation::~FileOperation()
     delete m_thread;
 }
 
+FileTransfer::Answer FileOperation::AskSinceVista(QString const& source, QString const& target, bool directories)
+{
+    using Answer = FileTransfer::Answer;
+    if (m_items.total > 0)
+        m_vista->SetCount(m_items.total, m_items.bytes);
+    auto* parent = m_vista->isVisible() ? m_vista : nullptr;
+    if (directories) {
+        // It is only asked for the first folder, and not for those in it.
+        auto const isWithin = [&](QString const& folder) { return target.startsWith(folder + QLatin1Char('/')); };
+        if (m_mergeAll || std::any_of(m_merged.cbegin(), m_merged.cend(), isWithin))
+            return Answer::Replace;
+        if (m_skipFolders)
+            return Answer::Skip;
+        m_vista->Pause(true);
+        auto const answer = ConfirmMerge(parent, source, target, m_sources > 1);
+        m_vista->Pause(false);
+        (answer.isYes ? m_mergeAll : m_skipFolders) = answer.isForAll;
+        if (answer.isYes)
+            m_merged << target;
+        return answer.isYes ? Answer::Replace : m_sources > 1 ? Answer::Skip : Answer::Cancel;
+    }
+    ++m_answered;
+    if (m_replaceAll)
+        return Answer::Replace;
+    if (m_skipAll)
+        return Answer::Skip;
+    if (m_keepAll)
+        return Answer::KeepBoth;
+    ConflictDialog dialog(m_kind, source, target, int(std::max<qint64>(0, m_conflicts - m_answered)), parent);
+    m_vista->Pause(true);
+    dialog.exec();
+    m_vista->Pause(false);
+    auto const answer = dialog.Answer();
+    if (dialog.ForAll()) {
+        m_replaceAll = answer == Answer::Replace;
+        m_skipAll = answer == Answer::Skip;
+        m_keepAll = answer == Answer::KeepBoth;
+    }
+    return answer;
+}
+
 FileTransfer::Answer FileOperation::Ask(QString const& source, QString const& target, bool directories)
 {
     using Answer = FileTransfer::Answer;
     if (m_cancelled)
         return Answer::Cancel;
-    if (m_vista) {
-        // Folders and files are different questions.
-        if (directories ? m_mergeAll : m_replaceAll)
-            return Answer::Replace;
-        if (directories ? m_skipFolders : m_skipAll)
-            return Answer::Skip;
-        if (!directories && m_keepAll)
-            return Answer::KeepBoth;
-        ConflictDialog dialog(m_kind, source, target, directories, m_vista->isVisible() ? m_vista : nullptr);
-        m_vista->Pause(true);
-        dialog.exec();
-        m_vista->Pause(false);
-        auto const answer = dialog.Answer();
-        if (dialog.ForAll()) {
-            (directories ? m_mergeAll : m_replaceAll) = answer == Answer::Replace;
-            (directories ? m_skipFolders : m_skipAll) = answer == Answer::Skip;
-            m_keepAll = m_keepAll || answer == Answer::KeepBoth;
-        }
-        return answer;
-    }
+    if (m_vista)
+        return AskSinceVista(source, target, directories);
     if (m_replaceAll)
         return Answer::Replace;
     if (m_skipAll)

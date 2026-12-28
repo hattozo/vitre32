@@ -117,7 +117,7 @@ QString Delete(Item const& item, RootFiles* root)
     QFileInfo const file(item.path);
     // Links are deleted, not followed.
     bool const gone = file.isDir() && !file.isSymLink() ? QDir(item.path).removeRecursively() : QFile::remove(item.path);
-    if (!gone)
+    if (!gone && (QFileInfo::exists(item.path) || QFileInfo(item.path).isSymLink()))
         return Translate("\"%1\" could not be deleted.").arg(QFileInfo(item.original.isEmpty() ? item.path : item.original).fileName());
     QFile::remove(InfoPath(item.path));
     return {};

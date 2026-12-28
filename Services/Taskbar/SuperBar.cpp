@@ -240,8 +240,10 @@ void SuperBar::SetPinned(QString const& id, bool isPinned)
 
 QString SuperBar::KeyOf(ShellWindow const& window) const
 {
-    auto const* entry = m_launcher.FindForWindow(window.AppId());
-    return entry ? QString::fromStdString(entry->id) : window.AppId().toLower();
+    // The window that copies files has an icon of its own, but no button.
+    auto const id = window.AppId() == QLatin1String("org.vitre32.FileTransfer") ? QStringLiteral("org.vitre32.FileManager") : window.AppId();
+    auto const* entry = m_launcher.FindForWindow(id);
+    return entry ? QString::fromStdString(entry->id) : id.toLower();
 }
 
 void SuperBar::Fill(Item& item) const

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Windows Explorer
+Exec=@VITRE_EXEC@
+Icon=vitre32-copying
+Categories=System;
+OnlyShowIn=Vitre32;
+NoDisplay=true

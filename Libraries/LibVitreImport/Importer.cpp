@@ -30,7 +30,7 @@ namespace Vitre::Import {
 namespace fs = std::filesystem;
 
 // Raise it when an earlier import lacks something that programs rely on.
-static constexpr char const* s_formatVersion = "36"; // raise it when an import gives more than before
+static constexpr char const* s_formatVersion = "37"; // raise it when an import gives more than before
 
 static std::optional<fs::path> FindIn(fs::path const& directory, std::string_view name)
 {
@@ -930,7 +930,9 @@ private:
             auto const to = m_out / item.names[0];
             fs::create_directories(to.parent_path());
             bool const isPng = data->StartsWith("\x89PNG");
-            if (to.extension() != (isPng ? ".png" : data->StartsWith("\xff\xd8") ? ".jpg" : data->StartsWith("RIFF") ? ".wav" : ""))
+            // The film in the header of a window, which has 400x40 pixels (HeaderFilm)
+            bool const isFilm = data->Size() > 36 && data->U32(0) == 0 && data->U32(4) == 0 && data->U32(8) == 400 * 20 && data->U32(12) == 40 * 20;
+            if (to.extension() != (isFilm ? ".ftr" : isPng ? ".png" : data->StartsWith("\xff\xd8") ? ".jpg" : data->StartsWith("RIFF") ? ".wav" : ""))
                 throw Error(item.file + " has something else as " + item.resource + " " + std::to_string(item.position) + " than expected");
             if (isPng)
                 WritePng(ReadPng(*data), to);

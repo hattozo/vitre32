@@ -33,6 +33,7 @@ add_executable(FileManager
     ThemeCover.cpp
     TileView.cpp
     TrashView.cpp
+    HeaderFilm.cpp
     VistaDialogs.cpp)
 add_executable(RootFiles FileTransfer.cpp RootFiles.cpp)
 target_link_libraries(RootFiles PRIVATE Qt6::Core)
@@ -49,5 +50,7 @@ endforeach()
 install(FILES vitre32-mimeapps.list DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
 configure_file(vitre32-mimeapps.list "${PROJECT_BINARY_DIR}/Share/applications/vitre32-mimeapps.list" COPYONLY)
 
+# For the icon of the window that copies files
+vitre_add_desktop_entry(FileTransfer FileManager)
 # For programs that open files with xdg-open, such as browsers
 vitre_add_desktop_entry(RunProgram FileManager)

@@ -31,6 +31,8 @@ Q_SIGNALS:
     void Changed(); // the items or which are selected
 
 private:
+    static bool Confirm(QList<TrashCan::Item> const&, QWidget* parent);
+    static QList<TrashCan::Item> DeleteWithProgress(QList<TrashCan::Item> const&, QStringList& errors);
     static void Delete(QList<TrashCan::Item> const&, QWidget* parent);
 
     QFileSystemWatcher* m_watcher;

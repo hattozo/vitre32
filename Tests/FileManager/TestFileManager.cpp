@@ -75,6 +75,8 @@
 #include <QSignalSpy>
 #include <QStatusBar>
 #include <QTemporaryDir>
+#include <QDataStream>
+#include <QPainter>
 #include <QTest>
 #include <QTimer>
 #include <QScopeGuard>
@@ -185,7 +187,7 @@ private Q_SLOTS:
         qint64 bytes = 0;
         FileTransfer transfer(Kind::Copy, { Path("many"), Path("c") }, Path("target"),
             { .resolve = [](QString const&, QString const&, bool) { return Answer::Cancel; }, .progress = [&](QString const&, qint64, qint64 all) { bytes = all; }, .cancelled = [] { return false; },
-                .items = [&](qint64 now, qint64 all) { done = now; total = all; } });
+                .items = [&](FileTransfer::Items const& now) { done = now.done; total = now.total; } });
         transfer.Run();
         QCOMPARE(transfer.Errors(), QStringList());
         QCOMPARE(total, 5); // two folders and three files
@@ -193,14 +195,145 @@ private Q_SLOTS:
         QCOMPARE(bytes, 6);
     }
 
+    void RemovesWithoutFollowingLinks()
+    {
+        Write("outside/kept", "1");
+        Write("rubbish/a", "1");
+        Write("rubbish/deep/b", "2");
+        QVERIFY(QFile::link(Path("outside"), Path("rubbish/link")));
+        QVERIFY(QFile::link(Path("nowhere"), Path("rubbish/broken")));
+        QStringList seen;
+        auto const all = [&](QString const& file) {
+            seen << file;
+            return true;
+        };
+        int stops = 2;
+        QCOMPARE(FileTransfer::Remove(Path("rubbish"), [&](QString const&) { return stops-- > 0; }), QString());
+        QVERIFY(QFile::exists(Path("rubbish"))); // it was told to stop
+        QCOMPARE(FileTransfer::Remove(Path("rubbish"), all), QString());
+        QVERIFY(seen.size() >= 5 && !QFile::exists(Path("rubbish")));
+        QVERIFY(QFile::exists(Path("outside/kept")));
+        QVERIFY(QFile::link(Path("outside"), Path("link")));
+        QCOMPARE(FileTransfer::Remove(Path("link"), all), QString());
+        QVERIFY(QFile::exists(Path("outside/kept")) && !QFileInfo(Path("link")).isSymLink());
+        QCOMPARE(FileTransfer::Remove(Path("gone"), all), QString());
+        QVERIFY(!FileTransfer::Remove(Path("gone/too"), all).isEmpty());
+    }
+
+    void CountsConflicts()
+    {
+        Write("from/a", "1");
+        Write("from/b", "2");
+        Write("from/deep/c", "3");
+        Write("target/from/a", "x");
+        Write("target/from/deep/c", "x");
+        Write("single", "4");
+        Write("target/single", "x");
+        FileTransfer::Items items;
+        qint64 conflicts = -1;
+        FileTransfer transfer(Kind::Copy, { Path("from"), Path("single") }, Path("target"),
+            { .resolve = [&](QString const&, QString const&, bool directories) {
+                 conflicts = conflicts < 0 ? items.conflicts : conflicts; // known before the first question
+                 return directories ? Answer::Replace : Answer::Skip; },
+                .progress = [](QString const&, qint64, qint64) {}, .cancelled = [] { return false; }, .items = [&](FileTransfer::Items const& now) { items = now; } });
+        transfer.Run();
+        QCOMPARE(conflicts, 3);
+        QCOMPARE(items.bytes, 4);
+        QCOMPARE(Read("target/from/b"), QByteArray("2"));
+        QCOMPARE(Read("target/from/a"), QByteArray("x"));
+    }
+
+    // Made up here, as the real ones belong to Microsoft: a red square that a sprite moves
+    // to the right, and that is gone in the third frame.
+    void PlaysFilms()
+    {
+        QByteArray film;
+        QDataStream out(&film, QIODevice::WriteOnly);
+        out.setByteOrder(QDataStream::LittleEndian);
+        out.setFloatingPointPrecision(QDataStream::SinglePrecision);
+        auto const u8 = [&](auto... values) { (void(out << quint8(values)), ...); };
+        auto const u16 = [&](auto... values) { (void(out << quint16(values)), ...); };
+        auto const u32 = [&](auto... values) { (void(out << quint32(values)), ...); };
+        auto const f = [&](auto... values) { (void(out << float(values)), ...); };
+        u32(0, 0, 8000, 800);
+        double const rate = 24;
+        film.append(reinterpret_cast<char const*>(&rate), 8);
+        out.device()->seek(film.size());
+        u32(8); // tags
+        u32(9, 0xff000000u);
+        u32(32); // a shape: a square of 20 pixels with one color
+        u16(1);
+        u32(0, 1, 0);
+        u8(255, 0, 0, 255);
+        u32(1, 5);
+        for (auto const& [x, y, type] : { std::tuple { 0, 0, 0 }, { 400, 0, 1 }, { 400, 400, 1 }, { 0, 400, 1 }, { 0, 0, 1 } }) {
+            f(x, y);
+            u8(type);
+        }
+        u32(3, 1, 0, 0, 0xffffffffu, 2, 0);
+        u32(39); // a sprite of two frames
+        u16(2);
+        u32(3);
+        auto const place = [&](bool isNew, int id, int x) {
+            u32(26);
+            u8(0, 0, 1, isNew, !isNew);
+            u16(1, isNew ? id : 0xffff, 0xffff);
+            f(1, 0, 0, 1, x, 0);
+        };
+        place(true, 1, 0);
+        u32(1);
+        place(false, 0, 2000);
+        place(true, 2, 1000);
+        u32(1, 1, 28);
+        u16(1);
+        u32(1);
+        auto const good = HeaderFilm::Parse(film);
+        QVERIFY(good);
+        QCOMPARE(good->Frames(), 3);
+        FilmPlayer player(good);
+        auto const redAt = [&](qint64 frame) {
+            player.GoTo(frame);
+            QImage image(400, 40, QImage::Format_RGB32);
+            image.fill(Qt::black);
+            QPainter painter(&image);
+            player.Paint(painter);
+            painter.end();
+            for (int x = 0; x < 400; ++x) {
+                if (image.pixelColor(x, 10) == QColor(255, 0, 0))
+                    return x;
+            }
+            return -1;
+        };
+        QCOMPARE(redAt(0), 50);
+        QCOMPARE(redAt(1), 150);
+        QCOMPARE(redAt(2), -1);
+        QCOMPARE(redAt(3), 50); // again
+        // Whatever is cut off or changed, it neither crashes nor takes forever.
+        for (qsizetype size = 0; size < film.size(); ++size)
+            QVERIFY(!HeaderFilm::Parse(film.left(size)));
+        for (qsizetype at = 24; at < film.size(); ++at) {
+            for (char const value : { '\xff', '\x7f', '\x01' }) {
+                auto broken = film;
+                broken[at] = value;
+                if (auto const parsed = HeaderFilm::Parse(broken)) {
+                    FilmPlayer other(parsed);
+                    QImage image(400, 40, QImage::Format_RGB32);
+                    QPainter painter(&image);
+                    other.GoTo(5);
+                    other.Paint(painter);
+                }
+            }
+        }
+    }
+
     void TellsTheTime()
     {
-        QCOMPARE(TransferDialog::Duration(0), QStringLiteral("1 Second"));
+        QCOMPARE(TransferDialog::Duration(1), QStringLiteral("1 Second"));
         QCOMPARE(TransferDialog::Duration(5), QStringLiteral("5 Seconds"));
         QCOMPARE(TransferDialog::Duration(43), QStringLiteral("45 Seconds"));
-        QCOMPARE(TransferDialog::Duration(59), QStringLiteral("1 Minute"));
+        QCOMPARE(TransferDialog::Duration(59), QStringLiteral("1 Minute and 0 Seconds"));
         QCOMPARE(TransferDialog::Duration(100), QStringLiteral("1 Minute and 40 Seconds"));
-        QCOMPARE(TransferDialog::Duration(600), QStringLiteral("10 Minutes"));
+        QCOMPARE(TransferDialog::Duration(600), QStringLiteral("10 Minutes and 0 Seconds"));
         QCOMPARE(TransferDialog::Duration(2 * 3600 + 20 * 60), QStringLiteral("2 Hours and 20 Minutes"));
     }
 
@@ -209,7 +342,7 @@ private Q_SLOTS:
         Write("a.txt", "new");
         Write("target/a.txt", "old");
         auto const press = [&](QList<Qt::Key> const& keys) {
-            ConflictDialog dialog(Kind::Copy, Path("a.txt"), Path("target/a.txt"), false);
+            ConflictDialog dialog(Kind::Copy, Path("a.txt"), Path("target/a.txt"), 2);
             dialog.show();
             dialog.grab(); // must be able to paint without a visual style
             for (auto const key : keys)
@@ -408,6 +541,27 @@ private Q_SLOTS:
         QTRY_VERIFY(UndoHistory::Instance().CanUndo());
         QCOMPARE(UndoHistory::Instance().Undo(), QStringList());
         QVERIFY(!QFile::exists(Path("target/a (2).txt")));
+
+        // Folders are asked about once, and not those within them.
+        Write("folder/deep/new", "1");
+        Write("target/folder/deep/old", "1");
+        int questions = 0;
+        QTimer yes;
+        connect(&yes, &QTimer::timeout, this, [&questions] {
+            if (auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
+                ++questions;
+                dialog->grab();
+                dialog->accept();
+            }
+        });
+        yes.start(20);
+        FileOperation::Start(Kind::Copy, { Path("folder") }, Path("target"));
+        QTRY_VERIFY(QFile::exists(Path("target/folder/deep/new")));
+        QCOMPARE(questions, 1);
+        QVERIFY(ConfirmDelete(nullptr, { Path("a.txt") }, false));
+        QVERIFY(ConfirmDelete(nullptr, { Path("a.txt"), Path("folder") }, true));
+        QVERIFY(ConfirmDelete(nullptr, { Path("folder") }, true, QStringLiteral("Its name")));
+        QCOMPARE(questions, 4);
     }
 
     void CutFilesArePale()

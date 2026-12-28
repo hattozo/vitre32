@@ -81,12 +81,11 @@ static QJsonObject Transfer(QJsonObject const& request)
     for (auto const& source : request.value(QStringLiteral("sources")).toArray())
         sources << source.toString();
     qint64 last = 0;
-    qint64 items = 0;
-    qint64 allItems = 0;
+    FileTransfer::Items items;
     FileTransfer transfer(FileTransfer::Kind(qBound(0, request.value(QStringLiteral("kind")).toInt(), 2)), sources, request.value(QStringLiteral("directory")).toString(),
         {
             .resolve = [&](QString const& source, QString const& target, bool directories) {
-                Send({ { QStringLiteral("ask"), target }, { QStringLiteral("from"), source }, { QStringLiteral("directories"), directories } });
+                Send({ { QStringLiteral("ask"), target }, { QStringLiteral("from"), source }, { QStringLiteral("directories"), directories }, { QStringLiteral("conflicts"), double(items.conflicts) } });
                 auto const answer = Receive(true);
                 cancelled = cancelled || answer.contains(QStringLiteral("cancel"));
                 return cancelled ? FileTransfer::Answer::Cancel : FileTransfer::Answer(qBound(0, answer.value(QStringLiteral("answer")).toInt(2), 3));
@@ -94,17 +93,14 @@ static QJsonObject Transfer(QJsonObject const& request)
             .progress = [&](QString const& file, qint64 done, qint64 total) {
                 if (auto const now = QDateTime::currentMSecsSinceEpoch(); now - last > 50) {
                     last = now;
-                    Send({ { QStringLiteral("file"), file }, { QStringLiteral("done"), double(done) }, { QStringLiteral("total"), double(total) }, { QStringLiteral("items"), double(items) }, { QStringLiteral("allItems"), double(allItems) } });
+                    Send({ { QStringLiteral("file"), file }, { QStringLiteral("done"), double(done) }, { QStringLiteral("total"), double(total) }, { QStringLiteral("items"), double(items.done) }, { QStringLiteral("allItems"), double(items.total) }, { QStringLiteral("bytes"), double(items.bytes) } });
                 }
             },
             .cancelled = [&] {
                 cancelled = cancelled || Receive(false).contains(QStringLiteral("cancel"));
                 return cancelled;
             },
-            .items = [&](qint64 done, qint64 total) {
-                items = done;
-                allItems = total;
-            },
+            .items = [&](FileTransfer::Items const& now) { items = now; },
         });
     transfer.Run();
     QJsonArray results;

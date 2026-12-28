@@ -1975,17 +1975,49 @@ void MainWindow::Trash(QStringList const& files)
     QStringList failed;
     QList<UndoHistory::Change> changes;
     RootFiles root(this, tr("move files from \"%1\" to the Recycle Bin").arg(QFileInfo(files.first()).absolutePath()));
-    for (auto const& path : files) {
-        QString inTrash;
-        if (RootFiles::IsNeededFor(path)) {
-            if (auto const error = root.Trash(path, inTrash); error.isEmpty())
-                changes.append({ UndoHistory::Change::Kind::Trashed, path, inTrash });
-            else if (!error.trimmed().isEmpty())
-                failed << QFileInfo(path).fileName();
-        } else if (!QFile::moveToTrash(path, &inTrash))
+    auto const throwAway = [&](QString const& path) {
+        if (QString inTrash; !QFile::moveToTrash(path, &inTrash))
             failed << QFileInfo(path).fileName();
         else if (!inTrash.isEmpty())
             changes.append({ UndoHistory::Change::Kind::Trashed, path, inTrash });
+    };
+    QStringList others; // which need the password
+    QStringList own;
+    for (auto const& path : files)
+        (RootFiles::IsNeededFor(path) ? others : own) << path;
+    if (m_isVista) {
+        TransferDialog dialog(TransferDialog::Action::Recycle, QFileInfo(files.first()).absolutePath());
+        dialog.Run([&] {
+            // How much it is only matters to the window, which most never see.
+            QElapsedTimer time;
+            time.start();
+            TransferDialog::Progress all;
+            for (auto const& path : own) {
+                FileTransfer::ForEach(path, [&](QFileInfo const& file) {
+                    ++all.allItems;
+                    all.bytes += file.isDir() || file.isSymLink() ? 0 : file.size();
+                    return time.elapsed() < 1000;
+                });
+            }
+            QMetaObject::invokeMethod(&dialog, [&dialog, all] { dialog.SetProgress(all); }, Qt::QueuedConnection);
+            for (auto const& path : own) {
+                FileTransfer::TakeTime();
+                if (!dialog.IsCanceled())
+                    throwAway(path);
+            }
+        });
+        if (dialog.IsCanceled())
+            others.clear();
+    } else {
+        for (auto const& path : own)
+            throwAway(path);
+    }
+    for (auto const& path : others) {
+        QString inTrash;
+        if (auto const error = root.Trash(path, inTrash); error.isEmpty())
+            changes.append({ UndoHistory::Change::Kind::Trashed, path, inTrash });
+        else if (!error.trimmed().isEmpty())
+            failed << QFileInfo(path).fileName();
     }
     UndoHistory::Instance().Record(tr("Delete"), std::move(changes));
     if (!failed.isEmpty())

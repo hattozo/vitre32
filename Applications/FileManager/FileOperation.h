@@ -30,15 +30,17 @@ private:
     FileOperation(FileTransfer::Kind, QStringList sources, QString directory, Undoable);
     ~FileOperation() override;
     FileTransfer::Answer Ask(QString const& source, QString const& target, bool directories);
+    FileTransfer::Answer AskSinceVista(QString const& source, QString const& target, bool directories);
     void Canceled();
     static bool NeedsRoot(FileTransfer::Kind, QStringList const& sources, QString const& directory);
     void RunAsRoot(QStringList const& sources, QString const& directory);
-    void Progress(QString const& file, qint64 done, qint64 total);
+    void Progress(QString const& file, qint64 done, qint64 total, FileTransfer::Items const&);
     void Finished();
 
     QEventLoopLocker m_keepRunning;
     FileTransfer::Kind m_kind;
     Undoable m_undoable;
+    int const m_sources; // how many
     FileTransfer m_transfer;
     QThread* m_thread { nullptr };
     std::unique_ptr<RootFiles> m_root; // instead of the thread
@@ -46,14 +48,16 @@ private:
     QList<std::pair<QString, QString>> m_results;
     QProgressDialog* m_dialog { nullptr };
     TransferDialog* m_vista { nullptr }; // instead of it in Windows Vista
-    std::atomic<qint64> m_items { 0 };
-    std::atomic<qint64> m_allItems { 0 };
+    FileTransfer::Items m_items;
+    qint64 m_conflicts { 0 }; // of files, and how many of them were seen
+    qint64 m_answered { 0 };
     QElapsedTimer m_sinceUpdate; // used by the thread
     std::atomic<bool> m_cancelled { false };
     bool m_replaceAll { false };
     bool m_skipAll { false };
     bool m_keepAll { false };
     bool m_mergeAll { false };
+    QStringList m_merged; // folders for which it is clear
     bool m_skipFolders { false };
 };
 

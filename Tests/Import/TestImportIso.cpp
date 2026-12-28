@@ -59,6 +59,8 @@ static void CheckImport(Result const& result)
         for (auto const* event : { "SystemExit", "WindowsLogon", "WindowsLogoff", "Navigating", "SystemDefault", "SystemHand", "EmptyRecycleBin", "WindowsUAC" })
             CHECK(sounds && fs::exists(root / "Sounds" / sounds->Get("Sounds", event).value_or("missing")));
         CHECK(fs::file_size(root / "StartSound.wav") > 500000); // the one that is hidden in a library
+        for (auto const* film : { "Copy", "Move", "Recycle", "Delete" })
+            CHECK(fs::file_size(root / "Bitmaps/Films" / (std::string(film) + ".ftr")) > 50000);
         for (auto const* file : { "Bitmaps/Orb4.png", "Bitmaps/Logon1920x1200.jpg", "Wallpapers/img24.jpg", "Fonts/segoeui.ttf", "UserPictures/user.png" })
             CHECK(fs::exists(root / file));
     }

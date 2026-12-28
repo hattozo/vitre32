@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "TrashView.h"
 
+#include "FileTransfer.h"
+#include "VistaBars.h"
+#include "VistaDialogs.h"
+
 #include <LibVitreCore/Sound.h>
 #include <LibVitreShell/FileModel.h>
 #include <LibVitreShell/RootFiles.h>
 #include <LibVitreShell/HumanSize.h>
 #include <LibVitreShell/Launcher.h>
+#include <LibVitreShell/Places.h>
 
 #include <QApplication>
+#include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFileSystemWatcher>
 #include <QHeaderView>
@@ -141,6 +147,11 @@ void TrashView::DeleteSelected()
     auto const items = Selection();
     if (items.isEmpty())
         return;
+    if (HasVistaExplorer()) {
+        if (Confirm(items, this))
+            Delete(items, this);
+        return;
+    }
     auto const question = items.size() == 1
         ? tr("Do you want to delete \"%1\" permanently? This can't be undone.").arg(QFileInfo(items.first().original).fileName())
         : tr("Do you want to delete these %1 items permanently? This can't be undone.").arg(items.size());
@@ -153,6 +164,13 @@ void TrashView::Empty(QWidget* parent)
     auto const items = TrashCan::Items();
     if (items.isEmpty())
         return;
+    if (HasVistaExplorer()) {
+        if (Confirm(items, parent)) {
+            Delete(items, parent);
+            Sound::Play("EmptyRecycleBin");
+        }
+        return;
+    }
     if (QMessageBox::warning(parent, tr("Confirm Multiple File Delete"), tr("Are you sure you want to delete these %1 items? This can't be undone.").arg(items.size()),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
         == QMessageBox::Yes) {
@@ -161,8 +179,79 @@ void TrashView::Empty(QWidget* parent)
     }
 }
 
+// The same questions as for all other files
+bool TrashView::Confirm(QList<TrashCan::Item> const& items, QWidget* parent)
+{
+    QStringList files;
+    for (auto const& item : items)
+        files << item.path;
+    return ConfirmDelete(parent, files, true, items.size() == 1 ? QFileInfo(items.first().original.isEmpty() ? items.first().path : items.first().original).fileName() : QString());
+}
+
+// As the window since Windows Vista tells it. What needs the password is left.
+QList<TrashCan::Item> TrashView::DeleteWithProgress(QList<TrashCan::Item> const& items, QStringList& errors)
+{
+    QList<TrashCan::Item> others;
+    TransferDialog dialog(TransferDialog::Action::Delete, TrashPlace);
+    dialog.Run([&] {
+        TransferDialog::Progress now;
+        QElapsedTimer sinceUpdate;
+        auto const tell = [&] {
+            if (sinceUpdate.isValid() && sinceUpdate.elapsed() < 50)
+                return;
+            sinceUpdate.start();
+            QMetaObject::invokeMethod(&dialog, [&dialog, now] { dialog.SetProgress(now); }, Qt::QueuedConnection);
+        };
+        for (auto const& item : items) {
+            FileTransfer::ForEach(item.path, [&](QFileInfo const& file) {
+                now.total = ++now.allItems;
+                now.bytes += file.isDir() || file.isSymLink() ? 0 : file.size();
+                tell();
+                return !dialog.IsCanceled();
+            });
+        }
+        for (auto const& item : items) {
+            if (dialog.IsCanceled())
+                return;
+            if (RootFiles::IsNeededFor(item.path)) {
+                others << item;
+                continue;
+            }
+            auto error = FileTransfer::Remove(item.path, [&](QString const& file) {
+                now.file = file;
+                now.done = ++now.items;
+                tell();
+                return !dialog.IsCanceled();
+            });
+            // What it says about the file, if nothing is left of that
+            if (error.isEmpty() && !dialog.IsCanceled())
+                error = TrashCan::Delete(item);
+            if (!error.isEmpty())
+                errors << error;
+        }
+    });
+    return dialog.IsCanceled() ? QList<TrashCan::Item> {} : others;
+}
+
 void TrashView::Delete(QList<TrashCan::Item> const& items, QWidget* parent)
 {
+    auto const finish = [parent](QList<TrashCan::Item> const& others, QStringList errors) {
+        if (!others.isEmpty()) {
+            RootFiles root(parent, tr("delete files that are not yours"));
+            for (auto const& item : others) {
+                if (auto const error = TrashCan::Delete(item, &root); !error.trimmed().isEmpty())
+                    errors << error;
+            }
+        }
+        if (!errors.isEmpty())
+            QMessageBox::warning(parent, tr("Recycle Bin"), errors.mid(0, 10).join(QLatin1Char('\n')));
+    };
+    if (HasVistaExplorer()) {
+        QStringList errors;
+        auto const others = DeleteWithProgress(items, errors);
+        finish(others, errors);
+        return;
+    }
     QProgressDialog progress(tr("Deleting..."), tr("Cancel"), 0, int(items.size()), parent);
     progress.setWindowTitle(tr("Recycle Bin"));
     progress.setWindowModality(Qt::WindowModal);
@@ -193,15 +282,7 @@ void TrashView::Delete(QList<TrashCan::Item> const& items, QWidget* parent)
     loop.exec();
     thread->wait();
     progress.reset();
-    if (!others.isEmpty() && !cancelled) {
-        RootFiles root(parent, tr("delete files that are not yours"));
-        for (auto const& item : others) {
-            if (auto const error = TrashCan::Delete(item, &root); !error.trimmed().isEmpty())
-                errors << error;
-        }
-    }
-    if (!errors.isEmpty())
-        QMessageBox::warning(parent, tr("Recycle Bin"), errors.mid(0, 10).join(QLatin1Char('\n')));
+    finish(cancelled ? QList<TrashCan::Item> {} : others, errors);
 }
 
 }
