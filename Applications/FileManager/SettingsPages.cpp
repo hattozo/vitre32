@@ -501,8 +501,11 @@ static QList<WindowsTheme> CountryThemes()
         auto const name = list->Get(country, "Name");
         if (!name)
             continue;
+        // An older import doesn't say which sounds belong to them.
+        auto const is = [country](char const* other) { return std::string_view(country) == other; };
+        auto const* usual = is("US") ? "Delta" : is("CA") || is("AU") ? "Cityscape" : is("ZA") ? "Savanna" : "Windows Default";
         themes << WindowsTheme { QString::fromStdString(*name), QString::fromStdString(list->Get(country, "Wallpapers").value_or("")).split(QLatin1Char(','), Qt::SkipEmptyParts),
-            QString::fromStdString(list->Get(country, "Glass").value_or("0")).toUInt(nullptr, 16), QStringLiteral("Windows Aero"), QStringLiteral("Windows Default") };
+            QString::fromStdString(list->Get(country, "Glass").value_or("0")).toUInt(nullptr, 16), QStringLiteral("Windows Aero"), QString::fromStdString(list->Get(country, "Sounds").value_or(usual)) };
     }
     std::ranges::sort(themes, [](auto const& a, auto const& b) { return a.name.localeAwareCompare(b.name) < 0; });
     return themes;
@@ -1101,6 +1104,7 @@ private:
             ChangeBehindCover([settings, self = QPointer(this)] {
                 Save(settings);
                 ThemeWatcher::Instance().Reload();
+                Sound::Play("ChangeTheme"); // that of the new theme
                 if (self) {
                     self->Mark();
                     self->ShowParts();
@@ -1109,8 +1113,8 @@ private:
         } else {
             Save(settings);
             ThemeWatcher::Instance().Reload();
+            Sound::Play("ChangeTheme");
         }
-        Sound::Play("ChangeTheme");
         if (m_hasUnsaved && theme.own >= 0)
             QTimer::singleShot(0, this, [this] { ShowThemes(); });
         else
