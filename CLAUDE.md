@@ -29,12 +29,12 @@ A test that exits with 77 is skipped, for example without a graphics card (`...G
 
 The Qt-free test programs always run all their `TEST()` cases. `TestStyle` is a Qt Test and takes a case name, but needs the environment that `Tests/CMakeLists.txt` sets.
 
-Sanitizers (plugins and system libraries leak by design, hence no leak check, and `TestTaskbar` crashes Task Manager on purpose):
+Sanitizers (plugins and system libraries leak by design, hence no leak check, `LibVitreQtTheme` and the programs both contain `LibVitreImport`, and `TestTaskbar` crashes Task Manager on purpose):
 
 ```sh
 cmake -B BuildSan -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
     -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all"
-cmake --build BuildSan && ASAN_OPTIONS=detect_leaks=0:handle_segv=0 ctest --test-dir BuildSan --output-on-failure
+cmake --build BuildSan && ASAN_OPTIONS=detect_leaks=0:handle_segv=0:detect_odr_violation=0 ctest --test-dir BuildSan --output-on-failure
 ```
 
 To see something without a screen, run any command as the session of a headless compositor, usually a script that starts programs, waits and takes a picture. `Build/Bin/Screenshot file.ppm [x y]...` clicks at the points, then captures (the points are those of a screen of 1280x720, whatever its size); it can also hover, right-click, press keys hold Alt+Tab, and record an effect in several frames (options at the top of `Tests/WindowServer/Screenshot.cpp`). `--script` reads steps from its input (`move`, `down`, `up`, `right`, `key`, `wait`, `shot`, `film`), so that a menu stays open between them.
