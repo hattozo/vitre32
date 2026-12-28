@@ -28,6 +28,10 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as name:  # a progr
     player = directory / "bin/pw-play"
     player.write_text('#!/bin/sh\nfor file; do :; done\necho "$file" >> "$TEST_DIRECTORY/played"\n')
     player.chmod(0o755)
+    # The sound card, which the session waits for
+    card = directory / "bin/wpctl"
+    card.write_text("#!/bin/sh\necho 'node.name = \"card\"'\n")
+    card.chmod(0o755)
     environment = dict(os.environ, HOME=name, TEST_DIRECTORY=name, XDG_DATA_HOME=str(directory / "data"), VITRE_NO_SOUNDS="", VITRE_NESTED="1",
                        PATH=f"{directory / 'bin'}:{os.environ['PATH']}")
     script = (f'"{binaries}/SessionManager" --components & '

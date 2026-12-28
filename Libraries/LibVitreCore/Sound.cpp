@@ -151,7 +151,8 @@ while [ $tries -lt 80 ]; do
     esac
     tries=$((tries + 1))
     sleep 0.25
-done)";
+done
+"$@")"; // maybe the system only says it in another way
     RunInBackground(script, CommandFor(*file));
 }
 

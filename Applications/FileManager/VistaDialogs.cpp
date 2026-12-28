@@ -533,11 +533,12 @@ ConflictDialog::ConflictDialog(FileTransfer::Kind kind, QString const& source, Q
     setFixedSize(ConflictWidth, m_contentHeight + 41);
     cancel->setGeometry(ConflictWidth - Padding - 75, m_contentHeight + 8, 75, 25);
     cancel->setAutoDefault(false);
+    cancel->setDefault(true);
     auto* skip = new QPushButton(tr("&Skip"), this);
     skip->setGeometry(cancel->x() - 85, cancel->y(), 75, 25);
     skip->setAutoDefault(false);
     connect(skip, &QPushButton::clicked, this, [this] { Choose(Answer::Skip); });
-    m_forAll->setGeometry(Padding, m_contentHeight + 8, 260, 17);
+    m_forAll->setGeometry(Padding, m_contentHeight + 6, 260, 17);
     skip->setVisible(others > 0);
     m_forAll->setVisible(others > 0);
     setFocus();
