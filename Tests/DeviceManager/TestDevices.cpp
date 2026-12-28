@@ -129,8 +129,9 @@ private Q_SLOTS:
 
     void hearsOfDriversOfTablets()
     {
-        QVERIFY(HardwareWatcher::Parse(QByteArray("add@/devices/virtual/input/input9\0DEVPATH=/devices/virtual/input/input9\0SUBSYSTEM=input\0", 90)).isAdded);
-        QVERIFY(HardwareWatcher::Parse(QByteArray("add@/devices/virtual/net/a\0DEVPATH=/devices/virtual/net/a\0SUBSYSTEM=net\0", 74)).path.isEmpty());
+        auto const message = []<std::size_t N>(char const (&text)[N]) { return QByteArray(text, qsizetype(N) - 1); };
+        QVERIFY(HardwareWatcher::Parse(message("add@/devices/virtual/input/input9\0DEVPATH=/devices/virtual/input/input9\0SUBSYSTEM=input\0")).isAdded);
+        QVERIFY(HardwareWatcher::Parse(message("add@/devices/virtual/net/a\0DEVPATH=/devices/virtual/net/a\0SUBSYSTEM=net\0")).path.isEmpty());
         QTemporaryDir directory;
         auto const before = qgetenv("VITRE_TEST_SYS");
         qputenv("VITRE_TEST_SYS", directory.path().toLocal8Bit());
