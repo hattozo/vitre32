@@ -291,6 +291,12 @@ public:
                 explorer({ QStringLiteral("--format"), region->Place() });
             else
                 ShowFormat(window(), *Disk(), *region, [this] { RefreshSoon(); }); }, OfItem);
+        m_extend = Add(Tr("E&xtend Volume..."), "", [this] {
+            if (Region())
+                ShowExtendWizard(window(), *Disk(), *Region(), [this] { RefreshSoon(); }); }, OfItem);
+        m_shrink = Add(Tr("S&hrink Volume..."), "", [this] {
+            if (Region())
+                ShowShrink(window(), *Disk(), *Region(), [this] { RefreshSoon(); }); }, OfItem);
         m_new = Add({}, "", [this] {
             if (Region())
                 ShowPartitionWizard(window(), *Disk(), *Region(), [this] { RefreshSoon(); }); }, OfItem);
@@ -441,6 +447,12 @@ private:
         // An extended one only once nothing is in it any more
         bool const isEmptyExtended = region && region->kind == DiskRegion::Kind::Free && std::ranges::count(disk->regions, DiskRegion::Kind::Logical, &DiskRegion::kind) == 0;
         m_delete->setEnabled(m_delete->isVisible() && hasUdisks && (region->kind == DiskRegion::Kind::Free ? isEmptyExtended : !disk->table.isEmpty() && !IsNeeded(*region) && !region->isForSystem));
+        // The original only shows them since Vista, and only on basic disks.
+        bool const isPart = isVolume && !isDisc && !disk->table.isEmpty();
+        m_extend->setVisible(isPart);
+        m_extend->setEnabled(isPart && hasUdisks && Partitions::MostToGrow(*disk, *region) > 0);
+        m_shrink->setVisible(isPart);
+        m_shrink->setEnabled(isPart && hasUdisks && Partitions::MostToShrink(*disk, *region) != 0);
         m_new->setVisible(region && !isVolume);
         m_new->setEnabled(m_new->isVisible() && hasUdisks && !disk->table.isEmpty());
         m_initialize->setVisible(disk && !region && Partitions::CanInitialize(*disk));
@@ -505,7 +517,7 @@ private:
     {
         auto* menu = new QMenu(this);
         menu->setAttribute(Qt::WA_DeleteOnClose);
-        for (auto const& group : { QList<QAction*> { m_open, m_explore }, { m_new }, { m_initialize, m_convert }, { m_active, m_paths, m_format }, { m_eject }, { m_delete }, { m_properties } }) {
+        for (auto const& group : { QList<QAction*> { m_open, m_explore }, { m_new }, { m_initialize, m_convert }, { m_active, m_paths, m_format }, { m_eject }, { m_extend, m_shrink, m_delete }, { m_properties } }) {
             bool isFirst = true;
             for (auto* action : group) {
                 if (!action->isVisible())
@@ -562,6 +574,8 @@ private:
     QAction* m_format;
     QAction* m_delete;
     QAction* m_new;
+    QAction* m_extend;
+    QAction* m_shrink;
     QAction* m_initialize;
     QAction* m_convert;
     QAction* m_eject;

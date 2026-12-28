@@ -55,6 +55,10 @@ private:
 void ShowPartitionWizard(QWidget* parent, PhysicalDisk const&, DiskRegion const&, std::function<void()> done);
 // "Format": the small window of this console, the same in all versions
 void ShowFormat(QWidget* parent, PhysicalDisk const&, DiskRegion const&, std::function<void()> done);
+// "Extend Volume Wizard"
+void ShowExtendWizard(QWidget* parent, PhysicalDisk const&, DiskRegion const&, std::function<void()> done);
+// "Shrink"
+void ShowShrink(QWidget* parent, PhysicalDisk const&, DiskRegion const&, std::function<void()> done);
 // "Initialize Disk"
 void ShowInitialize(QWidget* parent, PhysicalDisk const&, std::function<void()> done);
 

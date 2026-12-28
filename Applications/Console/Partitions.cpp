@@ -178,7 +178,7 @@ static qint64 KernelSays(QString const& device, char const* name)
 }
 
 // Whether the partition is still what the window shows
-static QString CheckPartition(PhysicalDisk const& disk, QString const& device, qint64 start, qint64 size)
+static QString CheckPartition(PhysicalDisk const& disk, QString const& device, qint64 start, qint64 size, bool mayBeNeeded = false)
 {
     auto const object = ObjectOf(device);
     if (device.isEmpty() || Property(object, "Partition", "Offset").toLongLong() != start || (size >= 0 && Property(object, "Partition", "Size").toLongLong() != size)
@@ -187,7 +187,7 @@ static QString CheckPartition(PhysicalDisk const& disk, QString const& device, q
     // What the kernel calls this name must be what the table has under this number.
     if (KernelSays(device, "start") * 512 != start || KernelSays(device, "partition") != Property(object, "Partition", "Number").toLongLong())
         return Changed();
-    if (auto const user = UserOf(device); !user.isEmpty())
+    if (auto const user = UserOf(device); !user.isEmpty() && (!mayBeNeeded || !user.startsWith(QLatin1Char('/'))))
         return Tr("The computer needs this partition (%1).").arg(user);
     return {};
 }
@@ -287,6 +287,145 @@ QString Partitions::Format(PhysicalDisk const& disk, DiskRegion const& region, W
     if (auto const problem = FormatObject(object, wish); !problem.isEmpty())
         return problem;
     return Call(object, "Filesystem", "Mount", { QVariantMap {} });
+}
+
+qint64 Partitions::MostToGrow(PhysicalDisk const& disk, DiskRegion const& region)
+{
+    if (region.isInUse || disk.table.isEmpty() || region.fileSystem == Tr("Encrypted"))
+        return 0;
+    auto const it = std::ranges::find_if(disk.regions, [&](DiskRegion const& one) { return one.start == region.start && one.device == region.device; });
+    if (region.device.isEmpty() || it == disk.regions.end() || it + 1 == disk.regions.end())
+        return 0;
+    auto const& next = *(it + 1);
+    qint64 const end = region.start + region.size;
+    if (next.kind != (region.kind == Kind::Logical ? Kind::Free : Kind::Unallocated) || std::abs(next.start - end) > s_mega)
+        return 0;
+    // As with a new one, GPT needs the last megabyte for its copy.
+    return std::max<qint64>(0, Down(std::min(next.start + next.size, disk.size - (IsMbr(disk) ? 0 : s_mega))) - end) / s_mega * s_mega;
+}
+
+qint64 Partitions::MostToShrink(PhysicalDisk const& disk, DiskRegion const& region)
+{
+    if (IsNeeded(region) || region.isForSystem || disk.table.isEmpty() || region.device.isEmpty())
+        return 0;
+    if (region.free < 0)
+        return -1;
+    // Its tables need some of what is free, and a file system that is full is slow. In the
+    // end its own program decides, and refuses if it can't.
+    return Down(std::min(region.free * 9 / 10, region.size - 64 * s_mega));
+}
+
+// What the program for this file system can do, or nothing
+enum Resizing : qulonglong { ShrinksUnmounted = 2, GrowsUnmounted = 4, ShrinksMounted = 8, GrowsMounted = 16 };
+static qulonglong ResizingOf(QString const& type, QString& missing)
+{
+    auto ask = QDBusMessage::createMethodCall(s_service, QStringLiteral("/org/freedesktop/UDisks2/Manager"), QStringLiteral("org.freedesktop.UDisks2.Manager"), QStringLiteral("CanResize"));
+    ask << type;
+    auto const reply = QDBusConnection::systemBus().call(ask, QDBus::Block, 10000);
+    if (reply.type() != QDBusMessage::ReplyMessage || !reply.arguments().value(0).canConvert<QDBusArgument>())
+        return 0;
+    bool isPossible = false;
+    qulonglong modes = 0;
+    auto const argument = reply.arguments().value(0).value<QDBusArgument>();
+    argument.beginStructure();
+    argument >> isPossible >> modes >> missing;
+    argument.endStructure();
+    return isPossible ? modes : 0;
+}
+
+static QString CantResize(QString const& type, QString const& missing)
+{
+    return missing.isEmpty() ? Tr("Volumes with the file system %1 can't be made larger or smaller here.").arg(Partitions::NameOf(type)) : Tr("The program %1 is needed for this, which is not installed.").arg(missing);
+}
+
+QString Partitions::Grow(PhysicalDisk const& disk, DiskRegion const& region, qint64 by)
+{
+    by = Down(by);
+    if (by < s_mega || by > MostToGrow(disk, region))
+        return Tr("There is not enough space behind this volume.");
+    if (auto const problem = CheckDisk(disk); !problem.isEmpty())
+        return problem;
+    if (region.kind == Kind::Logical) {
+        if (auto const problem = CheckNumbers(disk); !problem.isEmpty())
+            return problem;
+    }
+    // One that the computer needs can grow while it is mounted, and only then.
+    if (auto const problem = CheckPartition(disk, region.device, region.start, region.size, true); !problem.isEmpty())
+        return problem;
+    auto const object = ObjectOf(region.device);
+    auto const type = Property(object, "Block", "IdType").toString();
+    bool const hasFiles = Property(object, "Block", "IdUsage").toString() == QLatin1String("filesystem");
+    QString missing;
+    auto const modes = hasFiles ? ResizingOf(type, missing) : 0;
+    bool const isMounted = !region.places.isEmpty() || !UserOf(region.device).isEmpty();
+    if (hasFiles && !(modes & (GrowsMounted | GrowsUnmounted)))
+        return CantResize(type, missing);
+    bool const mustUnmount = hasFiles && isMounted && !(modes & GrowsMounted);
+    if (mustUnmount && (IsNeeded(region) || !UserOf(region.device).isEmpty()))
+        return Tr("The computer needs this partition (%1).").arg(region.places.join(QStringLiteral(", ")));
+    if (mustUnmount) {
+        if (auto const problem = Call(object, "Filesystem", "Unmount", { QVariantMap {} }); !problem.isEmpty())
+            return problem;
+    }
+    // First the room, then what is in it
+    auto problem = Call(object, "Partition", "Resize", { QVariant::fromValue(qulonglong(region.size + by)), QVariantMap {} });
+    if (problem.isEmpty() && hasFiles) {
+        if (!isMounted || mustUnmount)
+            (void)Call(object, "Filesystem", "Repair", { QVariantMap {} }, nullptr, 60 * 60); // some want to be checked first
+        problem = Call(object, "Filesystem", "Resize", { QVariant::fromValue(qulonglong(0)), QVariantMap {} }, nullptr, 24 * 60 * 60);
+        if (!problem.isEmpty())
+            problem = Tr("The partition is larger now, but its file system is not:") + QLatin1Char('\n') + problem;
+    }
+    if (mustUnmount)
+        (void)Call(object, "Filesystem", "Mount", { QVariantMap {} });
+    return problem;
+}
+
+QString Partitions::Shrink(PhysicalDisk const& disk, DiskRegion const& region, qint64 by)
+{
+    by = Down(by);
+    if (IsNeeded(region))
+        return Tr("The computer needs this partition (%1).").arg(region.places.join(QStringLiteral(", ")));
+    if (auto const most = MostToShrink(disk, region); by < s_mega || most == 0 || (most > 0 && by > most) || by > region.size - 64 * s_mega)
+        return Tr("This volume can't be made that much smaller.");
+    if (region.kind == Kind::Logical) {
+        if (auto const problem = CheckNumbers(disk); !problem.isEmpty())
+            return problem;
+    }
+    if (auto const problem = CheckPartition(disk, region.device, region.start, region.size); !problem.isEmpty())
+        return problem;
+    auto const object = ObjectOf(region.device);
+    auto const type = Property(object, "Block", "IdType").toString();
+    // Without knowing what is in it, nobody can tell whether its files are at the end.
+    if (Property(object, "Block", "IdUsage").toString() != QLatin1String("filesystem"))
+        return Tr("This volume has no file system that Vitre32 knows, so it can't be made smaller without losing what is on it.");
+    QString missing;
+    auto const modes = ResizingOf(type, missing);
+    if (!(modes & (ShrinksMounted | ShrinksUnmounted)))
+        return CantResize(type, missing);
+    bool const wasMounted = !region.places.isEmpty();
+    bool const mustUnmount = wasMounted && !(modes & ShrinksMounted);
+    if (mustUnmount) {
+        if (auto const problem = Call(object, "Filesystem", "Unmount", { QVariantMap {} }); !problem.isEmpty())
+            return problem;
+    }
+    auto const back = [&](QString const& problem) {
+        if (mustUnmount)
+            (void)Call(object, "Filesystem", "Mount", { QVariantMap {} });
+        return problem;
+    };
+    if (!wasMounted || mustUnmount) {
+        if (auto const problem = Call(object, "Filesystem", "Repair", { QVariantMap {} }, nullptr, 60 * 60); !problem.isEmpty())
+            return back(problem);
+    }
+    // First the files move together, and only once that has worked the partition ends earlier.
+    // It is a megabyte larger than they need, so that no rounding can cut anything off.
+    if (auto const problem = Call(object, "Filesystem", "Resize", { QVariant::fromValue(qulonglong(region.size - by - s_mega)), QVariantMap {} }, nullptr, 24 * 60 * 60); !problem.isEmpty())
+        return back(problem);
+    auto const problem = Call(object, "Partition", "Resize", { QVariant::fromValue(qulonglong(region.size - by)), QVariantMap {} });
+    // Now it can fill the rest, or all of it as before.
+    (void)Call(object, "Filesystem", "Resize", { QVariant::fromValue(qulonglong(0)), QVariantMap {} }, nullptr, 60 * 60);
+    return back(problem);
 }
 
 QString Partitions::Create(PhysicalDisk const& disk, DiskRegion const& region, Wish const& wish)

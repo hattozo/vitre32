@@ -46,6 +46,13 @@ QString Create(PhysicalDisk const&, DiskRegion const&, Wish const&);
 // Of a partition that is there, whether or not it is mounted
 QString Format(PhysicalDisk const&, DiskRegion const&, Wish const&);
 QString Delete(PhysicalDisk const&, DiskRegion const&); // or the extended partition, if there is nothing in it
+// By how many bytes one can grow into the space right behind it, or shrink. The second is
+// what its files leave, or -1 if that isn't known, as it isn't mounted. None if its file
+// system can't do so.
+qint64 MostToGrow(PhysicalDisk const&, DiskRegion const&);
+qint64 MostToShrink(PhysicalDisk const&, DiskRegion const&);
+QString Grow(PhysicalDisk const&, DiskRegion const&, qint64 by);
+QString Shrink(PhysicalDisk const&, DiskRegion const&, qint64 by);
 QString MarkActive(PhysicalDisk const&, DiskRegion const&, bool isActive);
 QString Initialize(PhysicalDisk const&, bool isGpt);
 

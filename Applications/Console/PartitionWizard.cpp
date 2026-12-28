@@ -419,6 +419,170 @@ private:
     QListWidget* m_settings;
 };
 
+class ExtendWizard final : public ClassicWizard {
+public:
+    ExtendWizard(QWidget* parent, PhysicalDisk disk, DiskRegion region, std::function<void()> done)
+        : ClassicWizard(parent, Tr("Extend Volume Wizard"))
+        , m_disk(std::move(disk))
+        , m_region(std::move(region))
+        , m_done(std::move(done))
+    {
+        int const most = int(std::min<qint64>(Partitions::MostToGrow(m_disk, m_region) >> 20, INT_MAX));
+        auto* welcome = AddPage(Tr("Welcome to the Extend Volume Wizard"), {});
+        AddText(welcome, Tr("This wizard helps you increase the size of a volume, by adding the unallocated space right behind it."), 65, 50);
+        AddText(welcome, Tr("To continue, click Next."), 127, 16);
+        auto* page = AddPage(Tr("Select Disks"), Tr("You can use space on one or more disks to extend the volume."));
+        auto const text = [&](QString const& words, int x, int y, int width) {
+            auto* label = new QLabel(words, page);
+            label->setGeometry(x, y, width, 16);
+            label->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+            return label;
+        };
+        // A volume here lies on one disk, so there is nothing to choose.
+        auto* selected = new QListWidget(page);
+        text(Tr("&Selected:"), 311, 115, 144)->setBuddy(selected);
+        selected->setGeometry(311, 133, 144, 96);
+        selected->addItem(Tr("%1    %2 MB").arg(m_disk.Name()).arg(most));
+        selected->setFocusPolicy(Qt::NoFocus);
+        auto* available = new QListWidget(page);
+        text(Tr("A&vailable:"), 42, 115, 150)->setBuddy(available);
+        available->setGeometry(42, 133, 144, 96);
+        available->setEnabled(false);
+        int y = 0;
+        for (auto const& name : { Tr("&Add >"), Tr("< &Remove"), Tr("< Re&move All") }) {
+            auto* button = new QPushButton(name, page);
+            button->setGeometry(200, 138 + 29 * y++, 95, 23);
+            button->setEnabled(false);
+        }
+        text(Tr("Total volume size in megabytes (MB):"), 41, 245, 250);
+        m_total = text({}, 311, 245, 78);
+        text(Tr("Maximum available space in MB:"), 41, 269, 250);
+        text(QString::number(most), 311, 269, 78);
+        auto* label = text(Tr("S&elect the amount of space in MB:"), 41, 292, 250);
+        m_amount = new QSpinBox(page);
+        m_amount->setGeometry(311, 289, 78, 22);
+        m_amount->setRange(1, std::max(1, most));
+        label->setBuddy(m_amount);
+        connect(m_amount, &QSpinBox::valueChanged, this, [this] { m_total->setText(QString::number((m_region.size >> 20) + m_amount->value())); });
+        m_amount->setValue(most);
+        m_total->setText(QString::number((m_region.size >> 20) + m_amount->value()));
+        auto* last = AddPage(Tr("Completing the Extend Volume Wizard"), {});
+        AddText(last, Tr("You selected the following settings:"), 70, 16);
+        m_settings = new QListWidget(last);
+        m_settings->setGeometry(172 + Shift(), 88, 284, 94);
+        m_settings->setFocusPolicy(Qt::NoFocus);
+        AddText(last, Tr("To close this wizard, click Finish."), 200, 28);
+        Go(0);
+    }
+
+protected:
+    int Next(int page) override { return page < 2 ? page + 1 : -1; }
+    void Entered(int page) override
+    {
+        if (page == 1) {
+            m_amount->setFocus();
+            m_amount->selectAll();
+        } else if (page == 2) {
+            m_settings->clear();
+            m_settings->addItems({ Tr("Disks selected:"), Tr("%1 (%2 MB)").arg(m_disk.Name()).arg(m_amount->value()), Tr("Volume: %1").arg(QStringLiteral("/dev/") + m_region.device), Tr("New size: %1 MB").arg(m_total->text()) });
+        }
+    }
+    bool Finish() override
+    {
+        setEnabled(false);
+        auto const problem = Partitions::Grow(m_disk, m_region, qint64(m_amount->value()) << 20);
+        setEnabled(true);
+        if (!problem.isEmpty())
+            QMessageBox::critical(this, Tr("Disk Management"), problem);
+        m_done();
+        return true;
+    }
+
+private:
+    PhysicalDisk m_disk;
+    DiskRegion m_region;
+    std::function<void()> m_done;
+    QLabel* m_total;
+    QSpinBox* m_amount;
+    QListWidget* m_settings;
+};
+
+// Dialog 445 of dmdskres.dll
+class ShrinkDialog final : public QDialog {
+public:
+    ShrinkDialog(QWidget* parent, PhysicalDisk disk, DiskRegion region, std::function<void()> done)
+        : QDialog(parent)
+        , m_disk(std::move(disk))
+        , m_region(std::move(region))
+        , m_done(std::move(done))
+    {
+        setAttribute(Qt::WA_DeleteOnClose);
+        setWindowTitle(Tr("Shrink %1").arg(QStringLiteral("/dev/") + m_region.device));
+        setFixedSize(450, 276);
+        int const before = int(m_region.size >> 20);
+        int const most = int(std::max<qint64>(0, Partitions::MostToShrink(m_disk, m_region)) >> 20);
+        auto const row = [this](QString const& words, int y, QString const& value) {
+            auto* label = new QLabel(words, this);
+            label->setGeometry(11, y + 5, 288, 14);
+            if (value.isNull())
+                return label;
+            auto* field = new QLineEdit(value, this);
+            field->setGeometry(305, y, 135, 23);
+            field->setReadOnly(true);
+            field->setFocusPolicy(Qt::NoFocus);
+            field->setAccessibleName(words);
+            auto colors = field->palette();
+            colors.setColor(QPalette::Base, colors.color(QPalette::Window));
+            field->setPalette(colors);
+            label->setBuddy(field);
+            return label;
+        };
+        row(Tr("Total size before shrink in MB:"), 11, QString::number(before));
+        row(Tr("Size of available shrink space in MB:"), 41, QString::number(most));
+        auto* enter = row(Tr("&Enter the amount of space to shrink in MB:"), 70, {});
+        m_amount = new QSpinBox(this);
+        m_amount->setGeometry(305, 70, 135, 23);
+        m_amount->setRange(1, std::max(1, most));
+        m_amount->setValue(most);
+        enter->setBuddy(m_amount);
+        m_amount->setFocus();
+        m_amount->selectAll();
+        auto* after = static_cast<QLineEdit*>(row(Tr("Total size after shrink in MB:"), 99, QString::number(before - most))->buddy());
+        connect(m_amount, &QSpinBox::valueChanged, this, [after, before](int amount) { after->setText(QString::number(before - amount)); });
+        auto* sign = new QLabel(this);
+        sign->setPixmap(QIcon::fromTheme(QStringLiteral("dialog-information")).pixmap(16, 16));
+        sign->setGeometry(11, 128, 16, 16);
+        auto* note = new QLabel(Tr("The volume is unmounted for as long as this takes, and its files are moved together. Don't turn the computer off meanwhile, and have a copy of whatever you can't lose."), this);
+        note->setWordWrap(true);
+        note->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+        note->setGeometry(36, 128, 405, 60);
+        auto* shrink = new QPushButton(Tr("&Shrink"), this);
+        shrink->setGeometry(269, 242, 90, 23);
+        shrink->setEnabled(most > 0);
+        auto* cancel = new QPushButton(Tr("&Cancel"), this);
+        cancel->setGeometry(365, 242, 75, 23);
+        cancel->setDefault(true);
+        shrink->setAutoDefault(false);
+        connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
+        connect(shrink, &QPushButton::clicked, this, [this] {
+            auto const by = qint64(m_amount->value()) << 20;
+            setEnabled(false);
+            auto const problem = Partitions::Shrink(m_disk, m_region, by);
+            setEnabled(true);
+            if (!problem.isEmpty())
+                QMessageBox::critical(this, Tr("Disk Management"), problem);
+            m_done();
+            accept();
+        });
+    }
+
+private:
+    PhysicalDisk m_disk;
+    DiskRegion m_region;
+    std::function<void()> m_done;
+    QSpinBox* m_amount;
+};
+
 // Dialog 172 of dmdskres.dll
 class FormatDialog final : public QDialog {
 public:
@@ -563,6 +727,17 @@ void ShowPartitionWizard(QWidget* parent, PhysicalDisk const& disk, DiskRegion c
 }
 
 void ShowFormat(QWidget* parent, PhysicalDisk const& disk, DiskRegion const& region, std::function<void()> done) { (new FormatDialog(parent, disk, region, std::move(done)))->show(); }
+
+void ShowExtendWizard(QWidget* parent, PhysicalDisk const& disk, DiskRegion const& region, std::function<void()> done) { (new ExtendWizard(parent, disk, region, std::move(done)))->show(); }
+
+void ShowShrink(QWidget* parent, PhysicalDisk const& disk, DiskRegion const& region, std::function<void()> done)
+{
+    if (Partitions::MostToShrink(disk, region) < 0) {
+        QMessageBox::information(parent, Tr("Disk Management"), Tr("Mount this volume first, so that it can be seen how much of it is in use."));
+        return;
+    }
+    (new ShrinkDialog(parent, disk, region, std::move(done)))->show();
+}
 
 void ShowInitialize(QWidget* parent, PhysicalDisk const& disk, std::function<void()> done) { (new InitializeDialog(parent, disk, std::move(done)))->show(); }
 

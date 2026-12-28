@@ -199,6 +199,30 @@ private Q_SLOTS:
         QVERIFY(plan(full, 4, Type::Primary, 100, "ntfs").isEmpty());
     }
 
+    void KnowsHowMuchTheyCanGrowAndShrink()
+    {
+        static constexpr qint64 mega = 1 << 20;
+        auto const disk = ReadDisks(R"({"blockdevices":[{"name":"sdz","type":"disk","size":8589934592,"pttype":"dos","children":[
+            {"name":"sdz1","type":"part","size":1073741824,"start":2048,"parttype":"0x83","pttype":"dos","fstype":"ext4","mountpoints":["/run/media/me/One"],"fsavail":"838860800"},
+            {"name":"sdz2","type":"part","size":1073741824,"start":2099200,"parttype":"0x83","pttype":"dos","fstype":"ext4","mountpoints":["/home"],"fsavail":"838860800"},
+            {"name":"sdz3","type":"part","size":1024,"start":6293504,"parttype":"0x5","pttype":"dos"},
+            {"name":"sdz5","type":"part","size":1073741824,"start":6295552,"parttype":"0x83","pttype":"dos","fstype":"ext4","mountpoints":[null]}]}]})",
+            { { "sdz3", 2048 * mega } }).value(0);
+        QCOMPARE(disk.regions.size(), 6); // sdz1, sdz2, empty, sdz5, free, empty
+        QCOMPARE(Partitions::MostToGrow(disk, disk.regions[0]), 0); // the next one begins right there
+        QCOMPARE(Partitions::MostToGrow(disk, disk.regions[1]), 1024 * mega);
+        QCOMPARE(Partitions::MostToGrow(disk, disk.regions[3]), 1023 * mega); // within the extended one
+        QCOMPARE(Partitions::MostToGrow(disk, disk.regions[2]), 0);
+        QCOMPARE(Partitions::MostToShrink(disk, disk.regions[0]), 720 * mega);
+        QCOMPARE(Partitions::MostToShrink(disk, disk.regions[1]), 0); // the computer needs it
+        QCOMPARE(Partitions::MostToShrink(disk, disk.regions[3]), -1); // not mounted, so who knows
+        // Refused before anything is asked
+        QVERIFY(!Partitions::Grow(disk, disk.regions[1], 1025 * mega).isEmpty() && !Partitions::Grow(disk, disk.regions[0], mega).isEmpty());
+        QVERIFY(!Partitions::Shrink(disk, disk.regions[0], 721 * mega).isEmpty() && !Partitions::Shrink(disk, disk.regions[1], mega).isEmpty() && !Partitions::Shrink(disk, disk.regions[3], 1000 * mega).isEmpty());
+        auto const gpt = ReadDisks(R"({"blockdevices":[{"name":"sdz","type":"disk","size":8589934592,"pttype":"gpt","children":[{"name":"sdz1","type":"part","size":1073741824,"start":2048,"fstype":"ext4"}]}]})").value(0);
+        QCOMPARE(Partitions::MostToGrow(gpt, gpt.regions[0]), (8192 - 1 - 1 - 1024) * mega); // not over the copy of the table
+    }
+
     void KnowsWhatIsNeeded()
     {
         auto const disks = ReadDisks(R"({"blockdevices":[{"name":"sdz","type":"disk","size":8589934592,"pttype":"gpt","children":[
