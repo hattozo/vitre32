@@ -27,7 +27,7 @@ QList<MountedVolume> Volumes();
 QString WineDrive();
 
 // The files that were opened lately in any program, the last one first
-QStringList RecentFiles(int most);
+QStringList RecentFiles(int most, QList<qint64>* times = nullptr); // in seconds since 1970
 
 // "My Documents" instead of the name of its directory, and so on.
 QString NameOfPlace(QString const& path);

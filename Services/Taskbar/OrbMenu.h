@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
+#include "JumpList.h"
 #include "ProgramMenu.h"
 #include "StartMenu.h"
 
@@ -86,6 +87,7 @@ private:
         int depth { 0 };
         bool scrolls { false }; // with the list
         bool hasJumps { false }; // files and tasks beside it, in Windows 7
+        JumpEntry jump {};       // one of those
     };
     void Fill();
     void AddPlaces();
@@ -97,6 +99,8 @@ private:
     void OpenJumps(QString const& id);
     int Width() const;
     void TellPlace(); // where there is glass
+    void SetWide(); // at once
+    QPixmap Fitted(QPixmap const&, int from) const;
     void SetView(View);
     void SetSelected(int item);
     void UpdateScrollBar(int bottom); // of what there is
@@ -111,6 +115,7 @@ private:
     void OpenPowerMenu(Item const&);
     void SwitchPicture(QIcon const&);
     void Paint(QPainter&);
+    void PaintNow(QPainter&); // with what fades
     QPixmap Rendered();
     void PaintItem(QPainter&, Item const&, bool isSelected);
     void PaintPicture(QPainter&);
@@ -132,6 +137,13 @@ private:
     int m_selected { -1 };
     bool m_isPressed { false };
     QString m_jumps; // the program whose jump list is open
+    bool m_isOnPin { false };
+    QVariantAnimation m_jumpFade; // to a jump list, between two and back
+    QPixmap m_jumpBefore;
+    int m_beforeWidth { 0 };
+    double m_wide { 0 }; // how much is there now of the space for it
+    double m_wideFrom { 0 };
+    bool m_hidesPicture { false };
     QSet<QString> m_openFolders;
     QTimer m_opens;   // a menu, once the pointer rests
     QTimer m_changes; // the picture, in the same way

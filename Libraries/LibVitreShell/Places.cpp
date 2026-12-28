@@ -133,7 +133,7 @@ QIcon IconOfLibrary(QString const& path)
 }
 
 // What programs opened lately, which GTK, Qt and many others note down.
-QStringList RecentFiles(int most)
+QStringList RecentFiles(int most, QList<qint64>* times)
 {
     QFile file(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/recently-used.xbel"));
     // One that is this large is not worth the wait.
@@ -154,8 +154,11 @@ QStringList RecentFiles(int most)
         if (files.size() == most)
             break;
         // On a network drive that is gone, this could take long.
-        if (QFileInfo const info(path); info.isFile() && !files.contains(path))
+        if (QFileInfo const info(path); info.isFile() && !files.contains(path)) {
             files << path;
+            if (times)
+                *times << time.toSecsSinceEpoch();
+        }
     }
     return files;
 }
