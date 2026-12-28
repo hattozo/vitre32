@@ -304,6 +304,15 @@ add_test(NAME TestLockScreenTwoScreens
 set_tests_properties(TestLockScreenTwoScreens PROPERTIES TIMEOUT 90
     ENVIRONMENT "VITRE_TEST_SCREENS=2;VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins;QT_QPA_PLATFORM=wayland;QT_QPA_PLATFORMTHEME=vitre32")
 
+add_executable(TestSecureScreen Password/TestSecureScreen.cpp)
+target_link_libraries(TestSecureScreen PRIVATE LibVitreShell Qt6::Widgets)
+add_dependencies(TestSecureScreen Screenshot WindowServer VitreStyle VitrePlatformTheme)
+add_test(NAME TestSecureScreen
+    COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/WindowServer/RunHeadless.sh" $<TARGET_FILE:WindowServer>
+        $<TARGET_FILE:TestSecureScreen> $<TARGET_FILE:Screenshot> "${CMAKE_CURRENT_SOURCE_DIR}/Data")
+set_tests_properties(TestSecureScreen PROPERTIES TIMEOUT 60
+    ENVIRONMENT "VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins;QT_QPA_PLATFORM=wayland;QT_QPA_PLATFORMTHEME=vitre32")
+
 vitre_add_test_client(TestLockVista LockScreen/TestLockVista.cpp)
 add_dependencies(TestLockVista LockScreen WindowServer VitreStyle VitrePlatformTheme)
 add_test(NAME TestLockVista

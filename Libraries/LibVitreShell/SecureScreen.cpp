@@ -119,6 +119,10 @@ int SecureScreen::Exec(QDialog& dialog)
             continue;
         auto cover = std::make_unique<Cover>(screen == main ? &dialog : nullptr);
         cover->resize(screen->size());
+        // The window that asks may be modal, or have been opened by one that is. Qt gives no
+        // keys to any other one then, except to one that is modal itself.
+        if (screen == main)
+            cover->setWindowModality(Qt::ApplicationModal);
         LayerOptions options;
         options.screen = screen;
         options.layer = LayerOptions::Layer::Overlay;
