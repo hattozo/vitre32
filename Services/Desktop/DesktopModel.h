@@ -24,8 +24,11 @@ public:
     // By which the place of an icon is remembered
     QString KeyOf(QModelIndex const&) const;
     static constexpr char const* PlacesType = "application/x-vitre32-desktop-icons";
-    // Only files can be renamed or deleted from here.
+    // Files go to the Recycle Bin. The others only disappear from the desktop, and come back
+    // in Desktop Icon Settings.
     bool IsRemovable(QModelIndex const&) const;
+    void Hide(QModelIndex const&);
+    QString PlaceOf(QModelIndex const&) const; // of one that is no file, for Explorer
 
     int rowCount(QModelIndex const& parent = {}) const override;
     QVariant data(QModelIndex const&, int role) const override;
@@ -45,7 +48,7 @@ Q_SIGNALS:
     void Renamed(QString const& before, QString const& after);
 
 private:
-    enum class Kind { None, Documents, Computer, Trash, File };
+    enum class Kind { None, Documents, Computer, Home, ControlPanel, Trash, File };
     Kind KindOf(QModelIndex const& index) const { return index.isValid() ? m_items.at(index.row()).kind : Kind::None; }
 
     struct Item {
@@ -54,9 +57,10 @@ private:
         QString name;
         QIcon icon;
         bool full { false }; // the trash
+        QString place;
         bool operator==(Item const& other) const
         {
-            return kind == other.kind && full == other.full && file == other.file && name == other.name && file.lastModified() == other.file.lastModified();
+            return kind == other.kind && full == other.full && file == other.file && name == other.name && file.lastModified() == other.file.lastModified() && (kind == Kind::File || icon.cacheKey() == other.icon.cacheKey());
         }
     };
     QList<Item> m_items;

@@ -3,6 +3,10 @@
 
 #include "SecureScreen.h"
 
+#include <LibVitreCore/XdgPaths.h>
+
+#include <QCoreApplication>
+#include <QFileInfo>
 #include <QIcon>
 #include <QMessageBox>
 #include <QProcess>
@@ -45,8 +49,85 @@ static PasswordDialog::Request RequestFor(QWidget* parent, QString const& title,
     };
 }
 
+QStringList RootDialog::Environment()
+{
+    QStringList all;
+    auto const add = [&](char const* name, QString const& value) {
+        if (!value.isEmpty())
+            all << QLatin1String(name) + QLatin1Char('=') + value;
+    };
+    for (auto const* name : { "LANG", "LC_ALL", "LC_MESSAGES", "LC_TIME", "LC_NUMERIC", "QT_QPA_PLATFORM", "QT_QPA_PLATFORMTHEME", "XCURSOR_THEME", "XCURSOR_SIZE", "XCURSOR_PATH", "FONTCONFIG_FILE", "VITRE_RES_DIR" })
+        add(name, qEnvironmentVariable(name));
+    // Anyone who can change such a directory could become root. That only makes no
+    // difference when the program itself is in one, because it is being developed.
+    if (QFileInfo(QCoreApplication::applicationFilePath()).ownerId() != 0)
+        add("QT_PLUGIN_PATH", qEnvironmentVariable("QT_PLUGIN_PATH"));
+    auto display = qEnvironmentVariable("WAYLAND_DISPLAY");
+    if (!display.isEmpty() && !display.startsWith(QLatin1Char('/')))
+        display.prepend(qEnvironmentVariable("XDG_RUNTIME_DIR") + QLatin1Char('/'));
+    add("WAYLAND_DISPLAY", display);
+    // The imported artwork is among the user's files.
+    add("XDG_DATA_DIRS", QString::fromStdString(XdgPaths::DataHome().string()) + QLatin1Char(':') + qEnvironmentVariable("XDG_DATA_DIRS", QStringLiteral("/usr/local/share:/usr/share")));
+    add("VITRE_NO_SOUNDS", QStringLiteral("1"));
+    return all;
+}
+
+// The arguments are the settings file, the directory with our programs, where to start, and
+// the command. Only ours read the settings of this user, from a copy.
+static constexpr char s_launch[] = R"(
+place=$(mktemp -d /tmp/vitre32-administrator-XXXXXX) || exit 1
+export XDG_RUNTIME_DIR="$place"
+case $4 in "$2"/*)
+    mkdir -p "$place/config/Vitre32" && cp -- "$1" "$place/config/Vitre32/Settings.ini" 2>/dev/null
+    export XDG_CONFIG_HOME="$place/config";;
+*) export XDG_DATA_DIRS="${XDG_DATA_DIRS#*:}";; # without the one that the user can change
+esac
+cd -- "$3" 2>/dev/null || cd /
+shift 3
+command -v -- "$1" >/dev/null || { rm -rf -- "$place"; exit 127; }
+command -v dbus-run-session >/dev/null && set -- dbus-run-session -- "$@"
+setsid sh -c 'place=$1; shift; "$@"; rm -rf -- "$place"' sh "$place" "$@" </dev/null >/dev/null 2>&1 &
+echo VITRE-STARTED
+)";
+
+void RootDialog::Launch(Program const& program, QWidget* parent)
+{
+    if (::geteuid() != 0 && !RootCommand::HasSudo()) {
+        QMessageBox::warning(parent, program.name, tr("This needs the program sudo, which is not installed."));
+        return;
+    }
+    // Only a file that nobody but root can change is what it seems to be.
+    auto const trust = TrustOf(program.program);
+    Request const request {
+        .title = program.name,
+        .purpose = tr("Run this program as an administrator"),
+        .text = tr("To run %1 as an administrator, type the password that you use to administer this computer. It is usually your own.").arg(program.name),
+        .icon = program.icon,
+        .administrators = {},
+        .details = program.command.join(QLatin1Char(' ')),
+        .needsPassword = RootCommand::NeedsPassword(),
+        .trust = trust,
+    };
+    auto command = QStringList { QStringLiteral("env") } + Environment();
+    if (auto const display = qEnvironmentVariable("DISPLAY"); !display.isEmpty())
+        command << QStringLiteral("DISPLAY=") + display;
+    command << QStringLiteral("sh") << QStringLiteral("-c") << QString::fromLatin1(s_launch) << QStringLiteral("sh") << QString::fromStdString(XdgPaths::SettingsFile().string())
+            << QCoreApplication::applicationDirPath() << (program.directory.isEmpty() ? QStringLiteral("/") : program.directory) << program.command;
+    RootDialog dialog(parent, request, command);
+    dialog.m_goesOn = true;
+    if (SecureScreen::Exec(dialog) != QDialog::Accepted || !dialog.m_program)
+        return;
+    // It has only started the program, and is done.
+    dialog.m_program->waitForFinished(2000);
+}
+
 RootDialog::RootDialog(QWidget* parent, QString const& title, QString const& purpose, QStringList command)
-    : PasswordDialog(parent, RequestFor(parent, title, purpose))
+    : RootDialog(parent, RequestFor(parent, title, purpose), std::move(command))
+{
+}
+
+RootDialog::RootDialog(QWidget* parent, Request const& request, QStringList command)
+    : PasswordDialog(parent, request)
     , m_command(std::move(command))
 {
     connect(this, &PasswordDialog::Answered, this, &RootDialog::Start);

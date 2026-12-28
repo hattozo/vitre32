@@ -41,6 +41,12 @@ public:
     // in a terminal, which stays open. Returns false for other files.
     bool RunProgram(QFileInfo const&);
     void OpenTerminal(QString const& directory);
+    // The same as root, once an administrator has allowed it. A program for Windows gets a
+    // Wine of root's own, as Wine works with nobody else's.
+    void LaunchAsAdministrator(DesktopEntry const&);
+    void RunAsAdministrator(QFileInfo const&);
+    static QString AdministratorText(); // for menus: "Run as administrator" or "Run As..."
+    static QIcon AdministratorIcon();
     // The visible programs that say they can open such files.
     std::vector<DesktopEntry> ProgramsFor(QFileInfo const&);
     std::vector<DesktopEntry> ProgramsForType(QString const& mimeType);
@@ -71,6 +77,13 @@ Q_SIGNALS:
 private:
     bool RunInTerminal(QString const& name, QStringList const& command, QString const& directory = {}, bool keepOpen = false);
     static bool AskForTrust(QFileInfo const&, QString const& question);
+    QStringList TerminalFor(QStringList const& command, bool keepOpen); // empty if there is none
+    // What runs such a file. Nothing if it is no program.
+    struct Start {
+        QStringList command;
+        bool inTerminal { false };
+    };
+    static std::optional<Start> StartOf(QFileInfo const&);
 
     std::vector<DesktopEntry> m_entries;
     QFileSystemWatcher* m_watcher;

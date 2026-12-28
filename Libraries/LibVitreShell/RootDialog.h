@@ -21,11 +21,26 @@ public:
     // the user didn't want to.
     static std::unique_ptr<QProcess> Open(QWidget* parent, QString const& title, QString const& purpose, QStringList const& command);
 
+    // Starts a program as root, which then goes on without this one. It gets the screen, the
+    // language and the look, and nothing else of this user.
+    struct Program {
+        QString name;
+        QIcon icon;
+        QString program; // the file, by which the user sees whether to trust it
+        QStringList command;
+        QString directory;
+    };
+    static void Launch(Program const&, QWidget* parent = nullptr);
+    // What it takes for a window to look the same as root. Others could see it, so nothing
+    // else may be added.
+    static QStringList Environment();
+
 protected:
     void reject() override;
 
 private:
     RootDialog(QWidget* parent, QString const& title, QString const& purpose, QStringList command);
+    RootDialog(QWidget* parent, Request const&, QStringList command);
     void Start();
     void StartProgram();
 

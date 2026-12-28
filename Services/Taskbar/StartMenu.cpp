@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "StartMenu.h"
 
+#include "ProgramMenu.h"
+
 #include <LibVitreCore/Policy.h>
 
 #include <LibVitreShell/WinePrograms.h>
@@ -14,6 +16,9 @@
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 
+#include <QPointer>
+#include <QMouseEvent>
+#include <QContextMenuEvent>
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
@@ -296,6 +301,7 @@ void StartMenu::FillPrograms()
         auto* action = menu.addAction(Launcher::IconFor(&entry), Escaped(QString::fromStdString(entry.name)));
         action->setToolTip(QString::fromStdString(entry.comment));
         connect(action, &QAction::triggered, &m_launcher, [this, entry] { m_launcher.Launch(entry); });
+        ProgramShortcut::Of(entry).KeepIn(*action);
     };
     auto const icon = QIcon::fromTheme(QStringLiteral("folder-programs"));
     for (int const group : order) {
@@ -316,6 +322,35 @@ void StartMenu::FillPrograms()
     AddWinePrograms(wine);
     if (m_programs->isEmpty())
         m_programs->addAction(tr("(Empty)"))->setEnabled(false);
+    m_programs->removeEventFilter(this);
+    m_programs->installEventFilter(this);
+    for (auto* menu : m_programs->findChildren<QMenu*>())
+        menu->installEventFilter(this);
+}
+
+// The right button opens the menu of a program instead of starting it.
+bool StartMenu::eventFilter(QObject* object, QEvent* event)
+{
+    auto* menu = qobject_cast<QMenu*>(object);
+    if (!menu || menu == this)
+        return QMenu::eventFilter(object, event);
+    if (event->type() == QEvent::MouseButtonRelease && static_cast<QMouseEvent*>(event)->button() == Qt::RightButton)
+        return true;
+    if (event->type() != QEvent::ContextMenu)
+        return QMenu::eventFilter(object, event);
+    auto const* where = static_cast<QContextMenuEvent*>(event);
+    auto* action = menu->actionAt(where->pos());
+    auto const shortcut = action ? ProgramShortcut::Of(*action) : ProgramShortcut {};
+    if (!shortcut.IsValid())
+        return true;
+    auto* own = new QMenu(menu);
+    own->setAttribute(Qt::WA_DeleteOnClose);
+    FillProgramMenu(*own, m_launcher, shortcut, { .isPinned = false, .pin = {}, .removeFromList = {}, .open = [action = QPointer<QAction>(action)] {
+                                                     if (action)
+                                                         action->trigger();
+                                                 }, .isInAllPrograms = true });
+    own->popup(where->globalPos());
+    return true;
 }
 
 // As in Windows, installed programs have folders of their own below "Programs".
@@ -329,10 +364,11 @@ void StartMenu::AddWinePrograms(std::vector<DesktopEntry> const& exported)
         QString description;
         QIcon icon;
         std::function<void()> start;
+        ProgramShortcut shortcut;
     };
     QList<Item> items;
     for (auto const& program : WinePrograms())
-        items.append({ program.folders, program.name, program.description, program.Icon(), [program] { program.Start(); } });
+        items.append({ program.folders, program.name, program.description, program.Icon(), [program] { program.Start(); }, { {}, program.link, program.target, program.name } });
     // Those of prefixes that we don't know.
     for (auto const& entry : exported) {
         auto const path = entry.path.string();
@@ -342,7 +378,7 @@ void StartMenu::AddWinePrograms(std::vector<DesktopEntry> const& exported)
             folders.removeFirst();
         auto const name = QString::fromStdString(entry.name);
         if (std::none_of(items.begin(), items.end(), [&](auto const& item) { return item.name == name && item.folders == folders; }))
-            items.append({ folders, name, QString::fromStdString(entry.comment), Launcher::IconFor(&entry), [this, entry] { m_launcher.Launch(entry); } });
+            items.append({ folders, name, QString::fromStdString(entry.comment), Launcher::IconFor(&entry), [this, entry] { m_launcher.Launch(entry); }, ProgramShortcut::Of(entry) });
     }
     if (items.isEmpty())
         return;
@@ -366,6 +402,7 @@ void StartMenu::AddWinePrograms(std::vector<DesktopEntry> const& exported)
         auto* action = menu->addAction(item.icon, Escaped(item.name));
         action->setToolTip(item.description);
         connect(action, &QAction::triggered, this, [start = item.start] { start(); }, Qt::QueuedConnection);
+        item.shortcut.KeepIn(*action);
     }
 }
 

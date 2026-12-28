@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
+#include "ProgramMenu.h"
 #include "StartMenu.h"
 
 #include <QMenu>
@@ -80,6 +81,7 @@ private:
         std::function<void()> properties {}; // of a place, for its menu
         QMenu* menu { nullptr };
         QString id {};     // of a program
+        ProgramShortcut shortcut {};
         QString folder {}; // in All Programs: that it opens
         int depth { 0 };
         bool scrolls { false }; // with the list

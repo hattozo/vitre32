@@ -36,6 +36,8 @@ public:
         Trust trust { Trust::System };
     };
     PasswordDialog(QWidget* parent, Request const&);
+    // Whether only an administrator could have put this program there
+    static Trust TrustOf(QString const& program);
 
     QString Password() const;
     // The login name

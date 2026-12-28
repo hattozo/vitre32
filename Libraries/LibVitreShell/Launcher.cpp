@@ -6,6 +6,7 @@
 #include "MissingParts.h"
 #include "OpenWithDialog.h"
 #include "ProgramFile.h"
+#include "RootDialog.h"
 #include "RootFiles.h"
 #include "Usage.h"
 
@@ -235,13 +236,11 @@ void Launcher::Launch(DesktopEntry const& entry, QStringList const& files)
         QMessageBox::warning(nullptr, name, tr("%1 could not be started.").arg(name));
 }
 
-bool Launcher::RunInTerminal(QString const& name, QStringList const& command, QString const& directory, bool keepOpen)
+QStringList Launcher::TerminalFor(QStringList const& command, bool keepOpen)
 {
     auto const* terminal = FirstInCategory("TerminalEmulator");
-    if (!terminal) {
-        QMessageBox::warning(nullptr, name, tr("%1 needs a terminal, but none is installed.").arg(name));
-        return false;
-    }
+    if (!terminal)
+        return {};
     QStringList prefix;
     for (auto const& word : terminal->Command())
         prefix << QString::fromStdString(word);
@@ -250,10 +249,55 @@ bool Launcher::RunInTerminal(QString const& name, QStringList const& command, QS
         prefix << QStringLiteral("-k");
     // -x takes separate arguments in Xfce's terminal, where -e doesn't.
     bool const xfce = prefix.value(0).endsWith(QLatin1String("xfce4-terminal"));
-    if (Run(prefix + QStringList { xfce ? QStringLiteral("-x") : QStringLiteral("-e") } + command, directory))
+    return prefix + QStringList { xfce ? QStringLiteral("-x") : QStringLiteral("-e") } + command;
+}
+
+bool Launcher::RunInTerminal(QString const& name, QStringList const& command, QString const& directory, bool keepOpen)
+{
+    auto const all = TerminalFor(command, keepOpen);
+    if (all.isEmpty()) {
+        QMessageBox::warning(nullptr, name, tr("%1 needs a terminal, but none is installed.").arg(name));
+        return false;
+    }
+    if (Run(all, directory))
         return true;
     QMessageBox::warning(nullptr, name, tr("%1 could not be started.").arg(name));
     return false;
+}
+
+QString Launcher::AdministratorText() { return XdgPaths::IsSince("Vista") ? tr("Run as &administrator") : tr("Run &As..."); }
+QIcon Launcher::AdministratorIcon() { return XdgPaths::IsSince("Vista") ? QIcon::fromTheme(QStringLiteral("vitre32-shield"), QIcon::fromTheme(QStringLiteral("security-high"))) : QIcon(); }
+
+void Launcher::LaunchAsAdministrator(DesktopEntry const& entry)
+{
+    QStringList command;
+    for (auto const& word : entry.Command())
+        command << QString::fromStdString(word);
+    if (entry.terminal)
+        command = TerminalFor(command, false);
+    if (command.isEmpty())
+        return;
+    CountUse(QString::fromStdString(entry.id));
+    RootDialog::Launch({ .name = QString::fromStdString(entry.name), .icon = IconFor(&entry), .program = QStandardPaths::findExecutable(command.first()), .command = command, .directory = QString::fromStdString(entry.workingDirectory) });
+}
+
+void Launcher::RunAsAdministrator(QFileInfo const& file)
+{
+    if (IsLauncher(file)) {
+        auto const config = ConfigFile::Load(file.filePath().toStdString());
+        if (auto const entry = config ? DesktopEntry::FromConfig(*config, file.fileName().toStdString(), QLocale().name().toStdString()) : std::nullopt)
+            LaunchAsAdministrator(*entry);
+        return;
+    }
+    auto const start = StartOf(file);
+    if (!start || (ProgramTypeOf(file) == ProgramType::Windows && !MissingParts::Require(QStringLiteral("wine"))))
+        return;
+    auto const command = start->inTerminal ? TerminalFor(start->command, true) : start->command;
+    if (command.isEmpty()) {
+        QMessageBox::warning(nullptr, file.fileName(), tr("%1 needs a terminal, but none is installed.").arg(file.fileName()));
+        return;
+    }
+    RootDialog::Launch({ .name = file.fileName(), .icon = IconForFile(file), .program = file.absoluteFilePath(), .command = command, .directory = file.absolutePath() });
 }
 
 // A file can be a download, and running it can do anything. As elsewhere, being
@@ -268,16 +312,13 @@ bool Launcher::AskForTrust(QFileInfo const& file, QString const& question)
     return true;
 }
 
-bool Launcher::RunProgram(QFileInfo const& file)
+std::optional<Launcher::Start> Launcher::StartOf(QFileInfo const& file)
 {
     auto const type = ProgramTypeOf(file);
     if (type == ProgramType::None)
-        return false;
+        return {};
     auto const path = file.absoluteFilePath();
-    auto const directory = file.absolutePath();
     if (type == ProgramType::Windows) {
-        if (!MissingParts::Require(QStringLiteral("wine")))
-            return true;
         QStringList command { QStringLiteral("wine") };
         auto const suffix = file.suffix().toLower();
         if (suffix == QLatin1String("msi"))
@@ -286,28 +327,37 @@ bool Launcher::RunProgram(QFileInfo const& file)
             command << QStringLiteral("cmd") << QStringLiteral("/c");
         command << path;
         auto const details = ReadProgramDetails(file);
-        bool const inConsole = command.size() == 4 ? suffix != QLatin1String("msi") : details && details->kind == Import::ProgramDetails::Kind::Console;
-        if (inConsole)
-            RunInTerminal(file.fileName(), command, directory, true);
-        else if (!Run(command, directory))
-            QMessageBox::warning(nullptr, file.fileName(), tr("%1 could not be started.").arg(file.fileName()));
-        return true;
+        return Start { command, command.size() == 4 ? suffix != QLatin1String("msi") : details && details->kind == Import::ProgramDetails::Kind::Console };
     }
-    if (!AskForTrust(file, tr("\"%1\" is a program that is not marked as executable. It may have been downloaded.\n\nDo you trust it and want to run it?").arg(file.fileName())))
-        return true;
     if (type == ProgramType::Script) {
         // One without a "#!" line is for the shell.
         QFile script(path);
-        bool const hasInterpreter = script.open(QIODevice::ReadOnly) && script.read(2) == "#!";
-        RunInTerminal(file.fileName(), hasInterpreter ? QStringList { path } : QStringList { QStringLiteral("/bin/sh"), path }, directory, true);
-        return true;
+        bool const hasInterpreter = file.isExecutable() && script.open(QIODevice::ReadOnly) && script.read(2) == "#!";
+        return Start { hasInterpreter ? QStringList { path } : QStringList { QStringLiteral("/bin/sh"), path }, true };
     }
     auto const details = ReadProgramDetails(file);
     // An AppImage is a small static program that starts another.
     bool const hasWindow = (details && details->kind == Import::ProgramDetails::Kind::Window) || file.suffix().compare(QLatin1String("AppImage"), Qt::CaseInsensitive) == 0;
-    if (!hasWindow)
-        RunInTerminal(file.fileName(), { path }, directory, true);
-    else if (!Run({ path }, directory))
+    return Start { { path }, !hasWindow };
+}
+
+bool Launcher::RunProgram(QFileInfo const& file)
+{
+    auto const type = ProgramTypeOf(file);
+    if (type == ProgramType::None)
+        return false;
+    if (type == ProgramType::Windows) {
+        if (!MissingParts::Require(QStringLiteral("wine")))
+            return true;
+    } else if (!AskForTrust(file, tr("\"%1\" is a program that is not marked as executable. It may have been downloaded.\n\nDo you trust it and want to run it?").arg(file.fileName()))) {
+        return true;
+    }
+    auto const start = StartOf(QFileInfo(file.filePath())); // it may be executable only now
+    if (!start)
+        return true;
+    if (start->inTerminal)
+        RunInTerminal(file.fileName(), start->command, file.absolutePath(), true);
+    else if (!Run(start->command, file.absolutePath()))
         QMessageBox::warning(nullptr, file.fileName(), tr("%1 could not be started.").arg(file.fileName()));
     return true;
 }

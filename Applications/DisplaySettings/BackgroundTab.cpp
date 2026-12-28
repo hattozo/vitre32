@@ -13,6 +13,8 @@
 #include <QFileDialog>
 #include <QLabel>
 #include <QListWidget>
+#include <QCoreApplication>
+#include <QProcess>
 #include <QPushButton>
 #include <QStandardPaths>
 
@@ -73,6 +75,13 @@ BackgroundTab::BackgroundTab()
     column->addSpacing(1);
     row->addLayout(column);
     layout->addLayout(row, 1);
+    if (XdgPaths::Edition() == "XP") {
+        auto* icons = new QPushButton(tr("Customize &Desktop..."));
+        icons->setFixedSize(129, 23);
+        connect(icons, &QPushButton::clicked, this, [] { QProcess::startDetached(QCoreApplication::applicationDirPath() + QStringLiteral("/Applets"), { QStringLiteral("desktop") }); });
+        layout->addSpacing(8);
+        layout->addWidget(icons, 0, Qt::AlignLeft);
+    }
 
     connect(browse, &QPushButton::clicked, this, &BackgroundTab::Browse);
     connect(m_wallpapers, &QListWidget::currentItemChanged, this, [this](QListWidgetItem* item) {

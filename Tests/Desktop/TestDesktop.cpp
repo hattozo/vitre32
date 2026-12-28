@@ -77,6 +77,34 @@ TEST(IconsStayWhereTheyWereMoved)
     CHECK(client.WaitFor([&] { auto const image = client.Screenshot(); return HasIcon(*image, 4, 3) && HasIcon(*image, 0, 0) && !HasIcon(*image, 0, 1); }));
 }
 
+// My Computer and its like are no files, but disappear and come back all the same.
+TEST(UsualIconsCanBeRemoved)
+{
+    Client client;
+    client.StartInput();
+    auto const config = std::filesystem::path(std::getenv("XDG_CONFIG_HOME")) / "Vitre32";
+    std::filesystem::remove(config / "Desktop.ini");
+    client.MovePointer(700, 500);
+    Program const desktop;
+    CHECK(client.WaitFor([&] { auto const image = client.Screenshot(); return HasIcon(*image, 0, 0) && HasIcon(*image, 0, 1) && HasIcon(*image, 0, 2); }));
+    client.Click(37, 150 + 18, BTN_LEFT);
+    client.Shortcut({ KEY_DELETE });
+    ::usleep(700000);
+    client.Shortcut({ KEY_Y });
+    ::usleep(300000);
+    client.Shortcut({ KEY_ENTER });
+    CHECK(client.WaitFor([&] { return !HasIcon(*client.Screenshot(), 0, 2); }));
+    auto settings = ConfigFile::Load(config / "Settings.ini");
+    CHECK(settings && settings->GetBool("DesktopIcons", "Trash") == false);
+    if (!settings)
+        return;
+    settings->Set("DesktopIcons", "Trash", "true");
+    settings->Set("DesktopIcons", "Computer", "false");
+    settings->Set("DesktopIcons", "Documents", "false");
+    CHECK(settings->Save(config / "Settings.ini"));
+    CHECK(client.WaitFor([&] { auto const image = client.Screenshot(); return HasIcon(*image, 0, 0) && !HasIcon(*image, 0, 1); }));
+}
+
 int main(int argc, char** argv)
 {
     if (argc != 2)

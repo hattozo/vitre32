@@ -2265,6 +2265,8 @@ void MainWindow::ShowContextMenu(QAbstractItemView& view, QPoint position)
         bool const selectedFolder = selected.size() == 1 && QFileInfo(selected.first()).isDir();
         menu->addAction(m_run);
         menu->addAction(m_open);
+        if (selected.size() == 1 && (m_run->isVisible() || Launcher::IsLauncher(QFileInfo(selected.first()))) && !RootFiles::IsWindow())
+            menu->addAction(Launcher::AdministratorIcon(), Launcher::AdministratorText(), this, [this, path = selected.first()] { m_launcher.RunAsAdministrator(QFileInfo(path)); });
         if (selectedFolder)
             menu->addAction(m_openInTab);
         menu->setDefaultAction(m_run->isVisible() ? m_run : m_open);

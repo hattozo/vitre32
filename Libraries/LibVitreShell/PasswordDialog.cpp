@@ -8,6 +8,7 @@
 #include <LibVitreWayland/ShellClient.h>
 
 #include <QComboBox>
+#include <QFileInfo>
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -63,6 +64,20 @@ PasswordDialog::PasswordDialog(QWidget* parent, Request const& request)
         m_password->setFocus();
     connect(m_ok, &QPushButton::clicked, this, &PasswordDialog::Answered);
     connect(m_cancel, &QPushButton::clicked, this, &QDialog::reject);
+}
+
+PasswordDialog::Trust PasswordDialog::TrustOf(QString const& program)
+{
+    auto const real = QFileInfo(program).canonicalFilePath();
+    if (program.isEmpty() || real.isEmpty())
+        return Trust::Unidentified;
+    for (QFileInfo file(real);; file = QFileInfo(file.path())) {
+        if (file.ownerId() != 0 || (file.permissions() & QFile::WriteOther) || (file.groupId() != 0 && (file.permissions() & QFile::WriteGroup)))
+            return Trust::Unidentified;
+        if (file.isRoot())
+            break;
+    }
+    return real.startsWith(QLatin1String("/usr/")) && !real.startsWith(QLatin1String("/usr/local/")) ? Trust::System : Trust::Program;
 }
 
 QString PasswordDialog::Password() const { return m_password->text(); }

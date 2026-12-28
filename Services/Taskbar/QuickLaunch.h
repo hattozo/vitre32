@@ -27,6 +27,7 @@ public:
     bool Contains(DesktopEntry const&) const;
     void Add(DesktopEntry const&);
     void Add(QList<QUrl> const& droppedFiles);
+    void Remove(QString const& id);
 
 Q_SIGNALS:
     void Rearranged();
@@ -34,7 +35,6 @@ Q_SIGNALS:
 
 private:
     void Load();
-    void Remove(QString const& id);
     void Save();
     void SaveOrder();
     void ShowMenu(QWidget& button, QString const& id);

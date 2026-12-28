@@ -22,6 +22,7 @@ void ShowAccessibility();
 void ShowPower(QString const& page);
 void ShowRegional();
 void ShowDefaults();
+void ShowDesktopIcons();
 void ShowFonts(QString const& file);
 void ShowUsers();
 void ShowUsersOfXp(QString const& page); // such as "picture"; none for the first one

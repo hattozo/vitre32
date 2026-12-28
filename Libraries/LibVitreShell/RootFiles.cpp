@@ -172,26 +172,8 @@ bool RootFiles::IsWindow() { return s_isWindow; }
 
 void RootFiles::OpenWindow(QWidget* parent, QString const& directory)
 {
-    // sudo keeps nothing of the environment. This is what it takes to look the
-    // same. Others could see it, so nothing else may be added.
-    QStringList command { QStringLiteral("env") };
-    auto const add = [&](char const* name, QString const& value) {
-        if (!value.isEmpty())
-            command << QLatin1String(name) + QLatin1Char('=') + value;
-    };
-    for (auto const* name : { "LANG", "LC_ALL", "LC_MESSAGES", "LC_TIME", "LC_NUMERIC", "QT_QPA_PLATFORM", "QT_QPA_PLATFORMTHEME", "XCURSOR_THEME", "XCURSOR_SIZE", "XCURSOR_PATH", "FONTCONFIG_FILE", "VITRE_RES_DIR" })
-        add(name, qEnvironmentVariable(name));
-    // Anyone who can change such a directory could become root. That only makes no
-    // difference when the program itself is in one, because it is being developed.
-    if (QFileInfo(QCoreApplication::applicationFilePath()).ownerId() != 0)
-        add("QT_PLUGIN_PATH", qEnvironmentVariable("QT_PLUGIN_PATH"));
-    auto display = qEnvironmentVariable("WAYLAND_DISPLAY");
-    if (!display.startsWith(QLatin1Char('/')))
-        display.prepend(qEnvironmentVariable("XDG_RUNTIME_DIR") + QLatin1Char('/'));
-    add("WAYLAND_DISPLAY", display);
-    // The imported artwork is among the user's files.
-    add("XDG_DATA_DIRS", QString::fromStdString(XdgPaths::DataHome().string()) + QLatin1Char(':') + qEnvironmentVariable("XDG_DATA_DIRS", QStringLiteral("/usr/local/share:/usr/share")));
-    add("VITRE_NO_SOUNDS", QStringLiteral("1"));
+    // sudo keeps nothing of the environment.
+    auto command = QStringList { QStringLiteral("env") } + RootDialog::Environment();
     command << QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager") << QStringLiteral("--administrator") << QString::fromStdString(XdgPaths::SettingsFile().string()) << directory;
     auto window = RootDialog::Open(parent, tr("Administrator"), tr("open \"%1\"").arg(directory), command);
     if (!window)

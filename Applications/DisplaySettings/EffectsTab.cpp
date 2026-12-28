@@ -4,6 +4,9 @@
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 
+#include <QCoreApplication>
+#include <QProcess>
+#include <QPushButton>
 #include <QBoxLayout>
 #include <QCheckBox>
 #include <QComboBox>
@@ -64,6 +67,14 @@ EffectsTab::EffectsTab()
     Add(*appearance, "MenuShadows", tr("Show menu shadow"));
     Add(*appearance, "WindowShadows", tr("Show window shadow"));
     Add(*appearance, "TooltipShadows", tr("Show tooltip shadow"));
+    // Windows 2000 has them on this page.
+    if (!XdgPaths::IsSince("XP")) {
+        auto* icons = AddPictureGroup(*layout, tr("Desktop icons"), "my-computer");
+        auto* change = new QPushButton(tr("&Change Icons..."));
+        change->setFixedSize(100, 23);
+        connect(change, &QPushButton::clicked, this, [] { QProcess::startDetached(QCoreApplication::applicationDirPath() + QStringLiteral("/Applets"), { QStringLiteral("desktop") }); });
+        icons->addWidget(change, 0, Qt::AlignLeft);
+    }
     layout->addStretch(1);
 }
 

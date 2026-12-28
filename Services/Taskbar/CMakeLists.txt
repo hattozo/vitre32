@@ -21,6 +21,7 @@ add_executable(Taskbar
     Main.cpp
     OrbMenu.cpp
     PowerManager.cpp
+    ProgramMenu.cpp
     QuickLaunch.cpp
     RemoteMenu.cpp
     ClosingView.cpp

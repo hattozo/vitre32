@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "StartPanel.h"
 
+#include "ProgramMenu.h"
+
 #include <LibVitreCore/Policy.h>
 
 #include "Dialogs.h"
@@ -498,14 +500,14 @@ void StartPanel::keyPressEvent(QKeyEvent* event)
 void StartPanel::contextMenuEvent(QContextMenuEvent* event)
 {
     int const number = ItemAt(event->pos());
-    if (number < 0 || (!m_items[number].properties && (m_items[number].id.isEmpty() || m_items[number].isBold)))
+    if (number < 0 || (!m_items[number].properties && m_items[number].id.isEmpty()))
         return;
     auto* menu = new QMenu(this);
     menu->setAttribute(Qt::WA_DeleteOnClose);
     auto const item = m_items[number];
-    menu->setDefaultAction(menu->addAction(tr("&Open"), this, [this, item] { Choose(item); }));
-    menu->addSeparator();
     if (item.properties) {
+        menu->setDefaultAction(menu->addAction(tr("&Open"), this, [this, item] { Choose(item); }));
+        menu->addSeparator();
         menu->addAction(tr("P&roperties"), this, [this, item] {
             close();
             QTimer::singleShot(0, qApp, item.properties);
@@ -513,11 +515,15 @@ void StartPanel::contextMenuEvent(QContextMenuEvent* event)
         menu->popup(event->globalPos());
         return;
     }
-    menu->addAction(tr("Remove from This &List"), this, [this, item] {
+    ProgramMenuOptions options;
+    options.open = item.start;
+    options.removeFromList = [this, item] {
         ForgetUse(item.isBold ? item.text : item.id); // "Internet" and "E-mail" go by their names
         Fill();
         update();
-    });
+    };
+    auto const* entry = m_launcher.Find(item.id);
+    FillProgramMenu(*menu, m_launcher, entry ? ProgramShortcut::Of(*entry) : ProgramShortcut {}, options);
     menu->popup(event->globalPos());
 }
 

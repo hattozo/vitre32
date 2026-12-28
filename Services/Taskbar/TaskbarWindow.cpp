@@ -16,6 +16,7 @@
 #include "Gripper.h"
 #include "HardwareApplet.h"
 #include "NetworkApplet.h"
+#include "ProgramMenu.h"
 #include "QuickLaunch.h"
 #include "RowLayout.h"
 #include "SuperBar.h"
@@ -217,6 +218,23 @@ TaskbarWindow::TaskbarWindow()
     connect(m_superBar, &SuperBar::Dropped, this, &TaskbarWindow::ReturnFocus);
     connect(m_superBar, &SuperBar::WindowMenuRequested, this, &TaskbarWindow::ShowWindowMenu);
     layout->addWidget(m_superBar, 1);
+    // For the menus of programs in the start menu
+    ProgramPins::has = [this, guard = QPointer(this)](QString const& id) {
+        if (!guard)
+            return false;
+        auto const* entry = m_launcher.Find(id);
+        return HasSevenLook() ? m_superBar->IsPinned(id) : entry && m_quickLaunch->Contains(*entry);
+    };
+    ProgramPins::set = [this, guard = QPointer(this)](QString const& id, bool isWanted) {
+        if (!guard)
+            return;
+        if (HasSevenLook())
+            m_superBar->SetPinned(id, isWanted);
+        else if (auto const* entry = m_launcher.Find(id); entry && isWanted)
+            m_quickLaunch->Add(*entry);
+        else
+            m_quickLaunch->Remove(id);
+    };
     m_toolbars = new Toolbars(m_launcher);
     layout->addWidget(m_toolbars);
     m_windowLayout->addStretch(1);

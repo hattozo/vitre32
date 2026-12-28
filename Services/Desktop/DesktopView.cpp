@@ -10,10 +10,14 @@
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
+#include <LibVitreShell/DesktopIcons.h>
+#include <LibVitreShell/FileClipboard.h>
 #include <LibVitreShell/IconDelegate.h>
 #include <LibVitreShell/MakeShortcuts.h>
+#include <LibVitreShell/Thumbnails.h>
 #include <LibVitreShell/TrashCan.h>
 #include <LibVitreTheme/Skin.h>
+#include <LibVitreWayland/ShellClient.h>
 #include <VistaDialogs.h>
 
 #include <QActionGroup>
@@ -99,6 +103,7 @@ void DesktopView::SetIconSize(int size)
 void DesktopView::LoadSettings()
 {
     m_wallpaper.Load();
+    m_model.Reload(); // which of the usual ones there are, and their names
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
     m_singleClick = settings.GetBool("FileManager", "SingleClick").value_or(false);
     static_cast<IconDelegate*>(itemDelegate())->SetLabels(m_wallpaper.Color(), m_wallpaper.HasLabelShadows());
@@ -344,24 +349,70 @@ static void RunFileManager(QString const& argument) { Launcher::Run({ QCoreAppli
 
 void DesktopView::Open(QModelIndex const& index)
 {
-    if (m_model.IsTrash(index))
-        RunFileManager(QStringLiteral("trash:/"));
-    else if (m_model.IsComputer(index))
-        RunFileManager(QStringLiteral("computer:/"));
+    if (!m_model.IsFile(index) && index.isValid())
+        RunFileManager(m_model.PlaceOf(index));
     else
         m_launcher.OpenFile(m_model.FileAt(index));
+}
+
+// Those that are no files only disappear, as in Windows 7, whose words these are.
+void DesktopView::Remove(QList<QPersistentModelIndex> const& indexes)
+{
+    if (indexes.isEmpty())
+        return;
+    auto const where = XdgPaths::IsSince("Vista") ? tr("To restore it later, go to Personalization in Control Panel.") : tr("To restore it later, go to Display in Control Panel.");
+    auto const text = indexes.size() == 1 ? tr("Are you sure you want to delete the %1 icon from your desktop?").arg(indexes.first().data().toString()) : tr("Are you sure you want to delete these %1 icons from your desktop?").arg(indexes.size());
+    QMessageBox box(QMessageBox::Question, tr("Confirm Delete"), text + QStringLiteral("\n\n") + where, QMessageBox::Yes | QMessageBox::No, this);
+    if (auto const picture = QIcon::fromTheme(QStringLiteral("vitre32-delete-forever")).pixmap(32, 32); !picture.isNull())
+        box.setIconPixmap(picture);
+    MarkAsDialog(box);
+    if (box.exec() != QMessageBox::Yes)
+        return;
+    for (auto const& index : indexes)
+        m_model.Hide(index);
 }
 
 void DesktopView::MoveSelectionToTrash()
 {
     QStringList paths;
+    QList<QPersistentModelIndex> others;
     for (auto const& index : selectionModel()->selectedIndexes()) {
         if (m_model.IsRemovable(index))
             paths << m_model.FileAt(index).filePath();
+        else
+            others << index;
     }
+    Remove(others);
+    if (paths.isEmpty())
+        return;
     if (XdgPaths::IsSince("Vista") && ThemeWatcher::Instance().Current().GetSkin() && ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).GetBool("FileManager", "ConfirmDelete").value_or(true) && !paths.isEmpty() && !ConfirmDelete(this, paths, false))
         return;
     DesktopModel::MoveToTrash(paths);
+}
+
+// A program that opens the place, as Explorer does
+void DesktopView::MakeShortcutTo(QModelIndex const& index)
+{
+    auto const name = index.data().toString();
+    QString plain = name;
+    plain.replace(QLatin1Char('/'), QLatin1Char('-'));
+    QDir const desktop(DesktopModel::Directory());
+    auto file = tr("%1 - Shortcut").arg(plain);
+    for (int i = 2; desktop.exists(file + QStringLiteral(".desktop")); ++i)
+        file = tr("%1 - Shortcut (%2)").arg(plain).arg(i);
+    static char const* const pictures[] = { "my-documents", "my-computer", "user-home", "preferences-system", "user-trash" };
+    int picture = 0;
+    for (auto const& icon : DesktopIcon::All(ConfigFile {}))
+        picture = icon.place == m_model.PlaceOf(index) ? int(icon.kind) : picture;
+    ConfigFile entry;
+    entry.Set("Desktop Entry", "Type", "Application");
+    entry.Set("Desktop Entry", "Name", tr("%1 - Shortcut").arg(name).toStdString());
+    entry.Set("Desktop Entry", "Icon", pictures[picture]);
+    entry.Set("Desktop Entry", "Exec", "\"" + QCoreApplication::applicationDirPath().toStdString() + "/FileManager\" \"" + m_model.PlaceOf(index).toStdString() + "\"");
+    auto const path = desktop.filePath(file + QStringLiteral(".desktop"));
+    if (entry.Save(path.toStdString()))
+        QFile::setPermissions(path, QFile::permissions(path) | QFile::ExeOwner);
+    m_model.Reload();
 }
 
 void DesktopView::EditName(QString const& file)
@@ -485,9 +536,25 @@ void DesktopView::contextMenuEvent(QContextMenuEvent* event)
                 Open(index);
         });
         menu.setDefaultAction(menu.actions().first());
+        if (auto const file = m_model.FileAt(index); isProgram || (m_model.IsRemovable(index) && Launcher::IsLauncher(file)))
+            menu.addAction(Launcher::AdministratorIcon(), Launcher::AdministratorText(), this, [this, file] { m_launcher.RunAsAdministrator(file); });
+        if (auto const file = m_model.FileAt(index); m_model.IsRemovable(index) && XdgPaths::IsSince("XP") && file.isFile() && Thumbnails::IsPicture(file))
+            menu.addAction(XdgPaths::IsSince("7") ? tr("Set as desktop &background") : tr("Set as Desktop &Background"), this, [this, path = file.absoluteFilePath()] {
+                auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+                settings.Set("Desktop", "Wallpaper", path.toStdString());
+                settings.Remove("Desktop", "Slides"); // or the next one takes its place
+                settings.Save(XdgPaths::SettingsFile());
+                LoadSettings();
+            });
         if (m_model.IsTrash(index)) {
             menu.addSeparator();
             menu.addAction(tr("Empty Recycle &Bin"), this, [] { RunFileManager(QStringLiteral("--empty-trash")); })->setEnabled(TrashCan::Count() > 0);
+        }
+        if (!m_model.IsRemovable(index)) {
+            menu.addSeparator();
+            menu.addAction(tr("Create &Shortcut"), this, [this, index = QPersistentModelIndex(index)] { MakeShortcutTo(index); });
+            menu.addAction(tr("&Delete"), this, &DesktopView::MoveSelectionToTrash);
+            menu.addAction(tr("Rena&me"), this, [this, index = QPersistentModelIndex(index)] { edit(index); });
         }
         if (m_model.IsComputer(index)) {
             menu.addSeparator();
@@ -500,6 +567,14 @@ void DesktopView::contextMenuEvent(QContextMenuEvent* event)
         }
         if (m_model.IsRemovable(index)) {
             menu.addSeparator();
+            menu.addAction(tr("Cu&t"), this, [this] {
+                QStringList files;
+                for (auto const& one : selectionModel()->selectedIndexes()) {
+                    if (m_model.IsRemovable(one))
+                        files << m_model.FileAt(one).filePath();
+                }
+                FileClipboard::Set(files, true);
+            });
             menu.addAction(tr("&Copy"), this, [this] {
                 auto* data = m_model.mimeData(selectionModel()->selectedIndexes());
                 data->removeFormat(QLatin1String(DesktopModel::PlacesType));

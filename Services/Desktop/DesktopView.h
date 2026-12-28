@@ -37,6 +37,8 @@ protected:
 private:
     void Open(QModelIndex const&);
     void MoveSelectionToTrash();
+    void Remove(QList<QPersistentModelIndex> const&);
+    void MakeShortcutTo(QModelIndex const&);
     void EditName(QString const& file);
     void LoadSettings();
     void SetIconSize(int);

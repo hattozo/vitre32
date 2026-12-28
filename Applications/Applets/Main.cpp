@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //   Applets keyboard | accessibility | power [schemes | meter] | regional | fonts [FILE] | users | network |
-//       mobility | defaults | performance | cleanup | charmap | notes | sysinfo | controllers |
+//       mobility | defaults | desktop | performance | cleanup | charmap | notes | sysinfo | controllers |
 //       magnifier | printers | recorder | indexing | boot | security
 #include "Widgets.h"
 
@@ -28,6 +28,7 @@ int main(int argc, char** argv)
         { "power", "PowerOptions", [] { ShowPower(QCoreApplication::arguments().value(2)); } },
         { "regional", "RegionalOptions", ShowRegional },
         { "defaults", "DefaultPrograms", ShowDefaults },
+        { "desktop", "DisplaySettings", ShowDesktopIcons },
         { "users", "UserAccounts", ShowUsers },
         { "network", "NetworkConnections", ShowNetwork },
         { "mobility", "MobilityCenter", ShowMobility },
@@ -58,6 +59,6 @@ int main(int argc, char** argv)
         applet.show();
         return app.exec();
     }
-    std::cerr << "usage: Applets keyboard | accessibility | power | regional | fonts [FILE] | users | network | mobility | defaults | performance | cleanup | charmap | notes | sysinfo | controllers | magnifier | printers | recorder | indexing | boot | security\n";
+    std::cerr << "usage: Applets keyboard | accessibility | power | regional | fonts [FILE] | users | network | mobility | defaults | desktop | performance | cleanup | charmap | notes | sysinfo | controllers | magnifier | printers | recorder | indexing | boot | security\n";
     return 2;
 }

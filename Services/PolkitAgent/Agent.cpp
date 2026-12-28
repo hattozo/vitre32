@@ -217,22 +217,6 @@ static QString ProgramOf(QString const& pid)
     return program;
 }
 
-// Whether only an administrator could have put it there
-static PasswordDialog::Trust TrustOf(QString const& program)
-{
-    using Trust = PasswordDialog::Trust;
-    auto const real = QFileInfo(program).canonicalFilePath();
-    if (program.isEmpty() || real.isEmpty())
-        return Trust::Unidentified;
-    for (QFileInfo file(real);; file = QFileInfo(file.path())) {
-        if (file.ownerId() != 0 || (file.permissions() & QFile::WriteOther) || (file.groupId() != 0 && (file.permissions() & QFile::WriteGroup)))
-            return Trust::Unidentified;
-        if (file.isRoot())
-            break;
-    }
-    return real.startsWith(QLatin1String("/usr/")) && !real.startsWith(QLatin1String("/usr/local/")) ? Trust::System : Trust::Program;
-}
-
 // Which program asks, and its name for people
 static PasswordDialog::Request Describe(QString const& message, QString const& icon, QString const& action, QMap<QString, QString> const& details, QStringList const& administrators)
 {
@@ -248,7 +232,7 @@ static PasswordDialog::Request Describe(QString const& message, QString const& i
             program = ProgramOf(details.value(QLatin1String(key)));
     }
     auto const name = QFileInfo(program).fileName();
-    request.trust = TrustOf(program);
+    request.trust = PasswordDialog::TrustOf(program);
     request.title = name.isEmpty() ? PasswordDialog::tr("Unknown Program") : name;
     auto image = icon;
     // Of others, a name and an icon would prove nothing.

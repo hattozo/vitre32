@@ -387,6 +387,7 @@ void OrbMenu::AddMain()
         item.subtitle = title.isEmpty() ? QString() : name;
         item.hint = QString::fromStdString(entry.comment);
         item.id = QString::fromStdString(entry.id);
+        item.shortcut = ProgramShortcut::Of(entry);
         item.start = [this, entry] { m_launcher.Launch(entry); };
         shown << item.id;
         m_items << item;
@@ -451,10 +452,8 @@ void OrbMenu::AddFolder(QMenu const& menu, QString const& path, int depth, int& 
             if (action)
                 action->trigger();
         };
-        for (auto const& entry : m_launcher.Entries()) {
-            if (QString::fromStdString(entry.name) == item.text)
-                item.id = QString::fromStdString(entry.id);
-        }
+        item.shortcut = ProgramShortcut::Of(*action);
+        item.id = item.shortcut.id;
         m_items << item;
     }
 }
@@ -583,10 +582,12 @@ void OrbMenu::AddResults()
         }
     }
     for (auto const& found : programs.first(shown[0])) {
-        add(found.action->icon(), found.name, {}, {}, [action = QPointer<QAction>(found.action)] {
+        auto const shortcut = ProgramShortcut::Of(*found.action);
+        add(found.action->icon(), found.name, {}, shortcut.id, [action = QPointer<QAction>(found.action)] {
             if (action)
                 action->trigger();
         });
+        m_items.last().shortcut = shortcut;
     }
     if (isSeven && !programs.isEmpty() && !settings.isEmpty())
         heading(tr("Control Panel (%1)").arg(settings.size()));
@@ -1401,44 +1402,48 @@ bool OrbMenu::HandleKey(QKeyEvent& event)
 void OrbMenu::contextMenuEvent(QContextMenuEvent* event)
 {
     int const number = ItemAt(event->pos());
-    if (number < 0 || (m_items[number].id.isEmpty() && (m_items[number].kind != Kind::Place || !m_items[number].start)))
+    if (number < 0)
         return;
     auto const item = m_items[number];
+    if (!item.shortcut.IsValid() && item.id.isEmpty() && (item.kind != Kind::Place || !item.start))
+        return;
     auto* menu = new QMenu(this);
     menu->setAttribute(Qt::WA_DeleteOnClose);
     auto const run = [this](std::function<void()> const& start) {
         close();
         QTimer::singleShot(0, qApp, start);
     };
-    menu->setDefaultAction(menu->addAction(tr("&Open"), this, [run, item] { run(item.start); }));
-    menu->addSeparator();
-    if (item.kind == Kind::Place) {
-        if (item.properties)
+    if (item.kind == Kind::Place || !item.shortcut.IsValid()) {
+        menu->setDefaultAction(menu->addAction(tr("&Open"), this, [run, item] { run(item.start); }));
+        if (item.properties) {
+            menu->addSeparator();
             menu->addAction(tr("P&roperties"), this, [run, item] { run(item.properties); });
+        }
         menu->popup(event->globalPos());
         return;
     }
-    auto pinned = Pinned();
-    bool const isPinned = pinned.contains(item.id);
-    if (!item.subtitle.isEmpty()) {
-        menu->addAction(tr("Remove from this &list"), this, [this, name = item.text] {
-            ForgetUse(name); // "Internet" and "E-mail" go by their names
-            Fill();
-        });
-    } else {
-        menu->addAction(isPinned ? tr("&Unpin from Start Menu") : tr("P&in to Start Menu"), this, [this, id = item.id, isPinned]() mutable {
+    ProgramMenuOptions options;
+    options.open = item.start;
+    options.isPinned = Pinned().contains(item.id);
+    options.isInAllPrograms = item.kind == Kind::Row;
+    // "Internet" and "E-mail" go by their names.
+    auto const name = item.subtitle.isEmpty() ? item.id : item.text;
+    if (item.subtitle.isEmpty() && !item.id.isEmpty()) {
+        options.pin = [this, id = item.id](bool isWanted) {
             auto ids = Pinned();
-            isPinned ? void(ids.removeAll(id)) : ids.append(id);
+            ids.removeAll(id);
+            if (isWanted)
+                ids.append(id);
             SetPinned(ids);
-        });
-        if (item.kind == Kind::Program && !isPinned) {
-            menu->addSeparator();
-            menu->addAction(tr("Remove from this &list"), this, [this, id = item.id] {
-                ForgetUse(id);
-                Fill();
-            });
-        }
+        };
     }
+    if (item.kind == Kind::Program && !options.isPinned) {
+        options.removeFromList = [this, name] {
+            ForgetUse(name);
+            Fill();
+        };
+    }
+    FillProgramMenu(*menu, m_launcher, item.shortcut, options);
     menu->popup(event->globalPos());
 }
 

@@ -2,6 +2,7 @@ find_package(Qt6 REQUIRED COMPONENTS DBus Network)
 add_library(LibVitreShell STATIC
     Account.cpp
     Accounts.cpp
+    DesktopIcons.cpp
     HardwareWatcher.cpp
     Welcome.cpp
     About.cpp

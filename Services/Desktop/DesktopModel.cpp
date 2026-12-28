@@ -4,9 +4,11 @@
 #include <LibVitreCore/XdgPaths.h>
 
 #include <LibVitreCore/DesktopEntry.h>
+#include <LibVitreShell/DesktopIcons.h>
 #include <LibVitreShell/Launcher.h>
 #include <LibVitreShell/TrashCan.h>
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileSystemWatcher>
 #include <QLocale>
@@ -16,6 +18,8 @@
 #include <QStandardPaths>
 #include <QTimer>
 #include <QUrl>
+
+#include <functional>
 
 namespace Vitre {
 
@@ -60,14 +64,20 @@ void DesktopModel::Reload()
 {
     QList<Item> items;
     bool const full = TrashCan::Count() > 0;
-    items.append({ Kind::Documents, QFileInfo(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)), XdgPaths::IsSince("Vista") ? tr("Documents") : tr("My Documents"), QIcon::fromTheme(QStringLiteral("my-documents")) });
-    items.append({ Kind::Computer, QFileInfo(QStringLiteral("/")), XdgPaths::IsSince("Vista") ? tr("Computer") : tr("My Computer"), QIcon::fromTheme(QStringLiteral("my-computer")) });
-    items.append({ Kind::Trash, QFileInfo(TrashCan::HomeDirectory() + QStringLiteral("/files")), tr("Recycle Bin"),
-        QIcon::fromTheme(full ? QStringLiteral("user-trash-full") : QStringLiteral("user-trash")), full });
+    static constexpr Kind kinds[] = { Kind::Documents, Kind::Computer, Kind::Home, Kind::ControlPanel, Kind::Trash }; // as DesktopIcon has them
+    auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    for (auto const& icon : DesktopIcon::All(settings)) {
+        if (!icon.isShown)
+            continue;
+        auto const kind = kinds[std::size_t(icon.kind)];
+        bool const isTrash = kind == Kind::Trash;
+        QFileInfo const file(isTrash ? TrashCan::HomeDirectory() + QStringLiteral("/files") : icon.place.startsWith(QLatin1Char('/')) ? icon.place : QStringLiteral("/"));
+        items.append({ kind, file, icon.name, DesktopIcon::Picture(settings, icon.kind, isTrash && full), isTrash && full, icon.place });
+    }
     auto const files = QDir(Directory()).entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot, QDir::DirsFirst | QDir::Name | QDir::IgnoreCase | QDir::LocaleAware);
     for (auto const& file : files) {
         // The desktop directory may be the home directory itself.
-        Item item { Kind::File, file, file.fileName(), {} };
+        Item item { Kind::File, file, file.fileName(), {}, false, {} };
         if (Launcher::IsLauncher(file)) {
             if (auto const config = ConfigFile::Load(file.filePath().toStdString())) {
                 if (auto const entry = DesktopEntry::FromConfig(*config, file.fileName().toStdString(), QLocale().name().toStdString())) {
@@ -98,6 +108,10 @@ QString DesktopModel::KeyOf(QModelIndex const& index) const
         return QStringLiteral("/Documents"); // no file has a slash in its name
     case Kind::Computer:
         return QStringLiteral("/Computer");
+    case Kind::Home:
+        return QStringLiteral("/Home");
+    case Kind::ControlPanel:
+        return QStringLiteral("/ControlPanel");
     case Kind::Trash:
         return QStringLiteral("/Trash");
     case Kind::File:
@@ -109,6 +123,23 @@ QString DesktopModel::KeyOf(QModelIndex const& index) const
 }
 
 bool DesktopModel::IsRemovable(QModelIndex const& index) const { return KindOf(index) == Kind::File; }
+QString DesktopModel::PlaceOf(QModelIndex const& index) const { return index.isValid() ? m_items.at(index.row()).place : QString(); }
+
+static void Change(std::function<void(ConfigFile&)> const& change)
+{
+    auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    change(settings);
+    if (!settings.Save(XdgPaths::SettingsFile()))
+        QMessageBox::warning(nullptr, QCoreApplication::translate("Vitre::DesktopModel", "Desktop"), QCoreApplication::translate("Vitre::DesktopModel", "The settings could not be saved."));
+}
+
+void DesktopModel::Hide(QModelIndex const& index)
+{
+    if (!index.isValid() || IsRemovable(index))
+        return;
+    Change([id = KeyOf(index).mid(1).toStdString()](ConfigFile& settings) { settings.Set("DesktopIcons", id, "false"); });
+    Reload();
+}
 
 int DesktopModel::rowCount(QModelIndex const& parent) const { return parent.isValid() ? 0 : int(m_items.size()); }
 
@@ -121,7 +152,7 @@ QVariant DesktopModel::data(QModelIndex const& index, int role) const
     case Qt::DisplayRole:
         return item.name;
     case Qt::EditRole:
-        return item.file.fileName();
+        return item.kind == Kind::File ? item.file.fileName() : item.name;
     case Qt::ToolTipRole:
         if (IsTrash(index)) {
             int const count = TrashCan::Count();
@@ -138,6 +169,20 @@ QVariant DesktopModel::data(QModelIndex const& index, int role) const
 bool DesktopModel::setData(QModelIndex const& index, QVariant const& value, int role)
 {
     auto const name = value.toString();
+    // One that is no file: without a name, it has the usual one again.
+    if (role == Qt::EditRole && index.isValid() && !IsRemovable(index)) {
+        auto const id = KeyOf(index).mid(1).toStdString() + "Name";
+        if (name == m_items.at(index.row()).name)
+            return false;
+        Change([&](ConfigFile& settings) {
+            if (name.trimmed().isEmpty())
+                settings.Remove("DesktopIcons", id);
+            else
+                settings.Set("DesktopIcons", id, name.trimmed().toStdString());
+        });
+        Reload();
+        return true;
+    }
     if (role != Qt::EditRole || !IsRemovable(index) || name.isEmpty() || name == FileAt(index).fileName())
         return false;
     // QFile::rename() refuses to overwrite.
@@ -154,9 +199,7 @@ Qt::ItemFlags DesktopModel::flags(QModelIndex const& index) const
 {
     auto flags = QAbstractListModel::flags(index);
     if (index.isValid())
-        flags |= Qt::ItemIsDragEnabled; // at least to another place here
-    if (IsRemovable(index))
-        flags |= Qt::ItemIsEditable;
+        flags |= Qt::ItemIsDragEnabled | Qt::ItemIsEditable; // at least to another place here
     if (IsTrash(index))
         flags |= Qt::ItemIsDropEnabled;
     return flags;

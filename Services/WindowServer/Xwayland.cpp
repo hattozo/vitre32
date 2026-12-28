@@ -25,6 +25,19 @@
 
 namespace Vitre {
 
+// X11 only lets the user in who has started it. Programs that an administrator has allowed to
+// run as root ("Run as administrator") have windows here, too, and root could take them anyway.
+static void AllowRoot(char const* display)
+{
+    auto* connection = xcb_connect(display, nullptr);
+    if (!xcb_connection_has_error(connection)) {
+        static constexpr char who[] = "localuser\0root"; // the end is no part of it
+        xcb_change_hosts(connection, XCB_HOST_MODE_INSERT, 5 /* ServerInterpreted */, sizeof who - 1, reinterpret_cast<std::uint8_t const*>(who));
+        std::free(xcb_get_input_focus_reply(connection, xcb_get_input_focus(connection), nullptr));
+    }
+    xcb_disconnect(connection);
+}
+
 #if WLR_HAS_XWAYLAND
 
 namespace {
@@ -753,6 +766,7 @@ Xwayland::Xwayland(Server& server, wlr_xwayland* xwayland, std::function<void()>
         m_ready = true;
         WindowShape::Start(m_xwayland);
         m_server.GetInput().StartXPointer(m_xwayland->display_name);
+        AllowRoot(m_xwayland->display_name);
         m_clipboard = std::make_unique<XClipboard>(wl_display_get_event_loop(m_server.Display()), m_xwayland, m_server.GetInput().Seat());
         s_clipboard = m_clipboard.get();
         UpdateWorkArea();

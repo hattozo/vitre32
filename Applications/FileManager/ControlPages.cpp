@@ -731,7 +731,7 @@ int ControlPages::AddHeading(QString const& text, int y)
 void ControlPages::ArrangePersonalization()
 {
     auto const display = [](char const* tab) { return Run({ QStringLiteral("DisplaySettings"), QStringLiteral("-t"), QLatin1String(tab) }); };
-    AddPaneLinks(tr("Tasks"), { { tr("Change desktop effects"), display("effects") }, { tr("Adjust font size"), display("appearance") }, { tr("Change the login screen"), Page("LoginScreen"), true } }, tr("See also"),
+    AddPaneLinks(tr("Tasks"), { { tr("Change desktop icons"), Run({ QStringLiteral("Applets"), QStringLiteral("desktop") }) }, { tr("Change desktop effects"), display("effects") }, { tr("Adjust font size"), display("appearance") }, { tr("Change the login screen"), Page("LoginScreen"), true } }, tr("See also"),
         { { tr("Taskbar and Start Menu"), Run({ QStringLiteral("TaskbarSettings") }) }, { tr("Ease of Access"), Run({ QStringLiteral("Applets"), QStringLiteral("accessibility") }) } });
     struct Entry {
         char const* icon;
@@ -778,7 +778,7 @@ void ControlPages::ArrangeInner()
     if (left == 0)
         return;
     if (m_page == QLatin1String("Personalization")) {
-        AddPaneLinks({}, { { tr("Change mouse pointers"), Run({ QStringLiteral("MouseSettings") }) }, { tr("Change your account picture"), Page("ChangePicture") }, { tr("Change the login screen"), Page("LoginScreen"), true } }, tr("See also"),
+        AddPaneLinks({}, { { tr("Change desktop icons"), Run({ QStringLiteral("Applets"), QStringLiteral("desktop") }) }, { tr("Change mouse pointers"), Run({ QStringLiteral("MouseSettings") }) }, { tr("Change your account picture"), Page("ChangePicture") }, { tr("Change the login screen"), Page("LoginScreen"), true } }, tr("See also"),
             { { tr("Display"), Page("Display") }, { tr("Taskbar and Start Menu"), Run({ QStringLiteral("TaskbarSettings") }) }, { tr("Ease of Access Center"), Page("EaseOfAccess") } });
         return;
     }
