@@ -1,20 +1,29 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "TabletTabs.h"
 
+#include <LibVitreCore/DesktopEntry.h>
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreShell/Launcher.h>
 
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QGroupBox>
 #include <QGuiApplication>
+#include <QHBoxLayout>
 #include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
 #include <QPainter>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QScreen>
 #include <QSlider>
+#include <QSet>
 #include <QSpinBox>
+#include <QVBoxLayout>
 
 namespace Vitre {
 
@@ -77,10 +86,13 @@ MappingTab::MappingTab()
     group(tr("Pressure and Tilt"), isNew ? QRect(12, 278, 2 * width + 8, 52) : QRect(12, 168, width, 68));
     Text(this, isNew ? tr("Programs that get the pen itself:") : tr("Programs that get the pen:"), isNew ? QRect(24, 300, 190, 16) : QRect(24, 184, width - 24, 15));
     m_programs = new QComboBox(this);
-    m_programs->setGeometry(isNew ? QRect(222, 297, 230, 23) : QRect(24, 204, width - 24, 21));
+    m_programs->setGeometry(isNew ? QRect(222, 297, 148, 23) : QRect(24, 204, width - 106, 21));
     m_programs->addItems({ tr("Only drawing programs"), tr("All that know pens"), tr("None") });
     m_programs->setAccessibleName(tr("Programs that get the pen"));
     connect(m_programs, &QComboBox::activated, this, [this] { Changed(); });
+    auto* choose = new QPushButton(tr("&Choose..."), this);
+    choose->setGeometry(isNew ? QRect(377, 297, 75, 23) : QRect(width - 75, 203, 75, 23));
+    connect(choose, &QPushButton::clicked, this, &MappingTab::ChoosePrograms);
 
     group(tr("Tablet Area"), { isNew ? 12 : second, y, isNew ? 2 * width + 8 : width, isNew ? 186 : 152 });
     int const left = (isNew ? 12 : second) + 12;
@@ -112,6 +124,86 @@ MappingTab::MappingTab()
     }
 }
 
+// Each program for itself. Those that are as usual are not noted.
+void MappingTab::ChoosePrograms()
+{
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Programs That Get the Pen"));
+    dialog.resize(360, 400);
+    auto* layout = new QVBoxLayout(&dialog);
+    auto* about = new QLabel(tr("These programs get the pen itself, with its pressure and tilt. For all others it is a mouse, with press and hold, flicks and a steady pointer."));
+    about->setWordWrap(true);
+    layout->addWidget(about);
+    auto* list = new QListWidget;
+    list->setAccessibleName(tr("Programs"));
+    layout->addWidget(list);
+    auto const entries = LoadDesktopEntries();
+    PenSettings usual;
+    usual.programs = PenSettings::Programs(m_programs->currentIndex());
+    auto now = usual;
+    now.with = m_with;
+    now.without = m_without;
+    QSet<QString> known;
+    auto const add = [&](std::string const& id, QString const& name, QIcon const& icon) {
+        auto const key = QString::fromStdString(PenSettings::NameOf(entries, id));
+        if (key.isEmpty() || known.contains(key))
+            return;
+        known.insert(key);
+        auto* item = new QListWidgetItem(icon, name.isEmpty() ? key : name);
+        item->setData(Qt::UserRole, key);
+        item->setToolTip(key);
+        item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+        item->setCheckState(now.GetsPen(entries, id) ? Qt::Checked : Qt::Unchecked);
+        list->addItem(item);
+    };
+    for (auto const& entry : entries) {
+        auto const id = entry.id.ends_with(".desktop") ? entry.id.substr(0, entry.id.size() - 8) : entry.id;
+        if (!entry.hidden && !entry.terminal && !id.starts_with("org.vitre32.") && !entry.HasCategory("Settings"))
+            add(id, QString::fromStdString(entry.name), Launcher::IconFor(&entry));
+    }
+    for (auto const* names : { &m_with, &m_without }) {
+        for (auto const& name : *names)
+            add(name, {}, QIcon::fromTheme(QStringLiteral("application-x-executable")));
+    }
+    // Those in use come first.
+    for (int i = 0, first = 0; i < list->count(); ++i) {
+        if (list->item(i)->checkState() == Qt::Checked)
+            list->insertItem(first++, list->takeItem(i));
+    }
+    auto* row = new QHBoxLayout;
+    auto* other = new QLineEdit;
+    other->setPlaceholderText(tr("Another one, such as sai2.exe"));
+    other->setAccessibleName(tr("File name of another program"));
+    auto* addOther = new QPushButton(tr("&Add"));
+    addOther->setAutoDefault(false);
+    addOther->setEnabled(false);
+    row->addWidget(other);
+    row->addWidget(addOther);
+    layout->addLayout(row);
+    connect(other, &QLineEdit::textChanged, addOther, [addOther](QString const& text) { addOther->setEnabled(!text.trimmed().isEmpty()); });
+    connect(addOther, &QPushButton::clicked, &dialog, [&] {
+        now.with.push_back(PenSettings::NameOf(entries, other->text().trimmed().toStdString()));
+        add(now.with.back(), {}, QIcon::fromTheme(QStringLiteral("application-x-executable")));
+        list->scrollToBottom();
+        other->clear();
+    });
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    m_with.clear();
+    m_without.clear();
+    for (int i = 0; i < list->count(); ++i) {
+        auto const name = list->item(i)->data(Qt::UserRole).toString().toStdString();
+        bool const isWanted = list->item(i)->checkState() == Qt::Checked;
+        if (isWanted != usual.GetsPen(entries, name))
+            (isWanted ? m_with : m_without).push_back(name);
+    }
+    Changed();
+}
+
 void MappingTab::Update()
 {
     for (auto* side : m_sides)
@@ -126,6 +218,8 @@ void MappingTab::Show(PenSettings const& pen)
 {
     m_hand->setCurrentIndex(pen.isLeftHanded);
     m_programs->setCurrentIndex(int(pen.programs));
+    m_with = pen.with;
+    m_without = pen.without;
     m_pen->setChecked(!pen.isMouse);
     m_mouse->setChecked(pen.isMouse);
     m_speed->setValue(pen.mouseSpeed);
@@ -148,6 +242,8 @@ void MappingTab::Take(PenSettings& pen) const
 {
     pen.isLeftHanded = m_hand->currentIndex() == 1;
     pen.programs = PenSettings::Programs(m_programs->currentIndex());
+    pen.with = m_with;
+    pen.without = m_without;
     if (!XdgPaths::IsSince("Vista")) {
         pen.isMouse = m_mouse->isChecked();
         pen.mouseSpeed = m_speed->value();

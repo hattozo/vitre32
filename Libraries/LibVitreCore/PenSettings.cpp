@@ -2,10 +2,13 @@
 #include "PenSettings.h"
 
 #include "ConfigFile.h"
+#include "DesktopEntry.h"
 #include "XdgPaths.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <utility>
 
 namespace Vitre {
 
@@ -25,6 +28,8 @@ template<typename Settings, typename Visitor>
 void ForEach(Settings& pen, Visitor&& visit)
 {
     visit("Programs", pen.programs, PenSettings::s_programs);
+    visit("With", pen.with);
+    visit("Without", pen.without);
     visit("LowerButton", pen.lower, PenSettings::s_buttons);
     visit("UpperButton", pen.upper, PenSettings::s_buttons);
     visit("TipFeel", pen.tipFeel, 0, 6);
@@ -64,6 +69,17 @@ struct Reader {
     void operator()(char const* key, bool& value) const { value = file.GetBool(s_section, key).value_or(value); }
     void operator()(char const* key, int& value, int least, int most) const { value = std::clamp(file.GetInt(s_section, key).value_or(value), least, most); }
     void operator()(char const* key, std::string& value) const { value = file.Get(s_section, key).value_or(value); }
+    void operator()(char const* key, std::vector<std::string>& value) const
+    {
+        value.clear();
+        std::string one;
+        for (char const letter : file.Get(s_section, key).value_or("") + ',') {
+            if (letter != ',')
+                one += letter;
+            else if (!one.empty())
+                value.push_back(std::exchange(one, {}));
+        }
+    }
     template<typename Choice, std::size_t N>
     void operator()(char const* key, Choice& value, std::array<char const*, N> const& names) const
     {
@@ -79,12 +95,52 @@ struct Writer {
     static std::string Text(bool value) { return value ? "true" : "false"; }
     static std::string Text(int value) { return std::to_string(value); }
     static std::string Text(std::string const& value) { return value; }
+    static std::string Text(std::vector<std::string> const& value)
+    {
+        std::string all;
+        for (auto const& one : value)
+            all += (all.empty() ? "" : ",") + one;
+        return all;
+    }
     template<typename T>
     void operator()(char const* key, T const& value, int = 0, int = 0) const { file.Set(s_section, key, Text(value)); }
     template<typename Choice, std::size_t N>
     void operator()(char const* key, Choice const& value, std::array<char const*, N> const& names) const { file.Set(s_section, key, names[std::size_t(value)]); }
 };
 
+}
+
+std::string PenSettings::NameOf(std::vector<DesktopEntry> const& entries, std::string_view appId)
+{
+    std::string name(appId);
+    if (auto const* entry = FindEntryForWindow(entries, appId))
+        name = entry->id.ends_with(".desktop") ? entry->id.substr(0, entry->id.size() - 8) : entry->id;
+    std::erase(name, ',');
+    std::ranges::transform(name, name.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+    return name;
+}
+
+bool PenSettings::IsForDrawing(std::vector<DesktopEntry> const& entries, std::string_view appId)
+{
+    std::string name(appId);
+    std::ranges::transform(name, name.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+    // Those without a fitting category, and those of Windows
+    static constexpr std::array known { "krita", "gimp", "xournal", "rnote", "inkscape", "mypaint", "drawpile", "blender", "photoshop", "illustrator", "clipstudio", "paintstorm", "opentoonz", "aseprite", "tuxpaint", "sai2", "sai.exe", "onenote", "affinity",
+        "medibang", "firealpaca", "opencanvas", "artrage", "rebelle", "sketchbook", "corelpainter", "painter 20", "azdrawing", "azpainter", "tvpaint", "harmony", "storyboard", "zbrush", "substance", "live2d", "leonardo", "blackink", "heavypaint", "comicstudio", "retas", "styluslabs", "scrivano", "openboard", "lorien", "milton", "pencil2d", "synfig", "kolourpaint" };
+    if (std::ranges::any_of(known, [&](char const* part) { return name.find(part) != std::string::npos; }))
+        return true;
+    auto const* entry = FindEntryForWindow(entries, appId);
+    return entry && !entry->HasCategory("Viewer") && (entry->HasCategory("2DGraphics") || entry->HasCategory("RasterGraphics") || entry->HasCategory("VectorGraphics") || entry->HasCategory("3DGraphics") || entry->HasCategory("Art"));
+}
+
+bool PenSettings::GetsPen(std::vector<DesktopEntry> const& entries, std::string_view appId) const
+{
+    auto const name = NameOf(entries, appId);
+    if (std::ranges::find(with, name) != with.end())
+        return true;
+    if (std::ranges::find(without, name) != without.end())
+        return false;
+    return programs == Programs::All || (programs == Programs::Drawing && IsForDrawing(entries, appId));
 }
 
 PenSettings PenSettings::From(ConfigFile const& file)

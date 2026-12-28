@@ -517,6 +517,27 @@ TEST(ChangesTheVersionLater)
     CHECK(settings.Get("Desktop", "Wallpaper") == "/home/x/own.png");
 }
 
+TEST(ProgramsGetThePenAsChosen)
+{
+    std::vector<DesktopEntry> entries(3);
+    entries[0].id = "org.mozilla.Firefox.desktop";
+    entries[0].windowClass = "firefox";
+    entries[1].id = "Draw.desktop";
+    entries[1].categories = { "Graphics", "2DGraphics" };
+    entries[2].id = "Look.desktop";
+    entries[2].categories = { "2DGraphics", "Viewer" };
+    auto pen = PenSettings::From(ConfigFile::Parse("[Tablet]\nWith=org.mozilla.firefox,odd.exe\nWithout=krita\n"));
+    CHECK(pen.GetsPen(entries, "firefox") && pen.GetsPen(entries, "Odd.exe") && pen.GetsPen(entries, "Draw") && pen.GetsPen(entries, "clipstudiopaint.exe"));
+    CHECK(!pen.GetsPen(entries, "krita") && !pen.GetsPen(entries, "Look") && !pen.GetsPen(entries, "other") && !pen.GetsPen(entries, ""));
+    pen.programs = PenSettings::Programs::All;
+    CHECK(pen.GetsPen(entries, "other") && !pen.GetsPen(entries, "krita"));
+    pen.programs = PenSettings::Programs::None;
+    CHECK(!pen.GetsPen(entries, "Draw") && pen.GetsPen(entries, "firefox"));
+    ConfigFile file;
+    pen.WriteTo(file);
+    CHECK(file.Get("Tablet", "With") == "org.mozilla.firefox,odd.exe" && file.Get("Tablet", "Without") == "krita");
+}
+
 TEST(PenSettingsStayInTheirLimits)
 {
     auto pen = PenSettings::From(ConfigFile::Parse("[Tablet]\nTipFeel=99\nLowerButton=Scroll\nUpperButton=Rubbish\nLeft=80\nRight=20\nFlickRight=Copy\n"));

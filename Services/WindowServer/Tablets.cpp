@@ -315,25 +315,13 @@ bool Tablets::IsForPens(wlr_surface* surface) const
 {
     if (ShellProtocol::IsOwnProgram(wl_resource_get_client(surface->resource)))
         return true; // the one that shows the pressure
-    if (m_pen.programs != PenSettings::Programs::Drawing)
-        return m_pen.programs == PenSettings::Programs::All;
     auto const* toplevel = m_server.ToplevelFor(surface);
     if (!toplevel)
-        return false;
+        return m_pen.programs == PenSettings::Programs::All;
     auto const id = toplevel->AppId();
     if (auto const it = m_forPens.find(id); it != m_forPens.end())
         return it->second;
-    auto name = id;
-    std::ranges::transform(name, name.begin(), [](unsigned char c) { return char(std::tolower(c)); });
-    // Those without a fitting category, and those of Windows
-    static constexpr std::array known { "krita", "gimp", "xournal", "rnote", "inkscape", "mypaint", "drawpile", "blender", "photoshop", "illustrator", "clipstudio", "paintstorm", "opentoonz", "aseprite", "tuxpaint", "sai2", "sai.exe", "onenote", "affinity" };
-    bool is = std::ranges::any_of(known, [&](char const* part) { return name.find(part) != std::string::npos; });
-    if (!is) {
-        auto const entries = LoadDesktopEntries();
-        auto const* entry = FindEntryForWindow(entries, id);
-        is = entry && !entry->HasCategory("Viewer") && (entry->HasCategory("2DGraphics") || entry->HasCategory("RasterGraphics") || entry->HasCategory("VectorGraphics") || entry->HasCategory("3DGraphics") || entry->HasCategory("Art"));
-    }
-    return m_forPens[id] = is;
+    return m_forPens[id] = m_pen.GetsPen(LoadDesktopEntries(), id);
 }
 
 static constexpr double s_still = 0.6;           // millimeters that a hand moves even if it holds still

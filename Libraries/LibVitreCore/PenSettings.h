@@ -3,10 +3,13 @@
 
 #include <array>
 #include <string>
+#include <string_view>
+#include <vector>
 
 namespace Vitre {
 
 class ConfigFile;
+struct DesktopEntry;
 
 // What [Tablet] says about drawing tablets and their pens. The compositor follows it, and
 // Tablet Properties and Pen and Input Devices change it.
@@ -20,6 +23,9 @@ struct PenSettings {
     enum class Programs { Drawing, All, None };
     static constexpr std::array s_programs { "Drawing", "All", "None" };
     Programs programs { Programs::Drawing };
+    // What the user has chosen for single ones, by NameOf()
+    std::vector<std::string> with;
+    std::vector<std::string> without;
 
     Button lower { Button::RightClick };
     Button upper { Button::MiddleClick };
@@ -62,6 +68,12 @@ struct PenSettings {
     PenSettings(); // with the defaults of the current version
     static PenSettings From(ConfigFile const&);
     void WriteTo(ConfigFile&) const; // only what is not the default
+
+    // A program by its app id or X11 class: the name of its .desktop file if it has one
+    static std::string NameOf(std::vector<DesktopEntry> const&, std::string_view appId);
+    // Whether it can do something with a pen, by what kind of program it is
+    static bool IsForDrawing(std::vector<DesktopEntry> const&, std::string_view appId);
+    bool GetsPen(std::vector<DesktopEntry> const&, std::string_view appId) const;
 
     // What a program is told for the pressure of the pen, both 0 to 1
     static double Pressure(double pressure, int feel);

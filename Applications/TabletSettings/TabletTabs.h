@@ -108,6 +108,7 @@ protected:
 
 private:
     void Update();
+    void ChoosePrograms();
 
     QComboBox* m_hand;
     QRadioButton* m_pen;
@@ -119,6 +120,8 @@ private:
     QSpinBox* m_sides[4]; // left, top, right, bottom
     QCheckBox* m_proportions;
     QComboBox* m_programs;
+    std::vector<std::string> m_with; // programs that the user has chosen
+    std::vector<std::string> m_without;
     QList<QWidget*> m_forPen;
 };
 
