@@ -94,21 +94,24 @@ static bool CanPlay()
     return !(silent && *silent) && !Player().empty() && VolumePercent() > 0;
 }
 
-void PlayFile(fs::path const& file)
+static std::vector<std::string> CommandFor(fs::path const& file)
 {
-    if (!CanPlay())
-        return;
-    auto const& player = Player();
+    auto command = Player();
     int const percent = VolumePercent();
-    // The shell ends at once, so nobody has to wait for the player.
-    std::vector<std::string> command { "/bin/sh", "-c", "\"$@\" </dev/null >/dev/null 2>&1 &", "sh" };
-    command.insert(command.end(), player.begin(), player.end());
     // Cubic, like the volume of everything else.
-    if (player[0] == "pw-play")
+    if (command[0] == "pw-play")
         command.push_back("--volume=" + std::to_string(percent * percent / 10000.0 * percent / 100));
-    else if (player[0] == "paplay")
+    else if (command[0] == "paplay")
         command.push_back("--volume=" + std::to_string(65536 * percent / 100));
     command.push_back(file.string());
+    return command;
+}
+
+// The shell ends at once, so nobody has to wait for the player.
+static void RunInBackground(std::string const& script, std::vector<std::string> const& player)
+{
+    std::vector<std::string> command { "/bin/sh", "-c", "{ " + script + "; } </dev/null >/dev/null 2>&1 &", "sh" };
+    command.insert(command.end(), player.begin(), player.end());
     std::vector<char*> arguments;
     for (auto& argument : command)
         arguments.push_back(argument.data());
@@ -117,6 +120,39 @@ void PlayFile(fs::path const& file)
     if (::posix_spawn(&pid, arguments[0], nullptr, nullptr, arguments.data(), environ) != 0)
         return;
     while (::waitpid(pid, nullptr, 0) < 0 && errno == EINTR) { }
+}
+
+void PlayFile(fs::path const& file)
+{
+    if (CanPlay())
+        RunInBackground("\"$@\"", CommandFor(file));
+}
+
+void PlayAtStart(std::string_view event)
+{
+    auto const file = CanPlay() ? FileFor(event, CurrentScheme()) : std::nullopt;
+    if (!file)
+        return;
+    // Without a sound card, players either fail at once or play for the made-up output
+    // "auto_null", which nobody can hear. The one after that is the real one.
+    static constexpr char const* script = R"(
+output() {
+    case $1 in
+    pw-play) command -v wpctl >/dev/null || { echo any; return; }; timeout 2 wpctl inspect @DEFAULT_AUDIO_SINK@ | grep node.name ;;
+    paplay) command -v pactl >/dev/null || { echo any; return; }; timeout 2 pactl get-default-sink ;;
+    *) echo any ;;
+    esac
+}
+tries=0
+while [ $tries -lt 80 ]; do
+    case $(output "$1") in
+    "" | *auto_null*) ;;
+    *) "$@" && exit ;;
+    esac
+    tries=$((tries + 1))
+    sleep 0.25
+done)";
+    RunInBackground(script, CommandFor(*file));
 }
 
 void Play(std::string_view event)

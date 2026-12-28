@@ -408,7 +408,7 @@ int RunComponents(char const* self)
             start(component);
     }
     // In Windows Vista, that of the start is heard with the pearl of the login screen.
-    Sound::Play(XdgPaths::IsSince("Vista") ? "WindowsLogon" : "SystemStart");
+    Sound::PlayAtStart(XdgPaths::IsSince("Vista") ? "WindowsLogon" : "SystemStart");
     // Nothing that is there could tell that these are not.
     if (!std::getenv("VITRE_NESTED"))
         Start({ programs / "MissingParts", "--at-start" });

@@ -27,6 +27,9 @@ std::optional<std::filesystem::path> Find(std::string const& file);
 int VolumePercent();
 
 void Play(std::string_view event);
+// For the start of a session, when the sound card may not be there yet: waits for it for up
+// to 20 seconds, in the background.
+void PlayAtStart(std::string_view event);
 // Also says how long it takes, for those who must wait: none if there is
 // nothing to hear, and never more than six seconds.
 std::chrono::milliseconds PlayAtEnd(std::string_view event);

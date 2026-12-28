@@ -12,12 +12,14 @@
 #include <LibVitreCore/SysInfo.h>
 #include <LibVitreCore/XdgPaths.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <csignal>
 #include <cstdlib>
 #include <tuple>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <poll.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -387,6 +389,48 @@ TEST(SoundsKnowTheirLength)
     std::ofstream(path) << "RIFF";
     CHECK(Sound::LengthOf(path).count() == 0);
     std::filesystem::remove(path);
+}
+
+TEST(TheSoundOfTheStartWaitsForTheSoundCard)
+{
+    TempDir directory;
+    auto const program = [&](char const* name, char const* text) {
+        auto const path = directory.path / name;
+        std::ofstream(path) << "#!/bin/sh\ncd " << directory.path << "\n" << text;
+        ::chmod(path.c_str(), 0755);
+    };
+    // Nothing at first, then an output that nobody hears, then one that fails once
+    program("wpctl", "echo x >> asked\ncase $(wc -l < asked) in 1|2) exit 1;; 3) echo 'node.name = \"auto_null\"';; *) echo 'node.name = \"alsa\"';; esac\n");
+    program("pw-play", "echo \"$(wc -l < asked) $*\" >> played\n[ $(wc -l < played) -ge 2 ]\n");
+    fs::create_directories(directory.path / "SoundSchemes");
+    fs::create_directories(directory.path / "Sounds");
+    std::ofstream(directory.path / "SoundSchemes/Windows Default.ini") << "[Sounds]\nSystemStart=a b.wav\n";
+    std::ofstream(directory.path / "Sounds/a b.wav") << "x";
+    std::vector<std::tuple<char const*, std::string, bool>> before;
+    auto const set = [&](char const* name, std::string const& value) {
+        auto const* old = std::getenv(name);
+        before.emplace_back(name, old ? old : "", old != nullptr);
+        ::setenv(name, value.c_str(), 1);
+    };
+    set("PATH", directory.path.string() + ":" + std::getenv("PATH"));
+    set("VITRE_NO_SOUNDS", "");
+    set("VITRE_RES_DIR", directory.path.string());
+    set("XDG_CONFIG_HOME", directory.path.string());
+    set("XDG_DATA_HOME", directory.path.string());
+    Sound::PlayAtStart("SystemStart");
+    std::string played;
+    for (int i = 0; i < 100 && std::count(played.begin(), played.end(), '\n') < 2; ++i) {
+        ::usleep(50000);
+        std::ifstream in(directory.path / "played");
+        played.assign(std::istreambuf_iterator<char>(in), {});
+    }
+    ::usleep(600000); // it doesn't go on
+    std::ifstream in(directory.path / "played");
+    played.assign(std::istreambuf_iterator<char>(in), {});
+    auto const line = " --volume=1.000000 " + (directory.path / "Sounds/a b.wav").string() + "\n";
+    CHECK(played == "4" + line + "5" + line);
+    for (auto const& [name, value, wasSet] : before)
+        wasSet ? ::setenv(name, value.c_str(), 1) : ::unsetenv(name);
 }
 
 TEST(ReadsGraphicsCards)
