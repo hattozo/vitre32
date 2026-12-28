@@ -367,7 +367,7 @@ add_test(NAME TestShot
 set_tests_properties(TestShot PROPERTIES TIMEOUT 60
     ENVIRONMENT "VITRE_TEST_SCREENS=2;VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins;QT_QPA_PLATFORM=wayland;QT_QPA_PLATFORMTHEME=vitre32;QT_FORCE_STDERR_LOGGING=1")
 
-pkg_check_modules(TestXcb REQUIRED IMPORTED_TARGET xcb xcb-shape xcb-xfixes)
+pkg_check_modules(TestXcb REQUIRED IMPORTED_TARGET xcb xcb-shape xcb-xfixes xcb-xinput)
 vitre_add_test_client(TestXwayland WindowServer/TestXwayland.cpp)
 target_link_libraries(TestXwayland PRIVATE PkgConfig::TestXcb)
 add_test(NAME TestXwayland

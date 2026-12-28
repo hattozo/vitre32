@@ -17,6 +17,7 @@
 #include <xcb/shape.h>
 #include <xcb/xcb.h>
 #include <xcb/xfixes.h>
+#include <xcb/xinput.h>
 
 using namespace Vitre::Test;
 
@@ -351,6 +352,67 @@ TEST(EditorsThatDrawSlowlyTurnTheCamera)
     CHECK(std::abs(moved - 600) <= 40);
     client.Button(BTN_RIGHT, false);
 }
+
+// All programs of X11 are one client of the compositor, which it has started itself. A
+// program for drawing among them still gets the pen with its pressure, and all others a mouse.
+static double PressureIn(char const* program)
+{
+    Client client;
+    client.StartInput();
+    X11 x11;
+    WaitForEmptyDesktop(client);
+    static constexpr int X = 640 - 150, Y = 360 - 100;
+    auto const window = x11.Create(program, Green, 0, 0, 300, 200, false, [&](xcb_window_t created) {
+        auto names = std::string(program) + '\0' + program + '\0';
+        xcb_change_property(x11.connection, XCB_PROP_MODE_REPLACE, created, XCB_ATOM_WM_CLASS, XCB_ATOM_STRING, 8, std::uint32_t(names.size()), names.data());
+    });
+    CHECK(WaitForPixel(client, x11, X + 150, Y + 100, Green));
+    std::free(xcb_input_xi_query_version_reply(x11.connection, xcb_input_xi_query_version(x11.connection, 2, 2), nullptr));
+    struct {
+        xcb_input_event_mask_t head;
+        std::uint32_t mask;
+    } const wanted { { XCB_INPUT_DEVICE_ALL, 1 }, XCB_INPUT_XI_EVENT_MASK_MOTION | XCB_INPUT_XI_EVENT_MASK_BUTTON_PRESS };
+    xcb_input_xi_select_events(x11.connection, window, 1, &wanted.head);
+    std::free(xcb_get_input_focus_reply(x11.connection, xcb_get_input_focus(x11.connection), nullptr));
+    std::ofstream pen(std::string(std::getenv("XDG_RUNTIME_DIR")) + "/tablet");
+    auto const tell = [&](std::string const& line) { pen << line << std::endl; };
+    tell("in");
+    tell("move " + std::to_string(X + 100) + ' ' + std::to_string(Y + 100));
+    tell("tip 1");
+    bool isPressed = false;
+    double most = 0;
+    for (int i = 1; i <= 20; ++i) {
+        tell("move " + std::to_string(X + 100 + 4 * i) + ' ' + std::to_string(Y + 100) + ' ' + std::to_string(i / 25.0));
+        ::usleep(10000);
+    }
+    client.WaitFor([&] {
+        while (auto* event = xcb_poll_for_event(x11.connection)) {
+            auto const* generic = reinterpret_cast<xcb_ge_generic_event_t*>(event);
+            if ((event->response_type & 0x7f) == XCB_GE_GENERIC && (generic->event_type == XCB_INPUT_MOTION || generic->event_type == XCB_INPUT_BUTTON_PRESS)) {
+                auto const* moved = reinterpret_cast<xcb_input_button_press_event_t const*>(event);
+                isPressed = isPressed || generic->event_type == XCB_INPUT_BUTTON_PRESS;
+                auto const* mask = xcb_input_button_press_valuator_mask(moved);
+                auto const* value = xcb_input_button_press_axisvalues(moved);
+                for (int axis = 0; axis < 32 * xcb_input_button_press_valuator_mask_length(moved); ++axis) {
+                    if (!(mask[axis / 32] >> (axis % 32) & 1))
+                        continue;
+                    if (axis == 2) // the third one is the pressure
+                        most = std::max(most, value->integral / 65535.0);
+                    ++value;
+                }
+            }
+            std::free(event);
+        }
+        return isPressed && most > 0.75;
+    });
+    tell("tip 0");
+    tell("out");
+    CHECK(isPressed);
+    return most;
+}
+
+TEST(DrawsWithThePressureOfAPen) { CHECK(std::abs(PressureIn("krita") - 0.8) < 0.03); }
+TEST(OthersGetAMouseForAPen) { CHECK(PressureIn("Plain") == 0); }
 
 TEST(TurnsTheCameraWithAPen) { TurnTheCamera(false, true); }
 TEST(GamesTurnTheCamera) { TurnTheCamera(true); }

@@ -446,6 +446,10 @@ bool ShellProtocol::IsOwnProgram([[maybe_unused]] wl_client* client, [[maybe_unu
 #ifdef __linux__
     pid_t pid = 0;
     wl_client_get_credentials(client, &pid, nullptr, nullptr);
+    // This one has made the connection of Xwayland itself, and with it that of all programs
+    // of X11.
+    if (pid == ::getpid())
+        return false;
     std::error_code ec;
     auto const own = std::filesystem::read_symlink("/proc/self/exe", ec);
     auto const other = std::filesystem::read_symlink("/proc/" + std::to_string(pid) + "/exe", ec);
