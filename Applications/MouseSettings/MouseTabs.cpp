@@ -10,11 +10,13 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDateTime>
+#include <QDialog>
 #include <QGroupBox>
 #include <QLabel>
 #include <QListWidget>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPushButton>
 #include <QRadioButton>
 #include <QSignalBlocker>
 #include <QSlider>
@@ -73,6 +75,46 @@ void ButtonsTab::ArrangeLikeXp()
     m_speed->setTickInterval(1);
     Text(this, tr("Fast"), 216, 194, 35);
     m_test = Text(this, {}, 301, 165, 58, 60);
+    (new QGroupBox(tr("ClickLock"), this))->setGeometry(13, 240, 355, 105);
+    m_clickLock = new QCheckBox(tr("&Turn on ClickLock"), this);
+    m_clickLock->setGeometry(24, 259, 200, 17);
+    auto* time = new QPushButton(tr("S&ettings..."), this);
+    time->setGeometry(266, 255, 93, 23);
+    time->setAutoDefault(false);
+    time->setEnabled(false);
+    connect(m_clickLock, &QCheckBox::toggled, time, &QWidget::setEnabled);
+    connect(m_clickLock, &QCheckBox::clicked, this, &SettingsTab::Modified);
+    connect(time, &QPushButton::clicked, this, &ButtonsTab::ChooseLockTime);
+    words(tr("Enables you to highlight or drag without holding down the mouse button. To set, briefly press the mouse button. To release, click the mouse button again."), 282, 320);
+}
+
+// How long the button has to be down before it stays down
+void ButtonsTab::ChooseLockTime()
+{
+    static constexpr int shortest = 200;
+    static constexpr int step = 200;
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Settings for ClickLock"));
+    dialog.setFixedSize(280, 140);
+    Text(&dialog, {}, 18, 14, 32, 32)->setPixmap(QIcon::fromTheme(QStringLiteral("clicklock"), QIcon::fromTheme(QStringLiteral("input-mouse"))).pixmap(32, 32));
+    auto* text = Text(&dialog, tr("Adjust how long you need to hold down a mouse or trackball button before your click is \"locked.\""), 48, 14, 222, 40);
+    text->setWordWrap(true);
+    Text(&dialog, tr("Short"), 62, 61, 30);
+    auto* slider = Slider(&dialog, 90, 56, 110, 10, tr("Time"));
+    slider->setTickInterval(1);
+    slider->setValue((m_lockTime - shortest) / step);
+    Text(&dialog, tr("Long"), 204, 61, 40);
+    auto* ok = new QPushButton(tr("OK"), &dialog);
+    ok->setGeometry(118, 107, 75, 23);
+    ok->setDefault(true);
+    auto* cancel = new QPushButton(tr("Cancel"), &dialog);
+    cancel->setGeometry(198, 107, 75, 23);
+    connect(ok, &QPushButton::clicked, &dialog, &QDialog::accept);
+    connect(cancel, &QPushButton::clicked, &dialog, &QDialog::reject);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    m_lockTime = shortest + slider->value() * step;
+    Q_EMIT Modified();
 }
 
 ButtonsTab::ButtonsTab()
@@ -196,6 +238,8 @@ void ButtonsTab::Load(ConfigFile const& settings)
     bool const isLeftHanded = settings.GetBool(s_section, "LeftHanded").value_or(false);
     if (m_switch) {
         m_switch->setChecked(isLeftHanded);
+        m_clickLock->setChecked(settings.GetBool(s_section, "ClickLock").value_or(false));
+        m_lockTime = std::clamp(settings.GetInt(s_section, "ClickLockTime").value_or(1200), 200, 2200);
     } else {
         (isLeftHanded ? m_left : m_right)->setChecked(true);
         (settings.GetBool("FileManager", "SingleClick").value_or(false) ? m_single : m_double)->setChecked(true);
@@ -208,6 +252,10 @@ void ButtonsTab::Save(ConfigFile& settings)
     settings.Set(s_section, "LeftHanded", IsLeftHanded() ? "true" : "false");
     if (m_single)
         settings.Set("FileManager", "SingleClick", m_single->isChecked() ? "true" : "false");
+    if (m_clickLock) {
+        settings.Set(s_section, "ClickLock", m_clickLock->isChecked() ? "true" : "false");
+        settings.Set(s_section, "ClickLockTime", std::to_string(m_lockTime));
+    }
     settings.Set(s_section, "DoubleClickTime", std::to_string(Time()));
 }
 

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "FileTiles.h"
 
+#include "FilmPreview.h"
+
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreShell/FileModel.h>
@@ -21,7 +23,14 @@ static constexpr int s_picture = 96; // with its edge
 
 FileTiles::FileTiles(QWidget* parent)
     : QListView(parent)
+    , m_preview(new FilmPreview(this))
 {
+    m_preview->hide();
+    connect(m_preview, &FilmPreview::StepWanted, this, &FileTiles::Step);
+    connect(m_preview, &FilmPreview::OpenWanted, this, [this] {
+        if (currentIndex().isValid())
+            Q_EMIT activated(currentIndex());
+    });
     setItemDelegate(new TileCells(*this));
     setViewMode(IconMode);
     setMovement(Snap);
@@ -35,10 +44,82 @@ FileTiles::FileTiles(QWidget* parent)
 void FileTiles::SetLook(Look look)
 {
     m_look = look;
+    bool const isFilm = look == Look::Filmstrip;
+    m_preview->setVisible(isFilm);
+    setWrapping(!isFilm);
+    setVerticalScrollBarPolicy(isFilm ? Qt::ScrollBarAlwaysOff : Qt::ScrollBarAsNeeded);
+    setHorizontalScrollMode(ScrollPerPixel);
+    setViewportMargins(0, isFilm ? std::max(60, height() - 2 * frameWidth() - FilmPreview::Strip) : 0, 0, 0);
     setIconSize(look == Look::Tiles ? QSize(48, 48) : QSize(s_picture, s_picture));
     setGridSize(look == Look::Tiles ? s_tile : s_thumbnail);
     scheduleDelayedItemsLayout();
     viewport()->update();
+}
+
+void FileTiles::resizeEvent(QResizeEvent* event)
+{
+    QListView::resizeEvent(event);
+    if (m_look != Look::Filmstrip)
+        return;
+    int const above = std::max(60, height() - 2 * frameWidth() - FilmPreview::Strip);
+    if (viewportMargins().top() != above)
+        setViewportMargins(0, above, 0, 0);
+    m_preview->setGeometry(frameWidth(), frameWidth(), width() - 2 * frameWidth(), above);
+}
+
+void FileTiles::SetBackground(QPixmap const& picture)
+{
+    if (picture.cacheKey() == m_background.cacheKey())
+        return;
+    m_background = picture;
+    viewport()->update();
+}
+
+void FileTiles::paintEvent(QPaintEvent* event)
+{
+    if (!m_background.isNull()) {
+        QPainter painter(viewport());
+        painter.setCompositionMode(QPainter::CompositionMode_Multiply); // its white is that of the view
+        painter.fillRect(viewport()->rect(), palette().color(QPalette::Base));
+        painter.drawPixmap(viewport()->width() - m_background.width(), viewport()->height() - m_background.height(), m_background);
+    }
+    QListView::paintEvent(event);
+}
+
+void FileTiles::scrollContentsBy(int dx, int dy)
+{
+    QListView::scrollContentsBy(dx, dy);
+    // The picture in the corner stays where it is.
+    if (!m_background.isNull())
+        viewport()->update();
+}
+
+void FileTiles::ShowChosen()
+{
+    if (m_look != Look::Filmstrip)
+        return;
+    auto index = currentIndex();
+    if (!index.isValid() && model()) {
+        // At first, the first picture
+        for (int row = 0; row < model()->rowCount(rootIndex()); ++row) {
+            index = model()->index(row, 0, rootIndex());
+            if (Thumbnails::IsPicture(QFileInfo(index.data(QFileSystemModel::FilePathRole).toString())))
+                break;
+        }
+    }
+    m_preview->SetPicture(QFileInfo(index.data(QFileSystemModel::FilePathRole).toString()));
+}
+
+void FileTiles::Step(int by)
+{
+    int const count = model() ? model()->rowCount(rootIndex()) : 0;
+    if (!count)
+        return;
+    // Over the last one to the first
+    int const now = currentIndex().isValid() ? currentIndex().row() : by > 0 ? -1 : 0;
+    auto const next = model()->index((now + by + count) % count, 0, rootIndex());
+    setCurrentIndex(next);
+    scrollTo(next);
 }
 
 TileCells::TileCells(FileTiles& view)

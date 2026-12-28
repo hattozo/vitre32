@@ -1,29 +1,22 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Widgets.h"
 
-#include <LibVitreCore/ForEdition.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreShell/Launcher.h>
-#include <LibVitreShell/RootDialog.h>
 
-#include <QCheckBox>
 #include <QCoreApplication>
-#include <QFileInfo>
 #include <QGroupBox>
 #include <QHeaderView>
 #include <QInputDialog>
 #include <QMessageBox>
 #include <QRegularExpression>
 #include <QStandardPaths>
-#include <QTemporaryFile>
 #include <QTimer>
 #include <QTreeWidget>
 
 #include <grp.h>
 #include <pwd.h>
 #include <unistd.h>
-
-#include <utility>
 
 namespace Vitre {
 
@@ -160,48 +153,6 @@ private:
     QString m_me;
 };
 
-// How to log on, which only Windows XP lets one choose
-class LogonTab final : public SettingsTab {
-    Q_OBJECT
-public:
-    LogonTab()
-    {
-        Picture(this, "system-users", 14, 12);
-        Text(this, tr("Select logon and logoff options."), 60, 20, 300);
-        m_welcome = new QCheckBox(tr("&Use the Welcome screen"), this);
-        m_welcome->setGeometry(14, 60, 340, 17);
-        auto bold = m_welcome->font();
-        bold.setBold(true);
-        m_welcome->setFont(bold);
-        Text(this, tr("By using the Welcome screen, you can simply click your account name to log on. If you turn off this feature, the classic logon prompt asks for your user name instead. This also decides how a locked screen looks."), 32, 80, 330, 70);
-        connect(m_welcome, &QCheckBox::toggled, this, &LogonTab::Modified);
-    }
-    void Load(ConfigFile const& settings) override
-    {
-        QSignalBlocker const blocker(this);
-        m_before = settings.GetBool("Shell", "WelcomeScreen").value_or(true);
-        m_welcome->setChecked(m_before);
-    }
-    void Save(ConfigFile& settings) override
-    {
-        bool const now = m_welcome->isChecked();
-        if (std::exchange(m_before, now) == now)
-            return;
-        settings.Set("Shell", "WelcomeScreen", now ? "true" : "false");
-        // The login screen has settings of its own, which belong to root.
-        if (!QFileInfo::exists(QStringLiteral("/usr/local/share/Vitre32/Login/Vitre32/Settings.ini")))
-            return;
-        QTemporaryFile copy;
-        if (!copy.open() || !settings.Save(copy.fileName().toStdString()))
-            return;
-        RootDialog::Run(this, tr("User Accounts"), tr("change the login screen"), { QCoreApplication::applicationDirPath() + QStringLiteral("/ImportWindows"), QStringLiteral("--share-settings"), copy.fileName() });
-    }
-
-private:
-    QCheckBox* m_welcome;
-    bool m_before { true };
-};
-
 }
 
 void ShowUsers()
@@ -212,12 +163,14 @@ void ShowUsers()
         QTimer::singleShot(0, qApp, &QCoreApplication::quit);
         return;
     }
-    auto* window = new SettingsWindow(ForEdition(UsersTab::tr("Users and Passwords"), UsersTab::tr("User Accounts"), UsersTab::tr("User Accounts")));
+    if (XdgPaths::Edition() == "XP") {
+        ShowUsersOfXp(QCoreApplication::arguments().value(2));
+        return;
+    }
+    auto* window = new SettingsWindow(UsersTab::tr("Users and Passwords"));
     window->setAttribute(Qt::WA_DeleteOnClose);
     window->SetSize(398, 443);
     window->AddTab(new UsersTab, UsersTab::tr("Users"), QStringLiteral("users"));
-    if (XdgPaths::Edition() == "XP")
-        window->AddTab(new LogonTab, LogonTab::tr("Logon"), QStringLiteral("logon"));
     window->show();
 }
 

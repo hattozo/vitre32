@@ -1023,6 +1023,36 @@ void Apply(Client& client, std::vector<std::array<char const*, 3>> const& values
 
 }
 
+TEST(ClickLock)
+{
+    Client client;
+    client.StartInput();
+    TestWindow window(client, "Lock", Green);
+    Apply(client, { { "Mouse", "ClickLock", "true" }, { "Mouse", "ClickLockTime", "200" } });
+    auto const isAt = [&](int x) { return client.Screenshot()->At(x, Y + 20) == Green; };
+    CHECK(client.WaitFor([&] { return isAt(X + 20); }));
+    // A short press is only a click.
+    client.MovePointer(X + 60, TitleY);
+    client.Button(BTN_LEFT, true);
+    client.Button(BTN_LEFT, false);
+    client.MovePointer(X + 60 + 200, TitleY);
+    CHECK(isAt(X + 20));
+    client.time += 1000;
+    // A long one holds the title until the next click.
+    client.MovePointer(X + 60, TitleY);
+    client.Button(BTN_LEFT, true);
+    client.time += 400;
+    client.Button(BTN_LEFT, false);
+    client.MovePointer(X + 60 + 200, TitleY);
+    client.Button(BTN_LEFT, true);
+    client.Button(BTN_LEFT, false);
+    CHECK(client.WaitFor([&] { return !isAt(X + 20) && isAt(X + 220); }));
+    client.MovePointer(X + 60, TitleY);
+    client.Sync();
+    CHECK(isAt(X + 220));
+    Apply(client, {});
+}
+
 TEST(StickyKeys)
 {
     Client client;

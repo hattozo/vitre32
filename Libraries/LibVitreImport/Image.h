@@ -29,6 +29,13 @@ struct Image {
 Image ReadDib(Bytes, bool masked = false, std::size_t pixels = 0);
 Image ReadBmp(Bytes);
 Image ReadPng(Bytes);
+// One of the 3D Maze, which packs them in a way of its own
+struct PackedTexture {
+    Image picture;
+    Image places; // the number of the color of each point, as gray
+    Image colors; // all 256, beside each other
+};
+PackedTexture ReadPackedTexture(Bytes);
 // With a soft shadow to the lower right, and room for it on all sides.
 Image WithShadow(Image const&);
 void WritePng(Image const&, std::filesystem::path const&);

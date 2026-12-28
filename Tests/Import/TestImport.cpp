@@ -3,6 +3,7 @@
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreImport/BitmapFont.h>
+#include <LibVitreImport/Character.h>
 #include <LibVitreImport/FontWidths.h>
 #include <LibVitreImport/Image.h>
 #include <LibVitreImport/Importer.h>
@@ -1193,4 +1194,146 @@ TEST(PutsAPreparedImportIntoPlace)
     CHECK(UsePrepared() && std::filesystem::exists(directory.Path() / "Vitre32/Windows/XP/new") && !std::filesystem::exists(directory.Path() / "Vitre32/Windows/XP/old"));
     CHECK(!UsePrepared());
     before.empty() ? ::unsetenv("XDG_DATA_HOME") : ::setenv("XDG_DATA_HOME", before.c_str(), 1);
+}
+
+namespace {
+
+// Broken files may be refused, but nothing else may happen.
+template<typename Read>
+void Break(std::vector<std::uint8_t> const& good, Read read)
+{
+    for (std::size_t size = 0; size < good.size(); size += 1 + size / 40) {
+        try {
+            read(std::vector<std::uint8_t>(good.begin(), good.begin() + std::ptrdiff_t(size)));
+        } catch (Error const&) {
+        }
+    }
+    std::mt19937 random(7);
+    for (int i = 0; i < 4000; ++i) {
+        auto broken = good;
+        for (int k = 0; k < 1 + i % 4; ++k)
+            broken[random() % broken.size()] = std::uint8_t(random() % 3 == 0 ? 0xff : random());
+        try {
+            read(broken);
+        } catch (Error const&) {
+        }
+    }
+}
+
+std::vector<std::uint8_t> MadeUpTexture()
+{
+    Writer file;
+    file.U32(0xa0a1a2a3).U32(4).U32(3).U32(8).U32(1).U32(0);
+    for (unsigned i = 0; i < 256; ++i)
+        file.U32(i == 9 ? 0x00ff00ff : 0xff000000 | i * 0x010203);
+    // The lowest row first: four of a color, then two and a jump, then as they are
+    file.U8(4).U8(1);
+    file.U8(2).U8(2).U8(0).U8(2).U8(1).U8(0).U8(1).U8(9);
+    file.U8(0).U8(6).U8(3).U8(4).U8(5).U8(6).U8(0).U8(1);
+    return file.data;
+}
+
+std::vector<std::uint8_t> MadeUpCharacter()
+{
+    auto const text = [](Writer& file, std::string_view words) {
+        file.U32(std::uint32_t(words.size()));
+        if (!words.empty())
+            file.Wide(words, words.size() + 1);
+    };
+    Writer file;
+    file.U32(0xabcdabc3).PadTo(36);
+    auto const place = [&](std::size_t entry, std::size_t from) {
+        file.Put32(entry, std::uint32_t(from));
+        file.Put32(entry + 4, std::uint32_t(file.data.size() - from));
+    };
+    auto const info = file.data.size();
+    file.U32(0x20001).U32(0).U32(0).PadTo(info + 28).U16(4).U16(2).U8(0).U32(0).U32(0);
+    file.U32(3).U32(0x000000).U32(0x0000ff).U32(0x00ff00);
+    place(4, info);
+    auto const names = file.data.size();
+    file.U16(1).U16(0x409);
+    text(file, "Rex");
+    text(file, "A dog");
+    text(file, "");
+    place(info + 4, names);
+    // Two pictures, of which the second is packed
+    std::array<std::size_t, 2> pictures {};
+    std::array<std::size_t, 2> ends {};
+    pictures[0] = file.data.size();
+    file.U8(0).U16(4).U16(2).U8(0).U32(8).U8(1).U8(1).U8(1).U8(1).U8(0).U8(0).U8(1).U8(1).U32(0).U32(0);
+    ends[0] = file.data.size();
+    pictures[1] = file.data.size();
+    // Nine bits for each of four points that are there as they are
+    std::vector<std::uint8_t> packed { 0 };
+    std::uint64_t bits = 0;
+    for (int i = 0; i < 4; ++i)
+        bits |= std::uint64_t(2) << (i * 9 + 1);
+    for (int i = 0; i < 6; ++i)
+        packed.push_back(std::uint8_t(bits >> 8 * i));
+    file.U8(0).U16(2).U16(1).U8(1).U32(std::uint32_t(packed.size())).Add(packed).U32(0).U32(0);
+    ends[1] = file.data.size();
+    auto const list = file.data.size();
+    file.U32(2);
+    for (std::size_t i = 0; i < 2; ++i)
+        file.U32(std::uint32_t(pictures[i])).U32(std::uint32_t(ends[i] - pictures[i])).U32(0);
+    place(20, list);
+    auto const sound = file.data.size();
+    file.Text("RIFF");
+    auto const sounds = file.data.size();
+    file.U32(1).U32(std::uint32_t(sound)).U32(4).U32(0);
+    place(28, sounds);
+    auto const motion = file.data.size();
+    text(file, "Greet");
+    file.U8(2);
+    text(file, "");
+    file.U16(2);
+    file.U16(2).U32(1).U16(1).U16(0).U32(0).U16(0).U16(0); // the packed one in front
+    file.U16(0).U16(10).U16(0xffff).U8(1).U16(1).U16(50).U8(0);
+    file.U16(0).U16(0xffff).U16(5).U16(0xffff).U8(0).U8(0);
+    auto const motionEnd = file.data.size();
+    auto const motions = file.data.size();
+    file.U32(1);
+    text(file, "GREET");
+    file.U32(std::uint32_t(motion)).U32(std::uint32_t(motionEnd - motion));
+    place(12, motions);
+    return file.data;
+}
+
+}
+
+TEST(ReadsTexturesOfTheMaze)
+{
+    auto const file = MadeUpTexture();
+    auto const texture = ReadPackedTexture(file);
+    CHECK(texture.picture.width == 4 && texture.picture.height == 3);
+    CHECK((texture.places.At(0, 2) & 255) == 1 && (texture.places.At(3, 2) & 255) == 1);
+    CHECK((texture.places.At(1, 1) & 255) == 2 && (texture.places.At(2, 1) & 255) == 0 && (texture.places.At(3, 1) & 255) == 9);
+    CHECK((texture.places.At(0, 0) & 255) == 3 && (texture.places.At(3, 0) & 255) == 6);
+    CHECK(texture.picture.At(0, 0) == (0xff000000 | 3 * 0x010203) && texture.picture.At(3, 1) == 0x00ff00ff);
+    CHECK(texture.colors.width == 256 && texture.colors.At(2, 0) == 0xff020406);
+    Break(file, [](std::vector<std::uint8_t> const& broken) { (void)ReadPackedTexture(broken); });
+}
+
+TEST(ReadsFigures)
+{
+    auto const file = MadeUpCharacter();
+    try {
+        auto const dog = ReadCharacter(file);
+        CHECK(dog.name == "Rex" && dog.description == "A dog");
+        CHECK(dog.width == 4 && dog.height == 2 && dog.sounds.size() == 1 && dog.images.size() == 1);
+        CHECK(dog.motions.size() == 1 && dog.motions[0].name == "Greet" && dog.motions[0].frames.size() == 2);
+        auto const& first = dog.motions[0].frames[0];
+        CHECK(first.image == 0 && first.sound == 0 && first.milliseconds == 100 && first.exit == -1);
+        CHECK(first.branches.size() == 1 && first.branches[0].frame == 1 && first.branches[0].percent == 50);
+        CHECK(dog.motions[0].frames[1].image == -1 && dog.motions[0].frames[1].sound == -1);
+        // From the bottom up: the upper row has two points at the right, with the other
+        // picture over the third
+        auto const& image = dog.images[0];
+        CHECK((image.At(0, 0) >> 24) == 0 && (image.At(3, 0) >> 24) == 255 && (image.At(0, 1) >> 24) == 255);
+        CHECK(image.At(1, 0) != image.At(3, 0) && (image.At(1, 0) >> 24) == 255);
+    } catch (Error const& error) {
+        std::cerr << error.what() << '\n';
+        CHECK(false);
+    }
+    Break(file, [](std::vector<std::uint8_t> const& broken) { (void)ReadCharacter(broken); });
 }

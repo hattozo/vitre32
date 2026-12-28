@@ -29,12 +29,14 @@ class QVideoSink;
 namespace Vitre {
 
 class MediaLibrary;
+class NineWindow;
 class NowPlaying;
 class PlayerFoot;
 class SevenLibrary;
 
 // Plays music, videos and MIDI files, one after the other. It looks like the
-// Windows Media Player 6.4 of Windows 2000, or like version 11 in Windows Vista. Music
+// Windows Media Player 6.4 of Windows 2000, like version 9 in Windows XP, or like version
+// 11 in Windows Vista. Music
 // has a visualization.
 class PlayerWindow final : public QMainWindow {
     Q_OBJECT
@@ -48,6 +50,7 @@ public:
 
     // Several files, or a playlist, become the playlist.
     void Open(QStringList const& files);
+    void GoTo(qint64 position) { m_begin = position; } // as soon as it plays
     // As soon as the size of a video is known, or else it would grow out of the screen
     void ShowWhenReady();
     void SetLoop(Loop loop) { m_loop = loop; }
@@ -70,6 +73,12 @@ private:
     void CreateActions();
     QWidget* MakeVistaWindow();
     void MakeSevenLibrary(); // the page of the version 12
+    void MakeNineWindow();
+    void ShowNineFrame(bool);
+    void UpdateNine();
+    void Arrange(QStringList const& files, int current); // the playlist, while it is played
+    void FillList();
+    void UseOtherLook();
     void SavePlaylist();
     void ShowPage(bool library);
     void OpenNowMenu(QPoint);
@@ -121,6 +130,8 @@ private:
     PlayerFoot* m_foot { nullptr };
     MediaLibrary* m_library { nullptr };
     SevenLibrary* m_seven { nullptr };
+    NineWindow* m_nine { nullptr }; // all of it, in Windows XP
+    qint64 m_begin { 0 };
     NowPlaying* m_now { nullptr }; // instead of the foot, while something is played
     QWidget* m_stage { nullptr };  // what it lies on
     QSize m_nowSize { 236, 236 };

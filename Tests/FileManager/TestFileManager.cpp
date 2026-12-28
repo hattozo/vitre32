@@ -319,6 +319,36 @@ private Q_SLOTS:
         }
     }
 
+    // What the Search Companion of Windows XP asks for
+    void SearchByCriteria()
+    {
+        Write("place/Holiday.jpg", "12345678");
+        Write("place/deep/holiday two.PNG", "1");
+        Write("place/deep/notes.txt", "Buy a Bone for the dog");
+        Write("place/.hidden/holiday.jpg", "1");
+        auto const find = [&](SearchCriteria criteria) {
+            criteria.directories = { Path("place") };
+            SearchResults results;
+            results.Start(criteria);
+            if (!QTest::qWaitFor([&] { return !results.IsRunning(); }, 10000))
+                return QStringList { "it goes on" };
+            QCoreApplication::processEvents();
+            QStringList names;
+            for (int i = 0; i < results.topLevelItemCount(); ++i)
+                names << results.topLevelItem(i)->text(0);
+            names.sort();
+            return names;
+        };
+        QCOMPARE(find({ .name = "holiday" }), (QStringList { "Holiday.jpg", "holiday two.PNG" }));
+        QCOMPARE(find({ .name = "holiday", .isCaseSensitive = true }), QStringList("holiday two.PNG"));
+        QCOMPARE(find({ .name = "holiday", .withFoldersBelow = false }), QStringList("Holiday.jpg"));
+        QCOMPARE(find({ .endings = { ".jpg" }, .withHidden = true }), (QStringList { "Holiday.jpg", "holiday.jpg" }));
+        QCOMPARE(find({ .text = "bone" }), QStringList("notes.txt"));
+        QCOMPARE(find({ .text = "bone", .isCaseSensitive = true }), QStringList());
+        QCOMPARE(find({ .atLeast = 5, .atMost = 10 }), QStringList("Holiday.jpg"));
+        QCOMPARE(find({ .name = "holiday", .to = QDateTime::currentDateTime().addDays(-2) }), QStringList());
+    }
+
     void VistaSearch()
     {
         if (!HasVistaExplorer()) {

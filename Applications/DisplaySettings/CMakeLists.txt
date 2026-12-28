@@ -11,6 +11,6 @@ add_executable(DisplaySettings
     StyleTab.cpp
     )
 set_target_properties(DisplaySettings PROPERTIES AUTOMOC ON)
-target_link_libraries(DisplaySettings PRIVATE LibVitreShell LibVitreSettings LibVitreWayland LibVitreQtTheme LibVitreFont Qt6::Widgets)
+target_link_libraries(DisplaySettings PRIVATE LibVitreSavers LibVitreShell LibVitreSettings LibVitreWayland LibVitreQtTheme LibVitreFont Qt6::Widgets)
 install(TARGETS DisplaySettings RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
 vitre_add_desktop_entry(DisplaySettings)

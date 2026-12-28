@@ -5,12 +5,14 @@
 
 #include <QHash>
 #include <QStringList>
+#include <QTimer>
 #include <QWidget>
 
 #include <memory>
 
 namespace Vitre {
 
+class ConfigFile;
 class RowLayout;
 
 class TrayArrow;
@@ -88,6 +90,12 @@ public:
     QList<QRect> Places() const; // of these, on the screen
     TrayArrow& Arrow() const { return *m_arrow; }
 
+    // In Windows XP, the arrow shows the hidden ones where they are, until the pointer has
+    // been elsewhere for a moment. What nobody has clicked for long is hidden, too.
+    void Expand(bool);
+    bool IsExpanded() const { return m_isExpanded; }
+    bool HasArrow() const { return m_hasHidden; }
+
 public Q_SLOTS:
     // For notifications: how far the icon of a program is from the right edge of
     // the screen, or -1 without one. By its process, or by any of its names. One in the
@@ -103,9 +111,12 @@ public Q_SLOTS:
 
 Q_SIGNALS:
     void LentIconClicked(uint notification);
+    void ArrowChanged(); // it is there now, or no longer
 
 protected:
     bool eventFilter(QObject*, QEvent*) override;
+    void enterEvent(QEnterEvent*) override;
+    void leaveEvent(QEvent*) override;
 
 private:
     void Add(TrayItem*);
@@ -115,6 +126,8 @@ private:
     QList<TrayEntry> InOrder() const; // all that are there now
     void LoadOrder();
     QStringList OwnThere() const;
+    bool IsHidden(ConfigFile const&, TrayEntry const&) const;
+    bool IsInactive(QString const& id) const;
 
     RowLayout* m_layout;
     TrayArrow* m_arrow { nullptr };
@@ -136,6 +149,12 @@ private:
     QList<Lent> m_lent;
     QList<QWidget*> m_arranged;
     std::unique_ptr<TrayDrag> m_drag;
+
+    // Only in Windows XP
+    QHash<QString, qint64> m_lastUse; // when each icon was new or clicked
+    QTimer m_collapse;
+    bool m_isExpanded { false };
+    bool m_hasHidden { false };
 };
 
 }

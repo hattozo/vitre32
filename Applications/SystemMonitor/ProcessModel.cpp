@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "ProcessModel.h"
 
+#include <LibVitreCore/XdgPaths.h>
+
 #include <LibVitreShell/HumanSize.h>
 
 #include <QLocale>
@@ -11,6 +13,13 @@
 #include <unordered_map>
 
 namespace Vitre {
+
+bool ProcessModel::IsDefault(Column column)
+{
+    if (XdgPaths::Edition() == "XP")
+        return column == Name || column == User || column == Cpu || column == Private;
+    return column <= Cpu || column == CpuTime || column == Private;
+}
 
 ProcessModel::ProcessModel(QObject* parent)
     : QAbstractTableModel(parent)
@@ -118,7 +127,9 @@ QVariant ProcessModel::data(QModelIndex const& index, int role) const
     }
     if (role == Qt::ToolTipRole)
         return QString::fromStdString(process.command.substr(0, 1000));
-    if (role == Qt::DecorationRole && index.column() == Name)
+    // Windows XP has none here.
+    static bool const s_hasIcons = XdgPaths::Edition() != "XP";
+    if (role == Qt::DecorationRole && index.column() == Name && s_hasIcons)
         return IconFor(process);
     if (role != Qt::DisplayRole && role != SortRole)
         return {};

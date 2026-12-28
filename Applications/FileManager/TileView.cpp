@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "TileView.h"
 
+#include "ShellStyle.h"
 #include "VistaBars.h"
 #include "VistaViews.h"
 
@@ -49,9 +50,9 @@ void TileView::Arrange()
     bool const isDrives = m_look == Look::Drives;
     int const pitchX = isCategories ? 272 : isDrives ? 226 : 218;
     int const pitchY = isCategories ? 62 : isDrives ? 54 : 58;
-    int const left = isCategories ? 20 : isDrives ? 6 : 16;
+    int const left = isCategories ? 22 : isDrives ? 6 : 16;
     int const columns = std::max(1, (viewport()->width() - left) / pitchX);
-    int y = isCategories ? 62 : 0;
+    int y = isCategories ? 66 : 0;
     int column = 0;
     QString group;
     for (int row = 0; row < model()->rowCount(rootIndex()); ++row) {
@@ -298,14 +299,25 @@ void TileView::paintEvent(QPaintEvent*)
     bold.setBold(true);
     bool const isClassic = !theme.GetSkin();
     if (isCategories) {
-        painter.fillRect(viewport()->rect(), isClassic ? ToQColor(theme[ColorRole::Window]) : QColor(0x6375d6));
+        auto const& style = ShellStyle::Current();
+        auto const area = viewport()->rect();
+        painter.fillRect(area, isClassic ? ToQColor(theme[ColorRole::Window]) : style.page);
+        if (!isClassic) {
+            auto const picture = ShellStyle::Get(ShellStyle::Control);
+            painter.drawPixmap(area.width() - picture.width(), area.height() - 1 - picture.height(), picture);
+            painter.fillRect(0, area.height() - 1, area.width(), 1, Qt::white);
+            QLinearGradient edge(0, 0, 0, area.height());
+            edge.setColorAt(0, style.edge);
+            edge.setColorAt(1, style.page);
+            painter.fillRect(0, 0, 1, area.height(), edge);
+        }
         QFont large(QStringLiteral("Franklin Gothic Medium"));
-        large.setPixelSize(29);
+        large.setPixelSize(28);
         large.setBold(true);
         large.setStyleStrategy(QFont::PreferAntialias);
         painter.setFont(large);
-        painter.setPen(isClassic ? ToQColor(theme[ColorRole::WindowText]) : QColor(0xd6dff5));
-        painter.drawText(QRect(24, 20 - offset, viewport()->width(), 40), Qt::AlignLeft | Qt::AlignTop, m_title);
+        painter.setPen(isClassic ? ToQColor(theme[ColorRole::WindowText]) : style.title);
+        painter.drawText(QRect(25, 21 - offset, viewport()->width(), 40), Qt::AlignLeft | Qt::AlignTop, m_title);
     } else {
         painter.fillRect(viewport()->rect(), palette().base());
         for (auto const& title : m_titles) {

@@ -119,6 +119,9 @@ private Q_SLOTS:
         qputenv("PATH", (directory.path() + ":" + qEnvironmentVariable("PATH")).toLocal8Bit());
         qputenv("OUT", directory.path().toLocal8Bit());
         qputenv("VITRE_RES_DIR", directory.filePath("res").toLocal8Bit());
+        // Never the settings of who runs it
+        qputenv("XDG_CONFIG_HOME", directory.filePath("config").toLocal8Bit());
+        qputenv("XDG_DATA_HOME", directory.filePath("data").toLocal8Bit());
         qputenv("VITRE_START_SOUND", directory.path().toLocal8Bit());
         qunsetenv("VITRE_NO_SOUNDS");
         auto const read = [&](char const* name) {

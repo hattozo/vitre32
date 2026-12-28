@@ -606,6 +606,24 @@ QWidget* DriveProperties::MakeSecurityPage()
     return page;
 }
 
+static bool ShowFormatDialog(QString const& path, QString const& name, QWidget* parent, std::function<void()> changed)
+{
+    if (Drives::IsNeeded(path)) {
+        QMessageBox::critical(parent, Tr("Format %1").arg(name), Tr("You can't format this volume.\nIt contains the version of the system that you are using, or your files. Formatting this volume could cause your computer to stop working."));
+        return false;
+    }
+    auto* dialog = new FormatDialog(path, name, parent);
+    dialog->done = std::move(changed);
+    dialog->show();
+    return true;
+}
+
+bool Drives::ShowFormat(QString const& path, QWidget* parent)
+{
+    QStorageInfo const storage(path);
+    return ShowFormatDialog(path, storage.name().isEmpty() ? path : QStringLiteral("%1 (%2)").arg(storage.name(), path), parent, [] { });
+}
+
 void Drives::AddToMenu(QMenu& menu, QString const& path, QString const& name, QWidget* parent, std::function<void()> changed)
 {
     bool const isSeven = XdgPaths::IsSince("7");
@@ -614,13 +632,7 @@ void Drives::AddToMenu(QMenu& menu, QString const& path, QString const& name, QW
     if (isDisk && !isOptical && HasUdisks()) {
         menu.addSeparator();
         menu.addAction(Tr("Form&at..."), parent, [parent, path, name, changed] {
-            if (IsNeeded(path)) {
-                QMessageBox::critical(parent, Tr("Format %1").arg(name), Tr("You can't format this volume.\nIt contains the version of the system that you are using, or your files. Formatting this volume could cause your computer to stop working."));
-                return;
-            }
-            auto* dialog = new FormatDialog(path, name, parent);
-            dialog->done = changed;
-            dialog->show();
+            ShowFormatDialog(path, name, parent, changed);
         });
     }
     menu.addSeparator();

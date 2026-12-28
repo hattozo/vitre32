@@ -2,6 +2,7 @@
 #include "Importer.h"
 
 #include "BitmapFont.h"
+#include "Character.h"
 #include "FontWidths.h"
 #include "Image.h"
 #include "RegistryHive.h"
@@ -28,7 +29,7 @@ namespace Vitre::Import {
 namespace fs = std::filesystem;
 
 // Raise it when an earlier import lacks something that programs rely on.
-static constexpr char const* s_formatVersion = "31"; // raise it when an import gives more than before
+static constexpr char const* s_formatVersion = "32"; // raise it when an import gives more than before
 
 static std::optional<fs::path> FindIn(fs::path const& directory, std::string_view name)
 {
@@ -124,6 +125,8 @@ public:
         Games();
         WineGames();
         Gadgets();
+        Characters();
+        Textures();
         Report("Reading color schemes", 90);
         Schemes();
         VisualStyles();
@@ -211,7 +214,8 @@ private:
             if (item.names.empty())
                 continue;
             auto& items = m_items[section];
-            auto const same = std::find_if(items.begin(), items.end(), [&](Item const& other) { return !other.names.empty() && other.names[0] == item.names[0]; });
+            // Several ranges may go to the same place.
+            auto const same = item.names[0].ends_with("/*") ? items.end() : std::find_if(items.begin(), items.end(), [&](Item const& other) { return !other.names.empty() && other.names[0] == item.names[0]; });
             if (same == items.end()) {
                 items.push_back(std::move(item));
                 continue;
@@ -459,7 +463,9 @@ private:
             sections += "\n[" + name + "]\nSize=" + std::to_string(size) + "\nType=" + (size == 256 ? "Scalable\nMinSize=65\nMaxSize=512\n" : size == 48 ? std::string("Threshold\nThreshold=") + (hasLarge ? "15" : "16") + "\n" : "Fixed\n");
         }
         ForEach("Icons", [&](Item const& item) {
-            auto const images = ReadGroup(Open(item.file), ResourceName(item.resource), false);
+            // Those for web pages are whole files.
+            auto const page = item.resource.ends_with(".ICO") ? Open(item.file).Find({ PortableExecutable::Html, {} }, ResourceName(item.resource)) : std::nullopt;
+            auto const images = page ? ReadIco(*page) : ReadGroup(Open(item.file), ResourceName(item.resource), false);
             if (images.empty())
                 throw Error(item.file + " has no icon " + item.resource);
             for (int const size : sizes) {
@@ -671,6 +677,30 @@ private:
     void Bitmaps()
     {
         fs::create_directories(m_out / "Bitmaps");
+        // "Player/* = wmploc.dll 1869 1873" takes all in between, under their numbers.
+        auto& all = m_items["Bitmaps"];
+        for (std::size_t i = 0; i < all.size(); ++i) {
+            if (!all[i].names[0].ends_with("/*"))
+                continue;
+            auto const range = all[i];
+            auto const first = ResourceName(range.resource).id;
+            std::vector<Item> found;
+            try {
+                for (auto const& name : Open(range.file).Names({ PortableExecutable::Bitmap, {} })) {
+                    if (!name.text.empty() || name.id < first || int(name.id) > range.position)
+                        continue;
+                    auto& one = found.emplace_back();
+                    one.names = { range.names[0].substr(0, range.names[0].size() - 1) + std::to_string(name.id) };
+                    one.file = range.file;
+                    one.resource = std::to_string(name.id);
+                }
+            } catch (Error const& error) {
+                Problem(range.names[0] + ": " + error.what());
+            }
+            all.erase(all.begin() + std::ptrdiff_t(i));
+            all.insert(all.end(), found.begin(), found.end());
+            --i;
+        }
         ForEach("Bitmaps", [&](Item const& item) {
             // Those for web pages are whole files.
             auto const& file = Open(item.file);
@@ -766,6 +796,83 @@ private:
                 }
             }
         }
+    }
+
+    // The figures of the Search Companion: one picture with all of their frames beside
+    // each other, and a text that says when each is seen
+    // Of the 3D Maze: "Maze/rat = ssmaze.scr 105". Those whose colors move are there in
+    // parts, too.
+    void Textures()
+    {
+        ForEach("Textures", [&](Item const& item) {
+            static constexpr std::uint32_t plain = 100, packed = 101;
+            auto const to = (m_out / "Bitmaps" / item.names[0]).string();
+            fs::create_directories(fs::path(to).parent_path());
+            auto const& file = Open(item.file);
+            if (auto const bitmap = file.Find({ plain, {} }, ResourceName(item.resource))) {
+                WritePng(ReadBmp(*bitmap), to + ".png");
+                return;
+            }
+            auto const data = file.Find({ packed, {} }, ResourceName(item.resource));
+            if (!data)
+                throw Error(item.file + " has no texture " + item.resource);
+            auto const texture = ReadPackedTexture(*data);
+            WritePng(texture.picture, to + ".png");
+            if (item.position == 0)
+                return;
+            WritePng(texture.places, to + "-places.png");
+            WritePng(texture.colors, to + "-colors.png");
+        });
+    }
+
+    void Characters()
+    {
+        ForEach("Characters", [&](Item const& item) {
+            static constexpr int columns = 32;
+            auto const file = Read(item.file);
+            auto const character = ReadCharacter(file);
+            auto const to = m_out / "Characters" / item.names[0];
+            fs::create_directories(to);
+            int const count = int(character.images.size());
+            Image sheet(columns * character.width, (count + columns - 1) / columns * character.height);
+            for (int i = 0; i < count; ++i) {
+                for (int y = 0; y < character.height; ++y)
+                    std::copy_n(character.images[std::size_t(i)].pixels.begin() + y * character.width, character.width, sheet.pixels.begin() + std::ptrdiff_t(i / columns * character.height + y) * sheet.width + i % columns * character.width);
+            }
+            WritePng(sheet, to / "Frames.png");
+            ConfigFile text;
+            text.Set("Character", "Name", character.name);
+            text.Set("Character", "Description", character.description);
+            text.Set("Character", "Width", std::to_string(character.width));
+            text.Set("Character", "Height", std::to_string(character.height));
+            text.Set("Character", "Columns", std::to_string(columns));
+            for (auto const& motion : character.motions) {
+                // Picture, milliseconds, sound, exit and then where else it may go on,
+                // with how likely that is in percent
+                std::string frames;
+                for (auto const& frame : motion.frames) {
+                    if (!frames.empty())
+                        frames += ' ';
+                    frames += std::to_string(frame.image) + ',' + std::to_string(frame.milliseconds) + ',' + std::to_string(frame.sound) + ',' + std::to_string(frame.exit);
+                    for (auto const& branch : frame.branches)
+                        frames += ',' + std::to_string(branch.frame) + ',' + std::to_string(branch.percent);
+                }
+                text.Set("Motions", motion.name, frames);
+            }
+            for (std::size_t i = 0; i < character.sounds.size(); ++i) {
+                auto const& sound = character.sounds[i];
+                if (!sound.StartsWith("RIFF"))
+                    continue;
+                // Some are packed in a way that few players know.
+                auto const plain = to / (std::to_string(i) + ".wav");
+                auto const packed = m_work.Path() / "Character.wav";
+                Write(packed, { reinterpret_cast<char const*>(sound.Data()), sound.Size() });
+                if (!ConvertSound(packed, plain))
+                    Write(plain, { reinterpret_cast<char const*>(sound.Data()), sound.Size() });
+            }
+            if (!text.Save(to / "Character.ini"))
+                throw Error("could not write to " + to.string());
+        });
     }
 
     void Resources()

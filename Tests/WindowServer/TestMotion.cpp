@@ -8,6 +8,8 @@
 
 #include <linux/input-event-codes.h>
 
+#include <utility>
+
 using namespace Vitre;
 using namespace Vitre::Test;
 
@@ -167,7 +169,13 @@ TEST(MinimizeButtonDoesNotStayLit)
         }
         return pixels;
     };
-    auto const before = title();
+    // Once it has faded in, however slow the computer is
+    auto before = title();
+    CHECK(client.WaitFor([&] {
+        ::usleep(300000);
+        auto const last = std::exchange(before, title());
+        return last == before;
+    }));
     // The first one from the left that lights up
     int button = 0;
     for (int x = 650; x < 790 && !button; x += 6) {
@@ -183,8 +191,7 @@ TEST(MinimizeButtonDoesNotStayLit)
     client.MovePointer(100, 600);
     zwlr_foreign_toplevel_handle_v1_unset_minimized(client.Window("Window")->handle);
     CHECK(client.WaitFor([&] { return client.Screenshot()->At(640, 340) == Green; }));
-    ::usleep(600000);
-    CHECK(title() == before);
+    CHECK(client.WaitFor([&] { return title() == before; }));
 }
 
 // Its translucent parts must not be drawn twice on the way.

@@ -325,6 +325,8 @@ SessionService::SessionService(ShellClient& shell)
 
 void SessionService::LogOff() { SessionEnd::Start(m_shell, {}); }
 
+void SessionService::ShutDown(bool restart) { SessionEnd::Start(m_shell, restart ? Power::Action::Restart : Power::Action::ShutDown); }
+
 void SessionEnd::GoBack()
 {
     m_isLeaving = false;

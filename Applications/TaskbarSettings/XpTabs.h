@@ -3,6 +3,8 @@
 
 #include <LibVitreSettings/SettingsWindow.h>
 
+#include <QMap>
+
 class QCheckBox;
 class QLabel;
 class QRadioButton;
@@ -19,6 +21,7 @@ public:
 
 private:
     void ShowPreview();
+    void Customize();
 
     QLabel* m_bar;
     QLabel* m_tray;
@@ -28,6 +31,8 @@ private:
     QCheckBox* m_group;
     QCheckBox* m_quickLaunch;
     QCheckBox* m_clock;
+    QCheckBox* m_hide;
+    QMap<QString, QString> m_wishes; // what each icon shall do: [TrayIcons]
 };
 
 // Which of both start menus it is: [StartMenu] Classic

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "MainWindow.h"
 
+#include "ShellStyle.h"
+
 #include "AddressBar.h"
 #include "ArchiveOperation.h"
 #include "DiscImage.h"
@@ -15,6 +17,7 @@
 #include "FileTable.h"
 #include "FolderTree.h"
 #include "PropertiesDialog.h"
+#include "SearchCompanion.h"
 #include "SearchWindow.h"
 #include "TaskPane.h"
 #include "TileView.h"
@@ -55,6 +58,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QDir>
+#include <QDirIterator>
 #include <QFileDialog>
 #include <QHeaderView>
 #include <QLabel>
@@ -85,6 +89,8 @@
 #include <array>
 
 namespace Vitre {
+
+static QString const ConnectionsPage = QStringLiteral("connections");
 
 // Only Windows XP has these two views: its numbers after those of 2000
 static bool HasTiles() { return XdgPaths::Edition() == "XP"; }
@@ -623,20 +629,7 @@ void MainWindow::CreateViews()
     m_categories->setModel(m_categoryModel);
     m_categories->SetTitle(tr("Pick a category"));
     connect(m_categories, &QAbstractItemView::activated, this, [this](QModelIndex const& index) {
-        // One with a single program opens that.
-        auto const category = index.data(Qt::UserRole).toString();
-        std::vector<DesktopEntry> programs;
-        for (auto const& entry : m_launcher.Entries()) {
-            if (entry.IsInControlPanel() && CategoryOf(entry) == category)
-                programs.push_back(entry);
-        }
-        if (programs.size() == 1) {
-            m_launcher.Launch(programs.front());
-            return;
-        }
-        m_category = category;
-        ShowControlPanel();
-        UpdateStatus();
+        OpenCategory(index.data(Qt::UserRole).toString());
     });
     m_trashView = new TrashView;
     connect(m_trashView, &TrashView::Changed, this, [this] {
@@ -667,12 +660,54 @@ void MainWindow::CreateViews()
         m_views->addWidget(view);
     if (m_tiles)
         m_views->addWidget(m_tiles);
+    if (TaskPane::IsAvailable())
+    {
+        m_views->addWidget(m_categoryPage = new CategoryPage);
+        m_connectionModel = new QStandardItemModel(this);
+        m_connections = new TileView(TileView::Look::Groups);
+        m_connections->setObjectName(QStringLiteral("connections"));
+        m_connections->setFrameStyle(QFrame::NoFrame);
+        m_connections->setModel(m_connectionModel);
+        m_connections->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        m_views->addWidget(m_connections);
+        m_connectionWatcher = new ConnectionWatcher(this);
+        connect(m_connectionWatcher, &ConnectionWatcher::Changed, this, [this] {
+            if (m_category == ConnectionsPage)
+                ShowConnections();
+        });
+        connect(m_connections->selectionModel(), &QItemSelectionModel::selectionChanged, this, &MainWindow::UpdateStatus);
+        connect(m_connections, &QAbstractItemView::activated, this, [](QModelIndex const& index) {
+            Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/Applets"), QStringLiteral("network"), index.data(Qt::UserRole).toString() });
+        });
+        m_connections->setContextMenuPolicy(Qt::CustomContextMenu);
+        connect(m_connections, &QWidget::customContextMenuRequested, this, [this](QPoint position) {
+            auto const* chosen = m_connections->indexAt(position).isValid() ? ChosenConnection() : nullptr;
+            if (!chosen)
+                return;
+            auto* menu = new QMenu(this);
+            menu->setAttribute(Qt::WA_DeleteOnClose);
+            auto const connection = *chosen;
+            auto const again = [this] { m_connectionWatcher->Refresh(); };
+            if (Connection::HasManager())
+                menu->addAction(connection.isDisabled ? tr("En&able") : tr("Disa&ble"), this, [this, connection, again] { connection.SetEnabled(connection.isDisabled, this, again); });
+            auto* status = menu->addAction(tr("Stat&us"), this, [this] { Q_EMIT m_connections->activated(m_connections->currentIndex()); });
+            status->setEnabled(!connection.isDisabled);
+            if (Connection::HasManager())
+                menu->addAction(tr("Re&pair"), this, [this, connection, again] { connection.Repair(this, again); })->setEnabled(!connection.isDisabled);
+            if (!connection.isDisabled)
+                menu->setDefaultAction(status);
+            menu->addSeparator();
+            menu->addAction(tr("P&roperties"), this, [this] { Connection::OpenSettings(this); });
+            menu->popup(m_connections->viewport()->mapToGlobal(position));
+        });
+    }
     if (m_isVista) {
         LayOutLikeVista();
         return;
     }
 
     auto* splitter = new QSplitter;
+    splitter->setObjectName(QStringLiteral("panes"));
     splitter->addWidget(m_pane);
     auto* page = new QFrame;
     if (TaskPane::IsAvailable())
@@ -756,6 +791,10 @@ void MainWindow::CreateActions()
             Navigate(ControlPlace + (XdgPaths::IsSince("7") ? parent : QString()));
             return;
         }
+        if (m_categoryPage && !m_category.isEmpty()) {
+            Navigate(m_category == ConnectionsPage ? ControlPlace + QStringLiteral("network") : ControlPlace);
+            return;
+        }
         if (IsLibrary()) {
             Navigate(LibrariesPlace);
             return;
@@ -777,6 +816,8 @@ void MainWindow::CreateActions()
             m_navigation->Search().setFocus();
         else if (m_searchBar && m_searchBar->isVisible())
             m_searchText->setFocus();
+        else if (m_showCompanion)
+            m_showCompanion->trigger();
         else
             (new SearchWindow(IsVirtual() ? QDir::homePath() : m_path))->show();
     });
@@ -892,11 +933,19 @@ void MainWindow::CreateActions()
             FitVista();
         else
             m_pane->setVisible(show);
+        // Only one of them has room.
+        if (show && m_companion && m_companion->isVisible())
+            ShowCompanion(false);
         FitInfo();
     }, m_startWithFolders);
     m_showFolders->setIcon(Launcher::ToolbarIcon("folders", "folder"));
     auto* panes = new QMenu(tr("&Explorer Bar"), this);
     panes->addAction(m_showFolders);
+    if (HasTiles()) {
+        m_showCompanion = make(tr("&Search"), "search", QKeySequence(Qt::CTRL | Qt::Key_E), [this](bool show) { ShowCompanion(show); });
+        m_showCompanion->setCheckable(true);
+        panes->insertAction(m_showFolders, m_showCompanion);
+    }
 
     if (m_isVista) {
         m_showNavigation = m_showFolders;
@@ -913,7 +962,7 @@ void MainWindow::CreateActions()
     int number = 0;
     QStringList names { HasTiles() ? tr("Ico&ns") : tr("Lar&ge Icons"), tr("&Details"), tr("&List") };
     if (HasTiles())
-        names << tr("Tile&s") << tr("T&humbnails");
+        names << tr("Tile&s") << tr("T&humbnails") << tr("&Filmstrip");
     if (m_isVista) {
         names.clear();
         for (int i = 0; i < ViewsPopup::Count; ++i)
@@ -930,7 +979,7 @@ void MainWindow::CreateActions()
         // Reads the directory again.
         auto const path = m_path;
         m_model->setRootPath(QString());
-        Navigate(path + (m_isVista ? m_category : QString()), false);
+        Navigate(path + m_category, false);
     });
 
     auto* file = menuBar()->addMenu(tr("&File"));
@@ -1049,7 +1098,7 @@ void MainWindow::CreateToolBars()
     withHistory(add(m_forward, "forward", "go-next", false), 1);
     add(m_up, "up", "go-up", false);
     tools->addWidget(new BarSeparator);
-    add(m_searchHere, "search", "system-search", true)->setText(tr("Search"));
+    add(m_showCompanion ? m_showCompanion : m_searchHere, "search", "system-search", true)->setText(tr("Search"));
     add(m_showFolders, "folders", "folder", true);
     // Windows XP shows fewer of them.
     bool const isLarge = BarButton::IsLarge();
@@ -1109,7 +1158,7 @@ void MainWindow::CreateToolBars()
     connect(m_address, &AddressBar::Chosen, this, [this](QString const& path) {
         if (path != ComputerPlace && path != ControlPlace && path != TrashPlace && !QFileInfo::exists(path)) {
             QMessageBox::critical(this, tr("Address Bar"), tr("Cannot find \"%1\". Make sure the path is correct.").arg(path));
-            m_address->SetPath(m_path);
+            m_address->SetPath(Here(), NameOfCategory(m_path == ControlPlace ? m_category : QString()));
         } else {
             Navigate(path);
         }
@@ -1197,13 +1246,15 @@ QAbstractItemView* MainWindow::CurrentView() const { return qobject_cast<QAbstra
 QList<QAction*> MainWindow::ViewsInOrder() const
 {
     auto const all = m_viewActions->actions();
-    return HasTiles() ? QList<QAction*> { all[s_tiles + 1], all[s_tiles], all[0], all[2], all[1] } : all;
+    if (!HasTiles())
+        return all;
+    return { all[s_tiles + 2], all[s_tiles + 1], all[s_tiles], all[0], all[2], all[1] };
 }
 
 void MainWindow::SetView(int number, bool settingsChanged)
 {
     if (m_tiles && number >= s_tiles)
-        m_tiles->SetLook(number == s_tiles ? FileTiles::Look::Tiles : FileTiles::Look::Thumbnails);
+        m_tiles->SetLook(number == s_tiles ? FileTiles::Look::Tiles : number == s_tiles + 1 ? FileTiles::Look::Thumbnails : FileTiles::Look::Filmstrip);
     m_viewActions->actions().at(number)->setChecked(true);
     if (m_vistaIcons && number != ViewsPopup::Details && number != ViewsPopup::List)
         m_vistaIcons->SetSize(number == ViewsPopup::Tiles ? VistaIcons::Size::Tiles : VistaIcons::Size(number));
@@ -1239,7 +1290,7 @@ QString MainWindow::Here() const
 {
     if (IsLibrary())
         return ControlPlace + m_library->Page();
-    return m_isVista && m_path == ControlPlace ? m_path + m_category : m_path;
+    return m_path == ControlPlace ? m_path + m_category : m_path;
 }
 
 bool MainWindow::IsLibrary() const { return m_library && m_library->SaveFolder() == m_path; }
@@ -1359,6 +1410,7 @@ static constexpr struct {
     { "sounds", QT_TRANSLATE_NOOP("Vitre::MainWindow", "Sounds, Speech, and Audio Devices"), "category-sounds", { "SoundSettings", "VolumeMixer", "pavucontrol" } },
     { "accessibility", QT_TRANSLATE_NOOP("Vitre::MainWindow", "Accessibility Options"), "preferences-desktop-accessibility", { "AccessibilityOptions" } },
     { "performance", QT_TRANSLATE_NOOP("Vitre::MainWindow", "Performance and Maintenance"), "category-performance", { "SystemProperties", "SystemMonitor", "PowerOptions" } },
+    { "security", QT_TRANSLATE_NOOP("Vitre::MainWindow", "Security Center"), "security-center", { "SecurityCenter" } },
 };
 
 QString MainWindow::CategoryOf(DesktopEntry const& entry)
@@ -1371,6 +1423,87 @@ QString MainWindow::CategoryOf(DesktopEntry const& entry)
         }
     }
     return QLatin1String(entry.HasCategory("HardwareSettings") || entry.HasCategory("Printing") ? "hardware" : entry.HasCategory("Network") ? "network" : "performance");
+}
+
+Connection const* MainWindow::ChosenConnection() const
+{
+    auto const chosen = m_connections->selectionModel()->selectedIndexes();
+    for (auto const& connection : m_connectionWatcher->All()) {
+        if (!chosen.isEmpty() && connection.adapter == chosen.first().data(Qt::UserRole).toString())
+            return &connection;
+    }
+    return nullptr;
+}
+
+void MainWindow::ShowConnections()
+{
+    auto const* before = ChosenConnection();
+    auto const chosen = before ? before->adapter : QString();
+    m_connectionModel->clear();
+    for (auto const& connection : m_connectionWatcher->All()) {
+        auto* item = new QStandardItem(connection.Icon(), connection.title);
+        item->setData(connection.adapter, Qt::UserRole);
+        item->setData(Connection::GroupOf(connection.kind), TileView::GroupRole);
+        item->setData(connection.State() + QLatin1Char('\n') + fontMetrics().elidedText(connection.device, Qt::ElideRight, 156), TileView::DetailRole);
+        m_connectionModel->appendRow(item);
+        if (connection.adapter == chosen)
+            m_connections->selectionModel()->select(item->index(), QItemSelectionModel::ClearAndSelect);
+    }
+    m_connectionWatcher->SetIsRunning(true);
+    m_views->setCurrentWidget(m_connections);
+    UpdateStatus();
+}
+
+// Those that are a single program open that.
+void MainWindow::OpenCategory(QString const& id)
+{
+    for (auto const& [category, name] : { std::pair { "users", "UserAccounts" }, { "programs", "PackageManager" }, { "security", "SecurityCenter" } }) {
+        if (id != QLatin1String(category))
+            continue;
+        for (auto const& entry : m_launcher.Entries()) {
+            if (QString::fromStdString(entry.id).contains(QLatin1String(name))) {
+                m_launcher.Launch(entry);
+                return;
+            }
+        }
+        return;
+    }
+    Navigate(ControlPlace + id);
+}
+
+void MainWindow::ShowCategory()
+{
+    std::vector<DesktopEntry> programs;
+    for (auto const& entry : m_launcher.Entries()) {
+        if (entry.IsInControlPanel() && CategoryOf(entry) == m_category)
+            programs.push_back(entry);
+    }
+    QList<CategoryPage::Link> links;
+    for (auto const& entry : programs)
+        links << CategoryPage::Link { Launcher::IconFor(&entry), QString::fromStdString(entry.name), QString::fromStdString(entry.comment), [this, entry] { m_launcher.Launch(entry); } };
+    m_shownCategory = PanelCategory::Of(m_category, links, { m_launcher, [this](QString const& page) { OpenCategory(page); }, [this] { ShowFolderOptions(this, [this](bool all) { ApplyView(all); }); } });
+    for (auto const& category : s_categories) {
+        if (m_category == QLatin1String(category.id))
+            m_categoryPage->Show(tr(category.name), QIcon::fromTheme(QLatin1String(category.icon)), m_shownCategory.tasks, m_shownCategory.programs);
+    }
+    m_selection->clear();
+    m_views->setCurrentWidget(m_categoryPage);
+}
+
+static bool IsCategory(QString const& id)
+{
+    return id == ConnectionsPage || std::ranges::any_of(s_categories, [&](auto const& category) { return id == QLatin1String(category.id); });
+}
+
+QString MainWindow::NameOfCategory(QString const& id)
+{
+    if (id == ConnectionsPage)
+        return tr("Network Connections");
+    for (auto const& category : s_categories) {
+        if (id == QLatin1String(category.id))
+            return tr(category.name);
+    }
+    return {};
 }
 
 static bool HasClassicControlPanel() { return ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).GetBool("FileManager", "ClassicControlPanel").value_or(false); }
@@ -1401,6 +1534,10 @@ void MainWindow::ShowControlPanel()
     }
     if (TaskPane::IsAvailable() && !HasClassicControlPanel() && m_category.isEmpty()) {
         ShowCategories();
+        return;
+    }
+    if (m_categoryPage && !m_category.isEmpty()) {
+        m_category == ConnectionsPage ? ShowConnections() : ShowCategory();
         return;
     }
     std::vector<DesktopEntry> programs;
@@ -1434,7 +1571,7 @@ void MainWindow::ShowTrash()
 void MainWindow::Navigate(QString const& wanted, bool remember)
 {
     // Libraries and the like are only called pages.
-    if (m_isVista ? wanted.startsWith(ControlPlace) && !ControlPages::IsElsewhere(wanted.mid(ControlPlace.size())) : wanted == ControlPlace) {
+    if (wanted.startsWith(ControlPlace) && !(m_isVista && ControlPages::IsElsewhere(wanted.mid(ControlPlace.size())))) {
         if (Restrictions::Refuses("NoControlPanel", this)) {
             if (m_path.isEmpty())
                 Navigate(ComputerPlace, remember);
@@ -1443,6 +1580,8 @@ void MainWindow::Navigate(QString const& wanted, bool remember)
     }
     if (isVisible() && wanted != Here())
         Sound::Play("Navigating");
+    if (m_connectionWatcher)
+        m_connectionWatcher->SetIsRunning(false);
     EndSearch();
     if (m_searchText) {
         QSignalBlocker const quiet(m_searchText);
@@ -1456,11 +1595,11 @@ void MainWindow::Navigate(QString const& wanted, bool remember)
     if (!library && m_library && std::ranges::any_of(m_library->folders, [&](auto const& folder) { return wanted.startsWith(folder + QLatin1Char('/')); }))
         library = m_library;
     m_library = library;
-    bool const isControl = !library && wanted != ComputerPlace && wanted != TrashPlace && (wanted == ControlPlace || (m_isVista && wanted.startsWith(ControlPlace)));
+    bool const isControl = !library && wanted != ComputerPlace && wanted != TrashPlace && (wanted == ControlPlace || ((m_isVista || m_categoryPage) && wanted.startsWith(ControlPlace)));
     if (wanted == ComputerPlace || isControl || wanted == TrashPlace) {
         m_path = isControl ? ControlPlace : wanted;
         m_category = isControl ? wanted.mid(ControlPlace.size()) : QString();
-        if (!m_category.isEmpty() && !ControlPages::Exists(m_category))
+        if (!m_category.isEmpty() && !(m_isVista ? ControlPages::Exists(m_category) : IsCategory(m_category)))
             m_category.clear();
         m_toSelect.clear();
         if (remember) {
@@ -1471,6 +1610,8 @@ void MainWindow::Navigate(QString const& wanted, bool remember)
         }
         wanted == ComputerPlace ? ShowComputer() : isControl ? ShowControlPanel() : ShowTrash();
         LocationChanged();
+        if (isControl && m_tasks)
+            m_tasks->Unfold();
         return;
     }
     bool const isLibrary = wanted.startsWith(ControlPlace) && library;
@@ -1515,8 +1656,10 @@ void MainWindow::Navigate(QString const& wanted, bool remember)
     m_icons->setRootIndex(root);
     m_table->setRootIndex(root);
     m_list->setRootIndex(root);
-    if (m_tiles)
+    if (m_tiles) {
         m_tiles->setRootIndex(root);
+        SetBackground();
+    }
     if (m_grouped) {
         m_grouped->setRootIndex(root);
         if (auto const folders = IsLibrary() ? m_library->Existing() : QStringList(); folders.size() > 1) {
@@ -1577,6 +1720,8 @@ void MainWindow::LocationChanged()
 {
     SetWindowProgram(*this, m_path == ControlPlace && !ControlPages::IsElsewhere(m_category) ? QStringLiteral("org.vitre32.ControlPanel") : ProgramOf(m_path));
     setWindowTitle(RootFiles::IsWindow() ? tr("%1 (Administrator)").arg(NameOfPlace(m_path)) : NameOfPlace(IsLibrary() ? Here() : m_path));
+    if (m_categoryPage && !m_category.isEmpty())
+        setWindowTitle(NameOfCategory(m_category));
     setWindowIcon(m_path == ControlPlace || m_path == TrashPlace || TaskPane::IsAvailable() || m_isVista ? IconOfPlace(IsLibrary() || m_category == QLatin1String("Libraries") || m_category.startsWith(QLatin1String("Library-")) ? Here() : m_path) : QIcon::fromTheme(QStringLiteral("system-file-manager")));
     for (auto* action : m_fileOnly)
         action->setVisible(m_path != TrashPlace);
@@ -1598,7 +1743,7 @@ void MainWindow::LocationChanged()
         m_navigation->Search().Clear();
         FitVista();
     } else {
-        m_address->SetPath(m_path);
+        m_address->SetPath(Here(), NameOfCategory(m_path == ControlPlace ? m_category : QString()));
     }
     auto const name = m_isVista && m_path == ControlPlace && !ControlPages::IsElsewhere(m_category) ? PageName(m_category) : QString();
     if (name != m_shownName) {
@@ -1950,7 +2095,11 @@ void MainWindow::LoadView()
     int view = parts.first().toInt(&isGood);
     if (!isGood)
         view = m_isVista ? settings.GetInt("FileManager", "VistaView").value_or(int(ViewsPopup::Details)) : settings.GetInt("FileManager", "View").value_or(HasTiles() ? s_tiles : 0);
-    SetView(std::clamp(view, 0, m_isVista ? int(ViewsPopup::Count) - 1 : HasTiles() ? s_tiles + 1 : 2), false);
+    // As there, folders within My Pictures begin as a filmstrip.
+    auto const pictures = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
+    if (!isGood && HasTiles() && pictures != QDir::homePath() && m_path.startsWith(pictures + QLatin1Char('/')) && MediaHere() == Media::Pictures)
+        view = s_tiles + 2;
+    SetView(std::clamp(view, 0, m_isVista ? int(ViewsPopup::Count) - 1 : HasTiles() ? s_tiles + 2 : 2), false);
     int const column = std::clamp(parts.value(1).toInt(), 0, std::max(0, m_table->header()->count() - 1));
     auto const order = parts.value(2) == QLatin1String("Descending") ? Qt::DescendingOrder : Qt::AscendingOrder;
     if (m_table->header()->sortIndicatorSection() != column || m_table->header()->sortIndicatorOrder() != order)
@@ -2122,13 +2271,7 @@ void MainWindow::ShowContextMenu(QAbstractItemView& view, QPoint position)
         auto const file = m_model->fileInfo(index.siblingAtColumn(0));
         // Since Windows XP
         if (XdgPaths::IsSince("XP") && selected.size() == 1 && file.isFile() && Thumbnails::IsPicture(file)) {
-            menu->addAction(XdgPaths::IsSince("7") ? tr("Set as desktop &background") : tr("Set as Desktop &Background"), this, [this, path = file.absoluteFilePath()] {
-                auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
-                settings.Set("Desktop", "Wallpaper", path.toStdString());
-                settings.Remove("Desktop", "Slides"); // or the next one takes its place
-                if (!settings.Save(XdgPaths::SettingsFile()))
-                    QMessageBox::warning(this, windowTitle(), tr("The wallpaper could not be set."));
-            });
+            menu->addAction(XdgPaths::IsSince("7") ? tr("Set as desktop &background") : tr("Set as Desktop &Background"), this, [this, path = file.absoluteFilePath()] { SetWallpaper(path); });
             menu->addAction(tr("&Edit"), this, [path = file.absoluteFilePath()] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/Paint"), path }); });
         }
         if (!file.isDir() && !Launcher::IsLauncher(file)) {
@@ -2257,7 +2400,7 @@ void MainWindow::UpdateStatus()
         return;
     }
     if (IsVirtual()) {
-        auto const* view = m_path == ControlPlace ? m_control : m_computer;
+        auto const* view = m_category == ConnectionsPage ? m_connections : m_path == ControlPlace ? m_control : m_computer;
         auto const selection = view->selectionModel()->selectedIndexes();
         m_status->setText(tr("%1 object(s)").arg(view->model()->rowCount()));
         if (!selection.isEmpty() && m_path == ControlPlace) {
@@ -2293,6 +2436,57 @@ void MainWindow::UpdateStatus()
                                           : tr("%1 object(s) (Disk free space: %2)").arg(count).arg(QLocale().formattedDataSize(QStorageInfo(m_path).bytesAvailable(), 2, QLocale::DataSizeTraditionalFormat)));
 }
 
+void MainWindow::SetWallpaper(QString const& path)
+{
+    auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    settings.Set("Desktop", "Wallpaper", path.toStdString());
+    settings.Remove("Desktop", "Slides"); // or the next one takes its place
+    if (!settings.Save(XdgPaths::SettingsFile()))
+        QMessageBox::warning(this, windowTitle(), tr("The wallpaper could not be set."));
+}
+
+MainWindow::Media MainWindow::MediaHere() const
+{
+    if (IsVirtual())
+        return Media::None;
+    if (m_mediaOf == m_path)
+        return m_media;
+    m_mediaOf = m_path;
+    int pictures = 0, music = 0, videos = 0, all = 0;
+    // Some are enough to know, and quick in the largest folder.
+    for (QDirIterator files(m_path, QDir::Files); files.hasNext() && all < 200;) {
+        files.next();
+        ++all;
+        auto const ending = files.fileInfo().suffix().toLower();
+        static QStringList const s_music { QStringLiteral("mp3"), QStringLiteral("flac"), QStringLiteral("ogg"), QStringLiteral("oga"), QStringLiteral("opus"), QStringLiteral("wav"), QStringLiteral("wma"), QStringLiteral("m4a"), QStringLiteral("aac"), QStringLiteral("mid"), QStringLiteral("midi") };
+        static QStringList const s_videos { QStringLiteral("mp4"), QStringLiteral("mkv"), QStringLiteral("webm"), QStringLiteral("avi"), QStringLiteral("mov"), QStringLiteral("wmv"), QStringLiteral("mpg"), QStringLiteral("mpeg"), QStringLiteral("m4v") };
+        if (Thumbnails::IsPicture(files.fileInfo()))
+            ++pictures;
+        else if (s_music.contains(ending))
+            ++music;
+        else if (s_videos.contains(ending))
+            ++videos;
+    }
+    auto const places = [this](QStandardPaths::StandardLocation place) {
+        auto const path = QStandardPaths::writableLocation(place);
+        return path != QDir::homePath() && m_path == path;
+    };
+    m_media = pictures * 2 > all || places(QStandardPaths::PicturesLocation) ? Media::Pictures : music * 2 > all || places(QStandardPaths::MusicLocation) ? Media::Music : videos * 2 > all || places(QStandardPaths::MoviesLocation) ? Media::Videos : Media::None;
+    return m_media;
+}
+
+void MainWindow::SetBackground()
+{
+    if (!m_tiles)
+        return;
+    m_mediaOf.clear();
+    auto const media = MediaHere();
+    // Only folders with pictures have the filmstrip.
+    auto* film = m_viewActions->actions().at(s_tiles + 2);
+    film->setVisible(media == Media::Pictures || film->isChecked());
+    m_tiles->SetBackground(media == Media::Pictures ? ShellStyle::Get(ShellStyle::PicturesLarge) : media == Media::Music ? ShellStyle::Get(ShellStyle::MusicLarge) : media == Media::Videos ? ShellStyle::Get(ShellStyle::VideoLarge) : QPixmap());
+}
+
 // The words of Windows XP
 void MainWindow::UpdateTasks()
 {
@@ -2320,19 +2514,42 @@ void MainWindow::UpdateTasks()
         places.tasks << place(documents) << place(ControlPlace) << place(TrashPlace);
     } else if (m_path == ControlPlace) {
         bool const isClassic = HasClassicControlPanel();
-        Group panel { tr("Control Panel") };
-        panel.isSpecial = true;
-        panel.icon = icon("control-panel");
-        if (!m_category.isEmpty())
-            panel.tasks << Task { icon("go-previous"), tr("Pick another category"), [this] { Navigate(ControlPlace); } };
-        panel.tasks << Task { icon("control-panel"), isClassic ? tr("Switch to Category View") : tr("Switch to Classic View"), [this, isClassic] {
-            Remember("ClassicControlPanel", !isClassic);
-            m_category.clear();
-            ShowControlPanel();
-            UpdateStatus();
-        } };
-        groups << panel;
-        groups << Group { tr("See Also"), { { icon("system-software-install"), tr("Package Manager"), run("PackageManager") }, { icon("preferences-desktop-default-applications"), tr("Default Programs"), run("Applets", "defaults") } } };
+        if (m_category.isEmpty() || !m_categoryPage) {
+            Group panel { tr("Control Panel") };
+            panel.isSpecial = true;
+            panel.icon = icon("control-panel");
+            panel.tasks << Task { icon("control-panel"), isClassic ? tr("Switch to Category View") : tr("Switch to Classic View"), [this, isClassic] {
+                Remember("ClassicControlPanel", !isClassic);
+                m_category.clear();
+                Sound::Play("Navigating");
+                ShowControlPanel();
+                UpdateStatus();
+                m_tasks->Unfold();
+            } };
+            groups << panel;
+            Group also { tr("See Also"), { { icon("system-software-install"), tr("Package Manager"), run("PackageManager") }, { icon("preferences-desktop-default-applications"), tr("Default Programs"), run("Applets", "defaults") } } };
+            groups << also;
+        } else if (m_category == ConnectionsPage) {
+            Group tasks { tr("Network Tasks") };
+            tasks.tasks << Task { icon("connection-new"), tr("Create a new connection"), [this] { Connection::OpenSettings(this, { QStringLiteral("--create") }); } };
+            auto const* chosen = ChosenConnection();
+            if (chosen) {
+                auto const connection = *chosen;
+                auto const again = [this] { m_connectionWatcher->Refresh(); };
+                if (Connection::HasManager())
+                    tasks.tasks << Task { icon("network-connections"), connection.isDisabled ? tr("Enable this network device") : tr("Disable this network device"), [this, connection, again] { connection.SetEnabled(connection.isDisabled, this, again); } };
+                if (Connection::HasManager() && !connection.isDisabled)
+                    tasks.tasks << Task { icon("connection-repair"), tr("Repair this connection"), [this, connection, again] { connection.Repair(this, again); } };
+                if (!connection.isDisabled)
+                    tasks.tasks << Task { icon("network-idle"), tr("View status of this connection"), [this] { Q_EMIT m_connections->activated(m_connections->currentIndex()); } };
+                tasks.tasks << Task { icon("document-properties"), tr("Change settings of this connection"), [this] { Connection::OpenSettings(this); } };
+            }
+            groups << tasks;
+            places.tasks << place(ControlPlace) << place(documents) << place(ComputerPlace);
+            details.details = chosen ? QStringList { chosen->title, chosen->kind == Connection::Kind::Wireless ? tr("Wireless") : tr("LAN or High-Speed Internet"), chosen->State(), chosen->device } : QStringList { tr("Network Connections"), tr("System Folder") };
+        } else if (!m_shownCategory.seeAlso.isEmpty()) {
+            groups << Group { tr("See Also"), m_shownCategory.seeAlso };
+        }
     } else if (m_path == TrashPlace) {
         Group tasks { tr("Recycle Bin Tasks") };
         auto const chosen = m_trashView->Selection();
@@ -2346,6 +2563,41 @@ void MainWindow::UpdateTasks()
             groups << tasks;
         places.tasks << Task { icon("user-desktop"), tr("Desktop"), [this] { Navigate(QStandardPaths::writableLocation(QStandardPaths::DesktopLocation)); } } << place(documents) << place(ComputerPlace);
     } else {
+        if (auto const media = MediaHere(); media != Media::None && ThemeWatcher::Instance().Current().GetSkin()) {
+            Group special;
+            special.isSpecial = true;
+            auto const open = [this](char const* program, QStringList const& options) {
+                return [this, program, options] {
+                    auto files = Selection();
+                    if (files.isEmpty()) {
+                        for (auto const& file : QDir(m_path).entryInfoList(QDir::Files, QDir::Name))
+                            files << file.filePath();
+                    }
+                    files.removeIf([](QString const& path) { return QFileInfo(path).isDir(); });
+                    if (!files.isEmpty())
+                        Launcher::Run(QStringList { QCoreApplication::applicationDirPath() + QLatin1Char('/') + QLatin1String(program) } + options + files.mid(0, 500));
+                };
+            };
+            if (media == Media::Pictures) {
+                special.title = tr("Picture Tasks");
+                special.icon = ShellStyle::Get(ShellStyle::PicturesIcon);
+                special.background = ShellStyle::Get(ShellStyle::Pictures);
+                special.tasks << Task { icon("task-slide-show"), tr("View as a slide show"), open("ImageViewer", { QStringLiteral("--slide-show") }) };
+                if (selected.size() == 1 && Thumbnails::IsPicture(QFileInfo(selected.first())))
+                    special.tasks << Task { icon("user-desktop"), tr("Set as desktop background"), [this, path = selected.first()] { SetWallpaper(path); } };
+            } else if (media == Media::Music) {
+                special.title = tr("Music Tasks");
+                special.icon = ShellStyle::Get(ShellStyle::MusicIcon);
+                special.background = ShellStyle::Get(ShellStyle::Music);
+                special.tasks << Task { icon("task-music"), selected.isEmpty() ? tr("Play all") : tr("Play selection"), open("MediaPlayer", {}) };
+            } else {
+                special.title = tr("Video Tasks");
+                special.icon = ShellStyle::Get(ShellStyle::VideoIcon);
+                special.background = ShellStyle::Get(ShellStyle::Video);
+                special.tasks << Task { icon("task-music"), selected.isEmpty() ? tr("Play all") : tr("Play selection"), open("MediaPlayer", {}) };
+            }
+            groups << special;
+        }
         Group tasks { tr("File and Folder Tasks") };
         auto const add = [&](char const* name, QString const& text, QAction* action) {
             if (action->isEnabled())
@@ -2387,7 +2639,7 @@ void MainWindow::UpdateTasks()
         for (auto const& path : selected)
             bytes += QFileInfo(path).isDir() ? 0 : QFileInfo(path).size();
         details.details << tr("%1 items selected.").arg(selected.size()) << tr("Total File Size: %1").arg(InfoPanel::ThreeDigits(bytes));
-    } else {
+    } else if (details.details.isEmpty()) {
         details.details << NameOfPlace(m_path) << (IsVirtual() ? tr("System Folder") : tr("File Folder"));
         auto const marked = m_path == ComputerPlace ? m_computer->selectionModel()->selectedIndexes() : QModelIndexList {};
         for (auto const& volume : Volumes()) {
@@ -2399,7 +2651,7 @@ void MainWindow::UpdateTasks()
         if (!IsVirtual())
             details.details << date(QFileInfo(m_path));
     }
-    if (m_path != ControlPlace)
+    if (m_path != ControlPlace || m_category == ConnectionsPage)
         groups << details;
     m_tasks->SetGroups(groups);
 }
@@ -2412,6 +2664,8 @@ void MainWindow::UpdateInfo()
         return;
     }
     UpdateTasks();
+    if (m_tiles)
+        m_tiles->ShowChosen();
     m_info->SetPlace(IconOfPlace(m_path), NameOfPlace(m_path));
     if (m_path == TrashPlace) {
         DescribeTrash();
@@ -2502,6 +2756,45 @@ void MainWindow::resizeEvent(QResizeEvent* event)
     FitInfo();
 }
 
+void MainWindow::ShowCompanion(bool show)
+{
+    if (show && !m_companion) {
+        m_companion = new SearchCompanion;
+        findChild<QSplitter*>(QStringLiteral("panes"))->insertWidget(0, m_companion);
+        MakeResults();
+        if (m_views->indexOf(m_results) < 0)
+            m_views->addWidget(m_results);
+        m_results->setFrameStyle(QFrame::NoFrame);
+        connect(m_companion, &SearchCompanion::Closed, this, [this] { ShowCompanion(false); });
+        connect(m_companion, &SearchCompanion::StopWanted, this, [this] {
+            m_results->Stop();
+            m_companion->SetProgress(m_results->topLevelItemCount(), false);
+            UpdateStatus();
+        });
+        connect(m_companion, &SearchCompanion::Wanted, this, [this](SearchCriteria const& criteria) {
+            m_isSearching = true;
+            m_views->setCurrentWidget(m_results);
+            m_results->Start(criteria);
+            setWindowTitle(tr("Search Results"));
+            UpdateActions();
+            UpdateStatus();
+        });
+        connect(m_results, &SearchResults::LookingIn, m_companion, &SearchCompanion::SetLookingIn);
+        connect(m_results, &SearchResults::Changed, m_companion, [this] { m_companion->SetProgress(m_results->topLevelItemCount(), m_results->IsRunning()); });
+    }
+    if (!m_companion)
+        return;
+    m_showCompanion->setChecked(show);
+    if (show && m_showFolders->isChecked())
+        m_showFolders->trigger();
+    if (show)
+        m_companion->Begin(m_path == TrashPlace || m_path == ControlPlace ? ComputerPlace : m_path);
+    m_companion->setVisible(show);
+    if (!show && m_isSearching && m_results->IsRunning())
+        m_results->Stop();
+    FitInfo();
+}
+
 // The panel needs room, which the files need more.
 void MainWindow::FitInfo()
 {
@@ -2511,7 +2804,7 @@ void MainWindow::FitInfo()
     bool const hasTasks = TaskPane::IsAvailable();
     bool const fits = m_options.webView && width() - (m_pane->isHidden() ? 0 : m_pane->width()) >= 420;
     m_info->setVisible(fits && !hasTasks);
-    m_tasks->setVisible(fits && hasTasks && m_pane->isHidden());
+    m_tasks->setVisible(fits && hasTasks && m_pane->isHidden() && !(m_companion && !m_companion->isHidden()));
 }
 
 }

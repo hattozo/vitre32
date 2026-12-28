@@ -1,5 +1,6 @@
+find_package(Qt6 REQUIRED COMPONENTS DBus)
 add_executable(TaskbarSettings AdvancedTab.cpp ClockTab.cpp GeneralTab.cpp Main.cpp SevenTabs.cpp StartButtonTab.cpp WorkspacesTab.cpp XpTabs.cpp)
 set_target_properties(TaskbarSettings PROPERTIES AUTOMOC ON)
-target_link_libraries(TaskbarSettings PRIVATE LibVitreShell LibVitreWayland LibVitreSettings Qt6::Widgets)
+target_link_libraries(TaskbarSettings PRIVATE LibVitreShell LibVitreWayland LibVitreSettings Qt6::DBus Qt6::Widgets)
 install(TARGETS TaskbarSettings RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
 vitre_add_desktop_entry(TaskbarSettings)

@@ -27,6 +27,10 @@ class QStandardItemModel;
 class QToolBar;
 class QTreeView;
 
+#include "PanelCategories.h"
+
+#include <LibVitreShell/Connections.h>
+
 namespace Vitre {
 
 class FileTiles;
@@ -50,6 +54,8 @@ class PreviewPane;
 class SearchResults;
 class TrashView;
 class UnmountedDrives;
+
+class SearchCompanion;
 
 class MainWindow final : public QMainWindow {
     Q_OBJECT
@@ -124,6 +130,12 @@ private:
     void ShowControlPanel();
     void ShowCategories();
     static QString CategoryOf(DesktopEntry const&);
+    static QString NameOfCategory(QString const& id);
+    void OpenCategory(QString const& id);
+    void ShowCategory();
+    void ShowConnections();
+    void ShowCompanion(bool); // of the search in Windows XP
+    Connection const* ChosenConnection() const;
     void ShowTrash();
     void DescribeTrash();
     // My Computer, the Control Panel and the Recycle Bin, which are no directories.
@@ -180,6 +192,12 @@ private:
     void UpdateStatus();
     void UpdateInfo();
     void UpdateTasks();
+    enum class Media { None, Pictures, Music, Videos };
+    Media MediaHere() const; // what most files of this folder are, in Windows XP
+    void SetBackground();
+    void SetWallpaper(QString const& path);
+    mutable QString m_mediaOf;
+    mutable Media m_media { Media::None };
     void FitInfo();
     void ApplyOptions();
     void OpenFolder(QString const& path);
@@ -212,6 +230,13 @@ private:
     QAction* m_allFolders { nullptr }; // in Windows 7, where the pane has no title for them
     QStandardItemModel* m_categoryModel;
     QString m_category; // the one that is open
+    CategoryPage* m_categoryPage { nullptr }; // of Windows XP
+    PanelCategory m_shownCategory;
+    SearchCompanion* m_companion { nullptr };
+    QAction* m_showCompanion { nullptr };
+    TileView* m_connections { nullptr }; // Network Connections of Windows XP
+    QStandardItemModel* m_connectionModel { nullptr };
+    ConnectionWatcher* m_connectionWatcher { nullptr };
     std::optional<Library> m_library; // of Windows 7, in which this folder is
     LibraryBar* m_libraryBar { nullptr };
     // The page of the Control Panel that this window shows, so that nobody opens it twice

@@ -8,17 +8,31 @@
 
 namespace Vitre {
 
-// The views Tiles and Thumbnails of Windows XP
+class FilmPreview;
+
+// The views Tiles, Thumbnails and Filmstrip of Windows XP
 class FileTiles final : public QListView {
     Q_OBJECT
 public:
-    enum class Look { Tiles, Thumbnails };
+    enum class Look { Tiles, Thumbnails, Filmstrip };
     explicit FileTiles(QWidget* parent = nullptr);
     void SetLook(Look);
     Look Now() const { return m_look; }
+    // A pale picture in the lower right corner, for folders with music and the like
+    void SetBackground(QPixmap const&);
+    void ShowChosen(); // above the strip
+
+protected:
+    void resizeEvent(QResizeEvent*) override;
+    void paintEvent(QPaintEvent*) override;
+    void scrollContentsBy(int dx, int dy) override;
 
 private:
+    void Step(int by);
+
     Look m_look { Look::Tiles };
+    FilmPreview* m_preview;
+    QPixmap m_background;
 };
 
 class TileCells final : public QStyledItemDelegate {

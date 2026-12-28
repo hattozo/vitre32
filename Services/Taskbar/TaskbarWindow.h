@@ -79,6 +79,7 @@ private:
     void ShowWindowMenu(ShellWindow*, QPoint);
     void OpenSystemMenu();
     void ApplyGlass();
+    void MakeRoomForArrow();
     // In Windows Vista, the windows of a program share a button if there are too
     // many of them.
     void Regroup();

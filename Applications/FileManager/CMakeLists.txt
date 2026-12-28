@@ -2,10 +2,11 @@ find_package(Qt6 REQUIRED COMPONENTS DBus Network)
 add_executable(FileManager
     AddressBar.cpp
     ArchiveOperation.cpp
+    CategoryPage.cpp
     ControlPages.cpp
     DiscImage.cpp
     Drives.cpp
-    FileOperation.cpp FileTiles.cpp
+    FileOperation.cpp FileTiles.cpp FilmPreview.cpp
     FileTransfer.cpp
     FolderTree.cpp
     Main.cpp
@@ -16,8 +17,10 @@ add_executable(FileManager
     LibraryPages.cpp
     MainWindow.cpp
     MainWindowVista.cpp
+    PanelCategories.cpp
     PropertiesDialog.cpp
-    SearchWindow.cpp
+    Figure.cpp SearchCompanion.cpp SearchWindow.cpp
+    ShellStyle.cpp
     SettingsPages.cpp
     AccessPages.cpp
     AccountPages.cpp

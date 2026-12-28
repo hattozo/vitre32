@@ -12,6 +12,7 @@
 
 #include "Controls.h"
 #include "MediaLibrary.h"
+#include "NineWindow.h"
 #include "NowPlaying.h"
 #include "PlayerFoot.h"
 #include "SevenLibrary.h"
@@ -41,12 +42,15 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QMimeDatabase>
+#include <QPainter>
 #include <QRandomGenerator>
 #include <QDir>
 #include <QScreen>
 #include <QSplitter>
 #include <QStackedWidget>
+#include <QProcess>
 #include <QStandardPaths>
+#include <QStyledItemDelegate>
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QVBoxLayout>
@@ -75,8 +79,8 @@ PlayerWindow::PlayerWindow()
     , m_visualization(new Visualization)
     , m_area(new QWidget)
     , m_list(new QTreeWidget)
-    , m_position(HasGlassBars() ? static_cast<JumpSlider*>(new GlassSlider(GlassSlider::Kind::Position)) : new SeekBar)
-    , m_volume(HasGlassBars() ? static_cast<JumpSlider*>(new GlassSlider(GlassSlider::Kind::Volume)) : new VolumeWedge)
+    , m_position(HasGlassBars() ? static_cast<JumpSlider*>(new GlassSlider(GlassSlider::Kind::Position)) : NineSkin::IsAvailable() ? static_cast<JumpSlider*>(new NineSlider(NineSlider::Kind::Position)) : new SeekBar)
+    , m_volume(HasGlassBars() ? static_cast<JumpSlider*>(new GlassSlider(GlassSlider::Kind::Volume)) : NineSkin::IsAvailable() ? static_cast<JumpSlider*>(new NineSlider(NineSlider::Kind::Volume)) : new VolumeWedge)
     , m_time(new QLabel)
 {
     setWindowTitle(tr("Windows Media Player"));
@@ -85,8 +89,9 @@ PlayerWindow::PlayerWindow()
 
     m_player.setAudioOutput(&m_output);
     m_player.setAudioBufferOutput(&m_buffers);
-    // Since Windows 7, the controls lie above the video.
-    if (HasGlassBars() && XdgPaths::IsSince("7") && NowPlaying::IsAvailable()) {
+    // Since Windows 7, the controls lie above the video. The window of version 9 has a
+    // shape of its own.
+    if (NineSkin::IsAvailable() || (HasGlassBars() && XdgPaths::IsSince("7") && NowPlaying::IsAvailable())) {
         auto* video = new VideoPicture(m_area);
         m_video = video;
         m_sink = video->Sink();
@@ -133,6 +138,8 @@ PlayerWindow::PlayerWindow()
     if (HasGlassBars()) {
         setCentralWidget(MakeVistaWindow());
         XdgPaths::IsSince("7") ? resize(805, 578) : resize(784, 540);
+    } else if (NineSkin::IsAvailable()) {
+        MakeNineWindow();
     } else {
     auto* player = new QWidget;
     auto* column = new QVBoxLayout(player);
@@ -174,7 +181,7 @@ PlayerWindow::PlayerWindow()
     m_hideControls.setSingleShot(true);
     m_hideControls.setInterval(2000);
     connect(&m_hideControls, &QTimer::timeout, this, [this] {
-        if (isFullScreen() && m_player.isPlaying() && !m_tools->underMouse() && !m_position->underMouse())
+        if (isFullScreen() && m_player.isPlaying() && !m_tools->underMouse() && !m_position->underMouse() && !(m_nine && m_nine->mapFromGlobal(QCursor::pos()).y() > m_nine->height() - 79))
             ShowControls(false);
     });
     connect(&m_player, &QMediaPlayer::hasVideoChanged, this, [this] {
@@ -190,6 +197,8 @@ PlayerWindow::PlayerWindow()
     connect(&m_player, &QMediaPlayer::metaDataChanged, this, &PlayerWindow::UpdateTitle);
     // Queued, as these start the next file from inside the player.
     connect(&m_player, &QMediaPlayer::mediaStatusChanged, this, [this](QMediaPlayer::MediaStatus status) {
+        if (m_begin > 0 && (status == QMediaPlayer::LoadedMedia || status == QMediaPlayer::BufferedMedia))
+            m_player.setPosition(std::exchange(m_begin, 0));
         if (status == QMediaPlayer::BufferedMedia)
             m_failures = 0;
         if (status != QMediaPlayer::EndOfMedia)
@@ -310,7 +319,7 @@ void PlayerWindow::CreateActions()
     }
     auto* visualization = view->addMenu(tr("&Visualization"));
     auto* kinds = m_kinds = new QActionGroup(this);
-    auto const chosen = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).Get(s_section, "Visualization").value_or(XdgPaths::IsSince("XP") ? "AlbumCover" : "Bars");
+    auto const chosen = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).Get(s_section, "Visualization").value_or(XdgPaths::IsSince("XP") && !NineSkin::IsAvailable() ? "AlbumCover" : "Bars");
     for (auto const& [text, name, kind] : { std::tuple { tr("&Bars"), "Bars", Visualization::Kind::Bars }, { tr("&Samples"), "Samples", Visualization::Kind::Samples },
              { tr("&Album Cover"), "AlbumCover", Visualization::Kind::AlbumCover } }) {
         auto* action = make(text, {}, {}, [this, name, kind] {
@@ -332,6 +341,10 @@ void PlayerWindow::CreateActions()
     m_showPlaylist = make(tr("&Playlist"), {}, { QKeySequence(Qt::CTRL | Qt::Key_L) }, [this](bool show) { ShowPlaylist(show); });
     m_showPlaylist->setCheckable(true);
     view->addAction(m_showPlaylist);
+    if (XdgPaths::Edition() == "XP" && XdgPaths::FindResource("Bitmaps/Player9/Tools.png")) {
+        view->addSeparator();
+        view->addAction(NineSkin::IsAvailable() ? tr("Player of &Windows 2000") : tr("&Windows Media Player 9 Series"), this, [this] { UseOtherLook(); });
+    }
 
     auto* play = menuBar()->addMenu(tr("&Play"));
     play->addActions({ toggle, m_stop });
@@ -464,6 +477,163 @@ QWidget* PlayerWindow::MakeVistaWindow()
     column->addWidget(m_foot);
     ShowPage(true);
     return window;
+}
+
+// Media Player 9: its window is one picture with places in it.
+void PlayerWindow::MakeNineWindow()
+{
+    setAttribute(Qt::WA_TranslucentBackground);
+    setWindowFlag(Qt::FramelessWindowHint);
+    menuBar()->hide();
+    MakeInfo()->setParent(this); // only what the labels say is of use
+    m_info = m_show->parentWidget()->parentWidget();
+    m_info->hide();
+    m_pages = new QWidget(this);
+    m_tools = new QWidget(this);
+    m_pages->hide();
+    m_tools->hide();
+
+    // The list at the right: white on blue, and what is played in green on black
+    class Rows final : public QStyledItemDelegate {
+    public:
+        using QStyledItemDelegate::QStyledItemDelegate;
+        std::function<int()> current;
+        QSize sizeHint(QStyleOptionViewItem const&, QModelIndex const&) const override { return { 60, 14 }; }
+        void paint(QPainter* painter, QStyleOptionViewItem const& option, QModelIndex const& index) const override
+        {
+            bool const isPlaying = index.row() == current(), isSelected = option.state & QStyle::State_Selected;
+            bool const isFirst = index.column() == 0;
+            if (isPlaying || isSelected)
+                painter->fillRect(option.rect.adjusted(isFirst ? 4 : 0, 0, 0, 0), isPlaying ? QColor(Qt::black) : NineSkin::Header);
+            painter->setPen(isPlaying ? NineSkin::Bright : QColor(Qt::white));
+            bool const isTime = index.column() == 1;
+            QRect const place = option.rect.adjusted(isTime ? 0 : 5, 0, isTime ? -7 : -2, 0);
+            painter->drawText(place, int(Qt::AlignVCenter) | int(isTime ? Qt::AlignRight : Qt::AlignLeft), option.fontMetrics.elidedText(index.data().toString(), Qt::ElideRight, place.width()));
+        }
+    };
+    auto* rows = new Rows(m_list);
+    rows->current = [this] { return m_current; };
+    m_list->setItemDelegate(rows);
+    m_list->setFrameShape(QFrame::NoFrame);
+    m_list->setHeaderHidden(true);
+    m_list->header()->setStretchLastSection(false);
+    m_list->header()->setMinimumSectionSize(20);
+    m_list->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    m_list->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    auto colors = m_list->palette();
+    colors.setColor(QPalette::Base, NineSkin::Panel);
+    colors.setColor(QPalette::Text, Qt::white);
+    m_list->setPalette(colors);
+    m_screen->setFrameShape(QFrame::NoFrame);
+    m_visualization->setFrameShape(QFrame::NoFrame);
+    m_logo->setPixmap({});
+    for (auto* widget : { static_cast<QWidget*>(m_visualization), static_cast<QWidget*>(m_logo), m_area }) {
+        widget->setMinimumSize(0, 0);
+        widget->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+    }
+
+    auto* menus = new QMenu(this);
+    menus->addActions(menuBar()->actions());
+    auto* visualizations = new QMenu(this);
+    visualizations->addActions(m_kinds->actions());
+    auto* full = new QAction(tr("View full screen"), this);
+    connect(full, &QAction::triggered, this, [this] { ToggleFullScreen(); });
+    auto const change = [this](int by) {
+        auto const all = m_kinds->actions();
+        all[(all.indexOf(m_kinds->checkedAction()) + by + all.size()) % all.size()]->trigger();
+        m_nine->update();
+    };
+    auto const nameOf = [this] { return tr("Bars and Waves : %1").arg(m_kinds->checkedAction() ? m_kinds->checkedAction()->text().remove(QLatin1Char('&')) : QString()); };
+    auto const openAddress = [this](QString const& address) {
+        m_current = -1;
+        m_playlist.clear();
+        FillList();
+        SetShuffle(m_shuffle);
+        m_player.setSource(QUrl::fromUserInput(address));
+        m_player.play();
+        UpdateState();
+    };
+    m_nine = new NineWindow(*m_screen, *m_list, *m_position, *m_volume, { m_toggle, m_stop, m_previous, m_next, m_mute, m_rewind, m_forward, m_shuffleAction, full, menus, visualizations, change, nameOf, openAddress, [this] { UseOtherLook(); } },
+        { [this] { ChooseFiles(); }, [this] { SavePlaylist(); }, [this](QStringList const& files) { Arrange(m_playlist + files, m_current); }, [this] { return m_playlist; }, [this] { return m_current; }, [this](QStringList const& files, int current) { Arrange(files, current); } });
+    connect(m_nine, &NineWindow::FrameWanted, this, &PlayerWindow::ShowNineFrame);
+    connect(&m_nine->Library(), &NineLibrary::Wanted, this, [this](QStringList const& files, int first) {
+        Open(files);
+        if (first > 0)
+            Play(first);
+        m_nine->SetPlace(HasVideo() ? tr("All Video") : tr("All Music"), true);
+        m_nine->ShowPage(NineWindow::Page::Library); // where it goes on, as there
+    });
+    m_volume->setAccessibleName(tr("Volume"));
+    m_showPlaylist->setVisible(false);
+    setCentralWidget(m_nine);
+    if (ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).GetBool(s_section, "ShowMenuBar").value_or(false))
+        ShowNineFrame(true);
+    resize(NineWindow::Usual);
+}
+
+// With a title and a menu, or only its own shape
+void PlayerWindow::ShowNineFrame(bool isWanted)
+{
+    bool const wasVisible = isVisible();
+    auto const inside = m_nine->isVisible() ? m_nine->size() : NineWindow::Usual;
+    setWindowFlag(Qt::FramelessWindowHint, !isWanted);
+    menuBar()->setVisible(isWanted);
+    if (wasVisible) {
+        if (!isMaximized())
+            resize(inside + QSize(0, isWanted ? menuBar()->sizeHint().height() : 0));
+        show(); // as another kind of window
+        auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+        settings.Set(s_section, "ShowMenuBar", isWanted ? "true" : "false");
+        settings.Save(XdgPaths::SettingsFile());
+    }
+}
+
+void PlayerWindow::UpdateNine()
+{
+    if (!m_nine)
+        return;
+    NineWindow::State state;
+    state.isLoaded = !m_player.source().isEmpty();
+    state.isPlaying = m_player.isPlaying();
+    state.isPaused = m_player.playbackState() == QMediaPlayer::PausedState;
+    state.isVideo = HasVideo();
+    state.isMuted = m_output.isMuted();
+    state.status = m_state->text().isEmpty() ? tr("Ready") : m_state->text();
+    if (m_current >= 0) {
+        state.title = m_title;
+        state.artist = m_author->text();
+        state.album = m_show->text();
+    }
+    state.time = state.isLoaded && m_player.playbackState() != QMediaPlayer::StoppedState ? MediaFiles::FormatTime(m_player.position()).rightJustified(5, QLatin1Char('0')) : QString();
+    m_nine->Set(state);
+}
+
+void PlayerWindow::Arrange(QStringList const& files, int current)
+{
+    m_playlist = files;
+    if (current < 0 && !files.isEmpty() && m_current < 0) {
+        Open(files);
+        return;
+    }
+    m_current = current;
+    FillList();
+    SetShuffle(m_shuffle);
+    UpdateState();
+}
+
+// Another program, as all of the window is different
+void PlayerWindow::UseOtherLook()
+{
+    NineSkin::SetWanted(!NineSkin::IsAvailable());
+    QStringList arguments;
+    if (m_current >= 0) {
+        arguments << QStringLiteral("--at") << QString::number(m_player.position());
+        // It begins with what is played now.
+        arguments << m_playlist.mid(m_current) << m_playlist.first(m_current);
+    }
+    m_player.stop();
+    QProcess::startDetached(QCoreApplication::applicationFilePath(), arguments);
+    close();
 }
 
 void PlayerWindow::MakeSevenLibrary()
@@ -713,6 +883,11 @@ void PlayerWindow::SetSize(Size size)
 {
     m_size = size;
     auto const picture = m_screen->size();
+    if (m_nine) {
+        if (!isMaximized() && !isFullScreen())
+            resize(size == Size::Standard ? NineWindow::Usual : size == Size::Compact ? QSize(560, 380) : QSize(480, 300));
+        return;
+    }
     m_pages->setVisible(size == Size::Standard);
     if (m_foot) {
         // The smaller ones only show what is played.
@@ -740,20 +915,7 @@ void PlayerWindow::Open(QStringList const& files)
         else
             m_playlist << QFileInfo(file).absoluteFilePath();
     }
-    m_list->clear();
-    for (auto const& file : m_playlist) {
-        QFileInfo const info(file);
-        if (!m_seven) {
-            new QTreeWidgetItem(m_list, { info.completeBaseName(), info.path() });
-            continue;
-        }
-        // Windows 7 names the artist and the length. More than that would take long.
-        auto const tags = m_list->topLevelItemCount() < 1000 ? ReadTags(file) : Tags {};
-        auto const title = tags.title.isEmpty() ? info.completeBaseName() : tags.title;
-        auto* item = new QTreeWidgetItem(m_list, { tags.artist.isEmpty() ? title : QStringLiteral("%1 - %2").arg(title, tags.artist), tags.seconds > 0 ? QStringLiteral("%1:%2").arg(tags.seconds / 60).arg(tags.seconds % 60, 2, 10, QLatin1Char('0')) : QString() });
-        item->setTextAlignment(1, Qt::AlignRight | Qt::AlignVCenter);
-        item->setToolTip(0, info.filePath());
-    }
+    FillList();
     m_current = -1;
     m_failures = 0;
     SetShuffle(m_shuffle);
@@ -767,7 +929,31 @@ void PlayerWindow::Open(QStringList const& files)
         ShowPlaylist(true);
     if (m_foot)
         ShowPage(false);
+    if (m_nine) {
+        m_nine->SetPlace(tr("Now Playing"), false);
+        m_nine->ShowPage(NineWindow::Page::Now);
+    }
     Play(m_shuffle ? m_order.first() : 0);
+}
+
+void PlayerWindow::FillList()
+{
+    m_list->clear();
+    for (auto const& file : m_playlist) {
+        QFileInfo const info(file);
+        if (!m_seven && !m_nine) {
+            new QTreeWidgetItem(m_list, { info.completeBaseName(), info.path() });
+            continue;
+        }
+        // Windows 7 names the artist and the length. More than that would take long.
+        auto const tags = m_list->topLevelItemCount() < 1000 ? ReadTags(file) : Tags {};
+        auto const title = tags.title.isEmpty() ? info.completeBaseName() : tags.title;
+        auto* item = new QTreeWidgetItem(m_list, { tags.artist.isEmpty() || m_nine ? title : QStringLiteral("%1 - %2").arg(title, tags.artist), tags.seconds > 0 ? QStringLiteral("%1:%2").arg(tags.seconds / 60).arg(tags.seconds % 60, 2, 10, QLatin1Char('0')) : QString() });
+        item->setTextAlignment(1, Qt::AlignRight | Qt::AlignVCenter);
+        item->setToolTip(0, info.filePath());
+    }
+    if (m_nine)
+        m_nine->Library().NowChanged();
 }
 
 void PlayerWindow::SetShuffle(bool shuffle)
@@ -876,6 +1062,8 @@ void PlayerWindow::SetMuted(bool muted)
 
 void PlayerWindow::ShowPlaylist(bool show)
 {
+    if (m_nine)
+        return; // which has it always
     m_list->setVisible(show);
     m_showPlaylist->setChecked(show);
 }
@@ -910,6 +1098,12 @@ void PlayerWindow::UpdateState()
         m_toggle->setEnabled(loaded);
         UpdateTime();
     }
+    if (m_nine) {
+        m_toggle->setEnabled(loaded);
+        UpdateNine();
+        m_list->viewport()->update();
+        m_nine->Library().NowChanged();
+    }
     ShowControls(true);
 }
 
@@ -930,6 +1124,7 @@ void PlayerWindow::UpdateTime()
 
 void PlayerWindow::UpdateNow()
 {
+    UpdateNine();
     if (!m_now)
         return;
     NowPlaying::State state;
@@ -968,12 +1163,19 @@ void PlayerWindow::UpdateTitle()
     if (title.isEmpty())
         title = QFileInfo(m_playlist[m_current]).fileName();
     m_title = title == QFileInfo(m_playlist[m_current]).fileName() ? QFileInfo(m_playlist[m_current]).completeBaseName() : title;
-    m_show->setText(data.stringValue(QMediaMetaData::AlbumTitle));
+    auto album = data.stringValue(QMediaMetaData::AlbumTitle);
+    if (XdgPaths::IsSince("XP") && artist.isEmpty()) {
+        auto const tags = ReadTags(m_playlist[m_current]);
+        artist = tags.artist;
+        if (album.isEmpty())
+            album = tags.album;
+    }
+    m_show->setText(album);
     m_clip->setText(title);
     m_author->setText(artist);
     if (title != QFileInfo(m_playlist[m_current]).fileName() && !artist.isEmpty())
         title += QStringLiteral(" - ") + artist;
-    if (m_foot)
+    if (m_foot || m_nine)
         UpdateTime(); // whose title is always the same
     else
         setWindowTitle(tr("%1 - Windows Media Player").arg(title));
@@ -984,6 +1186,8 @@ void PlayerWindow::UpdateTitle()
             cover = QImage(QFileInfo(m_playlist[m_current]).dir().filePath(QLatin1String(name)));
     }
     m_visualization->SetCover(cover);
+    if (m_nine)
+        m_nine->SetCover(cover);
 }
 
 // The cover of an album is no video, even where the file says so.
@@ -1010,7 +1214,7 @@ void PlayerWindow::ShowWhenReady()
 void PlayerWindow::FitVideo()
 {
     auto const size = m_sink->videoSize();
-    if (!m_sized && HasVideo() && size.isValid() && !isMaximized() && !isFullScreen()) {
+    if (!m_nine && !m_sized && HasVideo() && size.isValid() && !isMaximized() && !isFullScreen()) {
         // The first one determines the size of the window.
         m_sized = true;
         auto const around = m_now ? QSize(0, 0) : this->size() - m_screen->size() + QSize(2, 2);
@@ -1048,6 +1252,12 @@ void PlayerWindow::ToggleFullScreen()
         m_maximized = isMaximized();
         showFullScreen();
     }
+    if (m_nine) {
+        menuBar()->setVisible(!isFullScreen() && !(windowFlags() & Qt::FramelessWindowHint));
+        m_nine->ShowPage(NineWindow::Page::Now);
+        ShowControls(true);
+        return;
+    }
     if (m_foot) {
         menuBar()->hide();
         if (isFullScreen())
@@ -1072,7 +1282,9 @@ void PlayerWindow::ShowControls(bool show)
         if (m_page->currentIndex() == 0)
             return; // it has a cursor and times of its own
     }
-    if (m_foot) {
+    if (m_nine) {
+        m_nine->ShowControls(show);
+    } else if (m_foot) {
         if (m_foot->isHidden() == show)
             m_foot->Show(show);
     } else {

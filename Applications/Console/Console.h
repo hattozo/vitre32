@@ -9,6 +9,7 @@
 
 #include <functional>
 
+class QFrame;
 class QLabel;
 class QMenu;
 class QSplitter;
@@ -38,6 +39,7 @@ public:
     bool HasDescription() const { return m_tabs; }
     virtual void Refresh() { }
     virtual bool HasRefresh() const { return false; } // as a button
+    virtual bool HasOwnTools() const { return false; } // after which there is no other
     void SetRowHeights(QTreeWidget&) const;
     virtual QString ItemName() const { return {}; }
 
@@ -48,6 +50,7 @@ Q_SIGNALS:
 
 protected:
     void SetAbout(QString const& html);
+    void RemoveFrame(); // for content that has frames of its own
     virtual void Clicked(QString const&) { } // a link of the description
     QAction* Add(QString const& text, char const* icon, std::function<void()>, char const* property = nullptr);
     void AddSeparator(char const* property = nullptr);
@@ -58,6 +61,7 @@ protected:
 private:
     QString m_title;
     QIcon m_icon;
+    QFrame* m_frame { nullptr };
     QWidget* m_sheet; // within the frame
     QVBoxLayout* m_column;
     QWidget* m_middle;
@@ -82,7 +86,7 @@ public:
     ConsoleWindow(QString const& title, QIcon const&, ConsoleNode root, bool hasActions);
     void Show(QString const& id);
     // One of 16x16 in a strip of the original, or else one of the icon theme
-    static QIcon Small(char const* strip, int index, char const* fallback);
+    static QIcon Small(char const* strip, int index, char const* fallback, int width = 16);
     static QString MenuText(QString text) { return text.replace(QLatin1Char('&'), QLatin1String("&&")); }
 
 private:
@@ -109,6 +113,7 @@ private:
     QAction* m_refresh;
     QAction* m_properties;
     QAction* m_export;
+    QAction* m_ownGap; // after what follows
     QAction* m_pageGap; // before those of the page
     void Export();
     QList<QTreeWidgetItem*> m_history;

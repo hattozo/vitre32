@@ -16,10 +16,13 @@
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreShell/Launcher.h>
 #include <LibVitreShell/HelpMenu.h>
+#include <LibVitreShell/Power.h>
+#include <LibVitreShell/SwitchUser.h>
 #include <LibVitreWayland/ShellClient.h>
 
 #include <QActionGroup>
 #include <QGuiApplication>
+#include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QMenuBar>
@@ -55,15 +58,40 @@ static void Remember(std::string const& key, std::string const& value)
     settings.Save(XdgPaths::SettingsFile());
 }
 
+static bool IsXp() { return XdgPaths::Edition() == "XP"; }
+
+// Leaves out those of others if the user doesn't want to see them, as in Windows XP
+class ProcessFilter final : public QSortFilterProxyModel {
+public:
+    using QSortFilterProxyModel::QSortFilterProxyModel;
+    void ShowAll(bool all)
+    {
+        beginFilterChange();
+        m_showsAll = all;
+        endFilterChange();
+    }
+
+protected:
+    bool filterAcceptsRow(int row, QModelIndex const& parent) const override
+    {
+        return m_showsAll || sourceModel()->index(row, ProcessModel::User, parent).data().toString() == m_me;
+    }
+
+private:
+    bool m_showsAll { true };
+    QString const m_me { qEnvironmentVariable("USER") };
+};
+
 MonitorWindow::MonitorWindow()
     : m_tabs(new QTabWidget)
     , m_applications(new ApplicationsTab)
     , m_processes(new QTreeView)
-    , m_sorted(new QSortFilterProxyModel(this))
+    , m_sorted(new ProcessFilter(this))
     , m_performance(new PerformanceTab)
     , m_graphics(GpuReader::HasAny() ? new GraphicsTab : nullptr)
     , m_storage(new StorageTab)
-    , m_network(new NetworkTab)
+    , m_network(IsXp() ? nullptr : new NetworkTab)
+    , m_networking(IsXp() ? new NetworkingTab : nullptr)
     , m_services(ServicesTab::IsAvailable() ? new ServicesTab : nullptr)
     , m_users(UsersTab::IsAvailable() ? new UsersTab : nullptr)
     , m_processCount(new QLabel)
@@ -96,6 +124,14 @@ MonitorWindow::MonitorWindow()
     // Where Windows has them. The numbers are part of the settings.
     m_processes->header()->moveSection(ProcessModel::CpuTime, 3);
     m_processes->header()->moveSection(m_processes->header()->visualIndex(ProcessModel::Private), 4);
+    if (IsXp()) {
+        auto* header = m_processes->header();
+        for (int visual = 0; auto const& [column, width] : { std::pair { ProcessModel::Name, 107 }, { ProcessModel::User, 108 }, { ProcessModel::Cpu, 40 }, { ProcessModel::Private, 72 } }) {
+            header->moveSection(header->visualIndex(column), visual++);
+            m_processes->setColumnWidth(column, width);
+        }
+        m_processes->sortByColumn(ProcessModel::Cpu, Qt::DescendingOrder);
+    }
     m_processes->header()->setStretchLastSection(false);
     m_processes->header()->setContextMenuPolicy(Qt::CustomContextMenu);
 
@@ -105,14 +141,31 @@ MonitorWindow::MonitorWindow()
     column->setSpacing(7);
     column->addWidget(m_processes, 1);
     m_endProcess->setFixedSize(100, 23);
-    column->addWidget(m_endProcess, 0, Qt::AlignRight);
+    if (IsXp()) {
+        m_endProcess->setFixedWidth(97);
+        auto* all = new QCheckBox(tr("&Show processes from all users"));
+        all->setChecked(ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).GetBool(s_section, "AllUsers").value_or(true));
+        static_cast<ProcessFilter*>(m_sorted)->ShowAll(all->isChecked());
+        connect(all, &QCheckBox::toggled, this, [this](bool is) {
+            static_cast<ProcessFilter*>(m_sorted)->ShowAll(is);
+            Remember("AllUsers", is ? "true" : "false");
+        });
+        auto* foot = new QHBoxLayout;
+        foot->addWidget(all, 0, Qt::AlignTop);
+        foot->addStretch(1);
+        foot->addWidget(m_endProcess);
+        column->addLayout(foot);
+    } else {
+        column->addWidget(m_endProcess, 0, Qt::AlignRight);
+    }
     auto const add = [this](QWidget* page, QString const& title, char const* id) {
         m_tabs->addTab(page, title);
         m_pages << QLatin1String(id);
     };
     add(m_applications, tr("Applications"), "applications");
     add(processTab, tr("Processes"), "processes");
-    if (m_services)
+    // The pages that Windows XP had come first there.
+    if (m_services && !IsXp())
         add(m_services, tr("Services"), "services");
     add(m_performance, tr("Performance"), "graphs");
     if (isVista) {
@@ -120,14 +173,21 @@ MonitorWindow::MonitorWindow()
         if (m_users)
             add(m_users, tr("Users"), "users");
     }
+    if (m_networking) {
+        add(m_networking, tr("Networking"), "network");
+        if (m_users)
+            add(m_users, tr("Users"), "users");
+        if (m_services)
+            add(m_services, tr("Services"), "services");
+    }
     if (m_graphics)
         add(m_graphics, tr("Graphics"), "graphics");
     add(m_storage, tr("Storage"), "fs");
-    if (!isVista)
+    if (!isVista && m_network)
         add(m_network, tr("Network"), "network");
     // One more than in Windows, so they are closer to each other. In Windows Vista there
     // are too many anyway.
-    m_tabs->tabBar()->setProperty("vitreTight", !isVista && m_services);
+    m_tabs->tabBar()->setProperty("vitreTight", !isVista && !IsXp() && m_services);
     auto* central = new QWidget;
     auto* around = new QVBoxLayout(central);
     around->setContentsMargins(4, 4, 4, 0);
@@ -174,7 +234,7 @@ MonitorWindow::MonitorWindow()
     connect(m_tabs, &QTabWidget::currentChanged, this, [this] {
         m_applications->isVisible() ? m_applications->Update() : void();
         m_storage->isVisible() ? m_storage->Update() : void();
-        m_network->isVisible() ? m_network->Update() : void();
+        m_network && m_network->isVisible() ? m_network->Update() : void();
         m_graphics && m_graphics->isVisible() ? m_graphics->Update() : void();
         m_services && m_services->isVisible() ? m_services->Update() : void();
         m_users && m_users->isVisible() ? m_users->Update() : void();
@@ -342,6 +402,49 @@ void MonitorWindow::CreateMenus()
     arrange(tr("&Cascade"), Arrangement::Cascade, tr("Cascades the windows diagonally on the desktop"));
     windows->addAction(explain(make(tr("&Bring To Front"), "", {}, [this] { m_applications->BringToFront(); }), tr("Brings the windows to the front, but doesn't switch to them")));
     only(QStringLiteral("applications"), { windows->menuAction() });
+    if (m_networking) {
+        auto* history2 = view->addMenu(tr("&Network Adapter History"));
+        for (auto const& [line, text, explanation] : { std::tuple { UtilizationGraph::Sent, tr("Bytes &Sent\t(Red)"), tr("Graph bytes sent.") }, { UtilizationGraph::Received, tr("Bytes &Received\t(Yellow)"), tr("Graph bytes received.") }, { UtilizationGraph::Total, tr("Bytes &Total\t(Green)"), tr("Graph the sum of the bytes sent and received.") } }) {
+            auto* action = make(text, "", {}, [this, line](bool is) {
+                UtilizationGraph::s_shows[line] = is;
+                m_networking->update();
+                for (auto* graph : m_networking->findChildren<UtilizationGraph*>())
+                    graph->update();
+            });
+            action->setCheckable(true);
+            action->setChecked(UtilizationGraph::s_shows[line]);
+            history2->addAction(explain(action, explanation));
+        }
+        only(QStringLiteral("network"), { history2->menuAction() });
+        for (auto const& [flag, text, explanation] : { std::tuple { &UtilizationGraph::s_adjusts, tr("A&uto Scale"), tr("Adjusts the scale of the graphs.") }, { &UtilizationGraph::s_hasScale, tr("&Show Scale"), tr("Show the scale.") } }) {
+            auto* action = make(text, "", {}, [this, flag](bool is) {
+                *flag = is;
+                for (auto* graph : m_networking->findChildren<UtilizationGraph*>())
+                    graph->update();
+            });
+            action->setCheckable(true);
+            action->setChecked(*flag);
+            options->addAction(explain(action, explanation));
+            only(QStringLiteral("network"), { action });
+        }
+    }
+    if (IsXp()) {
+        auto* leave = menuBar()->addMenu(tr("Sh&ut Down"));
+        // The taskbar closes all programs first.
+        auto const ask = [](char const* method, QVariantList const& arguments) {
+            auto message = QDBusMessage::createMethodCall(QStringLiteral("org.vitre32.Taskbar"), QStringLiteral("/Session"), QStringLiteral("org.vitre32.Session"), QLatin1String(method));
+            message.setArguments(arguments);
+            QDBusConnection::sessionBus().call(message, QDBus::NoBlock);
+        };
+        leave->addAction(tr("Stand &By"), this, [this] { Power::Do(Power::Action::StandBy, this); });
+        if (Power::CanHibernate())
+            leave->addAction(tr("&Hibernate"), this, [this] { Power::Do(Power::Action::Hibernate, this); });
+        leave->addAction(tr("T&urn Off"), this, [ask] { ask("ShutDown", { false }); });
+        leave->addAction(tr("&Restart"), this, [ask] { ask("ShutDown", { true }); });
+        leave->addAction(tr("&Log Off %1").arg(qEnvironmentVariable("USER").replace(QLatin1Char('&'), QLatin1String("&&"))), this, [ask] { ask("LogOff", {}); });
+        auto* change = leave->addAction(tr("&Switch User"), this, [] { SwitchUser::LockAndLeave(); });
+        change->setEnabled(SwitchUser::IsAvailable());
+    }
     AddHelpMenu(*this, tr("Task Manager"));
 
     m_processes->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -498,8 +601,10 @@ void MonitorWindow::Refresh()
     m_performance->Update(); // always, as its graphs tell the past
     if (m_storage->isVisible())
         m_storage->Update();
-    if (m_network->isVisible())
+    if (m_network && m_network->isVisible())
         m_network->Update();
+    if (m_networking)
+        m_networking->Update();
     m_cpu->setText(tr("CPU Usage: %1%").arg(m_performance->CpuPercent()));
     m_memory->setText(XdgPaths::IsSince("Vista") ? tr("Physical Memory: %1%").arg(m_performance->MemoryPercent()) : tr("Mem Usage: %1").arg(m_performance->MemoryText()));
     if (m_services && m_services->isVisible())

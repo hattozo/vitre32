@@ -24,6 +24,7 @@ void ShowRegional();
 void ShowDefaults();
 void ShowFonts(QString const& file);
 void ShowUsers();
+void ShowUsersOfXp(QString const& page); // such as "picture"; none for the first one
 void ShowNetwork();
 void ShowMobility(); // since Windows 7
 void ShowPerformance();
@@ -37,5 +38,6 @@ void ShowPrinters();
 void ShowRecorder();
 void ShowIndexing(); // since Windows Vista
 void ShowBoot();
+void ShowSecurityCenter(); // of Windows XP
 
 }

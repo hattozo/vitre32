@@ -31,7 +31,8 @@ static constexpr int s_most = 5000; // more than anyone reads
 
 SearchResults::SearchResults()
 {
-    setHeaderLabels({ tr("Name"), tr("Folder"), tr("Date modified"), tr("Size") });
+    bool const isXp = XdgPaths::Edition() == "XP";
+    setHeaderLabels({ tr("Name"), isXp ? tr("In Folder") : tr("Folder"), isXp ? tr("Date Modified") : tr("Date modified"), tr("Size") });
     setRootIsDecorated(false);
     setIndentation(0);
     setUniformRowHeights(true);
@@ -187,6 +188,100 @@ void SearchResults::LookThrough(QStringList const& directories)
                 if (file.isDir() && !file.isSymLink())
                     waiting << file.filePath();
                 if (pattern.match(file.fileName()).hasMatch()) {
+                    found << file.filePath();
+                    ++count;
+                }
+                if (!found.isEmpty() && (found.size() >= 100 || sinceLast.elapsed() > 150))
+                    send(false);
+            }
+        }
+        send(true);
+    }).detach();
+}
+
+// Whether a file has these letters. It is read in parts, and what looks like a program
+// counts, too, as in Windows.
+static bool Contains(QString const& path, QByteArray const& text, bool isCaseSensitive, std::atomic<bool> const& stopped)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return false;
+    QByteArray part;
+    while (!file.atEnd() && !stopped) {
+        auto next = file.read(1 << 20);
+        if (next.isEmpty())
+            break;
+        part = part.right(text.size() - 1) + (isCaseSensitive ? next : next.toLower());
+        if (part.contains(text))
+            return true;
+    }
+    return false;
+}
+
+void SearchResults::Start(SearchCriteria const& wanted)
+{
+    Stop();
+    clear();
+    auto const stopped = m_stopped = std::make_shared<std::atomic<bool>>(false);
+    m_directories.clear();
+    m_rest.clear();
+    std::thread([self = QPointer<SearchResults>(this), stopped, wanted] {
+        bool const hasWildcard = wanted.name.contains(QLatin1Char('*')) || wanted.name.contains(QLatin1Char('?'));
+        auto const options = wanted.isCaseSensitive ? QRegularExpression::NoPatternOption : QRegularExpression::CaseInsensitiveOption;
+        QRegularExpression const pattern(hasWildcard ? QRegularExpression::wildcardToRegularExpression(wanted.name) : QRegularExpression::escape(wanted.name), options);
+        auto const text = wanted.isCaseSensitive ? wanted.text.toUtf8() : wanted.text.toUtf8().toLower();
+        auto const fits = [&](QFileInfo const& file) {
+            bool const isPlain = !wanted.text.isEmpty() || !wanted.endings.isEmpty() || wanted.atLeast >= 0 || wanted.atMost >= 0;
+            if (!pattern.match(file.fileName()).hasMatch() || (isPlain && !file.isFile()))
+                return false;
+            if (!wanted.endings.isEmpty() && !wanted.endings.contains(QLatin1Char('.') + file.suffix().toLower()))
+                return false;
+            if ((wanted.atLeast >= 0 && file.size() < wanted.atLeast) || (wanted.atMost >= 0 && file.size() > wanted.atMost))
+                return false;
+            if (wanted.from.isValid() || wanted.to.isValid()) {
+                auto const time = wanted.date == SearchCriteria::Date::Created ? file.birthTime() : wanted.date == SearchCriteria::Date::Accessed ? file.lastRead() : file.lastModified();
+                if (!time.isValid() || (wanted.from.isValid() && time < wanted.from) || (wanted.to.isValid() && time > wanted.to))
+                    return false;
+            }
+            return text.isEmpty() || Contains(file.filePath(), text, wanted.isCaseSensitive, *stopped);
+        };
+        QStringList found;
+        QElapsedTimer sinceLast, sinceTold;
+        sinceLast.start();
+        sinceTold.start();
+        int count = 0;
+        auto const send = [&](bool isLast) {
+            QMetaObject::invokeMethod(qApp, [self, stopped, isLast, paths = std::exchange(found, {})] {
+                if (!self || *stopped)
+                    return;
+                if (isLast)
+                    *stopped = true;
+                self->Found(paths);
+            });
+            sinceLast.restart();
+        };
+        auto filter = QDir::AllEntries | QDir::NoDotAndDotDot;
+        if (wanted.withHidden)
+            filter |= QDir::Hidden | QDir::System;
+        auto waiting = wanted.directories;
+        while (!waiting.isEmpty() && !*stopped && count < s_most) {
+            auto const directory = waiting.takeFirst();
+            // These are no files, and never end.
+            if (directory == QLatin1String("/proc") || directory == QLatin1String("/sys"))
+                continue;
+            if (sinceTold.elapsed() > 100) {
+                sinceTold.restart();
+                QMetaObject::invokeMethod(qApp, [self, stopped, directory] {
+                    if (self && !*stopped)
+                        Q_EMIT self->LookingIn(directory);
+                });
+            }
+            QDirIterator it(directory, filter);
+            while (it.hasNext() && !*stopped && count < s_most) {
+                auto const file = it.nextFileInfo();
+                if (wanted.withFoldersBelow && file.isDir() && !file.isSymLink())
+                    waiting << file.filePath();
+                if (fits(file)) {
                     found << file.filePath();
                     ++count;
                 }

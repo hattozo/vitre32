@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "TaskPane.h"
 
+#include "ShellStyle.h"
+
+#include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
@@ -9,6 +12,9 @@
 #include <QPainter>
 #include <QScrollBar>
 #include <QSet>
+#include <QVariantAnimation>
+
+#include <cmath>
 
 namespace Vitre {
 
@@ -23,9 +29,37 @@ static Skin const* CurrentSkin()
     return skin && skin->Has("explorerbar.normalgrouphead") ? skin : nullptr;
 }
 
+static bool Animates() { return ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).GetBool("Appearance", "AnimateControls").value_or(true); }
+
 class TaskPane::Page final : public QWidget {
 public:
-    Page() { setMouseTracking(true); }
+    Page()
+    {
+        setMouseTracking(true);
+        // As filmed
+        m_unfolding.setDuration(360);
+        m_unfolding.setEasingCurve(QEasingCurve::InOutSine);
+        m_unfolding.setStartValue(0.0);
+        m_unfolding.setEndValue(1.0);
+        connect(&m_unfolding, &QVariantAnimation::valueChanged, this, [this] { Arrange(); });
+        connect(&m_folding, &QVariantAnimation::valueChanged, this, [this] { Arrange(); });
+        connect(&m_folding, &QVariantAnimation::finished, this, [this] {
+            m_moving.clear();
+            Arrange();
+        });
+        m_folding.setEasingCurve(QEasingCurve::InOutSine);
+    }
+
+    void Unfold()
+    {
+        if (!isVisible() || !Animates())
+            return;
+        m_folding.stop();
+        m_moving.clear();
+        m_unfolding.stop();
+        m_unfolding.start();
+        Arrange();
+    }
 
     void Set(QList<Group> groups)
     {
@@ -41,6 +75,7 @@ protected:
         QPainter painter(this);
         auto const* skin = CurrentSkin();
         auto const& theme = ThemeWatcher::Instance().Current();
+        auto const& style = ShellStyle::Current();
         QtCanvas canvas(painter);
         if (skin) {
             QLinearGradient gradient(0, 0, 0, height());
@@ -60,12 +95,16 @@ protected:
             auto const box = ToQColor(theme[group.isSpecial ? ColorRole::ActiveTitle : ColorRole::ButtonFace]);
             auto const textColor = ToQColor(skin ? skin->ColorOf("explorerbar." + kind + "grouphead", "textcolor", Color::FromRgb(0x215dc6)) : theme[group.isSpecial ? ColorRole::TitleText : ColorRole::ButtonText]);
             bool const isHot = m_hovered == i * 100;
+            painter.save();
+            // What comes out of an edge is only seen below it, its lower end first.
+            painter.setClipRect(place.seen);
+            painter.translate(0, place.shift);
             if (skin)
                 skin->Draw(canvas, FromQRect(place.header), "explorerbar." + kind + "grouphead");
             else
                 painter.fillRect(place.header, box);
             painter.setFont(bold);
-            painter.setPen(skin && isHot && !group.isSpecial ? QColor(0x428eff) : textColor);
+            painter.setPen(skin && isHot ? (group.isSpecial ? style.specialHot : style.hotLink) : textColor);
             // A picture that is higher than the title
             if (!group.icon.isNull())
                 group.icon.paint(&painter, QRect(place.header.x(), place.header.bottom() - 31, 32, 32));
@@ -84,10 +123,17 @@ protected:
                     }
                 }
             }
-            if (!isOpen)
+            if (place.body.isEmpty()) {
+                painter.restore();
                 continue;
+            }
+            painter.setClipRect(place.bodySeen, Qt::IntersectClip);
+            painter.translate(0, place.bodyShift);
+            painter.setOpacity(place.opacity);
             if (skin) {
                 skin->Draw(canvas, FromQRect(place.body), "explorerbar." + kind + "groupbackground");
+                if (!group.background.isNull())
+                    painter.drawPixmap(place.body.right() - group.background.width(), place.body.bottom() - group.background.height(), group.background);
             } else {
                 painter.setPen(box);
                 painter.drawRect(place.body.adjusted(0, -1, -1, -1));
@@ -100,7 +146,7 @@ protected:
                 auto underlined = font();
                 underlined.setUnderline(isOver);
                 painter.setFont(underlined);
-                painter.setPen(!skin ? ToQColor(theme[ColorRole::WindowText]) : isOver ? QColor(0x428eff) : QColor(0x215dc6));
+                painter.setPen(!skin ? ToQColor(theme[ColorRole::WindowText]) : isOver ? style.hotLink : style.link);
                 painter.drawText(area.adjusted(23, 2, 0, 0), Qt::AlignTop | Qt::AlignLeft | Qt::TextWordWrap, task.text);
             }
             int y = place.body.top() + 9;
@@ -112,6 +158,7 @@ protected:
                 painter.drawText(line, Qt::AlignTop | Qt::AlignLeft | Qt::TextWordWrap, group.details[k], &used);
                 y += used.height() + (k == 0 ? 0 : 6);
             }
+            painter.restore();
         }
     }
     void mouseMoveEvent(QMouseEvent* event) override
@@ -141,8 +188,17 @@ protected:
                 action();
             return;
         }
-        if (!m_closed.remove(group.title))
+        bool const opens = m_closed.remove(group.title);
+        if (!opens)
             m_closed.insert(group.title);
+        if (CurrentSkin() && Animates()) {
+            m_folding.stop();
+            m_moving = group.title;
+            m_folding.setStartValue(opens ? 0.0 : 1.0);
+            m_folding.setEndValue(opens ? 1.0 : 0.0);
+            m_folding.setDuration(opens ? 320 : 270);
+            m_folding.start();
+        }
         Arrange();
     }
 
@@ -151,6 +207,11 @@ private:
         QRect header;
         QRect body;
         QList<QRect> tasks;
+        QRect seen; // the part of it that has come out
+        int shift { 0 };
+        QRect bodySeen;
+        int bodyShift { 0 };
+        double opacity { 1 };
     };
     int At(QPoint point) const
     {
@@ -171,13 +232,17 @@ private:
         int y = s_margin;
         auto bold = font();
         bold.setBold(true);
+        double const unfolded = m_unfolding.state() == QAbstractAnimation::Running ? m_unfolding.currentValue().toDouble() : 1;
         for (auto const& group : m_groups) {
             if (!group.icon.isNull())
                 y += 6;
+            int const above = group.icon.isNull() ? 0 : 7; // of the picture
             int const header = CurrentSkin() || group.isSpecial ? s_header : 23;
-            Place place { { s_margin, y, wide, header }, {}, {} };
+            Place place { { s_margin, y, wide, header }, {}, {}, {}, 0, {}, 0, 1 };
+            int const start = y - above;
             y += header;
-            if (!m_closed.contains(group.title)) {
+            bool const isMoving = !m_moving.isEmpty() && m_moving == group.title;
+            if (!m_closed.contains(group.title) || isMoving) {
                 int const top = y;
                 y += 9;
                 for (auto const& task : group.tasks) {
@@ -189,7 +254,17 @@ private:
                     y += QFontMetrics(k == 0 ? bold : font()).boundingRect(QRect(0, 0, wide - 24, 1000), Qt::TextWordWrap, group.details[k]).height() + (k == 0 ? 0 : 6);
                 y += CurrentSkin() ? 6 : 8;
                 place.body = { s_margin, top, wide, y - top };
+                place.opacity = isMoving ? m_folding.currentValue().toDouble() : 1;
+                int const shown = int(std::lround(place.body.height() * place.opacity));
+                place.bodySeen = { 0, top, width(), shown };
+                place.bodyShift = shown - place.body.height();
+                y = top + shown;
             }
+            int const full = y - start;
+            int const shown = int(std::lround(full * unfolded));
+            int const from = int(std::lround(start * unfolded));
+            place.shift = from + shown - full - start;
+            place.seen = { 0, from, width(), shown };
             m_places << place;
             y += s_gap;
         }
@@ -200,6 +275,9 @@ private:
     QList<Group> m_groups;
     QList<Place> m_places;
     QSet<QString> m_closed;
+    QVariantAnimation m_unfolding;
+    QVariantAnimation m_folding;
+    QString m_moving; // the title of the group that folds or unfolds
     int m_hovered { -1 }; // the number of the group times 100, and that of the task
 };
 
@@ -215,6 +293,8 @@ TaskPane::TaskPane()
 
 // Windows Vista has a bar with commands instead.
 bool TaskPane::IsAvailable() { return CurrentSkin() ? !CurrentSkin()->Has("commandmodule.modulebackground") : XdgPaths::Edition() == "XP"; }
+
+void TaskPane::Unfold() { m_page->Unfold(); }
 
 void TaskPane::SetGroups(QList<Group> groups) { m_page->Set(std::move(groups)); }
 

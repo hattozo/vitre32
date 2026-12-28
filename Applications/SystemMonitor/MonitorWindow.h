@@ -5,6 +5,7 @@
 #include "Background.h"
 #include "ProcessModel.h"
 #include "ProcessTree.h"
+#include "NetworkingTab.h"
 #include "Tabs.h"
 
 #include <QMainWindow>
@@ -58,6 +59,7 @@ private:
     QStringList m_pages;     // what OpenTab() calls them
     StorageTab* m_storage;
     NetworkTab* m_network;
+    NetworkingTab* m_networking; // instead of it in Windows XP
     ServicesTab* m_services; // both only since Windows Vista
     UsersTab* m_users;
     QLabel* m_processCount;

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Security Center
+Comment=Shows whether this computer has a firewall, updates and virus protection
+Exec=@VITRE_EXEC@ security
+Icon=security-center
+Categories=Settings;
+StartupWMClass=org.vitre32.SecurityCenter
+OnlyShowIn=Vitre32;
+NoDisplay=true
+X-Vitre32-Since=XP
+X-Vitre32-Before=Vista

@@ -51,9 +51,9 @@ set_property(TEST TestStyle APPEND PROPERTY ENVIRONMENT
 
 set(file_manager "${PROJECT_SOURCE_DIR}/Applications/FileManager")
 vitre_add_test(TestFileManager
-    SOURCES FileManager/TestFileManager.cpp ${file_manager}/ArchiveOperation.cpp ${file_manager}/DiscImage.cpp ${file_manager}/Drives.cpp ${file_manager}/FileOperation.cpp ${file_manager}/FileTiles.cpp ${file_manager}/ControlPages.cpp ${file_manager}/VistaDialogs.cpp ${file_manager}/MainWindowVista.cpp
+    SOURCES FileManager/TestFileManager.cpp ${file_manager}/ArchiveOperation.cpp ${file_manager}/DiscImage.cpp ${file_manager}/Drives.cpp ${file_manager}/FileOperation.cpp ${file_manager}/FileTiles.cpp ${file_manager}/FilmPreview.cpp ${file_manager}/ControlPages.cpp ${file_manager}/VistaDialogs.cpp ${file_manager}/MainWindowVista.cpp
         ${file_manager}/FileTransfer.cpp ${file_manager}/FolderOptions.cpp ${file_manager}/InfoPanel.cpp ${file_manager}/UndoHistory.cpp ${file_manager}/UnmountedDrives.cpp ${file_manager}/MainWindow.cpp ${file_manager}/AddressBar.cpp ${file_manager}/FolderTree.cpp
-        ${file_manager}/PropertiesDialog.cpp ${file_manager}/SearchWindow.cpp ${file_manager}/SettingsPages.cpp ${file_manager}/AccessPages.cpp ${file_manager}/AccountPages.cpp ${file_manager}/ActionPages.cpp ${file_manager}/DefaultPages.cpp ${file_manager}/DisplayPages.cpp ${file_manager}/LibraryPages.cpp ${file_manager}/PlacePages.cpp ${file_manager}/TaskPane.cpp ${file_manager}/ThemeCover.cpp ${file_manager}/TileView.cpp ${file_manager}/TrashView.cpp
+        ${file_manager}/PropertiesDialog.cpp ${file_manager}/Figure.cpp ${file_manager}/SearchCompanion.cpp ${file_manager}/SearchWindow.cpp ${file_manager}/SettingsPages.cpp ${file_manager}/AccessPages.cpp ${file_manager}/AccountPages.cpp ${file_manager}/ActionPages.cpp ${file_manager}/DefaultPages.cpp ${file_manager}/DisplayPages.cpp ${file_manager}/LibraryPages.cpp ${file_manager}/PlacePages.cpp ${file_manager}/CategoryPage.cpp ${file_manager}/PanelCategories.cpp ${file_manager}/ShellStyle.cpp ${file_manager}/TaskPane.cpp ${file_manager}/ThemeCover.cpp ${file_manager}/TileView.cpp ${file_manager}/TrashView.cpp
     LIBRARIES LibVitreExplorer LibVitreCapture LibVitreSettings LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::DBus Qt6::Network Qt6::Widgets Qt6::Test)
 target_include_directories(TestFileManager PRIVATE "${file_manager}")
 set_target_properties(TestFileManager PROPERTIES AUTOMOC ON)
@@ -158,7 +158,7 @@ find_package(Qt6 REQUIRED COMPONENTS Network)
 set(system_monitor "${PROJECT_SOURCE_DIR}/Applications/SystemMonitor")
 vitre_add_test(TestSystemMonitor
     SOURCES SystemMonitor/TestSystemMonitor.cpp ${system_monitor}/GraphWidget.cpp ${system_monitor}/MonitorWindow.cpp ${system_monitor}/Priority.cpp
-        ${system_monitor}/NetworkTab.cpp ${system_monitor}/PerformanceTab.cpp ${system_monitor}/ProcessModel.cpp
+        ${system_monitor}/NetworkTab.cpp ${system_monitor}/NetworkingTab.cpp ${system_monitor}/PerformanceTab.cpp ${system_monitor}/ProcessModel.cpp
         ${system_monitor}/ServicesTab.cpp ${system_monitor}/StorageTab.cpp ${system_monitor}/Tabs.h ${system_monitor}/ApplicationsTab.cpp ${system_monitor}/ProcessTree.cpp ${system_monitor}/ProgramPath.cpp
         "${PROJECT_SOURCE_DIR}/Services/Taskbar/Dialogs.cpp" "${PROJECT_SOURCE_DIR}/Services/Taskbar/EndTask.cpp"
     LIBRARIES LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::DBus Qt6::Network Qt6::Widgets Qt6::Test)
@@ -308,7 +308,7 @@ add_executable(TestDisplaySettings DisplaySettings/TestDisplaySettings.cpp ${dis
     "${PROJECT_SOURCE_DIR}/Applications/TaskbarSettings/WorkspacesTab.cpp")
 target_include_directories(TestDisplaySettings PRIVATE "${display_settings}"
     "${PROJECT_SOURCE_DIR}/Applications/MouseSettings" "${PROJECT_SOURCE_DIR}/Applications/SoundSettings" "${PROJECT_SOURCE_DIR}/Applications/TaskbarSettings" "${PROJECT_SOURCE_DIR}/Applications/VolumeMixer")
-target_link_libraries(TestDisplaySettings PRIVATE LibVitreShell LibVitreSettings LibVitreWayland LibVitreQtTheme LibVitreFont Qt6::Widgets Qt6::Test)
+target_link_libraries(TestDisplaySettings PRIVATE LibVitreSavers LibVitreShell LibVitreSettings LibVitreWayland LibVitreQtTheme LibVitreFont Qt6::Widgets Qt6::Test)
 set_target_properties(TestDisplaySettings PROPERTIES AUTOMOC ON)
 add_dependencies(TestDisplaySettings WindowServer VitreStyle VitrePlatformTheme)
 add_test(NAME TestDisplaySettings
@@ -448,3 +448,11 @@ vitre_add_test(TestTasks SOURCES Console/TestTasks.cpp ${console}/TasksPage.cpp 
 target_include_directories(TestTasks PRIVATE "${console}")
 set_target_properties(TestTasks PROPERTIES AUTOMOC ON)
 set_property(TEST TestTasks APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_STYLE_OVERRIDE=fusion")
+vitre_add_test(TestDisks SOURCES Console/TestDisks.cpp ${console}/DisksView.cpp ${console}/ConsoleWindow.cpp ${console}/Console.h LIBRARIES LibVitreExplorer LibVitreShell LibVitreQtTheme Qt6::Widgets Qt6::Test)
+target_include_directories(TestDisks PRIVATE "${console}")
+set_target_properties(TestDisks PROPERTIES AUTOMOC ON)
+set_property(TEST TestDisks APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_STYLE_OVERRIDE=fusion")
+
+vitre_add_test(TestSavers SOURCES Savers/TestSavers.cpp LIBRARIES LibVitreSavers Qt6::Widgets Qt6::Test)
+set_target_properties(TestSavers PROPERTIES AUTOMOC ON)
+set_property(TEST TestSavers APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_STYLE_OVERRIDE=fusion")

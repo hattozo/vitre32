@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //   Applets keyboard | accessibility | power [schemes | meter] | regional | fonts [FILE] | users | network |
 //       mobility | defaults | performance | cleanup | charmap | notes | sysinfo | controllers |
-//       magnifier | printers | recorder | indexing | boot
+//       magnifier | printers | recorder | indexing | boot | security
 #include "Widgets.h"
 
 #include <LibVitreExplorer/DialogFrame.h>
@@ -42,6 +42,7 @@ int main(int argc, char** argv)
         { "recorder", "SoundRecorder", ShowRecorder },
         { "indexing", "IndexingOptions", ShowIndexing },
         { "boot", "BootScreen", ShowBoot },
+        { "security", "SecurityCenter", ShowSecurityCenter },
         { "fonts", "Fonts", [] { ShowFonts(QUrl::fromUserInput(QCoreApplication::arguments().value(2), QString(), QUrl::AssumeLocalFile).toLocalFile()); } },
     };
     for (auto const& applet : applets) {
@@ -57,6 +58,6 @@ int main(int argc, char** argv)
         applet.show();
         return app.exec();
     }
-    std::cerr << "usage: Applets keyboard | accessibility | power | regional | fonts [FILE] | users | network | mobility | defaults | performance | cleanup | charmap | notes | sysinfo | controllers | magnifier | printers | recorder | indexing | boot\n";
+    std::cerr << "usage: Applets keyboard | accessibility | power | regional | fonts [FILE] | users | network | mobility | defaults | performance | cleanup | charmap | notes | sysinfo | controllers | magnifier | printers | recorder | indexing | boot | security\n";
     return 2;
 }

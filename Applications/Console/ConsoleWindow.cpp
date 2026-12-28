@@ -365,12 +365,12 @@ protected:
 }
 
 
-QIcon ConsoleWindow::Small(char const* strip, int index, char const* fallback)
+QIcon ConsoleWindow::Small(char const* strip, int index, char const* fallback, int width)
 {
     auto image = ImportedBitmap(strip).toImage().convertToFormat(QImage::Format_ARGB32);
-    if (image.width() < (index + 1) * 16)
+    if (image.width() < index * width + 16)
         return QIcon::fromTheme(QLatin1String(fallback));
-    image = image.copy(index * 16, 0, 16, 16);
+    image = image.copy(index * width, 0, 16, 16);
     // Until XP, one color stands for nothing.
     auto gray = image;
     for (int y = 0; y < 16; ++y) {
@@ -426,7 +426,7 @@ ConsolePage::ConsolePage(bool isExtended)
     auto* all = new QVBoxLayout(this);
     all->setContentsMargins(0, 0, 0, 0);
     all->setSpacing(0);
-    auto* frame = new QFrame;
+    auto* frame = m_frame = new QFrame;
     frame->setFrameStyle(int(QFrame::WinPanel) | int(QFrame::Sunken));
     auto* inside = new QVBoxLayout(frame);
     inside->setContentsMargins(0, 0, 0, 0);
@@ -500,6 +500,8 @@ void ConsolePage::SetAbout(QString const& html)
     if (m_about)
         m_about->setText(XdgPaths::IsSince("Vista") ? QStringLiteral("<div style=\"line-height:15px; -qt-line-height-type:fixed\">%1</div>").arg(html) : html);
 }
+
+void ConsolePage::RemoveFrame() { m_frame->setFrameStyle(QFrame::NoFrame); }
 
 QAction* ConsolePage::Add(QString const& text, char const* icon, std::function<void()> act, char const* property)
 {
@@ -874,7 +876,7 @@ ConsoleWindow::ConsoleWindow(QString const& title, QIcon const& icon, ConsoleNod
     m_bar->addActions({ m_up, tree });
     light->AddGap();
     m_bar->addActions({ m_properties, m_refresh, m_export });
-    light->AddGap();
+    m_ownGap = light->AddGap();
     m_bar->addAction(help);
     if (!IsOf2000())
         m_bar->addAction(pane);
@@ -896,7 +898,13 @@ ConsoleWindow::ConsoleWindow(QString const& title, QIcon const& icon, ConsoleNod
     connect(m_tree, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* item) { Open(item); });
     m_tree->setCurrentItem(top);
     m_tree->setFocus();
-    if (m_root.id == QLatin1String("services") && isVista)
+    if (m_root.id == QLatin1String("disks")) {
+        // There is only one place in it.
+        tree->trigger();
+        if (pane->isChecked())
+            pane->trigger();
+        resize(isVista ? 624 : 632, isVista ? 413 : IsOf2000() ? 427 : 418);
+    } else if (m_root.id == QLatin1String("services") && isVista)
         resize(804, 562);
     else if (isPolicy)
         resize(isVista ? 752 : 792, isVista ? 499 : 541);
@@ -1008,7 +1016,10 @@ void ConsoleWindow::ShowActions()
     auto const* node = m_nodes.value(m_tree->currentItem());
     m_properties->setVisible(node && node->properties);
     m_refresh->setVisible(page->HasRefresh());
-    m_export->setVisible(page->findChild<QTreeWidget*>());
+    m_export->setVisible(page->findChild<QTreeWidget*>() && !page->HasOwnTools());
+    m_bar->insertAction(page->HasOwnTools() ? nullptr : m_export, m_refresh);
+    if (page->HasOwnTools())
+        m_refresh->setIcon(Small("Console/disktools", 0, "view-refresh"));
     QList<QAction*> ofPage;
     QList<QAction*> ofItem;
     for (auto* action : page->actions())
@@ -1029,7 +1040,8 @@ void ConsoleWindow::ShowActions()
             m_ofPage << action;
         }
     }
-    m_pageGap->setVisible(!m_ofPage.isEmpty());
+    m_ownGap->setVisible(!page->HasOwnTools() || m_properties->isVisible());
+    m_pageGap->setVisible(!m_ofPage.isEmpty() || page->HasOwnTools());
     auto* pane = static_cast<ActionsPane*>(m_actions);
     pane->Clear();
     pane->AddTitle();

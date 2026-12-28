@@ -7,10 +7,10 @@
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreShell/Account.h>
+#include <LibVitreShell/Accounts.h>
 #include <LibVitreShell/Banner.h>
 #include <LibVitreShell/Launcher.h>
 #include <LibVitreShell/PasswordChanger.h>
-#include <LibVitreShell/RootDialog.h>
 
 #include <QAbstractButton>
 #include <QDir>
@@ -20,16 +20,10 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPainter>
-#include <QProcess>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QRegularExpression>
 #include <QStandardPaths>
-#include <QTemporaryFile>
-
-#include <grp.h>
-#include <pwd.h>
-#include <unistd.h>
 
 namespace Vitre {
 
@@ -38,73 +32,15 @@ namespace {
 constexpr int s_left = 103;  // of pages without links at their left
 constexpr int s_width = 580; // of what stands there
 
-struct Account {
-    QString login;
-    QString name;
-    bool isAdministrator { false };
-    bool isMe { false };
-};
+using Account = UserEntry;
 
-// The group whose members may become root
-QString AdministratorGroup()
-{
-    for (auto const* name : { "wheel", "sudo" }) {
-        if (::getgrnam(name))
-            return QString::fromLatin1(name);
-    }
-    return {};
-}
-
-Account MakeAccount(passwd const& user)
-{
-    Account account { QString::fromLocal8Bit(user.pw_name), {}, user.pw_uid == 0, user.pw_uid == ::getuid() };
-    account.name = UserName(account.login);
-    return account;
-}
-
-void FindRights(Account& account)
-{
-    for (auto const* name : { "wheel", "sudo" }) {
-        auto const* group = ::getgrnam(name);
-        for (char** member = group ? group->gr_mem : nullptr; member && *member; ++member)
-            account.isAdministrator = account.isAdministrator || account.login == QString::fromLocal8Bit(*member);
-    }
-}
-
-QList<Account> Accounts()
-{
-    QList<Account> all;
-    QList<QByteArray> logins;
-    ::setpwent();
-    while (auto const* user = ::getpwent()) {
-        // The others are for services.
-        QByteArray const shell(user->pw_shell);
-        if (user->pw_uid >= 1000 && user->pw_uid < 60000 && !shell.endsWith("nologin") && !shell.endsWith("/false"))
-            logins << user->pw_name;
-    }
-    ::endpwent();
-    for (auto const& login : std::as_const(logins)) {
-        if (auto const* user = ::getpwnam(login.constData()))
-            all << MakeAccount(*user);
-    }
-    for (auto& account : all)
-        FindRights(account);
-    std::ranges::stable_sort(all, [](auto const& a, auto const& b) { return a.isMe && !b.isMe; });
-    return all;
-}
+QString AdministratorGroup() { return UserEntry::AdministratorGroup(); }
+QList<Account> Accounts() { return UserEntry::All(); }
 
 // The one that the other pages are about: that of the user, or one that was chosen
 QString s_chosen;
 
-Account Chosen()
-{
-    auto const* user = s_chosen.isEmpty() ? ::getpwuid(::getuid()) : ::getpwnam(s_chosen.toLocal8Bit().constData());
-    if (!user)
-        return { QString::number(::getuid()), QString::number(::getuid()), false, true };
-    auto account = MakeAccount(*user);
-    FindRights(account);
-    return account;
-}
+Account Chosen() { return UserEntry::Find(s_chosen); }
 
 QString TypeOf(Account const& account) { return account.isAdministrator ? SettingsPage::tr("Administrator") : SettingsPage::tr("Standard user"); }
 
@@ -212,14 +148,6 @@ protected:
         auto* shield = new QLabel(this);
         shield->setPixmap(QIcon::fromTheme(QStringLiteral("vitre32-shield"), QIcon::fromTheme(QStringLiteral("security-high"))).pixmap(16, 16));
         shield->setGeometry(x, y, 16, 16);
-    }
-    bool RunAsRoot(QString const& purpose, QStringList const& command)
-    {
-        if (QStandardPaths::findExecutable(command.first()).isEmpty() && !QFileInfo::exists(QStringLiteral("/usr/sbin/") + command.first())) {
-            QMessageBox::warning(this, tr("User Accounts"), tr("This system has no command \"%1\", which is needed for this.").arg(command.first()));
-            return false;
-        }
-        return RootDialog::Run(this, tr("User Accounts"), purpose, command);
     }
     void paintEvent(QPaintEvent* event) override
     {
@@ -376,14 +304,7 @@ public:
                 : isPrivate     ? tr("The picture you choose will appear on the Start menu and while the computer is locked.")
                                 : tr("The picture you choose will appear on the login screen and on the Start menu."),
             s_left, 135, s_width);
-        QStringList paths;
-        for (auto const& directory : XdgPaths::ResourceDirs()) {
-            QDir const pictures(QString::fromStdString((directory / "UserPictures").string()));
-            for (auto const& file : pictures.entryInfoList({ QStringLiteral("*.png"), QStringLiteral("*.jpg"), QStringLiteral("*.bmp") }, QDir::Files, QDir::Name))
-                paths << file.filePath();
-            if (!paths.isEmpty())
-                break;
-        }
+        auto const paths = UserEntry::Pictures();
         int const rows = std::max<int>(1, (int(paths.size()) + 8) / 9);
         m_box = QRect(s_left, 163, s_width, 12 + rows * 60);
         for (int i = 0; i < paths.size(); ++i) {
@@ -403,22 +324,8 @@ public:
 protected:
     void Accept() override
     {
-        QImage const wanted = m_wanted.scaled(256, 256, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
-        auto const square = wanted.copy((wanted.width() - 256) / 2, (wanted.height() - 256) / 2, 256, 256);
-        if (m_account.isMe) {
-            auto const path = QDir::homePath() + QStringLiteral("/.face");
-            if (!square.save(path, "PNG")) {
-                QMessageBox::warning(this, tr("User Accounts"), tr("The picture could not be saved."));
-                return;
-            }
-            QFile::setPermissions(path, QFile::permissions(path) | QFile::ReadGroup | QFile::ReadOther); // for the login screen
-        } else {
-            QTemporaryFile file;
-            if (!file.open() || !square.save(&file, "PNG") || !file.flush())
-                return;
-            if (!RunAsRoot(tr("change the picture of %1").arg(m_account.name), { QStringLiteral("install"), QStringLiteral("-D"), QStringLiteral("-m"), QStringLiteral("644"), file.fileName(), QStringLiteral("/var/lib/AccountsService/icons/") + m_account.login }))
-                return;
-        }
+        if (!m_account.SetPicture(this, m_wanted))
+            return;
         Q_EMIT Left();
     }
     void paintEvent(QPaintEvent* event) override
@@ -497,19 +404,9 @@ protected:
             m_changer.Start(m_old->text(), m_new->text());
             return;
         }
-        if (m_new->text().contains(QLatin1Char('\n')))
-            return;
-        // Through its input, as others can see the arguments of all programs
-        auto program = RootDialog::Open(this, tr("User Accounts"), tr("change the password of %1").arg(m_account.name), { QStringLiteral("sh"), QStringLiteral("-c"), QStringLiteral("echo VITRE-STARTED; exec chpasswd") });
-        if (!program)
-            return;
-        auto line = (m_account.login + QLatin1Char(':') + m_new->text() + QLatin1Char('\n')).toUtf8();
-        program->write(line);
-        line.fill('x');
-        program->closeWriteChannel();
-        if (!program->waitForFinished(15000) || program->exitCode() != 0) {
-            auto const why = QString::fromLocal8Bit(program->readAllStandardError()).trimmed();
-            Say(why.isEmpty() ? tr("The password could not be changed.") : why);
+        if (QString why; !m_account.SetPassword(this, m_new->text(), why)) {
+            if (!why.isEmpty())
+                Say(why);
             return;
         }
         Q_EMIT Left();
@@ -578,36 +475,14 @@ protected:
     {
         auto const login = Login();
         auto const name = m_name->text().trimmed();
-        if (::getpwnam(login.toLatin1().constData())) {
-            QMessageBox::warning(this, tr("User Accounts"), tr("There is already an account with the name \"%1\". Type a different name.").arg(login));
-            return;
-        }
-        QStringList command { QStringLiteral("useradd"), QStringLiteral("-m"), QStringLiteral("-c"), name };
-        if (m_types.administrator->isChecked())
-            command << QStringLiteral("-G") << AdministratorGroup();
-        command << login;
-        if (!RunAsRoot(tr("create the account \"%1\"").arg(name), command))
+        if (!UserEntry::Create(this, name, m_types.administrator->isChecked()))
             return;
         s_chosen = login;
         Q_EMIT Chosen(QStringLiteral("ChangePassword"));
     }
 
 private:
-    // As all systems allow, and nothing that a command could take for an option
-    QString Login() const
-    {
-        auto const name = m_name->text().trimmed();
-        if (name.contains(QLatin1Char(':')) || name.contains(QLatin1Char(',')))
-            return {};
-        QString login;
-        for (auto const letter : name.normalized(QString::NormalizationForm_D).toLower()) {
-            if ((letter >= QLatin1Char('a') && letter <= QLatin1Char('z')) || letter == QLatin1Char('_') || (!login.isEmpty() && (letter.isDigit() || letter == QLatin1Char('-')) && letter.unicode() < 128))
-                login += letter;
-            else if (letter == QLatin1Char(' ') && !login.isEmpty())
-                login += QLatin1Char('_');
-        }
-        return login.left(30);
-    }
+    QString Login() const { return UserEntry::LoginFor(m_name->text()); }
 
     QLineEdit* m_name;
     QLabel* m_login;
@@ -633,7 +508,7 @@ public:
 protected:
     void Accept() override
     {
-        if (RunAsRoot(tr("change what %1 may do").arg(m_account.name), { QStringLiteral("gpasswd"), m_types.administrator->isChecked() ? QStringLiteral("-a") : QStringLiteral("-d"), m_account.login, AdministratorGroup() }))
+        if (m_account.SetAdministrator(this, m_types.administrator->isChecked()))
             Q_EMIT Left();
     }
 
@@ -662,7 +537,7 @@ public:
 protected:
     void Accept() override
     {
-        if (RunAsRoot(tr("change the name of %1").arg(m_account.name), { QStringLiteral("usermod"), QStringLiteral("-c"), m_name->text().trimmed(), m_account.login }))
+        if (m_account.Rename(this, m_name->text()))
             Q_EMIT Left();
     }
 
@@ -678,8 +553,7 @@ public:
         , m_account(Vitre::Chosen())
     {
         AddTitle(tr("Do you want to keep %1's files?").arg(m_account.name), s_left, 21);
-        auto const* user = ::getpwnam(m_account.login.toLocal8Bit().constData());
-        auto const home = user ? QString::fromLocal8Bit(user->pw_dir) : QString();
+        auto const home = m_account.home;
         AddText(tr("The files of this account are in the folder \"%1\". You can keep that folder, or delete it together with the account. Deleted files can't be brought back.").arg(home), s_left, 50, s_width);
         AddButtons(100, tr("Keep Files"));
         auto* erase = new QPushButton(tr("Delete Files"), this);
@@ -700,12 +574,7 @@ protected:
 private:
     void Delete(bool withFiles)
     {
-        if (m_account.isMe || m_account.login == QLatin1String("root"))
-            return;
-        QStringList command { QStringLiteral("userdel") };
-        if (withFiles)
-            command << QStringLiteral("-r");
-        if (!RunAsRoot(tr("delete the account of %1").arg(m_account.name), command << m_account.login))
+        if (!m_account.Delete(this, withFiles))
             return;
         s_chosen.clear();
         Q_EMIT Chosen(QStringLiteral("ManageAccounts"));

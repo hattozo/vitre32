@@ -223,11 +223,11 @@ void ServicesTab::Switch()
     Update();
 }
 
-bool UsersTab::IsAvailable() { return XdgPaths::IsSince("Vista") && Has("loginctl"); }
+bool UsersTab::IsAvailable() { return XdgPaths::IsSince("XP") && Has("loginctl"); }
 
 UsersTab::UsersTab()
     : m_list(MakeList(*this, { tr("User"), tr("ID"), tr("Status"), tr("Client Name"), tr("Session") }, { 80, 34, 66, 78, 86 }, tr("Users")))
-    , m_disconnect(new QPushButton(tr("&Switch User")))
+    , m_disconnect(new QPushButton(XdgPaths::Edition() == "XP" ? tr("&Disconnect") : tr("&Switch User")))
     , m_logOff(new QPushButton(tr("&Logoff")))
 {
     auto* row = LayOut(*this, *m_list);

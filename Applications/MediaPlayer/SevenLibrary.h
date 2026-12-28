@@ -2,14 +2,11 @@
 #pragma once
 
 #include "Covers.h"
-#include "Tags.h"
+#include "MusicFinder.h"
 
-#include <QDirIterator>
-#include <QTimer>
 #include <QWidget>
 
 #include <functional>
-#include <memory>
 
 class QHBoxLayout;
 class QLabel;
@@ -74,8 +71,6 @@ private:
     };
     void Go(View, bool remember = true);
     void Travel(bool back);
-    void Look();
-    void LookFurther();
     void Fill();
     void Activate(QTreeWidgetItem*);
     void Arrange();
@@ -101,11 +96,7 @@ private:
     QList<Hot> m_hots;
     int m_hot { -1 };
     bool m_isPressed { false };
-    QList<Track> m_music;
-    QList<Track> m_videos;
-    std::unique_ptr<QDirIterator> m_iterator;
-    bool m_isLookingForVideos { false };
-    QTimer m_timer;
+    MusicFinder m_finder;
     bool m_isKnown { false };
 };
 

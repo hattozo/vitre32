@@ -20,6 +20,7 @@ class QSpinBox;
 namespace Vitre {
 
 class MonitorPicture;
+class SaverWidget;
 class AppearancePreview;
 
 class BackgroundTab final : public SettingsTab {
@@ -53,8 +54,14 @@ public:
     void Save(ConfigFile&) override;
 
 private:
+    void ShowPreview();
+
     QComboBox* m_savers;
-    QLabel* m_note;
+    MonitorPicture* m_picture;
+    SaverWidget* m_preview { nullptr };
+    QPushButton* m_change;
+    QPushButton* m_try;
+    ConfigFile m_options; // those of the savers, as they will be saved
     QCheckBox* m_lock;
     QSpinBox* m_minutes;
     QCheckBox* m_beforeSleep;

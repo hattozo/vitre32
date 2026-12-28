@@ -253,6 +253,7 @@ void Input::Configure(wlr_input_device& device) const
 void Input::LoadSettings(ConfigFile const& settings)
 {
     m_leftHanded = settings.GetBool("Mouse", "LeftHanded").value_or(false);
+    m_lockTime = settings.GetBool("Mouse", "ClickLock").value_or(false) ? std::uint32_t(std::clamp(settings.GetInt("Mouse", "ClickLockTime").value_or(1200), 200, 2200)) : 0;
     m_doubleClickTime = std::uint32_t(std::clamp(settings.GetInt("Mouse", "DoubleClickTime").value_or(500), 100, 2000));
     m_speed = std::clamp(settings.GetInt("Mouse", "Speed").value_or(0), -5, 5);
     m_accelerated = settings.GetBool("Mouse", "Acceleration").value_or(true);
@@ -1136,10 +1137,35 @@ void Input::ButtonEvent(wlr_pointer_button_event const& original)
     auto event = original;
     if (m_swapped && (event.button == BTN_LEFT || event.button == BTN_RIGHT))
         event.button = event.button == BTN_LEFT ? BTN_RIGHT : BTN_LEFT;
+    if (FollowClickLock(event))
+        return;
     if (event.state == WL_POINTER_BUTTON_STATE_PRESSED)
         Pressed(event);
     else
         Released(event);
+}
+
+bool Input::FollowClickLock(wlr_pointer_button_event const& event)
+{
+    // Games that hold the pointer know nothing of it.
+    if (event.button != BTN_LEFT || (!m_isLockedDown && (m_lockTime == 0 || m_constraint)))
+        return false;
+    bool const isDown = event.state == WL_POINTER_BUTTON_STATE_PRESSED;
+    if (m_isLockedDown) {
+        // The click that ends it: only its end counts.
+        if (!isDown)
+            m_isLockedDown = false;
+        return isDown;
+    }
+    if (isDown) {
+        m_lockFrom = event.time_msec;
+        m_lockX = m_cursor->x;
+        m_lockY = m_cursor->y;
+        return false;
+    }
+    bool const hasMoved = std::abs(m_cursor->x - m_lockX) > 4 || std::abs(m_cursor->y - m_lockY) > 4;
+    m_isLockedDown = !hasMoved && event.time_msec - m_lockFrom >= m_lockTime;
+    return m_isLockedDown;
 }
 
 void Input::Pressed(wlr_pointer_button_event const& event)

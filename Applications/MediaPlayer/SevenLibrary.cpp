@@ -9,7 +9,6 @@
 #include <LibVitreShell/Banner.h>
 
 #include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QFileInfo>
 #include <QHeaderView>
 #include <QLabel>
@@ -31,7 +30,6 @@ static constexpr int s_top = 68; // with the commands
 static constexpr int s_tree = 153;
 static constexpr int s_paneWidth = 260;
 static constexpr int s_paneTop = 144; // where the list begins in it
-static constexpr int s_most = 20000;
 static constexpr QColor s_ink { 0, 32, 92 };
 
 namespace {
@@ -163,8 +161,7 @@ SevenLibrary::SevenLibrary(QWidget& playlist, Commands commands)
     m_paneText->setTextFormat(Qt::PlainText);
     m_pane->hide();
 
-    m_timer.setInterval(0);
-    connect(&m_timer, &QTimer::timeout, this, &SevenLibrary::LookFurther);
+    connect(&m_finder, &MusicFinder::Found, this, &SevenLibrary::Fill);
     Arrange();
 }
 
@@ -462,7 +459,7 @@ void SevenLibrary::showEvent(QShowEvent* event)
 {
     QWidget::showEvent(event);
     if (!std::exchange(m_isKnown, true))
-        Look();
+        m_finder.Start();
 }
 
 void SevenLibrary::Go(View view, bool remember)
@@ -494,41 +491,6 @@ void SevenLibrary::Travel(bool back)
 }
 
 // A few files at a time, so that nothing stands still.
-void SevenLibrary::Look()
-{
-    static constexpr std::initializer_list<char const*> music { "mp3", "ogg", "oga", "opus", "flac", "wav", "m4a", "aac", "wma", "aiff", "mka", "mid", "midi", "m3u", "m3u8", "pls" };
-    static constexpr std::initializer_list<char const*> videos { "mp4", "mkv", "webm", "avi", "mov", "m4v", "mpg", "mpeg", "ogv", "wmv", "flv" };
-    QStringList patterns;
-    for (auto const* ending : m_isLookingForVideos ? videos : music)
-        patterns << QStringLiteral("*.") + QLatin1String(ending);
-    // Links could lead in a circle.
-    m_iterator = std::make_unique<QDirIterator>(QStandardPaths::writableLocation(m_isLookingForVideos ? QStandardPaths::MoviesLocation : QStandardPaths::MusicLocation), patterns, QDir::Files | QDir::Readable, QDirIterator::Subdirectories);
-    m_timer.start();
-}
-
-void SevenLibrary::LookFurther()
-{
-    auto& found = m_isLookingForVideos ? m_videos : m_music;
-    QElapsedTimer time;
-    time.start();
-    while (m_iterator->hasNext() && found.size() < s_most) {
-        QFileInfo const file(m_iterator->next());
-        Track track { file.absoluteFilePath(), ReadTags(file.absoluteFilePath()) };
-        if (track.tags.title.isEmpty())
-            track.tags.title = file.completeBaseName();
-        // The folder often says what the file does not.
-        if (track.tags.album.isEmpty() && file.absolutePath() != QStandardPaths::writableLocation(m_isLookingForVideos ? QStandardPaths::MoviesLocation : QStandardPaths::MusicLocation))
-            track.tags.album = file.dir().dirName();
-        found << track;
-        if (time.elapsed() > 15)
-            return;
-    }
-    m_timer.stop();
-    Fill();
-    if (!std::exchange(m_isLookingForVideos, true))
-        Look();
-}
-
 void SevenLibrary::Fill()
 {
     auto const words = m_search->text().split(QLatin1Char(' '), Qt::SkipEmptyParts);
@@ -551,7 +513,7 @@ void SevenLibrary::Fill()
     if (isMusic) {
         auto const kind = m_view.place == Place::Artists ? MusicView::Kind::Artists : m_view.place == Place::Genres ? MusicView::Kind::Genres : MusicView::Kind::Albums;
         QList<Track> tracks;
-        for (auto const& track : std::as_const(m_music)) {
+        for (auto const& track : std::as_const(m_finder.music)) {
             auto const& tags = track.tags;
             if (!isPlaylist(track) && (m_view.only.isEmpty() || m_view.only == MusicView::NameOf(kind, tags)) && fits(QStringList { tags.title, tags.album, tags.artist, tags.genre }.join(QLatin1Char(' '))))
                 tracks << track;
@@ -561,7 +523,7 @@ void SevenLibrary::Fill()
     } else {
         bool const isVideo = m_view.place == Place::Videos;
         columns({ { tr("Title"), 320 }, { isVideo ? tr("Folder") : tr("Type"), 180 } });
-        for (auto const& track : std::as_const(isVideo ? m_videos : m_music)) {
+        for (auto const& track : std::as_const(isVideo ? m_finder.videos : m_finder.music)) {
             if ((!isVideo && !isPlaylist(track)) || !fits(track.tags.title))
                 continue;
             auto* item = new QTreeWidgetItem(m_files, { track.tags.title, isVideo ? track.tags.album : tr("Playlist") });
@@ -572,7 +534,7 @@ void SevenLibrary::Fill()
     }
     if (!words.isEmpty())
         m_empty->setText(tr("No items match your search."));
-    m_empty->setVisible((isMusic ? m_tracks->IsEmpty() : m_files->topLevelItemCount() == 0) && (!m_timer.isActive() || m_isLookingForVideos));
+    m_empty->setVisible((isMusic ? m_tracks->IsEmpty() : m_files->topLevelItemCount() == 0) && m_finder.IsMusicKnown());
     m_empty->raise();
 }
 

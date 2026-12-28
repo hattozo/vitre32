@@ -32,6 +32,9 @@ QString ObjectOf(QString const& device);
 QString SetLabel(QString const& path, QString const& label);
 QString Format(QString const& path, QString const& type, QString const& label, bool isQuick);
 
+// The window that formats it. False if the computer needs the disk
+bool ShowFormat(QString const& path, QWidget* parent = nullptr);
+
 // "Properties" and what else the menu of a drive has in this version of Windows
 void AddToMenu(QMenu&, QString const& path, QString const& name, QWidget* parent, std::function<void()> changed);
 

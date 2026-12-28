@@ -54,6 +54,7 @@ foreach(component
         Libraries/LibVitreSettings
         Libraries/LibVitreCapture
         Libraries/LibVitreMedia
+        Libraries/LibVitreSavers
         Services/WindowServer
         Services/SessionManager
         Services/StartProgram

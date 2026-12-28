@@ -155,6 +155,14 @@ private:
     bool m_leftHanded { false };
     bool m_swapped { false }; // the same, but not changed while a button is down
     std::set<std::uint32_t> m_buttonsDown;
+    // ClickLock: who holds the button for a while without moving can let go of it, and it
+    // stays down until the next click.
+    bool FollowClickLock(wlr_pointer_button_event const&); // whether nobody else may hear of it
+    std::uint32_t m_lockTime { 0 };                        // milliseconds, 0 for off
+    std::uint32_t m_lockFrom { 0 };
+    double m_lockX { 0 };
+    double m_lockY { 0 };
+    bool m_isLockedDown { false };
 
     // [Keyboard]
     std::string m_layout; // all of its settings, to see whether they changed

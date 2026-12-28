@@ -23,7 +23,7 @@ public:
     // stays with them.
     void Update(std::vector<ProcessInfo> processes, double secondsSinceLast);
     void Update(std::vector<ProcessInfo> processes); // read just now
-    static bool IsDefault(Column column) { return column <= Cpu || column == CpuTime || column == Private; }
+    static bool IsDefault(Column);
 
     ProcessInfo const& At(int row) const { return m_rows[std::size_t(row)].process; }
     int ThreadCount() const;

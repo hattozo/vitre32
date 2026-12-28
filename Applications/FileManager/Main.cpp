@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //   FileManager [PATH | computer:/ | control:/ | trash:/ | --empty-trash | --search [NAME] |
-//                --paste DIRECTORY | --transfer copy|move DIRECTORY FILE... | --properties PATH]
+//                --paste DIRECTORY | --transfer copy|move DIRECTORY FILE... | --properties PATH |
+//                --format PATH]
 #include "ControlPages.h"
 #include "FolderTree.h"
 #include "Drives.h"
@@ -88,6 +89,9 @@ int main(int argc, char** argv)
         else
             (new PropertiesDialog(QFileInfo(file), nullptr))->show();
         return app.exec();
+    }
+    if (argument == QLatin1String("--format")) {
+        return Drives::ShowFormat(app.arguments().value(2)) ? app.exec() : 1;
     }
     if (argument == QLatin1String("--folder-options")) {
         ShowFolderOptions(nullptr);

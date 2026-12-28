@@ -3,10 +3,12 @@ add_library(LibVitreImport STATIC
     BinaryStyle.cpp
     BitmapFont.cpp
     Bytes.cpp
+    Character.cpp
     FontWidths.cpp
     Image.cpp
     Importer.cpp
     OldStyle.cpp
+    PackedTexture.cpp
     PortableExecutable.cpp
     ProgramDetails.cpp
     RegistryHive.cpp

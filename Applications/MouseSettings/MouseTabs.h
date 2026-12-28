@@ -26,6 +26,7 @@ protected:
 
 private:
     void ArrangeLikeXp();
+    void ChooseLockTime();
     void PrepareTest(); // the folder that opens with a double-click
     bool IsLeftHanded() const;
     void ShowHand();
@@ -33,6 +34,8 @@ private:
 
     // Either this one (since Windows XP) or the others are there.
     QCheckBox* m_switch { nullptr };
+    QCheckBox* m_clickLock { nullptr };
+    int m_lockTime { 1200 }; // milliseconds
     QRadioButton* m_right { nullptr };
     QRadioButton* m_left { nullptr };
     QLabel* m_leftUse { nullptr };

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "TrayWidget.h"
+#include <LibVitreTheme/StylePainter.h>
 #include "Balloon.h"
 #include "Look.h"
 #include "NetworkApplet.h"
@@ -15,6 +16,7 @@
 
 #include <QApplication>
 #include <QContextMenuEvent>
+#include <QDateTime>
 #include <QHBoxLayout>
 #include <QMouseEvent>
 #include <QPainter>
@@ -127,6 +129,16 @@ static bool IsHidden(ConfigFile const& settings, QString const& id, bool isOwn)
     return settings.Get("TrayIcons", id.toStdString()).value_or(isOwn ? "Show" : "Hide") != "Show";
 }
 
+// In Windows XP, the icons are hidden where they are.
+static bool HidesInPlace() { return XdgPaths::Edition() == "XP"; }
+
+// How long an icon has to be left alone before it is hidden there, in milliseconds
+static qint64 PatienceOfXp()
+{
+    static qint64 const time = qEnvironmentVariableIsSet("VITRE_TEST_TRAY_SECONDS") ? qEnvironmentVariableIntValue("VITRE_TEST_TRAY_SECONDS") * 1000 : qint64(6) * 60 * 60 * 1000;
+    return time;
+}
+
 static ConfigFile Settings() { return ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}); }
 
 // The arrow that opens the others
@@ -145,6 +157,10 @@ public:
     // Or closes it
     void Open(bool hasRoom)
     {
+        if (HidesInPlace()) {
+            m_tray.Expand(!m_tray.IsExpanded());
+            return;
+        }
         if (!m_popup)
             m_popup = new TrayOverflow(this, m_tray);
         if (!m_popup->isVisible())
@@ -152,7 +168,12 @@ public:
         m_popup->ShowAbove(*this);
         update();
     }
-    void SetSize() { setFixedSize(HasSevenLook() && IsVerticalBar() ? QSize(14, 24) : TrayCell()); }
+    static bool HasPicture()
+    {
+        auto const* skin = ThemeWatcher::Instance().Current().GetSkin();
+        return skin && skin->Has("traynotifyhoriz::button");
+    }
+    void SetSize() { setFixedSize(HidesInPlace() ? HasPicture() ? QSize(19, 20) : QSize(14, 18) : HasSevenLook() && IsVerticalBar() ? QSize(14, 24) : TrayCell()); }
 
 protected:
     void enterEvent(QEnterEvent*) override { update(); }
@@ -161,6 +182,10 @@ protected:
     {
         QPainter painter(this);
         QtCanvas canvas(painter);
+        if (HidesInPlace()) {
+            PaintLikeXp(painter, canvas);
+            return;
+        }
         auto const& skin = *ThemeWatcher::Instance().Current().GetSkin();
         bool const isOpen = m_popup && m_popup->isVisible();
         char const* const part = IsVerticalBar() ? "traynotifyvert::button" : "traynotifyhoriz::button";
@@ -176,6 +201,27 @@ protected:
     void contextMenuEvent(QContextMenuEvent* event) override { event->accept(); }
 
 private:
+    void PaintLikeXp(QPainter& painter, QtCanvas& canvas)
+    {
+        auto const& theme = ThemeWatcher::Instance().Current();
+        bool const isOpen = m_tray.IsExpanded();
+        int const state = underMouse() ? QGuiApplication::mouseButtons() & Qt::LeftButton ? 2 : 1 : 0;
+        if (HasPicture()) {
+            theme.GetSkin()->Draw(canvas, FromQRect(rect()), isOpen ? "traynotifyhorizopen::button" : "traynotifyhoriz::button", state);
+            return;
+        }
+        if (state)
+            StylePainter::DrawFrame(canvas, FromQRect(rect()), theme, state == 2 ? FrameStyle::SunkenPanel : FrameStyle::RaisedPanel);
+        // Two angles beside each other
+        painter.setPen(ToQColor(theme[ColorRole::ButtonText]));
+        for (int const from : { 3, 7 }) {
+            for (int step = 0; step < 4; ++step) {
+                int const x = from + (isOpen ? 3 - step : step);
+                painter.drawPoint(x, height() / 2 - step);
+                painter.drawPoint(x, height() / 2 + step);
+            }
+        }
+    }
     TrayWidget& m_tray;
     TrayOverflow* m_popup { nullptr };
 };
@@ -578,7 +624,19 @@ TrayWidget::TrayWidget(QWidget* parent)
         LoadOrder();
         UpdateSizes();
         UpdateVisibility();
+        Q_EMIT ArrowChanged(); // its size may have changed
     });
+    if (HidesInPlace()) {
+        m_collapse.setSingleShot(true);
+        m_collapse.setInterval(3000);
+        connect(&m_collapse, &QTimer::timeout, this, [this] {
+            // Not under an open menu
+            QApplication::activePopupWidget() ? m_collapse.start() : Expand(false);
+        });
+        auto* minute = new QTimer(this);
+        connect(minute, &QTimer::timeout, this, &TrayWidget::UpdateVisibility);
+        minute->start(int(std::min<qint64>(60000, std::max<qint64>(500, PatienceOfXp() / 2))));
+    }
     auto& host = StatusNotifierHost::Instance();
     connect(&host, &StatusNotifierHost::ItemAdded, this, &TrayWidget::Add);
     connect(&host, &StatusNotifierHost::ItemRemoved, this, [this](TrayItem* item) {
@@ -599,9 +657,50 @@ TrayWidget::TrayWidget(QWidget* parent)
 
 TrayWidget::~TrayWidget() { m_drag.reset(); }
 
+void TrayWidget::Expand(bool is)
+{
+    if (is == m_isExpanded)
+        return;
+    m_isExpanded = is;
+    if (is && !underMouse())
+        m_collapse.start();
+    UpdateVisibility();
+    m_arrow->update();
+}
+
+void TrayWidget::enterEvent(QEnterEvent* event)
+{
+    m_collapse.stop();
+    QWidget::enterEvent(event);
+}
+
+void TrayWidget::leaveEvent(QEvent* event)
+{
+    if (m_isExpanded)
+        m_collapse.start();
+    QWidget::leaveEvent(event);
+}
+
+bool TrayWidget::IsInactive(QString const& id) const
+{
+    return QDateTime::currentMSecsSinceEpoch() - m_lastUse.value(id, 0) > PatienceOfXp();
+}
+
+bool TrayWidget::IsHidden(ConfigFile const& settings, TrayEntry const& entry) const
+{
+    if (!HidesInPlace())
+        return Vitre::IsHidden(settings, entry.id, !entry.item);
+    if (!settings.GetBool("Taskbar", "HideInactive").value_or(true))
+        return false;
+    auto const wish = settings.Get("TrayIcons", entry.id.toStdString()).value_or("Auto");
+    return wish == "Hide" || (wish != "Show" && IsInactive(entry.id));
+}
+
 void TrayWidget::Add(TrayItem* item)
 {
     auto* icon = new TrayIcon(*item, this);
+    m_lastUse[item->Program()] = QDateTime::currentMSecsSinceEpoch();
+    icon->installEventFilter(this);
     m_icons.insert(item, icon);
     m_items << item;
     m_layout->addWidget(icon);
@@ -623,6 +722,7 @@ void TrayWidget::Add(TrayItem* item)
 void TrayWidget::AddOwn(char const* id, QWidget* widget)
 {
     auto const name = QString::fromLatin1(id);
+    m_lastUse[name] = QDateTime::currentMSecsSinceEpoch();
     widget->setProperty(TrayIdProperty, name);
     m_own.insert(name, widget);
     m_ownOrder << name;
@@ -636,6 +736,8 @@ void TrayWidget::AddOwn(char const* id, QWidget* widget)
 
 bool TrayWidget::eventFilter(QObject* object, QEvent* event)
 {
+    if (event->type() == QEvent::MouseButtonPress)
+        m_lastUse[object->property(TrayIdProperty).toString()] = QDateTime::currentMSecsSinceEpoch();
     if (event->type() == QEvent::ShowToParent || event->type() == QEvent::HideToParent)
         // Moving one into the box or out of it causes these, too, so look afterwards.
         QMetaObject::invokeMethod(this, [this] {
@@ -697,7 +799,7 @@ QList<TrayEntry> TrayWidget::Hidden() const
     auto const settings = Settings();
     QList<TrayEntry> hidden;
     for (auto const& entry : InOrder()) {
-        if (IsHidden(settings, entry.id, !entry.item))
+        if (IsHidden(settings, entry))
             hidden.prepend(entry); // as there, the newest is the last one
     }
     return hidden;
@@ -707,7 +809,7 @@ QList<TrayEntry> TrayWidget::Shown() const
 {
     auto const settings = Settings();
     auto entries = InOrder();
-    entries.removeIf([&](TrayEntry const& entry) { return IsHidden(settings, entry.id, !entry.item); });
+    entries.removeIf([&](TrayEntry const& entry) { return IsHidden(settings, entry); });
     return entries;
 }
 
@@ -919,8 +1021,10 @@ void TrayWidget::UpdateVisibility()
     QList<QWidget*> others;
     QSet<QWidget*> shown;
     for (auto const& entry : entries) {
-        bool const isHidden = IsHidden(settings, entry.id, !entry.item);
+        bool isHidden = IsHidden(settings, entry);
         hasHidden = hasHidden || isHidden;
+        if (m_isExpanded)
+            isHidden = false;
         bool const isWanted = m_shownFor.values().contains(entry.id);
         if (isHidden && !isWanted)
             continue;
@@ -954,6 +1058,18 @@ void TrayWidget::UpdateVisibility()
         m_arranged = all;
     }
     m_arrow->setVisible(hasHidden);
+    if (!hasHidden)
+        m_isExpanded = false;
+    if (std::exchange(m_hasHidden, hasHidden) != hasHidden) {
+        Q_EMIT ArrowChanged();
+        // As the original, but only the first time
+        if (hasHidden && HidesInPlace() && !settings.GetBool("Taskbar", "ToldOfHiding").value_or(false)) {
+            auto changed = Settings();
+            changed.Set("Taskbar", "ToldOfHiding", "true");
+            changed.Save(XdgPaths::SettingsFile());
+            QTimer::singleShot(500, m_arrow, [this] { ShowBalloon(*m_arrow, QString(), tr("Hiding your inactive notification icons..."), tr("To see the hidden icons, click this button.")); });
+        }
+    }
     if (box)
         box->Refresh();
     // An empty widget would still get the layout's spacing.

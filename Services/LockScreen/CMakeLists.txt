@@ -21,6 +21,6 @@ add_executable(LockScreen
     SleepWatcher.cpp
     VistaWidget.cpp WelcomeWidget.cpp)
 set_target_properties(LockScreen PROPERTIES AUTOMOC ON)
-target_link_libraries(LockScreen PRIVATE LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::DBus Qt6::Widgets)
+target_link_libraries(LockScreen PRIVATE LibVitreSavers LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::DBus Qt6::Widgets)
 add_dependencies(LockScreen CheckPassword)
 install(TARGETS LockScreen RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")

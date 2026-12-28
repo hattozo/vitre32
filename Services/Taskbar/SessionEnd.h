@@ -64,8 +64,8 @@ private:
     bool m_isLeaving { false };
 };
 
-// So that other programs of ours can ask for it, such as Task Manager. Only for
-// logging off, which anybody on this bus could do with less care anyway.
+// So that other programs of ours can ask for it, such as Task Manager. Anybody on this bus
+// could do all of that with less care anyway.
 class SessionService final : public QObject {
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface", "org.vitre32.Session")
@@ -74,6 +74,7 @@ public:
 
 public Q_SLOTS:
     void LogOff();
+    void ShutDown(bool restart);
 
 private:
     ShellClient& m_shell;

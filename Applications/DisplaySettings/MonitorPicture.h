@@ -18,6 +18,7 @@ public:
     void SetMode(QString const& mode);
     void SetColor(QColor const&);
     QColor const& Color() const { return m_color; }
+    QRect const& Glass() const { return m_glass; } // where something else can be shown
     void SetResolution(QSize);
     // The desktop in the picture of Windows XP and Vista, instead of the color
     void ShowSample(bool show = true)

@@ -279,6 +279,7 @@ void TaskbarWindow::ApplySkin()
         m_tray->setFixedHeight(hasSkin ? Height() : 22);
         m_trayRow->setSpacing(HasSevenLook() ? 0 : 2);
         m_trayRow->setContentsMargins(isVista ? QMargins(HasSevenLook() ? 15 : 19, 0, HasSevenLook() ? 0 : 2, 0) : hasSkin ? QMargins(19, 2, 4, 0) : QMargins(IsSetOff() ? 8 : 4, 1, 1, 1));
+        MakeRoomForArrow();
     }
     m_trayRow->SetWrapWidth(isVertical ? inside : 0);
     m_trayRow->SetLeft(isVertical && HasSevenLook());
@@ -336,6 +337,16 @@ void TaskbarWindow::Shape(TaskButton& button)
 }
 
 // Where it is translucent, and where the pointer is over it
+// The arrow of Windows XP is on the edge of the tray.
+void TaskbarWindow::MakeRoomForArrow()
+{
+    auto const* icons = findChild<TrayWidget*>();
+    if (!icons || XdgPaths::Edition() != "XP" || IsVerticalBar())
+        return;
+    bool const hasSkin = HasSkin();
+    m_trayRow->setContentsMargins(hasSkin ? QMargins(icons->HasArrow() ? 0 : 19, 2, 4, 0) : QMargins(icons->HasArrow() ? 1 : 4, 1, 1, 1));
+}
+
 void TaskbarWindow::ApplyGlass()
 {
     if (!XdgPaths::IsSince("Vista") || !isVisible())
@@ -375,12 +386,14 @@ void TaskbarWindow::AddTray(QBoxLayout& layout)
     }
     auto* icons = new TrayWidget;
     row->addWidget(icons);
+    connect(icons, &TrayWidget::ArrowChanged, this, &TaskbarWindow::MakeRoomForArrow);
     auto* volume = new VolumeApplet;
     connect(&m_shell, &ShellClient::VolumeKeyPressed, volume, &VolumeApplet::Step);
     auto* network = new NetworkApplet;
     connect(network, &NetworkApplet::ViewNetworks, this, &WirelessWindow::Open);
-    if (XdgPaths::IsSince("7")) {
-        // The user can put them in any order there, also between those of programs.
+    if (XdgPaths::IsSince("7") || XdgPaths::Edition() == "XP") {
+        // Those of the system can be hidden there, too, and in Windows 7 the user can put them
+        // in any order, also between those of programs.
         icons->AddOwn("Vitre32.Hardware", new HardwareApplet);
         icons->AddOwn("Vitre32.ActionCenter", new ActionApplet);
         icons->AddOwn("Vitre32.Power", new BatteryApplet);

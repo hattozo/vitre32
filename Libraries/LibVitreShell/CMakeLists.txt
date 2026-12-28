@@ -1,6 +1,7 @@
 find_package(Qt6 REQUIRED COMPONENTS DBus Network)
 add_library(LibVitreShell STATIC
     Account.cpp
+    Accounts.cpp
     HardwareWatcher.cpp
     Welcome.cpp
     About.cpp
@@ -19,7 +20,7 @@ add_library(LibVitreShell STATIC
     Launcher.cpp
     LevelMeter.cpp
     LogonView.cpp
-    ConsentPanel.cpp
+    Connections.cpp ConsentPanel.cpp
     MakeShortcuts.cpp
     MissingParts.cpp
     OpenWithDialog.cpp

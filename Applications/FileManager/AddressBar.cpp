@@ -100,13 +100,14 @@ void AddressBar::FillList()
     paths << ControlPlace << TrashPlace;
     paths.removeDuplicates();
     for (auto const& path : paths)
-        m_box->addItem(IconOfPlace(path), TextFor(path), path);
+        m_box->addItem(IconOfPlace(path.startsWith(ControlPlace) ? ControlPlace : path), path == m_path && !m_name.isEmpty() ? m_name : TextFor(path), path);
     m_box->setCurrentIndex(0);
 }
 
-void AddressBar::SetPath(QString const& path)
+void AddressBar::SetPath(QString const& path, QString const& name)
 {
     m_path = path;
+    m_name = name;
     FillList();
     m_box->lineEdit()->setCursorPosition(0);
 }
@@ -120,8 +121,8 @@ void AddressBar::Edit()
 void AddressBar::Go()
 {
     auto text = m_box->currentText().trimmed();
-    if (text.isEmpty() || text == TextFor(m_path)) {
-        SetPath(m_path);
+    if (text.isEmpty() || text == (m_name.isEmpty() ? TextFor(m_path) : m_name)) {
+        SetPath(m_path, m_name);
         return;
     }
     for (int i = 0; i < m_box->count(); ++i) {

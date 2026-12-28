@@ -13,7 +13,8 @@ class AddressBar final : public QWidget {
 public:
     explicit AddressBar(QWidget* parent = nullptr);
 
-    void SetPath(QString const&);
+    // With a name for pages of the Control Panel
+    void SetPath(QString const&, QString const& name = {});
     void Edit(); // lets the user type
 
 Q_SIGNALS:
@@ -25,6 +26,7 @@ private:
     static QString TextFor(QString const& path);
 
     QString m_path;
+    QString m_name;
     bool m_going { false };
     QComboBox* m_box;
 };

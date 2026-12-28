@@ -4,7 +4,7 @@ add_executable(SystemMonitor
     GraphWidget.cpp
     Main.cpp
     MonitorWindow.cpp
-    NetworkTab.cpp
+    NetworkTab.cpp NetworkingTab.cpp
     PerformanceTab.cpp
     Priority.cpp
     ProcessModel.cpp

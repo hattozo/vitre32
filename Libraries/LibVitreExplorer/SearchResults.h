@@ -3,12 +3,29 @@
 
 #include <LibVitreShell/FileIndex.h>
 
+#include <QDateTime>
 #include <QTreeWidget>
 
 #include <atomic>
 #include <memory>
 
 namespace Vitre {
+
+// What the Search Companion of Windows XP can ask for
+struct SearchCriteria {
+    QStringList directories {};
+    QString name {};       // with * and ?, or a part of it
+    QString text {};       // that the file contains
+    QStringList endings {}; // ".jpg"; all if there are none
+    qint64 atLeast { -1 };
+    qint64 atMost { -1 };
+    QDateTime from {};
+    QDateTime to {};
+    enum class Date { Modified, Created, Accessed } date { Date::Modified };
+    bool withHidden { false };
+    bool withFoldersBelow { true };
+    bool isCaseSensitive { false };
+};
 
 // What the search field of Explorer finds below a folder, as one types. The service with the
 // index of all files knows it at once; what that doesn't know is looked through.
@@ -19,6 +36,7 @@ public:
     ~SearchResults() override;
 
     void Start(QStringList const& directories, QString const& name);
+    void Start(SearchCriteria const&); // looks through the folders
     void Stop();
     QStringList Selection() const;
     bool IsRunning() const { return m_stopped && !*m_stopped; }
@@ -26,6 +44,7 @@ public:
 Q_SIGNALS:
     void Changed(); // the files or which are selected
     void Wanted(QString const& path);
+    void LookingIn(QString const& directory);
 
 protected:
     void drawRow(QPainter*, QStyleOptionViewItem const&, QModelIndex const&) const override;
