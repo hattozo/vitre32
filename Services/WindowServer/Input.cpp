@@ -56,6 +56,11 @@ Input::Input(Server& server)
         if (!Moved(*event, dx, dy))
             return;
         bool const isFree = m_xPointer && !m_constraint && m_grab == Grab::None;
+        if (isFree) {
+            auto const owed = std::exchange(m_owed, {});
+            dx += owed.x;
+            dy += owed.y;
+        }
         if (isFree && m_xPointer->Hold({ dx, dy }, event->time_msec))
             return;
         wlr_cursor_move(m_cursor, &event->pointer->base, dx, dy);
@@ -1057,6 +1062,8 @@ void Input::EndConstraint()
         && pixman_region32_contains_point(&constraint->surface->input_region, int(std::floor(hint.x)), int(std::floor(hint.y)), nullptr)) {
         wlr_cursor_warp(m_cursor, nullptr, m_cursor->x - m_seat->pointer_state.sx + hint.x, m_cursor->y - m_seat->pointer_state.sy + hint.y);
         wlr_seat_pointer_warp(m_seat, hint.x, hint.y);
+        if (m_xPointer)
+            m_xPointer->Warped();
     }
     // Harmless if it is being destroyed. If not, it may be now.
     wlr_pointer_constraint_v1_send_deactivated(constraint);
@@ -1194,6 +1201,12 @@ void Input::StartXPointer(char const* display)
     m_xPointer = std::make_unique<XPointer>(
         wl_display_get_event_loop(m_server.Display()), m_seat, display,
         [this](XPointer::Place by, std::uint32_t time) {
+            // It came before the lock, and is made after it.
+            if (m_constraint) {
+                m_owed.x += by.x;
+                m_owed.y += by.y;
+                return;
+            }
             wlr_cursor_move(m_cursor, nullptr, by.x, by.y);
             Motion(time);
             wlr_seat_pointer_notify_frame(m_seat);
@@ -1213,6 +1226,7 @@ void Input::ButtonEvent(wlr_pointer_button_event const& original)
     m_server.NotifyActivity();
     if (m_xPointer)
         m_xPointer->Finish();
+    m_owed = {};
     // For all devices, also those that libinput does not know. A button that is
     // down must be released as the same one.
     if (m_buttonsDown.empty())

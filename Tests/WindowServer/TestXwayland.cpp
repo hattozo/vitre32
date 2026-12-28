@@ -297,6 +297,61 @@ static void TurnTheCamera(bool isHidden, bool hasPen = false)
     hasPen ? tell("button " + std::to_string(BTN_STYLUS) + " 0") : client.Button(BTN_RIGHT, false);
 }
 
+// An editor that puts the pointer back once for each picture that it draws, and Wine as
+// Vinegar has it, which hides the pointer for just that moment.
+TEST(EditorsThatDrawSlowlyTurnTheCamera)
+{
+    Client client;
+    client.StartInput();
+    X11 x11;
+    WaitForEmptyDesktop(client);
+    static constexpr int X = 640 - 150, Y = 360 - 100;
+    auto const window = x11.Create("Editor", Green, 0, 0, 300, 200, false);
+    CHECK(WaitForPixel(client, x11, X + 150, Y + 100, Green));
+    client.MovePointer(X + 150, Y + 100);
+    auto const cursorOf = [&](std::uint32_t color) {
+        auto const pixmap = xcb_generate_id(x11.connection);
+        xcb_create_pixmap(x11.connection, 1, pixmap, x11.screen->root, 16, 16);
+        auto const gc = xcb_generate_id(x11.connection);
+        xcb_create_gc(x11.connection, gc, pixmap, XCB_GC_FOREGROUND, &color);
+        xcb_rectangle_t const all { 0, 0, 16, 16 };
+        xcb_poly_fill_rectangle(x11.connection, pixmap, gc, 1, &all);
+        auto const cursor = xcb_generate_id(x11.connection);
+        xcb_create_cursor(x11.connection, cursor, pixmap, pixmap, 0xffff, 0, 0, 0, 0, 0, 0, 0);
+        return cursor;
+    };
+    auto const shown = cursorOf(1), hidden = cursorOf(0);
+    std::uint32_t const values[] = { XCB_EVENT_MASK_BUTTON_PRESS | XCB_EVENT_MASK_BUTTON_RELEASE | XCB_EVENT_MASK_POINTER_MOTION | XCB_EVENT_MASK_STRUCTURE_NOTIFY, shown };
+    xcb_change_window_attributes(x11.connection, window, XCB_CW_EVENT_MASK | XCB_CW_CURSOR, values);
+    std::free(xcb_get_input_focus_reply(x11.connection, xcb_get_input_focus(x11.connection), nullptr));
+    client.Button(BTN_RIGHT, true);
+    ::usleep(100000);
+    int moved = 0;
+    auto const draw = [&] {
+        auto* reply = xcb_query_pointer_reply(x11.connection, xcb_query_pointer(x11.connection, window), nullptr);
+        moved += reply ? reply->win_x - 150 : 0;
+        std::free(reply);
+        xcb_change_window_attributes(x11.connection, window, XCB_CW_CURSOR, &hidden);
+        xcb_warp_pointer(x11.connection, XCB_NONE, x11.screen->root, 0, 0, 0, 0, X + 150, Y + 100);
+        xcb_change_window_attributes(x11.connection, window, XCB_CW_CURSOR, &shown);
+        xcb_flush(x11.connection);
+        while (auto* event = xcb_poll_for_event(x11.connection))
+            std::free(event);
+    };
+    for (int i = 0; i < 600; ++i) {
+        client.MovePointerBy(1, 0);
+        ::usleep(1000);
+        if (i % 20 == 19)
+            draw();
+    }
+    ::usleep(100000);
+    draw();
+    if (std::abs(moved - 600) > 40)
+        std::cerr << "moved " << moved << '\n';
+    CHECK(std::abs(moved - 600) <= 40);
+    client.Button(BTN_RIGHT, false);
+}
+
 TEST(TurnsTheCameraWithAPen) { TurnTheCamera(false, true); }
 TEST(GamesTurnTheCamera) { TurnTheCamera(true); }
 TEST(EditorsTurnTheCamera) { TurnTheCamera(false); }
