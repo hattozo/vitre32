@@ -102,6 +102,10 @@ static DiskRegion RegionOf(QJsonObject const& part)
         else if (!path.isEmpty())
             region.places << path;
     }
+    // Something is within it: an encrypted partition that is open, or a part of a RAID.
+    region.isInUse = isSwap || !part.value(QStringLiteral("children")).toArray().isEmpty();
+    region.isActive = scheme == QLatin1String("dos") && text(part, "partflags").toULongLong(nullptr, 0) & 0x80;
+    region.isForSystem = type == QLatin1String("c12a7328-f81f-11d2-ba4b-00a0c93ec93b") || type == QLatin1String("0xef") || type == QLatin1String("e3c9e316-0b5c-4db8-817d-f92df00215ae") || type == QLatin1String("21686148-6449-6e6f-744e-656564454649");
     QStringList roles;
     bool const isNew = XdgPaths::IsSince("Vista");
     if (region.places.contains(QStringLiteral("/")))
@@ -110,11 +114,31 @@ static DiskRegion RegionOf(QJsonObject const& part)
         roles << Tr("Page File");
     if (type == QLatin1String("c12a7328-f81f-11d2-ba4b-00a0c93ec93b") || type == QLatin1String("0xef"))
         roles << (isNew ? Tr("EFI System Partition") : Tr("EFI"));
+    if (region.isActive && (isNew || roles.isEmpty()))
+        roles << Tr("Active");
     region.status = roles.join(QStringLiteral(", ")); // completed below
     return region;
 }
 
-QList<PhysicalDisk> ReadDisks(QByteArray const& json)
+// Without a partition table, and without files
+static bool IsBlank(PhysicalDisk const& disk)
+{
+    return disk.kind == PhysicalDisk::Kind::Basic && disk.table.isEmpty() && std::ranges::all_of(disk.regions, [](auto const& region) { return region.kind == Kind::Unallocated; });
+}
+
+QStringList ExtendedIn(QByteArray const& json)
+{
+    QStringList devices;
+    for (auto const& disk : QJsonDocument::fromJson(json).object().value(QStringLiteral("blockdevices")).toArray()) {
+        for (auto const& part : disk.toObject().value(QStringLiteral("children")).toArray()) {
+            if (auto const region = RegionOf(part.toObject()); region.kind == Kind::Extended)
+                devices << region.device;
+        }
+    }
+    return devices;
+}
+
+QList<PhysicalDisk> ReadDisks(QByteArray const& json, QHash<QString, qint64> const& extendedSizes)
 {
     static constexpr qint64 least = 8 << 20; // of a gap that is worth to be seen
     bool const isNew = XdgPaths::IsSince("Vista");
@@ -131,6 +155,7 @@ QList<PhysicalDisk> ReadDisks(QByteArray const& json)
         disk.device = text("name");
         disk.model = text("model").trimmed();
         disk.size = Number(device, "size");
+        disk.table = text("pttype");
         if (disk.device.startsWith(QLatin1String("zram")) || disk.device.startsWith(QLatin1String("ram")) || (disk.size == 0 && !isDisc))
             continue;
         auto const parts = device.value(QStringLiteral("children")).toArray();
@@ -151,10 +176,14 @@ QList<PhysicalDisk> ReadDisks(QByteArray const& json)
         std::stable_sort(found.begin(), found.end(), [](auto const& a, auto const& b) { return a.start < b.start; });
         // The kernel says nothing about how long an extended partition is: it goes at
         // least as far as the last of its drives.
-        qint64 const extended = [&] {
-            auto const one = std::ranges::find(found, Kind::Extended, &DiskRegion::kind);
-            return one == found.end() ? qint64(-1) : one->start;
-        }();
+        qint64 extended = -1;
+        qint64 extendedEnd = -1;
+        if (auto const one = std::ranges::find(found, Kind::Extended, &DiskRegion::kind); one != found.end()) {
+            extended = one->start;
+            disk.extended = one->device;
+            if (auto const size = extendedSizes.value(one->device); size > 0)
+                extendedEnd = std::min(extended + size, disk.size);
+        }
         for (auto& region : found) {
             bool isLogical = false;
             if (extended >= 0 && region.kind == Kind::Primary) {
@@ -178,6 +207,13 @@ QList<PhysicalDisk> ReadDisks(QByteArray const& json)
             space.size = until - at;
             disk.regions << space;
         };
+        // The rest of the extended partition
+        auto const leave = [&] {
+            if (std::exchange(isWithin, false) && extendedEnd > at) {
+                gap(extendedEnd, true);
+                at = extendedEnd;
+            }
+        };
         for (auto& region : found) {
             if (region.kind == Kind::Extended) {
                 gap(region.start, false);
@@ -186,9 +222,9 @@ QList<PhysicalDisk> ReadDisks(QByteArray const& json)
                 continue;
             }
             bool const isLogical = region.kind == Kind::Logical;
-            gap(region.start, isWithin && isLogical);
             if (!isLogical)
-                isWithin = false;
+                leave();
+            gap(region.start, isWithin && isLogical);
             QStringList roles = region.status.isEmpty() ? QStringList {} : QStringList { region.status };
             if (isNew && !isDisc && !region.status.contains(Tr("EFI System Partition")))
                 roles << (isLogical ? Tr("Logical Drive") : Tr("Primary Partition"));
@@ -196,6 +232,7 @@ QList<PhysicalDisk> ReadDisks(QByteArray const& json)
             at = std::max(at, region.start + region.size);
             disk.regions << region;
         }
+        leave();
         if (!isDisc && !(isWhole && isUsed))
             gap(all, false);
         disks << disk;
@@ -499,11 +536,11 @@ void DisksView::DrawDisk(QPainter& painter, int number) const
     painter.setFont(font());
     auto const line = [&](int row, QString const& text) { painter.drawText(9, base + row * m.line, text); };
     bool const isDisc = disk.kind == PhysicalDisk::Kind::Disc;
-    auto const kind = isDisc ? (XdgPaths::IsSince("Vista") ? Tr("DVD") : Tr("CD-ROM")) : disk.kind == PhysicalDisk::Kind::Removable ? Tr("Removable") : Tr("Basic");
+    auto const kind = isDisc ? (XdgPaths::IsSince("Vista") ? Tr("DVD") : Tr("CD-ROM")) : disk.kind == PhysicalDisk::Kind::Removable ? Tr("Removable") : IsBlank(disk) ? Tr("Unknown") : Tr("Basic");
     line(1, painter.fontMetrics().elidedText(QStringLiteral("%1 (%2)").arg(kind, disk.device), Qt::ElideRight, m.label - 10));
     if (disk.size > 0)
         line(2, SizeOfDisk(disk.size));
-    line(3, disk.size > 0 ? Tr("Online") : Tr("No Media"));
+    line(3, disk.size <= 0 ? Tr("No Media") : IsBlank(disk) ? Tr("Not Initialized") : Tr("Online"));
     painter.restore();
 
     // The frame of an extended partition

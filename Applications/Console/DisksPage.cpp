@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // "Disk Management": the volumes above, and below how they lie on their disks. Where a
-// volume is mounted can be changed here; Explorer formats. It never changes partitions.
+// volume is mounted can be changed here, and partitions made, deleted and activated. Explorer
+// formats those that are there.
 #include "Console.h"
 #include "DisksView.h"
+#include "PartitionWizard.h"
+#include "Partitions.h"
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
@@ -29,6 +32,7 @@
 #include <QPainter>
 #include <QStandardPaths>
 #include <QStyledItemDelegate>
+#include <QTimer>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -38,16 +42,7 @@ namespace {
 
 QString Tr(char const* text) { return QCoreApplication::translate("Vitre::Disks", text); }
 
-// Whether the computer needs it: it holds the system or the user's files.
-bool IsNeeded(DiskRegion const& region)
-{
-    static QStringList const s_system { QStringLiteral("/boot"), QStringLiteral("/efi"), QStringLiteral("/home"), QStringLiteral("/usr"), QStringLiteral("/var"), QStringLiteral("/opt"), QStringLiteral("/nix"), QStringLiteral("/srv") };
-    auto const home = QDir::homePath() + QLatin1Char('/');
-    return std::ranges::any_of(region.places, [&](QString const& place) {
-        auto const path = place + QLatin1Char('/');
-        return place == QLatin1String("/") || home.startsWith(path) || path.startsWith(home) || std::ranges::any_of(s_system, [&](QString const& root) { return place == root || place.startsWith(root + QLatin1Char('/')); });
-    });
-}
+using Partitions::IsNeeded;
 
 bool HasUdisks() { return !QStandardPaths::findExecutable(QStringLiteral("udisksctl")).isEmpty(); }
 
@@ -265,7 +260,7 @@ public:
         auto const tool = [](int number, char const* other) { return ConsoleWindow::Small("Console/disktools", number, other); };
         auto const explorer = [](QStringList const& arguments) { Launcher::Run(QStringList { QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager") } + arguments); };
         bool const isXp = XdgPaths::IsSince("XP");
-        m_delete = Add(isSince7 ? Tr("&Delete Volume...") : Tr("&Delete Partition..."), "", [] { }, OfItem);
+        m_delete = Add(isSince7 ? Tr("&Delete Volume...") : Tr("&Delete Partition..."), "", [this] { Delete(); }, OfItem);
         m_delete->setIcon(tool(1, "edit-delete"));
         m_properties = Add(Tr("&Properties"), "", [this, explorer] {
             if (auto const* region = Region(); region && !region->Place().isEmpty())
@@ -283,23 +278,30 @@ public:
         m_explore->setIcon(tool(4, "system-search"));
         for (auto* action : { m_delete, m_properties, m_open, m_explore })
             action->setProperty(OnBar, true);
-        m_active = Add(isXp ? Tr("Mark Partition as Acti&ve") : Tr("Mark Partition Acti&ve"), "", [] { }, OfItem);
+        m_active = Add(isXp ? Tr("Mark Partition as Acti&ve") : Tr("Mark Partition Acti&ve"), "", [this] { MarkActive(); }, OfItem);
         m_paths = Add(isXp ? Tr("&Change Drive Letter and Paths...") : Tr("&Change Drive Letter and Path..."), "", [this] {
             if (auto const* region = Region(); region && region->IsVolume())
                 (new PathsDialog(window(), *region, [this] { Refresh(); }))->show(); }, OfItem);
         m_format = Add(Tr("&Format..."), "", [this, explorer] {
-            if (auto const* region = Region())
-                explorer({ QStringLiteral("--format"), region->Place() }); }, OfItem);
-        m_new = Add({}, "", [] { }, OfItem);
+            auto const* region = Region();
+            if (!region)
+                return;
+            // Explorer does it for a disk without a partition table.
+            if (Disk()->table.isEmpty())
+                explorer({ QStringLiteral("--format"), region->Place() });
+            else
+                ShowFormat(window(), *Disk(), *region, [this] { RefreshSoon(); }); }, OfItem);
+        m_new = Add({}, "", [this] {
+            if (Region())
+                ShowPartitionWizard(window(), *Disk(), *Region(), [this] { RefreshSoon(); }); }, OfItem);
+        m_initialize = Add(Tr("&Initialize Disk"), "", [this] {
+            if (Disk() && Partitions::CanInitialize(*Disk()))
+                ShowInitialize(window(), *Disk(), [this] { RefreshSoon(); }); }, OfItem);
         m_convert = Add(isXp ? Tr("&Convert to Dynamic Disk...") : Tr("&Upgrade to Dynamic Disk..."), "", [] { }, OfItem);
         m_eject = Add(Tr("&Eject"), "", [this] {
             if (auto const* disk = Disk())
                 Eject(window(), disk->device, [this] { Refresh(); }); }, OfItem);
-        // Partitions are left to other programs, as a mistake there costs all files.
-        for (auto* action : { m_delete, m_active, m_new, m_convert }) {
-            action->setEnabled(false);
-            action->setStatusTip(Tr("Vitre32 doesn't change partitions."));
-        }
+        m_convert->setEnabled(false); // there are none here
 
         auto* settings = Add(Tr("&Settings..."), "", [this] { ShowSettings(); });
         settings->setIcon(tool(5, "preferences-system"));
@@ -348,7 +350,7 @@ public:
             process->deleteLater();
             Fill(process->readAllStandardOutput());
         });
-        process->start(QStringLiteral("lsblk"), { QStringLiteral("--json"), QStringLiteral("--bytes"), QStringLiteral("--output"), QStringLiteral("NAME,TYPE,SIZE,FSTYPE,FSVER,LABEL,MOUNTPOINTS,FSAVAIL,PARTTYPE,PTTYPE,MODEL,RM,TRAN,START") });
+        process->start(QStringLiteral("lsblk"), { QStringLiteral("--json"), QStringLiteral("--bytes"), QStringLiteral("--output"), QStringLiteral("NAME,TYPE,SIZE,FSTYPE,FSVER,LABEL,MOUNTPOINTS,FSAVAIL,PARTTYPE,PARTFLAGS,PTTYPE,MODEL,RM,TRAN,START") });
     }
     QString ItemName() const override
     {
@@ -369,6 +371,55 @@ private:
         return !Disk() || number < 0 ? nullptr : &Disk()->regions[number];
     }
 
+    // The kernel and udisks need a moment to look at the disk again.
+    void RefreshSoon()
+    {
+        for (int const later : { 0, 700, 2500 })
+            QTimer::singleShot(later, this, [this] { Refresh(); });
+    }
+
+    // All questions begin at "No".
+    bool Ask(QString const& question, QString const& title = Tr("Disk Management"))
+    {
+        return QMessageBox::warning(window(), title, question, QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes;
+    }
+
+    void Delete()
+    {
+        if (!Region())
+            return;
+        // As they were when the question was asked
+        auto const disk = *Disk();
+        auto const region = *Region();
+        bool const isExtended = region.kind == DiskRegion::Kind::Free;
+        auto const what = isExtended ? Tr("extended partition") : region.Title(false).trimmed().isEmpty() ? QStringLiteral("/dev/") + region.device : QStringLiteral("%1 (/dev/%2)").arg(region.Title(false).trimmed(), region.device);
+        auto const question = isExtended ? Tr("This is an extended partition. The partition will become inaccessible if you delete it. Are you sure you want to delete this partition?")
+            : region.isActive            ? Tr("This is the active partition on this disk. All data on the partition will be lost. Are you sure you want to delete this partition?")
+            : XdgPaths::IsSince("Vista") ? Tr("Deleting this volume will erase all data on it. Back up any data you want to keep before deleting. Do you want to continue?")
+            : XdgPaths::IsSince("XP")    ? Tr("All data on this volume will be lost.\n\nDo you want to continue?")
+                                         : Tr("All data on %1 will be lost.\n\nAre you sure you want to delete the selected partition?").arg(what);
+        if (!Ask(question, Tr("Delete %1").arg(what)))
+            return;
+        if (auto const problem = Partitions::Delete(disk, region); !problem.isEmpty())
+            QMessageBox::critical(window(), Tr("Disk Management"), problem);
+        RefreshSoon();
+    }
+
+    void MarkActive()
+    {
+        if (!Region())
+            return;
+        auto const disk = *Disk();
+        auto const region = *Region();
+        // Only where another one was, which may have been needed to start from
+        bool const wasOther = std::ranges::any_of(disk.regions, &DiskRegion::isActive);
+        if ((wasOther || region.isActive || IsNeeded(disk)) && !Ask(Tr("Changing the active partition on a disk might make the disk not startable if the partition does not have valid system files. Do you want to continue?")))
+            return;
+        if (auto const problem = Partitions::MarkActive(disk, region, !region.isActive); !problem.isEmpty())
+            QMessageBox::critical(window(), Tr("Disk Management"), problem);
+        RefreshSoon();
+    }
+
     void Update()
     {
         auto const* disk = Disk();
@@ -379,12 +430,21 @@ private:
             action->setVisible(isVolume);
             action->setEnabled(isMounted);
         }
+        bool const hasUdisks = HasUdisks();
         m_active->setVisible(isVolume && !isDisc && region->kind == DiskRegion::Kind::Primary);
+        m_active->setEnabled(m_active->isVisible() && hasUdisks && disk->table == QLatin1String("dos") && (!region->isActive || XdgPaths::IsSince("Vista")));
+        m_active->setText(region && region->isActive && XdgPaths::IsSince("Vista") ? Tr("Mark Partition as Inacti&ve") : XdgPaths::IsSince("XP") ? Tr("Mark Partition as Acti&ve") : Tr("Mark Partition Acti&ve"));
         m_paths->setVisible(isVolume);
         m_format->setVisible(isVolume && !isDisc);
-        m_format->setEnabled(isMounted && HasUdisks() && !IsNeeded(*region));
+        m_format->setEnabled(isVolume && !isDisc && HasUdisks() && !IsNeeded(*region) && !region->isForSystem && (isMounted || !disk->table.isEmpty()));
         m_delete->setVisible(region && !isDisc && region->kind != DiskRegion::Kind::Unallocated);
+        // An extended one only once nothing is in it any more
+        bool const isEmptyExtended = region && region->kind == DiskRegion::Kind::Free && std::ranges::count(disk->regions, DiskRegion::Kind::Logical, &DiskRegion::kind) == 0;
+        m_delete->setEnabled(m_delete->isVisible() && hasUdisks && (region->kind == DiskRegion::Kind::Free ? isEmptyExtended : !disk->table.isEmpty() && !IsNeeded(*region) && !region->isForSystem));
         m_new->setVisible(region && !isVolume);
+        m_new->setEnabled(m_new->isVisible() && hasUdisks && !disk->table.isEmpty());
+        m_initialize->setVisible(disk && !region && Partitions::CanInitialize(*disk));
+        m_initialize->setEnabled(hasUdisks);
         if (region && !isVolume) {
             bool const isFree = region->kind == DiskRegion::Kind::Free;
             m_new->setText(XdgPaths::IsSince("Vista") ? Tr("New Simple Volume...") : XdgPaths::IsSince("XP") ? (isFree ? Tr("&New Logical Drive...") : Tr("&New Partition...")) : isFree ? Tr("&Create Logical Drive...") : Tr("&Create Partition..."));
@@ -445,7 +505,7 @@ private:
     {
         auto* menu = new QMenu(this);
         menu->setAttribute(Qt::WA_DeleteOnClose);
-        for (auto const& group : { QList<QAction*> { m_open, m_explore }, { m_new }, { m_convert }, { m_active, m_paths, m_format }, { m_eject }, { m_delete }, { m_properties } }) {
+        for (auto const& group : { QList<QAction*> { m_open, m_explore }, { m_new }, { m_initialize, m_convert }, { m_active, m_paths, m_format }, { m_eject }, { m_delete }, { m_properties } }) {
             bool isFirst = true;
             for (auto* action : group) {
                 if (!action->isVisible())
@@ -465,7 +525,8 @@ private:
         bool const isNew = XdgPaths::IsSince("Vista");
         QSignalBlocker const blocker(m_list);
         m_list->clear();
-        m_view->Show(ReadDisks(text));
+        auto const extended = ExtendedIn(text);
+        m_view->Show(ReadDisks(text, extended.isEmpty() ? QHash<QString, qint64> {} : Partitions::SizesOf(extended)));
         auto const& disks = m_view->Disks();
         QTreeWidgetItem* wanted = nullptr;
         for (int i = 0; i < disks.size(); ++i) {
@@ -501,6 +562,7 @@ private:
     QAction* m_format;
     QAction* m_delete;
     QAction* m_new;
+    QAction* m_initialize;
     QAction* m_convert;
     QAction* m_eject;
     QAction* m_properties;

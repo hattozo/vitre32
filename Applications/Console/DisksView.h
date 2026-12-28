@@ -2,6 +2,7 @@
 #pragma once
 
 #include <QAbstractScrollArea>
+#include <QHash>
 #include <QIcon>
 #include <QList>
 #include <QString>
@@ -22,6 +23,9 @@ struct DiskRegion {
     qint64 start { 0 };
     qint64 size { 0 };
     qint64 free { -1 };
+    bool isActive { false };
+    bool isInUse { false }; // for swapping, or by something else than a file system that is mounted
+    bool isForSystem { false }; // for the firmware and the like
 
     bool IsVolume() const { return kind == Kind::Primary || kind == Kind::Logical; }
     QString Place() const; // the most useful one
@@ -36,13 +40,17 @@ struct PhysicalDisk {
     int number { 0 }; // among those of its kind
     qint64 size { 0 }; // 0 without a disc
     QList<DiskRegion> regions; // in their order on the disk
+    QString table;    // "dos" for an MBR, "gpt", or nothing
+    QString extended; // the device of the extended partition, if there is one
 
     QString Name() const;
 };
 
 QString SizeOfDisk(qint64 bytes); // as Windows writes it
 // What `lsblk --json --bytes` says. Whatever lies between the partitions is there, too.
-QList<PhysicalDisk> ReadDisks(QByteArray const& json);
+// `extended` is how long the extended partitions are, which it doesn't say.
+QList<PhysicalDisk> ReadDisks(QByteArray const& json, QHash<QString, qint64> const& extended = {});
+QStringList ExtendedIn(QByteArray const& json); // the devices of these
 
 // Each disk with what is on it. A disk and its parts are as wide as the logarithm of
 // their sizes, as in Windows, whose places these are to the pixel.

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "DisksView.h"
+#include "Partitions.h"
 
 #include <QScrollBar>
 #include <QSignalSpy>
@@ -130,6 +131,89 @@ private Q_SLOTS:
             view.SetScales(scale, scale);
             (void)view.grab();
         }
+    }
+
+    // Only what is computed: nothing here may ever reach a disk.
+    void PlansPartitions()
+    {
+        static constexpr qint64 mega = 1 << 20;
+        using Type = Partitions::Type;
+        auto const read = [](char const* table, char const* parts, QHash<QString, qint64> const& sizes = {}) {
+            return ReadDisks(QByteArray(R"({"blockdevices":[{"name":"sdz","type":"disk","size":8589934592,"pttype":)") + table + R"(,"children":[)" + parts + "]}]}", sizes).value(0);
+        };
+        auto const plan = [](PhysicalDisk const& disk, int region, Type type, qint64 megas, char const* fileSystem) {
+            return Partitions::Plan(disk, disk.regions.value(region), { type, megas * mega, QLatin1String(fileSystem), {}, true, true });
+        };
+
+        // An empty disk
+        auto const blank = read("null", "");
+        QVERIFY(Partitions::CanInitialize(blank));
+        QVERIFY(Partitions::TypesFor(blank, blank.regions.value(0)).isEmpty());
+        auto const gpt = read("\"gpt\"", "");
+        QVERIFY(!Partitions::CanInitialize(gpt));
+        QCOMPARE(Partitions::TypesFor(gpt, gpt.regions[0]), QList { Type::Primary });
+        QCOMPARE(Partitions::Largest(gpt, gpt.regions[0], Type::Primary), 8190 * mega); // with room for both tables
+        auto steps = plan(gpt, 0, Type::Primary, 100000, "ntfs");
+        QCOMPARE(steps.size(), 1);
+        QCOMPARE(steps[0].start, mega);
+        QCOMPARE(steps[0].size, 8190 * mega);
+        QCOMPARE(steps[0].code, "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7");
+        QVERIFY(plan(gpt, 0, Type::Logical, 100, "ntfs").isEmpty());
+        QVERIFY(plan(gpt, 0, Type::Primary, 7, "ntfs").isEmpty());
+
+        // One with an extended partition, of which lsblk says no length
+        auto const mbr = read("\"dos\"", R"(
+            {"name":"sdz1","type":"part","size":1073741824,"start":2048,"parttype":"0x7","partflags":"0x80","pttype":"dos"},
+            {"name":"sdz2","type":"part","size":1024,"start":2099200,"parttype":"0x5","pttype":"dos"},
+            {"name":"sdz5","type":"part","size":1073741824,"start":2101248,"parttype":"0x83","pttype":"dos"})", { { "sdz2", 4096 * mega } });
+        QCOMPARE(mbr.extended, "sdz2");
+        QCOMPARE(mbr.regions.size(), 4);
+        QVERIFY(mbr.regions[0].isActive && !mbr.regions[1].isActive);
+        QVERIFY(mbr.regions[0].status.contains("Active"));
+        QVERIFY(mbr.regions[2].kind == Kind::Free);
+        QCOMPARE(mbr.regions[2].start + mbr.regions[2].size, (1025 + 4096) * mega);
+        QVERIFY(mbr.regions[3].kind == Kind::Unallocated);
+        QCOMPARE(Partitions::TypesFor(mbr, mbr.regions[2]), QList { Type::Logical });
+        QCOMPARE(Partitions::TypesFor(mbr, mbr.regions[3]), QList { Type::Primary });
+        QVERIFY(Partitions::TypesFor(mbr, mbr.regions[0]).isEmpty());
+        steps = plan(mbr, 2, Type::Logical, 64, "ext4");
+        QCOMPARE(steps.size(), 1);
+        QCOMPARE(steps[0].start, (1026 + 1024 + 1) * mega);
+        QCOMPARE(steps[0].code, "0x83");
+        // Whatever is asked for, it stays within what is empty.
+        for (int const region : { 2, 3 }) {
+            for (qint64 const megas : { 8, 500, 3000, 1 << 30 }) {
+                auto const type = region == 2 ? Type::Logical : Type::Primary;
+                for (auto const& step : plan(mbr, region, type, megas, "vfat"))
+                    QVERIFY(step.start >= mbr.regions[region].start && step.size > 0 && step.start + step.size <= mbr.regions[region].start + mbr.regions[region].size);
+            }
+        }
+
+        // Four are all that an MBR can have.
+        auto const full = read("\"dos\"", R"(
+            {"name":"sdz1","type":"part","size":104857600,"start":2048,"parttype":"0x7","pttype":"dos"},
+            {"name":"sdz2","type":"part","size":104857600,"start":206848,"parttype":"0x7","pttype":"dos"},
+            {"name":"sdz3","type":"part","size":104857600,"start":411648,"parttype":"0x7","pttype":"dos"},
+            {"name":"sdz4","type":"part","size":104857600,"start":616448,"parttype":"0x7","pttype":"dos"})");
+        QVERIFY(Partitions::TypesFor(full, full.regions.last()).isEmpty());
+        QVERIFY(plan(full, 4, Type::Primary, 100, "ntfs").isEmpty());
+    }
+
+    void KnowsWhatIsNeeded()
+    {
+        auto const disks = ReadDisks(R"({"blockdevices":[{"name":"sdz","type":"disk","size":8589934592,"pttype":"gpt","children":[
+            {"name":"sdz1","type":"part","size":104857600,"start":2048,"parttype":"c12a7328-f81f-11d2-ba4b-00a0c93ec93b","fstype":"vfat","mountpoints":[null]},
+            {"name":"sdz2","type":"part","size":104857600,"start":206848,"fstype":"ext4","mountpoints":["/home"]},
+            {"name":"sdz3","type":"part","size":104857600,"start":411648,"fstype":"swap","mountpoints":["[SWAP]"]},
+            {"name":"sdz4","type":"part","size":104857600,"start":616448,"fstype":"crypto_LUKS","children":[{"name":"x","type":"crypt","size":1000}]},
+            {"name":"sdz5","type":"part","size":104857600,"start":821248,"fstype":"ext4","mountpoints":["/run/media/me/Homework"]}]}]})");
+        auto const& regions = disks.value(0).regions;
+        QVERIFY(regions.size() >= 5);
+        QVERIFY(regions[0].isForSystem);
+        QVERIFY(Partitions::IsNeeded(regions[1]) && Partitions::IsNeeded(regions[2]) && Partitions::IsNeeded(regions[3]));
+        QVERIFY(!Partitions::IsNeeded(regions[4]));
+        QVERIFY(Partitions::IsNeeded(disks[0]));
+        QVERIFY(!Partitions::Delete(disks[0], regions[1]).isEmpty()); // refused before anything is asked
     }
 
 private:

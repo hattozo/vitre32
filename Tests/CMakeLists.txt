@@ -467,7 +467,7 @@ vitre_add_test(TestTasks SOURCES Console/TestTasks.cpp ${console}/TasksPage.cpp 
 target_include_directories(TestTasks PRIVATE "${console}")
 set_target_properties(TestTasks PROPERTIES AUTOMOC ON)
 set_property(TEST TestTasks APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_STYLE_OVERRIDE=fusion")
-vitre_add_test(TestDisks SOURCES Console/TestDisks.cpp ${console}/DisksView.cpp ${console}/ConsoleWindow.cpp ${console}/Console.h LIBRARIES LibVitreExplorer LibVitreShell LibVitreQtTheme Qt6::Widgets Qt6::Test)
+vitre_add_test(TestDisks SOURCES Console/TestDisks.cpp ${console}/DisksView.cpp ${console}/Partitions.cpp ${console}/ConsoleWindow.cpp ${console}/Console.h LIBRARIES LibVitreExplorer LibVitreShell LibVitreQtTheme Qt6::DBus Qt6::Widgets Qt6::Test)
 target_include_directories(TestDisks PRIVATE "${console}")
 set_target_properties(TestDisks PROPERTIES AUTOMOC ON)
 set_property(TEST TestDisks APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_STYLE_OVERRIDE=fusion")
