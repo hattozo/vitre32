@@ -35,6 +35,8 @@ static std::uint32_t Now()
 // How long a flick may take. Windows wants some 10 millimeters, quickly and straight.
 static std::uint32_t FlickTime(PenSettings const& pen) { return std::uint32_t(330 - pen.flickPrecision * 30); }
 static double Straightness(PenSettings const& pen) { return 0.8 + pen.flickPrecision * 0.03; }
+static constexpr int s_glideStep = 8;    // milliseconds
+static constexpr double s_glideTime = 300;
 static constexpr std::uint32_t s_flickBegins = 130; // milliseconds after the pen came down, at the latest
 
 Tablets::Tablets(Server& server, Input& input)
@@ -61,6 +63,11 @@ Tablets::Tablets(Server& server, Input& input)
         }
         wl_event_source_timer_update(self.m_holdTimer, self.m_pen.HoldDuration());
         return 0; }, this);
+    m_glideTimer = wl_event_loop_add_timer(wl_display_get_event_loop(server.Display()), [](void* data) {
+        auto& self = *static_cast<Tablets*>(data);
+        if (self.KeepGliding())
+            wl_event_source_timer_update(self.m_glideTimer, s_glideStep);
+        return 0; }, this);
     auto& events = input.m_cursor->events;
     m_axis.Connect(events.tablet_tool_axis, [this](void* data) { Moved(*static_cast<wlr_tablet_tool_axis_event*>(data)); });
     m_proximity.Connect(events.tablet_tool_proximity, [this](void* data) { Near(*static_cast<wlr_tablet_tool_proximity_event*>(data)); });
@@ -71,6 +78,7 @@ Tablets::Tablets(Server& server, Input& input)
 Tablets::~Tablets()
 {
     wl_event_source_remove(m_holdTimer);
+    wl_event_source_remove(m_glideTimer);
 }
 
 void Tablets::Load(ConfigFile const& settings)
@@ -635,6 +643,7 @@ void Tablets::StopWaiting(std::uint32_t button)
         return;
     if (button == BTN_LEFT)
         Tapped(*waiting.tool, waiting.time);
+    StopGliding(); // a tap stops the page
     MouseButton(*waiting.tool, button, true, waiting.time);
     Grip(*waiting.tool, waiting.x, waiting.y, waiting.from);
 }
@@ -665,22 +674,48 @@ void Tablets::ReleaseWaiting(Tool& tool, std::uint32_t time)
     MouseButton(tool, button, false, time);
 }
 
+void Tablets::Glide(double by)
+{
+    auto* surface = m_input.m_seat->pointer_state.focused_surface;
+    // Another flick goes on from here, and one in the other direction begins anew.
+    double const rest = m_glide.surface == surface && m_glide.all * by > 0 ? m_glide.all - m_glide.done : 0;
+    m_glide = { .surface = surface, .started = Now(), .all = rest + by, .done = 0, .steps = 0 };
+    if (KeepGliding())
+        wl_event_source_timer_update(m_glideTimer, s_glideStep);
+}
+
+bool Tablets::KeepGliding()
+{
+    auto* seat = m_input.m_seat;
+    if (!m_glide.surface || seat->pointer_state.focused_surface != m_glide.surface) {
+        StopGliding();
+        return false;
+    }
+    // Fast at first, and slower at the end
+    double const left = std::max(0.0, 1 - (Now() - m_glide.started + s_glideStep) / s_glideTime);
+    double const to = m_glide.all * (1 - left * left * left);
+    int const steps = int(std::lround(to / 15 * WLR_POINTER_AXIS_DISCRETE_STEP));
+    if (double const by = to - std::exchange(m_glide.done, to); by != 0) {
+        wlr_seat_pointer_notify_axis(seat, Now(), WL_POINTER_AXIS_VERTICAL_SCROLL, by, steps - std::exchange(m_glide.steps, steps), WL_POINTER_AXIS_SOURCE_WHEEL, WL_POINTER_AXIS_RELATIVE_DIRECTION_IDENTICAL);
+        wlr_seat_pointer_notify_frame(seat);
+    }
+    if (left == 0)
+        StopGliding();
+    return left > 0;
+}
+
 void Tablets::Do(PenSettings::Flick flick)
 {
     using enum PenSettings::Flick;
     static constexpr double page = 15 * 9; // nine notches of a wheel
-    auto const scroll = [&](double by) {
-        wlr_seat_pointer_notify_axis(m_input.m_seat, Now(), WL_POINTER_AXIS_VERTICAL_SCROLL, by, int(by / 15 * WLR_POINTER_AXIS_DISCRETE_STEP), WL_POINTER_AXIS_SOURCE_WHEEL, WL_POINTER_AXIS_RELATIVE_DIRECTION_IDENTICAL);
-        wlr_seat_pointer_notify_frame(m_input.m_seat);
-    };
     switch (flick) {
     case Nothing:
         break;
     case ScrollUp:
-        scroll(-page);
+        Glide(-page);
         break;
     case ScrollDown:
-        scroll(page);
+        Glide(page);
         break;
     case Back:
         m_input.TypeShortcut(WLR_MODIFIER_ALT, XKB_KEY_Left);
@@ -724,6 +759,8 @@ void Tablets::Button(wlr_tablet_tool_button_event const& event)
 
 void Tablets::Act(Tool& tool, std::uint32_t button, bool down, std::uint32_t time)
 {
+    if (down)
+        StopGliding();
     using enum PenSettings::Button;
     // Those of a mouse, and a third one of a pen, are what they are.
     bool const isOfPen = button == BTN_STYLUS || button == BTN_STYLUS2;
@@ -930,6 +967,7 @@ void Tablets::MouseMoved()
 
 void Tablets::Cancel()
 {
+    StopGliding();
     m_waiting = {};
     wl_event_source_timer_update(m_holdTimer, 0);
     m_rings.EndHold();

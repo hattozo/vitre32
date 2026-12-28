@@ -144,6 +144,17 @@ private:
     void ReleaseWaiting(Tool&, std::uint32_t time);
     int FlickDirection(std::uint32_t time) const; // or -1
     void Do(PenSettings::Flick);
+    // A flick scrolls smoothly, as in the programs of Windows Vista that did it well.
+    void Glide(double by);
+    bool KeepGliding(); // whether there is more to do
+    void StopGliding() { m_glide = {}; }
+    struct Gliding {
+        wlr_surface* surface { nullptr }; // null if nothing glides; only compared
+        std::uint32_t started { 0 };
+        double all { 0 };
+        double done { 0 };
+        int steps { 0 }; // of a wheel, in parts of 120
+    } m_glide;
     struct Waiting {
         Tool* tool { nullptr };
         std::uint32_t time { 0 };
@@ -161,6 +172,7 @@ private:
     } m_waiting;
     mutable std::map<std::string, bool> m_forPens; // by app id
     wl_event_source* m_holdTimer;
+    wl_event_source* m_glideTimer;
 
     void Moved(wlr_tablet_tool_axis_event const&);
     void Near(wlr_tablet_tool_proximity_event const&);

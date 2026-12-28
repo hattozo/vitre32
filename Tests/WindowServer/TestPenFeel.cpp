@@ -43,7 +43,7 @@ void Listen(Client& client)
             nowX = wl_fixed_to_double(x), nowY = wl_fixed_to_double(y);
             heard.push_back({ 'm', 0, nowX, nowY, time }); },
         .button = [](void*, wl_pointer*, std::uint32_t, std::uint32_t time, std::uint32_t button, std::uint32_t state) { heard.push_back({ state ? 'd' : 'u', int(button), nowX, nowY, time }); },
-        .axis = [](void*, wl_pointer*, std::uint32_t, std::uint32_t, wl_fixed_t) { heard.push_back({ 'a', 0, 0, 0, 0 }); },
+        .axis = [](void*, wl_pointer*, std::uint32_t time, std::uint32_t, wl_fixed_t by) { heard.push_back({ 'a', 0, 0, wl_fixed_to_double(by), time }); },
         .frame = [](void*, wl_pointer*) {},
         .axis_source = [](void*, wl_pointer*, std::uint32_t) {},
         .axis_stop = [](void*, wl_pointer*, std::uint32_t, std::uint32_t) {},
@@ -333,8 +333,15 @@ TEST(QuickStrokesAreFlicks)
         hand.Go(hand.X(), hand.Y() + (i % 2 ? 11 : -11), 90 + int(i) * 4);
         hand.Up();
         hand.Rest(60);
-        bad += Count('a', 0) == 0 || Count('d', BTN_LEFT) != 0;
-        hand.Rest(300);
+        hand.Rest(400);
+        // A page, little by little and slower at the end. This client is so old that it mostly
+        // hears of whole notches.
+        double all = 0;
+        std::vector<Heard> steps;
+        std::ranges::copy_if(heard, std::back_inserter(steps), [](Heard const& one) { return one.kind == 'a'; });
+        for (auto const& step : steps)
+            all += step.y;
+        bad += Count('d', BTN_LEFT) != 0 || std::abs(all - (i % 2 ? 135 : -135)) > 1 || steps.size() < 9 || steps[8].time - steps[0].time < 120 || steps[8].time - steps[5].time <= steps[3].time - steps[0].time;
     }
     Report("flicks", bad, 12);
 }
