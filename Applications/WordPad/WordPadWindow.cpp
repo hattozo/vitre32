@@ -7,6 +7,7 @@
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreShell/HiddenFonts.h>
 #include <LibVitreShell/FileDialog.h>
 #include <LibVitreShell/HelpMenu.h>
 #include <LibVitreShell/SaveQuestion.h>
@@ -325,6 +326,7 @@ void WordPadWindow::MakeFormatBar()
     m_font->setAccessibleName(tr("Font"));
     m_font->setFixedWidth(170);
     m_font->setEditable(true);
+    HiddenFonts::LeaveOut(*m_font);
     m_font->setFocusPolicy(Qt::ClickFocus);
     m_size = new QComboBox;
     m_size->setAccessibleName(tr("Size"));

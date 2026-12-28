@@ -9,6 +9,7 @@ add_executable(FileManager
     FileOperation.cpp FileTiles.cpp FilmPreview.cpp
     FileTransfer.cpp
     FolderTree.cpp
+    FontPages.cpp
     Main.cpp
     FolderOptions.cpp
     InfoPanel.cpp

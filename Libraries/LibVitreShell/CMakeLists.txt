@@ -15,6 +15,7 @@ add_library(LibVitreShell STATIC
     FileIndex.cpp
     FileModel.cpp
     HelpMenu.cpp
+    HiddenFonts.cpp
     IconDelegate.cpp
     IconView.cpp
     Issues.cpp

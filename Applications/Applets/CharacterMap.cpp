@@ -5,6 +5,8 @@
 
 #include <LibVitreCore/XdgPaths.h>
 
+#include <LibVitreShell/HiddenFonts.h>
+
 #include <QApplication>
 #include <QChar>
 #include <QClipboard>
@@ -235,6 +237,7 @@ public:
         auto* name = Text(this, Tr("&Font :"), 11, 13, 40);
         auto* fonts = new QFontComboBox(this);
         fonts->setEditable(false);
+        HiddenFonts::LeaveOut(*fonts);
         fonts->setGeometry(54, 10, 290, 23);
         name->setBuddy(fonts);
         m_grid = new Grid(this);

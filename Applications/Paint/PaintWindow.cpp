@@ -8,6 +8,7 @@
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreShell/HiddenFonts.h>
 #include <LibVitreShell/About.h>
 #include <LibVitreShell/FileDialog.h>
 #include <LibVitreShell/HelpMenu.h>
@@ -436,6 +437,7 @@ void PaintWindow::CreateTextBar()
     auto* family = new QFontComboBox;
     family->setAccessibleName(tr("Font"));
     family->setCurrentFont(font());
+    HiddenFonts::LeaveOut(*family);
     auto* size = new QComboBox;
     size->setEditable(true);
     size->setAccessibleName(tr("Size"));

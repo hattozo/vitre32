@@ -1733,7 +1733,7 @@ void MainWindow::LocationChanged()
             setWindowTitle(m_category.front().isUpper() ? ControlPages::NameOf(m_category) : tr("Control Panel\\%1").arg(ControlPages::NameOf(m_category)));
         m_navigation->Address().SetPath(Here(), m_library);
         if (XdgPaths::IsSince("7"))
-            m_navigation->Search().SetPlace(!m_category.isEmpty() && ControlPages::IsElsewhere(m_category) ? ControlPages::NameOf(m_category) : NameOfPlace(IsLibrary() ? Here() : m_path));
+            m_navigation->Search().SetPlace(!m_category.isEmpty() && (ControlPages::IsElsewhere(m_category) || m_category.startsWith(QLatin1String("Fonts"))) ? ControlPages::NameOf(m_category) : NameOfPlace(IsLibrary() ? Here() : m_path));
         QStringList earlier;
         for (auto const& place : m_history) {
             if (!earlier.contains(place))

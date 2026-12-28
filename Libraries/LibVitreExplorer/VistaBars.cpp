@@ -864,7 +864,7 @@ void CommandBar::Arrange()
     bool const isSeven = IsSeven();
     int x = isSeven ? 8 : 2;
     int const viewsWidth = 28 + GlyphWidth;
-    int const viewsAt = width() - 129; // before the preview pane and the help
+    int const viewsAt = width() - (m_preview ? 129 : 93); // before the preview pane and the help
     int const end = isSeven ? (m_withPopup < 0 ? width() - 46 : viewsAt - 8) : width() - 40;
     m_more = {};
     for (auto const& command : m_commands) {

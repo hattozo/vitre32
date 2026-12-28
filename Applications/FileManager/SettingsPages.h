@@ -32,6 +32,8 @@ public:
     // For that width. What the window has no room for is scrolled.
     virtual int ContentHeight(int) const { return 0; }
     virtual int ItemCount() const { return 0; } // of a page that looks like a folder
+    // What was typed into the search field, if it is only for this page
+    virtual bool Filter(QString const&) { return false; }
 
 Q_SIGNALS:
     void Left(); // with "Save changes" or "Cancel"
@@ -70,6 +72,8 @@ SettingsPage* MakeDefaultsPage(QString const& page, QWidget* parent);
 // The libraries, and one without a folder
 SettingsPage* MakeLibraryPage(QString const& page, QWidget* parent);
 void AddLibrary(SettingsPage&); // to the page with all of them
+// Fonts, since Windows 7
+SettingsPage* MakeFontPage(QString const& page, QWidget* parent);
 SettingsPage* MakePlacePage(QString const& page, QWidget* parent);
 // User Accounts, since Windows Vista
 SettingsPage* MakeAccountPage(QString const& page, QWidget* parent);

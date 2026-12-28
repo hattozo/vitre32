@@ -1827,7 +1827,7 @@ SettingsPage* SettingsPage::Make(QString const& page, QWidget* parent)
     if (auto* made = MakeAccountPage(page, parent))
         return made;
     if (XdgPaths::IsSince("7")) {
-        for (auto* make : { &MakeActionPage, &MakeDisplayPage, &MakeAccessPage, &MakePlacePage }) {
+        for (auto* make : { &MakeActionPage, &MakeDisplayPage, &MakeAccessPage, &MakePlacePage, &MakeFontPage }) {
             if (auto* made = make(page, parent))
                 return made;
         }

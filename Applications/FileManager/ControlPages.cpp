@@ -107,6 +107,8 @@ static constexpr struct {
     { "EaseOfAccessKeyboard", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Make the keyboard easier to use"), "" },
     { "AdministrativeTools", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Administrative Tools"), "" },
     { "Games", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Games"), "" },
+    { "Fonts", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Fonts"), "" },
+    { "FontSettings", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Font settings"), "" },
     { "Libraries", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Libraries"), "" },
 };
 static constexpr int CategoryCount = 10;
@@ -133,6 +135,9 @@ QList<ControlPages::Category> ControlPages::Categories()
     return all;
 }
 
+// One family of fonts
+static constexpr QLatin1String s_family("Fonts-");
+
 QString ControlPages::NameOf(QString const& id)
 {
     if (auto const* name = NewNameOf(id))
@@ -143,12 +148,14 @@ QString ControlPages::NameOf(QString const& id)
     }
     if (auto const library = Library::FindPage(id))
         return library->name;
+    if (id.startsWith(s_family))
+        return id.mid(s_family.size());
     return id;
 }
 
 bool ControlPages::Exists(QString const& id)
 {
-    return id.isEmpty() || Library::FindPage(id) || std::any_of(std::begin(s_pages), std::end(s_pages), [&](auto const& page) { return id == QLatin1String(page.id); });
+    return id.isEmpty() || Library::FindPage(id) || id.startsWith(s_family) || std::any_of(std::begin(s_pages), std::end(s_pages), [&](auto const& page) { return id == QLatin1String(page.id); });
 }
 
 ControlPages::ControlPages(Launcher& launcher)
@@ -193,8 +200,11 @@ QString ControlPages::ParentOf(QString const& page)
 {
     if (page.startsWith(QLatin1String("Library-")))
         return QStringLiteral("Libraries");
+    if (page.startsWith(s_family))
+        return QStringLiteral("Fonts");
     static QHash<QString, QString> const s_parents {
         { QStringLiteral("ActionCenterSettings"), QStringLiteral("ActionCenter") },
+        { QStringLiteral("FontSettings"), QStringLiteral("Fonts") },
         { QStringLiteral("SetDefaultPrograms"), QStringLiteral("DefaultPrograms") },
         { QStringLiteral("SetAssociations"), QStringLiteral("DefaultPrograms") },
         { QStringLiteral("SetProgramAssociations"), QStringLiteral("SetDefaultPrograms") },
@@ -223,10 +233,12 @@ QIcon ControlPages::IconOf(QString const& page)
         { QStringLiteral("ActionCenter"), "action-center" }, { QStringLiteral("Display"), "display-settings" }, { QStringLiteral("Personalization"), "preferences-desktop-theme" },
         { QStringLiteral("EaseOfAccess"), "preferences-desktop-accessibility" }, { QStringLiteral("NetworkCenter"), "network-workgroup" }, { QStringLiteral("SystemInformation"), "my-computer" },
         { QStringLiteral("DevicesAndPrinters"), "devices-and-printers" }, { QStringLiteral("NotificationAreaIcons"), "notification-icons" }, { QStringLiteral("SystemIcons"), "notification-icons" },
-        { QStringLiteral("DefaultPrograms"), "preferences-desktop-default-applications" }, { QStringLiteral("AutoPlay"), "autoplay" },
+        { QStringLiteral("DefaultPrograms"), "preferences-desktop-default-applications" }, { QStringLiteral("AutoPlay"), "autoplay" }, { QStringLiteral("Fonts"), "folder-fonts" },
     };
     if (auto const library = Library::FindPage(page))
         return library->Icon();
+    if (page.startsWith(s_family) && QIcon::hasThemeIcon(QStringLiteral("font-family")))
+        return QIcon::fromTheme(QStringLiteral("font-family"));
     auto top = page;
     for (auto parent = ParentOf(top); !parent.isEmpty(); parent = ParentOf(top))
         top = parent;
@@ -282,6 +294,8 @@ int ControlPages::Aside() const { return m_slide.state() == QAbstractAnimation::
 
 void ControlPages::SetFilter(QString const& text)
 {
+    if (m_inner && m_inner->Filter(text.trimmed()))
+        return;
     m_filter = text.trimmed();
     Arrange();
 }
@@ -359,7 +373,7 @@ QList<ControlPages::Applet> ControlPages::Applets() const
         { "appearance", tr("Boot Screen"), icon("system-shutdown"), self->Page("BootScreen"), { { tr("Change what is shown while the computer starts"), self->Page("BootScreen"), true } } },
         { "appearance", tr("Taskbar and Start Menu"), icon("taskbar-settings"), run("TaskbarSettings"), { { tr("Customize the Start menu"), run("TaskbarSettings") }, { tr("Change the clock"), run("TaskbarSettings") } } },
         { "appearance", tr("Folder Options"), icon("folder-options"), folders, { { tr("Specify single- or double-click to open"), folders }, { tr("Show hidden files and folders"), folders } } },
-        { "appearance", tr("Fonts"), icon("folder-fonts"), run("Applets", "fonts"), { { tr("Install or remove a font"), run("Applets", "fonts") } } },
+        { "appearance", tr("Fonts"), icon("folder-fonts"), isSeven ? self->Page("Fonts") : run("Applets", "fonts"), { { isSeven ? tr("Preview, delete, or show and hide fonts") : tr("Install or remove a font"), isSeven ? self->Page("Fonts") : run("Applets", "fonts") } } },
         { "clock", tr("Date and Time"), icon("preferences-system-time"), run("ClockSettings"), { { tr("Set the time and date"), run("ClockSettings"), true }, { tr("Change the time zone"), run("ClockSettings"), true } } },
         { "clock", tr("Regional and Language Options"), icon("regional-options"), run("Applets", "regional"), { { tr("Change keyboards or other input methods"), run("Applets", "keyboard") }, { tr("Change the date, time, or number format"), run("Applets", "regional") } } },
         { "access", tr("Ease of Access Center"), icon("preferences-desktop-accessibility"), isSeven ? self->Page("EaseOfAccess") : run("Applets", "accessibility"),
@@ -785,6 +799,11 @@ void ControlPages::ArrangeInner()
     if (m_page == QLatin1String("ActionCenter")) {
         AddPaneLinks({}, { { tr("Change Action Center settings"), Page("ActionCenterSettings") }, { tr("View performance information"), Run({ QStringLiteral("SystemMonitor") }) } }, tr("See also"),
             { { tr("Software Update"), Run({ QStringLiteral("PackageManager") }) }, { tr("Device Manager"), Run({ QStringLiteral("DeviceManager") }) } });
+        return;
+    }
+    if (m_page == QLatin1String("Fonts") || m_page.startsWith(s_family)) {
+        AddPaneLinks({}, { { tr("Font settings"), Page("FontSettings") }, { tr("Find a character"), Run({ QStringLiteral("Applets"), QStringLiteral("charmap") }) }, { tr("Adjust ClearType text"), Run({ QStringLiteral("DisplaySettings"), QStringLiteral("-t"), QStringLiteral("effects") }) }, { tr("Change font size"), Page("Display") } }, tr("See also"),
+            { { tr("Text Services and Input Language"), Run({ QStringLiteral("Applets"), QStringLiteral("keyboard") }) }, { tr("Personalization"), Page("Personalization") } });
         return;
     }
     if (m_page == QLatin1String("Display")) {
