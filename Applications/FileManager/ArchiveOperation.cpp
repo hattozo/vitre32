@@ -4,6 +4,7 @@
 #include "FileTransfer.h"
 #include "UndoHistory.h"
 
+#include <LibVitreShell/TaskProgress.h>
 #include <LibVitreShell/MissingParts.h>
 #include <LibVitreShell/RootFiles.h>
 
@@ -11,6 +12,7 @@
 #include <QFile>
 #include <QInputDialog>
 #include <QMessageBox>
+#include <QProgressBar>
 #include <QProgressDialog>
 #include <QRegularExpression>
 #include <QStandardPaths>
@@ -71,6 +73,8 @@ ArchiveOperation::ArchiveOperation(QString title, QString directory)
     m_dialog->setAutoReset(false);
     m_dialog->setRange(0, 100);
     m_dialog->setValue(0);
+    if (auto* bar = m_dialog->findChild<QProgressBar*>())
+        TaskProgress::Follow(*bar);
     connect(m_dialog, &QProgressDialog::canceled, this, [this] {
         m_isCancelled = true;
         if (m_process)

@@ -69,7 +69,7 @@ protected:
 
 private:
     enum class View { Main, Programs, Results };
-    enum class Kind { Program, Row, Heading, Message, Place, Line, Switch, Sleep, Lock, More, User };
+    enum class Kind { JumpHeading, JumpRow, Program, Row, Heading, Message, Place, Line, Switch, Sleep, Lock, More, User };
     struct Item {
         Kind kind;
         QRect area;
@@ -85,6 +85,7 @@ private:
         QString folder {}; // in All Programs: that it opens
         int depth { 0 };
         bool scrolls { false }; // with the list
+        bool hasJumps { false }; // files and tasks beside it, in Windows 7
     };
     void Fill();
     void AddPlaces();
@@ -92,6 +93,10 @@ private:
     void AddPrograms();
     void AddFolder(QMenu const&, QString const& path, int depth, int& y);
     void AddResults();
+    // The jump list of a program takes the place of the folders.
+    void OpenJumps(QString const& id);
+    int Width() const;
+    void TellPlace(); // where there is glass
     void SetView(View);
     void SetSelected(int item);
     void UpdateScrollBar(int bottom); // of what there is
@@ -126,6 +131,7 @@ private:
     QList<Item> m_items;
     int m_selected { -1 };
     bool m_isPressed { false };
+    QString m_jumps; // the program whose jump list is open
     QSet<QString> m_openFolders;
     QTimer m_opens;   // a menu, once the pointer rests
     QTimer m_changes; // the picture, in the same way

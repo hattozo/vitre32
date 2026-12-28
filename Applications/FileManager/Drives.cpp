@@ -4,6 +4,7 @@
 #include "PropertiesDialog.h"
 
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreShell/TaskProgress.h>
 #include <LibVitreShell/Launcher.h>
 #include <LibVitreShell/MakeShortcuts.h>
 #include <LibVitreShell/Places.h>
@@ -286,6 +287,7 @@ public:
         m_progress = new QProgressBar(this);
         m_progress->setGeometry(11, 296, 208, 17);
         m_progress->setTextVisible(false);
+        TaskProgress::Follow(*m_progress);
         m_start = new QPushButton(Tr("&Start"), this);
         m_close = new QPushButton(Tr("&Close"), this);
         m_start->setGeometry(62, 334, 75, 25);

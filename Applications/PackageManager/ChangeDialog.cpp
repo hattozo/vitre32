@@ -2,6 +2,7 @@
 #include "ChangeDialog.h"
 
 #include <LibVitreCore/Sound.h>
+#include <LibVitreShell/TaskProgress.h>
 #include <LibVitreShell/HumanSize.h>
 #include <LibVitreShell/Launcher.h>
 
@@ -74,6 +75,7 @@ ChangeDialog::ChangeDialog(QList<PackageStep> steps, QHash<QString, QHash<QStrin
     passwordRow->addWidget(label);
     passwordRow->addWidget(m_password, 1);
     m_progress->setTextVisible(false);
+    TaskProgress::Follow(*m_progress);
     m_progress->setFixedHeight(18);
     m_log->setReadOnly(true);
     m_log->setLineWrapMode(QPlainTextEdit::NoWrap);

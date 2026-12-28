@@ -5,11 +5,14 @@
 #include <LibVitreWayland/ShellClient.h>
 
 #include <QAbstractButton>
+#include <QDBusMessage>
 #include <QHash>
 #include <QPointer>
 #include <QTimer>
 #include <QVariantMap>
 #include <QWidget>
+
+class QDBusServiceWatcher;
 
 namespace Vitre {
 
@@ -45,7 +48,7 @@ protected:
 
 private Q_SLOTS:
     // What programs tell of their progress, as Unity had it
-    void HearProgress(QString const& id, QVariantMap const&);
+    void HearProgress(QString const& id, QVariantMap const&, QDBusMessage const&);
 
 private:
     struct Item {
@@ -94,7 +97,14 @@ private:
     ThumbnailBar* m_thumbnails;
     QStringList m_pinned;
     QList<Item> m_items;
-    QHash<QString, double> m_progress; // by id
+    struct Progress {
+        double part { 0 };
+        QString state; // "paused", "error" or "unknown"; anything else is as usual
+        QString owner; // who told, on the message bus
+    };
+    QHash<QString, Progress> m_progress; // by id
+    QDBusServiceWatcher* m_owners;       // it ends with them
+    QTimer m_wander;                     // the light of those that don't know how far they are
     QTimer m_rebuild;
     QTimer m_animation;
     QPoint m_pointer;

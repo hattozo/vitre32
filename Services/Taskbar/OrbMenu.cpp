@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "OrbMenu.h"
 
+#include "JumpList.h"
+
 #include <LibVitreCore/Policy.h>
 
 #include "Dialogs.h"
@@ -85,6 +87,10 @@ static Measures const& Now() { return IsClassic() ? s_classic : HasSevenLook() ?
 static int ResultsEnd() { return HasSevenLook() ? s_seven.listEnd + s_moreHeight - 2 : Now().list.bottom() + 1; }
 
 static constexpr int s_corner = 7;
+// With a jump list, Windows 7 has a wider one. The window always has room for that.
+static constexpr int s_jumpWidth = 80;
+static constexpr int s_jumpArrow = 27;
+static bool HasJumpLists() { return HasSevenLook() && !IsClassic(); }
 static constexpr QRect s_find(224, 469, 21, 21); // beside the field of the classic one
 static constexpr int s_programs = 9; // those that are used most
 static constexpr int s_programStep = 38;
@@ -133,13 +139,7 @@ OrbMenu::OrbMenu(Launcher& launcher, ShellClient& shell, StartMenu& other, QWidg
     setMouseTracking(true);
     addAction(QString())->setEnabled(false); // or it would not open
     SetPopupEffect(*this, PopupEffect::None);
-    WhenItHasASurface(*this, [this] {
-        auto const& now = Now();
-        QRect const panel(0, now.overhang, now.width, now.height);
-        SetGlass(*this, GlassKind::Shell, IsClassic() ? QRect() : panel, s_corner);
-        if (auto* handle = windowHandle())
-            handle->setMask(QRegion(panel) + now.picture.translated(0, now.overhang));
-    });
+    WhenItHasASurface(*this, [this] { TellPlace(); });
 
     m_search->setFrame(false);
     auto palette = m_search->palette();
@@ -159,8 +159,12 @@ OrbMenu::OrbMenu(Launcher& launcher, ShellClient& shell, StartMenu& other, QWidg
     m_opens.setSingleShot(true);
     m_opens.setInterval(s_rest);
     connect(&m_opens, &QTimer::timeout, this, [this] {
-        if (m_selected >= 0 && m_items[m_selected].menu)
-            OpenRecent(m_items[m_selected]);
+        if (m_selected < 0)
+            return;
+        if (auto const& item = m_items[m_selected]; item.menu)
+            OpenRecent(item);
+        else if (item.kind == Kind::Program || item.kind == Kind::Switch)
+            OpenJumps(item.hasJumps ? item.id : QString());
     });
     m_changes.setSingleShot(true);
     m_changes.setInterval(s_rest);
@@ -200,7 +204,33 @@ void FadingScrollBar::paintEvent(QPaintEvent* event)
     style()->drawComplexControl(QStyle::CC_ScrollBar, &option, &painter, this);
 }
 
-QSize OrbMenu::sizeHint() const { return { Now().width, Now().height + Overhang() }; }
+QSize OrbMenu::sizeHint() const { return { Now().width + (HasJumpLists() ? s_jumpWidth : 0), Now().height + Overhang() }; }
+int OrbMenu::Width() const { return Now().width + (m_jumps.isEmpty() ? 0 : s_jumpWidth); }
+
+void OrbMenu::TellPlace()
+{
+    auto const& now = Now();
+    QRect const panel(0, now.overhang, Width(), now.height);
+    SetGlass(*this, GlassKind::Shell, IsClassic() ? QRect() : panel, s_corner);
+    if (auto* handle = windowHandle())
+        handle->setMask(QRegion(panel) + (m_jumps.isEmpty() ? QRegion(now.picture.translated(0, now.overhang)) : QRegion()));
+}
+
+void OrbMenu::OpenJumps(QString const& id)
+{
+    if (id == m_jumps)
+        return;
+    auto const selected = m_selected >= 0 ? m_items[m_selected].id : QString();
+    m_jumps = id;
+    QToolTip::hideText();
+    Fill();
+    TellPlace();
+    for (int i = 0; i < m_items.size() && !selected.isEmpty(); ++i) {
+        if (m_items[i].kind == Kind::Program && m_items[i].id == selected)
+            m_selected = i;
+    }
+    update();
+}
 int OrbMenu::Overhang() { return Now().overhang; }
 
 void OrbMenu::TakeMeasures()
@@ -236,6 +266,7 @@ void OrbMenu::Refresh()
     m_user = UserPicture(); // which can change
     m_view = View::Main;
     m_openFolders.clear();
+    m_jumps.clear();
     m_fade.stop();
     m_picture = {};
     TakeMeasures();
@@ -247,7 +278,13 @@ void OrbMenu::Fill()
     auto const before = m_selected >= 0 && m_view != View::Main ? m_items[m_selected].text : QString();
     m_items.clear();
     m_selected = -1;
+    if (m_view != View::Main && !m_jumps.isEmpty()) {
+        m_jumps.clear();
+        TellPlace();
+    }
     AddPlaces();
+    if (!m_jumps.isEmpty())
+        erase_if(m_items, [](auto const& item) { return item.kind == Kind::Place || item.kind == Kind::User || item.kind == Kind::Line; });
     if (m_view == View::Main)
         AddMain();
     else if (m_view == View::Programs)
@@ -422,6 +459,27 @@ void OrbMenu::AddMain()
         }
     }
     m_items << Item { Kind::Line, now.line.translated(0, now.listEnd) } << Item { Kind::Switch, now.more, {}, tr("All Programs") };
+    if (HasJumpLists()) {
+        QList<Item> jumps;
+        for (auto& item : m_items) {
+            if (item.kind != Kind::Program)
+                continue;
+            auto const entries = JumpEntriesFor(m_launcher, item.id, item.icon);
+            item.hasJumps = !entries.isEmpty();
+            if (item.id != m_jumps)
+                continue;
+            int from = 8;
+            for (auto const& entry : entries) {
+                bool const isHeading = !entry.act;
+                Item row { isHeading ? Kind::JumpHeading : Kind::JumpRow, { isHeading ? 266 : 268, from, isHeading ? 219 : 215, isHeading ? 26 : 22 }, entry.icon, entry.text };
+                row.start = entry.act;
+                from += row.area.height();
+                if (from <= now.listEnd + s_moreHeight)
+                    jumps << row;
+            }
+        }
+        m_items << jumps;
+    }
     UpdateScrollBar(0);
 }
 
@@ -717,7 +775,7 @@ void OrbMenu::SetSelected(int item)
     }
     m_selected = item;
     m_opens.stop();
-    if (item >= 0 && m_items[item].menu)
+    if (item >= 0 && (m_items[item].menu || (HasJumpLists() && m_view == View::Main && (m_items[item].kind == Kind::Program || m_items[item].kind == Kind::Switch) && (m_items[item].hasJumps || !m_jumps.isEmpty()))))
         m_opens.start();
     // That of the folder, and otherwise the user's
     m_nextPicture = item >= 0 && m_items[item].kind == Kind::Place ? m_items[item].icon : QIcon();
@@ -839,11 +897,36 @@ void OrbMenu::PaintItem(QPainter& painter, Item const& item, bool isSelected)
     case Kind::Line:
         skin.Draw(canvas, FromQRect(area), Part(item.area.x() < 200 ? "proglistseparator" : "placeslistseparator"));
         return;
-    case Kind::Program: {
+    case Kind::JumpHeading: {
+        painter.setPen(QColor(30, 57, 145));
+        painter.drawText(area.adjusted(8, 0, 0, 0), left, item.text);
+        int const from = area.x() + 8 + painter.fontMetrics().horizontalAdvance(item.text) + 5;
+        painter.fillRect(from, area.center().y(), area.right() - 4 - from, 1, QColor(176, 192, 224));
+        return;
+    }
+    case Kind::JumpRow: {
         if (isSelected)
             skin.Draw(canvas, FromQRect(area), HotPart(m_isPressed));
+        item.icon.paint(&painter, area.x() + 8, area.y() + 3, 16, 16);
+        painter.setPen(Qt::black);
+        QRect const text(area.x() + 30, area.y(), area.width() - 36, area.height());
+        painter.drawText(text, left, painter.fontMetrics().elidedText(item.text, Qt::ElideMiddle, text.width()));
+        return;
+    }
+    case Kind::Program: {
+        bool const isOpen = !m_jumps.isEmpty() && item.id == m_jumps;
+        if (isSelected || isOpen)
+            skin.Draw(canvas, FromQRect(area), HotPart(isSelected && m_isPressed));
+        if (item.hasJumps) {
+            if (isSelected || isOpen) {
+                painter.fillRect(area.right() - s_jumpArrow + 1, area.y() + 1, 1, area.height() - 2, QColor(125, 162, 206));
+                painter.fillRect(area.right() - s_jumpArrow + 2, area.y() + 2, 1, area.height() - 4, QColor(255, 255, 255, 130));
+            }
+            for (int row = 0; row < 4; ++row)
+                painter.fillRect(area.right() - 13 + row, area.center().y() - 3 + row, 1, 7 - 2 * row, Qt::black);
+        }
         item.icon.paint(&painter, area.x() + 3, area.y() + 2, 32, 32);
-        QRect const text(area.x() + 38, area.y(), area.width() - 42, area.height());
+        QRect const text(area.x() + 38, area.y(), area.width() - (item.hasJumps ? 38 + s_jumpArrow : 42), area.height());
         painter.setPen(ToQColor(skin.ColorOf("startpanel.proglist", "textcolor", Color::FromRgb(0))));
         if (item.subtitle.isEmpty()) {
             painter.drawText(text, left, painter.fontMetrics().elidedText(item.text, Qt::ElideRight, text.width()));
@@ -910,7 +993,7 @@ void OrbMenu::PaintItem(QPainter& painter, Item const& item, bool isSelected)
     case Kind::Sleep:
     case Kind::Lock: {
         if (HasSevenLook()) {
-            bool const isOnWhite = m_view == View::Results || !HasGlassLook();
+            bool const isOnWhite = m_view == View::Results || !m_jumps.isEmpty() || !HasGlassLook();
             skin.Draw(canvas, FromQRect(area), isOnWhite ? "startpanelpriv.logoffbuttonbasic" : "startpanelpriv.logoffbutton", !isSelected ? 0 : m_isPressed ? 2 : 1);
             painter.setPen(isOnWhite ? Qt::black : Qt::white);
             if (isOnWhite)
@@ -929,7 +1012,7 @@ void OrbMenu::PaintItem(QPainter& painter, Item const& item, bool isSelected)
     }
     case Kind::More:
     {
-        bool const isOnWhite = HasSevenLook() && (m_view == View::Results || !HasGlassLook());
+        bool const isOnWhite = HasSevenLook() && (m_view == View::Results || !m_jumps.isEmpty() || !HasGlassLook());
         skin.Draw(canvas, FromQRect(area), !HasSevenLook() ? "startpanel.logoffsplitbuttondropdown" : isOnWhite ? "startpanelpriv.logoffsplitbuttondropdownbasic" : "startpanelpriv.logoffsplitbuttondropdown", !isSelected ? 0 : m_isPressed ? 2 : 1);
         if (HasSevenLook())
             return; // whose picture has the arrow
@@ -997,6 +1080,9 @@ void OrbMenu::PaintClassicItem(QPainter& painter, Item const& item, bool isSelec
         painter.fillRect(area, ToQColor(theme[ColorRole::Hilight]));
     painter.setPen(color);
     switch (item.kind) {
+    case Kind::JumpHeading: // only in Windows 7
+    case Kind::JumpRow:
+        return;
     case Kind::Line:
         painter.fillRect(area.x(), area.y(), area.width(), 1, ToQColor(theme[ColorRole::ButtonShadow]));
         painter.fillRect(area.x(), area.y() + 1, area.width(), 1, ToQColor(theme[ColorRole::ButtonHilight]));
@@ -1132,16 +1218,29 @@ void OrbMenu::Paint(QPainter& painter)
     // The left one is of three pictures, whose last has the search field.
     if (HasSevenLook()) {
         int const foot = now.listEnd + s_moreHeight;
-        bool const isWide = m_view == View::Results;
+        bool const hasJumps = !m_jumps.isEmpty();
+        bool const isWide = m_view == View::Results || hasJumps;
+        int const width = Width();
         if (isWide) {
-            skin->Draw(canvas, { 0, top, now.width, foot }, Part("searchview"));
+            skin->Draw(canvas, { 0, top, width, foot }, Part("searchview"));
+            if (hasJumps) {
+                // White that turns to light blue, as in a jump list
+                QRect const pane(middle - 1, top + 8, width - middle - 7, foot - 8);
+                QLinearGradient light(pane.topLeft(), pane.bottomLeft());
+                light.setColorAt(0, QColor(237, 243, 250));
+                light.setColorAt(0.4, Qt::white);
+                light.setColorAt(0.55, Qt::white);
+                light.setColorAt(1, QColor(235, 241, 250));
+                painter.fillRect(pane, light);
+                painter.fillRect(pane.x() - 1, pane.y(), 1, pane.height(), QColor(201, 217, 237));
+            }
         } else {
             skin->Draw(canvas, { 0, top, middle, now.listEnd }, Part("proglist"));
             skin->Draw(canvas, { 0, top + now.listEnd, middle, s_moreHeight }, Part("moreprograms"));
             skin->Draw(canvas, { middle, top, now.width - middle, foot }, Part("placeslist"));
         }
         skin->Draw(canvas, { 0, top + foot, middle, now.height - foot }, Part(isWide ? "openboxopen" : "openbox"));
-        skin->Draw(canvas, { middle, top + foot, now.width - middle, now.height - foot }, Part(isWide ? "logoffopen" : "logoff"));
+        skin->Draw(canvas, { middle, top + foot, width - middle, now.height - foot }, Part(isWide ? "logoffopen" : "logoff"));
     } else {
         skin->Draw(canvas, { 0, top, middle, now.listEnd }, Part("proglist"));
         skin->Draw(canvas, { 0, top + now.listEnd, middle, 32 }, Part("moreprograms"));
@@ -1262,8 +1361,10 @@ void OrbMenu::mouseReleaseEvent(QMouseEvent* event)
     auto const field = Now().field.translated(0, Overhang());
     if (IsClassic() ? s_find.contains(point) : field.contains(point) && point.x() > m_search->geometry().right())
         m_search->clear();
+    else if (int const item = ItemAt(point); wasPressed && item >= 0 && m_items[item].hasJumps && point.x() > Shown(m_items[item]).right() - s_jumpArrow)
+        OpenJumps(m_jumps == m_items[item].id ? QString() : m_items[item].id);
     else if (wasPressed)
-        Choose(ItemAt(point));
+        Choose(item);
 }
 
 void OrbMenu::leaveEvent(QEvent*)
@@ -1311,7 +1412,7 @@ bool OrbMenu::eventFilter(QObject* object, QEvent* event)
 
 bool OrbMenu::IsForKeys(Item const& item) const
 {
-    return item.kind == Kind::Program || item.kind == Kind::Row || item.kind == Kind::Place || item.kind == Kind::Switch || item.kind == Kind::Sleep || item.kind == Kind::Lock || item.kind == Kind::More;
+    return item.kind == Kind::Program || item.kind == Kind::JumpRow || item.kind == Kind::Row || item.kind == Kind::Place || item.kind == Kind::Switch || item.kind == Kind::Sleep || item.kind == Kind::Lock || item.kind == Kind::More;
 }
 
 void OrbMenu::Step(int by)
@@ -1354,6 +1455,27 @@ bool OrbMenu::HandleKey(QKeyEvent& event)
         bool const isRight = event.key() == Qt::Key_Right;
         if (isRight && now.menu) {
             OpenRecent(now);
+            return true;
+        }
+        if (isRight && now.kind == Kind::Program && now.hasJumps && m_jumps != now.id) {
+            OpenJumps(now.id);
+            for (int i = 0; i < m_items.size(); ++i) {
+                if (m_items[i].kind == Kind::JumpRow) {
+                    m_selected = i;
+                    break;
+                }
+            }
+            update();
+            return true;
+        }
+        if (!isRight && now.kind == Kind::JumpRow) {
+            auto const id = m_jumps;
+            OpenJumps({});
+            for (int i = 0; i < m_items.size(); ++i) {
+                if (m_items[i].kind == Kind::Program && m_items[i].id == id)
+                    m_selected = i;
+            }
+            update();
             return true;
         }
         if (!now.folder.isEmpty() && m_openFolders.contains(now.folder) != isRight) {

@@ -10,6 +10,7 @@
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/SoftText.h>
 
+#include <QDBusServiceWatcher>
 #include <QDateTime>
 #include <QDBusConnection>
 #include <QGuiApplication>
@@ -78,18 +79,35 @@ SuperBar::SuperBar(Launcher& launcher, ShellClient& shell, QWidget& taskbar)
     connect(&launcher, &Launcher::Changed, this, &SuperBar::Load);
     connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, &SuperBar::Load);
     connect(m_thumbnails, &ThumbnailBar::MenuRequested, this, &SuperBar::WindowMenuRequested);
-    QDBusConnection::sessionBus().connect({}, {}, QStringLiteral("com.canonical.Unity.LauncherEntry"), QStringLiteral("Update"), this, SLOT(HearProgress(QString, QVariantMap)));
+    QDBusConnection::sessionBus().connect({}, {}, QStringLiteral("com.canonical.Unity.LauncherEntry"), QStringLiteral("Update"), this, SLOT(HearProgress(QString, QVariantMap, QDBusMessage)));
+    m_owners = new QDBusServiceWatcher(this);
+    m_owners->setConnection(QDBusConnection::sessionBus());
+    m_owners->setWatchMode(QDBusServiceWatcher::WatchForUnregistration);
+    connect(m_owners, &QDBusServiceWatcher::serviceUnregistered, this, [this](QString const& owner) {
+        m_owners->removeWatchedService(owner);
+        m_progress.removeIf([&](auto const& one) { return one.value().owner == owner; });
+        update();
+    });
+    m_wander.setInterval(30);
+    connect(&m_wander, &QTimer::timeout, this, qOverload<>(&QWidget::update));
     Load();
 }
 
-void SuperBar::HearProgress(QString const& id, QVariantMap const& what)
+void SuperBar::HearProgress(QString const& id, QVariantMap const& what, QDBusMessage const& message)
 {
     static QString const s_start = QStringLiteral("application://");
     auto const key = id.startsWith(s_start) ? id.mid(s_start.size()) : id;
-    if (what.contains(QStringLiteral("progress-visible")) && !what.value(QStringLiteral("progress-visible")).toBool())
+    auto const visible = what.value(QStringLiteral("progress-visible"));
+    if (visible.isValid() && !visible.toBool()) {
         m_progress.remove(key);
-    else if (what.contains(QStringLiteral("progress")) && (m_progress.contains(key) || what.value(QStringLiteral("progress-visible")).toBool()) && m_progress.size() < 100)
-        m_progress.insert(key, std::clamp(what.value(QStringLiteral("progress")).toDouble(), 0.0, 1.0));
+    } else if (what.contains(QStringLiteral("progress")) && (m_progress.contains(key) || visible.toBool()) && m_progress.size() < 100) {
+        m_progress.insert(key, { std::clamp(what.value(QStringLiteral("progress")).toDouble(), 0.0, 1.0), what.value(QStringLiteral("x-vitre32-state")).toString(), message.service() });
+        m_owners->addWatchedService(message.service());
+    }
+    if (std::ranges::any_of(m_progress, [](auto const& one) { return one.state == QLatin1String("unknown"); }))
+        m_wander.isActive() ? void() : m_wander.start();
+    else
+        m_wander.stop();
     update();
 }
 
@@ -484,10 +502,20 @@ void SuperBar::PaintButton(QPainter& painter, Item const& item, QRect const& are
             painter.setOpacity(item.shown);
         }
         skin.Draw(canvas, FromQRect(button), part, (isActive ? 3 : 0) + (isPressed ? 2 : isHot ? 1 : 0));
-        if (auto const progress = m_progress.value(item.id, -1); progress >= 0) {
+        if (auto const it = m_progress.constFind(item.id); it != m_progress.cend()) {
+            QRect const inside = button.adjusted(1, 1, -1, -1);
             painter.save();
-            painter.setClipRect(QRect(button.x() + 1, button.y() + 1, qRound((button.width() - 2) * progress), button.height() - 2));
-            skin.Draw(canvas, FromQRect(button.adjusted(1, 1, -1, -1)), "taskband2.progress");
+            if (it->state == QLatin1String("unknown")) {
+                // A light that wanders from left to right, again and again
+                static constexpr int round = 2000;
+                double const part = double(QDateTime::currentMSecsSinceEpoch() % round) / round;
+                int const width = inside.width() / 2;
+                painter.setClipRect(inside);
+                skin.Draw(canvas, { inside.x() - width + qRound((inside.width() + width) * part), inside.y(), width, inside.height() }, "taskband2.progressmarquee");
+            } else {
+                painter.setClipRect(QRect(inside.x(), inside.y(), qRound(inside.width() * it->part), inside.height()));
+                skin.Draw(canvas, FromQRect(inside), it->state == QLatin1String("paused") ? "taskband2.progresspaused" : it->state == QLatin1String("error") ? "taskband2.progresserror" : "taskband2.progress");
+            }
             painter.restore();
         }
         if (item.glow > 0 && item.launch < 0) {

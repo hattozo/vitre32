@@ -5,6 +5,7 @@
 
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
+#include <LibVitreShell/TaskProgress.h>
 #include <LibVitreShell/Launcher.h>
 #include <LibVitreShell/Places.h>
 #include <LibVitreTheme/Skin.h>
@@ -151,22 +152,16 @@ void TransferDialog::Pause(bool isPaused)
 {
     m_isPaused = isPaused;
     m_sinceSample.invalidate();
+    if (m_total > 0) // it waits for an answer
+        TaskProgress::Set(double(m_done) / double(m_total), isPaused ? TaskProgress::State::Paused : TaskProgress::State::Normal);
 }
 
-// The button in the taskbar shows it, too, as other desktops have it from Unity.
-static void TellTaskbar(double part, bool isVisible)
-{
-    auto signal = QDBusMessage::createSignal(QStringLiteral("/org/vitre32/FileManager"), QStringLiteral("com.canonical.Unity.LauncherEntry"), QStringLiteral("Update"));
-    signal << QStringLiteral("application://org.vitre32.FileManager.desktop") << QVariantMap { { QStringLiteral("progress"), part }, { QStringLiteral("progress-visible"), isVisible } };
-    QDBusConnection::sessionBus().send(signal);
-}
-
-TransferDialog::~TransferDialog() { TellTaskbar(0, false); }
+TransferDialog::~TransferDialog() { TaskProgress::Clear(); }
 
 void TransferDialog::SetProgress(QString const& file, qint64 done, qint64 total, qint64 items, qint64 allItems)
 {
     if (total > 0)
-        TellTaskbar(std::clamp(double(done) / double(total), 0.0, 1.0), true);
+        TaskProgress::Set(double(done) / double(total));
     m_file = file;
     m_done = done;
     m_total = total;

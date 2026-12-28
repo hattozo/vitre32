@@ -14,6 +14,14 @@ namespace Vitre {
 
 // What a click with the right button opens above a program in Windows 7: files that
 // were opened with it lately, what else it can do, and what concerns its button.
+// A row of one, or a heading, which does nothing
+struct JumpEntry {
+    QIcon icon;
+    QString text;
+    std::function<void()> act;
+};
+QList<JumpEntry> JumpEntriesFor(Launcher&, QString const& id, QIcon const&);
+
 class JumpList final : public GlassPopup {
     Q_OBJECT
 public:

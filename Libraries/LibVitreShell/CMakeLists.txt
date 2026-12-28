@@ -3,6 +3,7 @@ add_library(LibVitreShell STATIC
     Account.cpp
     Accounts.cpp
     DesktopIcons.cpp
+    TaskProgress.cpp
     HardwareWatcher.cpp
     Welcome.cpp
     About.cpp

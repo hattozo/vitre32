@@ -61,6 +61,48 @@ static QIcon CloseIcon()
     return picture;
 }
 
+// What a program has to offer: files that were opened with it, and what it can do itself
+QList<JumpEntry> JumpEntriesFor(Launcher& launcher, QString const& id, QIcon const& icon)
+{
+    QList<JumpEntry> all;
+    auto const heading = [&](QString const& text) { all << JumpEntry { {}, text, {} }; };
+    auto const add = [&](QIcon const& picture, QString const& text, std::function<void()> act) { all << JumpEntry { picture, text, std::move(act) }; };
+    auto const* entry = launcher.Find(id);
+    if (entry && id == QLatin1String("org.vitre32.FileManager.desktop")) {
+        heading(JumpList::tr("Frequent"));
+        for (auto const place : { QStandardPaths::DocumentsLocation, QStandardPaths::PicturesLocation, QStandardPaths::MusicLocation, QStandardPaths::MoviesLocation, QStandardPaths::DownloadLocation }) {
+            auto const path = QStandardPaths::writableLocation(place);
+            if (QDir(path).exists() && path != QDir::homePath())
+                add(IconOfPlace(path), NameOfPlace(path), [&launcher, path] { launcher.OpenFile(QFileInfo(path)); });
+        }
+    } else if (entry) {
+        QList<QFileInfo> files;
+        for (auto const& path : (KeepsItems() ? RecentFiles(60) : QStringList {})) {
+            QFileInfo const file(path);
+            if (files.size() >= s_mostFiles || !file.isFile())
+                continue;
+            if (auto const* program = launcher.DefaultFor(file); program && program->id == entry->id)
+                files << file;
+        }
+        if (!files.isEmpty())
+            heading(JumpList::tr("Recent"));
+        for (auto const& file : std::as_const(files))
+            add(Launcher::IconForFile(file), file.fileName(), [&launcher, file] { launcher.OpenFile(file, false); });
+    }
+    if (entry) {
+        auto const actions = entry->Actions();
+        if (!actions.empty())
+            heading(JumpList::tr("Tasks"));
+        for (auto const& action : actions) {
+            QStringList command;
+            for (auto const& part : action.command)
+                command << QString::fromStdString(part);
+            add(icon, QString::fromStdString(action.name).remove(QLatin1Char('&')), [command, id] { Launcher::Run(command, {}, id); });
+        }
+    }
+    return all;
+}
+
 JumpList::JumpList(Launcher& launcher, QString const& id, QString const& name, QIcon const& icon, QList<ShellWindow*> const& windows, bool isPinned, QWidget* taskbar)
     : GlassPopup(taskbar, Qt::Popup, GlassKind::InactiveWindow, s_border)
 {
@@ -77,38 +119,8 @@ JumpList::JumpList(Launcher& launcher, QString const& id, QString const& name, Q
         y += s_row;
     };
     auto const* entry = launcher.Find(id);
-    if (entry && id == QLatin1String("org.vitre32.FileManager.desktop")) {
-        heading(tr("Frequent"));
-        for (auto const place : { QStandardPaths::DocumentsLocation, QStandardPaths::PicturesLocation, QStandardPaths::MusicLocation, QStandardPaths::MoviesLocation, QStandardPaths::DownloadLocation }) {
-            auto const path = QStandardPaths::writableLocation(place);
-            if (QDir(path).exists() && path != QDir::homePath())
-                add(IconOfPlace(path), NameOfPlace(path), [&launcher, path] { launcher.OpenFile(QFileInfo(path)); });
-        }
-    } else if (entry) {
-        QList<QFileInfo> files;
-        for (auto const& path : (KeepsItems() ? RecentFiles(60) : QStringList {})) {
-            QFileInfo const file(path);
-            if (files.size() >= s_mostFiles || !file.isFile())
-                continue;
-            if (auto const* program = launcher.DefaultFor(file); program && program->id == entry->id)
-                files << file;
-        }
-        if (!files.isEmpty())
-            heading(tr("Recent"));
-        for (auto const& file : std::as_const(files))
-            add(Launcher::IconForFile(file), file.fileName(), [&launcher, file] { launcher.OpenFile(file, false); });
-    }
-    if (entry) {
-        auto const actions = entry->Actions();
-        if (!actions.empty())
-            heading(tr("Tasks"));
-        for (auto const& action : actions) {
-            QStringList command;
-            for (auto const& part : action.command)
-                command << QString::fromStdString(part);
-            add(icon, QString::fromStdString(action.name).remove(QLatin1Char('&')), [command, id] { Launcher::Run(command, {}, id); });
-        }
-    }
+    for (auto const& one : JumpEntriesFor(launcher, id, icon))
+        one.act ? add(one.icon, one.text, one.act) : heading(one.text);
     if (y > 0) {
         y += 14;
         m_line = y;
