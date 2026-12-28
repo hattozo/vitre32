@@ -28,6 +28,7 @@ struct PenSettings {
     int tilt { 0 };           // 0 to 2
     int doubleClickTime { 500 }; // milliseconds, which it shares with the mouse
     int doubleTapReach { 2 }; // how far apart two taps may be, 0 (off) to 4
+    bool steadiesClicks { true }; // the pointer stays in its place until the hand really moves
     bool clickSound { false };
     bool eraserErases { true };
 

@@ -157,6 +157,7 @@ private:
         std::deque<std::pair<std::uint32_t, Hand>> recent;
         bool canFlick { false };
         bool isRight { false }; // held for long enough
+        bool isLate { false };  // too late for the beginning of a flick
     } m_waiting;
     mutable std::map<std::string, bool> m_forPens; // by app id
     wl_event_source* m_holdTimer;

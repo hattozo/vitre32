@@ -31,6 +31,7 @@ void ForEach(Settings& pen, Visitor&& visit)
     visit("EraserFeel", pen.eraserFeel, 0, 6);
     visit("Tilt", pen.tilt, 0, 2);
     visit("DoubleTapReach", pen.doubleTapReach, 0, 4);
+    visit("SteadyClicks", pen.steadiesClicks);
     visit("ClickSound", pen.clickSound);
     visit("EraserErases", pen.eraserErases);
     visit("MouseMode", pen.isMouse);

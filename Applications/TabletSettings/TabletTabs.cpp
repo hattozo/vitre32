@@ -215,6 +215,9 @@ ClassicPenTab::ClassicPenTab(End end)
         m_reach = Slider(this, { 320, 156, 170, 30 }, 4, tr("Tip double click distance"));
         Text(this, tr("Off"), { 320, 189, 60, 15 });
         Text(this, tr("Large"), { 430, 189, 60, 15 }, Qt::AlignRight);
+        m_steady = new QCheckBox(tr("&Keep the pointer still while I click"), this);
+        m_steady->setGeometry(306, 104, 210, 18);
+        connect(m_steady, &QCheckBox::clicked, this, [this] { Changed(); });
         for (auto* box : { m_upper, m_lower })
             connect(box, &QComboBox::activated, this, [this] { Changed(); });
     } else {
@@ -242,6 +245,7 @@ void ClassicPenTab::Show(PenSettings const& pen)
     m_feel->setValue(pen.tipFeel);
     m_tilt->setValue(pen.tilt);
     m_reach->setValue(pen.doubleTapReach);
+    m_steady->setChecked(pen.steadiesClicks);
     m_upper->setCurrentIndex(int(pen.upper));
     m_lower->setCurrentIndex(int(pen.lower));
 }
@@ -256,6 +260,7 @@ void ClassicPenTab::Take(PenSettings& pen) const
     pen.tipFeel = m_feel->value();
     pen.tilt = m_tilt->value();
     pen.doubleTapReach = m_reach->value();
+    pen.steadiesClicks = m_steady->isChecked();
     pen.upper = PenSettings::Button(m_upper->currentIndex());
     pen.lower = PenSettings::Button(m_lower->currentIndex());
 }

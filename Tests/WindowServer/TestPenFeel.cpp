@@ -338,3 +338,67 @@ TEST(QuickStrokesAreFlicks)
     }
     Report("flicks", bad, 12);
 }
+
+// OpenTabletDriver says that a millimeter has 100 pixels, whatever the tablet is. The
+// pointer must not stay behind for that.
+TEST(MadeUpTabletsHaveNoTrueSize)
+{
+    if (!IsPart(4))
+        return;
+    Scene scene;
+    for (char const* gestures : { "true", "false" }) {
+        Choose(scene.client, { { "PressAndHold", gestures }, { "Flicks", gestures } });
+        Hand hand(scene.client, 600);
+        hand.Say("size 12.8 7.2");
+        hand.Rest(500);
+        hand.Down();
+        hand.Rest(100);
+        double const from = nowX;
+        hand.Go(hand.X() + 4, hand.Y(), 250); // 34 pixels
+        hand.Rest(200);
+        CHECK(nowX - from > 24);
+        CHECK(Count('d', BTN_RIGHT) == 0);
+        hand.Up();
+        hand.Rest(100);
+        hand.Say("size 152 95");
+    }
+}
+
+// Without the right click for holding, a pen that rests is pressed nevertheless.
+TEST(FlicksAloneDoNotHoldBackPresses)
+{
+    if (!IsPart(4))
+        return;
+    Scene scene;
+    Choose(scene.client, { { "PressAndHold", "false" }, { "Flicks", "true" } });
+    Hand hand(scene.client, 700);
+    hand.Rest(100);
+    heard.clear();
+    hand.Say("tip 1");
+    ::usleep(250000);
+    wl_display_roundtrip(scene.client.display);
+    CHECK(Count('d', BTN_LEFT) == 1);
+    hand.Up();
+    hand.Rest(60);
+    CHECK(Count('u', BTN_LEFT) == 1 && Count('d', BTN_RIGHT) == 0);
+}
+
+// With everything off, the pointer is where the pen is, always.
+TEST(NothingHoldsThePointerIfItIsOff)
+{
+    if (!IsPart(4))
+        return;
+    Scene scene;
+    Choose(scene.client, { { "PressAndHold", "false" }, { "Flicks", "false" }, { "SteadyClicks", "false" } });
+    Hand hand(scene.client, 800);
+    hand.Rest(100);
+    heard.clear();
+    hand.Say("tip 1");
+    wl_display_roundtrip(scene.client.display);
+    CHECK(Count('d', BTN_LEFT) == 1);
+    double const from = nowX;
+    hand.Go(hand.X() + 0.4, hand.Y(), 40);
+    CHECK(std::abs(nowX - from) > 0.5);
+    CHECK(Count('m', 0) >= 4);
+    hand.Up();
+}

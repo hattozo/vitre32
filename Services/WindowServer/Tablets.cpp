@@ -32,6 +32,11 @@ static std::uint32_t Now()
     return std::uint32_t(now.tv_sec * 1000 + now.tv_nsec / 1000000);
 }
 
+// How long a flick may take. Windows wants some 10 millimeters, quickly and straight.
+static std::uint32_t FlickTime(PenSettings const& pen) { return std::uint32_t(330 - pen.flickPrecision * 30); }
+static double Straightness(PenSettings const& pen) { return 0.8 + pen.flickPrecision * 0.03; }
+static constexpr std::uint32_t s_flickBegins = 130; // milliseconds after the pen came down, at the latest
+
 Tablets::Tablets(Server& server, Input& input)
     : m_server(server)
     , m_input(input)
@@ -42,6 +47,14 @@ Tablets::Tablets(Server& server, Input& input)
         auto& self = *static_cast<Tablets*>(data);
         if (!self.m_waiting.tool)
             return 0;
+        if (!self.m_pen.holdForRightClick) {
+            // It only waited for a flick, which has to begin at once and to be quick.
+            if (self.m_waiting.moved && !std::exchange(self.m_waiting.isLate, true))
+                wl_event_source_timer_update(self.m_holdTimer, int(FlickTime(self.m_pen) - s_flickBegins));
+            else
+                self.StopWaiting(BTN_LEFT);
+            return 0;
+        }
         if (std::exchange(self.m_waiting.isRight, true)) {
             self.StopWaiting(BTN_LEFT); // held for too long
             return 0;
@@ -171,9 +184,12 @@ bool Tablets::Place(Tool& tool, wlr_tablet_tool_axis_event const& event, double&
     bool const hasY = event.updated_axes & WLR_TABLET_TOOL_AXIS_Y;
     tool.x = hasX ? event.x : tool.x;
     tool.y = hasY ? event.y : tool.y;
-    // Devices that drivers make up often have no size.
-    bool const hasSize = event.tablet->width_mm > 0 && event.tablet->height_mm > 0;
-    tool.hand = { tool.x * (hasSize ? event.tablet->width_mm : 152), tool.y * (hasSize ? event.tablet->height_mm : 95) };
+    auto const reach = ReachOf(*event.tablet);
+    // Devices that drivers make up have no size, or not a true one: OpenTabletDriver says that
+    // each millimeter has 100 pixels. No tablet is that small.
+    bool const hasSize = event.tablet->width_mm > 0 && event.tablet->height_mm > 0 && reach.width / event.tablet->width_mm < 60;
+    double const usual = std::min(reach.width / 152.0, 20.0); // pixels, of a small tablet
+    tool.hand = { tool.x * (hasSize ? event.tablet->width_mm : reach.width / usual), tool.y * (hasSize ? event.tablet->height_mm : reach.height / usual) };
     if (m_pen.isMouse || event.tool->type == WLR_TABLET_TOOL_TYPE_MOUSE || event.tool->type == WLR_TABLET_TOOL_TYPE_LENS) {
         // Not from where the pen was before it was lifted
         double const speed = (m_pen.isMouse ? std::pow(2.0, (m_pen.mouseSpeed - 5) / 2.5) : 1.0) * (m_pen.isLeftHanded ? -1 : 1);
@@ -184,7 +200,6 @@ bool Tablets::Place(Tool& tool, wlr_tablet_tool_axis_event const& event, double&
         return false;
     }
     tool.isNew = false;
-    auto const reach = ReachOf(*event.tablet);
     double const left = m_pen.left / 100.0;
     double const top = m_pen.top / 100.0;
     double width = (m_pen.right - m_pen.left) / 100.0;
@@ -319,7 +334,7 @@ static constexpr std::uint32_t s_catchUp = 120; // milliseconds
 // The pointer stays at this place until the hand leaves its own.
 void Tablets::Grip(Tool& tool, double x, double y, Hand const& from)
 {
-    tool.isGripped = true;
+    tool.isGripped = m_pen.steadiesClicks;
     tool.grip = from;
     tool.gripX = x;
     tool.gripY = y;
@@ -549,15 +564,16 @@ void Tablets::BeginToWait(Tool& tool, std::uint32_t time)
     // Not on frames, on the taskbar and on the desktop, where it could only be dragging
     auto const target = m_input.TargetAt(cursor->x, cursor->y);
     m_waiting.canFlick = m_pen.usesFlicks && target.surface && m_server.ToplevelFor(target.surface);
-    if (!m_pen.holdForRightClick)
+    if (!m_pen.holdForRightClick) {
+        if (m_waiting.canFlick)
+            wl_event_source_timer_update(m_holdTimer, int(s_flickBegins));
+        else
+            StopWaiting(BTN_LEFT); // there is nothing to wait for
         return;
+    }
     wl_event_source_timer_update(m_holdTimer, m_pen.HoldTime());
     m_rings.Show(PenRings::Kind::Hold, cursor->x, cursor->y, m_pen.HoldTime());
 }
-
-// How long a flick may take. Windows wants some 10 millimeters, quickly and straight.
-static std::uint32_t FlickTime(PenSettings const& pen) { return std::uint32_t(330 - pen.flickPrecision * 30); }
-static double Straightness(PenSettings const& pen) { return 0.8 + pen.flickPrecision * 0.03; }
 
 bool Tablets::GoesOnWaiting(std::uint32_t time)
 {
@@ -566,7 +582,6 @@ bool Tablets::GoesOnWaiting(std::uint32_t time)
     static constexpr double drift = 12;       // millimeters in a second
     static constexpr double flickSpeed = 40;
     static constexpr double longestFlick = 16;
-    static constexpr std::uint32_t atOnce = 130; // a flick begins as the pen comes down
     auto& waiting = m_waiting;
     auto const& hand = waiting.tool->hand;
     waiting.path += waiting.last.To(hand);
@@ -585,7 +600,7 @@ bool Tablets::GoesOnWaiting(std::uint32_t time)
     double const speed = time > since ? before.To(hand) * 1000 / (time - since) : 0;
     if (speed >= flickSpeed || !waiting.fast)
         waiting.fast = time;
-    if (waiting.canFlick && waiting.moved - waiting.time <= atOnce && time - waiting.time <= FlickTime(m_pen) && distance <= longestFlick
+    if (waiting.canFlick && waiting.moved - waiting.time <= s_flickBegins && time - waiting.time <= FlickTime(m_pen) && distance <= longestFlick
         && time - waiting.fast < 45 && (time - waiting.moved < 40 || distance >= waiting.path * Straightness(m_pen))) {
         if (distance > farthest)
             m_rings.EndHold();

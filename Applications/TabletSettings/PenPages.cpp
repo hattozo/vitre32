@@ -129,9 +129,8 @@ PenOptionsTab::PenOptionsTab()
     settings->setAutoDefault(false);
     connect(settings, &QPushButton::clicked, this, &PenOptionsTab::Settings);
     connect(m_actions, &QTreeWidget::itemActivated, this, &PenOptionsTab::Settings);
-    connect(m_actions, &QTreeWidget::currentItemChanged, this, [this, settings] { settings->setEnabled(m_actions->currentIndex().row() > 0); });
+    connect(m_actions, &QTreeWidget::currentItemChanged, this, [this, settings] { settings->setEnabled(m_actions->currentIndex().isValid()); });
     m_actions->setCurrentItem(m_actions->topLevelItem(0));
-    settings->setEnabled(false);
 
     Group(this, tr("Pen buttons"), Units(6, 150, 220, 42));
     m_right = new QCheckBox(tr("Use the pen button as a &right-click equivalent"), this);
@@ -158,11 +157,23 @@ void PenOptionsTab::ListActions()
 void PenOptionsTab::Settings()
 {
     int const row = m_actions->currentIndex().row();
-    if (row < 1)
+    if (row < 0)
         return;
     QDialog dialog(this);
     auto const word = [&](QString const& text, QRect const& place, Qt::Alignment alignment = Qt::AlignLeft | Qt::AlignTop) { return Text(&dialog, text, place, alignment); };
-    if (row == 1) {
+    if (row == 0) {
+        // The original has no settings for this.
+        dialog.setWindowTitle(tr("Single-Tap Settings"));
+        dialog.setFixedSize(360, 126);
+        auto* steady = new QCheckBox(tr("&Keep the pointer still while I tap"), &dialog);
+        steady->setGeometry(Units(8, 8, 222, 11));
+        steady->setChecked(m_now.steadiesClicks);
+        word(tr("The pointer stays in its place until the pen really moves, so that a tap doesn't drag anything. If this is off, it always follows the pen at once."), Units(16, 22, 212, 34));
+        AddButtons(dialog, Units(128, 58, 50, 14), Units(182, 58, 50, 14));
+        if (dialog.exec() != QDialog::Accepted)
+            return;
+        m_now.steadiesClicks = steady->isChecked();
+    } else if (row == 1) {
         dialog.setWindowTitle(tr("Double-Tap Settings"));
         dialog.setFixedSize(360, 419);
         Group(&dialog, tr("Speed"), Units(8, 8, 224, 80));
@@ -244,6 +255,7 @@ void PenOptionsTab::Take(PenSettings& pen) const
 {
     pen.doubleClickTime = m_doubleClickTime;
     pen.doubleTapReach = m_now.doubleTapReach;
+    pen.steadiesClicks = m_now.steadiesClicks;
     pen.holdForRightClick = m_now.holdForRightClick;
     pen.holdSpeed = m_now.holdSpeed;
     pen.holdDuration = m_now.holdDuration;

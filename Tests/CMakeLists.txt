@@ -206,7 +206,7 @@ vitre_add_test_client(TestWindowServer WindowServer/TestWindowServer.cpp)
 vitre_add_test_client(Screenshot WindowServer/Screenshot.cpp)
 
 vitre_add_test_client(TestPenFeel WindowServer/TestPenFeel.cpp)
-foreach(part 1 2 3)
+foreach(part 1 2 3 4)
     add_test(NAME TestPenFeel${part}
         COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/WindowServer/RunHeadless.sh"
             $<TARGET_FILE:WindowServer> $<TARGET_FILE:TestPenFeel>)

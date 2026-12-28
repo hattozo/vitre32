@@ -91,6 +91,7 @@ private:
     QComboBox* m_upper { nullptr };
     QComboBox* m_lower { nullptr };
     QCheckBox* m_erases { nullptr };
+    QCheckBox* m_steady { nullptr };
     class PenPicture* m_picture;
 };
 
