@@ -5,6 +5,7 @@
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreShell/HumanSize.h>
 #include <LibVitreShell/Launcher.h>
+#include <LibVitreShell/Places.h>
 
 #include <QHeaderView>
 #include <QLocale>
@@ -92,7 +93,7 @@ void StorageTab::Show(QList<QStorageInfo> const& volumes)
         auto* item = new QTreeWidgetItem(m_list, { volume.rootPath(), tr("%1% of %2").arg(percent).arg(HumanSize(volume.bytesTotal())),
             HumanSize(used), HumanSize(volume.bytesAvailable()), QString::fromUtf8(volume.fileSystemType()),
             QString::fromUtf8(volume.device()), volume.isReadOnly() ? tr("Read-only") : tr("Read/Write") });
-        item->setIcon(0, QIcon::fromTheme(QStringLiteral("drive-harddisk")));
+        item->setIcon(0, IconOfDisk(volume.rootPath()));
         item->setData(1, s_percentRole, percent);
         item->setTextAlignment(2, Qt::AlignRight | Qt::AlignVCenter);
         item->setTextAlignment(3, Qt::AlignRight | Qt::AlignVCenter);

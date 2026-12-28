@@ -400,7 +400,7 @@ QWidget* DriveProperties::MakeGeneralPage()
 {
     auto* page = new QWidget;
     QStorageInfo const storage(m_path);
-    QIcon icon = QIcon::fromTheme(QStringLiteral("drive-harddisk"));
+    QIcon icon = IconOfDisk(m_path);
     QString type = tr("Local Disk");
     for (auto const& volume : Volumes()) {
         if (volume.path == m_path) {

@@ -6,6 +6,7 @@
 #include <LibVitreShell/IconDelegate.h>
 #include <LibVitreShell/HumanSize.h>
 #include <LibVitreShell/Launcher.h>
+#include <LibVitreShell/Places.h>
 #include <LibVitreShell/RootFiles.h>
 
 #include <QAbstractFileIconProvider>
@@ -105,7 +106,7 @@ QIcon FileModel::IconFor(QFileInfo const& file) const
     auto const path = file.absoluteFilePath();
     if (file.isDir()) {
         if (file.isRoot())
-            return QIcon::fromTheme(QStringLiteral("drive-harddisk"));
+            return IconOfDisk(path);
         if (path == QDir::homePath())
             return QIcon::fromTheme(QStringLiteral("user-home"));
         if (path == QStandardPaths::writableLocation(QStandardPaths::DesktopLocation))

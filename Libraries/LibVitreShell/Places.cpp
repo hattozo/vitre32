@@ -45,7 +45,7 @@ QList<MountedVolume> Volumes()
         volume.path = path;
         auto const base = !label.isEmpty() ? label : isOptical ? Tr("Compact Disc") : isNetwork ? Tr("Network Drive") : Tr("Local Disk");
         volume.name = QStringLiteral("%1 (%2)").arg(base, path);
-        volume.icon = QIcon::fromTheme(isOptical ? QStringLiteral("drive-optical") : isNetwork ? QStringLiteral("network-drive") : QStringLiteral("drive-harddisk"));
+        volume.icon = isOptical ? QIcon::fromTheme(QStringLiteral("drive-optical")) : isNetwork ? QIcon::fromTheme(QStringLiteral("network-drive")) : IconOfDisk(path);
         volume.total = storage.bytesTotal();
         volume.free = storage.bytesAvailable();
         volume.type = device;
@@ -59,6 +59,12 @@ QList<MountedVolume> Volumes()
         volumes.append({ path, Tr("Wine (C:)"), QIcon::fromTheme(QStringLiteral("drive-harddisk")), storage.bytesTotal(), storage.bytesAvailable(), Tr("Programs for Windows") });
     }
     return volumes;
+}
+
+QIcon IconOfDisk(QString const& path)
+{
+    auto const usual = QIcon::fromTheme(QStringLiteral("drive-harddisk"));
+    return path == QLatin1String("/") && XdgPaths::IsSince("Vista") ? QIcon::fromTheme(QStringLiteral("drive-harddisk-system"), usual) : usual;
 }
 
 QString WineDrive()
@@ -108,6 +114,8 @@ QIcon IconOfPlace(QString const& path)
         if (auto const library = Library::FindPage(path.mid(ControlPlace.size())))
             return library->Icon();
     }
+    if (path == QLatin1String("/"))
+        return IconOfDisk(path);
     auto const name = path == ComputerPlace ? QStringLiteral("my-computer")
         : path.startsWith(ControlPlace) ? QStringLiteral("control-panel")
         : path == TrashPlace ? QStringLiteral("user-trash")
@@ -118,7 +126,7 @@ QIcon IconOfPlace(QString const& path)
         : path == QStandardPaths::writableLocation(QStandardPaths::DownloadLocation) && XdgPaths::IsSince("Vista") ? QStringLiteral("folder-download")
         : path == QStandardPaths::writableLocation(QStandardPaths::MoviesLocation) && path != QDir::homePath() && XdgPaths::IsSince("Vista") ? QStringLiteral("folder-videos")
         : path == QDir::homePath() && XdgPaths::IsSince("Vista")                                                    ? QStringLiteral("user-home")
-        : path == QLatin1String("/") || (!path.isEmpty() && path == WineDrive())      ? QStringLiteral("drive-harddisk")
+        : !path.isEmpty() && path == WineDrive() ? QStringLiteral("drive-harddisk")
                                                                                      : QStringLiteral("folder");
     return QIcon::fromTheme(name);
 }

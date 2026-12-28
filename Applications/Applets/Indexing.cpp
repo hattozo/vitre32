@@ -5,6 +5,7 @@
 
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreShell/FileIndex.h>
+#include <LibVitreShell/Places.h>
 #include <LibVitreWayland/ShellClient.h>
 
 #include <QCoreApplication>
@@ -48,7 +49,7 @@ public:
             if (!m_places->findItems(volume.rootPath(), Qt::MatchExactly).isEmpty())
                 continue;
             auto* item = new QTreeWidgetItem(m_places, { volume.rootPath() == QLatin1String("/") ? Tr("Local Disk (/)") : volume.rootPath(), Tr("%1 GB").arg(QLocale().toString(double(volume.bytesAvailable()) / (1 << 30), 'f', 1)) });
-            item->setIcon(0, QIcon::fromTheme(QStringLiteral("drive-harddisk")));
+            item->setIcon(0, IconOfDisk(volume.rootPath()));
         }
         m_switch = Button(this, {}, 11, 404, 120);
         m_again = Button(this, Tr("&Rebuild"), 139, 404, 110);

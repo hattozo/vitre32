@@ -23,6 +23,8 @@ struct MountedVolume {
     QString type;
 };
 QList<MountedVolume> Volumes();
+// Of a hard disk. Since Windows Vista, the one with the system has the logo of Windows.
+QIcon IconOfDisk(QString const& path);
 // Drive C: of the user's Wine, which is one of them. Empty without Wine.
 QString WineDrive();
 
