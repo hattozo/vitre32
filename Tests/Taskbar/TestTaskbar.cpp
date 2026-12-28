@@ -315,6 +315,24 @@ TEST(LendsAnIcon)
     CHECK(client.WaitFor([&] { return !isThere(); }));
 }
 
+// Browsers ask for that by name on the message bus, and not for the program for folders.
+TEST(ShowsFilesForBrowsers)
+{
+    Client client;
+    client.StartInput();
+    auto const folder = s_directory / "Some files";
+    fs::create_directories(folder);
+    std::ofstream(folder / "one.txt") << "1";
+    auto const call = "gdbus call --session --dest org.freedesktop.FileManager1 --object-path /org/freedesktop/FileManager1 "
+                      "--method org.freedesktop.FileManager1.ShowItems \"['file://" + s_directory.string() + "/Some%20files/one.txt', '--empty-trash']\" '' >/dev/null";
+    CHECK(client.Screenshot()->At(640, 300) == Desktop);
+    CHECK(std::system(call.c_str()) == 0);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(640, 300) != Desktop; }));
+    ::usleep(300000);
+    client.Shortcut({ KEY_LEFTALT, KEY_F4 });
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(640, 300) == Desktop; }));
+}
+
 TEST(TaskbarSurvivesScreenChange)
 {
     {

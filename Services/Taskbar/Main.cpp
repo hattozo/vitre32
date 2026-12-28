@@ -2,6 +2,7 @@
 #include "AwakeService.h"
 #include "PowerManager.h"
 #include "SessionEnd.h"
+#include "FolderService.h"
 #include "Look.h"
 #include "TaskbarWindow.h"
 #include "TrayWidget.h"
@@ -147,6 +148,7 @@ int main(int argc, char** argv)
     PowerManager const power(shell);
     AwakeService const awake(shell);
     SessionService const session(shell);
+    FolderService const folders;
     LayerKeeper const keeper(LayerKeeper::On::MainScreen, [](QScreen& screen, std::function<void()> closed) -> QWidget* {
         TaskbarWindow::LoadEdge();
         auto taskbar = std::make_unique<TaskbarWindow>();

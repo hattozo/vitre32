@@ -265,7 +265,7 @@ set_tests_properties(TestMotionGpu PROPERTIES TIMEOUT 90 SKIP_RETURN_CODE 77
 vitre_add_test_client(TestTaskbar Taskbar/TestTaskbar.cpp)
 add_executable(TrayProgram Taskbar/TrayProgram.cpp)
 target_link_libraries(TrayProgram PRIVATE Qt6::Widgets)
-add_dependencies(TestTaskbar Shot SystemMonitor TrayProgram WindowServer SessionManager Desktop Taskbar VitreStyle VitrePlatformTheme)
+add_dependencies(TestTaskbar FileManager Shot SystemMonitor TrayProgram WindowServer SessionManager Desktop Taskbar VitreStyle VitrePlatformTheme)
 add_test(NAME TestTaskbar
     COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/WindowServer/RunHeadless.sh"
         $<TARGET_FILE:WindowServer> $<TARGET_FILE:TestTaskbar> $<TARGET_FILE:SessionManager> $<TARGET_FILE:TrayProgram>)

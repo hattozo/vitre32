@@ -321,6 +321,8 @@ A real session has a scheme from its first moment on, and a script that writes t
 
 **Games.** One program, `Games`, whose argument says which. The rules are in classes without a window (`TestGames`), and what the games remember is in `Games.ini`. Cards and tiles come from the ISO (`Cards.cpp`, `Minesweeper.cpp`), and are drawn without one. Minesweeper matches Windows 2000 pixel by pixel, and FreeCell deals the same games for the same numbers.
 
+**Showing files for browsers.** They ask `org.freedesktop.FileManager1` on the message bus, for which Dolphin and others bring a file that starts them. `FolderService` in the taskbar has that name and starts the program that was chosen for folders, Explorer with `--select`. `Portal --take-over` ends a file manager that another desktop left in the background (`--daemon`).
+
 **Default programs.** `Applets defaults` for the usual purposes, and File Types in Explorer's Folder Options for each ending. Both write `mimeapps.list` through `Launcher::SetDefault`.
 
 **Setting it up.** `/usr/bin/vitre32` starts a session, turns the login screen and the boot screen `on` and `off` and imports an ISO; the README explains it for users, so keep the two together. `SetUpLogin` does the work as root. It writes the services of PAM from those that each system has (`set_up_pam`; `system-local-login`, `common-auth`, `password-auth`), and leaves them alone once somebody has removed their first line. The user `vitre32-login` comes from `sysusers.d`.

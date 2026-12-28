@@ -14,6 +14,7 @@
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusError>
+#include <QFile>
 
 #include <csignal>
 #include <cstring>
@@ -32,6 +33,22 @@ static void EndOtherPortals()
         if (pid.isValid() && pid.value() > 1)
             ::kill(pid_t(pid.value()), SIGTERM);
     }
+}
+
+// One that another desktop's file manager left in the background would go on answering
+// browsers that want to show a file, before our FolderService. One that somebody started
+// is left alone.
+static void EndOtherFileManager()
+{
+    auto const* bus = QDBusConnection::sessionBus().interface();
+    if (!bus)
+        return;
+    QDBusReply<uint> const pid = bus->servicePid(QStringLiteral("org.freedesktop.FileManager1"));
+    if (!pid.isValid() || pid.value() <= 1)
+        return;
+    QFile file(QStringLiteral("/proc/%1/cmdline").arg(pid.value()));
+    if (file.open(QIODevice::ReadOnly) && file.readAll().split('\0').contains("--daemon"))
+        ::kill(pid_t(pid.value()), SIGTERM);
 }
 
 int main(int argc, char** argv)
@@ -65,7 +82,9 @@ int main(int argc, char** argv)
         Log(LogLevel::Error, "Portal", "cannot offer screen sharing: " + bus.lastError().message().toStdString());
         return 1;
     }
-    if (argc == 2 && std::strcmp(argv[1], "--take-over") == 0)
+    if (argc == 2 && std::strcmp(argv[1], "--take-over") == 0) {
         EndOtherPortals();
+        EndOtherFileManager();
+    }
     return app.exec();
 }

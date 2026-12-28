@@ -1776,6 +1776,12 @@ void MainWindow::LocationChanged()
     UpdateStatus();
 }
 
+void MainWindow::SelectFiles(QStringList const& files)
+{
+    m_alsoSelect = files.mid(1);
+    SelectWhenListed(files.value(0));
+}
+
 void MainWindow::SelectWhenListed(QString const& path)
 {
     auto const index = m_model->index(path);
@@ -1785,6 +1791,10 @@ void MainWindow::SelectWhenListed(QString const& path)
     }
     m_toSelect.clear();
     m_selection->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+    for (auto const& other : std::exchange(m_alsoSelect, {})) {
+        if (auto const row = m_model->index(other); row.isValid() && row.parent() == index.parent())
+            m_selection->select(row, QItemSelectionModel::Select | QItemSelectionModel::Rows);
+    }
     CurrentView()->scrollTo(index);
     if (std::exchange(m_editSelected, false))
         Rename();

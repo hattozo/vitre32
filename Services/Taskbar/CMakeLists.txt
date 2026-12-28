@@ -13,6 +13,7 @@ add_executable(Taskbar
     Dialogs.cpp
     EndTask.cpp
     FileSearch.cpp
+    FolderService.cpp
     GlassPopup.cpp
     GroupMenu.cpp
     HardwareApplet.cpp

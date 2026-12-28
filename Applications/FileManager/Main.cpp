@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //   FileManager [PATH | computer:/ | control:/ | trash:/ | --empty-trash | --search [NAME] |
 //                --paste DIRECTORY | --transfer copy|move DIRECTORY FILE... | --properties PATH |
+//                --select FILE... |
 //                --format PATH]
 #include "ControlPages.h"
 #include "FolderTree.h"
@@ -110,6 +111,15 @@ int main(int argc, char** argv)
         // window gets.
         auto* window = new MainWindow(app.arguments().value(2));
         window->PasteOnceActive();
+        window->show();
+        return app.exec();
+    }
+    if (argument == QLatin1String("--select")) {
+        auto const files = app.arguments().mid(2);
+        if (files.isEmpty())
+            return 2;
+        auto* window = new MainWindow(QFileInfo(files.first()).path());
+        window->SelectFiles(files);
         window->show();
         return app.exec();
     }

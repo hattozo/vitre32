@@ -71,6 +71,7 @@ public:
     void OpenTab(QString const& path, bool inBackground = false);
     // Pastes as soon as the clipboard can be read.
     void PasteOnceActive();
+    void SelectFiles(QStringList const&); // in the folder that is shown
 
 protected:
     bool eventFilter(QObject*, QEvent*) override;
@@ -269,6 +270,7 @@ private:
     QLabel* m_zone;
     QString m_path;
     QString m_toSelect; // once the model has found it
+    QStringList m_alsoSelect;
     bool m_editSelected { false };
     QTabBar* m_tabBar; // whose data are the keys of m_tabs
     QHash<int, Tab> m_tabs;
