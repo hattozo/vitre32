@@ -76,6 +76,7 @@ void FillDesktopMenu(QMenu& menu, Launcher& launcher, std::function<void(QString
         menu.addAction(Translate("&Next desktop background"), [] { SlideShow::Instance().Next(); });
     if (XdgPaths::IsSince("7")) {
         menu.addAction(QIcon::fromTheme(QStringLiteral("preferences-desktop-display")), Translate("S&creen resolution"), [] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager"), QStringLiteral("control:/ScreenResolution") }); });
+        menu.addAction(QIcon::fromTheme(QStringLiteral("sidebar")), Translate("&Gadgets"), [] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/Sidebar"), QStringLiteral("--gallery") }); });
     }
     if (XdgPaths::IsSince("Vista")) {
         menu.addAction(QIcon::fromTheme(QStringLiteral("preferences-desktop-theme")), Translate("P&ersonalize"), [] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager"), QStringLiteral("control:/Personalization") }); });

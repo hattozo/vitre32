@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "SidebarWindow.h"
 
-#include "GadgetGallery.h"
+#include "GadgetBar.h"
+#include "GadgetHost.h"
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
@@ -10,12 +11,14 @@
 #include <LibVitreWayland/LayerShell.h>
 
 #include <QContextMenuEvent>
+#include <QGuiApplication>
 #include <QMenu>
 #include <QPainter>
 #include <QPainterPath>
 #include <QTimer>
 
 #include <algorithm>
+#include <utility>
 
 namespace Vitre {
 
@@ -25,133 +28,81 @@ static constexpr int s_top = 47;
 static constexpr int s_gap = 10;
 static constexpr QRect s_controls(60, 10, 79, 22);
 static constexpr int s_divider = 91;
-static constexpr QColor s_strip(24, 34, 58, 200);
-
-// What appears beside a gadget: to close it, for its options, and to drag it
-class GadgetBar final : public QWidget {
-public:
-    static constexpr int Width = 12;
-
-    explicit GadgetBar(SidebarWindow& sidebar)
-        : QWidget(&sidebar)
-        , m_sidebar(sidebar)
-    {
-        setMouseTracking(true);
-        hide();
-    }
-
-    void ShowFor(Gadget& gadget)
-    {
-        m_gadget = &gadget;
-        setFixedSize(Width, gadget.HasOptions() ? 47 : 33);
-        move(s_left + gadget.width() - 3, gadget.y());
-        show();
-        raise();
-        update();
-    }
-
-protected:
-    void paintEvent(QPaintEvent*) override
-    {
-        QPainter painter(this);
-        painter.setRenderHint(QPainter::Antialiasing);
-        painter.setPen(QPen(QColor(255, 255, 255, 40), 1));
-        painter.setBrush(s_strip);
-        painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 5.5, 5.5);
-        auto const color = [this](int part) { return m_part == part ? QColor(Qt::white) : QColor(225, 225, 230); };
-        painter.setPen(QPen(color(0), 2));
-        painter.drawLine(QPointF(3.5, 5), QPointF(8.5, 10));
-        painter.drawLine(QPointF(8.5, 5), QPointF(3.5, 10));
-        int y = 14;
-        if (m_gadget && m_gadget->HasOptions()) {
-            // A wrench
-            painter.setPen(QPen(color(1), 2.2, Qt::SolidLine, Qt::RoundCap));
-            painter.drawLine(QPointF(6, 21), QPointF(3.5, 24));
-            painter.setPen(QPen(color(1), 1.8));
-            painter.drawArc(QRectF(4.5, 16, 5, 5), 95 * 16, 260 * 16);
-            y += 14;
-        }
-        painter.setRenderHint(QPainter::Antialiasing, false);
-        for (int row = 0; row < 4; ++row) {
-            for (int column = 0; column < 3; ++column)
-                painter.fillRect(2 + column * 3, y + 3 + row * 3, 2, 2, QColor(255, 255, 255, m_part == 2 ? 170 : 90));
-        }
-    }
-
-    void mouseMoveEvent(QMouseEvent* event) override
-    {
-        if (event->buttons() & Qt::LeftButton && m_pressed == 2 && m_gadget) {
-            m_sidebar.DragGadget(*m_gadget, m_sidebar.mapFromGlobal(event->globalPosition().toPoint()).y() - m_grip);
-            return;
-        }
-        m_part = PartAt(event->position().toPoint());
-        setToolTip(m_part == 0 ? tr("Close") : m_part == 1 ? tr("Options") : tr("Drag gadget"));
-        update();
-    }
-
-    void mousePressEvent(QMouseEvent* event) override
-    {
-        m_pressed = event->button() == Qt::LeftButton ? PartAt(event->position().toPoint()) : -1;
-        if (m_gadget)
-            m_grip = m_sidebar.mapFromGlobal(event->globalPosition().toPoint()).y() - m_gadget->y();
-    }
-
-    void mouseReleaseEvent(QMouseEvent* event) override
-    {
-        int const pressed = std::exchange(m_pressed, -1);
-        if (pressed == 2) {
-            m_sidebar.DropGadget();
-            return;
-        }
-        if (!m_gadget || pressed < 0 || pressed != PartAt(event->position().toPoint()) || !rect().contains(event->position().toPoint()))
-            return;
-        // Later, as this widget goes away with the gadget.
-        QTimer::singleShot(0, m_gadget, [this, pressed, gadget = m_gadget.data()] { pressed == 0 ? m_sidebar.CloseGadget(*gadget) : gadget->ShowOptions(); });
-    }
-
-    void leaveEvent(QEvent*) override
-    {
-        m_part = -1;
-        update();
-        m_sidebar.SetBarHovered(false);
-    }
-
-private:
-    int PartAt(QPoint point) const
-    {
-        if (point.y() < 14)
-            return 0;
-        return m_gadget && m_gadget->HasOptions() && point.y() < 28 ? 1 : 2;
-    }
-
-    SidebarWindow& m_sidebar;
-    QPointer<Gadget> m_gadget;
-    int m_part { -1 };
-    int m_pressed { -1 };
-    int m_grip { 0 };
-};
+static constexpr int s_label = 48; // how much further the word "Gadgets" reaches
+static constexpr int s_barOver = 3; // of the bar over the gadget
+static constexpr int s_barBelow = 0;
 
 SidebarWindow::SidebarWindow()
-    : m_bar(new GadgetBar(*this))
+    : m_bar(new GadgetBar(GadgetBar::Where::Sidebar, this))
 {
     setWindowTitle(QStringLiteral("Windows Sidebar"));
     setAttribute(Qt::WA_TranslucentBackground);
     setAttribute(Qt::WA_AlwaysShowToolTips);
     setMouseTracking(true);
     setFixedWidth(Width);
-    for (auto const& entry : Gadget::Load())
-        m_gadgets << Make(entry);
-    Arrange();
+    auto& host = GadgetHost::Instance();
+    host.SetSidebar(this);
+    Update();
     connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, &SidebarWindow::ApplyPlace);
+    connect(&host, &GadgetHost::FrontChanged, this, &SidebarWindow::ApplyPlace);
+    connect(m_bar, &GadgetBar::CloseWanted, &host, [&host](Gadget& gadget) { host.Close(gadget.Number()); });
+    connect(m_bar, &GadgetBar::OptionsWanted, &host, &GadgetHost::ShowOptions);
+    connect(m_bar, &GadgetBar::Dragged, this, &SidebarWindow::DragGadget);
+    connect(m_bar, &GadgetBar::Dropped, this, &SidebarWindow::DropGadget);
+    connect(m_bar, &GadgetBar::Left, this, &SidebarWindow::CheckHovered);
 }
 
-Gadget* SidebarWindow::Make(Gadget::Entry const& entry)
+// Makes those that are new, and lets go of those that are gone.
+void SidebarWindow::Update()
 {
-    auto* gadget = Gadget::Find(entry.kind)->make(entry.number);
-    gadget->setParent(this);
-    gadget->installEventFilter(this);
-    m_kinds.insert(gadget, entry.kind);
-    return gadget;
+    QList<Gadget*> gadgets;
+    for (auto const& entry : GadgetHost::Instance().Entries()) {
+        if (!entry.isDocked)
+            continue;
+        auto const it = std::ranges::find(m_gadgets, entry.number, &Gadget::Number);
+        if (it != m_gadgets.end()) {
+            gadgets << *it;
+            continue;
+        }
+        auto* gadget = Gadget::Find(entry.kind)->make(entry.number);
+        gadget->setParent(this);
+        gadget->installEventFilter(this);
+        for (auto* child : gadget->findChildren<QWidget*>())
+            child->installEventFilter(this);
+        connect(gadget, &Gadget::OptionsWanted, this, [gadget] { GadgetHost::Instance().ShowOptions(*gadget); }, Qt::QueuedConnection);
+        gadgets << gadget;
+        m_page = 0;
+    }
+    for (auto* gadget : std::as_const(m_gadgets)) {
+        if (gadgets.contains(gadget))
+            continue;
+        if (m_hovered == gadget && gadget != m_dragged)
+            SetHovered(nullptr);
+        if (gadget == m_dragged) {
+            // It is on the desktop now, but a widget that is hidden would lose the pointer.
+            gadget->move(-2000, gadget->y());
+            m_bar->move(-2000, m_bar->y());
+            continue;
+        }
+        gadget->hide();
+        gadget->deleteLater();
+    }
+    m_gadgets = gadgets;
+    Arrange();
+}
+
+void SidebarWindow::Insert(int number, int y)
+{
+    QList<int> order;
+    for (auto const* gadget : std::as_const(m_gadgets)) {
+        if (gadget->isVisible() && gadget->geometry().center().y() > y && !order.contains(number))
+            order << number;
+        order << gadget->Number();
+    }
+    if (!order.contains(number))
+        order << number;
+    GadgetHost::Instance().SaveOrder(order);
+    Update();
 }
 
 void SidebarWindow::ApplyPlace()
@@ -159,7 +110,7 @@ void SidebarWindow::ApplyPlace()
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
     bool const isOnTop = settings.GetBool("Sidebar", "AlwaysOnTop").value_or(false);
     // As in Windows, there it keeps its space from maximized windows.
-    UpdateLayerSurface(*this, isOnTop || m_isInFront ? LayerOptions::Layer::Top : LayerOptions::Layer::Bottom, isOnTop ? Width : 0, 0);
+    UpdateLayerSurface(*this, isOnTop || GadgetHost::Instance().IsInFront() ? LayerOptions::Layer::Top : LayerOptions::Layer::Bottom, isOnTop ? Width : 0, 0);
     update(); // sends it
 }
 
@@ -192,9 +143,9 @@ void SidebarWindow::Arrange()
     // It has the pointer meanwhile, which it would lose if it was hidden.
     if (!m_dragged) {
         if (m_hovered && m_hovered->isVisible())
-            m_bar->ShowFor(*m_hovered);
+            m_bar->ShowFor(*m_hovered, BarPlace(*m_hovered));
         else
-            m_bar->hide();
+            m_bar->Disappear();
     }
     update();
 }
@@ -214,55 +165,53 @@ void SidebarWindow::Turn(int by)
 
 void SidebarWindow::SaveOrder()
 {
-    QList<Gadget::Entry> entries;
-    for (auto* gadget : std::as_const(m_gadgets))
-        entries << Gadget::Entry { gadget->Number(), m_kinds[gadget] };
-    Gadget::Save(entries);
+    QList<int> order;
+    for (auto const* gadget : std::as_const(m_gadgets))
+        order << gadget->Number();
+    GadgetHost::Instance().SaveOrder(order);
 }
 
-void SidebarWindow::Add(QString const& kind)
+QPoint SidebarWindow::BarPlace(Gadget const& gadget) { return { s_left + gadget.width() - s_barOver, gadget.y() + s_barBelow }; }
+
+void SidebarWindow::DragGadget(Gadget& gadget, QPoint by)
 {
-    if (!Gadget::Find(kind))
+    auto& host = GadgetHost::Instance();
+    if (!m_dragged) {
+        m_dragged = &gadget;
+        m_from = gadget.pos();
+        m_isInRow = true;
+        m_draggedNumber = gadget.Number();
+    }
+    auto const to = m_from + by;
+    // Once most of it is outside, it is on the desktop, and still follows the pointer.
+    if (m_isInRow && to.x() < -gadget.width() / 2) {
+        m_isInRow = false;
+        auto const at = mapToGlobal(to) - screen()->geometry().topLeft();
+        // It is larger there, and stays below the pointer.
+        host.Undock(m_draggedNumber, at);
         return;
-    int number = 1;
-    while (std::ranges::any_of(m_gadgets, [&](auto const* gadget) { return gadget->Number() == number; }))
-        ++number;
-    // New ones come first.
-    m_gadgets.prepend(Make({ number, kind }));
-    m_page = 0;
-    SaveOrder();
-    Arrange();
-}
-
-void SidebarWindow::CloseGadget(Gadget& gadget)
-{
-    SetHovered(nullptr);
-    m_gadgets.removeAll(&gadget);
-    m_kinds.remove(&gadget);
-    delete &gadget; // which may still write something
-    SaveOrder();
-    Arrange();
-}
-
-void SidebarWindow::DragGadget(Gadget& gadget, int y)
-{
-    m_dragged = &gadget;
-    gadget.move(s_left, std::clamp(y, 0, height() - gadget.height()));
+    }
+    if (!m_isInRow) {
+        host.Moved(m_draggedNumber, mapToGlobal(to) - screen()->geometry().topLeft());
+        return;
+    }
+    gadget.move(std::min(s_left, to.x()), std::clamp(to.y(), 0, std::max(0, height() - gadget.height())));
     gadget.raise();
-    m_bar->move(m_bar->x(), gadget.y());
+    m_bar->move(BarPlace(gadget) + QPoint(gadget.x() - s_left, 0));
+    m_bar->raise();
     // Past the middle of a neighbor, they change places.
-    int const from = int(m_gadgets.indexOf(&gadget));
-    int to = from;
+    int const old = int(m_gadgets.indexOf(&gadget));
+    int next = old;
     for (int i = 0; i < m_gadgets.size(); ++i) {
         auto const* other = m_gadgets[i];
-        if (i == from || !other->isVisible())
+        if (i == old || !other->isVisible())
             continue;
         int const middle = other->geometry().center().y();
-        if ((i < from && gadget.y() < middle) || (i > from && gadget.geometry().bottom() > middle))
-            to = i > from ? i : std::min(to, i);
+        if ((i < old && gadget.y() < middle) || (i > old && gadget.geometry().bottom() > middle))
+            next = i > old ? i : std::min(next, i);
     }
-    if (to != from) {
-        m_gadgets.move(from, to);
+    if (next != old) {
+        m_gadgets.move(old, next);
         Arrange();
         gadget.raise();
         m_bar->raise();
@@ -271,20 +220,17 @@ void SidebarWindow::DragGadget(Gadget& gadget, int y)
 
 void SidebarWindow::DropGadget()
 {
+    auto* gadget = m_dragged.data();
     m_dragged = nullptr;
-    SaveOrder();
-    Arrange();
-}
-
-void SidebarWindow::OpenGallery()
-{
-    if (!m_gallery) {
-        m_gallery = new GadgetGallery;
-        connect(m_gallery, &GadgetGallery::Chosen, this, &SidebarWindow::Add);
+    if (std::exchange(m_isInRow, true)) {
+        SaveOrder();
+    } else if (gadget) {
+        SetHovered(nullptr);
+        m_bar->hide();
+        gadget->hide();
+        gadget->deleteLater();
     }
-    m_gallery->show();
-    m_gallery->raise();
-    m_gallery->activateWindow();
+    Arrange();
 }
 
 void SidebarWindow::SetHovered(Gadget* gadget)
@@ -296,27 +242,56 @@ void SidebarWindow::SetHovered(Gadget* gadget)
     m_hovered = gadget;
     if (gadget) {
         gadget->SetHovered(true);
-        m_bar->ShowFor(*gadget);
+        m_bar->ShowFor(*gadget, BarPlace(*gadget));
     } else {
-        m_bar->hide();
+        m_bar->Disappear();
     }
 }
 
-void SidebarWindow::SetBarHovered(bool isHovered)
+void SidebarWindow::CheckHovered()
 {
-    if (!isHovered && m_hovered && !m_hovered->underMouse())
-        QTimer::singleShot(0, this, [this] {
-            if (m_hovered && !m_hovered->underMouse() && !m_bar->underMouse())
-                SetHovered(nullptr);
-        });
+    // Once it is known where the pointer went
+    QTimer::singleShot(0, this, [this] {
+        if (m_hovered && !m_hovered->underMouse() && !m_bar->underMouse())
+            SetHovered(nullptr);
+    });
 }
 
 bool SidebarWindow::eventFilter(QObject* object, QEvent* event)
 {
-    if (event->type() == QEvent::Enter)
-        SetHovered(static_cast<Gadget*>(object));
-    else if (event->type() == QEvent::Leave)
-        SetBarHovered(false);
+    auto* gadget = qobject_cast<Gadget*>(object);
+    for (auto* parent = object->parent(); !gadget && parent; parent = parent->parent())
+        gadget = qobject_cast<Gadget*>(parent);
+    if (!gadget)
+        return QWidget::eventFilter(object, event);
+    auto const* mouse = static_cast<QMouseEvent*>(event);
+    switch (event->type()) {
+    case QEvent::Enter:
+        SetHovered(gadget);
+        break;
+    case QEvent::Leave:
+        CheckHovered();
+        break;
+    // Dragging works from anywhere on it, too.
+    case QEvent::MouseButtonPress:
+        m_isPressed = mouse->button() == Qt::LeftButton && gadget->CanDragFrom(static_cast<QWidget*>(object)->mapTo(gadget, mouse->position().toPoint()));
+        m_pressedAt = mouse->scenePosition().toPoint();
+        break;
+    case QEvent::MouseMove:
+        if (m_isPressed && (m_dragged || (mouse->scenePosition().toPoint() - m_pressedAt).manhattanLength() >= 6)) {
+            DragGadget(*gadget, mouse->scenePosition().toPoint() - m_pressedAt);
+            return true;
+        }
+        break;
+    case QEvent::MouseButtonRelease:
+        if (std::exchange(m_isPressed, false) && m_dragged) {
+            DropGadget();
+            return true;
+        }
+        break;
+    default:
+        break;
+    }
     return QWidget::eventFilter(object, event);
 }
 
@@ -330,9 +305,7 @@ void SidebarWindow::leaveEvent(QEvent*)
 {
     m_isHovered = false;
     m_part = Part::None;
-    SetBarHovered(false);
-    if (std::exchange(m_isInFront, false))
-        ApplyPlace();
+    CheckHovered();
     update();
 }
 
@@ -356,7 +329,7 @@ void SidebarWindow::mouseReleaseEvent(QMouseEvent* event)
         return;
     switch (PartAt(event->position().toPoint())) {
     case Part::Add:
-        OpenGallery();
+        GadgetHost::Instance().OpenGallery();
         break;
     case Part::Previous:
         Turn(-1);
@@ -422,92 +395,40 @@ void SidebarWindow::paintEvent(QPaintEvent*)
         PaintClassic(painter);
         return;
     }
-    // Darker to the right
-    QLinearGradient shade(0, 0, width(), 0);
-    static constexpr std::pair<double, double> steps[] = { { 0, 0 }, { 0.07, 0 }, { 0.2, 0.06 }, { 0.33, 0.18 }, { 0.47, 0.33 }, { 0.6, 0.46 }, { 0.73, 0.6 }, { 0.87, 0.71 }, { 1, 0.78 } };
-    for (auto const& [at, strength] : steps)
-        shade.setColorAt(at, QColor::fromRgbF(0, 0, 0, float(strength)));
-    painter.setCompositionMode(QPainter::CompositionMode_Source);
-    painter.fillRect(rect(), shade);
-    painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
-    if (m_isHovered) {
-        painter.fillRect(0, 0, 1, height(), QColor(0, 0, 0, 26));
-        painter.fillRect(1, 0, 1, height(), QColor(255, 255, 255, 18));
-        painter.fillRect(1, 0, width() - 1, height(), QColor(255, 255, 255, 2));
+    // It gets darker to the right, and has a light and a line at its edge below the pointer.
+    auto const strip = SidebarPicture("Strip");
+    if (strip.isNull()) {
+        QLinearGradient shade(0, 0, width(), 0);
+        shade.setColorAt(0.07, QColor(0, 0, 0, 0));
+        shade.setColorAt(1, QColor(0, 0, 0, 200));
+        painter.fillRect(rect(), shade);
+    } else {
+        painter.drawPixmap(rect(), strip);
     }
+    if (m_isHovered)
+        painter.drawPixmap(rect(), SidebarPicture("StripHover"));
 
-    // The buttons above the gadgets
-    painter.setRenderHint(QPainter::Antialiasing);
-    auto const pill = [&](QRectF const& area) {
-        painter.setPen(QPen(QColor(255, 255, 255, 80), 1));
-        painter.setBrush(QColor(30, 45, 75, 190));
-        painter.drawRoundedRect(area.adjusted(0.5, 0.5, -0.5, -0.5), 10.5, 10.5);
-    };
-    if (m_part == Part::Add) {
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(QColor(30, 45, 75, 150));
-        painter.drawRoundedRect(QRectF(12, 10, 66, 22), 10.5, 10.5);
-        painter.setPen(Qt::white);
-        painter.drawText(QRect(12, 10, 48, 22), Qt::AlignCenter, tr("Gadgets"));
+    auto const pill = SidebarPicture("Buttons");
+    if (pill.isNull()) {
+        painter.fillRect(s_controls, QColor(30, 45, 75, 190));
     }
-    pill(s_controls);
-    double const middle = s_controls.center().y() + 0.5;
-    auto const light = [&](double x) {
-        QRadialGradient glow(QPointF(x, middle), 11);
-        glow.setColorAt(0, QColor(255, 255, 255, 150));
-        glow.setColorAt(1, QColor(255, 255, 255, 0));
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(glow);
-        painter.drawEllipse(QPointF(x, middle), 10, 10);
-    };
-    if (m_part == Part::Add)
-        light(75);
-    painter.setPen(QPen(QColor(230, 235, 240, m_part == Part::Add ? 255 : 190), 2.2));
-    painter.drawLine(QPointF(71, middle), QPointF(79, middle));
-    painter.drawLine(QPointF(75, middle - 4), QPointF(75, middle + 4));
-    painter.fillRect(QRectF(s_divider, 14, 1, 14), QColor(255, 255, 255, 60));
-    for (bool const isNext : { false, true }) {
-        bool const isPossible = isNext ? m_page + 1 < m_pages : m_page > 0;
-        double const x = isNext ? 126 : 106;
-        if (isPossible && m_part == (isNext ? Part::Next : Part::Previous))
-            light(x);
-        double const tip = isNext ? 3 : -3;
-        QPainterPath arrow({ x + tip, middle });
-        arrow.lineTo(x - tip, middle - 4);
-        arrow.lineTo(x - tip, middle + 4);
-        painter.fillPath(arrow, QColor(230, 235, 240, isPossible ? 200 : 60));
+    if (m_part == Part::Add && !pill.isNull()) {
+        // The word beside the button, with an end of its own
+        auto const label = SidebarPicture("ButtonsLabel");
+        painter.drawPixmap(s_controls.x() - s_label, s_controls.y(), label);
+        DrawLine(painter, QRect(s_controls.x() - s_label + 2, s_controls.y() + 3, 50, 16), Qt::AlignHCenter, tr("Gadgets"), { 12, Qt::white });
     }
-}
-
-void SidebarWindow::FillMenu(QMenu& menu, Gadget* gadget)
-{
-    menu.addAction(tr("&Add Gadgets..."), this, &SidebarWindow::OpenGallery);
-    menu.addSeparator();
-    if (gadget) {
-        // Those of the gadget itself
-        auto* options = menu.addAction(tr("&Options"), gadget, [gadget] { gadget->ShowOptions(); }, Qt::QueuedConnection);
-        options->setEnabled(gadget->HasOptions());
-        menu.addAction(tr("&Close Gadget"), this, [this, gadget = QPointer<Gadget>(gadget)] {
-            if (gadget)
-                CloseGadget(*gadget);
-        }, Qt::QueuedConnection);
-        return;
-    }
-    auto const change = [](char const* key, char const* value) {
-        auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
-        settings.Set("Sidebar", key, value);
-        settings.Save(XdgPaths::SettingsFile());
+    painter.drawPixmap(s_controls.topLeft(), pill);
+    // Four states below each other: at rest, below the pointer, pressed and not possible
+    auto const button = [&](char const* name, Part part, int x, bool isPossible) {
+        auto const picture = SidebarPicture(name);
+        int const state = !isPossible ? 3 : m_part != part ? 0 : QGuiApplication::mouseButtons() & Qt::LeftButton ? 2 : 1;
+        painter.drawPixmap(QPoint(x, s_controls.y()), picture, QRect(0, state * 22, picture.width(), 22));
     };
-    menu.addAction(tr("&Bring Gadgets to Front"), this, [this] {
-        m_isInFront = true;
-        ApplyPlace();
-    });
-    auto* onTop = menu.addAction(tr("Always on &Top"));
-    onTop->setCheckable(true);
-    onTop->setChecked(ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).GetBool("Sidebar", "AlwaysOnTop").value_or(false));
-    connect(onTop, &QAction::triggered, this, [change](bool on) { change("AlwaysOnTop", on ? "true" : "false"); });
-    menu.addSeparator();
-    menu.addAction(tr("&Close Sidebar"), this, [change] { change("Show", "false"); });
+    button("Plus", Part::Add, s_controls.x(), true);
+    painter.drawPixmap(s_divider, s_controls.y(), SidebarPicture("ButtonsDivider"));
+    button("Previous", Part::Previous, s_divider + 1, m_page > 0);
+    button("Next", Part::Next, s_divider + 25, m_page + 1 < m_pages);
 }
 
 void SidebarWindow::contextMenuEvent(QContextMenuEvent* event)
@@ -519,7 +440,20 @@ void SidebarWindow::contextMenuEvent(QContextMenuEvent* event)
     }
     auto* menu = new QMenu(this);
     menu->setAttribute(Qt::WA_DeleteOnClose);
-    FillMenu(*menu, gadget);
+    GadgetHost::Instance().FillMenu(*menu, gadget);
+    if (!gadget) {
+        auto const change = [](char const* key, char const* value) {
+            auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+            settings.Set("Sidebar", key, value);
+            settings.Save(XdgPaths::SettingsFile());
+        };
+        auto* onTop = menu->addAction(tr("Always on &Top"));
+        onTop->setCheckable(true);
+        onTop->setChecked(ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).GetBool("Sidebar", "AlwaysOnTop").value_or(false));
+        connect(onTop, &QAction::triggered, this, [change](bool on) { change("AlwaysOnTop", on ? "true" : "false"); });
+        menu->addSeparator();
+        menu->addAction(tr("&Close Sidebar"), this, [change] { change("Show", "false"); });
+    }
     menu->popup(event->globalPos());
 }
 

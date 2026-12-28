@@ -14,6 +14,7 @@
 #include <LibVitreCore/XdgPaths.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <fstream>
 #include <map>
@@ -29,7 +30,7 @@ namespace Vitre::Import {
 namespace fs = std::filesystem;
 
 // Raise it when an earlier import lacks something that programs rely on.
-static constexpr char const* s_formatVersion = "33"; // raise it when an import gives more than before
+static constexpr char const* s_formatVersion = "34"; // raise it when an import gives more than before
 
 static std::optional<fs::path> FindIn(fs::path const& directory, std::string_view name)
 {
@@ -299,7 +300,7 @@ private:
         for (auto const& [section, items] : m_items) {
             if (section == "Places")
                 continue;
-            if (section == "SoundFolders")
+            if (section == "SoundFolders" || section == "Gadgets")
                 continue;
             for (auto const& item : items) {
                 auto place = places.find(ToLower(item.file));
@@ -339,6 +340,22 @@ private:
                 SevenZip::Extract(*image, { number + "/" + place, place }, m_work.Path() / "Media" / name);
             } catch (Error const& error) {
                 Problem(name + ": " + error.what());
+            }
+        }
+        // So have those of the gadgets.
+        std::vector<std::string> gadgets;
+        for (auto const& item : m_items["Gadgets"]) {
+            for (auto const* files : { "/*.png", "/images/*" }) {
+                auto const place = "Program Files/Windows Sidebar/Gadgets/" + item.file + files;
+                gadgets.push_back(number + "/" + place);
+                gadgets.push_back(place);
+            }
+        }
+        if (!gadgets.empty()) {
+            try {
+                SevenZip::ExtractTree(*image, gadgets, m_work.Path() / "Gadgets");
+            } catch (Error const& error) {
+                Problem(std::string("Gadgets: ") + error.what());
             }
         }
         fs::remove_all(packed);
@@ -616,6 +633,7 @@ private:
             std::string wallpapers;
             std::string title = country;
             std::string color;
+            std::string sounds;
             for (std::string line; std::getline(lines, line);) {
                 while (!line.empty() && (line.back() == '\r' || line.back() == ' '))
                     line.pop_back();
@@ -634,6 +652,14 @@ private:
                     }
                 } else if (key == "ColorizationColor" && value.size() == 10 && value.find_first_not_of("0123456789abcdefABCDEF", 2) == std::string::npos) {
                     color = value.substr(2);
+                } else if (key == "SchemeName") {
+                    // "@%SystemRoot%\System32\mmres.dll,-814". The names of the schemes are those of
+                    // their directories, in every language.
+                    static constexpr std::array schemes { "Afternoon", "Calligraphy", "Characters", "Cityscape", "Delta", "Festival", "Garden", "Heritage", "Landscape", "Quirky", "Raga", "Savanna", "Sonata" };
+                    auto const comma = value.rfind(",-");
+                    int const number = comma == std::string::npos ? 0 : std::atoi(value.c_str() + comma + 2);
+                    if (number >= 810 && number < 810 + int(schemes.size()))
+                        sounds = schemes[std::size_t(number - 810)];
                 } else if (key.starts_with("Item") && key.ends_with("Path")) {
                     auto const file = value.substr(value.find_last_of("\\/") + 1);
                     auto const found = m_files.find(ToLower(file));
@@ -648,6 +674,7 @@ private:
                 continue;
             list.Set(country, "Name", title);
             list.Set(country, "Glass", color);
+            list.Set(country, "Sounds", sounds.empty() ? "Windows Default" : sounds);
             list.Set(country, "Wallpapers", wallpapers);
             isAny = true;
         }
@@ -777,23 +804,42 @@ private:
         });
     }
 
-    // Those that are whole files: pictures, which stay JPEG if they are, and sounds
-    // The pictures of the Sidebar's gadgets, which are files of their own. There is a
-    // section for each gadget, called [GadgetClock] and so on.
+    // The pictures of the gadgets, with their own names in small letters
     void Gadgets()
     {
-        static constexpr std::string_view start = "Gadget";
-        for (auto const& [section, items] : m_items) {
-            if (!section.starts_with(start))
+        for (auto const& item : m_items["Gadgets"]) {
+            auto const wanted = ToLower(item.file);
+            std::error_code ec;
+            for (fs::recursive_directory_iterator it(m_work.Path() / "Gadgets", ec), end; !ec && it != end; it.increment(ec)) {
+                if (it->is_symlink() || !it->is_directory() || ToLower(it->path().filename().string()) != wanted)
+                    continue;
+                GadgetPictures(it->path(), m_out / "Gadgets" / item.names[0]);
+                break;
+            }
+        }
+    }
+
+    void GadgetPictures(fs::path const& from, fs::path const& to)
+    {
+        std::error_code ec;
+        for (fs::recursive_directory_iterator it(from, ec), end; !ec && it != end; it.increment(ec)) {
+            if (it->symlink_status().type() != fs::file_type::regular)
                 continue;
-            auto const to = m_out / "Gadgets" / section.substr(start.size());
-            fs::create_directories(to);
-            for (auto const& item : items) {
-                try {
-                    WritePng(ReadPng(Bytes(Read(item.file))), to / (item.names[0] + ".png"));
-                } catch (Error const& error) {
-                    Problem(item.file + ": " + error.what());
-                }
+            auto name = ToLower(fs::relative(it->path(), from).generic_string());
+            // Those for other resolutions are not needed.
+            if (name.find("dpi/") != std::string::npos || !std::ranges::all_of(name, [](unsigned char c) { return std::isalnum(c) || c == '-' || c == '_' || c == '.' || c == '/'; }))
+                continue;
+            if (name.starts_with("images/"))
+                name.erase(0, 7);
+            fs::create_directories((to / name).parent_path());
+            try {
+                auto const data = ReadFile(it->path());
+                if (name.ends_with(".png"))
+                    WritePng(ReadPng(Bytes(data)), to / name);
+                else if (name.ends_with(".jpg") || name.ends_with(".gif"))
+                    Write(to / name, { reinterpret_cast<char const*>(data.data()), data.size() });
+            } catch (Error const& error) {
+                Problem(name + ": " + error.what());
             }
         }
     }

@@ -63,6 +63,8 @@ public:
             Stretches(Qt::TopEdge | Qt::BottomEdge) ? 0 : std::uint32_t(size.height()));
         zwlr_layer_surface_v1_set_exclusive_zone(m_surface, options.exclusiveZone);
         zwlr_layer_surface_v1_set_keyboard_interactivity(m_surface, std::uint32_t(options.keyboard));
+        if (options.anchors == (Qt::TopEdge | Qt::LeftEdge))
+            zwlr_layer_surface_v1_set_margin(m_surface, options.place.y(), 0, 0, options.place.x());
         // A screen can move without the surface getting another size, for example
         // when a second one comes up at the logon. The compositor says nothing then.
         if (auto* where = options.screen ? options.screen.data() : window->window()->screen()) {
@@ -93,6 +95,19 @@ public:
         zwlr_layer_surface_v1_set_size(m_surface, Stretches(Qt::LeftEdge | Qt::RightEdge) ? 0 : std::uint32_t(size.width()),
             Stretches(Qt::TopEdge | Qt::BottomEdge) ? 0 : std::uint32_t(size.height()));
         wl_surface_commit(wlSurface());
+    }
+
+    void Place(LayerOptions::Layer layer, QPoint place)
+    {
+        m_options.place = place;
+        if (zwlr_layer_surface_v1_get_version(m_surface) >= ZWLR_LAYER_SURFACE_V1_SET_LAYER_SINCE_VERSION)
+            zwlr_layer_surface_v1_set_layer(m_surface, std::uint32_t(layer));
+        zwlr_layer_surface_v1_set_margin(m_surface, place.y(), 0, 0, place.x());
+        auto const size = window()->window()->size();
+        zwlr_layer_surface_v1_set_size(m_surface, std::uint32_t(size.width()), std::uint32_t(size.height()));
+        wl_surface_commit(wlSurface());
+        if (m_configured && !m_size.isEmpty())
+            ReportPosition();
     }
 
     // With the next Update()
@@ -127,6 +142,8 @@ public:
             position.setX(screen.right() + 1 - m_size.width());
         if (!(m_options.anchors & Qt::TopEdge) && (m_options.anchors & Qt::BottomEdge))
             position.setY(screen.bottom() + 1 - m_size.height());
+        if (m_options.anchors == (Qt::TopEdge | Qt::LeftEdge))
+            position += m_options.place;
         setGeometryFromApplyConfigure(position, m_size);
         // Qt itself reports this only for windows that are already visible.
         QWindowSystemInterface::handleGeometryChange(window()->window(), QRect(position, m_size));
@@ -263,6 +280,13 @@ void UpdateLayerSurface(QWidget& widget, LayerOptions::Layer layer, int exclusiv
     auto* window = widget.windowHandle() ? dynamic_cast<QWaylandWindow*>(widget.windowHandle()->handle()) : nullptr;
     if (auto* surface = window ? dynamic_cast<LayerSurface*>(window->shellSurface()) : nullptr)
         surface->Update(layer, exclusiveZone, margin);
+}
+
+void PlaceLayerSurface(QWidget& widget, LayerOptions::Layer layer, QPoint place)
+{
+    auto* window = widget.windowHandle() ? dynamic_cast<QWaylandWindow*>(widget.windowHandle()->handle()) : nullptr;
+    if (auto* surface = window ? dynamic_cast<LayerSurface*>(window->shellSurface()) : nullptr)
+        surface->Place(layer, place);
 }
 
 void MoveLayerSurface(QWidget& widget, Qt::Edges anchors, QSize size)

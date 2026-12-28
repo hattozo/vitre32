@@ -13,12 +13,12 @@ static constexpr int s_most = 100;
 static constexpr int s_longest = 300; // letters of a title
 
 // Titles may have HTML in them.
-static QString Plain(QString const& text)
+static QString Plain(QString const& text, int longest = s_longest)
 {
-    auto result = text.left(4000);
+    auto result = text.left(20000);
     if (result.contains(QLatin1Char('<')) || result.contains(QLatin1Char('&')))
         result = QTextDocumentFragment::fromHtml(result).toPlainText();
-    return result.simplified().left(s_longest);
+    return result.simplified().left(longest);
 }
 
 static QDateTime ReadDate(QString const& text)
@@ -78,6 +78,8 @@ Feed ParseFeed(QByteArray const& data, QUrl const& source)
                 item.link = link;
         } else if (isInItem && !item.date.isValid() && (name == QLatin1String("pubDate") || name == QLatin1String("published") || name == QLatin1String("updated") || name == QLatin1String("date"))) {
             item.date = ReadDate(read());
+        } else if (isInItem && isPlain && item.summary.isEmpty() && (name == QLatin1String("description") || name == QLatin1String("summary") || name == QLatin1String("content"))) {
+            item.summary = Plain(read(), 3000);
         }
     }
     std::ranges::stable_sort(feed.headlines, [](auto const& a, auto const& b) { return a.date.isValid() && b.date.isValid() && a.date > b.date; });

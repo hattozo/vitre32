@@ -125,11 +125,9 @@ void SevenZip::Extract(std::filesystem::path const& archive, std::vector<std::st
     // each other. If they get the same name, 7-Zip deletes the first one, can't make a link
     // to it and gives up.
     TemporaryDirectory const tree(to);
-    std::vector<std::string> arguments { "", "x", "-y", "-bd", "-ssc-", "-o" + tree.Path().string(), "--", fs::absolute(archive).string() };
-    arguments.insert(arguments.end(), names.begin(), names.end());
     std::exception_ptr failure;
     try {
-        Run(std::move(arguments));
+        ExtractTree(archive, names, tree.Path());
     } catch (Error const&) {
         failure = std::current_exception();
     }
@@ -144,6 +142,13 @@ void SevenZip::Extract(std::filesystem::path const& archive, std::vector<std::st
         fs::rename(file, to / file.filename(), ec);
     if (failure)
         std::rethrow_exception(failure);
+}
+
+void SevenZip::ExtractTree(std::filesystem::path const& archive, std::vector<std::string> const& names, std::filesystem::path const& to)
+{
+    std::vector<std::string> arguments { "", "x", "-y", "-bd", "-ssc-", "-o" + to.string(), "--", std::filesystem::absolute(archive).string() };
+    arguments.insert(arguments.end(), names.begin(), names.end());
+    Run(std::move(arguments));
 }
 
 void SevenZip::ExpandAll(std::vector<std::filesystem::path> const& cabinets, std::filesystem::path const& to)

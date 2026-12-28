@@ -16,14 +16,26 @@ namespace Vitre {
 
 namespace {
 
-constexpr QPointF s_processor(43, 56.5);
-constexpr QPointF s_memory(96, 31.5);
+// The processor and the memory, small and large
+constexpr struct {
+    char const* back;
+    char const* needles[2];
+    QPointF middles[2];
+    char const* dot;
+    char const* glass;
+    QPoint texts[2];
+    int more[2];
+    int size;
+} s_looks[] = {
+    { "back", { "dial", "dial_sml" }, { { 42, 58 }, { 96, 33 } }, "dialdot", "glass", { { 33, 76 }, { 89, 43 } }, { 3, 3 }, 10 },
+    { "back_lrg", { "dial_lrg", "dial_lrg_sml" }, { { 68, 83 }, { 142, 51 } }, "dialdot_lrg", "glass_lrg", { { 56, 108 }, { 133, 66 } }, { 3, 5 }, 12 },
+};
 constexpr double s_zero = -125; // degrees; the whole scale has 250
 
 class CpuGadget final : public Gadget {
 public:
     explicit CpuGadget(int number)
-        : Gadget(number, { 130, 101 })
+        : Gadget(number, { 130, 101 }, { 198, 159 })
         , m_times(SysInfo::ReadCpuTimes().value_or(SysInfo::CpuTimes {}))
     {
         connect(&m_second, &QTimer::timeout, this, &CpuGadget::Measure);
@@ -37,25 +49,18 @@ protected:
     void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
-        painter.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
-        painter.drawPixmap(0, 0, GadgetPicture(QStringLiteral("Cpu/back.png")));
+        auto const& look = s_looks[IsLarge()];
+        auto const picture = [](char const* name) { return GadgetPicture(QStringLiteral("Cpu/") + QLatin1String(name) + QStringLiteral(".png")); };
+        painter.drawPixmap(0, 0, picture(look.back));
         for (int i : { 0, 1 }) {
-            auto const needle = GadgetPicture(i == 0 ? QStringLiteral("Cpu/dial.png") : QStringLiteral("Cpu/dial_sml.png"));
-            painter.save();
-            painter.translate(i == 0 ? s_processor : s_memory);
-            painter.rotate(s_zero + m_shown[i] * 2.5);
-            painter.drawPixmap(QPointF(-needle.width() / 2.0, -needle.height() / 2.0), needle);
-            painter.restore();
+            auto const text = QStringLiteral("%1%").arg(int(std::lround(m_values[i])), 2, 10, QLatin1Char('0'));
+            // With three digits, it begins further to the left.
+            DrawLine(painter, QRect(look.texts[i] - QPoint(text.size() > 3 ? look.more[i] : 0, 0), QSize(60, 20)), Qt::AlignLeft, text, { look.size, Qt::white, false, "Calibri" });
         }
-        painter.drawPixmap(0, 0, GadgetPicture(QStringLiteral("Cpu/dialdot.png")));
-        auto letters = font();
-        letters.setFamily(QStringLiteral("Calibri"));
-        letters.setPixelSize(12);
-        painter.setFont(letters);
-        painter.setPen(Qt::white);
-        painter.drawText(QRectF(s_processor.x() - 16, 76, 32, 14), Qt::AlignCenter, QStringLiteral("%1%").arg(int(std::lround(m_values[0])), 2, 10, QLatin1Char('0')));
-        painter.drawText(QRectF(s_memory.x() - 15, 43, 32, 14), Qt::AlignCenter, QStringLiteral("%1%").arg(int(std::lround(m_values[1])), 2, 10, QLatin1Char('0')));
-        painter.drawPixmap(0, 0, GadgetPicture(QStringLiteral("Cpu/glass.png")));
+        for (int i : { 0, 1 })
+            DrawHand(painter, picture(look.needles[i]), look.middles[i], s_zero + m_shown[i] * 2.5);
+        painter.drawPixmap(0, 0, picture(look.dot));
+        painter.drawPixmap(0, 0, picture(look.glass));
     }
 
     void mouseDoubleClickEvent(QMouseEvent*) override { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/SystemMonitor") }); }

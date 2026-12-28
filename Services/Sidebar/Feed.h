@@ -13,6 +13,7 @@ struct Headline {
     QString title; // plain text
     QUrl link;     // only http and https
     QDateTime date;
+    QString summary; // plain text, too
 };
 
 struct Feed {

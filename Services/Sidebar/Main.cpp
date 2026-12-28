@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: BSD-2-Clause
-//   Sidebar [--show]
+//   Sidebar [--show] [--gallery]
 //
-// SessionManager keeps it running in Windows Vista, and [Sidebar] Show says whether
-// it can be seen. With --show, it only turns that on.
+// SessionManager keeps it running since Windows Vista, and [Sidebar] Show says whether
+// the Sidebar can be seen, which Windows 7 no longer has. With --show, it only turns that
+// on, and with --gallery the one that is running shows what can be added.
+#include "GadgetHost.h"
 #include "SidebarWindow.h"
 
 #include <LibVitreCore/ConfigFile.h>
@@ -10,12 +12,13 @@
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 #include <LibVitreWayland/LayerShell.h>
+#include <LibVitreWayland/OnlyOne.h>
 #include <LibVitreWayland/ShellClient.h>
 
 #include <QApplication>
 #include <QScreen>
 
-static bool IsWanted() { return Vitre::ConfigFile::Load(Vitre::XdgPaths::SettingsFile()).value_or(Vitre::ConfigFile {}).GetBool("Sidebar", "Show").value_or(true); }
+static bool IsWanted() { return !Vitre::XdgPaths::IsSince("7") && Vitre::ConfigFile::Load(Vitre::XdgPaths::SettingsFile()).value_or(Vitre::ConfigFile {}).GetBool("Sidebar", "Show").value_or(true); }
 
 int main(int argc, char** argv)
 {
@@ -29,6 +32,17 @@ int main(int argc, char** argv)
     app.setApplicationName(QStringLiteral("Sidebar"));
     app.setDesktopFileName(QStringLiteral("org.vitre32.Sidebar"));
     app.setQuitOnLastWindowClosed(false);
+    bool const wantsGallery = argc > 1 && std::string_view(argv[1]) == "--gallery";
+    OnlyOne only(QStringLiteral("Sidebar"));
+    if (!only.Start(wantsGallery ? QStringLiteral("gallery") : QString()))
+        return 0;
+    auto& host = GadgetHost::Instance();
+    QObject::connect(&only, &OnlyOne::Wanted, &host, [&host](QString const& page) {
+        if (page == QLatin1String("gallery"))
+            host.OpenGallery();
+    });
+    if (wantsGallery)
+        host.OpenGallery();
 
     std::unique_ptr<LayerKeeper> keeper;
     auto const update = [&] {
@@ -58,6 +72,7 @@ int main(int argc, char** argv)
     };
     QObject::connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, &app, update, Qt::QueuedConnection);
     update();
+    host.Start();
     // Only the wallpaper stays while the user logs off.
     ShellClient shell;
     auto const showAll = [](bool show) {
@@ -65,6 +80,7 @@ int main(int argc, char** argv)
             if (auto* sidebar = qobject_cast<SidebarWindow*>(widget))
                 sidebar->setVisible(show);
         }
+        GadgetHost::Instance().SetVisible(show);
     };
     QObject::connect(&shell, &ShellClient::LoggingOut, &app, [=] { showAll(false); });
     QObject::connect(&shell, &ShellClient::Staying, &app, [=] { showAll(true); });

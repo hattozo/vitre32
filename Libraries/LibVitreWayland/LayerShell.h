@@ -2,6 +2,7 @@
 #pragma once
 
 #include <QMargins>
+#include <QPoint>
 #include <QPointer>
 #include <QScreen>
 #include <QString>
@@ -21,6 +22,7 @@ struct LayerOptions {
     enum class Keyboard { None, Exclusive, OnDemand } keyboard { Keyboard::None };
     Qt::Edges anchors {};    // stretched between opposite edges
     int exclusiveZone { 0 }; // space that windows leave free; -1 ignores panels
+    QPoint place;            // on its screen, if the anchors are the top and the left edge
     QPointer<QScreen> screen; // null: the compositor chooses
     QString name;
     // The compositor closed the surface, usually because its screen is gone.
@@ -35,6 +37,8 @@ bool MakeLayerSurface(QWidget&, LayerOptions const&);
 // Changes one that is shown: its layer, the space that windows leave free, and
 // how far it is from the edge that it sticks to, which may be negative.
 void UpdateLayerSurface(QWidget&, LayerOptions::Layer, int exclusiveZone, int margin);
+// Moves one that is at a place of its own, and gives it the size that the widget has now.
+void PlaceLayerSurface(QWidget&, LayerOptions::Layer, QPoint place);
 // Takes it to other edges, where it has another size.
 void MoveLayerSurface(QWidget&, Qt::Edges anchors, QSize);
 

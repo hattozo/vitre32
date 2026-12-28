@@ -9,7 +9,6 @@
 namespace Vitre {
 
 class GadgetBar;
-class GadgetGallery;
 
 // The strip at the right side of the desktop with the gadgets, as in Windows Vista.
 // It lies below the windows, unless the user wants it on top.
@@ -20,13 +19,8 @@ public:
 
     SidebarWindow();
 
-    void Add(QString const& kind);
-    void OpenGallery();
-    // While it is dragged, to another place in the row
-    void DragGadget(Gadget&, int y);
-    void DropGadget();
-    void CloseGadget(Gadget&);
-    void SetBarHovered(bool); // the pointer is on what belongs to the gadget
+    void Update(); // what GadgetHost has for it now
+    void Insert(int number, int y);
 
 protected:
     void paintEvent(QPaintEvent*) override;
@@ -44,25 +38,30 @@ protected:
 private:
     enum class Part { None, Add, Previous, Next };
     Part PartAt(QPoint) const;
-    Gadget* Make(Gadget::Entry const&);
+    static QPoint BarPlace(Gadget const&);
+    // While it is dragged, to another place in the row or out of it
+    void DragGadget(Gadget&, QPoint by);
+    void DropGadget();
+    void CheckHovered();
     void Arrange();
     void SaveOrder();
     void SetHovered(Gadget*);
     void Turn(int by);
     void ApplyPlace();
-    void FillMenu(QMenu&, Gadget*);
 
     QList<Gadget*> m_gadgets;
-    QHash<Gadget*, QString> m_kinds;
     GadgetBar* m_bar; // beside the gadget that the pointer is over
     QPointer<Gadget> m_hovered;
     QPointer<Gadget> m_dragged;
-    QPointer<GadgetGallery> m_gallery;
     int m_page { 0 };
     int m_pages { 1 };
     bool m_isHovered { false };
-    bool m_isInFront { false }; // for the moment
     Part m_part { Part::None };
+    bool m_isPressed { false };
+    QPoint m_from;       // where the gadget was as dragging began
+    QPoint m_pressedAt;  // and the pointer
+    bool m_isInRow { true }; // or already outside of the Sidebar
+    int m_draggedNumber { 0 };
 };
 
 }

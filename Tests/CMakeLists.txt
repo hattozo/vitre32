@@ -443,8 +443,9 @@ vitre_add_test(TestGames SOURCES Games/TestGames.cpp ${games}/Cards.cpp ${games}
 target_include_directories(TestGames PRIVATE "${games}")
 
 set(sidebar "${PROJECT_SOURCE_DIR}/Services/Sidebar")
-vitre_add_test(TestSidebar SOURCES Sidebar/TestSidebar.cpp ${sidebar}/CalendarGadget.cpp ${sidebar}/ClockGadget.cpp ${sidebar}/CpuGadget.cpp ${sidebar}/Feed.cpp ${sidebar}/FeedGadget.cpp ${sidebar}/Gadget.cpp
-        ${sidebar}/NotesGadget.cpp ${sidebar}/SlideShowGadget.cpp "${PROJECT_SOURCE_DIR}/Services/Taskbar/FileSearch.cpp" LIBRARIES LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::Network Qt6::Widgets)
+vitre_add_test(TestSidebar SOURCES Sidebar/TestSidebar.cpp ${sidebar}/Answers.cpp ${sidebar}/CalendarGadget.cpp ${sidebar}/ClockGadget.cpp ${sidebar}/ContactsGadget.cpp ${sidebar}/CpuGadget.cpp ${sidebar}/CurrencyGadget.cpp
+        ${sidebar}/Feed.cpp ${sidebar}/FeedGadget.cpp ${sidebar}/Gadget.cpp ${sidebar}/GadgetGallery.cpp ${sidebar}/GadgetOptions.cpp ${sidebar}/NotesGadget.cpp ${sidebar}/PuzzleGadget.cpp ${sidebar}/SlideShowGadget.cpp
+        ${sidebar}/StocksGadget.cpp ${sidebar}/WeatherGadget.cpp "${PROJECT_SOURCE_DIR}/Services/Taskbar/FileSearch.cpp" LIBRARIES LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::Network Qt6::Widgets)
 target_include_directories(TestSidebar PRIVATE "${sidebar}" "${PROJECT_SOURCE_DIR}/Services/Taskbar")
 set_target_properties(TestSidebar PROPERTIES AUTOMOC ON)
 set_property(TEST TestSidebar APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

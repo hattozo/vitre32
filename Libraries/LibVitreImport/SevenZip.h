@@ -15,6 +15,8 @@ namespace SevenZip {
 // have are left out. "*.??_" and the like also work. If some can't be unpacked, the
 // others are there all the same when it throws.
 void Extract(std::filesystem::path const& archive, std::vector<std::string> const& names, std::filesystem::path const& to);
+// The same with their directories
+void ExtractTree(std::filesystem::path const& archive, std::vector<std::string> const& names, std::filesystem::path const& to);
 
 // Unpacks each of the cabinets.
 void ExpandAll(std::vector<std::filesystem::path> const& cabinets, std::filesystem::path const& to);
