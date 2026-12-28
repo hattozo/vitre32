@@ -20,6 +20,7 @@ extern "C" {
 #include <libudev.h>
 #include <pixman.h>
 #include <wayland-protocols/pointer-constraints-unstable-v1-enum.h>
+#include <wayland-protocols/tablet-v2-enum.h>
 #include <wayland-protocols/ext-image-copy-capture-v1-enum.h>
 #include <wayland-server.h>
 #include <wayland-server-core.h>
@@ -46,6 +47,8 @@ extern "C" {
 #include <wlr/backend/session.h>
 #include <wlr/interfaces/wlr_buffer.h>
 #include <wlr/interfaces/wlr_keyboard.h>
+#include <wlr/interfaces/wlr_tablet_pad.h>
+#include <wlr/interfaces/wlr_tablet_tool.h>
 #include <wlr/render/allocator.h>
 #include <wlr/render/drm_format_set.h>
 #include <wlr/render/pass.h>
@@ -84,6 +87,9 @@ extern "C" {
 #include <wlr/types/wlr_session_lock_v1.h>
 #include <wlr/types/wlr_single_pixel_buffer_v1.h>
 #include <wlr/types/wlr_subcompositor.h>
+#include <wlr/types/wlr_tablet_pad.h>
+#include <wlr/types/wlr_tablet_tool.h>
+#include <wlr/types/wlr_tablet_v2.h>
 #include <wlr/types/wlr_viewporter.h>
 #include <wlr/types/wlr_virtual_keyboard_v1.h>
 #include <wlr/types/wlr_virtual_pointer_v1.h>

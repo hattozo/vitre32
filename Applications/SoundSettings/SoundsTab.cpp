@@ -30,15 +30,22 @@ namespace Vitre {
 static constexpr struct {
     char const* id;
     char const* name;
-    bool isNew { false }; // since Windows XP
+    char const* since { nullptr }; // a version, or all of them
 } s_events[] = {
     { "SystemAsterisk", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Asterisk") },
+    { "ChangeTheme", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Change Theme"), "7" },
     { "Close", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Close program") },
+    { "CriticalBatteryAlarm", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Critical Battery Alarm"), "XP" },
     { "SystemHand", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Critical Stop") },
     { "SystemDefault", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Default Beep") },
+    { "DeviceConnect", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Device Connect"), "XP" },
+    { "DeviceDisconnect", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Device Disconnect"), "XP" },
+    { "DeviceFail", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Device Failed to Connect"), "XP" },
     { "SystemExclamation", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Exclamation") },
     { "SystemExit", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Exit Windows") },
+    { "LowBatteryAlarm", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Low Battery Alarm"), "XP" },
     { "Maximize", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Maximize") },
+    { "MenuCommand", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Menu command"), "XP" },
     { "MenuPopup", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Menu popup") },
     { "Minimize", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Minimize") },
     { "Open", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Open program") },
@@ -48,11 +55,10 @@ static constexpr struct {
     { "SystemStart", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Start Windows") },
     { "EmptyRecycleBin", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Empty Recycle Bin") },
     { "Navigating", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Start Navigation") },
-    { "DeviceConnect", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Device Connect"), true },
-    { "DeviceDisconnect", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Device Disconnect"), true },
-    { "DeviceFail", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Device Failed to Connect"), true },
-    { "SystemNotification", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "System Notification"), true },
-    { "WindowsLogoff", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Windows Logoff"), true },
+    { "SystemNotification", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "System Notification"), "XP" },
+    { "WindowsLogoff", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Windows Logoff"), "XP" },
+    { "WindowsLogon", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Windows Logon"), "XP" },
+    { "WindowsUAC", QT_TRANSLATE_NOOP("Vitre::SoundsTab", "Windows User Account Control"), "Vista" },
 };
 
 static std::filesystem::path OwnSchemes() { return XdgPaths::DataHome() / "Vitre32/SoundSchemes"; }
@@ -75,8 +81,8 @@ SoundsTab::SoundsTab()
     windows->setIcon(0, QIcon::fromTheme(QStringLiteral("application-x-executable")));
     auto* explorer = new QTreeWidgetItem(m_events, { tr("Windows Explorer") });
     explorer->setIcon(0, QIcon::fromTheme(QStringLiteral("system-file-manager")));
-    for (auto const& [id, name, isNew] : s_events) {
-        if (isNew && XdgPaths::Edition() == "2000")
+    for (auto const& [id, name, since] : s_events) {
+        if (since && !XdgPaths::IsSince(since))
             continue;
         auto* item = new QTreeWidgetItem(qstrcmp(id, "EmptyRecycleBin") == 0 || qstrcmp(id, "Navigating") == 0 ? explorer : windows, { tr(name) });
         item->setData(0, Qt::UserRole, QString::fromLatin1(id));
@@ -243,8 +249,9 @@ void SoundsTab::ShowScheme(QString const& name)
     m_files.clear();
     auto const path = name.contains(QLatin1Char('/')) ? std::nullopt : XdgPaths::FindResource("SoundSchemes/" + name.toStdString() + ".ini");
     if (auto const scheme = path ? ConfigFile::Load(*path) : std::nullopt) {
-        for (auto const& event : s_events)
-            m_files[QString::fromLatin1(event.id)] = QString::fromStdString(scheme->Get("Sounds", event.id).value_or(""));
+        // Also those that the list doesn't have, or a saved scheme would lose them.
+        for (auto const& event : scheme->Keys("Sounds"))
+            m_files[QString::fromStdString(event)] = QString::fromStdString(scheme->Get("Sounds", event).value_or(""));
     }
     ShowEvent();
 }
@@ -302,8 +309,8 @@ void SoundsTab::SetFile(QString const& file)
 bool SoundsTab::WriteScheme(QString const& name) const
 {
     ConfigFile scheme;
-    for (auto const& event : s_events)
-        scheme.Set("Sounds", event.id, m_files.value(QString::fromLatin1(event.id)).toStdString());
+    for (auto it = m_files.begin(); it != m_files.end(); ++it)
+        scheme.Set("Sounds", it.key().toStdString(), it.value().toStdString());
     std::error_code ec;
     std::filesystem::create_directories(OwnSchemes(), ec);
     return scheme.Save(OwnFile(name));

@@ -441,7 +441,7 @@ void ShellProtocol::SendToplevelState(wl_resource* resource, wl_resource* handle
 
 // Anything else could listen to all typing, unnoticed. Without a way to tell,
 // everyone may, as on X11.
-static bool IsOwnProgram([[maybe_unused]] wl_client* client)
+bool ShellProtocol::IsOwnProgram([[maybe_unused]] wl_client* client)
 {
 #ifdef __linux__
     pid_t pid = 0;

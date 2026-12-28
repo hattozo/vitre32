@@ -31,6 +31,8 @@ add_executable(WindowServer
     Shadow.cpp
     ShellProtocol.cpp
     SurfaceEffects.cpp
+    Tablets.cpp
+    TestTablet.cpp
     TextCursor.cpp
     TextRenderer.cpp
     Toplevel.cpp

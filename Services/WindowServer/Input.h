@@ -4,6 +4,8 @@
 #include "ButtonTip.h"
 #include "Frame.h"
 #include "Server.h"
+#include "Tablets.h"
+#include "TestTablet.h"
 #include "TextCursor.h"
 #include "Toplevel.h"
 
@@ -76,6 +78,8 @@ public:
     void ClientRequestedResize(Toplevel&, std::uint32_t edges);
 
 private:
+    friend class Tablets;
+
     struct Keyboard {
         wlr_keyboard* keyboard;
         std::set<std::uint32_t> swallowed; // keys whose release clients must not see
@@ -114,6 +118,8 @@ private:
     Target TargetAt(double x, double y) const;
     void Motion(std::uint32_t time);
     void StayOnPixels();
+    void MoveBy(wlr_input_device*, double dx, double dy, std::uint32_t time);
+    void MoveToAbsolute(wlr_input_device*, double x, double y, std::uint32_t time); // 0 to 1, or NAN
     // A device moved, which a game may want to know without the pointer moving.
     // Returns false if the pointer has to stay, and else how far it may go.
     bool Moved(wlr_pointer_motion_event const&, double& dx, double& dy);
@@ -189,6 +195,9 @@ private:
     std::uint32_t m_doubleClickTime { 500 };
     wlr_keyboard m_noKeyboard {}; // stands in while there is no real one
     std::string m_cursorName; // empty while a client sets the cursor
+
+    std::unique_ptr<Tablets> m_tablets;
+    std::unique_ptr<TestTablet> m_testTablet;
 
     Grab m_grab { Grab::None };
     Toplevel* m_grabbed { nullptr };

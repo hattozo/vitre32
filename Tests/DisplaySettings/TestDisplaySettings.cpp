@@ -323,6 +323,35 @@ private Q_SLOTS:
         QVERIFY(Sound::FileFor("SystemDefault", Sound::CurrentScheme()));
     }
 
+    // A saved scheme had only the events of the list, and that lacked the logon.
+    void soundsKeepAllEvents()
+    {
+        auto const file = XdgPaths::DataHome() / "Vitre32/SoundSchemes/Mine.ini";
+        std::filesystem::create_directories(file.parent_path());
+        ConfigFile scheme;
+        scheme.Set("Sounds", "WindowsLogon", "Beep.wav");
+        scheme.Set("Sounds", "MailBeep", "Beep.wav"); // not in the list
+        QVERIFY(scheme.Save(file));
+        ConfigFile settings;
+        settings.Set("Sounds", "Scheme", "Mine");
+        SoundsTab tab;
+        tab.Load(settings);
+        auto* events = tab.findChild<QTreeWidget*>();
+        auto const count = [&](QString const& name) { return events->findItems(name, Qt::MatchExactly | Qt::MatchRecursive).size(); };
+        QCOMPARE(count(QStringLiteral("Windows Logon")), XdgPaths::IsSince("XP") ? 1 : 0);
+        QCOMPARE(count(QStringLiteral("Windows Logoff")), count(QStringLiteral("Windows Logon")));
+        events->setCurrentItem(events->findItems(QStringLiteral("Critical Stop"), Qt::MatchExactly | Qt::MatchRecursive).value(0));
+        for (auto* box : tab.findChildren<QComboBox*>()) {
+            if (auto const index = box->findData(QStringLiteral("Beep.wav")); index >= 0)
+                Q_EMIT box->activated(index);
+        }
+        tab.Save(settings);
+        QCOMPARE(settings.Get("Sounds", "Scheme"), "Current Settings");
+        for (auto const* event : { "WindowsLogon", "MailBeep", "SystemHand" })
+            QVERIFY(Sound::FileFor(event, "Current Settings"));
+        std::filesystem::remove(file);
+    }
+
     // Menus of the taskbar were elsewhere after a screen had moved, as the taskbar
     // itself doesn't notice.
     void panelsKnowWhereTheyAre()

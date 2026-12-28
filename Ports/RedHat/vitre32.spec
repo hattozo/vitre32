@@ -51,6 +51,7 @@ if [ "$1" = 0 ]; then %{_prefix}/lib/Vitre32/SetUpLogin disable || :; fi
 %{_bindir}/vitre32
 %{_bindir}/vitre32-login
 %{_prefix}/lib/systemd/system/vitre32-logon.service
+%{_prefix}/lib/systemd/user/vitre32-session.target
 %{_prefix}/lib/systemd/system/vitre32-boot-screen.service
 %{_prefix}/lib/systemd/system/emergency.service.d/vitre32.conf
 %{_prefix}/lib/systemd/system/rescue.service.d/vitre32.conf

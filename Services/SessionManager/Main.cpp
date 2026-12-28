@@ -223,12 +223,18 @@ public:
         }
         ::waitpid(Start(command), nullptr, 0);
         m_isSet = true;
+        // What systemd starts with each graphical session, such as the drivers of drawing
+        // tablets. It has to know the variables above first.
+        if (IsInstalled("systemctl"))
+            ::waitpid(Start({ "systemctl", "--user", "--no-block", "--quiet", "start", "vitre32-session.target" }), nullptr, 0);
     }
 
     void Restore() const
     {
         if (!m_isSet)
             return;
+        if (IsInstalled("systemctl"))
+            ::waitpid(Start({ "systemctl", "--user", "--no-block", "--quiet", "stop", "vitre32-session.target" }), nullptr, 0);
         std::vector<std::string> set { "dbus-update-activation-environment" };
         std::vector<std::string> unset { "systemctl", "--user", "unset-environment" };
         for (auto const* name : s_names) {

@@ -49,6 +49,7 @@ Input::Input(Server& server)
     m_motion.Connect(m_cursor->events.motion, [this](void* data) {
         auto const* event = static_cast<wlr_pointer_motion_event*>(data);
         m_server.NotifyActivity();
+        m_tablets->MouseMoved();
         m_absolute.reset();
         double dx = event->delta_x;
         double dy = event->delta_y;
@@ -66,20 +67,8 @@ Input::Input(Server& server)
     m_motionAbsolute.Connect(m_cursor->events.motion_absolute, [this](void* data) {
         auto const* event = static_cast<wlr_pointer_motion_absolute_event*>(data);
         m_server.NotifyActivity();
-        double x = 0;
-        double y = 0;
-        wlr_cursor_absolute_to_layout_coords(m_cursor, &event->pointer->base, event->x, event->y, &x, &y);
-        auto const before = std::exchange(m_absolute, std::pair { x, y }).value_or(std::pair { m_cursor->x, m_cursor->y });
-        double dx = x - before.first;
-        double dy = y - before.second;
-        if (!Moved({ .pointer = event->pointer, .time_msec = event->time_msec, .delta_x = dx, .delta_y = dy, .unaccel_dx = dx, .unaccel_dy = dy }, dx, dy))
-            return;
-        if (m_constraint)
-            wlr_cursor_move(m_cursor, &event->pointer->base, dx, dy);
-        else
-            wlr_cursor_warp_absolute(m_cursor, &event->pointer->base, event->x, event->y);
-        Motion(event->time_msec);
-        m_textCursor.Update();
+        m_tablets->MouseMoved();
+        MoveToAbsolute(&event->pointer->base, event->x, event->y, event->time_msec);
     });
     m_button.Connect(m_cursor->events.button, [this](void* data) { ButtonEvent(*static_cast<wlr_pointer_button_event*>(data)); });
     m_axis.Connect(m_cursor->events.axis, [this](void* data) {
@@ -102,7 +91,11 @@ Input::Input(Server& server)
     m_constraints = wlr_pointer_constraints_v1_create(server.Display());
     m_newConstraint.Connect(m_constraints->events.new_constraint, [this](void*) { UpdateConstraint(); });
     m_pointerFocus.Connect(m_seat->pointer_state.events.focus_change, [this](void*) { UpdateConstraint(); });
-    m_keyboardFocus.Connect(m_seat->keyboard_state.events.focus_change, [this](void*) { UpdateConstraint(); });
+    m_keyboardFocus.Connect(m_seat->keyboard_state.events.focus_change, [this](void* data) {
+        m_tablets->KeyboardFocusChanged(static_cast<wlr_seat_keyboard_focus_change_event*>(data)->new_surface);
+        UpdateConstraint();
+    });
+    m_tablets = std::make_unique<Tablets>(server, *this);
 
     m_requestCursor.Connect(m_seat->events.request_set_cursor, [this](void* data) {
         auto const* event = static_cast<wlr_seat_pointer_request_set_cursor_event*>(data);
@@ -116,7 +109,8 @@ Input::Input(Server& server)
     auto* shapes = wlr_cursor_shape_manager_v1_create(server.Display(), 1);
     m_requestCursorShape.Connect(shapes->events.request_set_shape, [this](void* data) {
         auto const* event = static_cast<wlr_cursor_shape_manager_v1_request_set_shape_event*>(data);
-        if (m_grab != Grab::None || m_seat->drag || event->seat_client != m_seat->pointer_state.focused_client)
+        bool const isPen = event->device_type == WLR_CURSOR_SHAPE_MANAGER_V1_DEVICE_TYPE_TABLET_TOOL;
+        if (m_grab != Grab::None || m_seat->drag || !(isPen ? m_tablets->OwnsCursor(event->seat_client) : event->seat_client == m_seat->pointer_state.focused_client))
             return;
         m_cursorName.clear();
         ShowCursor(wlr_cursor_shape_v1_name(event->shape));
@@ -134,7 +128,10 @@ Input::Input(Server& server)
         auto const* event = static_cast<wlr_seat_request_start_drag_event*>(data);
         if (wlr_seat_validate_pointer_grab_serial(m_seat, event->origin, event->serial))
             wlr_seat_start_pointer_drag(m_seat, event->drag, event->serial);
-        else
+        else if (event->drag->seat_client && m_tablets->IsDownIn(event->drag->seat_client)) {
+            m_tablets->HandOver(true);
+            wlr_seat_start_pointer_drag(m_seat, event->drag, event->serial);
+        } else
             wlr_data_source_destroy(event->drag->source);
     });
     // The program under the pointer answers whether it takes the data only after
@@ -175,6 +172,9 @@ Input::Input(Server& server)
 
 Input::~Input()
 {
+    m_testTablet.reset();
+    m_tablets.reset();
+    m_keyboardFocus.Disconnect();
     m_tip.reset();
     wl_event_source_remove(m_dragTimer);
     wl_event_source_remove(m_cycleTimer);
@@ -192,8 +192,39 @@ Input::~Input()
     wlr_cursor_destroy(m_cursor);
 }
 
+void Input::MoveToAbsolute(wlr_input_device* device, double atX, double atY, std::uint32_t time)
+{
+    double x = 0;
+    double y = 0;
+    wlr_cursor_absolute_to_layout_coords(m_cursor, device, atX, atY, &x, &y);
+    auto const before = std::exchange(m_absolute, std::pair { x, y }).value_or(std::pair { m_cursor->x, m_cursor->y });
+    double dx = x - before.first;
+    double dy = y - before.second;
+    if (!Moved({ .pointer = nullptr, .time_msec = time, .delta_x = dx, .delta_y = dy, .unaccel_dx = dx, .unaccel_dy = dy }, dx, dy))
+        return;
+    if (m_constraint)
+        wlr_cursor_move(m_cursor, device, dx, dy);
+    else
+        wlr_cursor_warp_absolute(m_cursor, device, atX, atY);
+    Motion(time);
+    m_textCursor.Update();
+}
+
+// Of a mouse that belongs to a tablet
+void Input::MoveBy(wlr_input_device* device, double dx, double dy, std::uint32_t time)
+{
+    m_absolute.reset();
+    if (!Moved({ .pointer = nullptr, .time_msec = time, .delta_x = dx, .delta_y = dy, .unaccel_dx = dx, .unaccel_dy = dy }, dx, dy))
+        return;
+    wlr_cursor_move(m_cursor, device, dx, dy);
+    Motion(time);
+    m_textCursor.Update();
+}
+
 void Input::EnableVirtualDevices()
 {
+    if (auto const* pipe = std::getenv("VITRE_TEST_TABLET"))
+        m_testTablet = std::make_unique<TestTablet>(wl_display_get_event_loop(m_server.Display()), pipe, [this](wlr_input_device* device) { AddDevice(device); });
     auto* pointers = wlr_virtual_pointer_manager_v1_create(m_server.Display());
     m_newVirtualPointer.Connect(pointers->events.new_virtual_pointer, [this](void* data) {
         AddDevice(&static_cast<wlr_virtual_pointer_v1_new_pointer_event*>(data)->new_pointer->pointer.base);
@@ -221,6 +252,10 @@ void Input::AddDevice(wlr_input_device* device)
         lid.destroy.Connect(device->events.destroy, [this, device](void*) {
             std::erase_if(m_switches, [&](auto const& other) { return other->device == device; });
         });
+        return;
+    }
+    if (device->type == WLR_INPUT_DEVICE_TABLET || device->type == WLR_INPUT_DEVICE_TABLET_PAD) {
+        m_tablets->Add(device);
         return;
     }
     if (device->type != WLR_INPUT_DEVICE_POINTER)
@@ -1076,6 +1111,8 @@ void Input::Motion(std::uint32_t time)
         }
     }
 
+    if (m_tablets->IsInProgram())
+        return;
     if (m_server.Lock().IsLocked())
         m_server.Lock().PointerMoved(x, y);
     auto const target = TargetAt(x, y);
@@ -1500,10 +1537,16 @@ void Input::CancelEverything()
     if (wlr_seat_keyboard_has_grab(m_seat))
         wlr_seat_keyboard_end_grab(m_seat);
     ReleaseButtons(m_seat);
+    m_tablets->Cancel();
 }
 
 void Input::ClientRequestedMove(Toplevel& toplevel)
 {
+    if (m_tablets->IsDownIn(toplevel)) {
+        m_tablets->HandOver(false);
+        BeginMove(toplevel);
+        return;
+    }
     if (!ClientHoldsPointer(toplevel))
         return;
     ReleaseButtons(m_seat);
@@ -1512,6 +1555,11 @@ void Input::ClientRequestedMove(Toplevel& toplevel)
 
 void Input::ClientRequestedResize(Toplevel& toplevel, std::uint32_t edges)
 {
+    if (m_tablets->IsDownIn(toplevel)) {
+        m_tablets->HandOver(false);
+        BeginResize(toplevel, edges);
+        return;
+    }
     if (!ClientHoldsPointer(toplevel))
         return;
     ReleaseButtons(m_seat);

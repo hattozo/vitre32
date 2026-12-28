@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# SessionManager starts this once programs can open windows, and stops it at the end.
+[Unit]
+Description=Vitre32 session
+BindsTo=graphical-session.target
+Wants=graphical-session-pre.target
+After=graphical-session-pre.target
