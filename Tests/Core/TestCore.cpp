@@ -3,6 +3,7 @@
 
 #include <LibVitreCore/NextSession.h>
 #include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/PenSettings.h>
 #include <LibVitreCore/DesktopEntry.h>
 #include <LibVitreCore/PortablePty.h>
 #include <LibVitreCore/ProcessList.h>
@@ -514,4 +515,23 @@ TEST(ChangesTheVersionLater)
     settings.Set("Desktop", "Wallpaper", "/home/x/own.png");
     Vitre::NextSession::SwitchEdition(settings, "2000", "Rose");
     CHECK(settings.Get("Desktop", "Wallpaper") == "/home/x/own.png");
+}
+
+TEST(PenSettingsStayInTheirLimits)
+{
+    auto pen = PenSettings::From(ConfigFile::Parse("[Tablet]\nTipFeel=99\nLowerButton=Scroll\nUpperButton=Rubbish\nLeft=80\nRight=20\nFlickRight=Copy\n"));
+    CHECK(pen.tipFeel == 6);
+    CHECK(pen.lower == PenSettings::Button::Scroll && pen.upper == PenSettings::Button::MiddleClick);
+    CHECK(pen.left == 0 && pen.right == 100);
+    CHECK(pen.flicks[2] == PenSettings::Flick::Copy);
+    // Only what is not the default is written, and what became it goes away.
+    ConfigFile file = ConfigFile::Parse("[Tablet]\nTilt=2\nMouseMode=true\n");
+    pen = PenSettings::From(file);
+    pen.tilt = 0;
+    pen.screen = "DP-2";
+    pen.WriteTo(file);
+    CHECK(!file.Get("Tablet", "Tilt") && file.Get("Tablet", "MouseMode") == "true" && file.Get("Tablet", "Screen") == "DP-2");
+    CHECK(file.Keys("Tablet").size() == 2);
+    CHECK(PenSettings::Pressure(0.5, PenSettings::s_normalFeel) == 0.5);
+    CHECK(PenSettings::Pressure(0.5, 0) > 0.6 && PenSettings::Pressure(0.5, 6) < 0.3 && PenSettings::Pressure(1, 6) == 1);
 }

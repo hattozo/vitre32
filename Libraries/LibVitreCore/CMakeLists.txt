@@ -8,6 +8,7 @@ add_library(LibVitreCore STATIC
     LogonMessage.cpp
     PortablePty.cpp
     Sound.cpp
+    PenSettings.cpp
     ProcessList$<IF:$<PLATFORM_ID:Linux>,Linux,Ps>.cpp
     SysInfo${VITRE_SYSINFO_IMPL}.cpp
     WinePrefixes.cpp

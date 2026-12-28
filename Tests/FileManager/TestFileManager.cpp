@@ -3,6 +3,9 @@
 #include <LibVitreExplorer/DialogFrame.h>
 #include <LibVitreExplorer/Favorites.h>
 #include <LibVitreExplorer/FileTable.h>
+#include <LibVitreExplorer/VistaViews.h>
+#include <LibVitreQtTheme/ThemeWatcher.h>
+#include <QStandardItemModel>
 #include <LibVitreExplorer/LibraryBar.h>
 #include <LibVitreShell/FileDialog.h>
 #include <LibVitreShell/ProgramAliases.h>
@@ -695,6 +698,42 @@ private Q_SLOTS:
         view->clearSelection();
         trigger(QStringLiteral("Copy as Path"));
         QCOMPARE(QApplication::clipboard()->text(), Path("marked"));
+    }
+
+    // For pens: a tap on the box adds a file to those that are selected.
+    void CheckBoxesSelect()
+    {
+        if (!XdgPaths::IsSince("Vista"))
+            QSKIP("only since Windows Vista");
+        auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+        settings.Set("FileManager", "CheckBoxes", "true");
+        QVERIFY(settings.Save(XdgPaths::SettingsFile()));
+        Q_EMIT ThemeWatcher::Instance().Changed();
+        QStandardItemModel model;
+        for (auto const* name : { "one", "two", "three" })
+            model.appendRow(new QStandardItem(QString::fromLatin1(name)));
+        FileTable table;
+        VistaIcons icons;
+        icons.SetSize(VistaIcons::Size::Large);
+        for (auto* view : { static_cast<QAbstractItemView*>(&table), static_cast<QAbstractItemView*>(&icons) }) {
+            view->setModel(&model);
+            view->setSelectionMode(QAbstractItemView::ExtendedSelection);
+            view->resize(600, 400);
+            view->show();
+            QVERIFY(QTest::qWaitForWindowExposed(view));
+            auto const tap = [&](int row) { QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, view->visualRect(model.index(row, 0)).topLeft() + QPoint(9, 9)); };
+            tap(0);
+            tap(2);
+            QCOMPARE(view->selectionModel()->selectedRows().size(), 2);
+            tap(0);
+            QCOMPARE(view->selectionModel()->selectedRows(), QModelIndexList { model.index(2, 0) });
+            // Beside the box, a click is one as always.
+            QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, view->visualRect(model.index(1, 0)).topLeft() + QPoint(40, 9));
+            QCOMPARE(view->selectionModel()->selectedRows(), QModelIndexList { model.index(1, 0) });
+        }
+        settings.Remove("FileManager", "CheckBoxes");
+        QVERIFY(settings.Save(XdgPaths::SettingsFile()));
+        Q_EMIT ThemeWatcher::Instance().Changed();
     }
 
     void showsDetails()

@@ -342,6 +342,10 @@ QList<ControlPages::Applet> ControlPages::Applets() const
         { "hardware", tr("Devices and Printers"), QIcon::fromTheme(QStringLiteral("devices-and-printers"), icon("printer")), self->Page("DevicesAndPrinters"), { { tr("View devices and printers"), self->Page("DevicesAndPrinters") } } },
         { "hardware", tr("Power Options"), icon("power-options"), self->Page("PowerOptions"), { { tr("Choose a power plan"), self->Page("PowerOptions") } } },
         { "hardware", tr("Mouse"), icon("preferences-desktop-mouse"), run("MouseSettings"), { { tr("Button settings"), run("MouseSettings") }, { tr("Change the mouse pointer display or speed"), run("MouseSettings") } } },
+        { "hardware", isSeven ? tr("Pen and Touch") : tr("Pen and Input Devices"), icon("pen-options"), run("TabletSettings", "pen"),
+            { { tr("Change tablet pen settings"), run("TabletSettings", "pen") }, { tr("Change how flicks work"), run("TabletSettings", "pen", "flicks") } } },
+        { "hardware", tr("Tablet Properties"), icon("input-tablet"), run("TabletSettings"),
+            { { tr("Choose what the buttons of the pen do"), run("TabletSettings") }, { tr("Choose which screen the tablet reaches"), run("TabletSettings", "mapping") } } },
         { "hardware", tr("Keyboard"), icon("preferences-desktop-keyboard"), run("Applets", "keyboard"), { { tr("Change how the keyboard works"), run("Applets", "keyboard") } } },
         { "hardware", tr("Sound"), icon("preferences-desktop-sound"), run("SoundSettings"), { { tr("Adjust system volume"), run("VolumeMixer") }, { tr("Change system sounds"), run("SoundSettings") } } },
         { "hardware", tr("Device Manager"), icon("device-manager"), run("DeviceManager"), { { tr("View hardware and devices"), run("DeviceManager"), true } } },
@@ -380,7 +384,7 @@ QList<ControlPages::Applet> ControlPages::Applets() const
         }
     }
     // What other programs bring along
-    static constexpr std::array own { "DisplaySettings", "TaskbarSettings", "Fonts", "MouseSettings", "KeyboardSettings", "NetworkConnections", "UserAccounts", "PackageManager", "DefaultPrograms", "ClockSettings", "RegionalOptions", "SoundSettings", "VolumeMixer", "AccessibilityOptions", "SystemProperties", "SystemMonitor", "PowerOptions", "DeviceManager", "PerformanceOptions", "GameControllers", "IndexingOptions", "BootScreen" };
+    static constexpr std::array own { "DisplaySettings", "TaskbarSettings", "Fonts", "MouseSettings", "TabletSettings", "KeyboardSettings", "NetworkConnections", "UserAccounts", "PackageManager", "DefaultPrograms", "ClockSettings", "RegionalOptions", "SoundSettings", "VolumeMixer", "AccessibilityOptions", "SystemProperties", "SystemMonitor", "PowerOptions", "DeviceManager", "PerformanceOptions", "GameControllers", "IndexingOptions", "BootScreen" };
     for (auto const& entry : m_launcher.Entries()) {
         auto const id = QString::fromStdString(entry.id);
         if (!entry.IsInControlPanel() || std::any_of(own.begin(), own.end(), [&](char const* name) { return id.contains(QLatin1String("vitre32.") + QLatin1String(name)); }))

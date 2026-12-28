@@ -1,0 +1,5 @@
+add_executable(TabletSettings Main.cpp MappingTab.cpp PenPages.cpp PenPicture.cpp TabletTabs.cpp)
+set_target_properties(TabletSettings PROPERTIES AUTOMOC ON)
+target_link_libraries(TabletSettings PRIVATE LibVitreShell LibVitreWayland LibVitreSettings Qt6::Widgets)
+install(TARGETS TabletSettings RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
+vitre_add_desktop_entry(TabletSettings)

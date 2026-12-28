@@ -90,6 +90,7 @@ protected:
             return;
         }
         // Straight down at one side, and slanted at the other
+        painter.setOpacity(views.first()->Opacity());
         for (int i = 0; i < tail; ++i) {
             int const y = area.bottom() + 1 + i;
             int const from = isLeft ? left : left + i;
@@ -128,6 +129,7 @@ private:
         painter.setPen(Qt::NoPen);
         painter.setBrush(QColor(0, 0, 0, 24));
         for (auto const* view : views) {
+            painter.setOpacity(view->Opacity());
             QPainterPath path;
             path.addRoundedRect(view->geometry(), 7, 7);
             if (hasTail && view == views.first()) {
@@ -236,7 +238,7 @@ void NotificationStack::Show(Notification const& notification)
         return;
     }
     for (auto* view : m_surface->views) {
-        if (view->Content().id == notification.id) {
+        if (view->Content().id == notification.id && !view->IsLeaving()) {
             view->SetContent(notification);
             return;
         }
@@ -265,17 +267,37 @@ void NotificationStack::Remove(uint id)
     m_notifications.removeAt(index);
     if (!m_surface)
         return;
+    if (NotificationView::FadesOut()) {
+        for (auto* view : QList(m_surface->views)) {
+            if (view->Content().id != id || view->IsLeaving())
+                continue;
+            connect(view, &NotificationView::Left, this, [this, view] { TakeAway(view); }, Qt::QueuedConnection);
+            view->Leave();
+        }
+        return;
+    }
     if (m_notifications.isEmpty()) {
         delete m_surface;
         return;
     }
     for (auto* view : QList(m_surface->views)) {
-        if (view->Content().id == id) {
-            m_surface->views.removeOne(view);
-            view->hide();
-            view->deleteLater();
-        }
+        if (view->Content().id == id)
+            TakeAway(view);
     }
+}
+
+void NotificationStack::TakeAway(NotificationView* view)
+{
+    // Another surface may have taken the place of the one that it was on.
+    if (!m_surface || !m_surface->views.removeOne(view))
+        return;
+    if (m_surface->views.isEmpty() && m_notifications.isEmpty()) {
+        m_surface->deleteLater();
+        m_surface = nullptr;
+        return;
+    }
+    view->hide();
+    view->deleteLater();
     Arrange();
 }
 

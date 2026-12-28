@@ -281,3 +281,149 @@ TEST(ProgramsDragWithAPen)
     CHECK(client.WaitFor([&] { return listener.surface == window.surface; }));
     pen.Do("out");
 }
+
+namespace {
+
+// Writes [Tablet] and waits until the compositor has read it.
+void Choose(Client& client, std::initializer_list<std::pair<char const*, char const*>> values)
+{
+    ConfigFile settings;
+    for (auto const& [key, value] : values)
+        settings.Set("Tablet", key, value);
+    CHECK(settings.Save(XdgPaths::SettingsFile()));
+    int const before = client.themeChanges;
+    vitre_shell_v1_reload_theme(client.shell);
+    CHECK(client.WaitFor([&] { return client.themeChanges > before; }));
+}
+
+int lastButton = 0;
+double scrolled = 0;
+
+// The buttons themselves, which the client only counts
+void WatchButtons(Client& client)
+{
+    static wl_pointer_listener const events = {
+        .enter = [](void*, wl_pointer*, std::uint32_t, wl_surface*, wl_fixed_t, wl_fixed_t) {},
+        .leave = [](void*, wl_pointer*, std::uint32_t, wl_surface*) {},
+        .motion = [](void*, wl_pointer*, std::uint32_t, wl_fixed_t, wl_fixed_t) {},
+        .button = [](void*, wl_pointer*, std::uint32_t, std::uint32_t, std::uint32_t button, std::uint32_t state) {
+            if (state == WL_POINTER_BUTTON_STATE_PRESSED)
+                lastButton = int(button); },
+        .axis = [](void*, wl_pointer*, std::uint32_t, std::uint32_t, wl_fixed_t by) { scrolled += wl_fixed_to_double(by); },
+        .frame = [](void*, wl_pointer*) {},
+        .axis_source = [](void*, wl_pointer*, std::uint32_t) {},
+        .axis_stop = [](void*, wl_pointer*, std::uint32_t, std::uint32_t) {},
+        .axis_discrete = [](void*, wl_pointer*, std::uint32_t, std::int32_t) {},
+        .axis_value120 = nullptr,
+        .axis_relative_direction = nullptr,
+    };
+    wl_pointer_add_listener(wl_seat_get_pointer(client.seat), &events, nullptr);
+    lastButton = 0;
+    scrolled = 0;
+    client.Sync();
+}
+
+}
+
+TEST(ButtonsOfPensAreChosen)
+{
+    Client client;
+    client.StartInput();
+    WatchButtons(client);
+    TestWindow window(client, "Buttons", Green);
+    Choose(client, { { "LowerButton", "MiddleClick" }, { "UpperButton", "Scroll" } });
+    Pen pen { client };
+    pen.Do("in");
+    pen.Move(X + 40, Y + 30);
+    pen.Do("button " + std::to_string(BTN_STYLUS) + " 1");
+    pen.Do("button " + std::to_string(BTN_STYLUS) + " 0");
+    CHECK(client.WaitFor([&] { return lastButton == BTN_MIDDLE; }));
+    pen.Do("button " + std::to_string(BTN_STYLUS2) + " 1");
+    pen.Move(X + 40, Y + 60);
+    pen.Do("button " + std::to_string(BTN_STYLUS2) + " 0");
+    CHECK(client.WaitFor([&] { return std::abs(scrolled + 30) < 0.5; }));
+    Choose(client, { { "LowerButton", "Nothing" } });
+    int const before = client.clicks;
+    pen.Do("button " + std::to_string(BTN_STYLUS) + " 1");
+    pen.Do("button " + std::to_string(BTN_STYLUS) + " 0");
+    client.Sync();
+    CHECK(client.clicks == before);
+    pen.Do("out");
+    Choose(client, {});
+}
+
+TEST(TabletsReachWhatIsChosen)
+{
+    Client client;
+    client.StartInput();
+    TestWindow window(client, "Reach", Green);
+    auto const isAt = [&](int x, int y) { return client.WaitFor([&] { return client.pointerSurface == window.surface && std::abs(client.pointerX - x) < 0.6 && std::abs(client.pointerY - y) < 0.6; }); };
+    Pen pen { client };
+    Choose(client, { { "LeftHanded", "true" } });
+    pen.Do("in");
+    pen.Move(1280 - X - 40, 720 - Y - 30);
+    CHECK(isAt(40, 30));
+    // Only the left half of it
+    Choose(client, { { "Right", "50" } });
+    pen.Move((X + 50) / 2, Y + 30);
+    CHECK(isAt(50, 30));
+    // As a mouse, it begins where the pointer is.
+    Choose(client, { { "MouseMode", "true" } });
+    pen.Do("out");
+    pen.Do("in");
+    pen.Move(100, 100);
+    pen.Move(110, 105);
+    CHECK(isAt(60, 35));
+    pen.Do("out");
+    Choose(client, {});
+}
+
+TEST(PensWaitForFlicksAndForBeingHeld)
+{
+    Client client;
+    client.StartInput();
+    WatchButtons(client);
+    TestWindow window(client, "Flicks", Green);
+    CHECK(client.WaitFor([&] { return client.keyboardSurface == window.surface; }));
+    Choose(client, { { "PressAndHold", "true" }, { "HoldSpeed", "0" }, { "Flicks", "true" } });
+    Pen pen { client };
+    pen.Do("in");
+    pen.Move(X + 100, Y + 100);
+    int before = client.clicks;
+    pen.Do("tip 1");
+    CHECK(client.clicks == before); // not yet
+    pen.Do("tip 0");
+    CHECK(client.WaitFor([&] { return client.clicks == before + 1 && lastButton == BTN_LEFT; }));
+    pen.Do("wait 1000");
+    pen.Do("tip 1");
+    ::usleep(450000);
+    pen.Do("tip 0");
+    CHECK(client.WaitFor([&] { return client.clicks == before + 2 && lastButton == BTN_RIGHT; }));
+    // Quickly down, and back
+    pen.Do("wait 1000");
+    scrolled = 0;
+    pen.Do("tip 1");
+    pen.Move(X + 101, Y + 130);
+    pen.Move(X + 101, Y + 160);
+    pen.Do("tip 0");
+    CHECK(client.WaitFor([&] { return scrolled > 50; }));
+    CHECK(client.clicks == before + 2);
+    client.keys.clear();
+    pen.Move(X + 200, Y + 100);
+    pen.Do("wait 1000");
+    pen.Do("tip 1");
+    pen.Move(X + 140, Y + 100);
+    pen.Do("tip 0");
+    CHECK(client.WaitFor([&] { return client.keys == std::vector<std::uint32_t> { KEY_LEFT }; }));
+    // Slowly, it drags from where it began.
+    before = client.clicks;
+    pen.Move(X + 100, Y + 100);
+    pen.Do("wait 1000");
+    pen.Do("tip 1");
+    pen.Do("wait 500");
+    pen.Move(X + 150, Y + 100);
+    CHECK(client.WaitFor([&] { return client.clicks == before + 1 && std::abs(client.pointerX - 150) < 0.6; }));
+    pen.Do("tip 0");
+    pen.Do("out");
+    Choose(client, {});
+}

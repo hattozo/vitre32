@@ -149,6 +149,12 @@ void SessionLock::AddSurface(wlr_session_lock_surface_v1* handle)
         // Not if it was dark before: then another user comes next.
         if (!m_beganInTheDark && !m_server.GetCurtain().IsReturning())
             m_server.GetCurtain().Open();
+    });
+    // The scene has the first picture only now, so the pointer was not above it before.
+    surface->commit.Connect(handle->surface->events.commit, [this, surface, handle](void*) {
+        if (!handle->surface->mapped)
+            return;
+        surface->commit.Disconnect();
         m_server.GetInput().Refresh();
     });
     surface->destroy.Connect(handle->events.destroy, [this, surface](void*) {

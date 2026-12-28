@@ -1,5 +1,6 @@
 # What Explorer of Windows Vista and 7 is made of, also for the file dialog of all programs
 add_library(LibVitreExplorer STATIC
+    CheckBoxes.cpp
     DialogFrame.cpp
     FileTable.cpp
     GroupedFiles.cpp

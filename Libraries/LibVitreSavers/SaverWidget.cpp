@@ -39,6 +39,8 @@ void SaverWidget::Cover()
     show();
     setFocus();
     grabKeyboard(); // whatever has the focus below it
+    // Qt only looks at the pointer of a widget that comes later once the mouse moves.
+    window()->setCursor(Qt::BlankCursor);
 }
 
 bool SaverWidget::eventFilter(QObject* object, QEvent* event)
@@ -53,6 +55,8 @@ void SaverWidget::End()
     if (m_use != Use::Screen || std::exchange(m_hasEnded, true))
         return;
     releaseKeyboard();
+    if (parentWidget())
+        window()->unsetCursor();
     m_timer.stop();
     Q_EMIT Ended();
 }

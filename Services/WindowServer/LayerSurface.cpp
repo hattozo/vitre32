@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "LayerSurface.h"
 
+#include "Input.h"
 #include "Output.h"
 #include "Popup.h"
 
@@ -44,11 +45,16 @@ LayerSurface::LayerSurface(Server& server, wlr_layer_surface_v1* surface)
             wlr_scene_node_reparent(&m_scene->tree->node, m_server.LayerTree(LayerFor(state.layer)));
         if (m_surface->initial_commit || state.committed)
             Arrange();
+        // It may be below the pointer now, which it wants to hide or to change. As it is
+        // mapped, the scene does not have its picture yet.
+        if (std::exchange(m_isNew, false))
+            m_server.GetInput().Refresh();
     });
     m_map.Connect(surface->surface->events.map, [this](void*) {
         Arrange();
         if (TakesKeyboardExclusively())
             m_server.FocusLayer(this);
+        m_isNew = true;
     });
     m_unmap.Connect(surface->surface->events.unmap, [this](void*) {
         m_server.LayerUnmapped(this);

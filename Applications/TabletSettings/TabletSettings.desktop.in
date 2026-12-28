@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Tablet Properties
+Comment=Customizes your drawing tablet and its pen
+Exec=@VITRE_EXEC@
+Icon=input-tablet
+Categories=Settings;
+StartupWMClass=org.vitre32.TabletSettings
+OnlyShowIn=Vitre32;
+NoDisplay=true

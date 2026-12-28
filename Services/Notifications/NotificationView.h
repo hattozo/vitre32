@@ -41,6 +41,9 @@ public:
     double Opacity() const { return m_opacity; }
     // Of Windows XP, which has a picture for the button that closes it
     static bool IsXp();
+    static bool FadesOut(); // in Windows XP, whatever ends it
+    void Leave(); // Left() follows
+    bool IsLeaving() const { return m_isLeaving; }
     // Its balloons are those of Windows XP with other colors.
     static bool IsVista();
     // Those of Windows 7 have a black outline, a shadow and a button with a wrench.
@@ -56,6 +59,7 @@ public:
 Q_SIGNALS:
     void Resized();
     void Faded();
+    void Left();
     void Expired();
     void Dismissed();
     void Invoked(QString const& action); // empty for the default one
@@ -81,6 +85,7 @@ private:
     int RestingHeight() const; // without the pointer over it
     void AnimateTo(int height);
     void Paint(QPainter&);
+    static bool IsFading();
     void StartTimer();
     void FadeTo(double opacity, int duration);
 
@@ -90,6 +95,7 @@ private:
     QVariantAnimation m_animation;
     QVariantAnimation m_fade;
     double m_opacity { 1 };
+    bool m_isLeaving { false };
     bool m_expanded { false };
     int m_tail { -1 };
     bool m_wrenchPressed { false };

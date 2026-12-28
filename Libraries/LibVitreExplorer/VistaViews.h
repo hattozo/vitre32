@@ -42,6 +42,7 @@ public:
     explicit IconCells(QAbstractItemView&);
     Measures const& Now() const;
     void Set(VistaIcons::Size size) { m_size = size; }
+    QRect CheckBoxOf(QRect const& item) const;
     QSize sizeHint(QStyleOptionViewItem const&, QModelIndex const&) const override;
     void paint(QPainter*, QStyleOptionViewItem const&, QModelIndex const&) const override;
     void updateEditorGeometry(QWidget*, QStyleOptionViewItem const&, QModelIndex const&) const override;

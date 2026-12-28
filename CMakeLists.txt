@@ -84,6 +84,7 @@ foreach(component
         Applications/MediaPlayer
         Applications/MissingParts
         Applications/MouseSettings
+        Applications/TabletSettings
         Applications/Notepad
         Applications/WordPad
         Applications/PackageManager

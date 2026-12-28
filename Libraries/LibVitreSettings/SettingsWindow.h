@@ -46,6 +46,7 @@ public:
 
     void AddTab(SettingsTab*, QString const& title, QString const& id);
     void OpenTab(QString const& id);
+    void SetHeader(QWidget*); // above the pages
     // Its size with the letters of the versions before. In Windows Vista, everything
     // grows with the letters, unless the window has the old ones. Call it before
     // adding pages.

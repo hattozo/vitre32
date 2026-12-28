@@ -24,7 +24,7 @@ public:
     ShellProtocol(ShellProtocol const&) = delete;
     ShellProtocol& operator=(ShellProtocol const&) = delete;
 
-    static bool IsOwnProgram(wl_client*); // of Vitre32
+    static bool IsOwnProgram(wl_client*, char const* except = nullptr); // of Vitre32
 
     void WorkspaceChanged();
     void ThemeChanged();

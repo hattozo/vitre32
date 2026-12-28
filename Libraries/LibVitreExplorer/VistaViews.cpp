@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "VistaViews.h"
 
+#include "CheckBoxes.h"
+
 #include "VistaBars.h"
 
 #include <LibVitreQtTheme/QtCanvas.h>
@@ -91,24 +93,35 @@ static QStringList Lines(QFontMetrics const& metrics, QString const& text, int w
     return lines;
 }
 
+// In the corner, or before a small icon
+QRect IconCells::CheckBoxOf(QRect const& item) const
+{
+    int const y = m_size == VistaIcons::Size::Small ? (Now().cell.height() - CheckBoxes::Size) / 2 : 3;
+    return { item.x() + 4, item.y() + y, CheckBoxes::Size, CheckBoxes::Size };
+}
+
 void IconCells::paint(QPainter* painter, QStyleOptionViewItem const& option, QModelIndex const& index) const
 {
     auto const& now = Now();
     QRect const cell(option.rect.topLeft(), now.cell);
+    bool const hasBox = CheckBoxes::AreOn();
+    int const besideBox = hasBox && m_size == VistaIcons::Size::Small ? CheckBoxes::Space : 0;
     bool const isSelected = option.state & QStyle::State_Selected;
     auto const text = index.data(Qt::DisplayRole).toString();
     QFontMetrics const metrics(option.font);
     int const lineHeight = 15;
-    auto const lines = Lines(metrics, text, now.isBeside ? cell.width() - now.icon - 14 : cell.width() - 6, isSelected && !now.isBeside ? 6 : now.lines);
+    auto const lines = Lines(metrics, text, now.isBeside ? cell.width() - now.icon - 14 - besideBox : cell.width() - 6, isSelected && !now.isBeside ? 6 : now.lines);
     auto area = cell.adjusted(1, 1, -1, -1);
     if (!now.isBeside)
         area.setHeight(now.icon + 9 + std::max(1, int(lines.size())) * lineHeight + 4);
     else if (m_size == VistaIcons::Size::Small)
-        area.setWidth(std::min(area.width(), now.icon + 12 + metrics.horizontalAdvance(lines.first()) + 4));
+        area.setWidth(std::min(area.width(), now.icon + 12 + besideBox + metrics.horizontalAdvance(lines.first()) + 4));
     DrawVistaSelection(*painter, area, isSelected, option.state & QStyle::State_MouseOver, option.state & QStyle::State_Active);
 
-    QRect const icon(now.isBeside ? cell.x() + 4 : cell.x() + (cell.width() - now.icon) / 2, now.isBeside ? cell.y() + (cell.height() - now.icon) / 2 : cell.y() + 5, now.icon, now.icon);
+    QRect const icon(now.isBeside ? cell.x() + 4 + besideBox : cell.x() + (cell.width() - now.icon) / 2, now.isBeside ? cell.y() + (cell.height() - now.icon) / 2 : cell.y() + 5, now.icon, now.icon);
     PaintIcon(*painter, icon, index);
+    if (hasBox && (isSelected || option.state & QStyle::State_MouseOver))
+        CheckBoxes::Paint(*painter, CheckBoxOf(cell), option, isSelected);
     painter->setFont(option.font);
     painter->setPen(Qt::black);
     bool const isClassic = IsClassicExplorer();
@@ -153,7 +166,7 @@ void IconCells::updateEditorGeometry(QWidget* editor, QStyleOptionViewItem const
     auto const& now = Now();
     int const height = editor->sizeHint().height();
     if (now.isBeside)
-        editor->setGeometry(option.rect.x() + now.icon + 8, option.rect.y() + (m_size == VistaIcons::Size::Small ? 0 : 6), now.cell.width() - now.icon - 10, m_size == VistaIcons::Size::Small ? now.cell.height() : height);
+        editor->setGeometry(option.rect.x() + now.icon + 8 + (CheckBoxes::AreOn() && m_size == VistaIcons::Size::Small ? CheckBoxes::Space : 0), option.rect.y() + (m_size == VistaIcons::Size::Small ? 0 : 6), now.cell.width() - now.icon - 10, m_size == VistaIcons::Size::Small ? now.cell.height() : height);
     else
         editor->setGeometry(option.rect.x(), option.rect.y() + now.icon + 8, now.cell.width(), height);
 }
@@ -208,6 +221,7 @@ VistaIcons::VistaIcons(QWidget* parent)
     setVerticalScrollMode(ScrollPerPixel);
     setMouseTracking(true);
     viewport()->setAttribute(Qt::WA_Hover);
+    CheckBoxes::Add(*this);
     SetSize(Size::Large);
 }
 

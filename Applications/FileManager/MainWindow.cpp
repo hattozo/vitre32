@@ -1402,7 +1402,7 @@ static constexpr struct {
     std::array<char const*, 6> programs;
 } s_categories[] = {
     { "appearance", QT_TRANSLATE_NOOP("Vitre::MainWindow", "Appearance and Themes"), "category-appearance", { "DisplaySettings", "TaskbarSettings", "Fonts", "BootScreen" } },
-    { "hardware", QT_TRANSLATE_NOOP("Vitre::MainWindow", "Printers and Other Hardware"), "category-hardware", { "MouseSettings", "KeyboardSettings", "cups", "printer" } },
+    { "hardware", QT_TRANSLATE_NOOP("Vitre::MainWindow", "Printers and Other Hardware"), "category-hardware", { "MouseSettings", "TabletSettings", "KeyboardSettings", "cups", "printer" } },
     { "network", QT_TRANSLATE_NOOP("Vitre::MainWindow", "Network and Internet Connections"), "category-network", { "NetworkConnections", "nm-", "bluetooth", "blueman" } },
     { "users", QT_TRANSLATE_NOOP("Vitre::MainWindow", "User Accounts"), "system-users", { "UserAccounts" } },
     { "programs", QT_TRANSLATE_NOOP("Vitre::MainWindow", "Add or Remove Programs"), "add-remove-programs", { "PackageManager", "DefaultPrograms" } },

@@ -119,7 +119,8 @@ private:
     void Motion(std::uint32_t time);
     void StayOnPixels();
     void MoveBy(wlr_input_device*, double dx, double dy, std::uint32_t time);
-    void MoveToAbsolute(wlr_input_device*, double x, double y, std::uint32_t time); // 0 to 1, or NAN
+    void MoveTo(double x, double y, std::uint32_t time);
+    void TypeShortcut(std::uint32_t modifiers, xkb_keysym_t); // in the window that has the keyboard
     // A device moved, which a game may want to know without the pointer moving.
     // Returns false if the pointer has to stay, and else how far it may go.
     bool Moved(wlr_pointer_motion_event const&, double& dx, double& dy);

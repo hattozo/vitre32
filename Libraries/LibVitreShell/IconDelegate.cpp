@@ -87,12 +87,16 @@ QRect IconDelegate::IconArea(QRect const& cell) const { return { cell.x() + (m_c
 
 QRect IconDelegate::LabelArea(QRect const& cell, QFontMetrics const& metrics, QString const& text, bool selected) const { return AreaOf(cell, metrics, Lines(metrics, text, selected && m_isVista)); }
 
-// Measured in Windows Vista: all pixels that the letters touch, spread evenly over 5x5
-// others with one and a half times the strength, one pixel to the right and down
-static void DrawVistaShadow(QPainter& painter, QPoint at, QString const& text, QFont const& font)
+// Measured in both. Windows Vista: all pixels that the letters touch, spread evenly over
+// 5x5 others with one and a half times the strength, one pixel to the right and down.
+// Windows XP: over 4x5, each of them a sixteenth, with letters that have no soft edges.
+static void DrawShadow(QPainter& painter, QPoint at, QString const& text, QFont const& font)
 {
     static constexpr int room = 4;
-    static constexpr int reach = 2;
+    static constexpr int before = 3;
+    static constexpr int after = 1;
+    bool const isVista = XdgPaths::IsSince("Vista");
+    int const left = isVista ? before : before - 1;
     QFontMetrics const metrics(font);
     qreal const scale = painter.device()->devicePixelRatio();
     int const by = std::max(1, qRound(scale));
@@ -109,19 +113,20 @@ static void DrawVistaShadow(QPainter& painter, QPoint at, QString const& text, Q
     first.end();
     // The colors of ClearType reach a little further than these gray letters.
     auto const alphaAt = [&](int x, int y) { return x < 0 || y < 0 || x >= size.width() || y >= size.height() ? 0 : qAlpha(reinterpret_cast<QRgb const*>(letters.constScanLine(y))[x]); };
-    auto const touches = [&](int x, int y) { return alphaAt(x, y) > 0 || alphaAt(x - 1, y) > 150 || alphaAt(x + 1, y) > 150; };
+    auto const touches = [&](int x, int y) { return !isVista ? alphaAt(x, y) > 100 : alphaAt(x, y) > 0 || alphaAt(x - 1, y) > 150 || alphaAt(x + 1, y) > 150; };
     QImage shadow(size, QImage::Format_ARGB32_Premultiplied);
     shadow.setDevicePixelRatio(scale);
     for (int y = 0; y < size.height(); ++y) {
         auto* row = reinterpret_cast<QRgb*>(shadow.scanLine(y));
         for (int x = 0; x < size.width(); ++x) {
             int count = 0;
-            for (int dy = -reach * by; dy <= reach * by; ++dy) {
-                for (int dx = -reach * by; dx <= reach * by; ++dx)
-                    count += touches(x + dx - by, y + dy - by);
+            int all = 0;
+            for (int dy = -(before * by); dy <= after * by; ++dy) {
+                for (int dx = -(left * by); dx <= after * by; ++dx, ++all)
+                    count += touches(x + dx, y + dy);
             }
-            int const all = (2 * reach * by + 1) * (2 * reach * by + 1);
-            row[x] = qRgba(0, 0, 0, std::min(255, count * 255 * 3 / 2 / all));
+            int const alpha = isVista ? count * 255 * 3 / 2 / all : (count * 158 * 20 / all - (count > 0 ? 16 : 0)) / 10;
+            row[x] = qRgba(0, 0, 0, std::clamp(alpha, 0, 255));
         }
     }
     painter.drawImage(at - QPoint(room, room + metrics.ascent()), shadow);
@@ -149,7 +154,7 @@ void IconDelegate::PaintLikeVista(QPainter& painter, QStyleOptionViewItem const&
     for (auto const& line : lines) {
         QPoint const at(option.rect.x() + (m_cell.width() - option.fontMetrics.horizontalAdvance(line)) / 2, y);
         if (m_shadow)
-            DrawVistaShadow(painter, at, line, option.font);
+            DrawShadow(painter, at, line, option.font);
         painter.setFont(option.font);
         painter.setPen(color);
         painter.drawText(at, line);
@@ -197,11 +202,20 @@ void IconDelegate::paint(QPainter* painter, QStyleOptionViewItem const& option, 
         style->drawPrimitive(QStyle::PE_FrameFocusRect, &focus, painter, option.widget);
     }
     // White or black, whichever can be read.
-    auto const onDesktop = qGray(m_background.rgb()) > 160 ? QColor(Qt::black) : QColor(Qt::white);
+    bool const isSoft = m_shadow && XdgPaths::IsSince("XP");
+    auto const onDesktop = qGray(m_background.rgb()) > 160 && !isSoft ? QColor(Qt::black) : QColor(Qt::white);
     auto const plain = m_onDesktop ? onDesktop : ToQColor(theme[ColorRole::WindowText]);
     if (m_onDesktop && m_shadow && !selected) {
-        painter->setPen(onDesktop == QColor(Qt::white) ? Qt::black : Qt::white);
-        DrawLines(*painter, bounds.translated(1, 1), lines);
+        if (isSoft) {
+            int y = bounds.y() + 1 + option.fontMetrics.ascent();
+            for (auto const& line : lines) {
+                DrawShadow(*painter, { bounds.x() - 20 + (bounds.width() + 40 - option.fontMetrics.horizontalAdvance(line)) / 2, y }, line, option.font);
+                y += option.fontMetrics.height();
+            }
+        } else {
+            painter->setPen(onDesktop == QColor(Qt::white) ? Qt::black : Qt::white);
+            DrawLines(*painter, bounds.translated(1, 1), lines);
+        }
     }
     painter->setPen(selected ? ToQColor(theme[ColorRole::HilightText]) : plain);
     DrawLines(*painter, bounds, lines);

@@ -11,6 +11,8 @@
  */
 #include "FileTable.h"
 
+#include "CheckBoxes.h"
+
 #include "VistaBars.h"
 #include "VistaViews.h"
 
@@ -46,7 +48,7 @@ public:
 
     QSize sizeHint(QStyleOptionViewItem const& option, QModelIndex const& index) const override
     {
-        int const width = option.fontMetrics.horizontalAdvance(index.data().toString()) + 2 * FileTable::Padding + (index.column() == 0 ? FileTable::IconWidth : 0);
+        int const width = option.fontMetrics.horizontalAdvance(index.data().toString()) + 2 * FileTable::Padding + (index.column() == 0 ? FileTable::IconWidth + (CheckBoxes::AreOn() ? CheckBoxes::Space : 0) : 0);
         return { width, XdgPaths::IsSince("7") && HasVistaExplorer() ? 21 : option.fontMetrics.height() + (HasVistaExplorer() ? 2 : s_rowPadding) };
     }
 
@@ -55,6 +57,11 @@ public:
         bool const selected = option.state & QStyle::State_Selected;
         auto area = option.rect;
         if (index.column() == 0) {
+            if (CheckBoxes::AreOn()) {
+                if (selected || CheckBoxes::IsPointerIn(option, area))
+                    CheckBoxes::Paint(*painter, { area.x() + FileTable::Padding + 1, area.y() + (area.height() - CheckBoxes::Size) / 2, CheckBoxes::Size, CheckBoxes::Size }, option, selected);
+                area.setLeft(area.left() + CheckBoxes::Space);
+            }
             auto pixmap = index.data(Qt::DecorationRole).value<QIcon>().pixmap(QSize(16, 16), painter->device()->devicePixelRatio(), selected ? QIcon::Selected : QIcon::Normal);
             if (!selected && option.state & QStyle::State_MouseOver)
                 pixmap = Brightened(pixmap);
@@ -76,7 +83,7 @@ public:
 
     void updateEditorGeometry(QWidget* editor, QStyleOptionViewItem const& option, QModelIndex const&) const override
     {
-        editor->setGeometry(option.rect.adjusted(FileTable::IconWidth, 0, 0, 0));
+        editor->setGeometry(option.rect.adjusted(FileTable::IconWidth + (CheckBoxes::AreOn() ? CheckBoxes::Space : 0), 0, 0, 0));
     }
 };
 
@@ -120,6 +127,7 @@ FileTable::FileTable(QWidget* parent)
         file.Set("ColumnOrder", XdgPaths::Edition(), order.join(QLatin1Char(',')).toStdString());
         file.Save(ColumnsFile());
     });
+    CheckBoxes::Add(*this);
     if (m_isVista) {
         setMouseTracking(true);
         // Windows Vista has the date before the size.
@@ -242,7 +250,7 @@ void FileTable::mousePressEvent(QMouseEvent* event)
         auto const index = indexAt(point);
         bool onName = false;
         if (index.isValid() && index.column() == 0) {
-            auto const width = IconWidth + 2 * Padding + fontMetrics().horizontalAdvance(index.data(Qt::DisplayRole).toString());
+            auto const width = (CheckBoxes::AreOn() ? CheckBoxes::Space : 0) + IconWidth + 2 * Padding + fontMetrics().horizontalAdvance(index.data(Qt::DisplayRole).toString());
             onName = point.x() < visualRect(index).left() + width;
         }
         setDragEnabled(onName);

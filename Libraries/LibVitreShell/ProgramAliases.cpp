@@ -73,6 +73,7 @@ constexpr Entry s_entries[] = {
     { "dpiscaling", "DisplaySettings", "Display" },
     { "timedate.cpl", "ClockSettings" },
     { "main.cpl", "MouseSettings" },
+    { "tabletpc.cpl", "TabletSettings" },
     { "mmsys.cpl", "SoundSettings" },
     { "sysdm.cpl", "SystemProperties" },
     { "ncpa.cpl", "NetworkConnections" },

@@ -27,6 +27,7 @@ private:
     // Holds its menus. For those below the windows, this is above them.
     wlr_scene_tree* m_popups;
     WlListener m_popupsDestroy;
+    bool m_isNew { false }; // it was mapped with the commit that is going on
     WlListener m_commit;
     WlListener m_map;
     WlListener m_unmap;

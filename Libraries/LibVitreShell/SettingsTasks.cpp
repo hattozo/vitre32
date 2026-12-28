@@ -102,6 +102,14 @@ std::initializer_list<Group> const s_groups = {
             { T("Change how the mouse pointer looks"), "MouseSettings -t pointers", "cursor theme" },
             { T("Change the mouse pointer display or speed"), "MouseSettings -t motion", "fast slow acceleration sensitivity" },
         } },
+    { { T("Tablet Properties"), "input-tablet", nullptr, "TabletSettings", nullptr, "drawing tablet pen stylus wacom" },
+        {
+            { T("Choose what the buttons of the pen do"), nullptr, "stylus right click" },
+            { T("Choose which screen the tablet reaches"), "TabletSettings mapping", "area monitor" },
+            { T("Change how the pen follows your pressure"), nullptr, "tip feel eraser tilt" },
+            { T("Change tablet pen settings"), "TabletSettings pen", "double tap press hold touch", "Vista" },
+            { T("Change how flicks work"), "TabletSettings pen flicks", "gesture", "Vista" },
+        } },
     { { T("Keyboard"), "preferences-desktop-keyboard", "input-keyboard", "Applets keyboard", nullptr, "keyboard keys typing" },
         {
             { T("Change cursor blink rate"), nullptr, "text blinking" },

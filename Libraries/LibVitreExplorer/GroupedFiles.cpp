@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "GroupedFiles.h"
 
+#include "CheckBoxes.h"
+
 #include "FileTable.h"
 #include "VistaBars.h"
 
@@ -102,6 +104,7 @@ GroupedFiles::GroupedFiles(QWidget* parent)
     , m_cells(FileTable::MakeCells(this))
     , m_iconCells(new IconCells(*this))
 {
+    CheckBoxes::Add(*this);
     setItemDelegate(m_cells);
     setVerticalScrollMode(ScrollPerPixel);
     setHorizontalScrollMode(ScrollPerPixel);

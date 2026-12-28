@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "FolderOptions.h"
 
+#include <LibVitreExplorer/CheckBoxes.h>
+
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreSettings/SettingsWindow.h>
@@ -106,7 +108,7 @@ public:
         , m_folders(new QCheckBox(Tr("Show the &Folders pane in new windows"), this))
         , m_isVista(XdgPaths::IsSince("Vista"))
     {
-        (new QGroupBox(Tr("Advanced settings"), this))->setGeometry(13, 15, 339, m_isVista ? 90 : 70);
+        (new QGroupBox(Tr("Advanced settings"), this))->setGeometry(13, 15, 339, m_isVista ? 110 : 70);
         int y = 35;
         for (auto* box : { m_hidden, m_folders }) {
             box->setGeometry(24, y, 320, 17);
@@ -115,7 +117,7 @@ public:
         }
         // Below the settings, as there are only few
         auto* views = new QGroupBox(Tr("Folder views"), this);
-        views->setGeometry(13, m_isVista ? 115 : 95, 339, 100);
+        views->setGeometry(13, m_isVista ? 135 : 95, 339, 100);
         auto* about = new QLabel(Tr("You can apply the view (such as Details or Icons) and the sorting that you are using for this folder to all folders."), views);
         about->setWordWrap(true);
         about->setGeometry(12, 18, 315, 42);
@@ -138,6 +140,9 @@ public:
         m_confirm = new QCheckBox(Tr("Ask before files go to the &Recycle Bin"), this);
         m_confirm->setGeometry(24, y, 320, 17);
         connect(m_confirm, &QCheckBox::clicked, this, &SettingsTab::Modified);
+        m_boxes = new QCheckBox(Tr("&Use check boxes to select items"), this);
+        m_boxes->setGeometry(24, y + 20, 320, 17);
+        connect(m_boxes, &QCheckBox::clicked, this, &SettingsTab::Modified);
     }
 
     void Load(ConfigFile const& settings) override
@@ -146,9 +151,14 @@ public:
         m_folders->setChecked(settings.GetBool(s_section, "ShowFolderPane").value_or(m_isVista));
         if (m_confirm)
             m_confirm->setChecked(settings.GetBool(s_section, "ConfirmDelete").value_or(true));
+        if (m_boxes)
+            m_boxes->setChecked(CheckBoxes::AreOn());
     }
     void Save(ConfigFile& settings) override
     {
+        // Until somebody chooses, a tablet decides.
+        if (m_boxes && m_boxes->isChecked() != CheckBoxes::AreOn())
+            settings.Set(s_section, "CheckBoxes", m_boxes->isChecked() ? "true" : "false");
         settings.Set(s_section, "ShowDotfiles", m_hidden->isChecked() ? "true" : "false");
         settings.Set(s_section, "ShowFolderPane", m_folders->isChecked() ? "true" : "false");
         if (m_confirm)
@@ -159,6 +169,7 @@ private:
     QCheckBox* m_hidden;
     QCheckBox* m_folders;
     QCheckBox* m_confirm { nullptr };
+    QCheckBox* m_boxes { nullptr };
     bool const m_isVista;
 };
 

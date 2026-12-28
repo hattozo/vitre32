@@ -32,6 +32,7 @@ private:
     int Find(uint id) const;
     void Open();
     void Arrange();
+    void TakeAway(class NotificationView*);
 
     QList<Notification> m_notifications;
     QPointer<Surface> m_surface;

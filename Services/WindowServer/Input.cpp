@@ -68,7 +68,10 @@ Input::Input(Server& server)
         auto const* event = static_cast<wlr_pointer_motion_absolute_event*>(data);
         m_server.NotifyActivity();
         m_tablets->MouseMoved();
-        MoveToAbsolute(&event->pointer->base, event->x, event->y, event->time_msec);
+        double x = 0;
+        double y = 0;
+        wlr_cursor_absolute_to_layout_coords(m_cursor, &event->pointer->base, event->x, event->y, &x, &y);
+        MoveTo(x, y, event->time_msec);
     });
     m_button.Connect(m_cursor->events.button, [this](void* data) { ButtonEvent(*static_cast<wlr_pointer_button_event*>(data)); });
     m_axis.Connect(m_cursor->events.axis, [this](void* data) {
@@ -101,6 +104,8 @@ Input::Input(Server& server)
         auto const* event = static_cast<wlr_seat_pointer_request_set_cursor_event*>(data);
         // Only the client under the pointer may, and not during a grab.
         if (m_grab != Grab::None || m_seat->drag || event->seat_client != m_seat->pointer_state.focused_client)
+            return;
+        if (m_tablets->HasCursor() && !m_tablets->IsInProgram())
             return;
         m_cursorName.clear();
         m_textCursor.Hide();
@@ -192,22 +197,45 @@ Input::~Input()
     wlr_cursor_destroy(m_cursor);
 }
 
-void Input::MoveToAbsolute(wlr_input_device* device, double atX, double atY, std::uint32_t time)
+void Input::MoveTo(double x, double y, std::uint32_t time)
 {
-    double x = 0;
-    double y = 0;
-    wlr_cursor_absolute_to_layout_coords(m_cursor, device, atX, atY, &x, &y);
     auto const before = std::exchange(m_absolute, std::pair { x, y }).value_or(std::pair { m_cursor->x, m_cursor->y });
     double dx = x - before.first;
     double dy = y - before.second;
     if (!Moved({ .pointer = nullptr, .time_msec = time, .delta_x = dx, .delta_y = dy, .unaccel_dx = dx, .unaccel_dy = dy }, dx, dy))
         return;
     if (m_constraint)
-        wlr_cursor_move(m_cursor, device, dx, dy);
+        wlr_cursor_move(m_cursor, nullptr, dx, dy);
     else
-        wlr_cursor_warp_absolute(m_cursor, device, atX, atY);
+        wlr_cursor_warp_closest(m_cursor, nullptr, x, y);
     Motion(time);
     m_textCursor.Update();
+}
+
+// As if somebody had pressed these keys
+void Input::TypeShortcut(std::uint32_t modifiers, xkb_keysym_t wanted)
+{
+    auto* keyboard = wlr_seat_get_keyboard(m_seat);
+    if (!keyboard || !keyboard->keymap || !m_seat->keyboard_state.focused_surface)
+        return;
+    std::uint32_t code = 0;
+    for (auto key = xkb_keymap_min_keycode(keyboard->keymap); !code && key <= xkb_keymap_max_keycode(keyboard->keymap); ++key) {
+        xkb_keysym_t const* symbols = nullptr;
+        int const count = xkb_keymap_key_get_syms_by_level(keyboard->keymap, key, keyboard->modifiers.group, 0, &symbols);
+        if (count > 0 && symbols[0] == wanted)
+            code = key;
+    }
+    if (code < 8)
+        return;
+    auto held = keyboard->modifiers;
+    held.depressed = modifiers;
+    timespec now {};
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    auto const time = std::uint32_t(now.tv_sec * 1000 + now.tv_nsec / 1000000);
+    wlr_seat_keyboard_notify_modifiers(m_seat, &held);
+    wlr_seat_keyboard_notify_key(m_seat, time, code - 8, WL_KEYBOARD_KEY_STATE_PRESSED);
+    wlr_seat_keyboard_notify_key(m_seat, time, code - 8, WL_KEYBOARD_KEY_STATE_RELEASED);
+    wlr_seat_keyboard_notify_modifiers(m_seat, &keyboard->modifiers);
 }
 
 // Of a mouse that belongs to a tablet
@@ -294,6 +322,7 @@ void Input::LoadSettings(ConfigFile const& settings)
     m_accelerated = settings.GetBool("Mouse", "Acceleration").value_or(true);
     for (auto const& mouse : m_mice)
         Configure(*mouse->device);
+    m_tablets->Load(settings);
 
     m_repeatDelay = std::clamp(settings.GetInt("Keyboard", "RepeatDelay").value_or(500), 100, 2000);
     m_repeatRate = std::clamp(settings.GetInt("Keyboard", "RepeatRate").value_or(30), 1, 100);
@@ -898,6 +927,11 @@ void Input::HideCursor()
 
 void Input::ShowCursor(char const* name)
 {
+    if (m_tablets && m_grab == Grab::None && !m_seat->drag && m_tablets->HasCursor()) {
+        m_textCursor.Hide();
+        m_tablets->DrawCursor();
+        return;
+    }
     if (!m_textCursor.Show(m_cursorTheme, name))
         wlr_cursor_set_xcursor(m_cursor, m_cursorTheme, name);
 }

@@ -38,6 +38,7 @@ private:
         wlr_scene_tree* tree;
         int width { -1 };
         int height { -1 };
+        WlListener commit;
         WlListener map;
         WlListener destroy;
         WlListener treeDestroy;

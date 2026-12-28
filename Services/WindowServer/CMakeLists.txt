@@ -20,6 +20,7 @@ add_executable(WindowServer
     Monitors.cpp
     Output.cpp
     Perspective.cpp
+    PenRings.cpp
     PixelBuffer.cpp
     Popup.cpp
     PopupEffects.cpp

@@ -141,6 +141,8 @@ void SettingsWindow::OpenTab(QString const& id)
         m_tabs->setCurrentWidget(tab);
 }
 
+void SettingsWindow::SetHeader(QWidget* header) { static_cast<QVBoxLayout*>(layout())->insertWidget(0, header); }
+
 void SettingsWindow::Load()
 {
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});

@@ -63,7 +63,7 @@ set_property(TEST TestFileManager APPEND PROPERTY ENVIRONMENT
     "QT_QPA_PLATFORMTHEME=vitre32"
     "QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins")
 # The same with a style that has what Explorer of Windows Vista needs
-add_test(NAME TestFileManagerVista COMMAND TestFileManager VistaWindow KeepsFavorites VistaSearch VistaCopies DialogOfVista LongNamesStayNarrow fileDialogOpens fileDialogSaves)
+add_test(NAME TestFileManagerVista COMMAND TestFileManager VistaWindow CheckBoxesSelect KeepsFavorites VistaSearch VistaCopies DialogOfVista LongNamesStayNarrow fileDialogOpens fileDialogSaves)
 set_tests_properties(TestFileManagerVista PROPERTIES TIMEOUT 60
     ENVIRONMENT "VITRE_RES_DIR=${CMAKE_CURRENT_SOURCE_DIR}/Data/Vitre32;VITRE_TEST_IMPORT=${CMAKE_CURRENT_SOURCE_DIR}/Data/Imported;VITRE_SCHEME=Plain Glass;QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORMTHEME=vitre32;QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins")
 add_test(NAME TestFileManagerSeven COMMAND TestFileManager VistaWindow KeepsFavorites LibraryWindow PagesOpenOnce RemembersItsSize DialogOfVista fileDialogOpens fileDialogSaves)

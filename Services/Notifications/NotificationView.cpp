@@ -43,6 +43,7 @@ static constexpr int s_vistaText = 33;
 static constexpr int s_vistaTitleLine = 25;
 static constexpr int s_vistaTextLine = 41;
 static constexpr int s_fadeIn = 1000; // milliseconds
+static constexpr int s_xpFade = 250; // both ways, as filmed
 static constexpr int s_buttonsOfSeven = 34; // beside the title
 static constexpr int s_fadeOut = 5000;
 
@@ -118,11 +119,15 @@ static int LayOutText(QString text, QFont const& font, QRect const& area, QPaint
 
 // Windows XP has a picture for the button that closes it, which is always there.
 static bool HasClosePicture() { return CurrentTheme().GetSkin() && CurrentTheme().GetSkin()->Has("tooltip.close"); }
-bool NotificationView::IsXp() { return HasClosePicture(); }
+// With a classic scheme, it has the same balloon with a gray button (as photographed in the
+// real one).
+static bool IsClassicXp() { return !CurrentTheme().GetSkin() && XdgPaths::Edition() == "XP"; }
+static bool HasClose() { return HasClosePicture() || IsClassicXp(); }
+bool NotificationView::IsXp() { return HasClose(); }
 // Not that of titlebars there
 static QFont TitleFont()
 {
-    auto font = LoadFont(HasClosePicture() ? FontKind::System : FontKind::Title);
+    auto font = LoadFont(HasClose() ? FontKind::System : FontKind::Title);
     if (NotificationView::IsVista()) {
         font.setPixelSize(16);
         return font;
@@ -130,14 +135,16 @@ static QFont TitleFont()
     font.setBold(true);
     return font;
 }
-static int Raise() { return HasClosePicture() ? s_higher : 0; }
+static int Raise() { return HasClose() ? s_higher : 0; }
 static int IconTop() { return NotificationView::IsVista() ? s_margin : s_top - Raise(); }
 static int TitleLine() { return NotificationView::IsSeven() ? s_vistaTitleLine + 1 : NotificationView::IsVista() ? s_vistaTitleLine : s_titleLine - Raise(); }
 static int TextLine() { return NotificationView::IsSeven() ? s_vistaTextLine + 2 : NotificationView::IsVista() ? s_vistaTextLine : 42 - Raise(); }
 
-static bool IsFading()
+bool NotificationView::FadesOut() { return IsXp() && !IsVista() && IsFading(); }
+
+bool NotificationView::IsFading()
 {
-    return NotificationView::IsVista() && ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).GetBool("Appearance", "AnimateWindows").value_or(true);
+    return (IsVista() || IsXp()) && ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).GetBool("Appearance", "AnimateWindows").value_or(true);
 }
 
 QColor NotificationView::FillColor() { return IsVista() ? QColor(228, 229, 240) : ToQColor(CurrentTheme()[ColorRole::InfoWindow]); }
@@ -165,7 +172,7 @@ NotificationView::NotificationView(Notification content, QWidget* parent)
     connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, qOverload<>(&QWidget::update));
     if (IsFading()) {
         m_opacity = 0;
-        FadeTo(1, s_fadeIn);
+        FadeTo(1, IsVista() ? s_fadeIn : s_xpFade);
     }
     SetContent(std::move(content));
     m_animation.stop(); // it appears at once
@@ -181,7 +188,7 @@ void NotificationView::SetContent(Notification content)
     setAccessibleDescription(m_content.text);
     // As wide as the text needs
     QFontMetrics const metrics(LoadFont(FontKind::System));
-    int wanted = QFontMetrics(TitleFont()).horizontalAdvance(m_content.title) + TitleLeft() - TextLeft() + (IsSeven() ? s_buttonsOfSeven : HasClosePicture() ? CloseButton().width() : 0);
+    int wanted = QFontMetrics(TitleFont()).horizontalAdvance(m_content.title) + TitleLeft() - TextLeft() + (IsSeven() ? s_buttonsOfSeven : HasClose() ? CloseButton().width() : 0);
     for (auto const& line : m_content.text.split(QLatin1Char('\n')))
         wanted = std::max(wanted, metrics.horizontalAdvance(line) + 2);
     for (auto const& [key, label] : m_content.actions)
@@ -207,8 +214,18 @@ void NotificationView::StartTimer()
     if (m_content.timeout <= 0 || m_expanded)
         return;
     m_timer.start(m_content.timeout);
-    if (IsFading())
+    if (IsVista() && IsFading())
         m_fadesOut.start(std::max(m_content.timeout - s_fadeOut, m_content.timeout / 2));
+}
+
+void NotificationView::Leave()
+{
+    m_isLeaving = true;
+    m_timer.stop();
+    m_fadesOut.stop();
+    setAttribute(Qt::WA_TransparentForMouseEvents);
+    connect(&m_fade, &QVariantAnimation::finished, this, &NotificationView::Left);
+    FadeTo(0, s_xpFade);
 }
 
 void NotificationView::FadeTo(double opacity, int duration)
@@ -228,6 +245,8 @@ QRect NotificationView::CloseButton() const
             return { width() - size.width - (IsSeven() ? 10 : 5), IsSeven() ? 9 : 6, size.width, size.height };
         return { width() - size.width - 4, 4, size.width, size.height };
     }
+    if (IsClassicXp())
+        return { width() - 18 - 4, 4, 18, 18 };
     return { width() - s_closeSize - 5, 5, s_closeSize, s_closeSize };
 }
 
@@ -277,6 +296,8 @@ void NotificationView::AnimateTo(int target)
 
 void NotificationView::enterEvent(QEnterEvent*)
 {
+    if (m_isLeaving)
+        return;
     m_expanded = true;
     StartTimer(); // stops it, as nobody can read it otherwise
     if (m_opacity < 1)
@@ -376,7 +397,7 @@ void NotificationView::Paint(QPainter& painter)
     } else {
         painter.setPen(ToQColor(theme[R::WindowFrame]));
         painter.setBrush(ToQColor(theme[R::InfoWindow]));
-        painter.drawRoundedRect(rect().adjusted(0, 0, -1, -1), HasClosePicture() ? 8 : s_radius, HasClosePicture() ? 8 : s_radius);
+        painter.drawRoundedRect(rect().adjusted(0, 0, -1, -1), HasClose() ? 8 : s_radius, HasClose() ? 8 : s_radius);
     }
     if (m_tail >= 0 && !IsSeven())
         painter.fillRect(m_tail + 1, height() - 1, TailWidth() - 2, 1, FillColor());
@@ -388,7 +409,7 @@ void NotificationView::Paint(QPainter& painter)
     painter.setFont(titleFont);
     if (isVista)
         painter.setPen(ToQColor(theme.GetSkin()->ColorOf("tooltip.balloontitle", "textcolor", Color::FromRgb(0x003399))));
-    painter.drawText(TitleLeft(), TitleLine(), QFontMetrics(titleFont).elidedText(m_content.title, Qt::ElideRight, width() - s_margin - TitleLeft() - (IsSeven() ? s_buttonsOfSeven - 2 : HasClosePicture() ? CloseButton().width() : 0)));
+    painter.drawText(TitleLeft(), TitleLine(), QFontMetrics(titleFont).elidedText(m_content.title, Qt::ElideRight, width() - s_margin - TitleLeft() - (IsSeven() ? s_buttonsOfSeven - 2 : HasClose() ? CloseButton().width() : 0)));
     painter.setPen(ToQColor(theme[R::InfoText]));
     // During the animation, the text is uncovered.
     int const end = height() - 4 - (m_content.actions.isEmpty() ? 0 : s_actionHeight + s_spacing);
@@ -397,7 +418,19 @@ void NotificationView::Paint(QPainter& painter)
     painter.setClipping(false);
 
     // Windows 2000 has none, so it only appears with the pointer.
-    if (HasClosePicture()) {
+    if (IsClassicXp()) {
+        auto const close = CloseButton();
+        painter.fillRect(close, ToQColor(theme[R::ButtonShadow]));
+        painter.fillRect(close.adjusted(1, 1, -1, -1), ToQColor(theme[R::ButtonFace]));
+        int const by = m_closePressed; // it moves as it is pressed
+        for (int row = -4; row <= 4; ++row) {
+            // Two slanted lines, three pixels wide
+            for (int const middle : { 8 + row, 8 - row }) {
+                int const from = std::max(4, middle - 1);
+                painter.fillRect(close.x() + from + by, close.y() + 9 + row + by, std::min(12, middle + 1) - from + 1, 1, ToQColor(theme[R::ButtonText]));
+            }
+        }
+    } else if (HasClose()) {
         theme.GetSkin()->Draw(canvas, FromQRect(CloseButton()), "tooltip.close", m_closePressed ? 2 : m_closeHovered ? 1 : 0);
         if (IsSeven())
             theme.GetSkin()->Draw(canvas, FromQRect(Wrench()), "tooltip.wrench", m_wrenchPressed ? 2 : m_wrenchHovered ? 1 : 0);

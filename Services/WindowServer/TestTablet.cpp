@@ -75,8 +75,14 @@ void TestTablet::Do(std::string const& line)
         event.updated_axes = WLR_TABLET_TOOL_AXIS_X | WLR_TABLET_TOOL_AXIS_Y | WLR_TABLET_TOOL_AXIS_PRESSURE;
         event.x = a / 1280;
         event.y = b / 720;
+        event.dx = a - m_x;
+        event.dy = b - m_y;
+        m_x = a;
+        m_y = b;
         event.pressure = c;
         wl_signal_emit_mutable(&m_tablet.events.axis, &event);
+    } else if (word == "wait") {
+        m_time += std::uint32_t(a); // only for the times of what follows
     } else if (word == "tip") {
         wlr_tablet_tool_tip_event event { .tablet = &m_tablet, .tool = &m_tool, .time_msec = m_time, .x = 0, .y = 0, .state = a != 0 ? WLR_TABLET_TOOL_TIP_DOWN : WLR_TABLET_TOOL_TIP_UP };
         wl_signal_emit_mutable(&m_tablet.events.tip, &event);

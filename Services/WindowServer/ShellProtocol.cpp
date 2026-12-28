@@ -441,7 +441,7 @@ void ShellProtocol::SendToplevelState(wl_resource* resource, wl_resource* handle
 
 // Anything else could listen to all typing, unnoticed. Without a way to tell,
 // everyone may, as on X11.
-bool ShellProtocol::IsOwnProgram([[maybe_unused]] wl_client* client)
+bool ShellProtocol::IsOwnProgram([[maybe_unused]] wl_client* client, [[maybe_unused]] char const* except)
 {
 #ifdef __linux__
     pid_t pid = 0;
@@ -449,7 +449,7 @@ bool ShellProtocol::IsOwnProgram([[maybe_unused]] wl_client* client)
     std::error_code ec;
     auto const own = std::filesystem::read_symlink("/proc/self/exe", ec);
     auto const other = std::filesystem::read_symlink("/proc/" + std::to_string(pid) + "/exe", ec);
-    return !ec && own.parent_path() == other.parent_path();
+    return !ec && own.parent_path() == other.parent_path() && !(except && other.filename() == except);
 #else
     return true;
 #endif
