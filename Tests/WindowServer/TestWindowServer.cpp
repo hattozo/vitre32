@@ -1325,6 +1325,21 @@ TEST(TextCursorContrasts)
     CHECK(client.WaitFor([&] { return has(720, 360, true); }));
 }
 
+// As notes do, which are where they were the last time
+TEST(OpensWhereItWas)
+{
+    Client client;
+    client.StartInput();
+    Client::opensAt = { 700, 400 };
+    TestWindow const window(client, "Note", 0xff123456, 200, 150, false);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(705, 405) == 0x123456 && client.Screenshot()->At(695, 395) != 0x123456; }));
+    CHECK(client.WaitFor([&] { return client.lastPlace == std::pair { 700, 400 }; }));
+    // A place that no screen has any more
+    Client::opensAt = { 9000, 9000 };
+    TestWindow const other(client, "Lost", 0xff654321, 200, 150, false);
+    CHECK(client.WaitFor([&] { return client.lastPlace.first > 0 && client.lastPlace.first < 1280 && client.lastPlace != std::pair { 700, 400 }; }));
+}
+
 TEST(CursorsFollowTheAction)
 {
     Client client;

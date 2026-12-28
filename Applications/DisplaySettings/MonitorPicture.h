@@ -27,6 +27,8 @@ public:
         update();
     }
 
+    void SetSample(QPixmap const& picture) { m_sample = picture; }
+
 protected:
     void paintEvent(QPaintEvent*) override;
 

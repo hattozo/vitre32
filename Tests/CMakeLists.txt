@@ -336,7 +336,7 @@ add_executable(TestDisplaySettings DisplaySettings/TestDisplaySettings.cpp ${dis
     "${PROJECT_SOURCE_DIR}/Applications/TaskbarSettings/WorkspacesTab.cpp")
 target_include_directories(TestDisplaySettings PRIVATE "${display_settings}"
     "${PROJECT_SOURCE_DIR}/Applications/MouseSettings" "${PROJECT_SOURCE_DIR}/Applications/SoundSettings" "${PROJECT_SOURCE_DIR}/Applications/TaskbarSettings" "${PROJECT_SOURCE_DIR}/Applications/VolumeMixer")
-target_link_libraries(TestDisplaySettings PRIVATE LibVitreSavers LibVitreShell LibVitreSettings LibVitreWayland LibVitreQtTheme LibVitreFont Qt6::Widgets Qt6::Test)
+target_link_libraries(TestDisplaySettings PRIVATE LibVitreSavers LibVitreCapture LibVitreShell LibVitreSettings LibVitreWayland LibVitreQtTheme LibVitreFont Qt6::Widgets Qt6::Test)
 set_target_properties(TestDisplaySettings PROPERTIES AUTOMOC ON)
 add_dependencies(TestDisplaySettings WindowServer VitreStyle VitrePlatformTheme)
 add_test(NAME TestDisplaySettings

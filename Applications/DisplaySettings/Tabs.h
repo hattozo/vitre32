@@ -54,6 +54,8 @@ public:
     void Save(ConfigFile&) override;
 
 private:
+    void ArrangeNew();
+    void Connect();
     void ShowPreview();
 
     QComboBox* m_savers;
@@ -65,6 +67,8 @@ private:
     QCheckBox* m_lock;
     QSpinBox* m_minutes;
     QCheckBox* m_beforeSleep;
+    QLabel* m_wait { nullptr };
+    QLabel* m_unit { nullptr };
 };
 
 class AppearanceTab final : public SettingsTab {

@@ -50,6 +50,7 @@ public:
 
     void ToplevelChanged(Toplevel const&);
     void IconChanged(Toplevel const&);
+    void PlaceChanged(Toplevel const&);
     void AttentionChanged(Toplevel const&);
     bool AskAboutHanging(Toplevel const&); // false if nobody can
     void Kill(wl_resource*, wl_resource* handle); // the program of a window

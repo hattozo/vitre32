@@ -40,6 +40,7 @@ inline vitre_shell_v1_listener EmptyShellListener()
         .toplevel_attention = [](void*, Shell*, zwlr_foreign_toplevel_handle_v1*, std::uint32_t) {},
         .toplevel_hangs = [](void*, Shell*, zwlr_foreign_toplevel_handle_v1*) {},
         .toplevel_icon = [](void*, vitre_shell_v1*, zwlr_foreign_toplevel_handle_v1*, std::uint32_t, std::uint32_t, std::uint32_t, std::int32_t file) { ::close(file); },
+        .window_place = [](void*, Shell*, wl_surface*, std::int32_t, std::int32_t) {},
     };
 }
 

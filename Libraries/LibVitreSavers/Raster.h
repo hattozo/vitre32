@@ -32,6 +32,10 @@ public:
     void Clear();
     QImage const& Picture() const { return m_picture; }
     double focus { 1.6 }; // how far the picture is, in halves of its height
+    // If it is only a part of what is seen: how high all of that is, and where its middle is
+    double whole { 0 };
+    double middleX { 0 };
+    double middleY { 0 };
 
     struct Material {
         Vec color; // from 0 to 1
@@ -45,7 +49,23 @@ public:
     void Ball(Vec const& middle, double radius, Material const&);
     void Elbow(Vec const& corner, Vec const& in, Vec const& out, double bend, double radius, Material const&);
 
+    // Something with a picture on it: one that is mirrored, as in a silver ball, or one that is
+    // glued to it. The light comes from the viewer.
+    struct Surface {
+        QImage picture; // RGB32, or null for one color
+        Vec color { 1, 1, 1 };
+        bool isMirror { true };
+        bool shines { true };
+    };
+    void Triangle(std::array<Vec, 3> const& corners, std::array<Vec, 3> const& normals, Surface const&);
+    // A flat one, as large as `across` and `down`, of which the mask (Alpha8) says what is there
+    void Plate(QImage const& mask, Vec const& corner, Vec const& across, Vec const& down, Surface const&);
+
 private:
+    double Half() const { return (whole > 0 ? whole : m_picture.height()) / 2.0; }
+    double MiddleX() const { return whole > 0 ? middleX : m_picture.width() / 2.0; }
+    double MiddleY() const { return whole > 0 ? middleY : m_picture.height() / 2.0; }
+    static Vec Shade(Vec const& point, Vec const& normal, Surface const&);
     Vec Light(Vec const& point, Vec const& normal, Material const&) const;
 
     QImage m_picture;

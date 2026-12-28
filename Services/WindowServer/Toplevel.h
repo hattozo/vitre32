@@ -73,6 +73,12 @@ public:
     void ExtendGlass(int top, int bottom);
     // Above the start button and without one in the taskbar, before it is mapped.
     void PlaceInCorner() { m_inCorner = true; }
+    // It opens there, and its program is told where it goes.
+    void FollowPlace(std::optional<std::pair<int, int>> place)
+    {
+        m_followed = place;
+        m_isFollowed = true;
+    }
     void PlaceByTray() { m_byTray = true; }
     bool CanMaximize() const;
     bool IsResizable() const;
@@ -202,6 +208,8 @@ private:
     bool m_mapped { false };
     std::optional<Placement> m_flyingTo; // the titlebar is on its way there
     bool m_inCorner { false };
+    bool m_isFollowed { false };
+    std::optional<std::pair<int, int>> m_followed;
     bool m_byTray { false };
     bool m_isLeaving { false }; // minimized, but its titlebar still flies
     bool m_minimized { false };

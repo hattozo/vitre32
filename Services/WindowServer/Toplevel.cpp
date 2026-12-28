@@ -290,7 +290,7 @@ void Toplevel::CenterOnOutput()
     auto const insets = Insets();
     auto const box = Geometry();
     auto area = output->UsableArea();
-    if (auto const place = OwnPlace(); place && !m_inCorner && !m_byTray && (m_server.OutputAt(place->first, place->second) || m_server.OutputAt(place->first + box.width - 1, place->second + box.height - 1))) {
+    if (auto const place = m_followed ? m_followed : OwnPlace(); place && !m_inCorner && !m_byTray && (m_server.OutputAt(place->first, place->second) || m_server.OutputAt(place->first + box.width - 1, place->second + box.height - 1))) {
         MoveTo(place->first, place->second);
         return;
     }
@@ -343,6 +343,8 @@ void Toplevel::MoveTo(int x, int y)
     wlr_scene_node_set_position(&m_popups->node, x, y);
     UpdateGeometryLabel();
     SendPosition();
+    if (m_isFollowed)
+        m_server.Shell().PlaceChanged(*this);
 }
 
 void Toplevel::SetPlacement(Placement placement)

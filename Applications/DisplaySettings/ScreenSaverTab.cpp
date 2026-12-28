@@ -2,10 +2,13 @@
 #include "MonitorPicture.h"
 #include "Tabs.h"
 
+#include <LibVitreCapture/Grab.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreSavers/SaverSettings.h>
 #include <LibVitreSavers/SaverWidget.h>
+#include <LibVitreShell/Launcher.h>
 #include <LibVitreShell/Welcome.h>
+#include <LibVitreWayland/MainScreen.h>
 
 #include <QBoxLayout>
 #include <QCheckBox>
@@ -17,6 +20,7 @@
 #include <QProcess>
 #include <QTemporaryDir>
 #include <QPushButton>
+#include <QScreen>
 #include <QSpinBox>
 
 #include <utility>
@@ -25,16 +29,21 @@ namespace Vitre {
 
 ScreenSaverTab::ScreenSaverTab()
     : m_savers(new QComboBox)
-    , m_lock(new QCheckBox(XdgPaths::Edition() == "XP" ? Welcome::IsWanted() ? tr("On resume, dis&play Welcome screen") : tr("On resume, &password protect") : tr("&Password protected")))
+    , m_lock(new QCheckBox(XdgPaths::IsSince("Vista") ? tr("On &resume, display logon screen") : XdgPaths::Edition() == "XP" ? Welcome::IsWanted() ? tr("On resume, dis&play Welcome screen") : tr("On resume, &password protect") : tr("&Password protected")))
     , m_minutes(new QSpinBox)
     , m_beforeSleep(new QCheckBox(tr("Also ask for the password &after standby")))
 {
     bool const isXp = XdgPaths::Edition() == "XP";
+    bool const isNew = XdgPaths::IsSince("Vista");
+    auto* picture = m_picture = new MonitorPicture;
+    picture->SetColor(Qt::black);
+    if (isNew) {
+        ArrangeNew();
+        return;
+    }
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(11, 8, 11, 8);
     layout->setSpacing(4);
-    auto* picture = m_picture = new MonitorPicture;
-    picture->SetColor(Qt::black);
     layout->addWidget(picture, 0, Qt::AlignHCenter);
     layout->addSpacing(4);
     auto const button = [](QString const& text) {
@@ -94,15 +103,73 @@ ScreenSaverTab::ScreenSaverTab()
     layout->addStretch(1);
 
     connect(power, &QPushButton::clicked, this, [] { QProcess::startDetached(QCoreApplication::applicationDirPath() + QStringLiteral("/Applets"), { QStringLiteral("power") }); });
+    Connect();
+}
+
+// That of Windows Vista and 7: dialog 1015 of themeui.dll. Whether to ask for the password
+// after standby is in Power Options.
+void ScreenSaverTab::ArrangeNew()
+{
+    // In units of the dialog, which the window enlarges for Segoe UI
+    auto const place = [this](QWidget* widget, int x, int y, int width, int height) {
+        widget->setParent(this);
+        widget->setGeometry(qRound(x * 1.5) + 2, qRound(y * 1.625), qRound(width * 1.5), qRound(height * 1.625));
+    };
+    m_picture->setParent(this);
+    m_picture->move(111, 22);
+    // The desktop as it is now, before this window opens
+    {
+        CaptureDisplay display;
+        auto const* main = MainScreen::Instance().Get();
+        if (auto const now = display.IsUsable() && main ? Grab(display, false, main->name(), false) : QImage(); !now.isNull())
+            m_picture->SetSample(QPixmap::fromImage(now.scaled(m_picture->Glass().size() * devicePixelRatioF(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation)));
+    }
+    place(new QGroupBox(tr("&Screen saver")), 7, 113, 238, 48);
+    m_savers->addItem(tr("(None)"), QString());
+    for (auto const& saver : Saver::Kinds())
+        m_savers->addItem(saver.name, saver.id);
+    m_savers->setAccessibleName(tr("Screen saver"));
+    place(m_savers, 13, 124, 115, 12);
+    m_change = new QPushButton(tr("Se&ttings..."));
+    m_try = new QPushButton(tr("Pre&view"));
+    place(m_change, 132, 123, 50, 14);
+    place(m_try, 186, 123, 50, 14);
+    for (auto* button : { m_change, m_try })
+        button->setAutoDefault(false);
+    m_wait = new QLabel(tr("&Wait:"));
+    m_wait->setBuddy(m_minutes);
+    place(m_wait, 13, 144, 17, 9);
+    m_minutes->setRange(1, 24 * 60);
+    m_minutes->setAlignment(Qt::AlignRight);
+    place(m_minutes, 32, 142, 33, 12);
+    m_unit = new QLabel(tr("minutes"));
+    place(m_unit, 69, 144, 28, 9);
+    place(m_lock, 97, 144, 135, 9);
+    m_beforeSleep->setParent(this);
+    m_beforeSleep->hide();
+    place(new QGroupBox(tr("Power management")), 7, 163, 238, 49);
+    auto* text = new QLabel(tr("Conserve energy or maximize performance by adjusting display brightness and other power settings."));
+    text->setWordWrap(true);
+    text->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+    place(text, 13, 175, 200, 17);
+    auto* link = new QLabel(QStringLiteral("<a href=\"power\">%1</a>").arg(tr("Change power settings")));
+    link->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+    place(link, 13, 195, 200, 14);
+    connect(link, &QLabel::linkActivated, this, [] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager"), QStringLiteral("control:/PowerOptions") }); });
+    Connect();
+}
+
+void ScreenSaverTab::Connect()
+{
     connect(m_lock, &QCheckBox::toggled, this, &ScreenSaverTab::ShowPreview);
     connect(m_savers, &QComboBox::currentIndexChanged, this, &ScreenSaverTab::ShowPreview);
-    connect(settings, &QPushButton::clicked, this, [this] {
+    connect(m_change, &QPushButton::clicked, this, [this] {
         if (!ChangeSaverOptions(this, m_savers->currentData().toString(), m_savers->currentText(), m_options))
             return;
         ShowPreview();
         Q_EMIT Modified();
     });
-    connect(preview, &QPushButton::clicked, this, [this] {
+    connect(m_try, &QPushButton::clicked, this, [this] {
         // With what was just set, which nobody has saved yet
         auto* directory = new QTemporaryDir;
         auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
@@ -134,6 +201,10 @@ void ScreenSaverTab::ShowPreview()
     m_change->setEnabled(!id.isEmpty());
     m_try->setEnabled(!id.isEmpty());
     m_minutes->setEnabled(m_lock->isChecked() || !id.isEmpty());
+    if (m_wait) {
+        m_wait->setEnabled(m_minutes->isEnabled());
+        m_unit->setEnabled(m_minutes->isEnabled());
+    }
     if (XdgPaths::IsSince("Vista"))
         m_picture->ShowSample(id.isEmpty());
     if (id.isEmpty())

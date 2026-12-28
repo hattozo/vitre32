@@ -225,12 +225,17 @@ static struct vitre_shell_v1_interface const s_implementation = {
         if (auto* shell = From(resource))
             shell->KeepAwake(resource, isWanted);
     },
+    .follow_place = [](wl_client* client, wl_resource* resource, wl_resource* surface, std::uint32_t hasPlace, std::int32_t x, std::int32_t y) {
+        auto* shell = From(resource);
+        if (auto* toplevel = shell && ShellProtocol::IsOwnProgram(client) ? shell->GetServer().ToplevelFor(wlr_surface_from_resource(surface)) : nullptr)
+            toplevel->FollowPlace(hasPlace ? std::optional { std::pair { x, y } } : std::nullopt);
+    },
 };
 
 ShellProtocol::ShellProtocol(Server& server)
     : m_server(server)
     , m_effects(server)
-    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 20, this, Bind))
+    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 21, this, Bind))
 {
 }
 
@@ -471,6 +476,15 @@ void ShellProtocol::KeepAwake(wl_resource* by, bool isWanted)
     if (isWanted)
         m_awake.push_back(by);
     m_server.UpdateIdleInhibitors();
+}
+
+void ShellProtocol::PlaceChanged(Toplevel const& toplevel)
+{
+    auto const* surface = toplevel.Surface();
+    for (auto* resource : m_resources) {
+        if (surface && wl_resource_get_client(resource) == wl_resource_get_client(surface->resource) && wl_resource_get_version(resource) >= VITRE_SHELL_V1_WINDOW_PLACE_SINCE_VERSION)
+            vitre_shell_v1_send_window_place(resource, surface->resource, toplevel.X(), toplevel.Y());
+    }
 }
 
 void ShellProtocol::AttentionChanged(Toplevel const& toplevel)

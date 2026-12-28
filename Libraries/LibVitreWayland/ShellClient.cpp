@@ -38,6 +38,8 @@ namespace {
 static std::uint32_t s_effects = 0;
 static QList<std::pair<QPointer<QObject>, std::function<void()>>> s_whenDark;
 
+static QList<std::pair<QPointer<QWidget>, std::function<void(QPoint)>>> s_followed;
+
 static void IsDark()
 {
     for (auto const& [context, then] : std::exchange(s_whenDark, {})) {
@@ -49,10 +51,16 @@ static void IsDark()
 static vitre_shell_v1* Shell()
 {
     static auto* const shell = [] {
-        auto* bound = static_cast<vitre_shell_v1*>(BindGlobal(&vitre_shell_v1_interface, 20, [](void* object) {
+        auto* bound = static_cast<vitre_shell_v1*>(BindGlobal(&vitre_shell_v1_interface, 21, [](void* object) {
             static auto const listener = [] {
                 auto l = EmptyShellListener();
                 l.effects = [](void*, vitre_shell_v1*, std::uint32_t effects) { s_effects = effects; };
+                l.window_place = [](void*, vitre_shell_v1*, wl_surface* surface, std::int32_t x, std::int32_t y) {
+                    for (auto const& [window, moved] : s_followed) {
+                        if (window && surface && WaylandSurface(*window) == surface)
+                            moved({ x, y });
+                    }
+                };
                 l.curtain_closed = [](void*, vitre_shell_v1*) { QMetaObject::invokeMethod(qApp, IsDark, Qt::QueuedConnection); };
                 return l;
             }();
@@ -133,6 +141,16 @@ void SetWindowProgram(QWidget& window, QString const& id)
 }
 
 void PlaceInCorner(QWidget& window) { new SurfaceMarker(window, vitre_shell_v1_place_in_corner); }
+
+void FollowPlace(QWidget& window, std::optional<QPoint> place, std::function<void(QPoint)> moved)
+{
+    erase_if(s_followed, [](auto const& one) { return !one.first; });
+    s_followed.emplace_back(&window, std::move(moved));
+    new SurfaceMarker(window, [place](vitre_shell_v1* shell, wl_surface* surface) {
+        if (vitre_shell_v1_get_version(shell) >= VITRE_SHELL_V1_FOLLOW_PLACE_SINCE_VERSION)
+            vitre_shell_v1_follow_place(shell, surface, place.has_value(), place ? place->x() : 0, place ? place->y() : 0);
+    });
+}
 
 void PlaceByTray(QWidget& window)
 {
@@ -399,7 +417,7 @@ ShellClient::ShellClient(QObject* parent)
             auto* self = static_cast<ShellClient*>(data);
             std::string_view const interface(type);
             if (interface == vitre_shell_v1_interface.name) {
-                self->m_shell = static_cast<vitre_shell_v1*>(wl_registry_bind(registry, name, &vitre_shell_v1_interface, std::min(version, 20u)));
+                self->m_shell = static_cast<vitre_shell_v1*>(wl_registry_bind(registry, name, &vitre_shell_v1_interface, std::min(version, 21u)));
                 static auto const shellListener = [] {
                     auto l = EmptyShellListener();
                     l.workspace_count = [](void* d, vitre_shell_v1*, std::uint32_t count) {

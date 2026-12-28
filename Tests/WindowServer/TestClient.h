@@ -37,6 +37,8 @@
 #include <string>
 #include <sys/mman.h>
 #include <unistd.h>
+#include <optional>
+#include <utility>
 #include <vector>
 #include <xkbcommon/xkbcommon.h>
 
@@ -140,6 +142,8 @@ struct Client {
     int menuRequests { 0 };
     int lastShortcut { -1 }; // of Super with another key
     std::uint32_t effects { 0 };
+    std::pair<int, int> lastPlace { -1, -1 }; // of one that opened at opensAt
+    static inline std::optional<std::pair<int, int>> opensAt; // for the next TestWindow
     int timesDark { 0 }; // after vitre_shell_v1_set_curtain()
     bool wantsAttention { false };
     int questions { 0 }; // about programs that hang
@@ -210,7 +214,7 @@ struct Client {
         bind(relativeManager, zwp_relative_pointer_manager_v1_interface, 1);
         bind(pointerManager, zwlr_virtual_pointer_manager_v1_interface, 1);
         bind(keyboardManager, zwp_virtual_keyboard_manager_v1_interface, 1);
-        bind(shell, vitre_shell_v1_interface, 20);
+        bind(shell, vitre_shell_v1_interface, 21);
         bind(idleInhibit, zwp_idle_inhibit_manager_v1_interface, 1);
 
         if (interface == xdg_wm_base_interface.name) {
@@ -251,6 +255,8 @@ struct Client {
                 .curtain_closed = [](void* data, vitre_shell_v1*) { ++static_cast<Client*>(data)->timesDark; },
                 .toplevel_attention = [](void* data, vitre_shell_v1*, zwlr_foreign_toplevel_handle_v1*, std::uint32_t wanted) { static_cast<Client*>(data)->wantsAttention = wanted; },
                 .toplevel_hangs = [](void* data, vitre_shell_v1*, zwlr_foreign_toplevel_handle_v1*) { ++static_cast<Client*>(data)->questions; },
+                .toplevel_icon = [](void*, vitre_shell_v1*, zwlr_foreign_toplevel_handle_v1*, std::uint32_t, std::uint32_t, std::uint32_t, std::int32_t file) { ::close(file); },
+                .window_place = [](void* data, vitre_shell_v1*, wl_surface*, std::int32_t x, std::int32_t y) { static_cast<Client*>(data)->lastPlace = { x, y }; },
             };
             vitre_shell_v1_add_listener(shell, &listener, this);
         }
@@ -526,6 +532,8 @@ struct TestWindow {
             zxdg_toplevel_decoration_v1_add_listener(decoration, &decorationListener, this);
         }
         xdg_toplevel_set_title(toplevel, title.c_str());
+        if (auto const place = std::exchange(Client::opensAt, std::nullopt))
+            vitre_shell_v1_follow_place(c.shell, surface, 1, place->first, place->second);
         wl_surface_commit(surface);
         client.WaitFor([this] { return configures > 0; });
         client.Sync();

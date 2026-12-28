@@ -5,7 +5,7 @@
     SPDX-License-Identifier: BSD-2-Clause
   </copyright>
 
-  <interface name="vitre_shell_v1" version="20">
+  <interface name="vitre_shell_v1" version="21">
     <description summary="workspaces and theme of the Vitre32 desktop">
       For Vitre32's own shell components, such as the taskbar's workspace
       picker. On binding, the compositor sends workspace_count and
@@ -513,6 +513,26 @@
       </description>
       <arg name="is_wanted" type="uint"/>
     </request>
+
+    <request name="follow_place" since="21">
+      <description summary="tell where a window is">
+        For windows that open again where they were, such as notes. Before the window is
+        shown. Only programs of Vitre32 are heard. If has_place isn't 0, it opens there
+        if that is on a screen; the place is that of its content. From then on,
+        window_place tells where it is.
+      </description>
+      <arg name="surface" type="object" interface="wl_surface"/>
+      <arg name="has_place" type="uint"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+    </request>
+
+    <event name="window_place" since="21">
+      <description summary="where a window of this client is, after follow_place"/>
+      <arg name="surface" type="object" interface="wl_surface"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+    </event>
 
     <enum name="modifiers" bitfield="true">
       <entry name="shift" value="1"/>

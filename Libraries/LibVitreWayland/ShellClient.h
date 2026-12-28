@@ -109,6 +109,8 @@ void SetPopupChoice(QWidget&, QRect const& item);
 void SetWindowProgram(QWidget&, QString const& id);
 // Above the start button, where Windows has Run. Call it before it is shown.
 void PlaceInCorner(QWidget&);
+// Before it is shown: opens it with its content there, and tells where it goes from then on.
+void FollowPlace(QWidget&, std::optional<QPoint>, std::function<void(QPoint)> moved);
 void PlaceByTray(QWidget&); // at the lower right, as the volume mixer since Windows Vista
 
 // Glass behind a part of a panel or popup, which has to be translucent there. Not

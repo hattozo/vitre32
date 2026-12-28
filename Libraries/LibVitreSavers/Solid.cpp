@@ -3,12 +3,19 @@
 #include "Raster.h"
 #include "Saver.h"
 
+#include <LibVitreCore/XdgPaths.h>
+
+#include <QPainter>
+#include <QLocale>
 #include <QFont>
 #include <QPainterPath>
 #include <QPolygonF>
 #include <QTime>
 
 #include <algorithm>
+#include <vector>
+#include <thread>
+#include <array>
 #include <numbers>
 #include <set>
 
@@ -482,6 +489,246 @@ private:
     double m_time { 0.4 };
 };
 
+// 3D Text since Windows XP: letters of polished metal, in which a room is mirrored. How large
+// it is, how fast it turns and where it goes are measured, from the original in Wine.
+class MetalText final : public Saver {
+public:
+    explicit MetalText(SaverValues const& values)
+        : m_words(values.Text("Words"))
+        , m_isTime(values.IsOn("Time"))
+        , m_motion(values.Number("Motion"))
+        , m_letters(values.Number("Size"))
+        , m_speed(values.Number("Speed"))
+    {
+        if (m_words.trimmed().isEmpty())
+            m_words = QStringLiteral(" ");
+        int const surface = values.Number("Surface");
+        m_surface.isMirror = surface == 0;
+        if (surface != 2)
+            m_surface.picture = Picture(surface == 0 ? "Bitmaps/Text3D/room" : "Bitmaps/Text3D/texture", surface == 0);
+        m_surface.color = { 0.9, 0.9, 0.9 };
+    }
+    void Resize(QSize size) override
+    {
+        m_size = size;
+        m_shown.clear();
+        Shape();
+    }
+    void Step(double seconds) override
+    {
+        m_time += seconds;
+        if (m_isTime)
+            Shape();
+    }
+    void Paint(QPainter& painter) override
+    {
+        int const fine = m_size.height() > 1300 ? 1 : 2; // each point is four, for smooth edges
+        double const unit = m_size.height() / 720.0;
+        double const wheel = 2 * s_pi / 5 * m_speed / 10;
+        double const rock = 2 * s_pi / 3.86 * m_speed / 10;
+        double x = 0, y = 0, z = 0;
+        switch (m_motion) {
+        case 1: // turns round
+            y = m_time * wheel;
+            break;
+        case 2: // see-saw
+            y = 0.92 * std::sin(m_time * rock);
+            break;
+        case 3: // wobbles
+            y = 0.92 * std::sin(m_time * rock);
+            z = 0.56 * std::cos(m_time * rock);
+            break;
+        case 4: // tumbles
+            x = m_time * wheel * 0.8;
+            y = m_time * wheel;
+            z = m_time * wheel * 0.55;
+            break;
+        default:
+            break;
+        }
+        // All but the one that turns round go from side to side.
+        double const reach = 280 * unit * std::max(1.0, m_size.width() / 1280.0 / unit);
+        double const way = std::fmod(m_time * 145 * unit, 4 * reach);
+        double const aside = m_motion == 1 ? 0 : way < reach ? way : way < 3 * reach ? 2 * reach - way : way - 4 * reach;
+        double const far = m_far;
+        auto const place = [&](double px, double py, double pz) {
+            auto const turned = Vec { px, py, pz }.Turned(x, y, z);
+            return Vec { turned.x + aside, turned.y, turned.z + far };
+        };
+        // Only the part of the screen in which it is
+        double const radius = std::hypot(m_width, m_height, m_depth) / 2;
+        double const grown = far / std::max(1.0, far - radius) * 1.02;
+        QRectF const all = QRectF(m_size.width() / 2.0 + aside - radius, m_size.height() / 2.0 - radius, 2 * radius, 2 * radius);
+        QRect const part = QRectF(m_size.width() / 2.0 + (all.left() - m_size.width() / 2.0) * (aside > 0 ? 1 : grown) - radius * 0.3, m_size.height() / 2.0 - radius * grown, 2 * radius * grown + radius * 0.6 + std::abs(aside) * (grown - 1), 2 * radius * grown).toAlignedRect().intersected(QRect(QPoint(), m_size));
+        if (part.isEmpty())
+            return;
+        // A part of it for each thread, as large screens have many points
+        int const count = part.width() * part.height() < 40000 ? 1 : std::clamp(int(std::thread::hardware_concurrency()), 1, s_mostThreads);
+        auto const draw = [&](int number) {
+            int const top = part.height() * number / count, bottom = part.height() * (number + 1) / count;
+            auto& raster = m_rasters[std::size_t(number)];
+            if (QSize const size = QSize(part.width(), bottom - top) * fine; raster.Picture().size() != size)
+                raster.Resize(size.width(), size.height());
+            raster.Clear();
+            raster.whole = m_size.height() * fine;
+            raster.focus = far / (m_size.height() / 2.0); // so that the middle has its own size
+            raster.middleX = (m_size.width() / 2.0 - part.x()) * fine;
+            raster.middleY = (m_size.height() / 2.0 - part.y() - top) * fine;
+            double const half = m_depth / 2;
+            for (auto const& [from, to, out, outTo] : m_edges) {
+                auto const a = place(from.x(), from.y(), -half), b = place(to.x(), to.y(), -half), c = place(to.x(), to.y(), half), d = place(from.x(), from.y(), half);
+                auto const n = Vec { out.x(), out.y(), 0 }.Turned(x, y, z), m = Vec { outTo.x(), outTo.y(), 0 }.Turned(x, y, z);
+                raster.Triangle({ a, b, c }, { n, m, m }, m_surface);
+                raster.Triangle({ a, c, d }, { n, m, n }, m_surface);
+            }
+            for (double const side : { -half, half }) {
+                auto const corner = place(-m_width / 2, m_height / 2, side);
+                raster.Plate(m_mask, corner, place(m_width / 2, m_height / 2, side) - corner, place(-m_width / 2, -m_height / 2, side) - corner, m_surface);
+            }
+            m_pictures[std::size_t(number)] = raster.Picture().scaled(raster.Picture().size() / fine, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        };
+        std::vector<std::thread> threads;
+        for (int i = 1; i < count; ++i)
+            threads.emplace_back(draw, i);
+        draw(0);
+        for (auto& thread : threads)
+            thread.join();
+        for (int i = 0; i < count; ++i)
+            painter.drawImage(part.x(), part.y() + part.height() * i / count, m_pictures[std::size_t(i)]);
+    }
+
+private:
+    // That of the ISO, or something like it: a room with lamps, seen in a ball
+    static QImage Picture(std::string const& name, bool isRoom)
+    {
+        QStringList files;
+        if (auto const path = XdgPaths::FindResource(name + ".jpg"))
+            files << QString::fromStdString(path->string());
+        // The ISO of Windows 7 lacks them.
+        for (auto const* edition : { "Vista", "XP" }) {
+            if (auto const import = XdgPaths::FindImport(edition))
+                files << QString::fromStdString((*import / (name + ".jpg")).string());
+        }
+        for (auto const& file : std::as_const(files)) {
+            if (QImage const image(file); !image.isNull())
+                return image.convertToFormat(QImage::Format_RGB32);
+        }
+        QImage image(256, 256, QImage::Format_RGB32);
+        QPainter painter(&image);
+        QLinearGradient ground(0, 0, 0, 256);
+        ground.setColorAt(0, isRoom ? QColor(96, 84, 80) : QColor(30, 140, 130));
+        ground.setColorAt(0.45, isRoom ? QColor(40, 26, 22) : QColor(90, 120, 10));
+        ground.setColorAt(0.6, isRoom ? QColor(150, 88, 50) : QColor(20, 60, 20));
+        ground.setColorAt(1, isRoom ? QColor(24, 12, 12) : QColor(30, 160, 150));
+        painter.fillRect(image.rect(), ground);
+        if (!isRoom)
+            return image;
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(QPen(QColor(210, 214, 230), 9));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawEllipse(QRectF(5, 5, 246, 246));
+        painter.setPen(Qt::NoPen);
+        for (auto const& [x, y, size] : { std::array { 94, 52, 13 }, { 162, 52, 13 }, { 84, 84, 11 }, { 172, 84, 11 } }) {
+            QRadialGradient lamp(x, y, size * 1.6);
+            lamp.setColorAt(0, QColor(255, 246, 230));
+            lamp.setColorAt(0.5, QColor(230, 196, 160));
+            lamp.setColorAt(1, QColor(230, 196, 160, 0));
+            painter.setBrush(lamp);
+            painter.drawEllipse(QPointF(x, y), size * 1.6, size * 1.6);
+        }
+        return image;
+    }
+
+    void Shape()
+    {
+        auto const text = m_isTime ? QLocale().toString(QTime::currentTime(), QStringLiteral("h:mm:ss AP")) : m_words;
+        if (text == m_shown || m_size.isEmpty())
+            return;
+        m_shown = text;
+        QFont font(XdgPaths::IsSince("Vista") ? QStringLiteral("Segoe UI") : QStringLiteral("Tahoma"));
+        font.setPixelSize(200);
+        QPainterPath path;
+        path.addText(0, 0, font, text);
+        path = path.simplified();
+        auto const box = path.boundingRect();
+        // The longer it is, the less high, but never as wide as the screen
+        double const aspect = box.width() / std::max(1.0, box.height());
+        double const high = 445 * (m_size.height() / 720.0) * (0.242 + 0.0758 * m_letters) / (aspect + 1.8);
+        // That is the front. The viewer stands nearer to a small one.
+        double const unit = m_size.height() / 720.0;
+        m_far = 99 * unit + 1.11 * high * std::hypot(aspect, 1);
+        double const scale = high / (1 + 0.4 * high / m_far) / std::max(1.0, box.height());
+        m_height = box.height() * scale;
+        m_width = std::max(1.0, box.width() * scale);
+        m_depth = 0.805 * m_height;
+        auto const flat = QTransform::fromScale(scale, -scale) * QTransform::fromTranslate(-box.center().x() * scale, box.center().y() * scale);
+
+        double const detail = std::min(4.0, 3000 / std::max(1.0, m_width));
+        m_mask = QImage(std::max(1, int(m_width * detail)), std::max(1, int(m_height * detail)), QImage::Format_Alpha8);
+        m_mask.fill(0);
+        QPainter painter(&m_mask);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.scale(m_mask.width() / box.width(), m_mask.height() / box.height());
+        painter.translate(-box.topLeft());
+        painter.fillPath(path, Qt::black);
+        painter.end();
+
+        m_edges.clear();
+        for (auto const& outline : path.toSubpathPolygons(flat)) {
+            auto points = outline;
+            if (points.size() > 1 && points.first() == points.last())
+                points.removeLast();
+            int const count = int(points.size());
+            if (count < 3)
+                continue;
+            QList<QPointF> normals;
+            for (int i = 0; i < count; ++i) {
+                auto const along = points[(i + 1) % count] - points[i];
+                double const length = std::max(1e-9, std::hypot(along.x(), along.y()));
+                QPointF normal(along.y() / length, -along.x() / length);
+                // Away from the letter, whichever way round it was drawn
+                auto const middle = (points[i] + points[(i + 1) % count]) / 2 + normal * 0.4;
+                auto const at = flat.inverted().map(middle);
+                normals << (path.contains(at) ? -normal : normal);
+            }
+            for (int i = 0; i < count; ++i) {
+                // Round where the outline is round, with an edge at each corner
+                auto const mixed = [&](int one, int other) {
+                    auto const& a = normals[one];
+                    auto const& b = normals[other];
+                    if (a.x() * b.x() + a.y() * b.y() < 0.85)
+                        return a;
+                    auto const sum = a + b;
+                    return sum / std::max(1e-9, std::hypot(sum.x(), sum.y()));
+                };
+                m_edges << Edge { points[i], points[(i + 1) % count], mixed(i, (i + count - 1) % count), mixed(i, (i + 1) % count) };
+            }
+        }
+    }
+
+    struct Edge {
+        QPointF from;
+        QPointF to;
+        QPointF out; // away from the letter, at both ends
+        QPointF outTo;
+    };
+    QString m_words;
+    QString m_shown;
+    bool const m_isTime;
+    int const m_motion;
+    int const m_letters;
+    int const m_speed;
+    QSize m_size;
+    static constexpr int s_mostThreads = 8;
+    std::array<Raster, s_mostThreads> m_rasters;
+    std::array<QImage, s_mostThreads> m_pictures;
+    Raster::Surface m_surface;
+    QImage m_mask;
+    QList<Edge> m_edges;
+    double m_width { 1 }, m_height { 1 }, m_depth { 1 }, m_far { 1 };
+    double m_time { 0 };
+};
+
 }
 
 std::unique_ptr<Saver> Savers::MakeSolid(QString const& id, SaverValues const& values)
@@ -492,8 +739,11 @@ std::unique_ptr<Saver> Savers::MakeSolid(QString const& id, SaverValues const& v
         return std::make_unique<FlowerBox>(values);
     if (id == QLatin1String("FlyingObjects"))
         return std::make_unique<FlyingObjects>(values);
-    if (id == QLatin1String("Text"))
+    if (id == QLatin1String("Text")) {
+        if (XdgPaths::IsSince("XP"))
+            return std::make_unique<MetalText>(values);
         return std::make_unique<SolidText>(values);
+    }
     if (id == QLatin1String("Maze"))
         return MakeMaze(values);
     return {};
