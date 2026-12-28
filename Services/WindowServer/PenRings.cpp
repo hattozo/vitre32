@@ -97,7 +97,8 @@ void PenRings::Draw(Ring const& ring, double progress)
     static constexpr double thickness = 6;
     static constexpr double one = 13;
     bool const isHold = ring.kind == Kind::Hold;
-    double const strength = isHold ? std::min(1.0, progress * 6) : progress < 0.4 ? 1 : (1 - progress) / 0.6;
+    // An ordinary tap is over before anything of it is seen.
+    double const strength = isHold ? std::clamp((progress * ring.length - 160) / 160, 0.0, 1.0) : progress < 0.4 ? 1 : (1 - progress) / 0.6;
     double const end = progress * 2 * std::numbers::pi;
     SetPixels(ring.buffer, s_size, s_size, [&](std::uint32_t* pixels) {
         // `shadow` is for what lies below the tube, a little to the right and down

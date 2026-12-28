@@ -16,6 +16,11 @@ struct PenSettings {
     enum class Flick { Nothing, ScrollUp, ScrollDown, Back, Forward, Cut, Copy, Paste, Delete, Undo, Redo, Save, Print };
     static constexpr std::array s_flicks { "Nothing", "ScrollUp", "ScrollDown", "Back", "Forward", "Cut", "Copy", "Paste", "Delete", "Undo", "Redo", "Save", "Print" };
 
+    // Which programs get the pen itself, with its pressure. It is a mouse for all others.
+    enum class Programs { Drawing, All, None };
+    static constexpr std::array s_programs { "Drawing", "All", "None" };
+    Programs programs { Programs::Drawing };
+
     Button lower { Button::RightClick };
     Button upper { Button::MiddleClick };
     int tipFeel { s_normalFeel }; // from soft to firm, 0 to 6
@@ -60,8 +65,8 @@ struct PenSettings {
     // What a program is told for the pressure of the pen, both 0 to 1
     static double Pressure(double pressure, int feel);
     int HoldTime() const { return 300 + holdSpeed * 100; }       // milliseconds
-    int HoldDuration() const { return 500 + holdDuration * 300; } // after that
-    int DoubleTapPixels() const { return std::array { 0, 4, 8, 14, 22 }[std::size_t(doubleTapReach)]; }
+    int HoldDuration() const { return 1000 + holdDuration * 600; } // after that
+    double DoubleTapDistance() const { return std::array { 0.0, 0.8, 1.6, 2.6, 4.0 }[std::size_t(doubleTapReach)]; } // millimeters
 };
 
 }

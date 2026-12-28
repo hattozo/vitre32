@@ -73,6 +73,15 @@ MappingTab::MappingTab()
     connect(m_screen, &QComboBox::activated, this, [this] { Changed(); });
     m_proportions = new QCheckBox(tr("&Force proportions"), this);
 
+    // In the order of PenSettings::Programs
+    group(tr("Pressure and Tilt"), isNew ? QRect(12, 278, 2 * width + 8, 52) : QRect(12, 168, width, 68));
+    Text(this, isNew ? tr("Programs that get the pen itself:") : tr("Programs that get the pen:"), isNew ? QRect(24, 300, 190, 16) : QRect(24, 184, width - 24, 15));
+    m_programs = new QComboBox(this);
+    m_programs->setGeometry(isNew ? QRect(222, 297, 230, 23) : QRect(24, 204, width - 24, 21));
+    m_programs->addItems({ tr("Only drawing programs"), tr("All that know pens"), tr("None") });
+    m_programs->setAccessibleName(tr("Programs that get the pen"));
+    connect(m_programs, &QComboBox::activated, this, [this] { Changed(); });
+
     group(tr("Tablet Area"), { isNew ? 12 : second, y, isNew ? 2 * width + 8 : width, isNew ? 186 : 152 });
     int const left = (isNew ? 12 : second) + 12;
     m_all = new QRadioButton(tr("F&ull"), this);
@@ -116,6 +125,7 @@ void MappingTab::Update()
 void MappingTab::Show(PenSettings const& pen)
 {
     m_hand->setCurrentIndex(pen.isLeftHanded);
+    m_programs->setCurrentIndex(int(pen.programs));
     m_pen->setChecked(!pen.isMouse);
     m_mouse->setChecked(pen.isMouse);
     m_speed->setValue(pen.mouseSpeed);
@@ -137,6 +147,7 @@ void MappingTab::Show(PenSettings const& pen)
 void MappingTab::Take(PenSettings& pen) const
 {
     pen.isLeftHanded = m_hand->currentIndex() == 1;
+    pen.programs = PenSettings::Programs(m_programs->currentIndex());
     if (!XdgPaths::IsSince("Vista")) {
         pen.isMouse = m_mouse->isChecked();
         pen.mouseSpeed = m_speed->value();

@@ -79,6 +79,16 @@ void XPointer::Begin(std::uint32_t window)
     m_told = { std::floor(m_seat->pointer_state.sx), std::floor(m_seat->pointer_state.sy) };
 }
 
+XPointer::Place XPointer::Rest() const
+{
+    Place all {};
+    for (auto const& move : m_waiting) {
+        all.x += move.by.x;
+        all.y += move.by.y;
+    }
+    return all;
+}
+
 void XPointer::Moved()
 {
     if (!m_window || m_window != Window())

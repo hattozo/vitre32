@@ -63,7 +63,13 @@ void TestTablet::Do(std::string const& line)
     double b = 0;
     double c = 0;
     in >> word >> a >> b >> c;
-    m_time += 10;
+    if (m_isLive) {
+        timespec now {};
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        m_time = std::uint32_t(now.tv_sec * 1000 + now.tv_nsec / 1000000);
+    } else {
+        m_time += 10;
+    }
     if (word == "in" || word == "out") {
         wlr_tablet_tool_proximity_event event { .tablet = &m_tablet, .tool = &m_tool, .time_msec = m_time, .x = 0, .y = 0, .state = word == "in" ? WLR_TABLET_TOOL_PROXIMITY_IN : WLR_TABLET_TOOL_PROXIMITY_OUT };
         wl_signal_emit_mutable(&m_tablet.events.proximity, &event);
@@ -83,6 +89,11 @@ void TestTablet::Do(std::string const& line)
         wl_signal_emit_mutable(&m_tablet.events.axis, &event);
     } else if (word == "wait") {
         m_time += std::uint32_t(a); // only for the times of what follows
+    } else if (word == "size") {
+        m_tablet.width_mm = a;
+        m_tablet.height_mm = b;
+    } else if (word == "live") {
+        m_isLive = true;
     } else if (word == "tip") {
         wlr_tablet_tool_tip_event event { .tablet = &m_tablet, .tool = &m_tool, .time_msec = m_time, .x = 0, .y = 0, .state = a != 0 ? WLR_TABLET_TOOL_TIP_DOWN : WLR_TABLET_TOOL_TIP_UP };
         wl_signal_emit_mutable(&m_tablet.events.tip, &event);

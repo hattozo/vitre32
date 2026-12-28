@@ -111,6 +111,22 @@ struct Listener {
 
 }
 
+namespace {
+
+// Writes [Tablet] and waits until the compositor has read it.
+void Choose(Client& client, std::initializer_list<std::pair<char const*, char const*>> values)
+{
+    ConfigFile settings;
+    for (auto const& [key, value] : values)
+        settings.Set("Tablet", key, value);
+    CHECK(settings.Save(XdgPaths::SettingsFile()));
+    int const before = client.themeChanges;
+    vitre_shell_v1_reload_theme(client.shell);
+    CHECK(client.WaitFor([&] { return client.themeChanges > before; }));
+}
+
+}
+
 TEST(PensAreMiceForOtherPrograms)
 {
     Client client;
@@ -144,6 +160,7 @@ TEST(ProgramsThatKnowPensGetThem)
 {
     Client client;
     client.StartInput();
+    Choose(client, { { "Programs", "All" } });
     Listener listener(client);
     TestWindow window(client, "Pen", Green);
     client.MovePointer(X + 10, Y + 10);
@@ -195,11 +212,32 @@ TEST(ProgramsThatKnowPensGetThem)
     pen.Do("out");
 }
 
+// Most of them only make a poor mouse of it, so by default only those for drawing get it.
+TEST(OtherProgramsGetAMouse)
+{
+    Client client;
+    client.StartInput();
+    Choose(client, {});
+    Listener listener(client);
+    TestWindow window(client, "Browser", Green);
+    Pen pen { client };
+    pen.Do("in");
+    pen.Move(X + 40, Y + 30);
+    CHECK(client.WaitFor([&] { return client.pointerSurface == window.surface; }));
+    CHECK(!listener.surface);
+    xdg_toplevel_set_app_id(window.toplevel, "org.kde.krita");
+    client.Sync();
+    pen.Move(X + 42, Y + 30);
+    CHECK(client.WaitFor([&] { return listener.surface == window.surface; }));
+    pen.Do("out");
+}
+
 // Programs with a title of their own, such as those of GNOME
 TEST(ProgramsMoveTheirWindowsWithAPen)
 {
     Client client;
     client.StartInput();
+    Choose(client, { { "Programs", "All" } });
     Listener listener(client);
     TestWindow window(client, "Own", Green, 300, 200, false);
     auto const place = [&] {
@@ -236,6 +274,7 @@ TEST(ProgramsDragWithAPen)
 {
     Client client;
     client.StartInput();
+    Choose(client, { { "Programs", "All" } });
     Listener listener(client);
     TestWindow window(client, "Drag", Green);
     static double at = -1;
@@ -283,18 +322,6 @@ TEST(ProgramsDragWithAPen)
 }
 
 namespace {
-
-// Writes [Tablet] and waits until the compositor has read it.
-void Choose(Client& client, std::initializer_list<std::pair<char const*, char const*>> values)
-{
-    ConfigFile settings;
-    for (auto const& [key, value] : values)
-        settings.Set("Tablet", key, value);
-    CHECK(settings.Save(XdgPaths::SettingsFile()));
-    int const before = client.themeChanges;
-    vitre_shell_v1_reload_theme(client.shell);
-    CHECK(client.WaitFor([&] { return client.themeChanges > before; }));
-}
 
 int lastButton = 0;
 double scrolled = 0;
@@ -421,6 +448,8 @@ TEST(PensWaitForFlicksAndForBeingHeld)
     pen.Do("wait 1000");
     pen.Do("tip 1");
     pen.Do("wait 500");
+    pen.Move(X + 150, Y + 100);
+    pen.Do("wait 200"); // to catch up
     pen.Move(X + 150, Y + 100);
     CHECK(client.WaitFor([&] { return client.clicks == before + 1 && std::abs(client.pointerX - 150) < 0.6; }));
     pen.Do("tip 0");

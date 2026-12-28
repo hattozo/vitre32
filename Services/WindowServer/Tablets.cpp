@@ -8,11 +8,15 @@
 #include "SessionLock.h"
 #include "ShellProtocol.h"
 #include "Toplevel.h"
+#include "XPointer.h"
 
 #include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/DesktopEntry.h>
 #include <LibVitreCore/Sound.h>
 
 #include <algorithm>
+#include <array>
+#include <cctype>
 #include <cmath>
 #include <linux/input-event-codes.h>
 #include <numbers>
@@ -39,7 +43,7 @@ Tablets::Tablets(Server& server, Input& input)
         if (!self.m_waiting.tool)
             return 0;
         if (std::exchange(self.m_waiting.isRight, true)) {
-            self.StopWaiting(); // held for too long
+            self.StopWaiting(BTN_LEFT); // held for too long
             return 0;
         }
         wl_event_source_timer_update(self.m_holdTimer, self.m_pen.HoldDuration());
@@ -59,6 +63,7 @@ Tablets::~Tablets()
 void Tablets::Load(ConfigFile const& settings)
 {
     m_pen = PenSettings::From(settings);
+    m_forPens.clear();
     if (m_near)
         ShowCursor(true, *m_near);
 }
@@ -164,6 +169,11 @@ bool Tablets::Place(Tool& tool, wlr_tablet_tool_axis_event const& event, double&
     // Only what changed is told.
     bool const hasX = event.updated_axes & WLR_TABLET_TOOL_AXIS_X;
     bool const hasY = event.updated_axes & WLR_TABLET_TOOL_AXIS_Y;
+    tool.x = hasX ? event.x : tool.x;
+    tool.y = hasY ? event.y : tool.y;
+    // Devices that drivers make up often have no size.
+    bool const hasSize = event.tablet->width_mm > 0 && event.tablet->height_mm > 0;
+    tool.hand = { tool.x * (hasSize ? event.tablet->width_mm : 152), tool.y * (hasSize ? event.tablet->height_mm : 95) };
     if (m_pen.isMouse || event.tool->type == WLR_TABLET_TOOL_TYPE_MOUSE || event.tool->type == WLR_TABLET_TOOL_TYPE_LENS) {
         // Not from where the pen was before it was lifted
         double const speed = (m_pen.isMouse ? std::pow(2.0, (m_pen.mouseSpeed - 5) / 2.5) : 1.0) * (m_pen.isLeftHanded ? -1 : 1);
@@ -174,8 +184,6 @@ bool Tablets::Place(Tool& tool, wlr_tablet_tool_axis_event const& event, double&
         return false;
     }
     tool.isNew = false;
-    tool.x = hasX ? event.x : tool.x;
-    tool.y = hasY ? event.y : tool.y;
     auto const reach = ReachOf(*event.tablet);
     double const left = m_pen.left / 100.0;
     double const top = m_pen.top / 100.0;
@@ -271,9 +279,85 @@ wlr_surface* Tablets::ProgramAt(Tablet const& tablet, Tool const& tool, double x
     // it also has tooltips and the like there.
     if (ShellProtocol::IsOwnProgram(wl_resource_get_client(target.surface->resource), "TabletSettings"))
         return nullptr;
+    if (!IsForPens(target.surface))
+        return nullptr;
     surfaceX = target.x;
     surfaceY = target.y;
     return target.surface;
+}
+
+// Most programs that take a pen only make a poor mouse of it: without holding it for a right
+// click, and with nothing against the trembling of a hand.
+bool Tablets::IsForPens(wlr_surface* surface) const
+{
+    if (ShellProtocol::IsOwnProgram(wl_resource_get_client(surface->resource)))
+        return true; // the one that shows the pressure
+    if (m_pen.programs != PenSettings::Programs::Drawing)
+        return m_pen.programs == PenSettings::Programs::All;
+    auto const* toplevel = m_server.ToplevelFor(surface);
+    if (!toplevel)
+        return false;
+    auto const id = toplevel->AppId();
+    if (auto const it = m_forPens.find(id); it != m_forPens.end())
+        return it->second;
+    auto name = id;
+    std::ranges::transform(name, name.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+    // Those without a fitting category, and those of Windows
+    static constexpr std::array known { "krita", "gimp", "xournal", "rnote", "inkscape", "mypaint", "drawpile", "blender", "photoshop", "illustrator", "clipstudio", "paintstorm", "opentoonz", "aseprite", "tuxpaint", "sai2", "sai.exe", "onenote", "affinity" };
+    bool is = std::ranges::any_of(known, [&](char const* part) { return name.find(part) != std::string::npos; });
+    if (!is) {
+        auto const entries = LoadDesktopEntries();
+        auto const* entry = FindEntryForWindow(entries, id);
+        is = entry && !entry->HasCategory("Viewer") && (entry->HasCategory("2DGraphics") || entry->HasCategory("RasterGraphics") || entry->HasCategory("VectorGraphics") || entry->HasCategory("3DGraphics") || entry->HasCategory("Art"));
+    }
+    return m_forPens[id] = is;
+}
+
+static constexpr double s_still = 0.6;           // millimeters that a hand moves even if it holds still
+static constexpr std::uint32_t s_catchUp = 120; // milliseconds
+
+// The pointer stays at this place until the hand leaves its own.
+void Tablets::Grip(Tool& tool, double x, double y, Hand const& from)
+{
+    tool.isGripped = true;
+    tool.grip = from;
+    tool.gripX = x;
+    tool.gripY = y;
+    tool.toldX = x;
+    tool.toldY = y;
+}
+
+void Tablets::Steady(Tool& tool, double& x, double& y, std::uint32_t time)
+{
+    if (tool.isGripped) {
+        if (tool.hand.To(tool.grip) <= s_still) {
+            x = tool.gripX;
+            y = tool.gripY;
+            return;
+        }
+        tool.isGripped = false;
+        tool.behindX = tool.gripX - x;
+        tool.behindY = tool.gripY - y;
+        tool.behindSince = time;
+    }
+    double const left = 1 - double(time - tool.behindSince) / s_catchUp;
+    if (left <= 0 || (tool.behindX == 0 && tool.behindY == 0)) {
+        tool.behindX = tool.behindY = 0;
+        return;
+    }
+    // Fast at first, and slower at the end
+    x += tool.behindX * left * left;
+    y += tool.behindY * left * left;
+}
+
+// All buttons are up. The pen is a little beside the pointer, which goes there without a leap.
+void Tablets::LetGo(Tool& tool, std::uint32_t time)
+{
+    if (!std::exchange(tool.isGripped, false))
+        return;
+    tool.behindX = tool.gripX - tool.penX;
+    tool.behindY = tool.gripY - tool.penY;
+    tool.behindSince = time;
 }
 
 void Tablets::Moved(wlr_tablet_tool_axis_event const& event)
@@ -287,12 +371,8 @@ void Tablets::Moved(wlr_tablet_tool_axis_event const& event)
     double x = 0;
     double y = 0;
     bool const isAbsolute = Place(tool, event, x, y);
-    // The second tap of two may be a little beside the first one.
-    if (isAbsolute && tool.taps == 1 && !tool.isDown && tool.asMouse.empty() && !m_waiting.tool && event.time_msec - tool.tapTime <= m_input.m_doubleClickTime
-        && std::hypot(x - tool.tapX, y - tool.tapY) <= m_pen.DoubleTapPixels()) {
-        x = tool.tapX;
-        y = tool.tapY;
-    }
+    tool.penX = x;
+    tool.penY = y;
     if (tool.isScrolling) {
         // The page follows the pen.
         Scroll(tool, cursor->y - y, event.time_msec);
@@ -300,11 +380,13 @@ void Tablets::Moved(wlr_tablet_tool_axis_event const& event)
         return;
     }
     if (m_waiting.tool == &tool) {
-        m_waiting.path += std::hypot(x - m_waiting.lastX, y - m_waiting.lastY);
-        m_waiting.lastX = x;
-        m_waiting.lastY = y;
-        if (!GoesOnWaiting(event.time_msec))
-            StopWaiting();
+        if (GoesOnWaiting(event.time_msec)) {
+            // Nobody hears of it before it is clear what it will be.
+            wlr_seat_pointer_notify_frame(m_input.m_seat);
+            return;
+        }
+        // Held for long, it drags with the right button, as in Windows.
+        StopWaiting(m_waiting.isRight ? BTN_RIGHT : BTN_LEFT);
     }
 
     // As with a mouse, whoever has it while it is down keeps it.
@@ -316,6 +398,10 @@ void Tablets::Moved(wlr_tablet_tool_axis_event const& event)
         Leave(tool);
         ShowCursor(true, tool);
         if (isAbsolute)
+            Steady(tool, x, y, event.time_msec);
+        if (isAbsolute && !tool.asMouse.empty())
+            m_input.DragTo(x, y, std::exchange(tool.toldX, x), std::exchange(tool.toldY, y), event.time_msec);
+        else if (isAbsolute)
             m_input.MoveTo(x, y, event.time_msec);
         else
             m_input.MoveBy(tablet->device, x - cursor->x, y - cursor->y, event.time_msec);
@@ -325,6 +411,8 @@ void Tablets::Moved(wlr_tablet_tool_axis_event const& event)
         return;
     }
 
+    tool.isGripped = false;
+    tool.behindX = tool.behindY = 0;
     if (isAbsolute)
         wlr_cursor_warp_closest(cursor, nullptr, x, y);
     else
@@ -402,15 +490,14 @@ void Tablets::PressedIn(Tool const& tool) const
 void Tablets::Tapped(Tool& tool, std::uint32_t time)
 {
     auto const* cursor = m_input.m_cursor;
-    bool const isSecond = tool.taps == 1 && time - tool.tapTime <= m_input.m_doubleClickTime && std::hypot(cursor->x - tool.tapX, cursor->y - tool.tapY) <= std::max(4, m_pen.DoubleTapPixels());
-    tool.taps = isSecond ? 2 : 1;
-    tool.tapTime = time;
-    tool.tapX = cursor->x;
-    tool.tapY = cursor->y;
+    bool const isSecond = tool.taps == 2;
     if (isSecond ? m_pen.showsDoubleTap : m_pen.showsTap)
         m_rings.Show(isSecond ? PenRings::Kind::DoubleTap : PenRings::Kind::Tap, cursor->x, cursor->y);
     if (m_pen.clickSound)
         Sound::Play("Navigating");
+    tool.tapTime = time;
+    tool.tapX = cursor->x;
+    tool.tapY = cursor->y;
 }
 
 void Tablets::Tip(wlr_tablet_tool_tip_event const& event)
@@ -422,18 +509,11 @@ void Tablets::Tip(wlr_tablet_tool_tip_event const& event)
         if (std::exchange(tool.isDown, isDown) == isDown)
             return;
         if (isDown) {
-            tool.taps = tool.taps == 1 ? 1 : 0;
+            tool.taps = 0;
             wlr_tablet_v2_tablet_tool_notify_down(tool.forPrograms);
             PressedIn(tool);
         } else {
             wlr_tablet_v2_tablet_tool_notify_up(tool.forPrograms);
-        }
-        // Without a ring, as the pen may be drawing there
-        if (isDown) {
-            tool.tapTime = event.time_msec;
-            tool.tapX = m_input.m_cursor->x;
-            tool.tapY = m_input.m_cursor->y;
-            tool.taps = tool.taps == 1 ? 2 : 1;
         }
         return;
     }
@@ -444,6 +524,12 @@ void Tablets::Tip(wlr_tablet_tool_tip_event const& event)
                 m_rings.Show(PenRings::Kind::ButtonTap, m_input.m_cursor->x, m_input.m_cursor->y);
             return;
         }
+        // The second tap of two may be a little beside the first one, and counts there.
+        bool const isSecond = tool.taps == 1 && event.time_msec - tool.tapTime <= m_input.m_doubleClickTime && tool.hand.To(tool.tap) <= m_pen.DoubleTapDistance();
+        tool.taps = isSecond ? 2 : 1;
+        if (isSecond && !m_pen.isMouse)
+            m_input.MoveTo(tool.tapX, tool.tapY, event.time_msec);
+        tool.tap = tool.hand;
         if ((m_pen.holdForRightClick || m_pen.usesFlicks) && !m_input.m_constraint && !tool.isScrolling) {
             BeginToWait(tool, event.time_msec);
             return;
@@ -456,12 +542,13 @@ void Tablets::Tip(wlr_tablet_tool_tip_event const& event)
     MouseButton(tool, BTN_LEFT, isDown, event.time_msec);
 }
 
-static constexpr double s_still = 4; // pixels that a pen moves even if it is held still
-
 void Tablets::BeginToWait(Tool& tool, std::uint32_t time)
 {
     auto const* cursor = m_input.m_cursor;
-    m_waiting = { .tool = &tool, .time = time, .x = cursor->x, .y = cursor->y, .path = 0, .lastX = cursor->x, .lastY = cursor->y, .isRight = false };
+    m_waiting = { .tool = &tool, .time = time, .x = cursor->x, .y = cursor->y, .from = tool.hand, .last = tool.hand, .path = 0, .moved = 0, .fast = 0, .recent = {}, .canFlick = false, .isRight = false };
+    // Not on frames, on the taskbar and on the desktop, where it could only be dragging
+    auto const target = m_input.TargetAt(cursor->x, cursor->y);
+    m_waiting.canFlick = m_pen.usesFlicks && target.surface && m_server.ToplevelFor(target.surface);
     if (!m_pen.holdForRightClick)
         return;
     wl_event_source_timer_update(m_holdTimer, m_pen.HoldTime());
@@ -469,21 +556,50 @@ void Tablets::BeginToWait(Tool& tool, std::uint32_t time)
 }
 
 // How long a flick may take. Windows wants some 10 millimeters, quickly and straight.
-static std::uint32_t FlickTime(PenSettings const& pen) { return std::uint32_t(400 - pen.flickPrecision * 50); }
+static std::uint32_t FlickTime(PenSettings const& pen) { return std::uint32_t(330 - pen.flickPrecision * 30); }
+static double Straightness(PenSettings const& pen) { return 0.8 + pen.flickPrecision * 0.03; }
 
-bool Tablets::GoesOnWaiting(std::uint32_t time) const
+bool Tablets::GoesOnWaiting(std::uint32_t time)
 {
-    if (std::hypot(m_waiting.lastX - m_waiting.x, m_waiting.lastY - m_waiting.y) <= s_still)
+    static constexpr double farthest = 1.5;   // that a hand drifts slowly while it holds still
+    static constexpr double released = 3;     // the same once the ring is closed, as the hand is about to lift the pen
+    static constexpr double drift = 12;       // millimeters in a second
+    static constexpr double flickSpeed = 40;
+    static constexpr double longestFlick = 16;
+    static constexpr std::uint32_t atOnce = 130; // a flick begins as the pen comes down
+    auto& waiting = m_waiting;
+    auto const& hand = waiting.tool->hand;
+    waiting.path += waiting.last.To(hand);
+    waiting.last = hand;
+    waiting.recent.push_back({ time, hand });
+    while (waiting.recent.size() > 2 && time - waiting.recent.front().first > 60)
+        waiting.recent.pop_front();
+    double const distance = waiting.from.To(hand);
+    if (waiting.isRight)
+        return distance <= released;
+    if (distance <= s_still)
         return true;
-    return m_pen.usesFlicks && !m_waiting.isRight && time - m_waiting.time <= FlickTime(m_pen);
+    if (!waiting.moved)
+        waiting.moved = std::max(1u, time);
+    auto const& [since, before] = waiting.recent.front();
+    double const speed = time > since ? before.To(hand) * 1000 / (time - since) : 0;
+    if (speed >= flickSpeed || !waiting.fast)
+        waiting.fast = time;
+    if (waiting.canFlick && waiting.moved - waiting.time <= atOnce && time - waiting.time <= FlickTime(m_pen) && distance <= longestFlick
+        && time - waiting.fast < 45 && (time - waiting.moved < 40 || distance >= waiting.path * Straightness(m_pen))) {
+        if (distance > farthest)
+            m_rings.EndHold();
+        return true;
+    }
+    return m_pen.holdForRightClick && distance <= farthest && speed <= drift;
 }
 
 int Tablets::FlickDirection(std::uint32_t time) const
 {
-    double const dx = m_waiting.lastX - m_waiting.x;
-    double const dy = m_waiting.lastY - m_waiting.y;
+    double const dx = m_waiting.last.x - m_waiting.from.x;
+    double const dy = m_waiting.last.y - m_waiting.from.y;
     double const length = std::hypot(dx, dy);
-    if (!m_pen.usesFlicks || m_waiting.isRight || time - m_waiting.time > FlickTime(m_pen) || length < 24 + m_pen.flickPrecision * 6 || length < m_waiting.path * (0.8 + m_pen.flickPrecision * 0.03))
+    if (!m_waiting.canFlick || m_waiting.isRight || time - m_waiting.time > FlickTime(m_pen) + 20 || length < 6 + m_pen.flickPrecision || length < m_waiting.path * Straightness(m_pen))
         return -1;
     // Clockwise from above, in eighths
     double const turn = std::atan2(dx, -dy) / (std::numbers::pi / 4);
@@ -494,44 +610,44 @@ int Tablets::FlickDirection(std::uint32_t time) const
     return m_pen.flicks[std::size_t(direction)] == PenSettings::Flick::Nothing ? -1 : direction;
 }
 
-// The click begins where the pen came down.
-void Tablets::StopWaiting()
+// The click begins where the pen came down, and the pointer stays there until the hand moves.
+void Tablets::StopWaiting(std::uint32_t button)
 {
     auto const waiting = std::exchange(m_waiting, {});
     wl_event_source_timer_update(m_holdTimer, 0);
     m_rings.EndHold();
     if (!waiting.tool)
         return;
-    m_input.MoveTo(waiting.x, waiting.y, waiting.time);
-    Tapped(*waiting.tool, waiting.time);
-    MouseButton(*waiting.tool, BTN_LEFT, true, waiting.time);
+    if (button == BTN_LEFT)
+        Tapped(*waiting.tool, waiting.time);
+    MouseButton(*waiting.tool, button, true, waiting.time);
+    Grip(*waiting.tool, waiting.x, waiting.y, waiting.from);
 }
 
 void Tablets::ReleaseWaiting(Tool& tool, std::uint32_t time)
 {
     int const direction = FlickDirection(time);
-    if (direction < 0 && !m_waiting.isRight) {
-        auto const [x, y] = std::pair { m_waiting.lastX, m_waiting.lastY };
-        StopWaiting();
-        if (std::hypot(x - tool.tapX, y - tool.tapY) > s_still) {
-            m_input.MoveTo(x, y, time);
-            wlr_seat_pointer_notify_frame(m_input.m_seat);
-        }
-        MouseButton(tool, BTN_LEFT, false, time);
-        return;
-    }
-    auto const waiting = std::exchange(m_waiting, {});
-    wl_event_source_timer_update(m_holdTimer, 0);
-    m_rings.EndHold();
-    m_input.MoveTo(waiting.x, waiting.y, time);
+    bool const isRight = m_waiting.isRight;
     if (direction >= 0) {
+        m_waiting = {};
+        wl_event_source_timer_update(m_holdTimer, 0);
+        m_rings.EndHold();
+        tool.taps = 0;
         Do(m_pen.flicks[std::size_t(direction)]);
         return;
     }
-    if (m_pen.showsButtonTap)
-        m_rings.Show(PenRings::Kind::ButtonTap, waiting.x, waiting.y);
-    MouseButton(tool, BTN_RIGHT, true, time);
-    MouseButton(tool, BTN_RIGHT, false, time);
+    // A quick stroke that is no flick drags all the way.
+    bool const hasMoved = !isRight && m_waiting.last.To(m_waiting.from) > 1.5;
+    if (isRight && m_pen.showsButtonTap)
+        m_rings.Show(PenRings::Kind::ButtonTap, m_waiting.x, m_waiting.y);
+    std::uint32_t const button = isRight ? BTN_RIGHT : BTN_LEFT;
+    StopWaiting(button);
+    if (hasMoved) {
+        tool.isGripped = false;
+        m_input.DragTo(tool.penX, tool.penY, tool.toldX, tool.toldY, time);
+        wlr_seat_pointer_notify_frame(m_input.m_seat);
+    }
+    MouseButton(tool, button, false, time);
 }
 
 void Tablets::Do(PenSettings::Flick flick)
@@ -736,6 +852,16 @@ void Tablets::MouseButton(Tool& tool, std::uint32_t button, bool down, std::uint
 {
     if (down ? !tool.asMouse.insert(button).second : tool.asMouse.erase(button) == 0)
         return;
+    // What is let go of falls where the pen is, even if the pointer has not caught up.
+    if (!down && !tool.isGripped && (tool.behindX != 0 || tool.behindY != 0)) {
+        tool.behindX = tool.behindY = 0;
+        m_input.DragTo(tool.penX, tool.penY, std::exchange(tool.toldX, tool.penX), std::exchange(tool.toldY, tool.penY), time);
+        wlr_seat_pointer_notify_frame(m_input.m_seat);
+    }
+    if (m_input.m_xPointer)
+        m_input.m_xPointer->Finish();
+    if (down && tool.asMouse.size() == 1)
+        Grip(tool, m_input.m_cursor->x, m_input.m_cursor->y, tool.hand);
     wlr_pointer_button_event event {};
     event.time_msec = time;
     event.button = button;
@@ -745,6 +871,8 @@ void Tablets::MouseButton(Tool& tool, std::uint32_t button, bool down, std::uint
     else
         m_input.Released(event);
     wlr_seat_pointer_notify_frame(m_input.m_seat);
+    if (tool.asMouse.empty())
+        LetGo(tool, time);
 }
 
 void Tablets::Leave(Tool& tool)
@@ -768,6 +896,8 @@ void Tablets::HandOver(bool holdsButton)
         return;
     Leave(*tool);
     tool->asMouse.insert(BTN_LEFT);
+    Grip(*tool, m_input.m_cursor->x, m_input.m_cursor->y, tool->hand);
+    tool->isGripped = false;
     if (!holdsButton)
         return;
     // The seat has to know of the button, but nobody else.

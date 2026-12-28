@@ -212,6 +212,22 @@ void Input::MoveTo(double x, double y, std::uint32_t time)
     m_textCursor.Update();
 }
 
+// Programs of X11 that hold the pointer in its place want to know how far it goes, not where
+// it is: see XPointer.
+void Input::DragTo(double x, double y, double beforeX, double beforeY, std::uint32_t time)
+{
+    if (!m_xPointer || m_constraint || m_grab != Grab::None || m_seat->drag) {
+        MoveTo(x, y, time);
+        return;
+    }
+    auto const rest = m_xPointer->Rest();
+    XPointer::Place const by = m_xPointer->IsHeld() ? XPointer::Place { x - beforeX, y - beforeY } : XPointer::Place { x - m_cursor->x - rest.x, y - m_cursor->y - rest.y };
+    if (m_xPointer->Hold(by, time))
+        return;
+    MoveTo(m_cursor->x + by.x, m_cursor->y + by.y, time);
+    m_xPointer->Moved();
+}
+
 // As if somebody had pressed these keys
 void Input::TypeShortcut(std::uint32_t modifiers, xkb_keysym_t wanted)
 {

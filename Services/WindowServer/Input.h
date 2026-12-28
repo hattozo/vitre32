@@ -120,6 +120,8 @@ private:
     void StayOnPixels();
     void MoveBy(wlr_input_device*, double dx, double dy, std::uint32_t time);
     void MoveTo(double x, double y, std::uint32_t time);
+    // With a button held, coming from where it should have been before
+    void DragTo(double x, double y, double beforeX, double beforeY, std::uint32_t time);
     void TypeShortcut(std::uint32_t modifiers, xkb_keysym_t); // in the window that has the keyboard
     // A device moved, which a game may want to know without the pointer moving.
     // Returns false if the pointer has to stay, and else how far it may go.

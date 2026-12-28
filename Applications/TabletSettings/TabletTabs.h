@@ -117,6 +117,7 @@ private:
     QRadioButton* m_portion;
     QSpinBox* m_sides[4]; // left, top, right, bottom
     QCheckBox* m_proportions;
+    QComboBox* m_programs;
     QList<QWidget*> m_forPen;
 };
 

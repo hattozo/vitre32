@@ -38,6 +38,9 @@ public:
     // A move that hasn't been made yet. True if this makes it later.
     bool Hold(Place by, std::uint32_t time);
     void Moved(); // the window has been told of a move
+    // Whether a program has put the pointer back, and how far it still has to go
+    bool IsHeld() const { return m_isHeld; }
+    Place Rest() const;
     void Finish(); // before a button changes: what is still waiting
 
 private:

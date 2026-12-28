@@ -5,6 +5,8 @@
 
 #include "TestClient.h"
 
+#include <fstream>
+
 #include <algorithm>
 #include <fcntl.h>
 #include <functional>
@@ -218,8 +220,14 @@ TEST(WindowMaximizesAndResizes)
 
 // Wine's way of locking the pointer: put it back after every move. Games hide it, and
 // programs such as editors of 3D scenes leave it visible.
-static void TurnTheCamera(bool isHidden)
+static void TurnTheCamera(bool isHidden, bool hasPen = false)
 {
+    // A pen tells where it is and not how far it went, and is no nearer to an edge for it.
+    std::ofstream pen;
+    auto const tell = [&](std::string const& line) {
+        pen << line << std::endl;
+        ::usleep(3000);
+    };
     Client client;
     client.StartInput();
     WaitForEmptyDesktop(client);
@@ -240,7 +248,14 @@ static void TurnTheCamera(bool isHidden)
     xcb_change_window_attributes(x11.connection, window, XCB_CW_EVENT_MASK | XCB_CW_CURSOR, values);
     auto const settle = [&] { std::free(xcb_get_input_focus_reply(x11.connection, xcb_get_input_focus(x11.connection), nullptr)); };
     settle();
-    client.Button(BTN_RIGHT, true); // the window gets no other events until it is released
+    if (hasPen) {
+        pen.open(std::string(std::getenv("XDG_RUNTIME_DIR")) + "/tablet");
+        tell("in");
+        tell("move " + std::to_string(X + 150) + ' ' + std::to_string(Y + 100));
+        tell("button " + std::to_string(BTN_STYLUS) + " 1");
+    }
+    else
+        client.Button(BTN_RIGHT, true); // the window gets no other events until it is released
     // On the whole screen, as Wine does
     auto const center = [&] { xcb_warp_pointer(x11.connection, x11.screen->root, x11.screen->root, 0, 0, 0, 0, X + 150, Y + 100); };
     center();
@@ -249,7 +264,7 @@ static void TurnTheCamera(bool isHidden)
 
     int moved = 0;
     for (int i = 0; i < 40; ++i) {
-        client.MovePointerBy(50, 0);
+        hasPen ? tell("move " + std::to_string(X + 150 + (i + 1) * 12) + ' ' + std::to_string(Y + 100)) : client.MovePointerBy(50, 0);
         // Until the move arrived, and the pointer is back.
         bool const came = client.WaitFor([&] {
             bool arrived = false;
@@ -263,14 +278,15 @@ static void TurnTheCamera(bool isHidden)
             }
             return arrived;
         });
-        if (!came)
+        if (!came && !(hasPen && i < 2)) // it stays in its place at first, as a hand trembles
             break;
         center();
         settle();
     }
-    if (moved != 2000)
+    int const expected = hasPen ? 480 : 2000;
+    if (std::abs(moved - expected) > (hasPen ? 3 : 0))
         std::cerr << "moved " << moved << '\n';
-    CHECK(moved == 2000);
+    CHECK(std::abs(moved - expected) <= (hasPen ? 3 : 0));
     if (!isHidden) {
         // The pointer that is seen stays where it is held.
         CHECK(client.WaitFor([&] {
@@ -278,9 +294,10 @@ static void TurnTheCamera(bool isHidden)
             return image->At(X + 155, Y + 105) == 0xff0000 && image->At(X + 205, Y + 105) == Green;
         }));
     }
-    client.Button(BTN_RIGHT, false);
+    hasPen ? tell("button " + std::to_string(BTN_STYLUS) + " 0") : client.Button(BTN_RIGHT, false);
 }
 
+TEST(TurnsTheCameraWithAPen) { TurnTheCamera(false, true); }
 TEST(GamesTurnTheCamera) { TurnTheCamera(true); }
 TEST(EditorsTurnTheCamera) { TurnTheCamera(false); }
 

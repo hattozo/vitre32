@@ -24,6 +24,7 @@ namespace {
 template<typename Settings, typename Visitor>
 void ForEach(Settings& pen, Visitor&& visit)
 {
+    visit("Programs", pen.programs, PenSettings::s_programs);
     visit("LowerButton", pen.lower, PenSettings::s_buttons);
     visit("UpperButton", pen.upper, PenSettings::s_buttons);
     visit("TipFeel", pen.tipFeel, 0, 6);

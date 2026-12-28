@@ -6,6 +6,8 @@
 
 #include <LibVitreCore/PenSettings.h>
 
+#include <cmath>
+#include <deque>
 #include <map>
 #include <memory>
 #include <set>
@@ -53,6 +55,13 @@ private:
         wlr_tablet_v2_tablet* tablet;
         WlListener destroy;
     };
+    // What a hand does is measured on the tablet: a pixel is a tenth of a millimeter with some
+    // and a thirtieth with others.
+    struct Hand {
+        double x { 0 };
+        double y { 0 };
+        double To(Hand const& other) const { return std::hypot(other.x - x, other.y - y); }
+    };
     struct Tool {
         wlr_tablet_tool* tool;
         wlr_tablet_v2_tablet_tool* forPrograms;
@@ -63,15 +72,31 @@ private:
         std::map<std::uint32_t, PenSettings::Button> held;
         bool isScrolling { false };
         double scrolled { 0 };
-        // Where it is on the tablet
+        // Where it is on the tablet, 0 to 1 and in millimeters
         double x { 0 };
         double y { 0 };
+        Hand hand;
         bool isNew { true }; // it has just come near
-        // The last tap, for the next one to be a double click
+        // The last tap, for the next one to be a double click: where the hand was, and where
+        // the pointer
         std::uint32_t tapTime { 0 };
+        Hand tap;
         double tapX { 0 };
         double tapY { 0 };
         int taps { 0 };
+        // While a button is held, the pointer only leaves its place once the hand really
+        // moves, and catches up with the pen little by little.
+        Hand grip;
+        double gripX { 0 };
+        double gripY { 0 };
+        bool isGripped { false };
+        double behindX { 0 }; // how far it was behind, and since when
+        double behindY { 0 };
+        std::uint32_t behindSince { 0 };
+        double penX { 0 }; // where the pen is on the screens
+        double penY { 0 };
+        double toldX { 0 }; // where the pointer should be by now
+        double toldY { 0 };
         std::set<std::uint32_t> asMouse; // buttons of the mouse that it holds
         // Where the corner of the surface is
         double originX { 0 };
@@ -105,25 +130,35 @@ private:
     bool IsEraser(Tool const& tool) const { return tool.tool->type == WLR_TABLET_TOOL_TYPE_ERASER; }
     void ShowCursor(bool isNear, Tool const&);
     void Tapped(Tool&, std::uint32_t time);
+    void Grip(Tool&, double x, double y, Hand const& from);
+    void Steady(Tool&, double& x, double& y, std::uint32_t time);
+    void LetGo(Tool&, std::uint32_t time);
+    // Whether a program can do something with a pen, by what kind of program it is
+    bool IsForPens(wlr_surface*) const;
 
     // Since Windows Vista, a tap waits for what becomes of it: a click, a click of the
     // right button if it is held for long, a flick, or dragging.
     void BeginToWait(Tool&, std::uint32_t time);
-    bool GoesOnWaiting(std::uint32_t time) const;
-    void StopWaiting(); // it was an ordinary click, or the beginning of dragging
+    bool GoesOnWaiting(std::uint32_t time);
+    void StopWaiting(std::uint32_t button); // an ordinary click, or the beginning of dragging
     void ReleaseWaiting(Tool&, std::uint32_t time);
     int FlickDirection(std::uint32_t time) const; // or -1
     void Do(PenSettings::Flick);
     struct Waiting {
         Tool* tool { nullptr };
         std::uint32_t time { 0 };
-        double x { 0 };
+        double x { 0 }; // of the pointer
         double y { 0 };
-        double path { 0 }; // how far the pen went, in pixels
-        double lastX { 0 };
-        double lastY { 0 };
+        Hand from;
+        Hand last;
+        double path { 0 };         // how far the hand went
+        std::uint32_t moved { 0 }; // when it left its place, or 0
+        std::uint32_t fast { 0 };  // when it last was as quick as for a flick
+        std::deque<std::pair<std::uint32_t, Hand>> recent;
+        bool canFlick { false };
         bool isRight { false }; // held for long enough
     } m_waiting;
+    mutable std::map<std::string, bool> m_forPens; // by app id
     wl_event_source* m_holdTimer;
 
     void Moved(wlr_tablet_tool_axis_event const&);

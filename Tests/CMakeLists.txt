@@ -205,6 +205,15 @@ endfunction()
 vitre_add_test_client(TestWindowServer WindowServer/TestWindowServer.cpp)
 vitre_add_test_client(Screenshot WindowServer/Screenshot.cpp)
 
+vitre_add_test_client(TestPenFeel WindowServer/TestPenFeel.cpp)
+foreach(part 1 2 3)
+    add_test(NAME TestPenFeel${part}
+        COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/WindowServer/RunHeadless.sh"
+            $<TARGET_FILE:WindowServer> $<TARGET_FILE:TestPenFeel>)
+    set_tests_properties(TestPenFeel${part} PROPERTIES TIMEOUT 120
+        ENVIRONMENT "VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;VITRE_TEST_NO_PROGRAMS=1;VITRE_TEST_TABLET=tablet;VITRE_TEST_PART=${part}")
+endforeach()
+
 # In a directory of its own, as pens are only mice for the programs of the desktop
 vitre_add_test_client(TestTablets WindowServer/TestTablets.cpp)
 set_target_properties(TestTablets PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/Tests/Bin")
@@ -356,7 +365,7 @@ add_test(NAME TestXwayland
     COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/WindowServer/RunHeadless.sh"
         $<TARGET_FILE:WindowServer> $<TARGET_FILE:TestXwayland>)
 set_tests_properties(TestXwayland PROPERTIES TIMEOUT 90 SKIP_RETURN_CODE 77
-    ENVIRONMENT "VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res")
+    ENVIRONMENT "VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;VITRE_TEST_TABLET=tablet")
 
 find_program(PYTHON3 python3)
 if(PYTHON3)
