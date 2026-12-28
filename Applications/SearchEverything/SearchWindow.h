@@ -45,6 +45,7 @@ private:
     void Search(bool keepsPlace);
     void ShowStatus();
     void ShowMenu(QPoint at);
+    void AddOpenWith(QMenu&);
     void Open(QString const& path);
     void OpenFolders(); // with the files in them
     void MoveToTrash();

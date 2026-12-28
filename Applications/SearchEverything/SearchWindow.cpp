@@ -4,6 +4,7 @@
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreExplorer/VistaBars.h>
+#include <LibVitreShell/FileClipboard.h>
 #include <LibVitreShell/HelpMenu.h>
 #include <LibVitreShell/HumanSize.h>
 
@@ -20,11 +21,9 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
-#include <QMimeData>
 #include <QSplitter>
 #include <QStatusBar>
 #include <QTimer>
-#include <QUrl>
 #include <QVBoxLayout>
 
 namespace Vitre {
@@ -193,17 +192,12 @@ void EverythingWindow::MakeMenus()
     m_list->addAction(m_needSelection[2]);
 
     auto* edit = menuBar()->addMenu(tr("&Edit"));
-    auto* copy = needing(edit->addAction(tr("&Copy"), QKeySequence(QKeySequence::Copy), this, [this] {
-        QList<QUrl> urls;
-        for (auto const& path : m_list->Selection())
-            urls << QUrl::fromLocalFile(path);
-        auto* data = new QMimeData;
-        data->setUrls(urls);
-        data->setText(m_list->Selection().join(QLatin1Char('\n')));
-        QApplication::clipboard()->setMimeData(data);
-    }));
-    copy->setShortcutContext(Qt::WidgetShortcut);
-    m_list->addAction(copy);
+    // Both are for the text while one types.
+    for (bool const isCut : { true, false }) {
+        auto* action = needing(edit->addAction(isCut ? tr("Cu&t") : tr("&Copy"), QKeySequence(isCut ? QKeySequence::Cut : QKeySequence::Copy), this, [this, isCut] { FileClipboard::Set(m_list->Selection(), isCut); }));
+        action->setShortcutContext(Qt::WidgetShortcut);
+        m_list->addAction(action);
+    }
     needing(edit->addAction(tr("Copy &Full Name"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_C), this, [this] { QApplication::clipboard()->setText(m_list->Selection().join(QLatin1Char('\n'))); }));
     edit->addSeparator();
     edit->addAction(tr("Select &All"), m_list, &ResultList::SelectAll);
@@ -450,16 +444,39 @@ void EverythingWindow::ShowMenu(QPoint at)
 {
     auto* menu = new QMenu(this);
     menu->setAttribute(Qt::WA_DeleteOnClose);
-    // Open, Open Path, Copy, Copy Full Name, Delete, Rename, Properties
+    // Open, Open Path, Cut, Copy, Copy Full Name, Delete, Rename, Properties
     menu->addActions({ m_needSelection[0], m_needSelection[1] });
     menu->setDefaultAction(m_needSelection[0]);
+    AddOpenWith(*menu);
     menu->addSeparator();
-    menu->addActions({ m_needSelection[5], m_needSelection[6] });
+    menu->addActions({ m_needSelection[5], m_needSelection[6], m_needSelection[7] });
     menu->addSeparator();
     menu->addActions({ m_needSelection[2], m_needSelection[3] });
     menu->addSeparator();
     menu->addAction(m_needSelection[4]);
     menu->popup(at);
+}
+
+// The same as in Explorer
+void EverythingWindow::AddOpenWith(QMenu& menu)
+{
+    auto const row = m_list->CurrentRow();
+    QStringList files;
+    for (auto const& path : m_list->Selection().mid(0, 20)) {
+        if (QFileInfo(path).isFile())
+            files << path;
+    }
+    if (!row || files.isEmpty())
+        return;
+    auto const current = QFile::decodeName(row->path.c_str());
+    QFileInfo const file(files.contains(current) ? current : files.first());
+    if (Launcher::IsLauncher(file))
+        return;
+    auto* with = menu.addMenu(tr("Open &With"));
+    for (auto const& program : m_launcher.ProgramsFor(file))
+        with->addAction(Launcher::IconFor(&program), QString::fromStdString(program.name).replace(QLatin1Char('&'), QLatin1String("&&")), this, [this, program, files] { m_launcher.Launch(program, files); });
+    with->addSeparator();
+    with->addAction(tr("&Choose Program..."), this, [this, file] { m_launcher.AskAndOpen(file, this); });
 }
 
 void EverythingWindow::Open(QString const& path)
