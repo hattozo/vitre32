@@ -4,6 +4,7 @@
 #include "Console.h"
 
 #include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/Sound.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
@@ -466,7 +467,12 @@ ConsolePage::ConsolePage(bool isExtended)
         m_tabs->setExpanding(false);
         m_tabs->addTab(tr("Extended"));
         m_tabs->addTab(tr("Standard"));
-        connect(m_tabs, &QTabBar::currentChanged, this, [this](int tab) { SetExtended(tab == 0); });
+        connect(m_tabs, &QTabBar::currentChanged, this, [this](int tab) {
+            SetExtended(tab == 0);
+            // Only XP opens the page anew for that.
+            if (XdgPaths::Edition() == "XP" && isVisible())
+                Sound::Play("Navigating");
+        });
         all->addWidget(m_tabs);
     }
 }
@@ -960,6 +966,10 @@ void ConsoleWindow::Open(QTreeWidgetItem* item)
         connect(page, &ConsolePage::Wants, this, &ConsoleWindow::Show);
         page->Refresh();
     }
+    // As in the originals, whatever has the tabs "Extended" and "Standard" is a page of
+    // Internet Explorer there, whose sound it has. Opening the window is silent.
+    if (isVisible() && page->HasDescription())
+        Sound::Play("Navigating");
     m_stack->setCurrentWidget(page);
     statusBar()->showMessage(page->property("vitreStatus").toString());
     ShowActions();
