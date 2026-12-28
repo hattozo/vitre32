@@ -330,14 +330,15 @@ void Server::CreateGlobals()
     auto* inhibit = wlr_idle_inhibit_v1_create(m_display);
     m_newIdleInhibitor.Connect(inhibit->events.new_inhibitor, [this](void* data) {
         // A video plays, for example.
+        auto* inhibitor = static_cast<wlr_idle_inhibitor_v1*>(data);
         auto* destroyed = new WlListener;
-        wlr_idle_notifier_v1_set_inhibited(m_idleNotifier, ++m_idleInhibitors > 0);
-        m_power->SetInhibited(true);
-        destroyed->Connect(static_cast<wlr_idle_inhibitor_v1*>(data)->events.destroy, [this, destroyed](void*) {
+        m_idleInhibitors.push_back(inhibitor);
+        destroyed->Connect(inhibitor->events.destroy, [this, inhibitor, destroyed](void*) {
             delete destroyed;
-            wlr_idle_notifier_v1_set_inhibited(m_idleNotifier, --m_idleInhibitors > 0);
-            m_power->SetInhibited(m_idleInhibitors > 0);
+            std::erase(m_idleInhibitors, inhibitor);
+            UpdateIdleInhibitors();
         });
+        UpdateIdleInhibitors();
     });
 
     m_shell = std::make_unique<ShellProtocol>(*this);
@@ -527,6 +528,8 @@ void Server::OutputsChanged()
     auto* configuration = wlr_output_configuration_v1_create();
     if (m_curtain)
         m_curtain->OutputsChanged();
+    if (m_power)
+        m_power->OutputsChanged();
     for (auto const& output : m_outputs) {
         output->Arrange();
         auto* head = wlr_output_configuration_head_v1_create(configuration, output->Handle());
@@ -661,6 +664,23 @@ void Server::RestoreKeyboardFocus()
         m_input->FocusKeyboard(m_focused->Surface());
     else
         FocusMostRecent();
+}
+
+// Only what can be seen keeps the screens on: a browser that is minimized may have
+// forgotten that it asked for it. And nobody watches anything on a locked screen.
+void Server::UpdateIdleInhibitors()
+{
+    if (!m_power)
+        return;
+    auto const isSeen = [this](wlr_idle_inhibitor_v1 const* inhibitor) {
+        if (!inhibitor->surface->mapped)
+            return false;
+        auto const* toplevel = ToplevelFor(wlr_surface_get_root_surface(inhibitor->surface));
+        return !toplevel || toplevel->IsVisible();
+    };
+    bool const isInhibited = !(m_lock && m_lock->IsLocked()) && ((m_shell && m_shell->IsKeptAwake()) || std::ranges::any_of(m_idleInhibitors, isSeen));
+    wlr_idle_notifier_v1_set_inhibited(m_idleNotifier, isInhibited);
+    m_power->SetInhibited(isInhibited);
 }
 
 void Server::NotifyActivity()

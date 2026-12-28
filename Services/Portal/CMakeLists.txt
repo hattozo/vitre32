@@ -13,6 +13,7 @@ add_executable(Portal
     AppChooser.cpp
     FileChooser.cpp
     GlobalShortcuts.cpp
+    Inhibit.cpp
     Main.cpp
     PortalHandle.cpp
     ScreenCast.cpp

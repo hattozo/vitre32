@@ -67,6 +67,7 @@ void SessionLock::Begin(wlr_session_lock_v1* lock)
             wlr_scene_node_set_enabled(&m_server.LayerTree(Layer(i))->node, Layer(i) == Layer::Lock || Layer(i) == Layer::Curtain);
         m_server.GetInput().FocusKeyboard(nullptr);
         m_server.GetInput().Refresh();
+        m_server.UpdateIdleInhibitors();
     }
     OutputsChanged();
     if (m_pending.empty()) {
@@ -88,6 +89,7 @@ void SessionLock::End()
     m_server.GetCurtain().Open(); // which whoever unlocks has closed
     m_server.RestoreKeyboardFocus();
     m_server.GetInput().Refresh();
+    m_server.UpdateIdleInhibitors();
 }
 
 void SessionLock::SendLocked()

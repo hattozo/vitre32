@@ -1177,6 +1177,37 @@ TEST(ScreensTurnOff)
     Apply(client, {});
 }
 
+// A video keeps the screens on, but only as long as somebody can see it.
+TEST(WhatIsSeenKeepsTheScreensOn)
+{
+    Client client;
+    client.StartInput();
+    TestWindow window(client, "Video", Green);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(X + 5, Y + 50) == Green; }));
+    auto* inhibitor = zwp_idle_inhibit_manager_v1_create_inhibitor(client.idleInhibit, window.surface);
+    Apply(client, { { "Power", "ScreenOff", "1" } });
+    auto const isOn = [&] { return client.Screenshot()->At(5, 5) != 0; };
+    usleep(1800 * 1000);
+    client.Sync();
+    CHECK(isOn());
+    xdg_toplevel_set_minimized(window.toplevel);
+    CHECK(client.WaitFor([&] { return !isOn(); }));
+    zwp_idle_inhibitor_v1_destroy(inhibitor);
+    client.MovePointer(100, 100);
+    CHECK(client.WaitFor(isOn));
+    // What the taskbar has been asked for through the message bus
+    vitre_shell_v1_keep_awake(client.shell, 1);
+    client.Sync();
+    usleep(1800 * 1000);
+    client.Sync();
+    CHECK(isOn());
+    vitre_shell_v1_keep_awake(client.shell, 0);
+    CHECK(client.WaitFor([&] { return !isOn(); }));
+    client.MovePointer(120, 100);
+    CHECK(client.WaitFor(isOn));
+    Apply(client, {});
+}
+
 TEST(EndsWithAnEmptyDesktop)
 {
     Client client;

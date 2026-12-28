@@ -197,6 +197,7 @@ function(vitre_add_test_client name)
             "${WAYLAND_PROTOCOLS_DIR}/staging/cursor-shape/cursor-shape-v1.xml"
             "${WAYLAND_PROTOCOLS_DIR}/stable/tablet/tablet-v2.xml" # which that one refers to
             "${WAYLAND_PROTOCOLS_DIR}/unstable/pointer-constraints/pointer-constraints-unstable-v1.xml"
+            "${WAYLAND_PROTOCOLS_DIR}/unstable/idle-inhibit/idle-inhibit-unstable-v1.xml"
             "${WAYLAND_PROTOCOLS_DIR}/unstable/relative-pointer/relative-pointer-unstable-v1.xml"
             "${WAYLAND_PROTOCOLS_DIR}/unstable/xdg-decoration/xdg-decoration-unstable-v1.xml")
         vitre_add_wayland_protocol(${name} CLIENT "${protocol}")
@@ -252,7 +253,7 @@ vitre_add_test_client(TestCurtain WindowServer/TestCurtain.cpp)
 add_test(NAME TestCurtain
     COMMAND "${CMAKE_COMMAND}" -E env "XDG_DATA_HOME=${CMAKE_CURRENT_SOURCE_DIR}/Data/Imported" "${CMAKE_CURRENT_SOURCE_DIR}/WindowServer/RunHeadless.sh"
         $<TARGET_FILE:WindowServer> $<TARGET_FILE:TestCurtain>)
-set_tests_properties(TestCurtain PROPERTIES TIMEOUT 60 ENVIRONMENT "VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res")
+set_tests_properties(TestCurtain PROPERTIES TIMEOUT 60 ENVIRONMENT "VITRE_TEST_POWER_SECONDS=1;VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res")
 
 vitre_add_test_client(TestMotion WindowServer/TestMotion.cpp "${PROJECT_SOURCE_DIR}/Services/WindowServer/Perspective.cpp")
 add_test(NAME TestMotionGpu

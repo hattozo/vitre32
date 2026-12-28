@@ -573,6 +573,7 @@ void Toplevel::UpdateVisibility()
     wlr_scene_node_set_enabled(&m_popups->node, IsVisible());
     if (m_mapped)
         SendVisible(IsVisible());
+    m_server.UpdateIdleInhibitors();
 }
 
 void Toplevel::Raise()

@@ -13,6 +13,8 @@ namespace Vitre {
 // Implements vitre_shell_v1.
 class ShellProtocol {
 public:
+    void KeepAwake(wl_resource* by, bool);
+    bool IsKeptAwake() const { return !m_awake.empty(); }
     bool IsBound(wl_resource* resource) const { return std::ranges::find(m_resources, resource) != m_resources.end(); }
     // The requests of a client
     void WatchMonitors(wl_resource*);
@@ -73,6 +75,7 @@ private:
     Server& m_server;
     SurfaceEffects m_effects;
     wl_global* m_global;
+    std::vector<wl_resource*> m_awake; // those that want the screens to stay on
     std::vector<wl_resource*> m_resources;
     std::vector<wl_resource*> m_monitorWatchers;
     std::map<wl_resource*, std::vector<Monitors::Setup>> m_preparedMonitors;

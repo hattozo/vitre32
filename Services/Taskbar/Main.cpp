@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
+#include "AwakeService.h"
 #include "PowerManager.h"
 #include "SessionEnd.h"
 #include "Look.h"
@@ -144,6 +145,7 @@ int main(int argc, char** argv)
 
     ShellClient shell;
     PowerManager const power(shell);
+    AwakeService const awake(shell);
     SessionService const session(shell);
     LayerKeeper const keeper(LayerKeeper::On::MainScreen, [](QScreen& screen, std::function<void()> closed) -> QWidget* {
         TaskbarWindow::LoadEdge();

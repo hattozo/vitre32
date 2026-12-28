@@ -1417,6 +1417,9 @@ public:
             m_boxes << AddBox(second, y, key, settings.GetInt("Power", key).value_or(fallback));
             y += step;
         };
+        // Only there on laptops in the original. Until it is chosen, it is half of the other.
+        if (isSeven)
+            row(tr("Dim the display:"), "vitre32-dim", "Dim", "DimBattery", settings.GetInt("Power", "ScreenOff").value_or(20) / 2);
         row(tr("Turn off the display:"), "vitre32-display-off", "ScreenOff", "ScreenOffBattery", 20);
         row(tr("Put the computer to sleep:"), "vitre32-sleep", "Suspend", "SuspendBattery", 0);
         if (isSeven) {
@@ -1450,7 +1453,7 @@ public:
         m_links << advanced << AddLink(tr("Restore default settings for this plan"), left, y);
         connect(m_links.last(), &QAbstractButton::clicked, this, [this] {
             for (auto* box : std::as_const(m_boxes))
-                box->setCurrentIndex(box->findData(box->property("key").toString().startsWith(QLatin1String("Suspend")) ? 0 : 20));
+                box->setCurrentIndex(box->findData(box->property("key").toString().startsWith(QLatin1String("Suspend")) ? 0 : box->property("key").toString().startsWith(QLatin1String("Dim")) ? 10 : 20));
         });
         ShowLight();
     }

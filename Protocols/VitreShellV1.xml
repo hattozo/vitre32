@@ -5,7 +5,7 @@
     SPDX-License-Identifier: BSD-2-Clause
   </copyright>
 
-  <interface name="vitre_shell_v1" version="19">
+  <interface name="vitre_shell_v1" version="20">
     <description summary="workspaces and theme of the Vitre32 desktop">
       For Vitre32's own shell components, such as the taskbar's workspace
       picker. On binding, the compositor sends workspace_count and
@@ -505,6 +505,13 @@
         asked for it.
       </description>
       <arg name="percent" type="uint" summary="100 to 1600"/>
+    </request>
+
+    <request name="keep_awake" since="20">
+      <description summary="keep the screens on">
+        For the programs that ask for it through the message bus. It ends with the client.
+      </description>
+      <arg name="is_wanted" type="uint"/>
     </request>
 
     <enum name="modifiers" bitfield="true">

@@ -221,12 +221,16 @@ static struct vitre_shell_v1_interface const s_implementation = {
         if (auto* shell = From(resource))
             shell->Magnify(resource, std::clamp(percent, 100u, 1600u) / 100.0);
     },
+    .keep_awake = [](wl_client*, wl_resource* resource, std::uint32_t isWanted) {
+        if (auto* shell = From(resource))
+            shell->KeepAwake(resource, isWanted);
+    },
 };
 
 ShellProtocol::ShellProtocol(Server& server)
     : m_server(server)
     , m_effects(server)
-    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 19, this, Bind))
+    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 20, this, Bind))
 {
 }
 
@@ -271,6 +275,8 @@ void ShellProtocol::Magnify(wl_resource* by, double factor)
 void ShellProtocol::Forget(wl_resource* resource)
 {
     std::erase(m_resources, resource);
+    if (std::erase(m_awake, resource))
+        m_server.UpdateIdleInhibitors();
     if (m_magnifier == resource)
         Magnify(nullptr, 1);
     std::erase(m_monitorWatchers, resource);
@@ -457,6 +463,14 @@ bool ShellProtocol::IsOwnProgram([[maybe_unused]] wl_client* client, [[maybe_unu
 #else
     return true;
 #endif
+}
+
+void ShellProtocol::KeepAwake(wl_resource* by, bool isWanted)
+{
+    std::erase(m_awake, by);
+    if (isWanted)
+        m_awake.push_back(by);
+    m_server.UpdateIdleInhibitors();
 }
 
 void ShellProtocol::AttentionChanged(Toplevel const& toplevel)

@@ -4,6 +4,7 @@ add_executable(Taskbar
     ActionApplet.cpp
     Applets.cpp
     AutoPlayWindow.cpp
+    AwakeService.cpp
     BatteryApplet.cpp
     ButtonSorter.cpp
     ClockFlyout.cpp

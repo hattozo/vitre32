@@ -165,6 +165,7 @@ public:
     bool SetMagnification(int percent); // of all screens, for as long as this program runs
     void Lock();
     void SetPowerSource(bool onBattery);
+    void KeepAwake(bool); // the screens, for programs that ask for it
 
     // Hears of a key wherever the focus is, as KeyChanged(). Modifiers are
     // those of the protocol, and the key is an XKB one.

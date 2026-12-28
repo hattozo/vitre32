@@ -57,3 +57,32 @@ TEST(TurnsDarkAndBrightAgain)
     vitre_shell_v1_set_curtain(client.shell, 0);
     CHECK(client.WaitFor([&] { return client.Screenshot()->At(640, 360) == Green; }));
 }
+
+// Since Windows 7, before it turns off. Seconds instead of minutes.
+TEST(DimsBeforeTheScreenTurnsOff)
+{
+    Client client;
+    client.StartInput();
+    TestWindow window(client, "Window", Green);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(640, 360) == Green; }));
+    auto const green = [&] { return client.Screenshot()->At(640, 360) >> 8 & 0xff; };
+    auto const wait = [&](char const* edition) {
+        ConfigFile settings;
+        settings.Set("Shell", "Edition", edition);
+        settings.Set("Power", "ScreenOff", "4");
+        CHECK(settings.Save(XdgPaths::SettingsFile()));
+        client.MovePointer(100, 100);
+        bool wasDim = false;
+        CHECK(client.WaitFor([&] {
+            auto const now = green();
+            wasDim = wasDim || (now > 0x20 && now < 0x60);
+            return now == 0;
+        }));
+        client.MovePointer(120, 100);
+        CHECK(client.WaitFor([&] { return green() == 0xaa; }));
+        return wasDim;
+    };
+    CHECK(wait("7"));
+    CHECK(!wait("Vista"));
+    SetEdition("Vista");
+}

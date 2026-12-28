@@ -9,6 +9,7 @@
 #include "wlr-screencopy-unstable-v1-client-protocol.h"
 #include "cursor-shape-v1-client-protocol.h"
 #include "pointer-constraints-unstable-v1-client-protocol.h"
+#include "idle-inhibit-unstable-v1-client-protocol.h"
 #include "relative-pointer-unstable-v1-client-protocol.h"
 #include "wlr-virtual-pointer-unstable-v1-client-protocol.h"
 #include "xdg-decoration-unstable-v1-client-protocol.h"
@@ -125,6 +126,7 @@ struct Client {
     zwp_relative_pointer_manager_v1* relativeManager { nullptr };
     wp_cursor_shape_manager_v1* cursorShapes { nullptr };
     vitre_shell_v1* shell { nullptr };
+    zwp_idle_inhibit_manager_v1* idleInhibit { nullptr };
 
     zwlr_virtual_pointer_v1* pointer { nullptr };
     zwp_virtual_keyboard_v1* keyboard { nullptr };
@@ -208,7 +210,8 @@ struct Client {
         bind(relativeManager, zwp_relative_pointer_manager_v1_interface, 1);
         bind(pointerManager, zwlr_virtual_pointer_manager_v1_interface, 1);
         bind(keyboardManager, zwp_virtual_keyboard_manager_v1_interface, 1);
-        bind(shell, vitre_shell_v1_interface, 17);
+        bind(shell, vitre_shell_v1_interface, 20);
+        bind(idleInhibit, zwp_idle_inhibit_manager_v1_interface, 1);
 
         if (interface == xdg_wm_base_interface.name) {
             static xdg_wm_base_listener const listener = {

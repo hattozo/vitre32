@@ -5,6 +5,7 @@
 #include "AppChooser.h"
 #include "FileChooser.h"
 #include "GlobalShortcuts.h"
+#include "Inhibit.h"
 #include "ScreenCast.h"
 
 #include <LibVitreCore/Log.h>
@@ -56,6 +57,7 @@ int main(int argc, char** argv)
     new GlobalShortcuts(screenCast);
     new AppChooser(screenCast);
     new FileChooser(screenCast);
+    new InhibitPortal(screenCast);
     auto bus = QDBusConnection::sessionBus();
     if (!bus.registerObject(QStringLiteral("/org/freedesktop/portal/desktop"), &screenCast,
             QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllProperties | QDBusConnection::ExportAdaptors)

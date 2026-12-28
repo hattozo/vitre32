@@ -97,6 +97,7 @@ public:
     SessionLock& Lock() const { return *m_lock; }
     void NotifyActivity(); // the user is there
     PowerSaver& Power() { return *m_power; }
+    void UpdateIdleInhibitors(); // after anything that decides whether they count
 
     // Outputs
     std::vector<std::unique_ptr<Output>> const& Outputs() const { return m_outputs; }
@@ -241,7 +242,7 @@ private:
     std::unique_ptr<SessionLock> m_lock;
     wlr_idle_notifier_v1* m_idleNotifier { nullptr };
     std::unique_ptr<PowerSaver> m_power;
-    int m_idleInhibitors { 0 };
+    std::vector<wlr_idle_inhibitor_v1*> m_idleInhibitors;
     std::unique_ptr<Xwayland> m_xwayland;
     std::unique_ptr<PopupMenu> m_menu;
     Toplevel* m_focused { nullptr };

@@ -49,7 +49,7 @@ static void IsDark()
 static vitre_shell_v1* Shell()
 {
     static auto* const shell = [] {
-        auto* bound = static_cast<vitre_shell_v1*>(BindGlobal(&vitre_shell_v1_interface, 19, [](void* object) {
+        auto* bound = static_cast<vitre_shell_v1*>(BindGlobal(&vitre_shell_v1_interface, 20, [](void* object) {
             static auto const listener = [] {
                 auto l = EmptyShellListener();
                 l.effects = [](void*, vitre_shell_v1*, std::uint32_t effects) { s_effects = effects; };
@@ -399,7 +399,7 @@ ShellClient::ShellClient(QObject* parent)
             auto* self = static_cast<ShellClient*>(data);
             std::string_view const interface(type);
             if (interface == vitre_shell_v1_interface.name) {
-                self->m_shell = static_cast<vitre_shell_v1*>(wl_registry_bind(registry, name, &vitre_shell_v1_interface, std::min(version, 19u)));
+                self->m_shell = static_cast<vitre_shell_v1*>(wl_registry_bind(registry, name, &vitre_shell_v1_interface, std::min(version, 20u)));
                 static auto const shellListener = [] {
                     auto l = EmptyShellListener();
                     l.workspace_count = [](void* d, vitre_shell_v1*, std::uint32_t count) {
@@ -570,6 +570,13 @@ void ShellClient::StopPeek()
 {
     if (m_shell && vitre_shell_v1_get_version(m_shell) >= VITRE_SHELL_V1_STOP_PEEK_SINCE_VERSION)
         vitre_shell_v1_stop_peek(m_shell);
+    Flush();
+}
+
+void ShellClient::KeepAwake(bool isWanted)
+{
+    if (m_shell && vitre_shell_v1_get_version(m_shell) >= VITRE_SHELL_V1_KEEP_AWAKE_SINCE_VERSION)
+        vitre_shell_v1_keep_awake(m_shell, isWanted);
     Flush();
 }
 
