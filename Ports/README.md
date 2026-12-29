@@ -16,7 +16,7 @@ Vitre32 uses parts of Qt that change with every version, so it has to be built a
 ## The login screen
 It is part of the package, but nothing changes until you turn it on. The setup wizard asks for it, and `vitre32 login-screen on` does the same and remembers what was there before. `vitre32 login-screen off` goes back, and `vitre32 login-screen status` tells which one is in use.
 
-It is a program of its own, `LogonManager` (`vitre32-logon.service`), which checks passwords with PAM. If the login screen can't be shown, a text console takes its place. The boot screen (`vitre32 boot-screen on`) works with mkinitcpio, dracut and initramfs-tools, but was only tried with the first.
+It is a program of its own, `LogonManager` (`vitre32-logon.service`), which checks passwords with PAM. If the login screen can't be shown, a text console takes its place. The boot screen (`vitre32 boot-screen on`) works with mkinitcpio, dracut and initramfs-tools, but was only tried with the first. The same holds for Windows Recovery (`vitre32 recovery on`).
 
 "Switch User" works as soon as this login screen is turned on. It opens a second one on another console.
 

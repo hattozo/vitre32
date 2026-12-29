@@ -55,6 +55,11 @@ if [ "$1" = 0 ]; then %{_prefix}/lib/Vitre32/SetUpLogin disable || :; fi
 %{_prefix}/lib/systemd/system/vitre32-boot-screen.service
 %{_prefix}/lib/systemd/system/emergency.service.d/vitre32.conf
 %{_prefix}/lib/systemd/system/rescue.service.d/vitre32.conf
+%{_prefix}/lib/systemd/system/getty@tty1.service.d/vitre32.conf
+%{_prefix}/lib/systemd/system/emergency.service.d/vitre32-recovery.conf
+%{_prefix}/lib/systemd/system/vitre32-recovery.service
+%{_prefix}/lib/systemd/system/vitre32-recovery-start.service
+%{_prefix}/lib/systemd/system-generators/vitre32-safe-mode
 %{_prefix}/lib/dracut/modules.d/90vitre32
 %{_prefix}/lib/initcpio
 %{_datadir}/initramfs-tools
