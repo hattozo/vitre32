@@ -87,6 +87,14 @@ vitre32 recovery on
 
 It opens by itself instead of the emergency console. To see it at any time, press F8 while the boot screen begins. Startup Repair looks for damaged disks, disks in `/etc/fstab` that are gone, a kernel that doesn't fit, a missing initramfs, a wrong boot configuration and more, and changes nothing before you have seen the list and agreed. System Restore goes back to a snapshot (Btrfs with Snapper or Timeshift) or, on Arch Linux, to before an update, as long as pacman's cache still has the older packages. The setup wizard offers all of this, too.
 
+### Backups
+**Backup and Restore** in the Control Panel (Backup in Windows 2000 and XP) saves your files to another drive or a folder, now or on a schedule, and only what has changed since the last time. It can also save the whole system as a **system image**. If a disk breaks, open Windows Recovery, connect the drive with the image and choose System Image Recovery: it puts everything back, also on an empty disk that is large enough. This replaces what is on that disk, and it asks before it does.
+
+If the computer can't start at all, Windows Recovery also runs from a USB drive: "Create a system repair disc" makes one, which erases that drive. System images can't be made yet of systems on encrypted disks, LVM or RAID.
+
+### Other languages
+The desktop speaks the language of the ISO that you import. If you import one in another language later, you can choose between them and English in **Region and Language** (Regional Options in Windows 2000 and XP), from the next time that you log on. The texts of one ISO are used for all versions of Windows. What Windows never said has to be translated by somebody: so far, that is done for Japanese (`Base/Res/Languages/ja.txt`), and the rest stays in English.
+
 ### After an update of Qt
 Two small parts of Vitre32 only fit the version of Qt that they were built with. On Arch Linux they are built again with each update of Qt, if there is a C++ compiler (`sudo pacman -S --needed base-devel`). Otherwise, Vitre32 notices it when you log on and offers to do that, which takes a few seconds. You can also do it yourself, for example from a text console:
 

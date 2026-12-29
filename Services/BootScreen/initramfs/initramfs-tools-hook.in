@@ -12,14 +12,14 @@ if [ -r /var/lib/Vitre32/RecoveryPictures ]; then
     cp /var/lib/Vitre32/RecoveryPictures "$DESTDIR/var/lib/Vitre32/"
     copy_exec "$programs/BootScreen"
     copy_exec "$programs/Recovery"
-    for name in RecoveryTools RecoveryShell; do
+    for name in RecoveryTools RecoveryShell ImageTools; do
         mkdir -p "$DESTDIR$programs"
         cp -p "$programs/$name" "$DESTDIR$programs/"
     done
-    for name in blkid mount umount awk tr date cmp sort df chroot sulogin e2fsck dumpe2fs fsck.fat xfs_repair btrfs; do
+    for name in blkid mount umount awk tr date cmp sort df chroot sulogin e2fsck dumpe2fs fsck.fat xfs_repair btrfs lsblk blockdev sfdisk wipefs tar zstd sha256sum dd tee mkfs.fat mkswap swapoff efibootmgr mount.ntfs-3g mkfs.ext4 mkfs.btrfs mkfs.xfs mkfs.f2fs; do
         path=$(command -v "$name") && copy_exec "$path" || true
     done
-    manual_add_modules psmouse hid_multitouch i2c_hid_acpi usbhid hid_generic evdev
+    manual_add_modules psmouse hid_multitouch i2c_hid_acpi usbhid hid_generic evdev usb_storage uas sd_mod sr_mod isofs udf vfat exfat ntfs3 ext4 btrfs xfs nls_cp437 nls_iso8859-1 nls_ascii nls_utf8
 fi
 [ -r /var/lib/Vitre32/BootPictures ] || exit 0
 copy_exec "@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/BootScreen"

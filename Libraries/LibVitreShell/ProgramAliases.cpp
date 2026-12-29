@@ -45,6 +45,7 @@ constexpr Entry s_entries[] = {
     { "wmplayer mplayer2 mplay32", "MediaPlayer" },
     { "charmap", "CharacterMap" },
     { "cleanmgr", "DiskCleanup" },
+    { "sdclt ntbackup recdisc rstrui", "Backup", "BackupAndRestore" },
     { "winmine minesweeper", "Minesweeper" },
     { "sol solitaire", "Solitaire" },
     { "freecell", "FreeCell" },

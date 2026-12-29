@@ -13,9 +13,9 @@ Rules-Requires-Root: no
 
 Package: vitre32
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}, xwayland, dbus-user-session | dbus-x11, adwaita-icon-theme, shared-mime-info, 7zip
+Depends: ${shlibs:Depends}, ${misc:Depends}, xwayland, dbus-user-session | dbus-x11, adwaita-icon-theme, shared-mime-info, 7zip, tar, zstd, fdisk
 Recommends: xdg-desktop-portal, pipewire, wireplumber, qt6-wayland, qt6-svg-plugins | libqt6svg6
-Suggests: alsa-utils, ffmpeg, polkitd, wine, fluidsynth, fluid-soundfont-gm, ddcutil, ntfs-3g, dosfstools, exfatprogs
+Suggests: alsa-utils, ffmpeg, polkitd, wine, fluidsynth, fluid-soundfont-gm, ddcutil, ntfs-3g, dosfstools, efibootmgr, exfatprogs
 Description: Wayland desktop that replicates Windows 2000, XP, Vista and 7
  A desktop environment with its own compositor, taskbar, Explorer, Control
  Panel, Notepad, Paint, Media Player and login screen.

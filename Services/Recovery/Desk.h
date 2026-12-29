@@ -28,7 +28,8 @@ struct Item {
         Line,  // an etched one
         Edit,  // text that can be scrolled
         List,
-        Busy, // a bar that shows that something goes on
+        Busy, // a bar that shows that something goes on, or how far, in `chosen`
+        Check, // `chosen` is 1 if it is on
     };
     Kind kind;
     Rect place; // in the content of its window
@@ -42,7 +43,7 @@ struct Item {
     int top { 0 }; // the first line that is to be seen
     int lines { 0 }; // of an Edit, as the last one who painted it counted them
 
-    bool CanFocus() const { return isEnabled && (kind == Kind::Link || kind == Kind::Button || kind == Kind::Edit || kind == Kind::List); }
+    bool CanFocus() const { return isEnabled && (kind == Kind::Link || kind == Kind::Button || kind == Kind::Check || kind == Kind::Edit || kind == Kind::List); }
     int VisibleLines() const { return (place.height - 6 - (kind == Kind::List ? 17 : 0)) / LineHeight(); }
     int LineHeight() const { return kind == Kind::List ? 17 : 13; }
     int Lines() const { return kind == Kind::List ? int(rows.size()) : lines; }

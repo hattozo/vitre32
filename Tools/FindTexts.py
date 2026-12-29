@@ -102,7 +102,10 @@ def our_texts():
         code = re.sub(r"^\s*//.*$", "", code, flags=re.M)
         for match in CALL.finditer(code):
             found[joined(match[1] or match[4])].append(name)
-        if LATER.search(code):
+        if path.endswith("LibVitreCore/Phrases.cpp"):
+            for literal in re.findall(LITERAL, code[code.index("s_phrases[]"):code.index("};")]):
+                found[unescaped(literal)].append(name)
+        elif LATER.search(code):
             for literal in re.findall(LITERAL, code):
                 text = unescaped(literal)
                 if text not in found and re.match(r"&?[A-Z]|[a-z]+ ", text) and not re.search(r"[/;={}<>_]|::|\.(?:ini|png)$", text):

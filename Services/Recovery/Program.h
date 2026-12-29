@@ -17,6 +17,13 @@ namespace Vitre::Recovery {
 //   repaired ID TEXT, failed ID TEXT
 //   point ID DATE TEXT KIND      something to go back to, the newest first
 //   detail TEXT                  for those who want to know
+// and of ImageTools, which has all about system images:
+//   found IMAGE DATE COMPUTER SYSTEM BYTES
+//   disk NUMBER BYTES MODEL      one of the image, whose place can be on
+//   target NUMBER DEVICE BYTES MODEL same|other
+//   erases NUMBER TEXT           what else is lost with it
+//   contents MOUNT BYTES
+//   progress DONE ALL
 //   error TEXT                   why it could not go on
 class Program {
 public:
@@ -38,7 +45,7 @@ public:
     bool IsBusy() const { return m_work != Work::None; }
 
 private:
-    enum class Work { None, System, Check, Repair, Points, Restore, Leave };
+    enum class Work { None, System, Check, Repair, Points, Restore, Images, Describe, Reimage, Leave };
     struct Problem {
         std::string id;
         std::string text;
@@ -54,6 +61,11 @@ private:
     void ShowNothingFound();
     void ShowPoints();
     void ShowDetails();
+    void ShowImages();
+    void ShowImageOptions();
+    void ShowImageSummary();
+    bool WillFormat() const;
+    std::string Target() const; // of the first disk
     void Ask(std::string const& id, std::string const& icon, std::string const& text, std::vector<std::pair<std::string, std::string>> const& buttons);
     std::vector<std::string> Repairable() const;
 
@@ -63,6 +75,16 @@ private:
     std::string m_device { "Unknown" };
     std::vector<Problem> m_problems;
     std::vector<Row> m_points;
+    std::vector<Row> m_images;
+    std::size_t m_image { 0 };
+    std::vector<Row> m_targets; // for the first disk of it
+    std::vector<std::string> m_otherTargets; // for the others, as proposed
+    int m_disks { 0 };
+    bool m_isSameDisk { false };
+    bool m_format { true };
+    std::size_t m_target { 0 };
+    std::string m_erased;
+    std::string m_contents;
     std::string m_details;
     std::string m_error;
     int m_failed { 0 };

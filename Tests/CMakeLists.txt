@@ -15,6 +15,7 @@ vitre_add_test(TestCore SOURCES Core/TestCore.cpp LIBRARIES LibVitreCore)
 vitre_add_test(TestLanguage SOURCES Core/TestLanguage.cpp LIBRARIES LibVitreCore)
 target_compile_definitions(TestLanguage PRIVATE VITRE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 vitre_add_test(TestTheme SOURCES Theme/TestTheme.cpp LIBRARIES LibVitreTheme)
+vitre_add_test(TestBackup SOURCES Backup/TestBackup.cpp LIBRARIES LibVitreBackup)
 vitre_add_test(TestIndex SOURCES Index/TestIndex.cpp LIBRARIES LibVitreIndex)
 vitre_add_test(TestExt SOURCES Ext/TestExt.cpp LIBRARIES LibVitreExt)
 vitre_add_test(TestImport SOURCES Import/TestImport.cpp LIBRARIES LibVitreImport LibVitreTheme)
@@ -42,6 +43,7 @@ if(TARGET BootScenes)
 endif()
 if(TARGET RecoveryWindows)
     vitre_add_test(TestRecovery SOURCES Recovery/TestRecovery.cpp LIBRARIES RecoveryWindows)
+    add_test(NAME TestImageTools COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/Recovery/TestImageTools.sh" "${PROJECT_SOURCE_DIR}")
     add_test(NAME TestRecoveryTools COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/Recovery/TestRecoveryTools.sh" "${PROJECT_SOURCE_DIR}/Services/Recovery/RecoveryTools")
 endif()
 
@@ -60,8 +62,8 @@ set(file_manager "${PROJECT_SOURCE_DIR}/Applications/FileManager")
 vitre_add_test(TestFileManager
     SOURCES FileManager/TestFileManager.cpp ${file_manager}/ArchiveOperation.cpp ${file_manager}/DiscImage.cpp ${file_manager}/Drives.cpp ${file_manager}/FileOperation.cpp ${file_manager}/FileTiles.cpp ${file_manager}/FilmPreview.cpp ${file_manager}/ControlPages.cpp ${file_manager}/HeaderFilm.cpp ${file_manager}/VistaDialogs.cpp ${file_manager}/MainWindowVista.cpp
         ${file_manager}/FileTransfer.cpp ${file_manager}/FolderOptions.cpp ${file_manager}/InfoPanel.cpp ${file_manager}/UndoHistory.cpp ${file_manager}/UnmountedDrives.cpp ${file_manager}/MainWindow.cpp ${file_manager}/AddressBar.cpp ${file_manager}/FolderTree.cpp
-        ${file_manager}/PropertiesDialog.cpp ${file_manager}/Figure.cpp ${file_manager}/SearchCompanion.cpp ${file_manager}/SearchWindow.cpp ${file_manager}/SettingsPages.cpp ${file_manager}/AccessPages.cpp ${file_manager}/AccountPages.cpp ${file_manager}/ActionPages.cpp ${file_manager}/DefaultPages.cpp ${file_manager}/DisplayPages.cpp ${file_manager}/LibraryPages.cpp ${file_manager}/PlacePages.cpp ${file_manager}/FontPages.cpp ${file_manager}/CategoryPage.cpp ${file_manager}/PanelCategories.cpp ${file_manager}/ShellStyle.cpp ${file_manager}/TaskPane.cpp ${file_manager}/ThemeCover.cpp ${file_manager}/TileView.cpp ${file_manager}/TrashView.cpp
-    LIBRARIES LibVitreExplorer LibVitreCapture LibVitreSettings LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::DBus Qt6::Network Qt6::Widgets Qt6::Test)
+        ${file_manager}/PropertiesDialog.cpp ${file_manager}/Figure.cpp ${file_manager}/SearchCompanion.cpp ${file_manager}/SearchWindow.cpp ${file_manager}/SettingsPages.cpp ${file_manager}/AccessPages.cpp ${file_manager}/AccountPages.cpp ${file_manager}/ActionPages.cpp ${file_manager}/BackupPages.cpp ${file_manager}/DefaultPages.cpp ${file_manager}/DisplayPages.cpp ${file_manager}/LibraryPages.cpp ${file_manager}/PlacePages.cpp ${file_manager}/FontPages.cpp ${file_manager}/CategoryPage.cpp ${file_manager}/PanelCategories.cpp ${file_manager}/ShellStyle.cpp ${file_manager}/TaskPane.cpp ${file_manager}/ThemeCover.cpp ${file_manager}/TileView.cpp ${file_manager}/TrashView.cpp
+    LIBRARIES LibVitreBackup LibVitreExplorer LibVitreCapture LibVitreSettings LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::DBus Qt6::Network Qt6::Widgets Qt6::Test)
 target_include_directories(TestFileManager PRIVATE "${file_manager}")
 set_target_properties(TestFileManager PROPERTIES AUTOMOC ON)
 add_dependencies(TestFileManager VitreStyle VitrePlatformTheme RootFiles)

@@ -1,0 +1,5 @@
+add_executable(Backup DiscWindow.cpp ImageWindow.cpp Main.cpp OldWindow.cpp Places.cpp RestoreWindow.cpp Runner.cpp SetupWindow.cpp SpaceWindow.cpp WizardFrame.cpp)
+set_target_properties(Backup PROPERTIES AUTOMOC ON)
+target_link_libraries(Backup PRIVATE LibVitreBackup LibVitreExplorer LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::Widgets Qt6::DBus)
+install(TARGETS Backup RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
+vitre_add_desktop_entry(Backup)

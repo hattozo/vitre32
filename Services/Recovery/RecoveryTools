@@ -7,6 +7,7 @@
 #   RecoveryTools points            to what one could go back
 #   RecoveryTools restore ID
 #   RecoveryTools prompt            a shell on this console
+#   RecoveryTools image ...         system images: ImageTools
 #   RecoveryTools restart|shutdown
 # Program.h explains what it says. "check" changes nothing, not even the journal of a file
 # system that needs one. It has to do with what busybox has.
@@ -723,10 +724,14 @@ restore)
     restore "$2"
     ;;
 prompt) prompt ;;
+image)
+    shift
+    exec "${0%/*}/ImageTools" "$@"
+    ;;
 restart) leave reboot ;;
 shutdown) leave poweroff ;;
 *)
-    echo "usage: RecoveryTools system | check | repair ID... | points | restore ID | prompt | restart | shutdown" >&2
+    echo "usage: RecoveryTools system | check | repair ID... | points | restore ID | prompt | image ... | restart | shutdown" >&2
     exit 2
     ;;
 esac

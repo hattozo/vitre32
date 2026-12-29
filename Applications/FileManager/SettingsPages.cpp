@@ -1840,6 +1840,8 @@ SettingsPage* SettingsPage::Make(QString const& page, QWidget* parent)
         return new BootPage(parent);
     if (auto* made = MakeDefaultsPage(page, parent))
         return made;
+    if (auto* made = MakeBackupPage(page, parent))
+        return made;
     if (auto* made = MakeAccountPage(page, parent))
         return made;
     if (XdgPaths::IsSince("7")) {

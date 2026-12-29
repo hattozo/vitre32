@@ -232,6 +232,17 @@ std::initializer_list<Group> const s_groups = {
             { T("View recent messages about your computer"), nullptr, "warnings", "7" },
             { T("Check security status"), nullptr, "firewall protection", "7" },
         } },
+    { { T("Backup and Restore"), "vitre32-backup-restore", "drive-harddisk", "Backup", ":BackupAndRestore", "backup back up save copy recovery" },
+        {
+            { T("Back up your computer"), nullptr, "files" },
+            { T("Restore files from backup"), "Backup restore", "bring back lost" },
+            { T("Create a system image"), "Backup image", "whole disk" },
+            { T("Create a system repair disc"), "Backup repair-disc", "usb rescue" },
+        } },
+    { { T("Recovery"), "vitre32-restore-files", "drive-harddisk", ":Recovery", nullptr, "system restore reset repair" },
+        {
+            { T("Restore your computer to an earlier time"), nullptr, "startup repair system image", "Vista" },
+        } },
     { { T("Administrative Tools"), "administrative-tools", "preferences-system", "Applets sysinfo", nullptr, "administrator administrative tools" },
         {
             { T("Free up disk space by deleting unnecessary files"), "Applets cleanup", "disk cleanup clean delete temporary" },

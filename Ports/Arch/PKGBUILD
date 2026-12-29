@@ -9,7 +9,7 @@ options=(!debug)
 url='https://github.com/hattozo/vitre32'
 license=('BSD-2-Clause' 'LGPL-2.1-or-later' 'GPL-2.0-or-later')
 depends=(qt6-base wlroots0.20 wayland libxkbcommon libinput libdrm libglvnd mesa pango fontconfig freetype2 libpng
-    libxcb xcb-util-wm xorg-xwayland seatd dbus pam adwaita-icon-theme hicolor-icon-theme shared-mime-info 7zip)
+    libxcb xcb-util-wm xorg-xwayland seatd dbus pam adwaita-icon-theme hicolor-icon-theme shared-mime-info 7zip tar zstd)
 makedepends=(git cmake ninja wayland-protocols qt6-multimedia qt6-svg pipewire)
 optdepends=('wine: programs for Windows'
     'xdg-desktop-portal: sharing the screen, global hotkeys and file dialogs of other programs'
@@ -23,7 +23,8 @@ optdepends=('wine: programs for Windows'
     'hwdata: names in the Device Manager'
     'udisks2: removing drives safely, and ISOs'
     'ntfs-3g: repairing, formatting and resizing drives of Windows'
-    'dosfstools: formatting drives with FAT'
+    'dosfstools: formatting drives with FAT, system repair discs'
+    'efibootmgr: starting a computer again after its system image was restored'
     'exfatprogs: formatting drives with exFAT'
     'base-devel: packages of the AUR in the Package Manager, and fitting Vitre32 to a newer Qt'
     'git: packages of the AUR in the Package Manager'

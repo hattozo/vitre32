@@ -502,16 +502,8 @@ QWidget* DriveProperties::MakeToolsPage()
                                                           : QStringLiteral("echo 'There is no program that could defragment this file system.'");
         RunInTerminal(script, { path });
     });
-    group(tr("Backup"), "disk-backup", "drive-harddisk", tr("This option will back up files on the drive."), tr("&Back up now..."), false, [this] {
-        Launcher launcher;
-        for (auto const& entry : launcher.Entries()) {
-            auto const id = QString::fromStdString(entry.id).toLower();
-            if (!entry.hidden && (id.contains(QLatin1String("backup")) || id.contains(QLatin1String("deja-dup")) || id.contains(QLatin1String("dejadup")) || id.contains(QLatin1String("timeshift")) || id.contains(QLatin1String("pika")) || id.contains(QLatin1String("vorta")))) {
-                launcher.Launch(entry);
-                return;
-            }
-        }
-        QMessageBox::information(this, windowTitle(), tr("No program for backups is installed. The Package Manager has several, such as Deja Dup and Timeshift."));
+    group(tr("Backup"), "disk-backup", "drive-harddisk", tr("This option will back up files on the drive."), tr("&Back up now..."), false, [] {
+        Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/Backup"), QStringLiteral("now") });
     });
     return page;
 }

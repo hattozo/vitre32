@@ -1,0 +1,759 @@
+#!/bin/sh
+# SPDX-License-Identifier: BSD-2-Clause
+# System images: a copy of the drives that the system needs, with which the recovery brings
+# it back even if the disk is empty or a new one.
+#   ImageTools drives                       what could be saved
+#   ImageTools create DIRECTORY MOUNT...    saves these
+#   ImageTools images [DIRECTORY]           all that can be found, the newest first
+#   ImageTools describe IMAGE               what is in it, and where that would go
+#   ImageTools restore IMAGE format|keep [DISK...]
+#   ImageTools remove DIRECTORY KEEP        all but the newest ones of this computer
+#   ImageTools schedule DIRECTORY KEEP WHEN MOUNT...
+#                                           makes one again and again, WHEN as for systemd
+#   ImageTools schedule off
+#   ImageTools sticks                       drives that can become a repair disc
+#   ImageTools repair-disc DISK             starts the recovery on any computer
+# DIRECTORY can be UUID=...:FOLDER for a drive that may not be mounted by then.
+# Everything but "drives", "images DIRECTORY" and "sticks" needs root.
+#
+# An image is a directory, DIRECTORY/Vitre32 Image/COMPUTER/DATE, with archives of the files
+# and not of the bytes of a disk. So it only takes as much space as the files, can go to
+# another disk, and can be read with nothing but tar and zstd. "Image" in it says what there
+# is, in lines with words that tabs separate:
+#   image FORMAT DATE COMPUTER SYSTEM FIRMWARE BYTES
+#   disk NUMBER BYTES TABLE SECTOR ID SERIAL MODEL
+#   part DISK NUMBER KIND UUID LABEL MOUNT SUBVOLUME BYTES ARCHIVE SHA256
+#   other DISK NUMBER KIND LABEL BYTES       what isn't in it, but is erased with the disk
+# where "-" stands for what is not there.
+# It is written last, so a directory without it is none that is complete.
+#
+# What this says are lines of the same kind: status TEXT, progress DONE ALL (in MB), detail
+# TEXT, error TEXT, and those that are explained below. The first four are those of
+# RecoveryTools. "restore" has to do with what busybox has, and GNU tar.
+set -u
+export LC_ALL=C
+export PATH="${PATH:-}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+tab=$(printf '\t')
+work=${VITRE_TEST_WORK:-/run/vitre32-image}
+folder="Vitre32 Image"
+format=1
+disc_label=VITREREPAIR
+
+say() {
+    line=$1
+    shift
+    # Never nothing, as "read" takes several tabs for one
+    for text; do line="$line$tab$(printf %s "${text:--}" | tr '\t\n' '  ')"; done
+    printf '%s\n' "$line"
+}
+clean_up() {
+    [ -z "${snapshot:-}" ] || btrfs subvolume delete "$snapshot" >/dev/null 2>&1
+    for place in "$work"/from "$work"/to "$work"/image "$work"/look "$work"/disc "$work"/target; do
+        umount "$place" 2>/dev/null
+    done
+    [ -z "${unfinished:-}" ] || rm -rf "${unfinished:?}"
+}
+fail() {
+    say error "$*"
+    clean_up
+    exit 1
+}
+has() { command -v "$1" >/dev/null 2>&1; }
+need() { for program; do has "$program" || fail "The program $program is needed for this, which is not installed."; done; }
+start_work() {
+    mkdir -p "$work" || fail "$work could not be made."
+    # So that no service keeps what is mounted here
+    if ! grep -q " $work " /proc/mounts; then
+        mount --bind "$work" "$work" && mount --make-private "$work"
+    fi
+    # Not as "exit" of a signal, or half of it would stay mounted.
+    trap 'clean_up; exit 1' INT TERM HUP
+}
+value_of() { blkid -o value -s "$2" "$1" 2>/dev/null; }
+
+# --- What there is ----------------------------------------------------------------------
+
+computer() { cat /proc/sys/kernel/hostname; }
+system() { sed -n 's/^PRETTY_NAME=//p' /etc/os-release 2>/dev/null | tr -d "\"'" | head -n 1; }
+
+# DEVICE and subvolume of what is mounted there
+source_of() { findmnt -nfo SOURCE --mountpoint "$1" 2>/dev/null; }
+is_kind() { case $1 in ext[234] | btrfs | xfs | f2fs | vfat) return 0 ;; esac; return 1; }
+
+# Those of /etc/fstab that belong to the system, and what else is on disks of its own.
+#   drive MOUNT DEVICE KIND USED SIZE required|optional LABEL     (in MB)
+drives() {
+    has findmnt && has lsblk || fail "The programs findmnt and lsblk are needed for this."
+    findmnt -rnbo TARGET,SOURCE,FSTYPE,USED,SIZE --real 2>/dev/null | while read -r place from kind used size; do
+        place=$(printf '%b' "$(printf %s "$place" | sed 's/\\x/\\0x/g; s/\\0x\(..\)/\\x\1/g')" 2>/dev/null || printf %s "$place")
+        is_kind "$kind" || continue
+        case $from in /dev/*) ;; *) continue ;; esac
+        case $used$size in *[!0-9]* | "") continue ;; esac
+        from=${from%%"["*}
+        case $place in
+        / | /usr | /var | /boot | /efi | /boot/efi | /usr/local | /opt | /srv) wanted=required ;;
+        /run/* | /tmp/* | /var/lib/docker/* | /var/lib/containers/* | /snap/* | */.snapshots | /media/* | /mnt/*) wanted=optional ;;
+        /home | /root | /var/*) wanted=required ;;
+        *) wanted=optional ;;
+        esac
+        say drive "$place" "$from" "$kind" $((used / 1048576)) $((size / 1048576)) $wanted "$(lsblk -ndo LABEL "$from" 2>/dev/null)"
+    done | awk -F "$tab" '!seen[$2]++'
+}
+
+# The disk that a partition is on. Fails if there is more between them.
+disk_of() {
+    [ "$(lsblk -ndo TYPE "$1" 2>/dev/null)" = part ] || return 1
+    parent=$(lsblk -ndo PKNAME "$1" 2>/dev/null)
+    [ -n "$parent" ] && printf '/dev/%s\n' "$parent"
+}
+# sda2 -> 2, nvme0n1p3 -> 3
+number_of() { cat "/sys/class/block/${1##*/}/partition" 2>/dev/null; }
+partition_of() { # DISK NUMBER
+    case $1 in *[0-9]) printf '%sp%s\n' "$1" "$2" ;; *) printf '%s%s\n' "$1" "$2" ;; esac
+}
+bytes_of() { blockdev --getsize64 "$1" 2>/dev/null; }
+
+# --- Saving -----------------------------------------------------------------------------
+
+# Where the archives have files that are only there for now
+unwanted="--exclude=./lost+found --exclude=./.vitre32-image --exclude=./swapfile --exclude=./swap.img --exclude=./var/tmp/* --exclude=./var/lib/systemd/coredump/* --exclude=./tmp/* --exclude=./.snapshots/*"
+
+# Tells how far tar is. A record has 10 KB.
+progress_script() {
+    printf '%s\n' "#!/bin/sh" "printf 'progress\\t%s\\t%s\\n' \$(($1 + \$TAR_CHECKPOINT / 100)) $2 >&3" >"$work/tell"
+    chmod 755 "$work/tell"
+}
+
+# Saves the files in $work/from. FAT32 has no files of more than 4 GB, hence the parts.
+archive() { # NAME
+    rm -f "$work"/code-*
+    mkfifo "$work/sum" 2>/dev/null
+    sha256sum <"$work/sum" >"$work/sum-of" &
+    # shellcheck disable=SC2086
+    {
+        tar --create --numeric-owner --acls --xattrs '--xattrs-include=*' --sparse --one-file-system \
+            --warning=no-file-changed --warning=no-file-removed --warning=no-file-ignored \
+            --checkpoint=2500 "--checkpoint-action=exec=$work/tell" $unwanted -C "$work/from" . 2>"$work/tar-says"
+        echo $? >"$work/code-tar"
+    } | {
+        zstd -q -T0 -3
+        echo $? >"$work/code-zstd"
+    } | tee "$work/sum" | {
+        split -b 2000M -d -a 3 - "$unfinished/$1.tar.zst."
+        echo $? >"$work/code-split"
+    }
+    wait
+    rm -f "$work/sum"
+    # 1 only means that a file was changed meanwhile.
+    [ "$(cat "$work/code-tar")" -le 1 ] || { say detail "$(tail -n 3 "$work/tar-says")" && fail "Not all files could be read."; }
+    [ "$(cat "$work/code-zstd")" = 0 ] && [ "$(cat "$work/code-split")" = 0 ] || fail "There is not enough space on this drive to save the backup. Free up space by deleting older backups and unnecessary data or change your backup settings."
+    cut -d' ' -f1 "$work/sum-of"
+}
+
+# Sets target to a directory that is there.
+open_target() {
+    target=$1
+    case $1 in
+    UUID=*:*)
+        uuid=${1%%:*}
+        device=$(blkid -t "$uuid" -o device 2>/dev/null | head -n 1)
+        [ -n "$device" ] || fail "The backup location cannot be found."
+        place=$(findmnt -nfo TARGET --source "$device" 2>/dev/null)
+        if [ -z "$place" ]; then
+            mkdir -p "$work/target"
+            mount_quietly "$device" rw "$work/target" || fail "The backup location cannot be found."
+            place=$work/target
+        fi
+        target=$place/${1#*:}
+        target=${target%/}
+        ;;
+    esac
+}
+
+create() { # DIRECTORY MOUNT...
+    start_work
+    open_target "$1"
+    shift
+    [ -d "$target" ] || fail "The backup location cannot be found."
+    need tar zstd sfdisk lsblk findmnt blkid sha256sum split blockdev
+    tar --version 2>/dev/null | grep -q GNU || fail "GNU tar is needed for this."
+    say status "Preparing to create backup..."
+    # What the system needs is always part of it.
+    drives >"$work/drives"
+    : >"$work/chosen"
+    while IFS=$tab read -r _ place device kind used size wanted label; do
+        if [ "$wanted" = optional ]; then
+            chosen=
+            for one; do [ "$one" != "$place" ] || chosen=1; done
+            [ -n "$chosen" ] || continue
+        fi
+        printf '%s\t%s\t%s\t%s\n' "$place" "$device" "$kind" "$used" >>"$work/chosen"
+    done <"$work/drives"
+    # The boot partition may only be mounted while it is in use.
+    awk '$1 !~ /^#/ && ($2 == "/boot" || $2 == "/efi" || $2 == "/boot/efi") { print $2 }' /etc/fstab 2>/dev/null | while read -r place; do
+        grep -q "^$place$tab" "$work/chosen" && continue
+        ls "$place/." >/dev/null 2>&1
+        source_of "$place" | grep -q '^/dev/' || { say detail "$place is not mounted." && continue; }
+        drives | awk -F "$tab" -v OFS="$tab" -v place="$place" '$2 == place { print $2, $3, $4, $5 }' >>"$work/chosen"
+    done
+    grep -q "^/$tab" "$work/chosen" || fail "The file system of the system is of a kind that can't be saved."
+
+    # Neither onto itself nor through anything that this could not make again
+    at=$(findmnt -nfo SOURCE --target "$target" 2>/dev/null)
+    at=${at%%"["*}
+    : >"$work/disks"
+    while IFS=$tab read -r place device kind _; do
+        [ "$device" != "$at" ] || fail "The backup location is on the drive $place itself. Choose another one."
+        disk=$(disk_of "$device") || fail "$place is on an encrypted, combined or logical volume ($device). Images of these can't be made yet."
+        grep -qx "$disk" "$work/disks" || printf '%s\n' "$disk" >>"$work/disks"
+    done <"$work/chosen"
+
+    now=$(date +%Y-%m-%d\ %H%M%S)
+    home="$target/$folder/$(computer | tr -c 'A-Za-z0-9._\n-' _)"
+    unfinished="$home/$now.unfinished"
+    mkdir -p "$home" || fail "The backup location cannot be written to."
+    # What an earlier one left behind that did not come to its end
+    for old in "$home"/*.unfinished; do [ ! -d "$old" ] || rm -rf "${old:?}"; done
+    mkdir "$unfinished" || fail "The backup location cannot be written to."
+
+    all=$(awk -F "$tab" '{ sum += $4 } END { print sum + 1 }' "$work/chosen")
+    free=$(df -Pm "$target" | awk 'NR == 2 { print $4 }')
+    [ "$free" -gt $((all * 3 / 10)) ] || fail "There is not enough space on this drive to save the backup. Free up space by deleting older backups and unnecessary data or change your backup settings."
+    list=$unfinished/Image.new
+    firmware=bios
+    [ ! -d /sys/firmware/efi ] || firmware=uefi
+
+    # The disks with their partitions, and what starts from them without UEFI
+    number=0
+    : >"$work/numbers"
+    while read -r disk; do
+        sfdisk -d "$disk" >"$unfinished/disk$number.table" 2>/dev/null || fail "The partitions of $disk could not be read."
+        dd if="$disk" of="$unfinished/disk$number.head" bs=1M count=1 2>/dev/null || fail "The beginning of $disk could not be read."
+        say disk $number "$(bytes_of "$disk")" "$(sed -n 's/^label: //p' "$unfinished/disk$number.table")" "$(blockdev --getss "$disk")" "$(sed -n 's/^label-id: //p' "$unfinished/disk$number.table")" "$(lsblk -ndo SERIAL "$disk")" "$(lsblk -ndo MODEL "$disk")" >>"$list"
+        printf '%s\t%s\n' "$disk" $number >>"$work/numbers"
+        for part in $(lsblk -nrpo NAME,TYPE "$disk" | awk '$2 == "part" { print $1 }'); do
+            cut -f2 "$work/chosen" | grep -qx "$part" && continue
+            kind=$(value_of "$part" TYPE)
+            if [ "$kind" = swap ]; then
+                say part $number "$(number_of "$part")" swap "$(value_of "$part" UUID)" "$(value_of "$part" LABEL)" - - 0 - - >>"$list"
+            elif [ "$(lsblk -ndo PARTTYPE "$part")" = 21686148-6449-6e6f-744e-656564454649 ]; then
+                # The rest of GRUB
+                dd if="$part" of="$unfinished/disk$number-$(number_of "$part").raw" bs=1M 2>/dev/null || fail "$part could not be read."
+                say part $number "$(number_of "$part")" raw - - - - 0 "disk$number-$(number_of "$part").raw" - >>"$list"
+            else
+                say other $number "$(number_of "$part")" "${kind:--}" "$(value_of "$part" LABEL)" "$(bytes_of "$part")" >>"$list"
+            fi
+        done
+        number=$((number + 1))
+    done <"$work/disks"
+
+    exec 3>&1
+    done=0
+    count=0
+    mkdir -p "$work/from"
+    # Not from a pipe, as "fail" has to end all of it.
+    while IFS=$tab read -r place device kind used <&4; do
+        say status "Backing up $place..."
+        progress_script $done "$all"
+        subvolume=-
+        snapshot=
+        if [ "$kind" = btrfs ]; then
+            subvolume=$(source_of "$place" | sed -n 's/.*\[\/*\(.*\)\]$/\1/p')
+            subvolume=${subvolume:--}
+            # All of it as it is at one moment
+            if has btrfs && btrfs subvolume snapshot -r "$place" "${place%/}/.vitre32-image" >/dev/null 2>&1; then snapshot="${place%/}/.vitre32-image"; fi
+        fi
+        # By itself, so that also what is hidden below other file systems is there
+        mount --bind "${snapshot:-$place}" "$work/from" || fail "$place could not be read."
+        sum=$(archive "drive$count") || { printf '%s\n' "$sum" >&3 && clean_up && exit 1; }
+        umount "$work/from"
+        [ -z "$snapshot" ] || btrfs subvolume delete "$snapshot" >/dev/null 2>&1
+        snapshot=
+        disk=$(disk_of "$device")
+        say part "$(awk -F "$tab" -v disk="$disk" '$1 == disk { print $2 }' "$work/numbers")" "$(number_of "$device")" "$kind" "$(value_of "$device" UUID)" "$(value_of "$device" LABEL)" "$place" "$subvolume" "$((used * 1048576))" "drive$count.tar.zst" "$sum" >>"$list"
+        done=$((done + used))
+        count=$((count + 1))
+    done 4<"$work/chosen"
+    say progress "$all" "$all"
+    say status "Finishing the backup..."
+    sync
+    bytes=$(($(du -sk "$unfinished" | cut -f1) * 1024))
+    { say image $format "$now" "$(computer)" "$(system)" $firmware "$bytes" && cat "$list"; } >"$unfinished/Image" || fail "The backup location cannot be written to."
+    rm -f "$list"
+    # Whoever may use the drive may see that there is one, but nobody else what is in it.
+    chmod 700 "$unfinished" 2>/dev/null
+    sync
+    mv "$unfinished" "$home/$now" || fail "The backup location cannot be written to."
+    unfinished=
+    clean_up
+    say created "$home/$now" "$bytes"
+}
+
+remove() { # DIRECTORY KEEP
+    case $2 in *[!0-9]* | "") exit 2 ;; esac
+    start_work
+    open_target "$1"
+    home="$target/$folder/$(computer | tr -c 'A-Za-z0-9._\n-' _)"
+    ls -r "$home" 2>/dev/null | grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{6}$' | tail -n +$(($2 + 1)) | while read -r name; do
+        say status "Deleting $name..."
+        rm -rf "${home:?}/${name:?}"
+    done
+    umount "$work/target" 2>/dev/null
+    return 0 # It isn't mounted if it was before.
+}
+
+units=/etc/systemd/system
+# As one word for systemd
+quoted() { printf '"%s"' "$(printf %s "$1" | sed 's/[\\"]/\\&/g; s/%/%%/g; s/[$]/$$/g')"; }
+schedule() {
+    has systemctl || fail "This needs systemd, which this computer doesn't use."
+    if [ "$1" = off ]; then
+        systemctl disable --now vitre32-image.timer 2>/dev/null
+        rm -f "$units/vitre32-image.timer" "$units/vitre32-image.service"
+        systemctl daemon-reload
+        return 0
+    fi
+    [ $# -ge 3 ] || exit 2
+    at=$1
+    keep=$2
+    when=$3
+    shift 3
+    case $keep in *[!0-9]* | "") exit 2 ;; esac
+    line=$(printf '%s%s%s' "$at" "$when" "$*" | tr -d '\n')
+    [ "$line" = "$at$when$*" ] || exit 2
+    self=$(readlink -f "$0")
+    list=
+    for place; do list="$list $(quoted "$place")"; done
+    {
+        printf '%s\n' "# Made by Backup and Restore of Vitre32" "[Unit]" "Description=System image of Vitre32" "[Service]" Type=oneshot Nice=10 IOSchedulingClass=idle
+        printf '%s\n' "ExecStart=$self create $(quoted "$at")$list" "ExecStartPost=$self remove $(quoted "$at") $keep"
+    } >"$units/vitre32-image.service" || fail "The settings could not be saved."
+    printf '%s\n' "# Made by Backup and Restore of Vitre32" "[Unit]" "Description=System image of Vitre32" "[Timer]" "OnCalendar=$when" Persistent=true RandomizedDelaySec=5min "[Install]" WantedBy=timers.target >"$units/vitre32-image.timer" || fail "The settings could not be saved."
+    systemctl daemon-reload && systemctl enable --now vitre32-image.timer 2>/dev/null || fail "The backup schedule cannot be enabled right now, try again later."
+}
+
+# --- A repair disc ----------------------------------------------------------------------
+
+#   stick DISK BYTES MODEL
+sticks() {
+    lsblk -ndbpo NAME,TYPE,RM,TRAN,SIZE | while read -r name type removable via size; do
+        [ "$type" = disk ] || continue
+        # Without a way in, the size is one word further to the left.
+        [ -n "$size" ] || { size=$via && via=; }
+        [ "$removable" = 1 ] || [ "$via" = usb ] || continue
+        [ "${size:-0}" -ge 500000000 ] 2>/dev/null || continue
+        ! lsblk -nro MOUNTPOINT "$name" | grep -qE '^/$|^/(boot|efi|usr|var|home)' || continue
+        say stick "$name" "$size" "$(lsblk -ndo MODEL "$name")"
+    done
+}
+repair_disc() { # DISK
+    sticks | cut -f2 | grep -qx "$1" || fail "$1 is no drive that can be taken out, or the system is on it."
+    [ -r /var/lib/Vitre32/RecoveryPictures ] || fail "Turn on Windows Recovery first: vitre32 recovery on"
+    need sfdisk wipefs mkfs.fat lsblk
+    start_work
+    version=$(uname -r)
+    kernel=
+    for one in "/usr/lib/modules/$version/vmlinuz" "/boot/vmlinuz-$version" /boot/vmlinuz-linux; do
+        [ ! -r "$one" ] || { kernel=$one && break; }
+    done
+    [ -n "$kernel" ] || fail "The files needed to create a system repair disc were not found on this computer."
+    case $(uname -m) in
+    x86_64) name=x64 ;;
+    aarch64) name=aa64 ;;
+    *) fail "Computers of this kind can't start from a repair disc of Vitre32." ;;
+    esac
+    loader=/usr/lib/systemd/boot/efi/systemd-boot$name.efi
+    [ -r "$loader" ] || has grub-mkstandalone || fail "The files needed to create a system repair disc were not found on this computer."
+    say status "Preparing files..."
+    files=$(mktemp -d /var/tmp/vitre32-disc.XXXXXX) || fail "There is no disk space available to store temporary files."
+    # For all computers and not only this one
+    export VITRE_REPAIR_DISC=1
+    if has mkinitcpio; then
+        mkinitcpio -S autodetect -k "$version" -g "$files/initramfs.img" >"$work/output" 2>&1
+    elif has dracut; then
+        dracut --no-hostonly --force "$files/initramfs.img" "$version" >"$work/output" 2>&1
+    else
+        mkinitramfs -o "$files/initramfs.img" "$version" >"$work/output" 2>&1
+    fi
+    [ -s "$files/initramfs.img" ] || {
+        tail -n 5 "$work/output" | while IFS= read -r text; do say detail "$text"; done
+        rm -rf "${files:?}"
+        fail "The files for the repair disc could not be made."
+    }
+    say status "Preparing disc..."
+    for place in $(lsblk -nrpo NAME "$1" | tail -n +2); do umount "$place" 2>/dev/null; done
+    for place in $(lsblk -nrpo NAME "$1" | tail -n +2); do wipefs -aq "$place" 2>/dev/null; done
+    wipefs -aq "$1" && printf 'label: gpt\nsize=+, type=U\n' | sfdisk -q --wipe always "$1" >"$work/output" 2>&1 || {
+        rm -rf "${files:?}"
+        fail "The disc in the selected drive cannot be written to."
+    }
+    ! has udevadm || udevadm settle --timeout=10
+    part=$(partition_of "$1" 1)
+    say status "Creating disc..."
+    mkdir -p "$work/disc"
+    if mkfs.fat -F 32 -n $disc_label "$part" >"$work/output" 2>&1 && mount "$part" "$work/disc" && mkdir -p "$work/disc/EFI/BOOT" "$work/disc/loader/entries" &&
+        cp "$kernel" "$work/disc/vmlinuz" && cp "$files/initramfs.img" "$work/disc/initramfs.img"; then
+        starts=$work/disc/EFI/BOOT/BOOT$(printf %s $name | tr a-z A-Z).EFI
+        if [ -r "$loader" ]; then
+            cp "$loader" "$starts"
+            printf '%s\n' "timeout 0" "default repair.conf" >"$work/disc/loader/loader.conf"
+            printf '%s\n' "title Vitre32 System Repair Disc" "linux /vmlinuz" "initrd /initramfs.img" "options vitre32.recovery=1 quiet" >"$work/disc/loader/entries/repair.conf"
+        else
+            printf '%s\n' "search --no-floppy --set=root --label $disc_label" "linux /vmlinuz vitre32.recovery=1 quiet" "initrd /initramfs.img" boot >"$files/grub.cfg"
+            grub-mkstandalone -O "$([ $name = x64 ] && echo x86_64 || echo arm64)-efi" -o "$starts" "boot/grub/grub.cfg=$files/grub.cfg" >"$work/output" 2>&1
+        fi
+        sync
+        umount "$work/disc" && made=1
+    fi
+    rm -rf "${files:?}"
+    [ -n "${made:-}" ] && clean_up || fail "The disc in the selected drive cannot be written to."
+    say created "$1"
+}
+
+# --- Finding them -----------------------------------------------------------------------
+
+# "2026-12-29 190000" as one reads it
+date_of() { printf %s "$1" | sed 's/^\(.\{10\}\) \(..\)\(..\)\(..\)$/\1 \2:\3/'; }
+
+#   found IMAGE DATE COMPUTER SYSTEM BYTES
+list_in() { # DIRECTORY PREFIX
+    for file in "$1/$folder"/*/*/Image "$1"/*/"$folder"/*/*/Image; do
+        [ -r "$file" ] || continue
+        IFS=$tab read -r what version date name of _ bytes <"$file"
+        [ "$what" = image ] && [ "$version" -le $format ] 2>/dev/null || continue
+        file=${file%/Image}
+        printf '%s\tfound\t%s\t%s\t%s\t%s\t%s\n' "$date" "$2${file#"$1"}" "$(date_of "$date")" "$name" "$of" "$bytes"
+    done
+}
+
+# What the recovery is needed for most is a disk that is broken, so nothing may be expected
+# of any of them.
+images() {
+    if [ $# != 0 ]; then
+        list_in "$1" "$1" | sort -r | cut -f2-
+        return
+    fi
+    start_work
+    mkdir -p "$work/look"
+    say status "Searching for system image backups..."
+    if has udevadm; then
+        [ ! -d /run/systemd/system ] || systemctl start systemd-udevd.service systemd-udev-trigger.service 2>/dev/null
+        udevadm settle --timeout=10 2>/dev/null
+    fi
+    for device in $(blkid -o device 2>/dev/null); do
+        mount_quietly "$device" ro "$work/look" || continue
+        list_in "$work/look" "$device:"
+        umount "$work/look"
+    done >"$work/images"
+    sort -r "$work/images" | cut -f2-
+}
+mount_quietly() { # DEVICE ro|rw DIRECTORY
+    kind=$(value_of "$1" TYPE)
+    how=$2
+    case $2:$kind in
+    ro:ext[34]) how=ro,noload ;;
+    ro:xfs) how=ro,norecovery ;;
+    esac
+    case $kind in
+    ntfs) mount -t ntfs3 -o "$how" "$1" "$3" 2>/dev/null || mount -t ntfs-3g -o "$how" "$1" "$3" 2>/dev/null || ntfs-3g -o ro "$1" "$3" 2>/dev/null ;;
+    ext[234] | btrfs | xfs | f2fs | vfat | exfat | iso9660 | udf) mount -t "$kind" -o "$how" "$1" "$3" 2>/dev/null ;;
+    *) return 1 ;;
+    esac
+}
+
+# Sets image to its directory, and from to the disk that it is on.
+open_image() {
+    case $1 in
+    /dev/*:*)
+        from=${1%%:*}
+        start_work
+        mkdir -p "$work/image"
+        grep -q " $work/image " /proc/mounts || mount_quietly "$from" ro "$work/image" || fail "The drive with the system image cannot be read."
+        image=$work/image${1#*:}
+        ;;
+    *)
+        image=$1
+        from=$(findmnt -nfo SOURCE --target "$1" 2>/dev/null)
+        ;;
+    esac
+    [ -r "$image/Image" ] || fail "There is no system image at this place."
+    from=$(disk_of "$from" 2>/dev/null) || from=${1%%:*}
+}
+lines_of() { awk -F "$tab" -v kind="$1" '$1 == kind' "$image/Image"; }
+
+# The disks of this computer, the best one first: that of the image, then those of the same
+# size or more
+#   disk NUMBER BYTES MODEL
+#   target NUMBER DEVICE BYTES MODEL same|other
+#   erases NUMBER TEXT           what is on that disk of the image, but not in it
+#   contents MOUNT BYTES
+describe() {
+    open_image "$1"
+    lines_of disk | while IFS=$tab read -r _ number bytes _ sector id serial model; do
+        say disk "$number" "$bytes" "$model"
+        targets "$number" "$bytes" "$sector" "$id" "$serial"
+    done
+    lines_of other | while IFS=$tab read -r _ number partition kind label bytes; do
+        [ "$label" = - ] && label= || label=" \"$label\""
+        say erases "$number" "partition $partition$label ($kind, $((bytes / 1048576)) MB)"
+    done
+    lines_of part | while IFS=$tab read -r _ _ _ _ _ _ place _ bytes _; do
+        [ "$place" = - ] || say contents "$place" "$bytes"
+    done
+    umount "$work/image" 2>/dev/null
+}
+targets() { # NUMBER BYTES SECTOR ID SERIAL
+    for name in $(lsblk -ndpo NAME,TYPE | awk '$2 == "disk" { print $1 }'); do
+        case $name in /dev/zram* | /dev/loop* | /dev/sr* | /dev/fd* | "$from") continue ;; esac
+        [ "$(cat "/sys/class/block/${name##*/}/ro" 2>/dev/null)" = 0 ] || continue
+        # What this was started from
+        ! lsblk -nro LABEL "$name" | grep -qx "$disc_label" || continue
+        size=$(bytes_of "$name")
+        [ -n "$size" ] && [ "$size" -ge "$(smallest "$1" "$2")" ] && [ "$(blockdev --getss "$name")" = "$3" ] || continue
+        order=2
+        [ "$size" != "$2" ] || order=1
+        is=other
+        if [ "$(value_of "$name" PTUUID | tr A-Z a-z)" = "$(printf %s "$4" | sed 's/^0x//' | tr A-Z a-z)" ] || { [ "$5" != - ] && [ "$(lsblk -ndo SERIAL "$name")" = "$5" ]; }; then
+            order=0
+            is=same
+        fi
+        printf '%s\t%s\n' "$order$(printf %020d "$size")" "$(say target "$1" "$name" "$size" "$(lsblk -ndo MODEL "$name")" $is)"
+    done | sort | cut -f2-
+}
+# How large a disk has to be for its partitions. Those of a GPT have a copy at the end.
+smallest() { # NUMBER BYTES
+    awk -v all="$2" '
+        /^sector-size:/ { sector = $2 }
+        / : / { start = size = 0
+            for (i = 1; i <= NF; ++i) {
+                if ($i ~ /^start=/) start = $i == "start=" ? $(i + 1) + 0 : substr($i, 7) + 0
+                if ($i ~ /^size=/) size = $i == "size=" ? $(i + 1) + 0 : substr($i, 6) + 0
+            }
+            if (start + size > last) last = start + size }
+        END { if (!sector) sector = 512; printf "%.0f\n", last ? (last + 34) * sector : all }' "$image/disk$1.table"
+}
+
+# --- Restoring --------------------------------------------------------------------------
+
+parts_of() { # ARCHIVE
+    for part in "$image/$1".[0-9][0-9][0-9]; do [ -f "$part" ] && printf '%s\n' "$part"; done
+}
+all_of() { parts_of "$1" | while IFS= read -r part; do cat "$part" || exit 1; done; }
+
+# Nothing on them may be in use, not even by the start that failed.
+release() { # DISK
+    for name in $(lsblk -nrpo NAME "$1" | tail -n +2); do
+        swapoff "$name" 2>/dev/null
+        awk -v device="$name" '$1 == device { print $2 }' /proc/mounts | sort -r | while read -r place; do
+            [ "$place" != / ] && umount -R "$place" 2>/dev/null
+        done
+        ! awk -v device="$name" '$1 == device { found = 1 } END { exit !found }' /proc/mounts || return 1
+    done
+}
+
+make_file_system() { # KIND DEVICE UUID LABEL
+    [ "$4" != - ] || set -- "$1" "$2" "$3" ""
+    case $1 in
+    ext[234]) need "mkfs.$1" && "mkfs.$1" -q -F -U "$3" ${4:+-L "$4"} "$2" ;;
+    btrfs) need mkfs.btrfs && mkfs.btrfs -q -f -U "$3" ${4:+-L "$4"} "$2" ;;
+    xfs) need mkfs.xfs && mkfs.xfs -q -f -m "uuid=$3" ${4:+-L "$4"} "$2" ;;
+    f2fs) need mkfs.f2fs && mkfs.f2fs -q -f -U "$3" ${4:+-l "$4"} "$2" ;;
+    vfat) need mkfs.fat && mkfs.fat -F 32 -i "$(printf %s "$3" | tr -d -)" ${4:+-n "$4"} "$2" ;;
+    swap) need mkswap && mkswap -U "$3" ${4:+-L "$4"} "$2" ;;
+    *) return 1 ;;
+    esac >"$work/output" 2>&1
+}
+
+restore() { # IMAGE format|keep [DISK...]
+    open_image "$1"
+    how=$2
+    shift 2
+    need tar zstd sha256sum blkid lsblk blockdev
+    tar --version 2>/dev/null | grep -q GNU || fail "GNU tar is needed for this."
+    IFS=$tab read -r _ version _ <"$image/Image"
+    [ "$version" -le $format ] || fail "This system image was made by a newer version of Vitre32."
+
+    # Everything is looked at before anything is changed.
+    lines_of disk >"$work/disks"
+    lines_of part >"$work/parts"
+    : >"$work/targets"
+    while IFS=$tab read -r _ number bytes _ sector id serial _; do
+        if [ $# != 0 ]; then
+            target=$1
+            shift
+            targets "$number" "$bytes" "$sector" "$id" "$serial" | cut -f3 | grep -qx "$target" || fail "The system image doesn't fit on $target."
+        else
+            target=$(targets "$number" "$bytes" "$sector" "$id" "$serial" | cut -f3 | while read -r one; do grep -qxF "$one" "$work/targets" || printf '%s\n' "$one"; done | head -n 1)
+            [ -n "$target" ] || fail "No disk of this computer is large enough for the system image."
+        fi
+        ! grep -qx "$target" "$work/targets" || fail "Each disk of the system image needs a disk of its own."
+        printf '%s\n' "$target" >>"$work/targets"
+    done <"$work/disks"
+    target_of() { sed -n "$(($1 + 1))p" "$work/targets"; }
+    while IFS=$tab read -r _ disk number kind uuid _ _ _ _ _ _; do
+        [ "$kind" = raw ] || [ "$kind" = swap ] || has "mkfs.$([ "$kind" = vfat ] && echo fat || echo "$kind")" || fail "The program that makes file systems of the kind $kind is not here. A system repair disc has it."
+        [ "$how" = keep ] || continue
+        part=$(partition_of "$(target_of "$disk")" "$number")
+        [ -b "$part" ] || fail "The partition $part is not there any more. Choose to format and repartition the disks."
+        wanted=$(awk -v name="[^0-9]$number :" '$0 ~ name { for (i = 1; i <= NF; ++i) if ($i ~ /^size=/) print $i == "size=" ? $(i + 1) + 0 : substr($i, 6) + 0 }' "$image/disk$disk.table")
+        [ "$(($(bytes_of "$part") / 512))" -ge "${wanted:-0}" ] || fail "The partition $part is smaller than before. Choose to format and repartition the disks."
+    done <"$work/parts"
+    [ "$how" = keep ] || need sfdisk wipefs
+    count=$(awk -F "$tab" '$10 ~ /[.]zst$/' "$work/parts" | wc -l)
+    one=0
+    while IFS=$tab read -r _ _ _ _ _ _ _ _ _ archive sum; do
+        case $archive in *.zst) ;; *) continue ;; esac
+        one=$((one + 1))
+        say status "Checking the system image ($one of $count)..."
+        [ "$(all_of "$archive" | sha256sum | cut -d' ' -f1)" = "$sum" ] || fail "The system image is damaged. Nothing on this computer was changed."
+    done <"$work/parts"
+    while read -r target; do
+        release "$target" || fail "$target is in use. Restart the computer, press F8 while the boot screen is shown, and restore the system image from there."
+    done <"$work/targets"
+
+    # From here on there is no way back.
+    number=0
+    while read -r target; do
+        if [ "$how" = format ]; then
+            say status "Formatting $target..."
+            for part in $(lsblk -nrpo NAME "$target" | tail -n +2); do wipefs -aq "$part" 2>/dev/null; done
+            wipefs -aq "$target" 2>/dev/null
+            # A larger disk has another end.
+            sed '/^last-lba:/d; /^device:/d' "$image/disk$number.table" >"$work/table"
+            sfdisk -q --wipe always --wipe-partitions always "$target" <"$work/table" >"$work/output" 2>&1 || { say detail "$(tail -n 3 "$work/output")" && fail "$target could not be partitioned."; }
+            blockdev --rereadpt "$target" 2>/dev/null
+            ! has udevadm || udevadm settle --timeout=10 2>/dev/null
+        fi
+        # What starts without UEFI: the code, but not the table that lies behind it
+        dd if="$image/disk$number.head" of="$target" bs=440 count=1 conv=notrunc 2>/dev/null
+        if grep -q '^label: dos' "$image/disk$number.table"; then
+            first=$(awk '/ : / { for (i = 1; i <= NF; ++i) if ($i ~ /^start=/) { start = $i == "start=" ? $(i + 1) + 0 : substr($i, 7) + 0; if (!least || start < least) least = start } } END { print least < 2048 ? least + 0 : 2048 }' "$image/disk$number.table")
+            [ "$first" -le 1 ] || dd if="$image/disk$number.head" of="$target" bs=512 skip=1 seek=1 count=$((first - 1)) conv=notrunc 2>/dev/null
+        fi
+        number=$((number + 1))
+    done <"$work/targets"
+
+    all=$(awk -F "$tab" '{ sum += $9 / 1048576 } END { printf "%d\n", sum + 1 }' "$work/parts")
+    done=0
+    made=" "
+    exec 3>&1
+    mkdir -p "$work/to"
+    while IFS=$tab read -r _ disk number kind uuid label place subvolume bytes archive sum <&4; do
+        part=$(partition_of "$(target_of "$disk")" "$number")
+        for _ in 1 2 3 4 5 6 7 8 9 10; do [ -b "$part" ] && break || sleep 1; done
+        [ -b "$part" ] || fail "The partition $part did not appear."
+        if [ "$kind" = raw ]; then
+            dd if="$image/$archive" of="$part" bs=1M conv=notrunc 2>/dev/null || fail "$part could not be written."
+            continue
+        fi
+        # One of Btrfs may have several subvolumes.
+        case $made in
+        *" $part "*) ;;
+        *)
+            say status "Formatting $part..."
+            make_file_system "$kind" "$part" "$uuid" "$label" || { say detail "$(tail -n 3 "$work/output")" && fail "$part could not be formatted."; }
+            made="$made$part "
+            ;;
+        esac
+        [ "$kind" != swap ] || continue
+        say status "Restoring $place..."
+        progress_script $done "$all"
+        mount -t "$kind" "$part" "$work/to" || fail "$part could not be mounted."
+        into=$work/to
+        if [ "$subvolume" != - ]; then
+            need btrfs
+            into=$work/to/$subvolume
+            mkdir -p "${into%/*}"
+            [ -d "$into" ] || btrfs subvolume create "$into" >/dev/null 2>&1 || fail "The subvolume $subvolume could not be made."
+        fi
+        # FAT has neither owners nor permissions.
+        if [ "$kind" = vfat ]; then set -- --no-same-owner; else set -- --same-owner --acls --xattrs '--xattrs-include=*'; fi
+        rm -f "$work"/code-*
+        {
+            all_of "$archive"
+            echo $? >"$work/code-read"
+        } | {
+            zstd -dcq
+            echo $? >"$work/code-zstd"
+        } | tar --extract --numeric-owner --preserve-permissions "$@" --checkpoint=2500 "--checkpoint-action=exec=$work/tell" -C "$into" 2>"$work/tar-says"
+        code=$?
+        sync
+        umount "$work/to"
+        [ $code = 0 ] && [ "$(cat "$work/code-read")" = 0 ] && [ "$(cat "$work/code-zstd")" = 0 ] || { say detail "$(tail -n 3 "$work/tar-says")" && fail "Not all files of $place could be restored."; }
+        done=$((done + bytes / 1048576))
+    done 4<"$work/parts"
+    say progress "$all" "$all"
+    say status "Preparing the computer to start..."
+    boot_from_it
+    sync
+    clean_up
+    say restored
+}
+
+# The firmware remembers what to start from, but not for another disk or computer.
+boot_from_it() {
+    [ -d /sys/firmware/efi ] || return 0
+    awk -F "$tab" '$4 == "vfat"' "$work/parts" >"$work/boot"
+    while IFS=$tab read -r _ disk number _ <&4; do
+        part=$(partition_of "$(target_of "$disk")" "$number")
+        mount -t vfat "$part" "$work/to" || continue
+        if [ -d "$work/to/EFI" ] || [ -d "$work/to/efi" ]; then
+            efi=$work/to/EFI
+            [ -d "$efi" ] || efi=$work/to/efi
+            for name in x64:x86_64 aa64:aarch64; do
+                [ "$(uname -m)" = "${name#*:}" ] || continue
+                fallback=$efi/BOOT/BOOT$(printf %s "${name%:*}" | tr a-z A-Z).EFI
+                for one in "$efi/systemd/systemd-boot${name%:*}.efi" "$efi"/*/"grub${name%:*}.efi" "$efi"/*/"shim${name%:*}.efi"; do
+                    [ -f "$one" ] || continue
+                    [ -f "$fallback" ] || { mkdir -p "${fallback%/*}" && cp "$one" "$fallback"; }
+                    if has efibootmgr && ! efibootmgr -v 2>/dev/null | grep -qi "$(blkid -o value -s PARTUUID "$part")"; then
+                        efibootmgr -q -c -d "$(target_of "$disk")" -p "$number" -L "$(system_of_image)" -l "$(printf %s "${one#"$work/to"}" | tr / '\\')" 2>/dev/null
+                    fi
+                    break
+                done
+            done
+        fi
+        umount "$work/to"
+    done 4<"$work/boot"
+}
+system_of_image() { lines_of image | cut -f5; }
+
+case ${1:-} in
+drives) drives ;;
+create)
+    [ $# -ge 2 ] || exit 2
+    shift
+    create "$@"
+    ;;
+images)
+    shift
+    images "$@"
+    ;;
+describe)
+    [ $# = 2 ] || exit 2
+    describe "$2"
+    ;;
+restore)
+    [ $# -ge 3 ] && { [ "$3" = format ] || [ "$3" = keep ]; } || exit 2
+    shift
+    restore "$@"
+    ;;
+remove)
+    [ $# = 3 ] || exit 2
+    remove "$2" "$3"
+    ;;
+schedule)
+    [ $# -ge 2 ] || exit 2
+    shift
+    schedule "$@"
+    ;;
+sticks) sticks ;;
+repair-disc)
+    [ $# = 2 ] || exit 2
+    repair_disc "$2"
+    ;;
+*)
+    echo "usage: ImageTools drives | create DIRECTORY MOUNT... | images [DIRECTORY] | describe IMAGE | restore IMAGE format|keep [DISK...] | remove DIRECTORY KEEP | schedule ... | sticks | repair-disc DISK" >&2
+    exit 2
+    ;;
+esac

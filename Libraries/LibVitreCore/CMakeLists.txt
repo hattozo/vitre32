@@ -8,6 +8,7 @@ add_library(LibVitreCore STATIC
     Log.cpp
     Language.cpp
     LogonMessage.cpp
+    Phrases.cpp
     PortablePty.cpp
     SafeMode.cpp
     Sound.cpp

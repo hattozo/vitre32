@@ -22,10 +22,10 @@ void Program::Start(Work work, std::vector<std::string> arguments)
         run(std::move(arguments));
 }
 
-// "System Recovery Options" of RecEnv.exe: dialog 404, and a system image is left out
+// "System Recovery Options" of RecEnv.exe: dialog 406
 void Program::ShowOptions()
 {
-    Window window { "options", "System Recovery Options", "startup-repair", 319 * 3 / 2, 178 * 13 / 8, {}, "exit" };
+    Window window { "options", "System Recovery Options", "startup-repair", 319 * 3 / 2, 208 * 13 / 8, {}, "exit" };
     window.items.push_back({ Kind::Headline, { 15, 11, 300, 18 }, "Choose a recovery tool", {} });
     window.items.push_back({ Kind::Text, { 20, 33, 450, 14 }, "Operating system: " + m_system + " on (" + m_device + ") Local Disk", "system" });
     struct Tool {
@@ -39,6 +39,7 @@ void Program::ShowOptions()
     for (auto const& tool : std::initializer_list<Tool> {
              { "tool-repair", "startup-repair", "Startup Repair", "Automatically fix problems that are preventing the system from starting" },
              { "tool-restore", "system-restore", "System Restore", "Restore the system to an earlier point in time" },
+             { "tool-image", "system-image", "System Image Recovery", "Recover your computer using a system image you created earlier" },
              { "tool-memory", "memory-diagnostic", "Windows Memory Diagnostic", "Check your computer for memory hardware errors" },
              { "tool-prompt", "command-prompt", "Command Prompt", "Open a command prompt" } }) {
         window.items.push_back({ Kind::Picture, { 20, units(y + 1), 32, 32 }, std::string(tool.icon) + "-32", {} });
@@ -46,8 +47,8 @@ void Program::ShowOptions()
         window.items.push_back({ Kind::Text, { 68, units(y + 12), 400, 14 }, tool.about, {} });
         y += 30;
     }
-    window.items.push_back({ Kind::Button, At(195, 156, 54, 14), "&Shut Down", "shutdown" });
-    window.items.push_back({ Kind::Button, At(257, 156, 54, 14), "&Restart", "restart" });
+    window.items.push_back({ Kind::Button, At(195, 186, 54, 14), "&Shut Down", "shutdown" });
+    window.items.push_back({ Kind::Button, At(257, 186, 54, 14), "&Restart", "restart" });
     m_desk.Replace(std::move(window));
 }
 
@@ -63,6 +64,8 @@ static Window Page(std::string const& id, std::string const& title, std::string 
     Window window { id, title, "startup-repair", 496, 360, {}, "cancel" };
     if (id == "restore")
         window.icon = "system-restore";
+    else if (id == "image")
+        window.icon = "system-image";
     window.items.push_back({ Kind::White, { 0, 0, 496, 59 }, {}, {} });
     window.items.push_back({ Kind::Bold, { 22, 12, 450, 40 }, headline, "headline" });
     window.items.push_back({ Kind::Line, { 0, 59, 496, 2 }, {}, {} });
@@ -79,6 +82,16 @@ static void AddButtons(Window& window, std::string const& next, std::string cons
 
 void Program::ShowBusy(std::string const& title, std::string const& name)
 {
+    if (name == "image") {
+        bool const isSearch = m_work != Work::Reimage;
+        auto window = Page(name, title, isSearch ? "Scanning for system image disks..." : "Windows is restoring your computer from the system image. This might take from a few minutes to a few hours.");
+        window.items.push_back({ Kind::Text, { 22, 74, 452, 30 }, isSearch ? "Connect the drive with the system image to this computer, if it isn't there yet." : "Do not turn the computer off meanwhile.", {} });
+        window.items.push_back({ Kind::Busy, { 101, 179, 296, 16 }, {}, "bar" });
+        window.items.push_back({ Kind::Text, { 101, 202, 375, 90 }, isSearch ? "Searching for system image backups..." : "Preparing...", "status" });
+        AddButtons(window, "&Next >", "next", false);
+        m_desk.Replace(std::move(window));
+        return;
+    }
     bool const isRestore = name == "restore";
     auto window = Page(name, title, isRestore ? "System Restore is running..." : m_work == Work::Repair ? "Startup Repair is repairing your system..." : "Startup Repair is checking your system for problems...");
     window.items.push_back({ Kind::Text, { 22, 74, 452, 30 }, isRestore || m_work == Work::Repair ? "Do not turn the computer off meanwhile." : "Nothing is changed before you have agreed to it.", {} });
@@ -150,6 +163,73 @@ void Program::ShowPoints()
     m_desk.Replace(std::move(window));
 }
 
+// "123 GB"
+static std::string SizeOf(std::string const& bytes)
+{
+    double const size = std::atof(bytes.c_str());
+    char text[40];
+    std::snprintf(text, sizeof(text), size >= 1e9 ? "%.1f GB" : "%.0f MB", size >= 1e9 ? size / (1 << 30) : size / (1 << 20));
+    return text;
+}
+
+// Dialogs 138 and 144 in one
+void Program::ShowImages()
+{
+    auto window = Page("image", "Re-image your computer", "Select a system image backup");
+    window.items.push_back({ Kind::Text, { 22, 70, 452, 42 }, "This computer will be restored using the system image. Everything on this computer will be replaced with the information in the system image. If you're not sure which one to restore, choose the most recent one.", {} });
+    window.items.push_back({ Kind::List, { 22, 116, 452, 164 }, "Date and time\tComputer\tOperating system\tSize", "images", true, false, { 112, 110, 150, 76 }, m_images, int(m_image) });
+    window.items.push_back({ Kind::Link, { 22, 287, 100, 14 }, "Refresh", "refresh" });
+    AddButtons(window, "&Next >", "next", true);
+    m_desk.Replace(std::move(window));
+}
+
+bool Program::WillFormat() const { return m_format || !m_isSameDisk || m_target != 0; }
+
+std::string Program::Target() const { return m_target < m_targets.size() ? m_targets[m_target].id : std::string(); }
+
+// Dialog 1221
+void Program::ShowImageOptions()
+{
+    auto window = Page("image", "Re-image your computer", "Choose additional restore options");
+    window.items.push_back({ Kind::Check, { 22, 72, 440, 16 }, "&Format and repartition disks", "format", m_isSameDisk && m_target == 0, false, {}, {}, WillFormat() });
+    window.items.push_back({ Kind::Text, { 40, 90, 434, 42 }, "Select this to delete any existing partitions and reformat the disk to match the layout of the system image. Otherwise only the partitions that are in the system image are formatted.", {} });
+    window.items.push_back({ Kind::Text, { 22, 142, 452, 14 }, "Restore the system image to this disk:", {} });
+    window.items.push_back({ Kind::List, { 22, 160, 452, 120 }, "Disk\tSize\tName", "targets", true, false, { 110, 80, 258 }, m_targets, int(m_target) });
+    AddButtons(window, "&Next >", "options", true);
+    if (auto& back = window.items[window.items.size() - 3]; true) {
+        back.isEnabled = true;
+        back.id = "images-back";
+    }
+    m_desk.Replace(std::move(window));
+}
+
+// Dialog 139
+void Program::ShowImageSummary()
+{
+    auto const& image = m_images[m_image];
+    auto window = Page("image", "Re-image your computer", "Your computer will be restored from the following system image:");
+    int y = 74;
+    auto const add = [&](std::string const& name, std::string const& value) {
+        window.items.push_back({ Kind::Text, { 22, y, 120, 14 }, name, {} });
+        window.items.push_back({ Kind::Text, { 145, y, 330, 28 }, value, {} });
+        y += 22;
+    };
+    add("Date and time:", image.cells[0]);
+    add("Computer:", image.cells[1]);
+    add("Drives to restore:", m_contents);
+    add("To the disk:", Target() + "  " + m_targets[m_target].cells[1] + "  " + m_targets[m_target].cells[2]);
+    if (WillFormat())
+        window.items.push_back({ Kind::Bold, { 22, y + 10, 452, 90 }, "Everything on this disk will be erased." + (m_erased.empty() ? std::string() : "\n\nIt had these when the image was made, which are not in the image:\n" + m_erased), {} });
+    else
+        window.items.push_back({ Kind::Bold, { 22, y + 10, 452, 60 }, "Everything on these drives will be replaced. Other partitions of the disk stay as they are.", {} });
+    AddButtons(window, "&Finish", "finish", true);
+    if (auto& back = window.items[window.items.size() - 3]; true) {
+        back.isEnabled = true;
+        back.id = "options-back";
+    }
+    m_desk.Replace(std::move(window));
+}
+
 // Dialog 212
 void Program::ShowDetails()
 {
@@ -214,6 +294,13 @@ void Program::Do(std::string const& window, std::string const& item)
         } else if (item == "tool-restore") {
             m_points.clear();
             Start(Work::Points, { "points" });
+        } else if (item == "tool-image") {
+            m_images.clear();
+            m_image = 0;
+            m_details.clear();
+            m_work = Work::Images;
+            ShowBusy("Re-image your computer", "image");
+            Start(Work::Images, { "image", "images" });
         } else if (item == "tool-memory") {
             if (testMemory)
                 testMemory();
@@ -224,7 +311,7 @@ void Program::Do(std::string const& window, std::string const& item)
             Ask("leave", "question", "Are you sure you want to exit and restart your computer?", { { "&Yes", "restart" }, { "&No", "no" } });
         }
     } else if (item == "cancel") {
-        if (m_work == Work::Repair || m_work == Work::Restore) {
+        if (m_work == Work::Repair || m_work == Work::Restore || m_work == Work::Reimage) {
             Ask("message", "information", "The current repair operation cannot be cancelled.", { { "OK", "close" } });
             return;
         }
@@ -242,6 +329,41 @@ void Program::Do(std::string const& window, std::string const& item)
         auto const* list = m_desk.Find("restore", "points");
         if (list && std::size_t(list->chosen) < m_points.size())
             Ask("confirm", "warning", "Once started, System Restore cannot be interrupted. Do you want to continue?\n\nYour computer goes back to the state before this event:\n" + m_points[std::size_t(list->chosen)].cells[0] + "  " + m_points[std::size_t(list->chosen)].cells[1], { { "&Yes", "begin" }, { "&No", "no" } });
+    } else if (window == "image") {
+        if (item == "refresh") {
+            Do("options", "tool-image");
+        } else if (item == "next" && m_work == Work::None && !m_images.empty()) {
+            auto const* list = m_desk.Find("image", "images");
+            m_image = list ? std::size_t(list->chosen) : 0;
+            m_targets.clear();
+            m_otherTargets.clear();
+            m_disks = 0;
+            m_isSameDisk = false;
+            m_target = 0;
+            m_erased.clear();
+            m_contents.clear();
+            Start(Work::Describe, { "image", "describe", m_images[m_image].id });
+        } else if (item == "images-back") {
+            ShowImages();
+        } else if (item == "options-back") {
+            ShowImageOptions();
+        } else if (item == "format") {
+            m_format = m_desk.Find("image", "format")->chosen;
+        } else if (item == "options") {
+            auto const* list = m_desk.Find("image", "targets");
+            m_target = list ? std::size_t(list->chosen) : 0;
+            ShowImageSummary();
+        } else if (item == "finish") {
+            Ask("reimage", "warning", (WillFormat() ? "Windows will format the disks you chose to restore, which will erase all existing data." : "Windows will erase all data on the drives you chose to restore.") + std::string("\n\nDo you want to continue?"), { { "&Yes", "begin" }, { "&No", "no" } });
+        }
+    } else if (window == "reimage" && item == "begin") {
+        m_desk.Close("reimage");
+        m_work = Work::Reimage;
+        m_details.clear();
+        ShowBusy("Re-image your computer", "image");
+        std::vector<std::string> arguments { "image", "restore", m_images[m_image].id, WillFormat() ? "format" : "keep", Target() };
+        arguments.insert(arguments.end(), m_otherTargets.begin(), m_otherTargets.end());
+        Start(Work::Reimage, std::move(arguments));
     } else if (window == "confirm" && item == "begin") {
         auto const* list = m_desk.Find("restore", "points");
         auto const id = list ? m_points[std::size_t(list->chosen)].id : std::string();
@@ -259,7 +381,7 @@ void Program::Line(std::string const& line)
     std::istringstream stream(line);
     for (std::string word; std::getline(stream, word, '\t');)
         words.push_back(word);
-    words.resize(std::max<std::size_t>(words.size(), 5));
+    words.resize(std::max<std::size_t>(words.size(), 6));
     auto const& what = words[0];
     auto const note = [&](std::string const& text) { m_details += (m_details.empty() ? "" : "\n") + text; };
     if (what == "system") {
@@ -270,7 +392,7 @@ void Program::Line(std::string const& line)
             m_desk.Changed();
         }
     } else if (what == "status") {
-        for (auto const* window : { "repair", "restore" }) {
+        for (auto const* window : { "repair", "restore", "image" }) {
             if (auto* item = m_desk.Find(window, "status")) {
                 item->text = words[1];
                 m_desk.Changed();
@@ -284,6 +406,26 @@ void Program::Line(std::string const& line)
         bool const isGood = what == "repaired";
         m_failed += !isGood;
         note("    Repair action: " + words[2] + "\n    Result: " + (isGood ? "Completed successfully." : "Failed."));
+    } else if (what == "found") {
+        m_images.push_back({ words[1], { words[2], words[3], words[4], SizeOf(words[5]) } });
+    } else if (what == "disk") {
+        ++m_disks;
+    } else if (what == "target") {
+        if (words[1] == "0") {
+            m_isSameDisk = m_isSameDisk || words[5] == "same";
+            m_targets.push_back({ words[2], { words[2], SizeOf(words[3]), words[4] == "-" ? "" : words[4] } });
+        } else if (std::size_t(std::atoi(words[1].c_str())) == m_otherTargets.size() + 1) {
+            m_otherTargets.push_back(words[2]);
+        }
+    } else if (what == "erases") {
+        m_erased += (m_erased.empty() ? "" : "\n") + words[2];
+    } else if (what == "contents") {
+        m_contents += (m_contents.empty() ? "" : ", ") + words[1] + " (" + SizeOf(words[2]) + ")";
+    } else if (what == "progress") {
+        if (auto* item = m_desk.Find("image", "bar")) {
+            item->chosen = std::clamp(int(std::atof(words[1].c_str()) * 100 / std::max(1.0, std::atof(words[2].c_str()))), 1, 100);
+            m_desk.Changed();
+        }
     } else if (what == "point") {
         m_points.push_back({ words[1], { words[2], words[3], words[4] } });
     } else if (what == "error") {
@@ -328,6 +470,30 @@ void Program::Ended(int code)
             Ask("restored", "information", "System Restore completed successfully.\n\nClick Restart to restart your computer.", { { "&Restart", "restart" }, { "&Details", "details" }, { "&Close", "close" } });
         else
             Ask("message", "error", "System Restore did not complete successfully.\n\n" + why, { { "OK", "close" }, { "&Details", "details" } });
+        break;
+    case Work::Images:
+        if (m_images.empty()) {
+            m_desk.Close("image");
+            Ask("message", "information", m_error.empty() ? "No system images could be found.\n\nConnect the drive with the backup to this computer and try again. Backup and Restore in the Control Panel makes system images." : m_error, { { "OK", "close" } });
+        } else {
+            ShowImages();
+        }
+        break;
+    case Work::Describe:
+        if (code != 0 || m_targets.empty() || int(m_otherTargets.size()) + 1 < m_disks) {
+            Ask("message", "error", m_error.empty() ? "No disk of this computer is large enough for the system image." : m_error, { { "OK", "close" } });
+        } else {
+            m_format = !m_isSameDisk;
+            ShowImageOptions();
+        }
+        break;
+    case Work::Reimage:
+        m_desk.Close("message");
+        m_desk.Close("image");
+        if (code == 0)
+            Ask("restored", "information", "Restore completed successfully.\n\nDo you want to restart your computer now?", { { "&Restart now", "restart" }, { "&Details", "details" }, { "&Close", "close" } });
+        else
+            Ask("message", "error", "The system image restore failed.\n\n" + why, { { "OK", "close" }, { "&Details", "details" } });
         break;
     case Work::Leave:
         if (code != 0)

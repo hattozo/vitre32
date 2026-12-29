@@ -2382,3 +2382,246 @@ No Sounds	サウンドなし
 Display language:	表示言語:
 Also for the &login screen and the boot screen	ログイン画面とブート画面にも適用(&L)
 Start|button	スタート
+# Backup and Restore, and the recovery
+Select a USB drive to become the repair disc	修復ディスクにする USB ドライブの選択
+Insert a USB drive with at least 500 MB, and then click Refresh.	500 MB 以上の USB ドライブを挿入して、[最新の情報に更新] をクリックしてください。
+Everything on this drive will be erased:\n\n%1\n\nDo you want to continue?	このドライブの内容はすべて消去されます:\n\n%1\n\n続行しますか?
+System repair disc complete. Label it, and choose it in the boot menu of your computer to start System Recovery Options.	システム修復ディスクが完成しました。ラベルを付けておいてください。システム回復オプションを起動するには、コンピューターのブート メニューで選択します。
+A system image is a copy of the drives required for Windows to run. It can also include additional drives. A system image can be used to restore your computer if your hard drive or computer ever stops working; however, you can't choose individual items to restore.	システム イメージは、Windows の実行に必要なドライブのコピーです。ほかのドライブを含めることもできます。ハード ドライブやコンピューターが動作しなくなった場合、システム イメージを使ってコンピューターを復元できますが、復元する項目を個別に選択することはできません。
+In a &folder, such as one of the network	ネットワークなどのフォルダー(&F)
+This drive is part of the system itself, so it can't hold a system image. Choose another one.	このドライブはシステム自体の一部のため、システム イメージを保存できません。別のドライブを選択してください。
+%1  %2 used	%1  使用領域 %2
+The backup is not encrypted and should be stored in a secure location. Whoever has it can read all files of this computer.	バックアップは暗号化されないため、安全な場所に保管してください。バックアップを入手した人は、このコンピューターのすべてのファイルを読むことができます。
+The backup could take up to %1 of disk space.	バックアップには最大 %1 のディスク領域が必要です。
+To restore this computer with it, choose System Image Recovery in System Recovery Options. If this computer can't start any more, a system repair disc opens them.	このコンピューターを復元するには、システム回復オプションの [システム イメージの回復] を選択します。コンピューターが起動しなくなった場合は、システム修復ディスクから開くことができます。
+Backup Utility	バックアップ ユーティリティ
+Welcome to the Windows 2000 Backup and Recovery Tools	Windows 2000 バックアップと回復ツールへようこそ
+Welcome to the Backup Utility Advanced Mode	バックアップ ユーティリティ詳細モードの開始
+&Backup Wizard	バックアップ ウィザード(&B)
+The Backup wizard helps you create a backup of your programs and files so you can prevent data loss and damage caused by disk failures, power outages, virus infections, and other potentially damaging events.	バックアップ ウィザードでは、プログラムやファイルのバックアップを作成し、ディスクの故障、停電、ウイルス感染などの事故によるデータの損失や損傷を防ぐことができます。
+&Restore Wizard	復元ウィザード(&R)
+The Restore wizard helps you restore your previously backed-up data in the event of a hardware failure, accidental erasure, or other data loss or damage.	復元ウィザードでは、ハードウェアの故障、誤った消去、その他のデータの損失や損傷があった場合に、以前にバックアップしたデータを復元できます。
+&Automated System Recovery Wizard	自動システム回復ウィザード(&A)
+The ASR Preparation wizard helps you create a system image, with which System Recovery Options can restore this computer after a major failure.	ASR 準備ウィザードでは、システム イメージを作成します。重大な障害の後、システム回復オプションでこのコンピューターを復元できます。
+&Job	ジョブ(&J)
+&ASR Wizard	ASR ウィザード(&A)
+Last backup: %1	前回のバックアップ: %1
+None. You must run a backup manually.	なし。手動でバックアップを実行する必要があります。
+On day %1 of every month at %2	毎月 %1 日の %2
+The drives of this computer could not be read.	このコンピューターのドライブを読み込めませんでした。
+change when system images are made	システム イメージを作成する日時を変更する
+Browse for a &folder...	フォルダーの参照(&F)...
+All files will be restored to their latest version.	すべてのファイルは最新のバージョンに復元されます。
+Choose a different date	別の日付を選択する
+All files will be restored to the version from %1.	すべてのファイルは %1 のバージョンに復元されます。
+%1\n\nIn the backup: %2, %3\nIn the folder: %4, %5	%1\n\nバックアップ: %2、%3\nフォルダー: %4、%5
+The restore was stopped. %1 file(s) were restored.	復元は中止されました。%1 個のファイルが復元されました。
+Your files have been restored. (%1)	ファイルの復元が完了しました。(%1)
+These files could not be restored:	次のファイルを復元できませんでした:
+We recommend that you save your backup on an external hard drive.	バックアップは外付けハード ドライブに保存することをお勧めします。
+Sa&ve in a folder...	フォルダーに保存(&V)...
+Windows will back up data files saved in libraries, on the desktop, and in all other folders of your own. Windows will also create a system image, which can be used to restore your computer if it stops working. These items will be backed up on a regular schedule.	ライブラリ、デスクトップ、および自分のほかのすべてのフォルダーに保存されたデータ ファイルがバックアップされます。また、コンピューターが動作しなくなった場合の復元に使えるシステム イメージも作成されます。これらの項目は定期的にバックアップされます。
+Windows will back up data files saved in libraries, on the desktop, and in all other folders of your own. These items will be backed up on a regular schedule.	ライブラリ、デスクトップ、および自分のほかのすべてのフォルダーに保存されたデータ ファイルがバックアップされます。これらの項目は定期的にバックアップされます。
+How does Windows choose what files to back up?	バックアップするファイルはどのように選択されますか?
+Select the check box of the items that you want to include in the backup.	バックアップに含める項目のチェック ボックスをオンにしてください。
+What files are excluded by default from the backup?	既定でバックアップから除外されるファイル
+All of my files	自分のすべてのファイル
+Windows Backup could not find any drives to save backups on. Connect one and click Refresh, or choose a folder.	バックアップを保存できるドライブが見つかりませんでした。ドライブを接続して [最新の情報に更新] をクリックするか、フォルダーを選択してください。
+The backup location cannot be written to.	バックアップの場所に書き込めません。
+All files in your home folder are saved, also hidden ones with your settings.\n\nThese are left out, as programs can make or fetch them again: caches, the Recycle Bin, Steam, Flatpak and other installed programs, containers, and folders named node_modules and __pycache__. If you choose such a folder yourself, it is saved.	ホーム フォルダーのすべてのファイルが、設定の入った隠しファイルも含めて保存されます。\n\n次のものは、プログラムが作り直したり取得し直したりできるため除外されます: キャッシュ、ごみ箱、Steam や Flatpak などのインストールされたプログラム、コンテナー、node_modules と __pycache__ という名前のフォルダー。これらのフォルダーを自分で選択した場合は保存されます。
+A system repair disc might be required to restore a system image.	システム イメージの復元には、システム修復ディスクが必要になる場合があります。
+Are you sure you want to delete the backup from this period? This can't be undone.\n\n%1	この期間のバックアップを削除しますか? この操作は元に戻せません。\n\n%1
+Keep the three latest system images	最新の 3 つのシステム イメージを保持する
+Older ones are deleted now, and after each system image that is made by the schedule.	古いものは今すぐ、およびスケジュールによるシステム イメージの作成後に毎回削除されます。
+delete older system images	古いシステム イメージを削除する
+%n selected folder(s)	選択した %n 個のフォルダー
+%1 and system image	%1とシステム イメージ
+Some files were not backed up, as they could not be read.	読み取れなかったため、バックアップされなかったファイルがあります。
+Backup size: %1	バックアップ サイズ: %1
+System Restore can resolve many system problems, and is the best recovery method to try first. For serious problems, use a system image. Both are in System Recovery Options, which work while the system itself doesn't run.	システムの復元は多くの問題を解決でき、最初に試すのに最適な回復方法です。深刻な問題には、システム イメージを使用してください。どちらも、システム自体が動作していないときに使うシステム回復オプションにあります。
+Restart the computer, and press F8 as soon as the boot screen begins. They also open by themselves if the computer can't start. Personal files are not touched by System Restore, but by a system image.	コンピューターを再起動し、ブート画面が始まったらすぐに F8 キーを押してください。コンピューターを起動できない場合は自動的に開きます。個人のファイルは、システムの復元では変更されませんが、システム イメージでは置き換えられます。
+These are not turned on. Setup can do that, or this command in a terminal: vitre32 recovery on	有効になっていません。セットアップ、または端末で次のコマンドを使って有効にできます: vitre32 recovery on
+Do you want to restart your computer now?\n\nPress F8 as soon as the boot screen begins.	今すぐコンピューターを再起動しますか?\n\nブート画面が始まったらすぐに F8 キーを押してください。
+If this computer can't start at all	このコンピューターがまったく起動しない場合
+A system repair disc opens System Recovery Options from a USB drive, also with an empty disk.	システム修復ディスクを使うと、ディスクが空の場合でも、USB ドライブからシステム回復オプションを開くことができます。
+Create a repair &disc...	修復ディスクの作成(&D)...
+Automatically fix problems that are preventing the system from starting	システムの起動を妨げている問題を自動的に修復します
+Restore the system to an earlier point in time	システムを以前の状態に復元します
+Open a command prompt	コマンド プロンプト ウィンドウを開きます
+Connect the drive with the system image to this computer, if it isn't there yet.	システム イメージのあるドライブがまだ接続されていない場合は、このコンピューターに接続してください。
+Do not turn the computer off meanwhile.	その間はコンピューターの電源を切らないでください。
+System Restore is running...	システムの復元を実行しています...
+Startup Repair is repairing your system...	スタートアップ修復でシステムを修復しています...
+Nothing is changed before you have agreed to it.	同意するまで何も変更されません。
+Startup Repair found problems with your system.	スタートアップ修復でシステムの問題が見つかりました。
+These problems were found:	次の問題が見つかりました:
+Do you want to apply these repairs and restart your computer?	これらの修復を適用して、コンピューターを再起動しますか?
+If repairs were successful, your system will start correctly.	修復が成功した場合、システムは正しく起動します。
+If repairs were not successful, run Startup Repair again, or go back to an earlier point in time with System Restore.	修復が成功しなかった場合は、スタートアップ修復をもう一度実行するか、システムの復元で以前の状態に戻してください。
+One of the repairs failed.	修復の 1 つに失敗しました。
+If you have recently attached a device to this computer, such as a camera or portable music player, remove it and restart your computer. If your computer still doesn't start, System Restore can undo what was changed last.	カメラやポータブル音楽プレーヤーなどのデバイスを最近接続した場合は、取り外してからコンピューターを再起動してください。それでも起動しない場合は、システムの復元で最後の変更を元に戻すことができます。
+Click Finish to restart your computer.	[完了] をクリックするとコンピューターが再起動します。
+Personal files are not touched. What was installed since then stays, but older.	個人のファイルは変更されません。その後にインストールされたものは、以前のバージョンで残ります。
+This computer will be restored using the system image. Everything on this computer will be replaced with the information in the system image. If you're not sure which one to restore, choose the most recent one.	このコンピューターはシステム イメージを使用して復元されます。コンピューター上のすべてのデータは、システム イメージの情報に置き換えられます。どれを復元すればよいかわからない場合は、最新のものを選択してください。
+Select this to delete any existing partitions and reformat the disk to match the layout of the system image. Otherwise only the partitions that are in the system image are formatted.	既存のパーティションを削除し、システム イメージのレイアウトに合わせてディスクをフォーマットし直すには、これを選択します。選択しない場合は、システム イメージに含まれるパーティションだけがフォーマットされます。
+Restore the system image to this disk:	システム イメージの復元先のディスク:
+To the disk:	復元先のディスク:
+Everything on this disk will be erased.	このディスクの内容はすべて消去されます。
+It had these when the image was made, which are not in the image:	イメージの作成時にこのディスクにあった次のものは、イメージに含まれていません:
+Everything on these drives will be replaced. Other partitions of the disk stay as they are.	これらのドライブの内容はすべて置き換えられます。ディスクのほかのパーティションはそのまま残ります。
+Nothing was done yet.	まだ何も実行されていません。
+Your computer goes back to the state before this event:	コンピューターは次のイベントの前の状態に戻ります:
+Windows will erase all data on the drives you chose to restore.	復元するドライブのすべてのデータが消去されます。
+Not all repairs could be completed.	完了できなかった修復があります。
+No restore points have been created on your computer's system drive.	コンピューターのシステム ドライブに復元ポイントが作成されていません。
+They are snapshots of the disk (Btrfs, made by Snapper or Timeshift) and updates whose older packages are still there.	復元ポイントは、ディスクのスナップショット (Snapper または Timeshift が作成した Btrfs のもの) と、古いパッケージが残っている更新です。
+System Restore completed successfully.	システムの復元は正常に完了しました。
+Click Restart to restart your computer.	[再起動] をクリックするとコンピューターが再起動します。
+No system images could be found.	システム イメージが見つかりませんでした。
+Connect the drive with the backup to this computer and try again. Backup and Restore in the Control Panel makes system images.	バックアップのあるドライブをこのコンピューターに接続して、もう一度実行してください。システム イメージは、コントロール パネルの [バックアップと復元] で作成できます。
+No disk of this computer is large enough for the system image.	このコンピューターには、システム イメージに十分な大きさのディスクがありません。
+Operating system: %1 on (%2) Local Disk	オペレーティング システム: %1 - (%2) ローカル ディスク
+%1 of the repairs failed.	%1 個の修復に失敗しました。
+Root cause found: %1	見つかった根本原因: %1
+Repair action: %1	修復アクション: %1
+Result: %1	結果: %1
+none. System Restore may help.	なし。システムの復元で解決する場合があります。
+%1 could not be mounted.	%1 をマウントできませんでした。
+The file system on %1 has errors. It is checked and repaired with the next start.	%1 のファイル システムにエラーがあります。次回の起動時に検査および修復されます。
+The file system on %1 is damaged.	%1 のファイル システムが壊れています。
+Check and repair the file system (e2fsck). Files that were damaged are in lost+found afterwards	ファイル システムを検査して修復します (e2fsck)。壊れていたファイルは、その後 lost+found にあります
+Check and repair the file system (xfs_repair)	ファイル システムを検査して修復します (xfs_repair)
+The file system on %1 is damaged or lacks a part: %2	%1 のファイル システムが壊れているか、一部が欠けています: %2
+Checking which disks the system needs...	システムに必要なディスクを確認しています...
+There is no /etc/fstab.	/etc/fstab がありません。
+Line %1 of /etc/fstab cannot be read: %2	/etc/fstab の %1 行目を読み取れません: %2
+Turn this line into a comment. The old file stays as fstab.before-repair	この行をコメントにします。古いファイルは fstab.before-repair として残ります
+The swap space %1 is not there, for which the system waits 90 seconds.	スワップ領域 %1 がありません。システムは 90 秒間待機します。
+/etc/fstab names another disk for the system: %1	/etc/fstab のシステムのディスクが違います: %1
+Change it to that of %1. The old file stays as fstab.before-repair	%1 のものに変更します。古いファイルは fstab.before-repair として残ります
+The disk for %1 is not there: %2. The system waits for it and then gives up.	%1 のディスクがありません: %2。システムはこれを待ってから起動を中止します。
+Start without it from now on (option "nofail" in /etc/fstab). The old file stays as fstab.before-repair	今後はこのディスクなしで起動します (/etc/fstab の "nofail" オプション)。古いファイルは fstab.before-repair として残ります
+Checking users...	ユーザーを確認しています...
+The list of users /etc/%1 is missing or damaged.	ユーザーの一覧 /etc/%1 がないか、壊れています。
+Take the copy that was made before the last change (/etc/%1-)	最後の変更の前に作成されたコピー (/etc/%1-) を使います
+The list of users /etc/%1 is missing or damaged, and there is no copy.	ユーザーの一覧 /etc/%1 がないか、壊れています。コピーもありません。
+Checking the kernel...	カーネルを確認しています...
+The kernel that starts (%1) is not the one that is installed (%2), so its drivers are missing. That happens if the boot partition was not mounted during an update.	起動するカーネル (%1) がインストールされているもの (%2) と異なるため、ドライバーがありません。更新中にブート パーティションがマウントされていなかった場合に起こります。
+Copy the installed kernel to the boot partition and make the initramfs anew	インストールされているカーネルをブート パーティションにコピーし、initramfs を作り直します
+There are no drivers for the kernel that starts (%1).	起動するカーネル (%1) のドライバーがありません。
+%1 is missing or empty.	%1 がないか、空です。
+Checking boot configuration...	ブート構成を確認しています...
+The boot configuration names a disk that is not there (%1). The system was found on %2.	ブート構成のディスクがありません (%1)。システムは %2 で見つかりました。
+Change the boot configuration to %1. The old files stay as *.before-repair	ブート構成を %1 に変更します。古いファイルは *.before-repair として残ります
+The boot entry %1 needs files that are missing: %2	ブート エントリ %1 に必要なファイルがありません: %2
+None of the entries of the boot menu can start: their files are missing.	ブート メニューのどのエントリも、ファイルがないため起動できません。
+Checking what the system starts...	システムが起動するものを確認しています...
+The system should start %1, which is not there.	システムが起動する %1 がありません。
+Start the usual one (graphical.target)	通常のもの (graphical.target) を起動します
+The login screen %1 is not installed any more.	ログイン画面 %1 はもうインストールされていません。
+Start with a text console	テキスト コンソールで起動します
+%1 of Vitre32 is missing. It has to be installed again.	Vitre32 の %1 がありません。もう一度インストールする必要があります。
+The login screen cannot start, as %1 lacks a library: %2This happens if Vitre32 is older than the last update of the system.	%1 に必要なライブラリがないため、ログイン画面を起動できません: %2Vitre32 がシステムの最後の更新より古い場合に起こります。
+An update was interrupted. Some packages may be damaged or missing.	更新が中断されました。一部のパッケージが壊れているか、ない可能性があります。
+Unlock pacman and make the initramfs anew. Update the system once it has started	pacman のロックを解除し、initramfs を作り直します。起動したらシステムを更新してください
+The disk is full (%1 MB are left), which keeps programs from starting. Delete something with the Command Prompt.	ディスクがいっぱいで (残り %1 MB)、プログラムを起動できません。コマンド プロンプトで何かを削除してください。
+The disk of the system (%1) is encrypted and was not unlocked. Restart and type its password.	システムのディスク (%1) は暗号化されており、ロックが解除されていません。再起動してパスワードを入力してください。
+The disk with the system was not found: %1. If it is a disk that can be plugged in, check its cable.	システムのディスクが見つかりませんでした: %1。取り外せるディスクの場合は、ケーブルを確認してください。
+System disk = %1 (%2)	システム ディスク = %1 (%2)
+No operating system files were found on %1.	%1 にオペレーティング システムのファイルが見つかりませんでした。
+Operating system = %1	オペレーティング システム = %1
+Making the initramfs...	initramfs を作成しています...
+The disk with the system was not found.	システムのディスクが見つかりませんでした。
+File system repair	ファイル システムの修復
+The disk of the system cannot be changed: %1	システムのディスクを変更できません: %1
+The disk with the system cannot be read: %1	システムのディスクを読み取れません: %1
+There is no such restore point.	この復元ポイントはありません。
+The disk of the system cannot be changed.	システムのディスクを変更できません。
+The package %1 is not there any more.	パッケージ %1 はもうありません。
+Restoring %1 packages...	%1 個のパッケージを復元しています...
+The system could not be prepared.	システムを準備できませんでした。
+pacman could not install the older packages.	pacman で古いパッケージをインストールできませんでした。
+The snapshots cannot be reached.	スナップショットにアクセスできません。
+The snapshot could not be copied.	スナップショットをコピーできませんでした。
+The system could not be moved away.	システムを移動できませんでした。
+The snapshot could not take the place of the system.	スナップショットをシステムと置き換えられませんでした。
+%1 stays in %2.	%1 は %2 に残ります。
+The kernel could not be renewed. Run Startup Repair if the system doesn't start.	カーネルを更新できませんでした。システムが起動しない場合は、スタートアップ修復を実行してください。
+The system from before is kept as %1. To get the space back: btrfs subvolume delete	以前のシステムは %1 として残ります。領域を空けるには: btrfs subvolume delete
+%1 could not be made.	%1 を作成できませんでした。
+The programs findmnt and lsblk are needed for this.	これには findmnt と lsblk が必要です。
+Not all files could be read.	読み取れないファイルがありました。
+GNU tar is needed for this.	これには GNU tar が必要です。
+%1 is not mounted.	%1 はマウントされていません。
+The file system of the system is of a kind that can't be saved.	システムのファイル システムは、保存できない種類のものです。
+The backup location is on the drive %1 itself. Choose another one.	バックアップの場所はドライブ %1 自体にあります。別の場所を選択してください。
+%1 is on an encrypted, combined or logical volume (%2). Images of these can't be made yet.	%1 は暗号化、結合、または論理ボリューム (%2) にあります。このイメージはまだ作成できません。
+The partitions of %1 could not be read.	%1 のパーティションを読み取れませんでした。
+The beginning of %1 could not be read.	%1 の先頭を読み取れませんでした。
+%1 could not be read.	%1 を読み取れませんでした。
+Finishing the backup...	バックアップを完了しています...
+Deleting %1...	%1 を削除しています...
+%1 is no drive that can be taken out, or the system is on it.	%1 は取り外せるドライブではないか、システムが含まれています。
+Turn on Windows Recovery first: vitre32 recovery on	先に Windows の回復機能を有効にしてください: vitre32 recovery on
+The files needed to create a system repair disc were not found on this computer.	システム修復ディスクの作成に必要なファイルが、このコンピューターに見つかりませんでした。
+Computers of this kind can't start from a repair disc of Vitre32.	この種類のコンピューターは、Vitre32 の修復ディスクから起動できません。
+There is no disk space available to store temporary files.	一時ファイル用のディスク領域がありません。
+The files for the repair disc could not be made.	修復ディスク用のファイルを作成できませんでした。
+The drive with the system image cannot be read.	システム イメージのあるドライブを読み取れません。
+There is no system image at this place.	この場所にシステム イメージはありません。
+This system image was made by a newer version of Vitre32.	このシステム イメージは、新しいバージョンの Vitre32 で作成されたものです。
+The system image doesn't fit on %1.	システム イメージは %1 に収まりません。
+Each disk of the system image needs a disk of its own.	システム イメージの各ディスクには、それぞれ別のディスクが必要です。
+The program that makes file systems of the kind %1 is not here. A system repair disc has it.	種類 %1 のファイル システムを作成するプログラムがありません。システム修復ディスクにはあります。
+The partition %1 is not there any more. Choose to format and repartition the disks.	パーティション %1 はもうありません。ディスクのフォーマットと再パーティションを選択してください。
+The partition %1 is smaller than before. Choose to format and repartition the disks.	パーティション %1 が以前より小さくなっています。ディスクのフォーマットと再パーティションを選択してください。
+Checking the system image (%1 of %2)...	システム イメージを確認しています (%1/%2)...
+The system image is damaged. Nothing on this computer was changed.	システム イメージが壊れています。このコンピューターは何も変更されていません。
+%1 is in use. Restart the computer, press F8 while the boot screen is shown, and restore the system image from there.	%1 は使用中です。コンピューターを再起動し、ブート画面の表示中に F8 キーを押して、そこからシステム イメージを復元してください。
+%1 could not be partitioned.	%1 のパーティションを作成できませんでした。
+The partition %1 did not appear.	パーティション %1 が表示されませんでした。
+%1 could not be written.	%1 に書き込めませんでした。
+%1 could not be formatted.	%1 をフォーマットできませんでした。
+Restoring %1...	%1 を復元しています...
+The subvolume %1 could not be made.	サブボリューム %1 を作成できませんでした。
+Not all files of %1 could be restored.	%1 のファイルの一部を復元できませんでした。
+Preparing the computer to start...	コンピューターの起動の準備をしています...
+Change of line %1 in /etc/fstab	/etc/fstab の %1 行目の変更
+Restoring /etc/%1	/etc/%1 の復元
+Kernel and initramfs	カーネルと initramfs
+Boot configuration	ブート構成
+What the system starts	システムが起動するもの
+Interrupted update	中断された更新
+Snapshot %1	スナップショット %1
+Snapshot of Timeshift	Timeshift のスナップショット
+Update of %1 packages (%2)	%1 個のパッケージの更新 (%2)
+Update of 1 package (%1)	1 個のパッケージの更新 (%1)
+The login screen cannot start, as %1 lacks a library: %2 This happens if Vitre32 is older than the last update of the system.	%1 に必要なライブラリがないため、ログイン画面を起動できません: %2 Vitre32 がシステムの最後の更新より古い場合に起こります。
+partition %1 "%2" (%3, %4 MB)	パーティション %1 "%2" (%3、%4 MB)
+partition %1 (%2, %3 MB)	パーティション %1 (%2、%3 MB)
+Windows Memory Diagnostics Tool	Windows メモリ診断ツール
+Windows has finished checking for memory problems.	メモリの問題の確認が完了しました。
+Windows is checking for memory problems...	メモリの問題があるかどうかを確認しています...
+Running test pass  %1 of  %2: %3% complete	テスト実行中  %1/%2: %3% 完了
+Overall test status: %1% complete	テスト全体の状態: %1% 完了
+Hardware problems were detected. To identify and repair these problems, you will need to contact the computer manufacturer.	ハードウェアの問題が検出されました。問題を特定して修復するには、コンピューターの製造元に問い合わせてください。
+No problems have been detected.	問題は検出されませんでした。
+No problems have been detected yet.	まだ問題は検出されていません。
+Although the test may appear inactive at times, it is still running. Please wait until testing is complete...	テストが動作していないように見えることがありますが、実行中です。テストが完了するまでお待ちください...
+%1 MB of %2 MB are tested, as the rest is in use.	%2 MB 中 %1 MB をテストします。残りは使用中です。
+ESC=Exit	ESC=終了
+There is no space for temporary files.	一時ファイル用の領域がありません。
+The backup location cannot be found. Make sure that the drive is connected, or change your backup settings.	バックアップの場所が見つかりません。ドライブが接続されていることを確認するか、バックアップの設定を変更してください。
+DANISH KRONE	デンマーク クローネ
+SWEDISH KRONA	スウェーデン クローナ
+Saves your files and your system, and brings them back	自分のファイルとシステムを保存し、復元します
+&Finish	完了(&F)
+File:\t%1	ファイル:\t%1
+Name:\t%1\nTrigger:\t%2\nAction:\tStart a program: %3 %4	名前:\t%1\nトリガー:\t%2\n操作:\tプログラムの開始: %3 %4
+Process:\t%1	プロセス:\t%1
+Program:\t%1	プログラム:\t%1
+Service:\t%1\n	サービス:\t%1\n
+Source:\t%1\nTime:\t%2\nLevel:\t%3\n	ソース:\t%1\n時刻:\t%2\nレベル:\t%3\n
+Title:\t%1	タイトル:\t%1
+&Open Network Connections	ネットワーク接続を開く(&O)
+&Restart now	再起動(&R)

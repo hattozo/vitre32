@@ -4,9 +4,12 @@
 // IMPORT is the directory of a version of Windows, which may be missing, RESOURCES that of
 // our own files (Fonts, Icons), and SETTINGS those of the login screen, for the modes of
 // the monitors.
+#include "PackedPhrases.h"
+
 #include <Pictures.h>
 
 #include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/Language.h>
 #include <LibVitreImport/Image.h>
 
 #include <ft2build.h>
@@ -17,6 +20,7 @@
 #include <cstdio>
 #include <fstream>
 #include <iterator>
+#include <set>
 
 namespace fs = std::filesystem;
 using Vitre::Boot::Picture;
@@ -44,32 +48,30 @@ static std::optional<Picture> Load(fs::path const& path, int size = 0)
     }
 }
 
-// All letters of ASCII beside each other. Each point says how much of the three colors of
-// a point on the screen is covered. The last width is the height of the baseline.
-static bool AddLetters(Pictures& result, std::string const& name, fs::path const& font, int pixels, int fixedWidth = 0, bool isSmooth = true)
-{
-    static FT_Library s_library = nullptr;
-    FT_Face face = nullptr;
-    if ((!s_library && FT_Init_FreeType(&s_library) != 0) || FT_New_Face(s_library, font.c_str(), 0, &face) != 0)
-        return false;
-    FT_Library_SetLcdFilter(s_library, FT_LCD_FILTER_DEFAULT);
-    FT_Set_Pixel_Sizes(face, 0, FT_UInt(pixels));
-    int const cell = (pixels * 2 + 3) / 4 * 4, height = pixels * 3 / 2;
-    int const baseline = int(face->size->metrics.ascender + 32) / 64;
-    Picture sheet { cell * 95, height, std::vector<std::uint32_t>(std::size_t(cell) * 95 * std::size_t(height)) };
-    Picture widths { 96, 1, std::vector<std::uint32_t>(96) };
-    widths.pixels[95] = std::uint32_t(baseline);
-    for (int i = 0; i < 95; ++i) {
-        if (FT_Load_Char(face, FT_ULong(' ' + i), (isSmooth ? FT_LOAD_TARGET_LCD : FT_LOAD_TARGET_MONO) | FT_LOAD_RENDER) != 0)
-            continue;
+static FT_Library s_library = nullptr;
+
+// Draws letters into cells, `columns` of them in a row. Each point says how much of the three
+// colors of a point on the screen is covered.
+struct Sheet {
+    Picture picture;
+    int cell;
+    int height;
+    int columns;
+    int baseline;
+    bool isSmooth;
+
+    // How wide it is
+    int Add(FT_Face face, char32_t letter, int index, int fixedWidth, bool isBold)
+    {
+        if (FT_Load_Char(face, letter, (isSmooth ? FT_LOAD_TARGET_LCD : FT_LOAD_TARGET_MONO) | FT_LOAD_RENDER) != 0)
+            return 0;
         auto const& glyph = *face->glyph;
-        int const advance = fixedWidth ? fixedWidth : int(glyph.advance.x + 32) / 64;
-        widths.pixels[std::size_t(i)] = std::uint32_t(advance);
-        int const shift = fixedWidth ? (fixedWidth - int(glyph.advance.x + 32) / 64) / 2 : 0;
+        int const own = int(glyph.advance.x + 32) / 64;
+        int const shift = fixedWidth ? (fixedWidth - own) / 2 : 0;
         bool const isLcd = glyph.bitmap.pixel_mode == FT_PIXEL_MODE_LCD;
-        int const columns = int(glyph.bitmap.width) / (isLcd ? 3 : 1);
+        int const width = int(glyph.bitmap.width) / (isLcd ? 3 : 1);
         for (int row = 0; row < int(glyph.bitmap.rows); ++row) {
-            for (int column = 0; column < columns; ++column) {
+            for (int column = 0; column < width; ++column) {
                 auto const* line = glyph.bitmap.buffer + row * glyph.bitmap.pitch;
                 std::uint32_t value = 0;
                 if (isLcd)
@@ -78,14 +80,83 @@ static bool AddLetters(Pictures& result, std::string const& name, fs::path const
                     value = line[column] * 0x10101u;
                 else if (glyph.bitmap.pixel_mode == FT_PIXEL_MODE_MONO)
                     value = line[column / 8] >> (7 - column % 8) & 1 ? 0xffffff : 0;
-                int const x = cell / 4 + shift + glyph.bitmap_left + column, y = baseline - glyph.bitmap_top + row;
-                if (x >= 0 && x < cell && y >= 0 && y < height)
-                    sheet.pixels[std::size_t(y) * std::size_t(sheet.width) + std::size_t(i * cell + x)] = value;
+                // Fonts of East Asia have no bold letters, so Windows draws them twice.
+                for (int by = 0; value && by <= int(isBold); ++by) {
+                    int const x = cell / 4 + shift + glyph.bitmap_left + column + by, y = baseline - glyph.bitmap_top + row;
+                    if (x >= 0 && x < cell && y >= 0 && y < height)
+                        picture.pixels[std::size_t(index / columns * height + y) * std::size_t(picture.width) + std::size_t(index % columns * cell + x)] = value;
+                }
             }
         }
+        return fixedWidth ? fixedWidth : own + isBold;
+    }
+};
+
+// The font with this name in a directory. A .ttc has several.
+static FT_Face FindFace(fs::path const& directory, std::string const& family)
+{
+    std::error_code ec;
+    for (fs::directory_iterator it(directory, ec), end; !ec && it != end; it.increment(ec)) {
+        FT_Long count = 1;
+        for (FT_Long i = 0; i < count; ++i) {
+            FT_Face face = nullptr;
+            if (FT_New_Face(s_library, it->path().c_str(), i, &face) != 0)
+                break;
+            count = face->num_faces;
+            if (face->family_name && family == face->family_name)
+                return face;
+            FT_Done_Face(face);
+        }
+    }
+    return nullptr;
+}
+
+// Those that the translations need besides ASCII
+static void AddMoreLetters(Pictures& result, std::string const& name, std::set<char32_t> const& letters, std::string const& english, int pixels, int fixedWidth, bool isBold)
+{
+    auto const* first = result.Find(("letters-" + name).c_str());
+    auto const* widths = result.Find(("widths-" + name).c_str());
+    if (letters.empty() || !first || !widths)
+        return;
+    auto const wanted = Vitre::FontForLanguage(english, pixels);
+    auto const directory = Vitre::LanguageDirectory(Vitre::Language()) / "Fonts";
+    auto* face = FindFace(directory, wanted.family);
+    if (!face && FT_New_Face(s_library, Vitre::FontFileForLanguage().c_str(), 0, &face) != 0)
+        return;
+    FT_Set_Pixel_Sizes(face, 0, FT_UInt(wanted.pixels));
+    int const cell = first->width / 95, columns = 64, count = int(letters.size());
+    Sheet sheet { { cell * columns, (count + columns - 1) / columns * first->height, {} }, cell, first->height, columns, int(widths->At(95, 0)), false };
+    sheet.picture.pixels.resize(std::size_t(sheet.picture.width) * std::size_t(sheet.picture.height));
+    Picture codes { count, 2, std::vector<std::uint32_t>(std::size_t(count) * 2) };
+    int index = 0;
+    for (auto const letter : letters) {
+        codes.pixels[std::size_t(index)] = letter;
+        codes.pixels[std::size_t(count + index)] = std::uint32_t(sheet.Add(face, letter, index, fixedWidth && letter >= 0x2e80 ? 2 * fixedWidth : fixedWidth, isBold));
+        ++index;
     }
     FT_Done_Face(face);
-    result.pictures["letters-" + name] = std::move(sheet);
+    result.pictures["more-" + name] = std::move(sheet.picture);
+    result.pictures["codes-" + name] = std::move(codes);
+}
+
+// All letters of ASCII beside each other. Each point says how much of the three colors of
+// a point on the screen is covered. The last width is the height of the baseline.
+static bool AddLetters(Pictures& result, std::string const& name, fs::path const& font, int pixels, int fixedWidth = 0, bool isSmooth = true)
+{
+    FT_Face face = nullptr;
+    if (FT_New_Face(s_library, font.c_str(), 0, &face) != 0)
+        return false;
+    FT_Library_SetLcdFilter(s_library, FT_LCD_FILTER_DEFAULT);
+    FT_Set_Pixel_Sizes(face, 0, FT_UInt(pixels));
+    int const cell = (pixels * 2 + 3) / 4 * 4, height = pixels * 3 / 2;
+    int const baseline = int(face->size->metrics.ascender + 32) / 64;
+    Sheet sheet { { cell * 95, height, std::vector<std::uint32_t>(std::size_t(cell) * 95 * std::size_t(height)) }, cell, height, 95, baseline, isSmooth };
+    Picture widths { 96, 1, std::vector<std::uint32_t>(96) };
+    widths.pixels[95] = std::uint32_t(baseline);
+    for (int i = 0; i < 95; ++i)
+        widths.pixels[std::size_t(i)] = std::uint32_t(sheet.Add(face, char32_t(' ' + i), i, fixedWidth, false));
+    FT_Done_Face(face);
+    result.pictures["letters-" + name] = std::move(sheet.picture);
     result.pictures["widths-" + name] = std::move(widths);
     return true;
 }
@@ -132,6 +203,11 @@ int main(int argc, char** argv)
         std::fputs("usage: MakeRecovery EDITION IMPORT RESOURCES FILE [SETTINGS]\n", stderr);
         return 2;
     }
+    // SETTINGS are those of the login screen, whose language this has, too.
+    if (argc == 6)
+        ::setenv("XDG_CONFIG_HOME", fs::path(argv[5]).parent_path().parent_path().c_str(), 1);
+    if (FT_Init_FreeType(&s_library) != 0)
+        return 1;
     std::string const edition = argv[1];
     fs::path const import = argv[2], own = argv[3], file = argv[4];
     Pictures result;
@@ -154,6 +230,21 @@ int main(int argc, char** argv)
     letters("console", { "consola.ttf", "lucon.ttf", "cour.ttf", "tahoma.ttf" }, 20, 12);
     if (!result.Find("letters-regular"))
         return 1;
+
+    if (auto const phrases = Vitre::Phrases::ForLanguage(); !phrases.All().empty()) {
+        std::set<char32_t> more;
+        for (auto const& [english, translation] : phrases.All()) {
+            for (std::size_t at = 0; at < translation.size();) {
+                if (auto const letter = Vitre::Recovery::NextLetter(translation, at); letter >= 127)
+                    more.insert(letter);
+            }
+        }
+        AddMoreLetters(result, "regular", more, "Tahoma", 11, 0, false);
+        AddMoreLetters(result, "bold", more, "Tahoma", 11, 0, true);
+        AddMoreLetters(result, "headline", more, "Tahoma", 13, 0, true);
+        AddMoreLetters(result, "console", more, "Lucida Console", 20, 12, false);
+        result.pictures[Vitre::Recovery::PhrasesName] = Vitre::Recovery::PackPhrases(phrases);
+    }
 
     if (auto background = Load(import / "Bitmaps/Recovery.png"))
         result.pictures["background"] = std::move(*background);
@@ -190,6 +281,7 @@ int main(int argc, char** argv)
         result.pictures["startup-repair-16"] = std::move(small);
     }
     icon("system-restore", { "vitre32-system-restore", "preferences-system-time" });
+    icon("system-image", { "vitre32-system-image", "drive-harddisk" });
     icon("memory-diagnostic", { "vitre32-memory-diagnostic", "utilities-system-monitor" });
     icon("command-prompt", { "utilities-terminal" });
     icon("error", { "dialog-error" });

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Backup
+X-Vitre32-Name-Vista=Backup and Restore
+Comment=Saves your files and your system, and brings them back
+Exec=@VITRE_EXEC@
+Icon=vitre32-backup-restore
+Categories=System;Archiving;
+StartupWMClass=org.vitre32.Backup
+OnlyShowIn=Vitre32;

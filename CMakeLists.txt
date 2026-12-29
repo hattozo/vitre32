@@ -40,6 +40,7 @@ foreach(component
         Libraries/LibVitreCore
         Libraries/LibVitreTheme
         Libraries/LibVitreFont
+        Libraries/LibVitreBackup
         Libraries/LibVitreIndex
         Libraries/LibVitreImport
         Libraries/LibVitreExt
@@ -100,6 +101,7 @@ foreach(component
         Applications/SystemProperties
         Applications/TaskbarSettings
         Applications/Terminal
+        Applications/Backup
         Applications/VolumeMixer)
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${component}/CMakeLists.txt")
         add_subdirectory(${component})

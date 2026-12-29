@@ -31,6 +31,7 @@
 #include <QSysInfo>
 #include <QThread>
 
+#include <LibVitreBackup/Plan.h>
 #include <LibVitreShell/Libraries.h>
 #include <LibVitreShell/SettingsTasks.h>
 
@@ -92,6 +93,8 @@ static constexpr struct {
     { "SetAssociations", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Set Associations"), "" },
     { "SetProgramAssociations", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Set Program Associations"), "" },
     { "AutoPlay", QT_TRANSLATE_NOOP("Vitre::ControlPages", "AutoPlay"), "" },
+    { "BackupAndRestore", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Backup and Restore"), "" },
+    { "Recovery", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Recovery"), "" },
     // Since Windows 7
     { "AllItems", QT_TRANSLATE_NOOP("Vitre::ControlPages", "All Control Panel Items"), "" },
     { "ActionCenter", QT_TRANSLATE_NOOP("Vitre::ControlPages", "Action Center"), "" },
@@ -229,7 +232,7 @@ QString ControlPages::ParentOf(QString const& page)
 QIcon ControlPages::IconOf(QString const& page)
 {
     static QHash<QString, char const*> const s_icons {
-        { QStringLiteral("Libraries"), "vitre32-libraries" }, { QStringLiteral("AdministrativeTools"), "administrative-tools" }, { QStringLiteral("Games"), "games-explorer" }, { QStringLiteral("PowerOptions"), "power-options" },
+        { QStringLiteral("Libraries"), "vitre32-libraries" }, { QStringLiteral("AdministrativeTools"), "administrative-tools" }, { QStringLiteral("Games"), "games-explorer" }, { QStringLiteral("PowerOptions"), "power-options" }, { QStringLiteral("BackupAndRestore"), "vitre32-backup-restore" }, { QStringLiteral("Recovery"), "vitre32-system-restore" },
         { QStringLiteral("ActionCenter"), "action-center" }, { QStringLiteral("Display"), "display-settings" }, { QStringLiteral("Personalization"), "preferences-desktop-theme" },
         { QStringLiteral("EaseOfAccess"), "preferences-desktop-accessibility" }, { QStringLiteral("NetworkCenter"), "network-workgroup" }, { QStringLiteral("SystemInformation"), "my-computer" },
         { QStringLiteral("DevicesAndPrinters"), "devices-and-printers" }, { QStringLiteral("NotificationAreaIcons"), "notification-icons" }, { QStringLiteral("SystemIcons"), "notification-icons" },
@@ -343,6 +346,8 @@ QList<ControlPages::Applet> ControlPages::Applets() const
             { { tr("Check for updates"), run("PackageManager") }, { tr("View installed programs"), run("PackageManager") } } },
         { "system", tr("Power Options"), icon("power-options"), self->Page("PowerOptions"),
             { { tr("Change what the power buttons do"), run("Applets", "power") }, { tr("Change when the computer sleeps"), self->Page("PlanSettings") } } },
+        { "system", tr("Backup and Restore"), QIcon::fromTheme(QStringLiteral("vitre32-backup-restore"), icon("drive-harddisk")), self->Page("BackupAndRestore"),
+            { { tr("Back up your computer"), self->Page("BackupAndRestore") }, { tr("Restore files from backup"), self->Page("BackupAndRestore") } } },
         { "system", tr("Device Manager"), icon("device-manager"), run("DeviceManager"), { { tr("View hardware and devices"), run("DeviceManager"), true } } },
         { "system", tr("Administrative Tools"), icon("administrative-tools"), self->Page("AdministrativeTools"),
             { { tr("Free up disk space"), run("Applets", "cleanup") }, { tr("Adjust the appearance and performance of Windows"), run("Applets", "performance") }, { tr("View system information"), run("Applets", "sysinfo") }, { tr("View event logs"), run("Console", "events") }, { tr("View local services"), run("Console", "services") }, { tr("Schedule tasks"), run("Console", "tasks") }, { tr("Edit group policy"), run("Console", "policy") } } },
@@ -398,7 +403,7 @@ QList<ControlPages::Applet> ControlPages::Applets() const
         }
     }
     // What other programs bring along
-    static constexpr std::array own { "DisplaySettings", "TaskbarSettings", "Fonts", "MouseSettings", "TabletSettings", "KeyboardSettings", "NetworkConnections", "UserAccounts", "PackageManager", "DefaultPrograms", "ClockSettings", "RegionalOptions", "SoundSettings", "VolumeMixer", "AccessibilityOptions", "SystemProperties", "SystemMonitor", "PowerOptions", "DeviceManager", "PerformanceOptions", "GameControllers", "IndexingOptions", "BootScreen" };
+    static constexpr std::array own { "DisplaySettings", "TaskbarSettings", "Fonts", "MouseSettings", "TabletSettings", "KeyboardSettings", "NetworkConnections", "UserAccounts", "PackageManager", "DefaultPrograms", "ClockSettings", "RegionalOptions", "SoundSettings", "VolumeMixer", "AccessibilityOptions", "SystemProperties", "SystemMonitor", "PowerOptions", "DeviceManager", "PerformanceOptions", "GameControllers", "IndexingOptions", "BootScreen", "Backup" };
     for (auto const& entry : m_launcher.Entries()) {
         auto const id = QString::fromStdString(entry.id);
         if (!entry.IsInControlPanel() || std::any_of(own.begin(), own.end(), [&](char const* name) { return id.contains(QLatin1String("vitre32.") + QLatin1String(name)); }))
@@ -799,6 +804,18 @@ void ControlPages::ArrangeInner()
     if (m_page == QLatin1String("ActionCenter")) {
         AddPaneLinks({}, { { tr("Change Action Center settings"), Page("ActionCenterSettings") }, { tr("View performance information"), Run({ QStringLiteral("SystemMonitor") }) } }, tr("See also"),
             { { tr("Software Update"), Run({ QStringLiteral("PackageManager") }) }, { tr("Device Manager"), Run({ QStringLiteral("DeviceManager") }) } });
+        return;
+    }
+    if (m_page == QLatin1String("BackupAndRestore")) {
+        auto const run = [this](char const* what) { return Run({ QStringLiteral("Backup"), QString::fromLatin1(what) }); };
+        QList<Task> tasks { { tr("Create a system image"), run("image"), true }, { tr("Create a system repair disc"), run("repair-disc"), true } };
+        if (auto const plan = Backup::Plan::Load(); plan.IsSet() && plan.schedule.often != Backup::Schedule::Often::Off)
+            tasks.prepend(plan.isPaused ? Task { tr("Turn on schedule"), run("turn-on"), plan.hasImage } : Task { tr("Turn off schedule"), run("turn-off"), plan.hasImage });
+        AddPaneLinks({}, tasks, tr("See also"), IsSeven() ? QList<Task> { { tr("Action Center"), Page("ActionCenter") } } : QList<Task> {});
+        return;
+    }
+    if (m_page == QLatin1String("Recovery")) {
+        AddPaneLinks({}, { { tr("Uninstall a program"), Run({ QStringLiteral("PackageManager") }) }, { tr("Restore your files"), Page("BackupAndRestore") } }, {}, {});
         return;
     }
     if (m_page == QLatin1String("Fonts") || m_page.startsWith(s_family)) {

@@ -115,12 +115,17 @@ std::string Desk::Choose(int index)
 {
     if (m_windows.empty())
         return {};
-    auto const& window = m_windows.back();
+    auto& window = m_windows.back();
     if (index == -2)
         return window.cancel.empty() ? std::string() : window.id + " " + window.cancel;
     if (index < 0)
         return {};
-    auto const& item = window.items[std::size_t(index)];
+    auto& item = window.items[std::size_t(index)];
+    if (item.isEnabled && item.kind == Item::Kind::Check) {
+        item.chosen = !item.chosen;
+        Changed();
+        return window.id + " " + item.id;
+    }
     if (!item.isEnabled || (item.kind != Item::Kind::Link && item.kind != Item::Kind::Button))
         return {};
     return window.id + " " + item.id;

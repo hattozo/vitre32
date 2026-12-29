@@ -9,7 +9,7 @@ depends() { echo systemd; }
 
 installkernel() {
     [[ -r /var/lib/Vitre32/RecoveryPictures ]] || return 0
-    hostonly='' instmods psmouse hid_multitouch i2c_hid_acpi usbhid hid_generic evdev
+    hostonly='' instmods psmouse hid_multitouch i2c_hid_acpi usbhid hid_generic evdev usb_storage uas sd_mod sr_mod isofs udf vfat exfat ntfs3 ext4 btrfs xfs nls_cp437 nls_iso8859-1 nls_ascii nls_utf8
 }
 
 install() {
@@ -19,6 +19,8 @@ install() {
         inst_binary "@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/Recovery"
         inst_script "@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/RecoveryTools"
         inst_script "@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/RecoveryShell"
+        inst_script "@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/ImageTools"
+        inst_multiple -o lsblk blockdev sfdisk wipefs tar zstd sha256sum dd tee mkfs.fat mkswap swapoff efibootmgr mount.ntfs-3g mkfs.ext4 mkfs.btrfs mkfs.xfs mkfs.f2fs
         inst_multiple sh mkdir mount umount blkid sed grep awk head tail tr cut sort date cmp cat cp mv rm rmdir ln readlink chmod chroot df uname sync env
         inst_multiple -o sulogin e2fsck dumpe2fs fsck.fat xfs_repair btrfs udevadm systemctl pidof
         inst_hook emergency 50 "@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/RecoveryShell"

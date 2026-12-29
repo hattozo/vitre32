@@ -37,13 +37,32 @@ Letters::Letters(Boot::Pictures const& pictures, std::string const& font)
     for (int i = 0; i < 95; ++i)
         m_widths.push_back(int(widths->At(i, 0) & 0xff));
     m_baseline = int(widths->At(95, 0) & 0xff);
+    // The width and the code of each
+    auto const* codes = pictures.Find(("codes-" + font).c_str());
+    m_more = pictures.Find(("more-" + font).c_str());
+    if (!codes || !m_more || codes->height != 2 || m_more->width != m_sheet->width / 95 * 64 || m_more->height < (codes->width + 63) / 64 * m_sheet->height) {
+        m_more = nullptr;
+        return;
+    }
+    for (int i = 0; i < codes->width; ++i) {
+        m_codes.emplace(char32_t(codes->At(i, 0)), 95 + i);
+        m_widths.push_back(int(codes->At(i, 1) & 0xff));
+    }
+}
+
+int Letters::IndexOf(char32_t letter) const
+{
+    if (letter >= ' ' && letter < 127)
+        return int(letter - ' ');
+    auto const found = m_codes.find(letter);
+    return found == m_codes.end() ? '?' - ' ' : found->second;
 }
 
 int Letters::WidthOf(std::string_view text) const
 {
     int width = 0;
-    for (char const character : text)
-        width += m_widths[std::size_t(IndexOf(character))];
+    for (std::size_t at = 0; at < text.size();)
+        width += m_widths[std::size_t(IndexOf(NextLetter(text, at)))];
     return width;
 }
 
@@ -56,15 +75,26 @@ std::vector<std::string> Letters::Wrap(std::string_view text, int width) const
         do {
             std::size_t fits = 0;
             std::size_t lastSpace = 0;
-            for (int used = 0; fits < rest.size(); ++fits) {
-                used += m_widths[std::size_t(IndexOf(rest[fits]))];
-                if (rest[fits] == ' ')
+            std::size_t first = 0; // the end of the first letter
+            for (int used = 0; fits < rest.size();) {
+                auto next = fits;
+                auto const letter = NextLetter(rest, next);
+                used += m_widths[std::size_t(IndexOf(letter))];
+                first = first ? first : next;
+                if (letter == ' ')
                     lastSpace = fits;
                 else if (used > width)
                     break;
+                // Without spaces, a line may end behind nearly every letter, but none begins
+                // with one of these.
+                auto after = next;
+                auto const following = next < rest.size() ? NextLetter(rest, after) : U' ';
+                if (letter >= 0x3000 && std::u32string_view(U"、。」)ーっゃゅょッャュョァィゥェォ,.").find(following) == std::u32string_view::npos)
+                    lastSpace = next;
+                fits = next;
             }
             if (fits < rest.size())
-                fits = lastSpace ? lastSpace : std::max<std::size_t>(1, fits);
+                fits = lastSpace ? lastSpace : std::max(first, fits);
             lines.emplace_back(rest.substr(0, fits));
             rest.remove_prefix(fits);
             if (!rest.empty() && rest[0] == ' ')
@@ -85,15 +115,19 @@ void Letters::Draw(Paper const& paper, int x, int y, std::string_view text, Colo
     int const cell = m_sheet->width / 95;
     int const before = cell / 4; // room for letters that begin before their place
     int const parts[] { color.b, color.g, color.r };
-    for (char const character : text) {
-        int const index = IndexOf(character);
+    for (std::size_t at = 0; at < text.size();) {
+        int const index = IndexOf(NextLetter(text, at));
+        bool const isMore = index >= 95;
+        auto const& sheet = isMore ? *m_more : *m_sheet;
+        int const fromX = (isMore ? (index - 95) % 64 : index) * cell;
+        int const fromY = isMore ? (index - 95) / 64 * m_sheet->height : 0;
         for (int row = 0; row < m_sheet->height; ++row) {
             int const toY = y - m_baseline + row;
             if (toY < area.y || toY >= area.Bottom())
                 continue;
             for (int column = 0; column < cell; ++column) {
                 int const toX = x - before + column;
-                auto const amount = m_sheet->At(index * cell + column, row);
+                auto const amount = sheet.At(fromX + column, fromY + row);
                 if (toX < area.x || toX >= area.Right() || !(amount & 0xffffff))
                     continue;
                 auto& pixel = paper.pixels[std::size_t(toY) * std::size_t(paper.width) + std::size_t(toX)];
@@ -112,6 +146,7 @@ void Letters::Draw(Paper const& paper, int x, int y, std::string_view text, Colo
 
 Painter::Painter(Boot::Pictures const& pictures)
     : m_pictures(pictures)
+    , m_phrases(UnpackPhrases(pictures))
     , m_regular(pictures, "regular")
     , m_bold(pictures, "bold")
     , m_headline(pictures, "headline")
@@ -165,6 +200,15 @@ void Painter::Paint(Paper const& paper, Desk& desk, int ticks) const
     PaintBackground(paper, m_pictures.Find("background"));
     auto windows = desk.Windows();
     for (std::size_t i = 0; i < windows.size(); ++i) {
+        windows[i].title = Say(windows[i].title);
+        for (auto& item : windows[i].items) {
+            if (item.kind != Item::Kind::Picture)
+                item.text = Say(item.text);
+            for (auto& row : item.rows) {
+                for (auto& cell : row.cells)
+                    cell = Say(cell);
+            }
+        }
         PaintWindow(paper, desk, windows[i], i + 1 == windows.size(), ticks);
         // How many lines a text has is only known here.
         for (auto const& item : windows[i].items) {
@@ -247,6 +291,18 @@ void Painter::PaintScrollBar(Paper const& paper, Item const& item, Rect const& p
     StylePainter::DrawButton(canvas, { bar.x, bar.y + 16 + (space - height) * std::min(item.top, most) / most, 16, height }, theme, ButtonStyle::Scroll, {});
 }
 
+// Whether it doesn't end within a letter of UTF-8
+static bool IsWhole(std::string_view text)
+{
+    std::size_t at = text.size();
+    while (at > 0 && (std::uint8_t(text[at - 1]) & 0xc0) == 0x80)
+        --at;
+    if (at == 0)
+        return true;
+    --at;
+    return NextLetter(text, at) != 0xfffd;
+}
+
 void Painter::PaintItem(Paper const& paper, Item& item, Rect const& place, bool isFocused, bool isPressed, int ticks) const
 {
     PixelCanvas canvas(paper.pixels, paper.width, paper.height, paper.width);
@@ -303,6 +359,17 @@ void Painter::PaintItem(Paper const& paper, Item& item, Rect const& place, bool 
             PaintFocus(paper, place.Shrunken(4));
         break;
     }
+    case Item::Kind::Check: {
+        ButtonState state;
+        state.enabled = item.isEnabled;
+        state.pressed = isPressed;
+        StylePainter::DrawCheckBox(canvas, { place.x, place.y + 1, 13, 13 }, theme, item.chosen ? StylePainter::Check::Yes : StylePainter::Check::No, state);
+        auto const text = PlainText(item.text);
+        m_regular.Draw(paper, place.x + 18, place.y + 12, text, item.isEnabled ? black : ColorOf(ColorRole::ButtonShadow), place);
+        if (isFocused)
+            PaintFocus(paper, { place.x + 16, place.y, m_regular.WidthOf(text) + 4, 15 });
+        break;
+    }
     case Item::Kind::Picture:
         PaintPicture(paper, item.text, place.x, place.y);
         break;
@@ -328,7 +395,11 @@ void Painter::PaintItem(Paper const& paper, Item& item, Rect const& place, bool 
         Rect const area { inside.x, inside.y + head, inside.width - (hasBar ? 16 : 0), inside.height - head };
         auto const fitted = [&](std::string text, int width) {
             while (m_regular.WidthOf(text) > width && text.size() > 3) {
-                text.erase(text.ends_with("...") ? text.size() - 4 : text.size() - 1);
+                if (text.ends_with("..."))
+                    text.resize(text.size() - 3);
+                do
+                    text.pop_back();
+                while (!text.empty() && (std::uint8_t(text.back()) & 0x80) && !IsWhole(text));
                 text += "...";
             }
             return text;
@@ -370,6 +441,10 @@ void Painter::PaintItem(Paper const& paper, Item& item, Rect const& place, bool 
         StylePainter::DrawFrame(canvas, place, theme, FrameStyle::SunkenPanel);
         // As measured: a block of 40 pixels, which needs 3 seconds for the whole way
         auto const inside = place.Shrunken(1);
+        if (item.chosen > 0) {
+            canvas.FillRect({ inside.x + 1, inside.y + 1, (inside.width - 2) * std::min(item.chosen, 100) / 100, inside.height - 2 }, ColorOf(ColorRole::Hilight));
+            break;
+        }
         int const x = inside.x + (inside.width + 40) * (ticks % 90) / 90 - 40;
         canvas.FillRect(Intersected({ x, inside.y + 1, 40, inside.height - 2 }, inside), ColorOf(ColorRole::Hilight));
         break;
@@ -391,30 +466,27 @@ void Painter::Paint(Paper const& paper, MemoryTest const& test) const
     };
     auto const bar = [&](int row, int columns) { canvas.FillRect({ left, top + row * line, columns * letter, line }, gray); };
     bar(0, 80);
-    write(0, 24, "Windows Memory Diagnostics Tool", blue);
+    write(0, 24, Say("Windows Memory Diagnostics Tool"), blue);
     auto const percent = [](int value) { return (value < 10 ? "0" : "") + std::to_string(value) + "% complete"; };
     bool const isDone = test.Percent() >= 100;
-    write(3, 0, isDone ? "Windows has finished checking for memory problems." : "Windows is checking for memory problems...", gray);
+    auto const many = [&](int row, std::string const& text, Color color) {
+        for (auto const& each : m_console.Wrap(Say(text), 79 * letter))
+            write(row++, 0, each, color);
+    };
+    write(3, 0, Say(isDone ? "Windows has finished checking for memory problems." : "Windows is checking for memory problems..."), gray);
     if (!isDone)
-        write(4, 0, "This might take several minutes.", gray);
-    write(6, 0, "Running test pass  " + std::to_string(test.Pass()) + " of  " + std::to_string(MemoryTest::Passes) + ": " + percent(test.PassPercent()), gray);
-    write(7, 0, "Overall test status: " + percent(test.Percent()), gray);
+        write(4, 0, Say("This might take several minutes."), gray);
+    write(6, 0, Say("Running test pass  " + std::to_string(test.Pass()) + " of  " + std::to_string(MemoryTest::Passes) + ": " + percent(test.PassPercent())), gray);
+    write(7, 0, Say("Overall test status: " + percent(test.Percent())), gray);
     bar(8, 80 * test.Percent() / 100);
-    write(11, 0, "Status:", gray);
-    if (test.Errors()) {
-        write(12, 0, "Hardware problems were detected. To identify and repair these problems, you", yellow);
-        write(13, 0, "will need to contact the computer manufacturer.", yellow);
-    } else {
-        write(12, 0, isDone ? "No problems have been detected." : "No problems have been detected yet.", yellow);
-    }
-    if (!isDone) {
-        write(14, 0, "Although the test may appear inactive at times, it is still running. Please", yellow);
-        write(15, 0, "wait until testing is complete...", yellow);
-    }
+    write(11, 0, Say("Status:"), gray);
+    many(12, test.Errors() ? "Hardware problems were detected. To identify and repair these problems, you will need to contact the computer manufacturer." : isDone ? "No problems have been detected." : "No problems have been detected yet.", yellow);
+    if (!isDone)
+        many(14, "Although the test may appear inactive at times, it is still running. Please wait until testing is complete...", yellow);
     // Unlike the original, which runs without any other system, this can't reach all of it.
-    write(17, 0, std::to_string(test.Megabytes()) + " MB of " + std::to_string(test.AllMegabytes()) + " MB are tested, as the rest is in use.", white);
+    write(17, 0, Say(std::to_string(test.Megabytes()) + " MB of " + std::to_string(test.AllMegabytes()) + " MB are tested, as the rest is in use."), white);
     bar(24, 80);
-    write(24, 70, "ESC=Exit", blue);
+    write(24, 70, Say("ESC=Exit"), blue);
 }
 
 }

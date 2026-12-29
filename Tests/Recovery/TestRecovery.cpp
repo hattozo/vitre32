@@ -4,6 +4,7 @@
 // $VITRE_TEST_RECOVERY from MakeRecovery.
 #include <TestHarness.h>
 
+#include <PackedPhrases.h>
 #include <Painter.h>
 #include <Program.h>
 
@@ -189,6 +190,96 @@ TEST(RestoreWantsAYes)
     CHECK(f.Last() == "restored");
     f.Press(Key::Escape);
     CHECK(f.Last() == "options");
+}
+
+TEST(ImageComesBackAfterAYes)
+{
+    Fixture f;
+    f.Click("tool-image");
+    CHECK(f.ran.back() == "image images");
+    f.Keep("image-search");
+    f.program.Ended(0);
+    CHECK(f.Has("No system images could be found."));
+    f.Press(Key::Enter);
+    f.Click("tool-image");
+    f.program.Line("found\tUUID=12:b/box/2\t2026-12-28 21:39\tbox\tArch Linux\t5368709120");
+    f.program.Line("found\tUUID=12:b/box/1\t2026-12-21 19:00\tbox\tArch Linux\t5268709120");
+    f.program.Ended(0);
+    f.Keep("images");
+    f.Letter('n');
+    CHECK(f.ran.back() == "image describe UUID=12:b/box/2");
+    f.program.Line("disk\t0\t256060514304\tSamsung SSD");
+    f.program.Line("target\t0\t/dev/vda\t256060514304\tSamsung SSD\tsame");
+    f.program.Line("target\t0\t/dev/vdb\t512110190592\tOther disk\tother");
+    f.program.Line("erases\t0\tpartition 4 \"other\" (ext4, 100 MB)");
+    f.program.Line("contents\t/\t4000000000");
+    f.program.Ended(0);
+    f.Keep("image-options");
+    // Only the partitions of the image, as the disk is the one that they came from
+    f.Letter('n');
+    CHECK(f.Has("Everything on these drives will be replaced."));
+    f.Keep("image-keep");
+    f.Letter('b');
+    f.Click("format");
+    f.Letter('n');
+    CHECK(f.Has("Everything on this disk will be erased."));
+    CHECK(f.Has("partition 4"));
+    f.Keep("image-summary");
+    f.Letter('f');
+    CHECK(f.Last() == "reimage");
+    f.Keep("image-confirm");
+    f.Letter('n');
+    CHECK(f.ran.back() == "image describe UUID=12:b/box/2");
+    f.Letter('f');
+    f.Letter('y');
+    CHECK(f.ran.back() == "image restore UUID=12:b/box/2 format /dev/vda");
+    f.program.Line("status\tRestoring /home...");
+    f.program.Line("progress\t400\t1000");
+    f.Keep("image-progress");
+    f.Press(Key::Escape);
+    CHECK(f.Last() == "message");
+    CHECK(f.stopped == 0);
+    f.Press(Key::Enter);
+    f.program.Line("error\tThe system image is damaged. Nothing on this computer was changed.");
+    f.program.Ended(1);
+    CHECK(f.Has("The system image is damaged."));
+    f.Keep("image-failed");
+}
+
+// An image with one disk too few for it
+TEST(ImageThatFitsNowhere)
+{
+    Fixture f;
+    f.Click("tool-image");
+    f.program.Line("found\tUUID=12:b/box/2\t2026-12-28 21:39\tbox\tArch Linux\t5368709120");
+    f.program.Ended(0);
+    f.Letter('n');
+    f.program.Line("disk\t0\t256060514304\tSamsung SSD");
+    f.program.Line("contents\t/\t4000000000");
+    f.program.Ended(0);
+    CHECK(f.Has("No disk of this computer is large enough for the system image."));
+}
+
+TEST(TranslationsArePacked)
+{
+    Phrases const phrases({ { "The file system on %1 is damaged.", "%1 のファイル システムが壊れています。" }, { "&Next >", "次へ(&N) >" } });
+    Boot::Pictures pictures;
+    pictures.pictures[PhrasesName] = PackPhrases(phrases);
+    auto const back = UnpackPhrases(pictures);
+    CHECK(back.All() == phrases.All());
+    CHECK(back.Of("The file system on /dev/vda2 is damaged.") == "/dev/vda2 のファイル システムが壊れています。");
+    CHECK(back.Of("What nobody knows") == "What nobody knows");
+    std::string const text = "aé次\xff";
+    std::size_t at = 0;
+    CHECK(NextLetter(text, at) == U'a');
+    CHECK(NextLetter(text, at) == U'é');
+    CHECK(NextLetter(text, at) == U'次');
+    CHECK(NextLetter(text, at) == 0xfffd);
+    CHECK(at == text.size());
+    // One that ends too early
+    std::string const cut = "\xe6\xac";
+    at = 0;
+    CHECK(NextLetter(cut, at) == 0xfffd);
 }
 
 TEST(LeavingAndThePrompt)

@@ -75,6 +75,8 @@ void AddLibrary(SettingsPage&); // to the page with all of them
 // Fonts, since Windows 7
 SettingsPage* MakeFontPage(QString const& page, QWidget* parent);
 SettingsPage* MakePlacePage(QString const& page, QWidget* parent);
+// Backup and Restore, since Windows Vista
+SettingsPage* MakeBackupPage(QString const& page, QWidget* parent);
 // User Accounts, since Windows Vista
 SettingsPage* MakeAccountPage(QString const& page, QWidget* parent);
 bool OpenCredentials(); // false if there is no program for that

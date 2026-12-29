@@ -26,6 +26,7 @@ build() {
         add_binary "$programs/Recovery"
         add_file "$programs/RecoveryTools" "$programs/RecoveryTools" 755
         add_file "$programs/RecoveryShell" "$programs/RecoveryShell" 755
+        add_file "$programs/ImageTools" "$programs/ImageTools" 755
         # What its busybox and the hook "base" don't have
         for program in tr date cmp blkid mount umount e2fsck dumpe2fs fsck.fat; do
             [[ -e "$BUILDROOT/usr/bin/$program" ]] || ! command -v "$program" >/dev/null || add_binary "$program"
@@ -34,6 +35,19 @@ build() {
         btrfs) add_binary btrfs ;;
         xfs) add_binary xfs_repair ;;
         esac
+        # What brings a system image back: that of busybox knows no permissions, and a drive
+        # with the image may be of any kind
+        add_binary tar
+        for program in lsblk blockdev sfdisk wipefs zstd sha256sum dd tee udevadm mkswap swapoff mkfs.fat efibootmgr mount.ntfs-3g; do
+            [[ -e "$BUILDROOT/usr/bin/$program" && ! -L "$BUILDROOT/usr/bin/$program" ]] || ! command -v "$program" >/dev/null || add_binary "$program"
+        done
+        for program in $(findmnt -rno FSTYPE --real 2>/dev/null | sort -u) ${VITRE_REPAIR_DISC:+ext4 btrfs xfs f2fs}; do
+            ! command -v "mkfs.$program" >/dev/null || add_binary "mkfs.$program"
+            [[ $program != btrfs ]] || ! command -v btrfs >/dev/null || add_binary btrfs
+        done
+        for program in usb_storage uas sd_mod sr_mod isofs udf vfat exfat ntfs3 ext4 btrfs xfs nls_cp437 nls_iso8859-1 nls_ascii nls_utf8; do
+            modinfo -k "$KERNELVERSION" "$program" >/dev/null 2>&1 && add_module "$program"
+        done
         # Mice and touchpads, which nobody needs there otherwise
         for program in psmouse hid_multitouch i2c_hid_acpi usbhid hid_generic; do
             modinfo -k "$KERNELVERSION" "$program" >/dev/null 2>&1 && add_module "$program"
