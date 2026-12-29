@@ -123,6 +123,7 @@ public:
         Resources();
         Pointers();
         BootPictures();
+        RecoveryPicture();
         Games();
         WineGames();
         Gadgets();
@@ -358,13 +359,21 @@ private:
                 Problem(std::string("Gadgets: ") + error.what());
             }
         }
+        // What repairs Windows when it can't start is in another one.
+        try {
+            SevenZip::Extract(m_iso, { "sources/boot.wim" }, packed);
+            if (auto const recovery = FindIn(packed, "boot.wim"))
+                SevenZip::Extract(*recovery, { "2/sources/recovery/RecEnv.exe", "2/Windows/System32/setup.bmp", "2/Windows/System32/winpe.bmp" }, m_work.Path() / "Recovery");
+        } catch (Error const& error) {
+            Problem(std::string("the files of the recovery: ") + error.what());
+        }
         fs::remove_all(packed);
         FindFiles();
     }
 
     void FindFiles()
     {
-        for (auto const* directory : { "Packed", "Files" }) {
+        for (auto const* directory : { "Packed", "Files", "Recovery" }) {
             std::error_code ec;
             for (fs::directory_iterator it(m_work.Path() / directory, ec), end; !ec && it != end; it.increment(ec))
                 m_files.emplace(ToLower(it->path().filename().string()), it->path());
@@ -1110,6 +1119,22 @@ private:
             SevenZip::Extract(file->second, { item.resource }, place);
             WritePng(ReadBmp(ReadFile(place / item.resource)), m_out / "Bitmaps" / (item.names[0] + ".png"));
         });
+    }
+
+    // What lies behind the tools of the recovery: that of the setup, if it has one of its own
+    void RecoveryPicture()
+    {
+        for (auto const* name : { "setup.bmp", "winpe.bmp" }) {
+            auto const file = m_files.find(name);
+            if (file == m_files.end())
+                continue;
+            try {
+                WritePng(ReadBmp(ReadFile(file->second)), m_out / "Bitmaps" / "Recovery.png");
+            } catch (Error const& error) {
+                Problem(std::string(name) + ": " + error.what());
+            }
+            return;
+        }
     }
 
     // Windows keeps AppEvents\Schemes\Apps\<program>\<event>\<scheme>, with

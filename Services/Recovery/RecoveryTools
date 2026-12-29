@@ -1,0 +1,732 @@
+#!/bin/sh
+# SPDX-License-Identifier: BSD-2-Clause
+# What Recovery does, in the initramfs as well as on a system that only got half way:
+#   RecoveryTools system            what is on the disk
+#   RecoveryTools check             looks for what keeps the system from starting
+#   RecoveryTools repair ID...      repairs what "check" has found
+#   RecoveryTools points            to what one could go back
+#   RecoveryTools restore ID
+#   RecoveryTools prompt            a shell on this console
+#   RecoveryTools restart|shutdown
+# Program.h explains what it says. "check" changes nothing, not even the journal of a file
+# system that needs one. It has to do with what busybox has.
+set -u
+export LC_ALL=C
+export PATH="${PATH:-}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+tab=$(printf '\t')
+work=${VITRE_TEST_WORK:-/run/vitre32-recovery}
+top=${VITRE_TEST_ROOT:-} # of this system, for tests
+mkdir -p "$work"
+# What is mounted in there must not appear in the namespaces that services such as journald
+# have: it would stay there, and the disk could not be repaired any more.
+if [ -z "${VITRE_TEST_WORK:-}" ] && ! grep -q " $work " /proc/mounts; then
+    mount --bind "$work" "$work" && mount --make-private "$work"
+fi
+
+say() { # KIND TEXT...
+    line=$1
+    shift
+    for text; do line="$line$tab$(printf %s "$text" | tr '\t\n' '  ')"; done
+    printf '%s\n' "$line"
+}
+fail() {
+    say error "$*"
+    exit 1
+}
+has() { command -v "$1" >/dev/null 2>&1; }
+
+# --- The disk of the system -------------------------------------------------------------
+
+option() { # of the kernel; the last one counts
+    for word in $(cat "$top/proc/cmdline"); do
+        case $word in "$1="*) printf '%s\n' "${word#*=}" ;; esac
+    done | tail -n 1
+}
+
+# UUID=... as the name of a device that is there
+resolve() {
+    case $1 in
+    UUID=* | LABEL=* | PARTUUID=* | PARTLABEL=*)
+        value=$(printf %s "${1#*=}" | tr -d '"')
+        found=$(blkid -t "${1%%=*}=$value" -o device 2>/dev/null | head -n 1)
+        [ -n "$found" ] || return 1
+        printf '%s\n' "$found"
+        ;;
+    /dev/disk/by-uuid/*) resolve "UUID=${1##*/}" ;;
+    /*)
+        [ -e "$top$1" ] || return 1
+        printf '%s\n' "$1"
+        ;;
+    *) return 1 ;;
+    esac
+}
+type_of() { blkid -o value -s TYPE "$1" 2>/dev/null; }
+
+is_early() { [ -e "$top/etc/initrd-release" ] || [ -n "${VITRE_TEST_EARLY:-}" ]; }
+
+# Sets root (where it is), device, kind (of the file system) and flags.
+root=
+device=
+kind=
+flags=
+find_root() {
+    flags=$(option rootflags)
+    device=$(resolve "$(option root)") || device=
+    if ! is_early; then
+        root=$top/
+        [ -n "$device" ] || device=$(awk '$2 == "/" { print $1 }' "$top/proc/mounts" | tail -n 1)
+        case $device in /dev/*) kind=$(type_of "$device") ;; esac
+        return 0
+    fi
+    if [ -z "$device" ] && [ -z "${VITRE_TEST_SYSTEM:-}" ] && has udevadm; then
+        # Nobody may have looked for disks yet, or have stopped to.
+        [ ! -d /run/systemd/system ] || systemctl start systemd-udevd.service systemd-udev-trigger.service 2>/dev/null
+        udevadm settle --timeout=10
+        device=$(resolve "$(option root)") || device=
+    fi
+    if [ -z "$device" ]; then
+        # Is there another partition with a system on it? With exactly one, the options of
+        # the kernel are wrong.
+        candidates=
+        for one in $(blkid -o device 2>/dev/null); do
+            case $(type_of "$one") in ext[234] | btrfs | xfs | f2fs) ;; *) continue ;; esac
+            if mount_at "$one" ro "$work/look" "" 2>/dev/null; then
+                [ ! -e "$work/look/etc/fstab" ] || [ ! -d "$work/look/usr/lib" ] || candidates="$candidates $one"
+                umount "$work/look"
+            fi
+        done
+        set -- $candidates
+        [ $# = 1 ] || return 1
+        device=$1
+        moved=1
+    fi
+    kind=$(type_of "$device")
+    case $kind in crypto_LUKS) return 1 ;; esac
+    # What the initramfs has mounted is used as it is.
+    for one in /sysroot /new_root /root; do
+        if grep -q " $one " "$top/proc/mounts" && [ -d "$top$one/usr" ]; then
+            root=$top$one/
+            return 0
+        fi
+    done
+    if [ -n "${VITRE_TEST_SYSTEM:-}" ]; then
+        root=$VITRE_TEST_SYSTEM/
+        return 0
+    fi
+    return 0
+}
+moved=
+
+# "noload" leaves the journal as it is.
+mount_at() { # DEVICE ro|rw DIRECTORY FLAGS
+    mkdir -p "$3"
+    how=$2
+    if [ "$2" = ro ]; then
+        case $(type_of "$1") in ext[34]) how=ro,noload ;; xfs) how=ro,norecovery ;; btrfs) how=ro ;; esac
+    fi
+    mount -o "$how${4:+,$4}" "$1" "$3"
+}
+
+# Makes the files of the system readable, or changeable. Fails if it can't be mounted.
+open_root() { # ro|rw
+    if [ -n "$root" ]; then
+        if [ "$1" = rw ] && [ -z "${VITRE_TEST_SYSTEM:-}" ]; then mount -o remount,rw "$root" || return 1; fi
+        return 0
+    fi
+    [ -n "$device" ] || return 1
+    # One that was mounted by an earlier call, or without its journal, is mounted anew.
+    umount -R "$work/root" 2>/dev/null
+    mount_at "$device" "$1" "$work/root" "$flags" 2>"$work/why" || return 1
+    root=$work/root/
+}
+close_root() {
+    for place in $opened; do umount "$place"; done
+    opened=
+    case $root in "$work/root/")
+        umount -R "$work/root" 2>/dev/null
+        root=
+        ;;
+    esac
+}
+
+name_of_system() {
+    for file in "${root}etc/os-release" "${root}usr/lib/os-release"; do
+        [ -r "$file" ] || continue
+        sed -n 's/^PRETTY_NAME=//p' "$file" | tr -d "\"'" | head -n 1
+        return
+    done
+}
+
+# Runs a program of the system itself, with its boot partition.
+changes=ro # until something is repaired
+opened=
+prepare_inside() {
+    [ -z "${VITRE_TEST_SYSTEM:-}" ] || return 0
+    if [ "$root" != / ]; then
+        for place in proc sys dev; do
+            grep -q " ${root}$place " /proc/mounts && continue
+            # What is unmounted there later must stay here.
+            mount --rbind "/$place" "$root$place" && mount --make-rslave "$root$place" || return 1
+        done
+        grep -q " ${root}run " /proc/mounts || mount -t tmpfs run "${root}run" || return 1
+    fi
+    for place in /boot /efi /boot/efi; do
+        grep -q " ${root%/}$place " /proc/mounts && continue
+        wanted=$(entry_of "$place") && [ -n "$wanted" ] || continue
+        if source=$(resolve "$wanted") && mount -o "$changes" "$source" "${root%/}$place"; then
+            opened="${root%/}$place $opened"
+        else
+            say detail "$place could not be mounted."
+        fi
+    done
+}
+inside() {
+    if [ -n "${VITRE_TEST_SYSTEM:-}" ]; then
+        "$@"
+    elif [ "$root" = / ]; then
+        "$@"
+    else
+        chroot "$root" /usr/bin/env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin LC_ALL=C HOME=/root "$@"
+    fi
+}
+# What a program says goes to the details.
+tell() { while IFS= read -r text; do [ -z "$text" ] || say detail "$text"; done; }
+run_told() {
+    "$@" >"$work/output" 2>&1
+    code=$?
+    tail -n 40 "$work/output" | tell
+    return $code
+}
+entry_of() { awk -v place="$1" '$1 !~ /^#/ && $2 == place { print $1; exit }' "${root}etc/fstab" 2>/dev/null; }
+
+# --- What can be wrong ------------------------------------------------------------------
+
+check_disk() {
+    say status "Checking disk for errors. This might take over an hour to complete."
+    if grep -q "^$device " "$top/proc/mounts"; then
+        # Nothing can be said about one that is in use, but what it remembers itself.
+        case $kind in ext[234])
+            ! has dumpe2fs || ! dumpe2fs -h "$device" 2>/dev/null | grep -q "Filesystem state:.*error" ||
+                say detail "The file system on $device has errors. It is checked and repaired with the next start."
+            ;;
+        esac
+        return 0
+    fi
+    case $kind in
+    ext[234])
+        has e2fsck || return 0
+        e2fsck -fn "$device" >"$work/output" 2>&1
+        code=$?
+        tail -n 20 "$work/output" | tell
+        [ $((code & 4)) = 0 ] || say problem fs "The file system on $device is damaged." "Check and repair the file system (e2fsck). Files that were damaged are in lost+found afterwards"
+        ;;
+    xfs)
+        open_root ro || {
+            has xfs_repair && say problem fs "The file system on $device is damaged." "Check and repair the file system (xfs_repair)"
+        }
+        ;;
+    btrfs)
+        # Its own tools warn of repairing it, which can make everything worse.
+        open_root ro || say problem btrfs "The file system on $device is damaged or lacks a part: $(tail -n 1 "$work/why")"
+        ;;
+    esac
+}
+
+check_fstab() {
+    say status "Checking which disks the system needs..."
+    [ -r "${root}etc/fstab" ] || {
+        say detail "There is no /etc/fstab."
+        return 0
+    }
+    number=0
+    while IFS= read -r line || [ -n "$line" ]; do
+        number=$((number + 1))
+        case $line in "" | [[:space:]]*"#"* | "#"*) continue ;; esac
+        # shellcheck disable=SC2086
+        set -f && set -- $line && set +f
+        [ $# -gt 0 ] || continue
+        case ${2:-} in /* | none | swap) readable=1 ;; *) readable= ;; esac
+        if [ $# -lt 3 ] || [ -z "$readable" ]; then
+            say problem "fstab-off-$number" "Line $number of /etc/fstab cannot be read: $line" "Turn this line into a comment. The old file stays as fstab.before-repair"
+            continue
+        fi
+        case ",${4:-}," in *,nofail,* | *,noauto,*) continue ;; esac
+        case $3 in swap)
+            resolve "$1" >/dev/null || case $1 in UUID=* | LABEL=* | PART*) say detail "The swap space $1 is not there, for which the system waits 90 seconds." ;; esac
+            continue
+            ;;
+        esac
+        case $1 in UUID=* | LABEL=* | PARTUUID=* | PARTLABEL=* | /dev/sd* | /dev/nvme* | /dev/vd* | /dev/mmc* | /dev/disk/*) ;; *) continue ;; esac
+        if ! resolve "$1" >/dev/null; then
+            if [ "$2" = / ]; then
+                [ -z "$device" ] || say problem "fstab-root-$number" "/etc/fstab names another disk for the system: $1" "Change it to that of $device. The old file stays as fstab.before-repair"
+            else
+                say problem "fstab-optional-$number" "The disk for $2 is not there: $1. The system waits for it and then gives up." "Start without it from now on (option \"nofail\" in /etc/fstab). The old file stays as fstab.before-repair"
+            fi
+        fi
+    done <"${root}etc/fstab"
+}
+
+check_users() {
+    say status "Checking users..."
+    for name in passwd shadow group; do
+        file=${root}etc/$name
+        if [ -s "$file" ] && { [ "$name" = shadow ] || grep -q '^root:' "$file"; }; then continue; fi
+        if [ -s "$file-" ] && grep -q '^root:' "$file-"; then
+            say problem "users-$name" "The list of users /etc/$name is missing or damaged." "Take the copy that was made before the last change (/etc/$name-)"
+        else
+            say problem "users" "The list of users /etc/$name is missing or damaged, and there is no copy."
+        fi
+    done
+}
+
+# The packages of a kernel on Arch Linux: "VERSION NAME"
+kernels() {
+    for directory in "${root}usr/lib/modules"/*; do
+        [ -s "$directory/vmlinuz" ] && [ -r "$directory/pkgbase" ] || continue
+        printf '%s %s\n' "${directory##*/}" "$(cat "$directory/pkgbase")"
+    done
+}
+check_kernel() {
+    say status "Checking the kernel..."
+    version=${VITRE_TEST_KERNEL:-$(uname -r)}
+    if [ -d "${root}usr/lib/modules" ] && [ ! -d "${root}usr/lib/modules/$version/kernel" ]; then
+        if [ -n "$(kernels)" ]; then
+            say problem kernel "The kernel that starts ($version) is not the one that is installed ($(kernels | cut -d' ' -f1 | tr '\n' ' ')), so its drivers are missing. That happens if the boot partition was not mounted during an update." "Copy the installed kernel to the boot partition and make the initramfs anew"
+        elif has_initramfs_maker; then
+            say problem kernel-none "There are no drivers for the kernel that starts ($version)."
+        fi
+        return
+    fi
+    if [ -r "${root}var/lib/dpkg/lock" ] || [ ! -d "${root}etc/mkinitcpio.d" ]; then return; fi
+    prepare_inside || return
+    kernels | while read -r _ name; do
+        for image in "${root}boot/vmlinuz-$name" "${root}boot/initramfs-$name.img"; do
+            grep -qs "^default_uki=" "${root}etc/mkinitcpio.d/$name.preset" && break
+            [ -s "$image" ] && continue
+            say problem kernel "/${image#"$root"} is missing or empty." "Copy the installed kernel to the boot partition and make the initramfs anew"
+            break
+        done
+    done
+}
+has_initramfs_maker() { [ -x "${root}usr/bin/mkinitcpio" ] || [ -x "${root}usr/bin/dracut" ] || [ -x "${root}usr/sbin/update-initramfs" ]; }
+
+# Each entry of the boot loader has to name files that are there, and the right disk.
+check_boot() {
+    say status "Checking boot configuration..."
+    wrong=$(option root)
+    [ -z "$moved" ] || say problem boot-root "The boot configuration names a disk that is not there ($wrong). The system was found on $device." "Change the boot configuration to $device. The old files stay as *.before-repair"
+    [ -z "${VITRE_TEST_SYSTEM:-}" ] || prepare_inside
+    for esp in "${root}boot" "${root}efi" "${root}boot/efi"; do
+        [ -d "$esp/loader/entries" ] || continue
+        entries=0
+        for entry in "$esp/loader/entries"/*.conf; do
+            [ -r "$entry" ] || continue
+            missing=$(sed -n 's/^\(linux\|initrd\)[[:space:]]\{1,\}//p' "$entry" | while read -r file _; do [ -s "$esp$file" ] || echo "$file"; done | tr '\n' ' ')
+            if [ -n "$missing" ]; then say detail "The boot entry ${entry##*/} needs files that are missing: $missing"; else entries=$((entries + 1)); fi
+        done
+        [ $entries != 0 ] || say problem boot-entries "None of the entries of the boot menu can start: their files are missing."
+    done
+}
+
+check_services() {
+    say status "Checking what the system starts..."
+    link=${root}etc/systemd/system/default.target
+    if [ -L "$link" ]; then
+        target=$(readlink "$link")
+        case $target in
+        /*) [ -e "${root%/}$target" ] || say problem target "The system should start ${target##*/}, which is not there." "Start the usual one (graphical.target)" ;;
+        esac
+    fi
+    link=${root}etc/systemd/system/display-manager.service
+    if [ -L "$link" ]; then
+        target=$(readlink "$link")
+        if [ ! -e "${root%/}$target" ]; then
+            say problem login "The login screen ${target##*/} is not installed any more." "Start with a text console"
+        elif [ "${target##*/}" = vitre32-logon.service ]; then
+            programs=$(sed -n 's/^ExecStart=\(.*\)\/LogonManager.*/\1/p' "${root%/}$target")
+            for program in LogonManager WindowServer Login SessionManager; do
+                [ -x "${root%/}$programs/$program" ] || {
+                    say problem vitre32 "$program of Vitre32 is missing. It has to be installed again."
+                    break
+                }
+                missing=$(inside ldd "$programs/$program" 2>/dev/null | sed -n 's/^[[:space:]]*\([^ ]*\) => not found.*/\1/p' | sort -u | tr '\n' ' ')
+                [ -z "$missing" ] || say problem libraries "The login screen cannot start, as $program lacks a library: ${missing}This happens if Vitre32 is older than the last update of the system."
+            done
+        fi
+    fi
+}
+
+check_packages() {
+    lock=${root}var/lib/pacman/db.lck
+    [ ! -e "$lock" ] || pidof pacman >/dev/null 2>&1 ||
+        say problem pacman-lock "An update was interrupted. Some packages may be damaged or missing." "Unlock pacman and make the initramfs anew. Update the system once it has started"
+    free=$(df -kP "${root}." 2>/dev/null | awk 'NR == 2 { print $4 }')
+    [ -z "$free" ] || [ "$free" -ge 20480 ] || say problem full "The disk is full ($((free / 1024)) MB are left), which keeps programs from starting. Delete something with the Command Prompt."
+}
+
+check() {
+    say status "Searching for problems..."
+    if ! find_root; then
+        case ${kind:-} in
+        crypto_LUKS) fail "The disk of the system ($device) is encrypted and was not unlocked. Restart and type its password." ;;
+        esac
+        say problem no-disk "The disk with the system was not found: $(option root). If it is a disk that can be plugged in, check its cable."
+        blkid 2>/dev/null | tell
+        return 0
+    fi
+    say detail "System disk = $device (${kind:-unknown})"
+    check_disk
+    if ! open_root ro; then
+        say detail "$(cat "$work/why" 2>/dev/null)"
+        return 0 # its problem is known
+    fi
+    if [ ! -d "${root}usr/lib" ] || [ ! -e "${root}etc/fstab" ] && [ ! -e "${root}etc/os-release" ]; then
+        say problem no-system "No operating system files were found on $device."
+        return 0
+    fi
+    say detail "Operating system = $(name_of_system)"
+    check_fstab
+    check_users
+    check_kernel
+    check_boot
+    check_services
+    check_packages
+    close_root
+}
+
+# --- Repairs ----------------------------------------------------------------------------
+
+keep_copy() { [ -e "$1.before-repair" ] || cp -p "$1" "$1.before-repair"; }
+
+edit_line() { # FILE NUMBER SCRIPT-OF-SED
+    keep_copy "$1" && sed "$2$3" "$1" >"$1.repair" && cat "$1.repair" >"$1" && rm -f "$1.repair"
+}
+
+make_initramfs() {
+    say status "Making the initramfs..."
+    prepare_inside || return 1
+    if [ -x "${root}usr/bin/mkinitcpio" ]; then
+        run_told inside mkinitcpio -P
+    elif [ -x "${root}usr/sbin/update-initramfs" ]; then
+        run_told inside update-initramfs -u -k all
+    elif [ -x "${root}usr/bin/dracut" ]; then
+        run_told inside dracut --force --regenerate-all
+    else
+        return 1
+    fi
+}
+copy_kernels() {
+    prepare_inside || return 1
+    kernels >"$work/kernels"
+    while read -r version name; do
+        cmp -s "${root}usr/lib/modules/$version/vmlinuz" "${root}boot/vmlinuz-$name" && continue
+        cp "${root}usr/lib/modules/$version/vmlinuz" "${root}boot/vmlinuz-$name.new" && mv "${root}boot/vmlinuz-$name.new" "${root}boot/vmlinuz-$name" || return 1
+    done <"$work/kernels"
+}
+# In the entries of systemd-boot and the settings of GRUB
+change_boot_root() {
+    prepare_inside || return 1
+    old=$(option root)
+    new=UUID=$(blkid -o value -s UUID "$device")
+    [ "$new" != UUID= ] && [ -n "$old" ] || return 1
+    changed=1
+    for file in "${root}boot/loader/entries"/*.conf "${root}efi/loader/entries"/*.conf "${root}boot/efi/loader/entries"/*.conf "${root}boot/grub/grub.cfg" "${root}boot/grub2/grub.cfg" "${root}etc/kernel/cmdline"; do
+        [ -f "$file" ] && grep -qF "root=$old" "$file" || continue
+        keep_copy "$file" && awk -v old="root=$old" -v new="root=$new" '{ while ((i = index($0, old)) > 0) $0 = substr($0, 1, i - 1) new substr($0, i + length(old)); print }' "$file" >"$file.repair" && cat "$file.repair" >"$file" && rm -f "$file.repair" && changed=0
+    done
+    return $changed
+}
+
+repair_one() {
+    number=${1##*-}
+    case $number in *[!0-9]*) number= ;; esac
+    fstab=${root}etc/fstab
+    case $1 in
+    fstab-off-*) [ -n "$number" ] && edit_line "$fstab" "$number" 's/^/# /' ;;
+    fstab-optional-*) [ -n "$number" ] && edit_line "$fstab" "$number" 's/^\([[:space:]]*[^[:space:]]\{1,\}[[:space:]]\{1,\}[^[:space:]]\{1,\}[[:space:]]\{1,\}[^[:space:]]\{1,\}[[:space:]]\{1,\}[^[:space:]]\{1,\}\)/\1,nofail,x-systemd.device-timeout=5s/' ;;
+    fstab-root-*) [ -n "$number" ] && [ -n "$device" ] && edit_line "$fstab" "$number" "s/^[[:space:]]*[^[:space:]]\{1,\}/UUID=$(blkid -o value -s UUID "$device")/" ;;
+    users-passwd | users-shadow | users-group)
+        name=${1#users-}
+        # A shadow that others can read would be worse than none.
+        cp -p "${root}etc/$name-" "${root}etc/$name" && if [ "$name" = shadow ]; then chmod 600 "${root}etc/$name"; else chmod 644 "${root}etc/$name"; fi
+        ;;
+    kernel) copy_kernels && make_initramfs ;;
+    boot-root) change_boot_root ;;
+    target)
+        ln -sfn /usr/lib/systemd/system/graphical.target "${root}etc/systemd/system/default.target"
+        ;;
+    login)
+        rm -f "${root}etc/systemd/system/display-manager.service" &&
+            ln -sfn /usr/lib/systemd/system/multi-user.target "${root}etc/systemd/system/default.target"
+        ;;
+    pacman-lock) rm -f "${root}var/lib/pacman/db.lck" && make_initramfs ;;
+    *) return 1 ;;
+    esac
+}
+
+repair() {
+    find_root || fail "The disk with the system was not found."
+    say status "Attempting repairs..."
+    failed=0
+    for id; do
+        [ "$id" = fs ] || continue
+        close_root
+        say status "Repairing disk errors. This might take over an hour to complete."
+        ! grep -q "^$device " "$top/proc/mounts" || fail "$device is in use."
+        case $kind in
+        # 0 for nothing to do, 1 for all repaired, 2 for "restart"
+        ext[234])
+            run_told e2fsck -fy "$device"
+            [ $? -le 3 ]
+            ;;
+        xfs) run_told xfs_repair "$device" ;;
+        *) false ;;
+        esac && say repaired fs "File system repair" || {
+            say failed fs "File system repair"
+            failed=1
+        }
+    done
+    changes=rw
+    if [ $# != 1 ] || [ "$1" != fs ]; then
+        open_root rw || fail "The disk of the system cannot be changed: $(cat "$work/why" 2>/dev/null)"
+        for id; do
+            [ "$id" != fs ] || continue
+            say status "Attempting repairs..."
+            if repair_one "$id"; then say repaired "$id" "$(describe "$id")"; else
+                say failed "$id" "$(describe "$id")"
+                failed=1
+            fi
+        done
+    fi
+    sync
+    close_root
+    return $failed
+}
+describe() {
+    case $1 in
+    fstab-*) echo "Change of line ${1##*-} in /etc/fstab" ;;
+    users-*) echo "Restoring /etc/${1#users-}" ;;
+    kernel) echo "Kernel and initramfs" ;;
+    boot-root) echo "Boot configuration" ;;
+    target | login) echo "What the system starts" ;;
+    pacman-lock) echo "Interrupted update" ;;
+    *) echo "$1" ;;
+    esac
+}
+
+# --- Going back -------------------------------------------------------------------------
+
+# The updates that pacman has made, the newest first: NUMBER DATE PACKAGE=VERSION... with
+# the versions from before. Only names and versions of the usual form are taken.
+updates() {
+    awk '
+        function flush() { if (list != "") all[++count] = date list; list = "" }
+        $2 != "[ALPM]" { next }
+        $3 == "transaction" && $4 == "started" { list = ""; date = substr($1, 2, 10) "T" substr($1, 13, 5) }
+        ($3 == "upgraded" || $3 == "downgraded" || $3 == "removed") && $4 ~ /^[a-zA-Z0-9@._+-]+$/ {
+            old = $5; gsub(/[()]/, "", old)
+            if (old ~ /^[a-zA-Z0-9:._+~-]+$/ && $4 !~ /^[-.]/) list = list " " $4 "=" old
+        }
+        $3 == "transaction" && $4 == "completed" { flush() }
+        END { flush(); for (i = count; i > 0; --i) print count - i + 1, all[i] }
+    ' "${root}var/log/pacman.log" 2>/dev/null
+}
+cached() { # NAME=VERSION as a file of the package
+    for file in "${root}var/cache/pacman/pkg/${1%%=*}-${1#*=}"-*.pkg.tar.*; do
+        case $file in *.sig | *.part) continue ;; esac
+        [ -s "$file" ] || continue
+        printf '%s\n' "${file#"${root%/}"}"
+        return 0
+    done
+    return 1
+}
+
+# Mounts all of a Btrfs, whose main directory is not to be seen otherwise.
+open_btrfs() {
+    [ "$kind" = btrfs ] || return 1
+    mkdir -p "$work/top"
+    grep -q " $work/top " /proc/mounts || mount -o "subvolid=5,$1" "$device" "$work/top" || return 1
+    subvolume=$(printf %s "$flags" | tr , '\n' | sed -n 's/^subvol=\/*//p' | tail -n 1)
+    [ -n "$subvolume" ] || subvolume=$(btrfs subvolume get-default "$work/top" 2>/dev/null | sed -n 's/.* path //p')
+    case $subvolume in "" | *..*) return 1 ;; esac
+    [ -d "$work/top/$subvolume" ]
+}
+snapshots() { # ID DATE TEXT, with tabs
+    # Of Snapper, beside or within the system
+    for info in "$work/top/$subvolume/.snapshots"/*/info.xml "$work/top"/@snapshots/*/info.xml "$work/top"/@.snapshots/*/info.xml; do
+        [ -r "$info" ] && [ -d "${info%/*}/snapshot/usr" ] || continue
+        value() { sed -n "s/.*<$1>\([^<]*\)<.*/\1/p" "$info" | head -n 1; }
+        text=$(value description)
+        printf '%s\t%s\t%s\n' "${info#"$work/top/"}" "$(value date | cut -c1-16)" "${text:-Snapshot $(value num)}"
+    done
+    # Of Timeshift
+    for place in "$work/top"/timeshift-btrfs/snapshots/*/@; do
+        [ -d "$place/usr" ] || continue
+        name=${place%/@}
+        name=${name##*/}
+        printf '%s\t%s\t%s\n' "${place#"$work/top/"}" "$(printf %s "$name" | sed 's/^\(.\{10\}\)_\(..\)-\(..\).*/\1 \2:\3/')" "Snapshot of Timeshift"
+    done
+}
+
+points() {
+    find_root || fail "The disk with the system was not found."
+    if open_btrfs ro 2>/dev/null; then
+        snapshots | sort -t "$tab" -k2,2r | head -n 60 | while IFS=$tab read -r id date text; do say point "snapshot:$id" "$date" "$text" Snapshot; done
+        umount "$work/top"
+    fi
+    open_root ro || fail "The disk with the system cannot be read: $(cat "$work/why" 2>/dev/null)"
+    # Going back before an update also undoes all that came after it.
+    updates >"$work/updates"
+    head -n 12 "$work/updates" | while read -r number date packages; do
+        for package in $packages; do
+            cached "$package" >/dev/null || break 2
+        done
+        # shellcheck disable=SC2086
+        set -- $packages
+        count=$#
+        # Those that everybody knows come first.
+        names=
+        for known in linux linux-lts linux-zen nvidia nvidia-open nvidia-utils mesa systemd glibc qt6-base wlroots0.20 "$@"; do
+            case " $packages " in *" ${known%%=*}="*) ;; *) continue ;; esac
+            case ", $names," in *", ${known%%=*},"*) continue ;; esac
+            names="$names${names:+, }${known%%=*}"
+            case $names in *,*,*) break ;; esac
+        done
+        say point "update:$number" "$(echo "$date" | tr T ' ')" "Update of $count package$([ $count = 1 ] || echo s) ($names$([ $count -le 3 ] || echo ", ..."))" Update
+    done
+    close_root
+}
+
+restore() {
+    find_root || fail "The disk with the system was not found."
+    case $1 in
+    update:*[!0-9]* | update:) fail "There is no such restore point." ;;
+    update:*)
+        changes=rw
+        open_root rw || fail "The disk of the system cannot be changed."
+        # For each package the version from before the oldest of these updates
+        packages=$(updates | awk -v last="${1#update:}" '$1 <= last { for (i = 3; i <= NF; ++i) { name = $i; sub(/=.*/, "", name); version[name] = $i } } END { for (name in version) print version[name] }' | sort)
+        [ -n "$packages" ] || fail "There is no such restore point."
+        set --
+        for package in $packages; do
+            file=$(cached "$package") || fail "The package $package is not there any more."
+            set -- "$@" "$file"
+        done
+        say status "Restoring $# packages..."
+        prepare_inside || fail "The system could not be prepared."
+        rm -f "${root}var/lib/pacman/db.lck"
+        run_told inside pacman -U --noconfirm --nodeps --nodeps "$@" || fail "pacman could not install the older packages."
+        ;;
+    snapshot:*)
+        from=${1#snapshot:}
+        from=${from%/info.xml}
+        case $from in *..* | /*) fail "There is no such restore point." ;; esac
+        case $1 in *info.xml) from=$from/snapshot ;; esac
+        close_root
+        open_btrfs rw || fail "The snapshots cannot be reached."
+        [ -d "$work/top/$from/usr" ] || fail "There is no such restore point."
+        say status "Restoring files..."
+        name=$(date +%Y-%m-%d_%H-%M-%S)
+        new=$work/top/$subvolume.restoring
+        [ ! -e "$new" ] || run_told btrfs subvolume delete "$new"
+        run_told btrfs subvolume snapshot "$work/top/$from" "$new" || fail "The snapshot could not be copied."
+        # The numbers of subvolumes are other ones now.
+        [ ! -f "$new/etc/fstab" ] || {
+            sed 's/^\([^#[:space:]]\{1,\}[[:space:]]\{1,\}\/[[:space:]].*\)subvolid=[0-9]*,/\1/; s/^\([^#[:space:]]\{1,\}[[:space:]]\{1,\}\/[[:space:]].*\),subvolid=[0-9]*/\1/' "$new/etc/fstab" >"$work/fstab" && cat "$work/fstab" >"$new/etc/fstab"
+        }
+        # What was there before stays under another name.
+        old=$work/top/$subvolume.before-restore-$name
+        mv "$work/top/$subvolume" "$old" || fail "The system could not be moved away."
+        if ! mv "$new" "$work/top/$subvolume"; then
+            mv "$old" "$work/top/$subvolume"
+            fail "The snapshot could not take the place of the system."
+        fi
+        # Subvolumes within the old one belong into the new one.
+        btrfs subvolume list -o "$old" 2>/dev/null | sed -n 's/.* path //p' | while read -r inner; do
+            place=${inner#*"$subvolume.before-restore-$name"/}
+            [ "$place" != "$inner" ] && [ -d "$old/$place" ] || continue
+            rmdir "$work/top/$subvolume/$place" 2>/dev/null
+            [ -e "$work/top/$subvolume/$place" ] || mv "$old/$place" "$work/top/$subvolume/$place" || say detail "$place stays in ${old##*/}."
+        done
+        # The kernel may be on a partition of its own, and newer than the drivers now.
+        root=$work/top/$subvolume/
+        changes=rw
+        if [ -n "$(kernels)" ]; then copy_kernels && make_initramfs || say detail "The kernel could not be renewed. Run Startup Repair if the system doesn't start."; fi
+        for place in $opened; do umount "$place"; done
+        opened=
+        for place in run dev sys proc; do umount -R "$root$place" 2>/dev/null; done
+        root=
+        say detail "The system from before is kept as ${old##*/}. To get the space back: btrfs subvolume delete"
+        sync
+        umount "$work/top"
+        ;;
+    *) fail "There is no such restore point." ;;
+    esac
+    sync
+    close_root
+}
+
+# On the console: a shell in the system, for whoever knows a password of it, as in the
+# original. The initramfs itself has none.
+prompt() {
+    changes=rw
+    if find_root && open_root rw && prepare_inside; then
+        if inside grep -q '^root:[$]' /etc/shadow 2>/dev/null && [ -x "${root}usr/bin/sulogin" ]; then
+            inside /usr/bin/sulogin
+            code=$?
+        else
+            echo "Log on as a user of $(name_of_system). To become an administrator, use sudo."
+            echo
+            # Otherwise it would only let root in.
+            rm -f "${root}run/nologin"
+            inside /usr/bin/login
+            code=$?
+        fi
+        sync
+        close_root
+        return $code
+    fi
+    echo "The disk of the system cannot be used, so this is only the emergency shell."
+    cat "$work/why" 2>/dev/null
+    if has sulogin; then sulogin; else sh -i; fi
+}
+
+leave() {
+    sync
+    umount -R "$work/root" 2>/dev/null
+    umount "$work/top" 2>/dev/null
+    if [ -d /run/systemd/system ] && has systemctl; then
+        systemctl --no-block "$1" 2>/dev/null || systemctl --force "$1"
+    else
+        # The one of busybox
+        "$1" -f
+    fi
+}
+
+case ${1:-} in
+system)
+    find_root
+    open_root ro 2>/dev/null
+    say system "$(name_of_system)" "$device"
+    close_root
+    ;;
+check) check ;;
+repair)
+    shift
+    [ $# != 0 ] || exit 2
+    repair "$@"
+    ;;
+points) points ;;
+restore)
+    [ $# = 2 ] || exit 2
+    restore "$2"
+    ;;
+prompt) prompt ;;
+restart) leave reboot ;;
+shutdown) leave poweroff ;;
+*)
+    echo "usage: RecoveryTools system | check | repair ID... | points | restore ID | prompt | restart | shutdown" >&2
+    exit 2
+    ;;
+esac

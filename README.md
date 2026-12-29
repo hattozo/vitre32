@@ -79,6 +79,14 @@ vitre32 kernel-messages hide
 ```
 This adds the option `quiet` to the settings of systemd-boot or GRUB, and leaves fallback entries alone. With another boot loader, add it there yourself. All of this is also in the wizard and in the Control Panel, under Boot Screen. If you ever want to see the text, add `vitre32.boot=0` there for one start.
 
+If the computer can't start, Windows Recovery helps, with Startup Repair, System Restore, a memory test and a command prompt:
+
+```sh
+vitre32 recovery on
+```
+
+It opens by itself instead of the emergency console. To see it at any time, press F8 while the boot screen begins. Startup Repair looks for damaged disks, disks in `/etc/fstab` that are gone, a kernel that doesn't fit, a missing initramfs, a wrong boot configuration and more, and changes nothing before you have seen the list and agreed. System Restore goes back to a snapshot (Btrfs with Snapper or Timeshift) or, on Arch Linux, to before an update, as long as pacman's cache still has the older packages. The setup wizard offers all of this, too.
+
 ### After an update of Qt
 Two small parts of Vitre32 only fit the version of Qt that they were built with. On Arch Linux they are built again with each update of Qt, if there is a C++ compiler (`sudo pacman -S --needed base-devel`). Otherwise, Vitre32 notices it when you log on and offers to do that, which takes a few seconds. You can also do it yourself, for example from a text console:
 

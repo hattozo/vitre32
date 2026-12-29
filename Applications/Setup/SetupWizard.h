@@ -40,6 +40,8 @@ public:
     // And whether the computer shows the boot screen of that version while it starts
     enum class BootChange { None, On, Off } ChangeBoot { BootChange::None };
     // And what the kernel says before that
+    // System Recovery Options, for when the computer can't start
+    BootChange ChangeRecovery { BootChange::None };
     enum class MessageChange { None, Hide, Show } ChangeMessages { MessageChange::None };
 
     // What the pages chose, and that this has been done.
@@ -131,8 +133,10 @@ private:
     QLabel* m_bootNote;
     QCheckBox* m_boot;
     QCheckBox* m_quiet;
+    QCheckBox* m_recovery;
     bool m_isOn;
     bool m_isBootOn;
+    bool m_isRecoveryOn;
     bool m_isQuiet;
 };
 
@@ -148,7 +152,7 @@ public:
 private:
     void Ended(bool worked);
     QStringList Command() const;
-    QString BootCommand() const; // for SetUpLogin; empty if nothing changes
+    QStringList BootCommands() const; // for SetUpLogin, one after another
 
     SetupWizard& m_wizard;
     QLabel* m_text;

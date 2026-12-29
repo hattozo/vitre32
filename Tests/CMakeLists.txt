@@ -38,6 +38,10 @@ endif()
 if(TARGET BootScenes)
     vitre_add_test(TestBootScreen SOURCES BootScreen/TestBootScreen.cpp LIBRARIES BootScenes)
 endif()
+if(TARGET RecoveryWindows)
+    vitre_add_test(TestRecovery SOURCES Recovery/TestRecovery.cpp LIBRARIES RecoveryWindows)
+    add_test(NAME TestRecoveryTools COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/Recovery/TestRecoveryTools.sh" "${PROJECT_SOURCE_DIR}/Services/Recovery/RecoveryTools")
+endif()
 
 find_package(Qt6 REQUIRED COMPONENTS Test)
 vitre_add_test(TestStyle

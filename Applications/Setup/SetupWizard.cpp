@@ -151,7 +151,7 @@ int SetupWizard::nextId() const
     case Preferences:
         return LoginPage::Helper().isEmpty() ? Finished : Login;
     case Login:
-        return ChangeLogin == LoginChange::None && ChangeBoot == BootChange::None && ChangeMessages == MessageChange::None ? Finished : Sharing;
+        return ChangeLogin == LoginChange::None && ChangeBoot == BootChange::None && ChangeRecovery == BootChange::None && ChangeMessages == MessageChange::None ? Finished : Sharing;
     case Sharing:
         return Finished;
     case Artwork:
@@ -525,6 +525,7 @@ LoginPage::LoginPage(SetupWizard& wizard)
     , m_match(new QRadioButton)
     , m_boot(new QCheckBox(tr("Also show the &boot screen of that version while the computer starts")))
     , m_quiet(new QCheckBox(tr("&Hide the messages of the kernel before it")))
+    , m_recovery(new QCheckBox(tr("Open &System Recovery Options when the computer can't start")))
 {
     setTitle(tr("Login Screen"));
     setSubTitle(tr("What should this computer show before anyone has logged on?"));
@@ -538,6 +539,8 @@ LoginPage::LoginPage(SetupWizard& wizard)
     };
     m_isOn = ask({ QStringLiteral("status") }) == "on";
     m_isBootOn = m_isOn && ask({ QStringLiteral("boot-screen"), QStringLiteral("status") }) == "on";
+    auto const recovery = ask({ QStringLiteral("recovery"), QStringLiteral("status") });
+    m_isRecoveryOn = recovery == "on";
     auto const messages = ask({ QStringLiteral("kernel-messages"), QStringLiteral("status") });
     m_isQuiet = messages == "hidden";
     if (m_isOn)
@@ -580,6 +583,17 @@ LoginPage::LoginPage(SetupWizard& wizard)
     m_bootNote->setWordWrap(true);
     m_bootNote->setIndent(19);
     layout->addWidget(m_bootNote);
+    // For the initramfs, whoever the login screen belongs to
+    m_recovery->setChecked(m_isRecoveryOn);
+    // As with the boot screen, it is suggested to those who change something, and nobody
+    // gets it by accident.
+    connect(m_keep, &QRadioButton::toggled, m_recovery, [this](bool isKept) {
+        if (!m_isOn)
+            m_recovery->setChecked(m_isRecoveryOn || !isKept);
+    });
+    m_recovery->setVisible(m_isRecoveryOn || recovery == "off");
+    m_recovery->setToolTip(tr("Startup Repair, System Restore, Windows Memory Diagnostic and Command Prompt"));
+    layout->addWidget(m_recovery);
     for (auto* button : std::initializer_list<QAbstractButton*> { m_use, m_keep, m_match, m_boot })
         connect(button, &QAbstractButton::toggled, this, &LoginPage::UpdateBootNote);
     layout->addStretch(1);
@@ -641,6 +655,7 @@ bool LoginPage::validatePage()
     using Change = SetupWizard::LoginChange;
     using Boot = SetupWizard::BootChange;
     m_wizard.ChangeBoot = m_keep->isChecked() || m_boot->isChecked() == m_isBootOn ? Boot::None : m_boot->isChecked() ? Boot::On : Boot::Off;
+    m_wizard.ChangeRecovery = m_recovery->isHidden() || m_recovery->isChecked() == m_isRecoveryOn ? Boot::None : m_recovery->isChecked() ? Boot::On : Boot::Off;
     // Without the boot screen, SetUpLogin shows them again if it was what had hidden them.
     using Messages = SetupWizard::MessageChange;
     m_wizard.ChangeMessages = m_quiet->isHidden() || !m_quiet->isEnabled() || m_quiet->isChecked() == m_isQuiet ? Messages::None : m_quiet->isChecked() ? Messages::Hide : Messages::Show;
@@ -702,14 +717,22 @@ void SharingPage::initializePage()
 
 bool SharingPage::isComplete() const { return m_process.state() == QProcess::NotRunning && (m_done || !m_password->text().isEmpty()); }
 
-QString SharingPage::BootCommand() const
+QStringList SharingPage::BootCommands() const
 {
     using Boot = SetupWizard::BootChange;
     using Messages = SetupWizard::MessageChange;
     auto const messages = m_wizard.ChangeMessages == Messages::None ? QString() : m_wizard.ChangeMessages == Messages::Hide ? QStringLiteral(" hide") : QStringLiteral(" show");
+    QStringList commands;
+    // Making the initramfs takes a while, so what comes last does it for both.
+    if (m_wizard.ChangeRecovery == Boot::On)
+        commands << (m_wizard.ChangeBoot == Boot::None ? QStringLiteral("recovery on") : QStringLiteral("recovery on-later")) + (IsImported(m_wizard.Edition) ? QStringLiteral(" \"$VITRE_IMPORT\"") : QString());
+    if (m_wizard.ChangeRecovery == Boot::Off)
+        commands << QStringLiteral("recovery off");
     if (m_wizard.ChangeBoot != Boot::None)
-        return (m_wizard.ChangeBoot == Boot::On ? QStringLiteral("boot-screen on") : QStringLiteral("boot-screen off")) + messages;
-    return messages.isEmpty() ? QString() : QStringLiteral("kernel-messages") + messages;
+        commands << (m_wizard.ChangeBoot == Boot::On ? QStringLiteral("boot-screen on") : QStringLiteral("boot-screen off")) + messages;
+    else if (!messages.isEmpty())
+        commands << QStringLiteral("kernel-messages") + messages;
+    return commands;
 }
 
 // What runs as root
@@ -719,15 +742,19 @@ QStringList SharingPage::Command() const
     auto const settings = QString::fromStdString(XdgPaths::SettingsFile().string());
     using Change = SetupWizard::LoginChange;
     auto const helper = LoginPage::Helper();
-    if (m_wizard.ChangeLogin == Change::Disable)
-        return { helper, QStringLiteral("disable") };
-    auto const boot = BootCommand();
-    if (m_wizard.ChangeLogin == Change::None && !m_wizard.IsForLoginScreen())
-        return QStringList { helper } + boot.split(QLatin1Char(' '));
-    // The boot screen comes after the login screen, whose pictures it takes.
+    // All of it runs after another, and nothing after something that has failed. What has
+    // to do with the login screen comes first, whose pictures the boot screen takes.
+    QString script;
+    for (auto const& command : BootCommands())
+        script += (script.isEmpty() ? QString() : QStringLiteral(" && ")) + QStringLiteral("\"$0\" ") + command;
+    bool const changesLogin = m_wizard.ChangeLogin != Change::None || m_wizard.IsForLoginScreen();
     QStringList first;
-    if (!boot.isEmpty())
-        first = { QStringLiteral("/bin/sh"), QStringLiteral("-c"), QStringLiteral("\"$@\" && exec \"$0\" ") + boot, helper };
+    if (!script.isEmpty())
+        first = { QStringLiteral("/usr/bin/env"), QStringLiteral("VITRE_IMPORT=") + import, QStringLiteral("/bin/sh"), QStringLiteral("-c"), changesLogin ? QStringLiteral("\"$@\" && ") + script : script, helper };
+    if (!changesLogin)
+        return first;
+    if (m_wizard.ChangeLogin == Change::Disable)
+        return first + QStringList { helper, QStringLiteral("disable") };
     if (m_wizard.ChangeLogin == Change::Enable) {
         first << helper << QStringLiteral("enable");
         if (IsImported(m_wizard.Edition))
@@ -747,7 +774,7 @@ bool SharingPage::validatePage()
         m_status->setText(tr("This needs the program sudo, which is not installed. An administrator can run this instead:\n\n%1").arg(QCoreApplication::applicationDirPath() + QStringLiteral("/ImportWindows --share ") + ImportOf(m_wizard.Edition)));
         return false;
     }
-    m_status->setText(m_wizard.ChangeLogin == SetupWizard::LoginChange::None && m_wizard.ChangeBoot == SetupWizard::BootChange::None ? tr("Copying...") : tr("Working... This can take a minute if the initramfs has to be made anew."));
+    m_status->setText(m_wizard.ChangeLogin == SetupWizard::LoginChange::None && m_wizard.ChangeBoot == SetupWizard::BootChange::None && m_wizard.ChangeRecovery == SetupWizard::BootChange::None ? tr("Copying...") : tr("Working... This can take a minute if the initramfs has to be made anew."));
     m_password->setEnabled(false);
     // It asks only once, as nothing more follows. -k ignores what it remembers.
     QStringList const options { QStringLiteral("-S"), QStringLiteral("-k"), QStringLiteral("-p"), QString(), QStringLiteral("--") };

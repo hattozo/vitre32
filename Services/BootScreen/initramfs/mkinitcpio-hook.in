@@ -2,5 +2,16 @@
 # SPDX-License-Identifier: BSD-2-Clause
 
 run_hook() {
-    [ "$(getarg vitre32.boot)" = 0 ] || "@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/BootScreen" /var/lib/Vitre32/BootPictures >/dev/null 2>&1 &
+    [ "$(getarg vitre32.boot)" = 0 ] || [ ! -r /var/lib/Vitre32/BootPictures ] ||
+        "@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/BootScreen" /var/lib/Vitre32/BootPictures >/dev/null 2>&1 &
+    if [ "$(getarg vitre32.recovery)" = 1 ]; then run_emergencyhook; fi
+}
+
+# The shell comes after it, should it end.
+run_emergencyhook() {
+    if [ -x "@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/RecoveryShell" ]; then
+        "@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/RecoveryShell"
+    else
+        "@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/BootScreen" --text >/dev/null 2>&1
+    fi
 }

@@ -117,12 +117,12 @@ void Outputs::Look(Card& card)
 bool Outputs::Add(Card& card, std::uint32_t connector, std::uint32_t crtc, void const* chosen)
 {
     auto const& mode = *static_cast<drmModeModeInfo const*>(chosen);
-    Output output { connector, crtc, 0, 0, 0, 0, nullptr, {}, false, Scene(m_pictures, mode.hdisplay, mode.vdisplay) };
+    Output output { connector, crtc, 0, 0, 0, 0, nullptr, {}, false, m_make(mode.hdisplay, mode.vdisplay) };
     output.mode.resize(sizeof mode);
     std::memcpy(output.mode.data(), &mode, sizeof mode);
     std::uint64_t size = 0;
     if (drmModeCreateDumbBuffer(card.file, mode.hdisplay, mode.vdisplay, 32, 0, &output.handle, &output.pitch, &size) != 0) {
-        std::fprintf(stderr, "BootScreen: no buffer: %s\n", std::strerror(errno));
+        std::fprintf(stderr, "Vitre32: no buffer: %s\n", std::strerror(errno));
         return false;
     }
     std::uint32_t const handles[4] { output.handle }, pitches[4] { output.pitch }, offsets[4] {};
@@ -131,7 +131,7 @@ bool Outputs::Add(Card& card, std::uint32_t connector, std::uint32_t crtc, void 
     if (drmModeAddFB2(card.file, mode.hdisplay, mode.vdisplay, DRM_FORMAT_XRGB8888, handles, pitches, offsets, &output.buffer, 0) == 0 && drmModeMapDumbBuffer(card.file, output.handle, &offset) == 0)
         memory = ::mmap(nullptr, std::size_t(size), PROT_READ | PROT_WRITE, MAP_SHARED, card.file, off_t(offset));
     if (memory == MAP_FAILED) {
-        std::fprintf(stderr, "BootScreen: a buffer cannot be used: %s\n", std::strerror(errno));
+        std::fprintf(stderr, "Vitre32: a buffer cannot be used: %s\n", std::strerror(errno));
         if (output.buffer)
             drmModeRmFB(card.file, output.buffer);
         drmModeDestroyDumbBuffer(card.file, output.handle);
@@ -145,14 +145,14 @@ bool Outputs::Add(Card& card, std::uint32_t connector, std::uint32_t crtc, void 
 
 void Outputs::Show(Card& card, Output& output)
 {
-    auto const& scene = output.scene;
+    auto const& scene = *output.scene;
     for (int row = scene.FirstRow(); row <= scene.LastRow(); ++row)
         std::memcpy(output.memory + std::size_t(row) * output.pitch, scene.Pixels().data() + std::ptrdiff_t(row) * scene.Width(), std::size_t(scene.Width()) * 4);
     if (!output.isSet) {
         drmModeModeInfo mode;
         std::memcpy(&mode, output.mode.data(), sizeof mode);
         if (drmModeSetCrtc(card.file, output.crtc, output.buffer, 0, 0, &output.connector, 1, &mode) != 0)
-            std::fprintf(stderr, "BootScreen: %dx%d: %s\n", mode.hdisplay, mode.vdisplay, std::strerror(errno));
+            std::fprintf(stderr, "Vitre32: %dx%d: %s\n", mode.hdisplay, mode.vdisplay, std::strerror(errno));
         output.isSet = true; // more tries would not help
     }
     // Some drivers only look when they are told.
@@ -169,7 +169,7 @@ void Outputs::Draw(int milliseconds)
 {
     for (auto& card : m_cards) {
         for (auto& output : card.outputs) {
-            if (output.scene.Draw(milliseconds))
+            if (output.scene->Draw(milliseconds))
                 Show(card, output);
         }
     }
@@ -179,7 +179,7 @@ void Outputs::DrawEnd()
 {
     for (auto& card : m_cards) {
         for (auto& output : card.outputs) {
-            output.scene.DrawEnd();
+            output.scene->DrawEnd();
             Show(card, output);
         }
     }

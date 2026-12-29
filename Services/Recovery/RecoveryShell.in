@@ -1,0 +1,18 @@
+#!/bin/sh
+# SPDX-License-Identifier: BSD-2-Clause
+# In place of the console that opens when the system can't start:
+#   RecoveryShell [COMMAND...]    the command is that console, for the case that Windows
+#                                 Recovery is turned off or doesn't work
+programs="@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32"
+pictures=/var/lib/Vitre32/RecoveryPictures
+case " $(cat /proc/cmdline) " in
+*" vitre32.recovery=0 "*) ;;
+*)
+    if [ -r "$pictures" ] && [ -x "$programs/Recovery" ]; then
+        "$programs/BootScreen" --text >/dev/null 2>&1
+        "$programs/Recovery" "$pictures" "$programs/RecoveryTools" && exit 0
+        "$programs/Recovery" --console
+    fi
+    ;;
+esac
+[ $# = 0 ] || exec "$@"

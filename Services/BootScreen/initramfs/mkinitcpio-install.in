@@ -1,23 +1,52 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# The boot screen of Vitre32 in an image of mkinitcpio. SetUpLogin turns it on.
+# The boot screen and the recovery of Vitre32 in an image of mkinitcpio, each only if its
+# pictures are there. SetUpLogin turns them on.
 
 build() {
-    [[ -r /var/lib/Vitre32/BootPictures ]] || return 0
-    add_binary "@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/BootScreen"
-    add_file /var/lib/Vitre32/BootPictures
-    if [[ -e "$BUILDROOT/usr/lib/systemd/systemd" ]]; then
-        add_systemd_unit vitre32-boot-screen.service
-        add_symlink /usr/lib/systemd/system/sysinit.target.wants/vitre32-boot-screen.service ../vitre32-boot-screen.service
-        local unit
-        for unit in emergency rescue; do
-            add_file "/usr/lib/systemd/system/$unit.service.d/vitre32.conf"
-        done
-    else
-        add_runscript
+    local programs="@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32" units=/usr/lib/systemd/system
+    local has_systemd=0 program
+    [[ -e "$BUILDROOT/usr/lib/systemd/systemd" ]] && has_systemd=1
+    if [[ -r /var/lib/Vitre32/BootPictures || -r /var/lib/Vitre32/RecoveryPictures ]]; then
+        add_binary "$programs/BootScreen"
+        (( has_systemd )) || add_runscript
     fi
+    if [[ -r /var/lib/Vitre32/BootPictures ]]; then
+        add_file /var/lib/Vitre32/BootPictures
+        if (( has_systemd )); then
+            add_systemd_unit vitre32-boot-screen.service
+            add_symlink "$units/sysinit.target.wants/vitre32-boot-screen.service" ../vitre32-boot-screen.service
+            for program in emergency rescue; do
+                add_file "$units/$program.service.d/vitre32.conf"
+            done
+        fi
+    fi
+    if [[ -r /var/lib/Vitre32/RecoveryPictures ]]; then
+        add_file /var/lib/Vitre32/RecoveryPictures
+        add_binary "$programs/Recovery"
+        add_file "$programs/RecoveryTools" "$programs/RecoveryTools" 755
+        add_file "$programs/RecoveryShell" "$programs/RecoveryShell" 755
+        # What its busybox and the hook "base" don't have
+        for program in tr date cmp blkid mount umount e2fsck dumpe2fs fsck.fat; do
+            [[ -e "$BUILDROOT/usr/bin/$program" ]] || ! command -v "$program" >/dev/null || add_binary "$program"
+        done
+        case $(findmnt -no FSTYPE /) in
+        btrfs) add_binary btrfs ;;
+        xfs) add_binary xfs_repair ;;
+        esac
+        # Mice and touchpads, which nobody needs there otherwise
+        for program in psmouse hid_multitouch i2c_hid_acpi usbhid hid_generic; do
+            modinfo -k "$KERNELVERSION" "$program" >/dev/null 2>&1 && add_module "$program"
+        done
+        if (( has_systemd )); then
+            add_file "$units/emergency.service.d/vitre32-recovery.conf"
+            add_systemd_unit vitre32-recovery-start.service
+            add_symlink "$units/sysinit.target.wants/vitre32-recovery-start.service" ../vitre32-recovery-start.service
+        fi
+    fi
+    return 0
 }
 
 help() {
-    echo "Shows the boot screen of Vitre32. Without systemd, it has to come after hooks that ask for passwords."
+    echo "Shows the boot screen of Vitre32, and System Recovery Options if the system can't start. Without systemd, it has to come after hooks that ask for passwords."
 }

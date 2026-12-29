@@ -237,6 +237,7 @@ private Q_SLOTS:
             SetupWizard wizard; // it is suggested, but not taken
             auto const [was, arguments] = change(wizard, false);
             QVERIFY(was && arguments.contains(" enable") && !arguments.contains("boot-screen"));
+            QVERIFY(arguments.contains("recovery on ") && arguments.contains("Windows/2000")); // by itself
         }
         begin("on", "on");
         {
@@ -256,6 +257,7 @@ private Q_SLOTS:
             SetupWizard wizard; // all at once
             auto const [was, arguments] = change(wizard, true, true);
             QVERIFY(was && arguments.contains(" enable") && arguments.contains("boot-screen on hide"));
+            QVERIFY(arguments.contains("recovery on-later") && arguments.indexOf("recovery") < arguments.indexOf("boot-screen on"));
         }
         begin("on", "on", "shown");
         {

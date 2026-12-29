@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# vitre32.recovery=1 at the kernel opens System Recovery Options before anything else.
+[Unit]
+Description=Way to System Recovery Options
+DefaultDependencies=no
+ConditionKernelCommandLine=vitre32.recovery=1
+ConditionPathExists=/etc/initrd-release
+After=systemd-udev-trigger.service
+OnSuccess=emergency.target
+OnSuccessJobMode=replace-irreversibly
+
+[Service]
+Type=oneshot
+# The disks need a moment.
+ExecStart=-/usr/bin/udevadm settle --timeout=15

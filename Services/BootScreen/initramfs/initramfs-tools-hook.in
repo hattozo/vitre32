@@ -1,11 +1,26 @@
 #!/bin/sh
 # SPDX-License-Identifier: BSD-2-Clause
-# The boot screen of Vitre32 in an image of initramfs-tools
+# The boot screen and the recovery of Vitre32 in an image of initramfs-tools
 set -e
 if [ "${1:-}" = prereqs ]; then
     exit 0
 fi
 . /usr/share/initramfs-tools/hook-functions
+mkdir -p "$DESTDIR/var/lib/Vitre32"
+programs="@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32"
+if [ -r /var/lib/Vitre32/RecoveryPictures ]; then
+    cp /var/lib/Vitre32/RecoveryPictures "$DESTDIR/var/lib/Vitre32/"
+    copy_exec "$programs/BootScreen"
+    copy_exec "$programs/Recovery"
+    for name in RecoveryTools RecoveryShell; do
+        mkdir -p "$DESTDIR$programs"
+        cp -p "$programs/$name" "$DESTDIR$programs/"
+    done
+    for name in blkid mount umount awk tr date cmp sort df chroot sulogin e2fsck dumpe2fs fsck.fat xfs_repair btrfs; do
+        path=$(command -v "$name") && copy_exec "$path" || true
+    done
+    manual_add_modules psmouse hid_multitouch i2c_hid_acpi usbhid hid_generic evdev
+fi
 [ -r /var/lib/Vitre32/BootPictures ] || exit 0
 copy_exec "@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/BootScreen"
 mkdir -p "$DESTDIR/var/lib/Vitre32"

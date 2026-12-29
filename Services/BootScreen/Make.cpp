@@ -5,7 +5,6 @@
 // and SETTINGS those of the login screen, for the modes of the monitors.
 #include "Pictures.h"
 
-#include <LibVitreCore/ConfigFile.h>
 #include <LibVitreImport/Image.h>
 
 #include <ft2build.h>
@@ -226,16 +225,8 @@ int main(int argc, char** argv)
     }
     if (!isThere)
         AddPlain(result, font);
-    if (argc == 6) {
-        // [Monitor DP-2] Mode=1920x1080@200000
-        std::string const start = "Monitor ";
-        auto const settings = Vitre::ConfigFile::Load(argv[5]).value_or(Vitre::ConfigFile {});
-        for (auto const& group : settings.Sections()) {
-            Vitre::Boot::Mode mode;
-            if (group.starts_with(start) && group.find(' ', start.size()) == std::string::npos && std::sscanf(settings.Get(group, "Mode").value_or("").c_str(), "%dx%d@%d", &mode.width, &mode.height, &mode.refresh) == 3)
-                result.modes[group.substr(start.size())] = mode;
-        }
-    }
+    if (argc == 6)
+        result.ReadModes(argv[5]);
     // Whoever reads it never sees half of it.
     auto const next = fs::path(file.string() + ".new");
     std::error_code ec;

@@ -66,6 +66,7 @@ foreach(component
         Services/Login
         Services/LogonManager
         Services/BootScreen
+        Services/Recovery
         Services/KeepScreen
         Services/Notifications
         Services/PolkitAgent

@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# After the login screen has failed again and again. The console comes in any case.
+[Unit]
+Description=System Recovery Options of Vitre32
+Conflicts=getty@tty1.service
+
+[Service]
+ExecStart=-@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/RecoveryShell
+ExecStopPost=-/usr/bin/systemctl --no-block start getty@tty1.service
+StandardInput=tty-force
+StandardOutput=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes

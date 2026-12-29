@@ -1,0 +1,4 @@
+# From Vitre32: System Recovery Options, if they are turned on, and otherwise the console.
+[Service]
+ExecStart=
+ExecStart=-@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/RecoveryShell /usr/lib/systemd/systemd-sulogin-shell emergency

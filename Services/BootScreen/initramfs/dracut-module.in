@@ -1,13 +1,32 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause
-# The boot screen of Vitre32 in an image of dracut. SetUpLogin turns it on.
+# The boot screen and the recovery of Vitre32 in an image of dracut. SetUpLogin turns them on.
 
 # Only if somebody asks for it
 check() { return 255; }
 
 depends() { echo systemd; }
 
+installkernel() {
+    [[ -r /var/lib/Vitre32/RecoveryPictures ]] || return 0
+    hostonly='' instmods psmouse hid_multitouch i2c_hid_acpi usbhid hid_generic evdev
+}
+
 install() {
+    if [[ -r /var/lib/Vitre32/RecoveryPictures ]]; then
+        inst_simple /var/lib/Vitre32/RecoveryPictures
+        inst_binary "@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/BootScreen"
+        inst_binary "@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/Recovery"
+        inst_script "@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/RecoveryTools"
+        inst_script "@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/RecoveryShell"
+        inst_multiple sh mkdir mount umount blkid sed grep awk head tail tr cut sort date cmp cat cp mv rm rmdir ln readlink chmod chroot df uname sync env
+        inst_multiple -o sulogin e2fsck dumpe2fs fsck.fat xfs_repair btrfs udevadm systemctl pidof
+        inst_hook emergency 50 "@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/RecoveryShell"
+        inst_simple "@VITRE_UNITS@/emergency.service.d/vitre32-recovery.conf"
+        inst_simple "@VITRE_UNITS@/vitre32-recovery-start.service"
+        mkdir -p "$initdir@VITRE_UNITS@/sysinit.target.wants"
+        ln -sf ../vitre32-recovery-start.service "$initdir@VITRE_UNITS@/sysinit.target.wants/"
+    fi
     [[ -r /var/lib/Vitre32/BootPictures ]] || return 0
     inst_binary "@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/BootScreen"
     inst_simple /var/lib/Vitre32/BootPictures

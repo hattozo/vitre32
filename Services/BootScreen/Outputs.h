@@ -3,7 +3,9 @@
 
 #include "Scene.h"
 
+#include <functional>
 #include <list>
+#include <memory>
 #include <set>
 #include <sys/types.h>
 
@@ -14,9 +16,11 @@ namespace Vitre::Boot {
 class Outputs {
 public:
     // `devices` is /dev, which is elsewhere after the start has gone on to the real disk.
-    Outputs(int devices, Pictures const& pictures)
+    // `make` makes what one screen of that size shows.
+    Outputs(int devices, Pictures const& pictures, std::function<std::unique_ptr<Surface>(int width, int height)> make)
         : m_devices(devices)
         , m_pictures(pictures)
+        , m_make(std::move(make))
     {
     }
     ~Outputs() { Close(); }
@@ -42,7 +46,7 @@ private:
         std::uint8_t* memory { nullptr };
         std::vector<std::uint8_t> mode; // a drmModeModeInfo
         bool isSet { false };
-        Scene scene;
+        std::unique_ptr<Surface> scene;
     };
     struct Card {
         int file { -1 };
@@ -58,6 +62,7 @@ private:
 
     int m_devices;
     Pictures const& m_pictures;
+    std::function<std::unique_ptr<Surface>(int, int)> m_make;
     std::list<Card> m_cards;
     bool m_isReleased { false };
 };

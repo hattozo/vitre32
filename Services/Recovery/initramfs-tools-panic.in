@@ -1,0 +1,7 @@
+#!/bin/sh
+# SPDX-License-Identifier: BSD-2-Clause
+# Before the shell that initramfs-tools opens if the system can't start
+if [ "${1:-}" = prereqs ]; then
+    exit 0
+fi
+[ ! -x "@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/RecoveryShell" ] || "@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32/RecoveryShell"

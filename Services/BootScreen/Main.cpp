@@ -9,6 +9,8 @@
 // does so for too long, something is wrong, and the console says what.
 #include "Outputs.h"
 
+#include <Keys.h>
+
 #include <LibVitreCore/BootControl.h>
 
 #include <chrono>
@@ -18,6 +20,7 @@
 #include <cstring>
 #include <dirent.h>
 #include <fcntl.h>
+#include <linux/input-event-codes.h>
 #include <linux/kd.h>
 #include <poll.h>
 #include <sys/ioctl.h>
@@ -64,6 +67,18 @@ static bool IsAsked(int run)
     return isAsked;
 }
 
+// F8 opens System Recovery Options, but only as long as the initramfs is there.
+static bool OpenRecovery()
+{
+    if (::access("/etc/initrd-release", F_OK) != 0 || ::access("/var/lib/Vitre32/RecoveryPictures", F_OK) != 0 || ::access("/run/systemd/system", F_OK) != 0)
+        return false;
+    if (::fork() == 0) {
+        ::execl("/usr/bin/systemctl", "systemctl", "--no-block", "--job-mode=replace-irreversibly", "start", "emergency.target", nullptr);
+        ::_exit(1);
+    }
+    return true;
+}
+
 int main(int argc, char** argv)
 {
     if (argc == 2 && std::strncmp(argv[1], "--", 2) == 0)
@@ -105,7 +120,8 @@ int main(int argc, char** argv)
             ::ioctl(console, KDSETMODE, mode);
     };
 
-    Boot::Outputs outputs(devices, *pictures);
+    Recovery::Keys keys;
+    Boot::Outputs outputs(devices, *pictures, [&](int width, int height) { return std::make_unique<Boot::Scene>(*pictures, width, height); });
     setMode(KD_GRAPHICS);
     auto const begin = Clock::now();
     auto shown = begin; // since when there is something to be seen
@@ -128,6 +144,7 @@ int main(int argc, char** argv)
             }
             if (!isAside)
                 outputs.Look();
+            keys.Look();
             // At the start, the first card may come at any moment.
             nextLook = Clock::now() + (outputs.HasCard() ? s_lookEach : std::chrono::milliseconds(0));
             if (!isShown && outputs.HasScreen()) {
@@ -137,6 +154,9 @@ int main(int argc, char** argv)
         }
         if (!isAside)
             outputs.Draw(int(std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - shown).count()));
+        keys.Read();
+        if (keys.WasPressed(KEY_F8) && OpenRecovery())
+            ::signal(SIGCHLD, SIG_IGN);
         pollfd sources[] { { socket, POLLIN, 0 }, { client, POLLIN, 0 } };
         if (::poll(sources, 2, 16) <= 0)
             continue;

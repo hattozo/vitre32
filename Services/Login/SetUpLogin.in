@@ -10,6 +10,10 @@
 #                                           followed by one of these:
 #   SetUpLogin kernel-messages hide|show|status   as root; the text before that (see
 #                                           KernelMessages, whose words "status" prints)
+#   SetUpLogin recovery on [IMPORT]|off|status   as root; System Recovery Options for when
+#                                           the computer can't start. Needs no login screen.
+#                                           "on-later" only makes it ready for the next
+#                                           initramfs.
 #   SetUpLogin renew-boot-screen            as root; after the login screen has changed
 # Everything takes effect with the next start of the computer.
 set -eu
@@ -131,12 +135,31 @@ make_places() {
 boot=$places/BootPictures
 share=/usr/local/share/Vitre32
 is_boot_on() { [ -e "$boot" ]; }
+recovery=$places/RecoveryPictures
+is_recovery_on() { [ -e "$recovery" ]; }
 
-# Fails if nothing has changed.
-make_boot_pictures() {
+find_edition() {
     settings=$share/Login/Vitre32/Settings.ini
     edition=$(sed -n '/^\[Shell\]/,/^\[/s/^Edition=//p' "$settings" 2>/dev/null | head -n 1)
     edition=${edition:-2000}
+}
+# Both fail if nothing has changed.
+make_recovery_pictures() { # [IMPORT]
+    find_edition
+    import=${1:-$share/Windows/$edition}
+    [ -z "${1:-}" ] || edition=$(basename "$1")
+    # Without the import that it was made from, the old one is better.
+    [ -d "$import" ] || ! is_recovery_on || return 1
+    if [ -r "$settings" ]; then set -- "$settings"; else set --; fi
+    "$programs/MakeRecovery" "$edition" "$import" @CMAKE_INSTALL_FULL_DATADIR@/Vitre32 "$recovery.next" "$@" >&2 || return 1
+    if is_recovery_on && cmp -s "$recovery" "$recovery.next"; then
+        rm -f "$recovery.next"
+        return 1
+    fi
+    mv "$recovery.next" "$recovery"
+}
+make_boot_pictures() {
+    find_edition
     fonts=$share/Windows/$edition/Fonts
     [ -d "$fonts" ] || fonts=@CMAKE_INSTALL_FULL_DATADIR@/Vitre32/Fonts
     if [ -r "$settings" ]; then set -- "$settings"; else set --; fi
@@ -161,22 +184,27 @@ make_initramfs() {
     else
         return 1
     fi
-    systemd-inhibit --what=shutdown:sleep --who=Vitre32 --why="The boot screen is being set up" "$@" >&2
+    systemd-inhibit --what=shutdown:sleep --who=Vitre32 --why="The initramfs is being made" "$@" >&2
 }
 remove_boot_files() {
-    rm -f "$boot" /etc/mkinitcpio.conf.d/vitre32.conf /etc/dracut.conf.d/vitre32.conf
+    rm -f "$boot"
+    is_recovery_on || remove_hooks
 }
-turn_boot_screen_on() {
+remove_hooks() { rm -f /etc/mkinitcpio.conf.d/vitre32.conf /etc/dracut.conf.d/vitre32.conf; }
+write_hooks() {
     if command -v mkinitcpio >/dev/null; then
         mkdir -p /etc/mkinitcpio.conf.d
-        printf '%s\n' '# From Vitre32: its boot screen' 'HOOKS+=(vitre32)' >/etc/mkinitcpio.conf.d/vitre32.conf
+        printf '%s\n' '# From Vitre32: its boot screen and recovery' 'HOOKS+=(vitre32)' >/etc/mkinitcpio.conf.d/vitre32.conf
     elif command -v dracut >/dev/null && ! command -v update-initramfs >/dev/null; then
         mkdir -p /etc/dracut.conf.d
-        printf '%s\n' '# From Vitre32: its boot screen' 'add_dracutmodules+=" vitre32 "' >/etc/dracut.conf.d/vitre32.conf
+        printf '%s\n' '# From Vitre32: its boot screen and recovery' 'add_dracutmodules+=" vitre32 "' >/etc/dracut.conf.d/vitre32.conf
     elif ! command -v update-initramfs >/dev/null; then
-        echo "SetUpLogin: no boot screen, as it is not known how this system makes its initramfs" >&2
+        echo "SetUpLogin: nothing has changed, as it is not known how this system makes its initramfs" >&2
         return 1
     fi
+}
+turn_boot_screen_on() {
+    write_hooks || return 1
     mkdir -p "$places"
     renew_artwork # which may have been without the pictures for it
     make_boot_pictures || is_boot_on || {
@@ -190,6 +218,28 @@ turn_boot_screen_on() {
         echo "SetUpLogin: the boot screen could not be turned on" >&2
         return 1
     }
+}
+turn_recovery_on() { # now|later [IMPORT]
+    write_hooks || return 1
+    mkdir -p "$places"
+    make_recovery_pictures "${2:-}" || is_recovery_on || {
+        is_boot_on || remove_hooks
+        return 1
+    }
+    [ "$1" = now ] || return 0
+    make_initramfs || {
+        rm -f "$recovery"
+        is_boot_on || remove_hooks
+        make_initramfs || true
+        echo "SetUpLogin: the recovery could not be turned on" >&2
+        return 1
+    }
+}
+turn_recovery_off() {
+    is_recovery_on || return 0
+    rm -f "$recovery"
+    is_boot_on || remove_hooks
+    make_initramfs || fail "the initramfs could not be made without the recovery"
 }
 # Without the boot screen, what the computer says at the start is worth to be seen again.
 change_messages() {
@@ -208,7 +258,10 @@ turn_boot_screen_off() {
 }
 # In the background, as this takes a while
 renew_boot_screen() {
-    if is_boot_on && make_boot_pictures; then
+    changed=
+    ! is_boot_on || ! make_boot_pictures || changed=1
+    ! is_recovery_on || ! make_recovery_pictures || changed=1
+    if [ -n "$changed" ]; then
         systemd-run --quiet --collect --unit=vitre32-make-initramfs "$programs/SetUpLogin" make-initramfs >&2 || make_initramfs || true
     fi
 }
@@ -230,6 +283,16 @@ boot-screen)
     *) set -- usage ;;
     esac
     ;;
+recovery)
+    case ${2:-} in
+    status)
+        if is_recovery_on; then echo on; else echo off; fi
+        exit
+        ;;
+    on | on-later | off) ;;
+    *) set -- usage ;;
+    esac
+    ;;
 kernel-messages)
     case ${2:-} in
     status) exec "$programs/KernelMessages" status ;;
@@ -240,9 +303,9 @@ kernel-messages)
 *) ;;
 esac
 case ${1:-} in
-enable | disable | update | boot-screen | kernel-messages | kernel-options | renew-boot-screen | make-initramfs) ;;
+enable | disable | update | boot-screen | recovery | kernel-messages | kernel-options | renew-boot-screen | make-initramfs) ;;
 *)
-    echo "usage: SetUpLogin status | enable [IMPORT [SETTINGS]] | disable | update | boot-screen on|off|status [hide|show] | kernel-messages hide|show|status" >&2
+    echo "usage: SetUpLogin status | enable [IMPORT [SETTINGS]] | disable | update | boot-screen on|off|status [hide|show] | recovery on|off|status | kernel-messages hide|show|status" >&2
     exit 2
     ;;
 esac
@@ -266,6 +329,14 @@ kernel-messages)
     change_messages "$2" || fail "the settings of the boot loader could not be changed"
     exit
     ;;
+recovery)
+    case $2 in
+    on) turn_recovery_on now "${3:-}" ;;
+    on-later) turn_recovery_on later "${3:-}" ;;
+    off) turn_recovery_off ;;
+    esac
+    exit
+    ;;
 boot-screen)
     if [ "$2" = off ]; then
         turn_boot_screen_off
@@ -278,14 +349,20 @@ boot-screen)
     ;;
 esac
 if [ "$1" = update ]; then
-    is_on || exit 0
+    if ! is_on; then
+        # The programs of the recovery may be other ones.
+        ! is_recovery_on || command -v mkinitcpio >/dev/null || make_initramfs || true
+        exit 0
+    fi
     make_user
     set_up_pam
     make_places
     renew_artwork
-    if is_boot_on; then
+    if is_boot_on || is_recovery_on; then
+        ! is_recovery_on || make_recovery_pictures || true
         # The program itself may be another one, too. pacman makes a new image anyway.
-        if command -v mkinitcpio >/dev/null; then make_boot_pictures || true; else make_boot_pictures || true && make_initramfs || true; fi
+        ! is_boot_on || make_boot_pictures || true
+        command -v mkinitcpio >/dev/null || make_initramfs || true
     fi
     exit 0
 fi

@@ -7,6 +7,9 @@
 #   vitre32 boot-screen on|off|status    whether the computer shows the boot screen of that
 #                                        version while it starts, which needs the login
 #                                        screen; asks for the password
+#   vitre32 recovery on|off|status       whether System Recovery Options (Startup Repair,
+#                                        System Restore and more) open when the computer
+#                                        can't start; asks for the password
 #   vitre32 kernel-messages hide|show|status   whether the kernel says something before
 #                                        that; changes the settings of the boot loader
 #   vitre32 import WINDOWS.ISO           takes artwork from an ISO
@@ -53,6 +56,24 @@ boot-screen)
         [ "$2" = off ] || [ "$("$programs/SetUpLogin" kernel-messages status)" = hidden ] ||
             echo "The kernel shows its messages before that. To hide them: vitre32 kernel-messages hide"
         ;;
+    *) usage ;;
+    esac
+    ;;
+recovery)
+    case ${2:-} in
+    status) exec "$programs/SetUpLogin" recovery status ;;
+    on)
+        data=${XDG_DATA_HOME:-$HOME/.local/share}/Vitre32/Windows
+        settings=${XDG_CONFIG_HOME:-$HOME/.config}/Vitre32/Settings.ini
+        edition=$(sed -n '/^\[Shell\]/,/^\[/s/^Edition=//p' "$settings" 2>/dev/null | head -n 1)
+        set -- recovery on
+        # The look of the login screen comes first, if that is there.
+        [ "$("$programs/SetUpLogin" status)" = on ] || [ ! -e "$data/${edition:-2000}/Manifest.ini" ] || set -- "$@" "$data/${edition:-2000}"
+        as_root "$programs/SetUpLogin" "$@"
+        echo "If the computer can't start, System Recovery Options open."
+        echo "To see them at any time: press F8 while the boot screen begins, or add vitre32.recovery=1 to the options of the kernel in the menu of the boot loader."
+        ;;
+    off) as_root "$programs/SetUpLogin" recovery off ;;
     *) usage ;;
     esac
     ;;

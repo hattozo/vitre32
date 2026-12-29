@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Pictures.h"
 
+#include <LibVitreCore/ConfigFile.h>
+
+#include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <sstream>
@@ -15,6 +18,18 @@ namespace Vitre::Boot {
 static constexpr char s_magic[] = "Vitre32 boot screen 1";
 static constexpr int s_largest = 40000;
 static constexpr std::size_t s_mostPoints = 32 << 20;
+
+void Pictures::ReadModes(std::filesystem::path const& path)
+{
+    // [Monitor DP-2] Mode=1920x1080@200000
+    std::string const start = "Monitor ";
+    auto const settings = ConfigFile::Load(path).value_or(ConfigFile {});
+    for (auto const& group : settings.Sections()) {
+        Mode mode;
+        if (group.starts_with(start) && group.find(' ', start.size()) == std::string::npos && std::sscanf(settings.Get(group, "Mode").value_or("").c_str(), "%dx%d@%d", &mode.width, &mode.height, &mode.refresh) == 3)
+            modes[group.substr(start.size())] = mode;
+    }
+}
 
 std::optional<Pictures> Pictures::Read(std::filesystem::path const& path)
 {

@@ -38,6 +38,9 @@ struct Pictures {
         return it == pictures.end() ? nullptr : &it->second;
     }
 
+    // Those of the session, from its settings
+    void ReadModes(std::filesystem::path const& settings);
+
     static std::optional<Pictures> Read(std::filesystem::path const&);
     bool Write(std::filesystem::path const&) const;
 };
