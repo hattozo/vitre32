@@ -1583,7 +1583,7 @@ private Q_SLOTS:
         // Stands in for the sound system's player.
         Write("bin/pw-play", "#!/bin/sh\necho \"$@\" >> \"$BEEPS\"\n");
         QVERIFY(QFile::setPermissions(Path("bin/pw-play"), QFileDevice::ReadOwner | QFileDevice::ExeOwner));
-        auto const before = qgetenv("PATH");
+        auto const restore = qScopeGuard([before = qgetenv("PATH")] { qputenv("PATH", before); });
         qputenv("PATH", Path("bin").toUtf8());
         qputenv("BEEPS", Path("beeps").toUtf8());
         for (int i = 0; i < 5; ++i)
@@ -1591,7 +1591,6 @@ private Q_SLOTS:
         QTRY_VERIFY(Read("beeps").endsWith("Beep.wav\n"));
         QTest::qWait(100);
         QCOMPARE(Read("beeps").count('\n'), 1);
-        qputenv("PATH", before);
     }
 
     void trashCanRestoresAndDeletes()

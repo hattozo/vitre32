@@ -2,6 +2,7 @@
 #include "ProcessList.h"
 
 #include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <cstdio>
 #include <fcntl.h>
@@ -36,6 +37,34 @@ static std::string const& UserName(uid_t id)
         it->second = user ? user->pw_name : std::to_string(id);
     }
     return it->second;
+}
+
+std::string ProcessName(std::string const& kernel, std::string const& arguments, std::string const& program)
+{
+    auto const nameOf = [](std::string_view path, char const* separators = "/") { return std::string(path.substr(path.find_last_of(separators) + 1)); };
+    auto const first = arguments.substr(0, arguments.find('\0'));
+    // Wine puts the program of Windows there, some with all of its arguments in one.
+    for (std::size_t at = 0; at + 4 <= first.size(); ++at) {
+        static constexpr std::string_view ending = ".exe";
+        bool const isEnd = at + 4 == first.size() || first[at + 4] == ' ' || first[at + 4] == '"';
+        if (isEnd && std::equal(ending.begin(), ending.end(), first.begin() + std::ptrdiff_t(at), [](char a, char b) { return a == std::tolower(static_cast<unsigned char>(b)); }))
+            return nameOf(std::string_view(first).substr(0, at + 4), "/\\");
+    }
+    // The kernel cuts names after 15 characters. For a script, the first argument is what runs it.
+    for (std::size_t begin = 0, i = 0; i < 3 && begin < arguments.size(); ++i) {
+        auto const end = std::min(arguments.find('\0', begin), arguments.size());
+        if (auto name = nameOf(std::string_view(arguments).substr(begin, end - begin)); !kernel.empty() && name.starts_with(kernel) && (name == kernel || kernel.size() == 15))
+            return name;
+        begin = end + 1;
+    }
+    // A program can call its first thread as it likes, and many say "Main".
+    auto name = nameOf(program);
+    if (auto const at = name.rfind(" (deleted)"); at != std::string::npos)
+        name.resize(at);
+    // These run other programs, which have told the kernel their name.
+    if (name.empty() || name.starts_with("wine") || name.starts_with("ld-") || name.starts_with("qemu-") || kernel.starts_with('('))
+        return kernel;
+    return name;
 }
 
 std::vector<ProcessInfo> ReadProcesses()
@@ -84,12 +113,9 @@ std::vector<ProcessInfo> ReadProcesses()
         process.command = ReadFile(directory + "/cmdline");
         while (!process.command.empty() && process.command.back() == '\0')
             process.command.pop_back();
-        // The kernel cuts names after 15 characters.
-        if (process.name.size() == 15) {
-            auto const program = process.command.substr(0, process.command.find('\0'));
-            if (auto const name = program.substr(program.rfind('/') + 1); name.starts_with(process.name))
-                process.name = name;
-        }
+        std::error_code unknown; // others' programs can't be read
+        auto const program = std::filesystem::read_symlink(directory + "/exe", unknown);
+        process.name = ProcessName(process.name, process.command, program.string());
         std::replace(process.command.begin(), process.command.end(), '\0', ' ');
         processes.push_back(std::move(process));
     }

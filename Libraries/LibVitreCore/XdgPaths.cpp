@@ -112,6 +112,9 @@ std::vector<fs::path> ResourceDirs()
     if (auto dir = AbsoluteFromEnv("VITRE_RES_DIR"))
         dirs.push_back(*dir);
     dirs.push_back(DataHome() / "Vitre32");
+    // Tests must not pass only because Vitre32 is installed, too.
+    if (std::getenv("VITRE_TEST_NOT_INSTALLED"))
+        return dirs;
     for (auto const& dir : DataDirs())
         dirs.push_back(dir / "Vitre32");
     dirs.emplace_back(VITRE_RES_INSTALL_DIR);

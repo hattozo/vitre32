@@ -73,7 +73,7 @@ set_tests_properties(TestFileManagerSeven PROPERTIES TIMEOUT 60
 # Windows XP with a classic scheme, which needs no style: its bars, panes and views
 add_test(NAME TestFileManagerXp COMMAND TestFileManager)
 set_tests_properties(TestFileManagerXp PROPERTIES TIMEOUT 90
-    ENVIRONMENT "VITRE_RES_DIR=${CMAKE_CURRENT_SOURCE_DIR}/Data/Vitre32;VITRE_TEST_EDITION=XP;VITRE_TEST_IMPORT=${CMAKE_CURRENT_SOURCE_DIR}/Data/Imported;VITRE_SCHEME=Windows Standard;QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORMTHEME=vitre32;QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins")
+    ENVIRONMENT "VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;VITRE_TEST_EDITION=XP;VITRE_TEST_IMPORT=${CMAKE_CURRENT_SOURCE_DIR}/Data/Imported;VITRE_SCHEME=Windows Standard;QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORMTHEME=vitre32;QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins")
 
 find_package(Qt6 REQUIRED COMPONENTS PrintSupport)
 set(notepad "${PROJECT_SOURCE_DIR}/Applications/Notepad")
@@ -437,6 +437,9 @@ get_property(tests DIRECTORY PROPERTY TESTS)
 foreach(name IN LISTS tests)
     set_property(TEST ${name} APPEND PROPERTY ENVIRONMENT "XDG_DATA_HOME=${CMAKE_CURRENT_BINARY_DIR}/NoData")
     set_property(TEST ${name} APPEND PROPERTY ENVIRONMENT "XDG_DATA_DIRS=/usr/share") # not an import for all users
+    if(NOT name STREQUAL "TestCore") # which looks for these directories
+        set_property(TEST ${name} APPEND PROPERTY ENVIRONMENT "VITRE_TEST_NOT_INSTALLED=1")
+    endif()
     # Some set an environment of their own, but none may look through the real disks.
     set_property(TEST ${name} APPEND PROPERTY ENVIRONMENT "VITRE_NO_INDEX=1")
     set_property(TEST ${name} APPEND PROPERTY ENVIRONMENT_MODIFICATION "FONTCONFIG_FILE=unset:")

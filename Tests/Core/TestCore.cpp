@@ -345,6 +345,27 @@ TEST(PtyReportsFailures)
     CHECK(!PortablePty::Spawn(options, error));
 }
 
+#ifdef __linux__
+TEST(ProcessesHaveTheirPrograms)
+{
+    using namespace std::string_literals;
+    // A thread named "Main", in Wine and elsewhere
+    CHECK(ProcessName("Main", "/home/me/versions/RobloxStudioBeta.exe"s, "/opt/wine/lib/wine-preloader") == "RobloxStudioBeta.exe");
+    CHECK(ProcessName("CrBrowserMain", "C:\\Program Files (x86)\\Edge\\msedgewebview2.EXE --a=b.exe"s, "/opt/wine/lib/wine-preloader") == "msedgewebview2.EXE");
+    CHECK(ProcessName("main", "/x/StudioMCP.exe\0--stdio"s, "/opt/bin/wine") == "StudioMCP.exe");
+    CHECK(ProcessName("Main", "/usr/bin/mocktail"s, "/usr/bin/mocktail") == "mocktail");
+    CHECK(ProcessName("MainThread", "node\0x.js"s, "/usr/bin/node (deleted)") == "node");
+    // Scripts, links and names that are too long
+    CHECK(ProcessName("xdg-open", "/bin/sh\0/usr/bin/xdg-open\0x"s, "/usr/bin/bash") == "xdg-open");
+    CHECK(ProcessName("pipewire-pulse", "/usr/bin/pipewire-pulse"s, "/usr/bin/pipewire") == "pipewire-pulse");
+    CHECK(ProcessName("a-very-long-nam", "/usr/bin/a-very-long-name"s, "") == "a-very-long-name");
+    // The kernel's own, and those of others
+    CHECK(ProcessName("kworker/0:1", "", "") == "kworker/0:1");
+    CHECK(ProcessName("(sd-pam)", "(sd-pam)"s, "/usr/lib/systemd/systemd-executor") == "(sd-pam)");
+    CHECK(ProcessName("cupsd", "/usr/bin/cupsd\0-l"s, "") == "cupsd");
+}
+#endif
+
 TEST(ProcessesAreListed)
 {
     // Something with a strange name

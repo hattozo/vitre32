@@ -4,6 +4,7 @@
 #include "MineField.h"
 
 #include <LibVitreCore/Sound.h>
+#include <LibVitreCore/XdgPaths.h>
 #include <LibVitreShell/Banner.h>
 #include <LibVitreShell/HelpMenu.h>
 
@@ -196,7 +197,7 @@ public:
         m_time.start();
         connect(&m_clock, &QTimer::timeout, this, [this] {
             m_seconds = std::min(m_seconds + 1, 999);
-            Beep("SystemDefault");
+            Play("ClassicTick");
             update();
         });
         m_clock.setInterval(1000);
@@ -369,13 +370,14 @@ protected:
         if (wasReady && m_field.GetState() != MineField::State::Ready) {
             m_seconds = 1;
             m_clock.start();
+            Play("ClassicTick");
         }
         m_face = CurrentFace();
         update();
         if (m_field.IsOver() && !wasOver) {
             m_clock.stop();
             bool const won = m_field.GetState() == MineField::State::Won;
-            Beep(won ? "SystemAsterisk" : "SystemHand");
+            Play(won ? "ClassicWin" : "ClassicLose");
             GameSound(won ? "MinesWin" : "MinesLose");
             m_endedAt = m_time.elapsed();
             AnimateFor(won ? ScanTime + DisarmTime : FirstTrip + TripTime + NextTrip * (m_field.Width() + m_field.Height()));
@@ -652,10 +654,13 @@ private:
             return square.mark == Mark::Question ? DownQuestion : Open;
         return square.mark == Mark::Flag ? Flag : square.mark == Mark::Question ? Question : Closed;
     }
-    void Beep(char const* event) const
+    // Those before Vista, which are in the program itself: silent without an import
+    void Play(char const* name) const
     {
-        if (m_withSound)
-            Sound::Play(event);
+        if (!m_withSound)
+            return;
+        if (auto const file = XdgPaths::FindResource(std::string("Sounds/Games/") + name + ".wav"))
+            Sound::PlayFile(*file);
     }
 
     MineField m_field;

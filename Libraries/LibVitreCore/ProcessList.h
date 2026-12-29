@@ -26,4 +26,8 @@ struct ProcessInfo {
 // ProcessListPs.cpp asks ps(1) everywhere else.
 std::vector<ProcessInfo> ReadProcesses();
 
+// The name of a program's file, by what the kernel calls it, its arguments (separated by
+// null characters) and its file, if that is known. Only for ProcessListLinux.cpp and tests.
+std::string ProcessName(std::string const& kernel, std::string const& arguments, std::string const& program);
+
 }
