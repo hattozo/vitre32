@@ -220,7 +220,8 @@ TEST(WindowMaximizesAndResizes)
 }
 
 // Wine's way of locking the pointer: put it back after every move. Games hide it, and
-// programs such as editors of 3D scenes leave it visible.
+// for other programs Wine only does so for the moment in which it puts it back, as X11 does
+// nothing otherwise (Xwayland needs that).
 static void TurnTheCamera(bool isHidden, bool hasPen = false)
 {
     // A pen tells where it is and not how far it went, and is no nearer to an edge for it.
@@ -245,6 +246,13 @@ static void TurnTheCamera(bool isHidden, bool hasPen = false)
     xcb_poly_fill_rectangle(x11.connection, pixmap, gc, 1, &all);
     auto const cursor = xcb_generate_id(x11.connection);
     xcb_create_cursor(x11.connection, cursor, pixmap, pixmap, 0xffff, 0, 0, 0, 0, 0, 0, 0);
+    std::uint32_t const none = 0;
+    xcb_change_gc(x11.connection, gc, XCB_GC_FOREGROUND, &none);
+    auto const nothing = xcb_generate_id(x11.connection);
+    xcb_create_pixmap(x11.connection, 1, nothing, x11.screen->root, 16, 16);
+    xcb_poly_fill_rectangle(x11.connection, nothing, gc, 1, &all);
+    auto const hidden = xcb_generate_id(x11.connection);
+    xcb_create_cursor(x11.connection, hidden, nothing, nothing, 0, 0, 0, 0, 0, 0, 0, 0);
     std::uint32_t const values[] = { XCB_EVENT_MASK_BUTTON_PRESS | XCB_EVENT_MASK_BUTTON_RELEASE | XCB_EVENT_MASK_POINTER_MOTION | XCB_EVENT_MASK_STRUCTURE_NOTIFY, cursor };
     xcb_change_window_attributes(x11.connection, window, XCB_CW_EVENT_MASK | XCB_CW_CURSOR, values);
     auto const settle = [&] { std::free(xcb_get_input_focus_reply(x11.connection, xcb_get_input_focus(x11.connection), nullptr)); };
@@ -259,7 +267,11 @@ static void TurnTheCamera(bool isHidden, bool hasPen = false)
     else
         client.Button(BTN_RIGHT, true); // the window gets no other events until it is released
     // On the whole screen, as Wine does
-    auto const center = [&] { xcb_warp_pointer(x11.connection, x11.screen->root, x11.screen->root, 0, 0, 0, 0, X + 150, Y + 100); };
+    auto const center = [&] {
+        xcb_change_window_attributes(x11.connection, window, XCB_CW_CURSOR, &hidden);
+        xcb_warp_pointer(x11.connection, x11.screen->root, x11.screen->root, 0, 0, 0, 0, X + 150, Y + 100);
+        xcb_change_window_attributes(x11.connection, window, XCB_CW_CURSOR, &cursor);
+    };
     center();
     settle();
     ::usleep(200000);
@@ -297,6 +309,62 @@ static void TurnTheCamera(bool isHidden, bool hasPen = false)
         }));
     }
     hasPen ? tell("button " + std::to_string(BTN_STYLUS) + " 0") : client.Button(BTN_RIGHT, false);
+}
+
+static double PlaceIn(X11 const& x11, xcb_window_t window)
+{
+    auto* reply = xcb_query_pointer_reply(x11.connection, xcb_query_pointer(x11.connection, window), nullptr);
+    double const x = reply ? reply->win_x : -1;
+    std::free(reply);
+    return x;
+}
+
+// Wine's ClipCursor: the pointer has to stay in a small window that nobody sees, for Roblox
+// Studio at a single point. Xwayland only speaks of the whole window, so what was seen went on
+// while the program thought that the pointer was still where it had been.
+TEST(StaysWhereAProgramKeepsIt)
+{
+    Client client;
+    client.StartInput();
+    WaitForEmptyDesktop(client);
+    X11 x11;
+    auto const window = x11.Create("Clip", Green, 0, 0, 300, 200, false);
+    CHECK(WaitForPixel(client, x11, X + 150, Y + 100, Green));
+    auto const other = xcb_connect(nullptr, nullptr); // another program, as the wineserver is
+    auto const inside = xcb_generate_id(other);
+    std::uint32_t const values[] = { 1, XCB_EVENT_MASK_POINTER_MOTION };
+    auto const clip = [&](int x, int y, int width, int height) {
+        std::uint32_t const place[] = { std::uint32_t(x), std::uint32_t(y), std::uint32_t(width), std::uint32_t(height) };
+        xcb_configure_window(other, inside, XCB_CONFIG_WINDOW_X | XCB_CONFIG_WINDOW_Y | XCB_CONFIG_WINDOW_WIDTH | XCB_CONFIG_WINDOW_HEIGHT, place);
+        xcb_map_window(other, inside);
+        std::free(xcb_grab_pointer_reply(other, xcb_grab_pointer(other, false, inside, XCB_EVENT_MASK_POINTER_MOTION | XCB_EVENT_MASK_BUTTON_RELEASE, XCB_GRAB_MODE_ASYNC, XCB_GRAB_MODE_ASYNC, inside, XCB_NONE, XCB_CURRENT_TIME), nullptr));
+        ::usleep(50000);
+    };
+    xcb_create_window(other, XCB_COPY_FROM_PARENT, inside, x11.screen->root, 0, 0, 1, 1, 0, XCB_WINDOW_CLASS_INPUT_ONLY, XCB_COPY_FROM_PARENT, XCB_CW_OVERRIDE_REDIRECT | XCB_CW_EVENT_MASK, values);
+    client.MovePointer(X + 150, Y + 100);
+    clip(X + 150, Y + 100, 1, 1);
+    for (int i = 0; i < 100; ++i)
+        client.MovePointerBy(1.6, 0.4);
+    client.Sync();
+    ::usleep(50000);
+    CHECK(PlaceIn(x11, window) == 150);
+    // Free again, it goes on from there and not from where it would have been.
+    xcb_ungrab_pointer(other, XCB_CURRENT_TIME);
+    xcb_flush(other);
+    ::usleep(50000);
+    client.MovePointerBy(10, 0);
+    CHECK(client.WaitFor([&] { return PlaceIn(x11, window) == 160; }));
+    // A larger one: only its edges stop it.
+    clip(X + 100, Y + 50, 100, 80);
+    client.MovePointerBy(500, 0);
+    client.Sync();
+    ::usleep(50000);
+    CHECK(PlaceIn(x11, window) == 199);
+    // One who is gone keeps nothing.
+    xcb_disconnect(other);
+    ::usleep(100000);
+    client.MovePointerBy(50, 0);
+    CHECK(client.WaitFor([&] { return PlaceIn(x11, window) == 249; }));
 }
 
 // An editor that puts the pointer back once for each picture that it draws, and Wine as
@@ -354,15 +422,7 @@ TEST(EditorsThatDrawSlowlyTurnTheCamera)
     client.Button(BTN_RIGHT, false);
 }
 
-static double PlaceIn(X11 const& x11, xcb_window_t window)
-{
-    auto* reply = xcb_query_pointer_reply(x11.connection, xcb_query_pointer(x11.connection, window), nullptr);
-    double const x = reply ? reply->win_x : -1;
-    std::free(reply);
-    return x;
-}
-
-// An answer of X that came just as a button was let go was lost once, and then no drag went anywhere.
+// Once, something was lost after many quick drags, and then none went anywhere.
 TEST(ManyDragsAllMove)
 {
     Client client;
@@ -417,7 +477,8 @@ static void TurnSlowly(bool isHidden)
     for (int i = 0; i < 150; ++i) {
         client.MovePointerBy(0.8, 0);
         ::usleep(1000);
-        if (double const x = PlaceIn(x11, window); x != 150) {
+        // Once for each picture, as programs do
+        if (double const x = PlaceIn(x11, window); i % 16 == 15 && x != 150) {
             moved += x - 150;
             // Wine hides it for the moment in which it does this.
             xcb_change_window_attributes(x11.connection, window, XCB_CW_CURSOR, &hidden);

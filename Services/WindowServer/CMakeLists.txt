@@ -45,7 +45,7 @@ add_executable(WindowServer
     Wireframe.cpp
     XdgToplevel.cpp
     XClipboard.cpp
-    XPointer.cpp
+    XConfinement.cpp
     Xwayland.cpp)
 target_compile_definitions(WindowServer PRIVATE WLR_USE_UNSTABLE)
 target_link_libraries(WindowServer PRIVATE LibVitreCore LibVitreFont LibVitreTheme PkgConfig::Wlroots PkgConfig::WindowServerDeps)

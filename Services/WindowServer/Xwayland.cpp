@@ -769,7 +769,7 @@ Xwayland::Xwayland(Server& server, wlr_xwayland* xwayland, std::function<void()>
     m_readyListener.Connect(xwayland->events.ready, [this, ready = std::move(ready)](void*) {
         m_ready = true;
         WindowShape::Start(m_xwayland);
-        m_server.GetInput().StartXPointer(m_xwayland->display_name);
+        m_server.GetInput().StartXConfinement(m_xwayland->display_name);
         AllowRoot(m_xwayland->display_name);
         m_clipboard = std::make_unique<XClipboard>(wl_display_get_event_loop(m_server.Display()), m_xwayland, m_server.GetInput().Seat());
         s_clipboard = m_clipboard.get();

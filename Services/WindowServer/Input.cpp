@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Input.h"
 
-#include "XPointer.h"
+#include "XConfinement.h"
 
 #include "GlassSheet.h"
 #include "LayerSurface.h"
@@ -55,18 +55,9 @@ Input::Input(Server& server)
         double dy = event->delta_y;
         if (!Moved(*event, dx, dy))
             return;
-        bool const isFree = m_xPointer && !m_constraint && m_grab == Grab::None;
-        if (isFree) {
-            auto const owed = std::exchange(m_owed, {});
-            dx += owed.x;
-            dy += owed.y;
-        }
-        if (isFree && m_xPointer->Hold({ dx, dy }, event->time_msec))
-            return;
+        Confine(dx, dy);
         wlr_cursor_move(m_cursor, &event->pointer->base, dx, dy);
         Motion(event->time_msec);
-        if (isFree)
-            m_xPointer->Moved();
         m_textCursor.Update();
     });
     m_motionAbsolute.Connect(m_cursor->events.motion_absolute, [this](void* data) {
@@ -209,7 +200,11 @@ void Input::MoveTo(double x, double y, std::uint32_t time)
     double dy = y - before.second;
     if (!Moved({ .pointer = nullptr, .time_msec = time, .delta_x = dx, .delta_y = dy, .unaccel_dx = dx, .unaccel_dy = dy }, dx, dy))
         return;
-    if (m_constraint)
+    if (!m_constraint) {
+        dx = x - m_cursor->x;
+        dy = y - m_cursor->y;
+    }
+    if (Confine(dx, dy) || m_constraint)
         wlr_cursor_move(m_cursor, nullptr, dx, dy);
     else
         wlr_cursor_warp_closest(m_cursor, nullptr, x, y);
@@ -217,20 +212,19 @@ void Input::MoveTo(double x, double y, std::uint32_t time)
     m_textCursor.Update();
 }
 
-// Programs of X11 that hold the pointer in its place want to know how far it goes, not where
-// it is: see XPointer.
+// Programs of X11 that hold the pointer in its place want to know how far a pen goes, not
+// where it is.
 void Input::DragTo(double x, double y, double beforeX, double beforeY, std::uint32_t time)
 {
-    if (!m_xPointer || m_constraint || m_grab != Grab::None || m_seat->drag) {
+    if (m_constraint) {
+        m_absolute = std::pair { beforeX, beforeY };
         MoveTo(x, y, time);
-        return;
+    } else if (m_isPutBack) {
+        m_absolute.reset();
+        MoveTo(m_cursor->x + x - beforeX, m_cursor->y + y - beforeY, time);
+    } else {
+        MoveTo(x, y, time);
     }
-    auto const rest = m_xPointer->Rest();
-    XPointer::Place const by = m_xPointer->IsHeld() ? XPointer::Place { x - beforeX, y - beforeY } : XPointer::Place { x - m_cursor->x - rest.x, y - m_cursor->y - rest.y };
-    if (m_xPointer->Hold(by, time))
-        return;
-    MoveTo(m_cursor->x + by.x, m_cursor->y + by.y, time);
-    m_xPointer->Moved();
 }
 
 // As if somebody had pressed these keys
@@ -1014,9 +1008,8 @@ bool Input::Moved(wlr_pointer_motion_event const& event, double& dx, double& dy)
     if (m_constraint && m_constraint->type == WLR_POINTER_CONSTRAINT_V1_LOCKED && IsOfX11(m_constraint->surface)) {
         // X only knows whole pixels, and forgets the rest each time that a program puts the pointer
         // back. A slow mouse would never get anywhere then.
-        auto const owed = std::exchange(m_owed, {});
-        m_rest.x += dx + owed.x;
-        m_rest.y += dy + owed.y;
+        m_rest.x += dx;
+        m_rest.y += dy;
         relativeX = std::floor(m_rest.x);
         relativeY = std::floor(m_rest.y);
         m_rest.x -= relativeX;
@@ -1082,9 +1075,10 @@ void Input::EndConstraint()
         double const y = isOfX11 ? std::floor(hint.y) + m_rest.y : hint.y;
         wlr_cursor_warp(m_cursor, nullptr, m_cursor->x - m_seat->pointer_state.sx + x, m_cursor->y - m_seat->pointer_state.sy + y);
         wlr_seat_pointer_warp(m_seat, x, y);
-        if (m_xPointer)
-            m_xPointer->Warped();
+        m_isPutBack = m_seat->pointer_state.button_count > 0;
     }
+    if (m_xConfinement)
+        m_xConfinement->Hurry();
     // Harmless if it is being destroyed. If not, it may be now.
     wlr_pointer_constraint_v1_send_deactivated(constraint);
 }
@@ -1216,37 +1210,42 @@ void Input::Motion(std::uint32_t time)
         SetCursor(toplevel && IsInHanging(*toplevel) ? "wait" : CursorForEdges(hit.edges));
 }
 
-void Input::StartXPointer(char const* display)
+void Input::StartXConfinement(char const* display)
 {
-    m_xPointer = std::make_unique<XPointer>(
-        wl_display_get_event_loop(m_server.Display()), m_seat, display,
-        [this](XPointer::Place by, std::uint32_t time) {
-            // It came before the lock, and is made after it.
-            if (m_constraint) {
-                m_owed.x += by.x;
-                m_owed.y += by.y;
-                return;
-            }
-            wlr_cursor_move(m_cursor, nullptr, by.x, by.y);
-            Motion(time);
-            wlr_seat_pointer_notify_frame(m_seat);
+    m_xConfinement = std::make_unique<XConfinement>(wl_display_get_event_loop(m_server.Display()), display, [this] {
+        double x = 0;
+        double y = 0;
+        // X has put its own pointer there already, so the window needs no event.
+        if (Confine(x, y) && (x != 0 || y != 0)) {
+            wlr_cursor_warp(m_cursor, nullptr, m_cursor->x + x, m_cursor->y + y);
+            wlr_seat_pointer_warp(m_seat, m_seat->pointer_state.sx + x, m_seat->pointer_state.sy + y);
             m_textCursor.Update();
-            m_xPointer->Moved();
-        },
-        [this](XPointer::Place by) {
-            wlr_cursor_warp(m_cursor, nullptr, m_cursor->x + by.x, m_cursor->y + by.y);
-            // The window has moved it itself, and needs no event.
-            wlr_seat_pointer_warp(m_seat, m_seat->pointer_state.sx + by.x, m_seat->pointer_state.sy + by.y);
-            m_textCursor.Update();
-        });
+        }
+    });
+}
+
+// Where a program of X11 keeps the pointer, it goes no further. True if one does.
+bool Input::Confine(double& dx, double& dy)
+{
+    auto const* surface = m_seat->pointer_state.focused_surface;
+    auto const* window = m_xConfinement && m_xConfinement->Area() && m_grab == Grab::None && !m_seat->drag && surface ? wlr_xwayland_surface_try_from_wlr_surface(m_seat->pointer_state.focused_surface) : nullptr;
+    if (!window)
+        return false;
+    auto const& area = *m_xConfinement->Area();
+    double const x = window->x + m_seat->pointer_state.sx;
+    double const y = window->y + m_seat->pointer_state.sy;
+    auto const within = [](double value, int from, int size) { return std::clamp(value, double(from), double(from + std::max(size, 1) - 1)); };
+    dx = within(x + dx, area.x, area.width) - x;
+    dy = within(y + dy, area.y, area.height) - y;
+    m_isPutBack = true;
+    m_xConfinement->Hurry();
+    return true;
 }
 
 void Input::ButtonEvent(wlr_pointer_button_event const& original)
 {
     m_server.NotifyActivity();
-    if (m_xPointer)
-        m_xPointer->Finish();
-    m_owed = {};
+    m_isPutBack = false;
     // For all devices, also those that libinput does not know. A button that is
     // down must be released as the same one.
     if (m_buttonsDown.empty())

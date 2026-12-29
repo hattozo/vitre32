@@ -34,11 +34,11 @@ namespace Vitre {
 //   Super+L                         lock the screen
 //   Super+Shift+S                   copy a part of the screen
 //   Super+drag                      move a window, or resize it with the right button
-class XPointer;
+class XConfinement;
 
 class Input {
 public:
-    void StartXPointer(char const* display); // once Xwayland is ready
+    void StartXConfinement(char const* display); // once Xwayland is ready
     explicit Input(Server&);
     ~Input();
     Input(Input const&) = delete;
@@ -121,6 +121,7 @@ private:
     void MoveBy(wlr_input_device*, double dx, double dy, std::uint32_t time);
     void MoveTo(double x, double y, std::uint32_t time);
     // With a button held, coming from where it should have been before
+    bool Confine(double& dx, double& dy);
     void DragTo(double x, double y, double beforeX, double beforeY, std::uint32_t time);
     void TypeShortcut(std::uint32_t modifiers, xkb_keysym_t); // in the window that has the keyboard
     // A device moved, which a game may want to know without the pointer moving.
@@ -236,8 +237,8 @@ private:
     // Games lock the pointer while they turn the camera, or keep it inside of
     // their window. This one applies now.
     wlr_relative_pointer_manager_v1* m_relativePointers;
-    std::unique_ptr<XPointer> m_xPointer; // null without Xwayland
-    struct { double x { 0 }, y { 0 }; } m_owed; // moves that had to wait for the end of a lock
+    std::unique_ptr<XConfinement> m_xConfinement; // null without Xwayland
+    bool m_isPutBack { false }; // by a program of X11, since a button is held
     struct { double x { 0 }, y { 0 }; } m_rest; // what a program of X11 that locks the pointer hasn't been told: less than a pixel
     wlr_pointer_constraints_v1* m_constraints;
     wlr_pointer_constraint_v1* m_constraint { nullptr };

@@ -8,7 +8,6 @@
 #include "SessionLock.h"
 #include "ShellProtocol.h"
 #include "Toplevel.h"
-#include "XPointer.h"
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/DesktopEntry.h>
@@ -925,8 +924,7 @@ void Tablets::MouseButton(Tool& tool, std::uint32_t button, bool down, std::uint
         m_input.DragTo(tool.penX, tool.penY, std::exchange(tool.toldX, tool.penX), std::exchange(tool.toldY, tool.penY), time);
         wlr_seat_pointer_notify_frame(m_input.m_seat);
     }
-    if (m_input.m_xPointer)
-        m_input.m_xPointer->Finish();
+    m_input.m_isPutBack = false;
     if (down && tool.asMouse.size() == 1)
         Grip(tool, m_input.m_cursor->x, m_input.m_cursor->y, tool.hand);
     wlr_pointer_button_event event {};
