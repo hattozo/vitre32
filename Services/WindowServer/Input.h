@@ -237,6 +237,7 @@ private:
     wlr_relative_pointer_manager_v1* m_relativePointers;
     std::unique_ptr<XPointer> m_xPointer; // null without Xwayland
     struct { double x { 0 }, y { 0 }; } m_owed; // moves that had to wait for the end of a lock
+    struct { double x { 0 }, y { 0 }; } m_rest; // what a program of X11 that locks the pointer hasn't been told: less than a pixel
     wlr_pointer_constraints_v1* m_constraints;
     wlr_pointer_constraint_v1* m_constraint { nullptr };
     // Where the last absolute device is, since a locked pointer does not follow.

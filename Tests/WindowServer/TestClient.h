@@ -391,9 +391,9 @@ struct Client {
         Sync();
     }
     // As a real mouse does, unlike the above.
-    void MovePointerBy(int dx, int dy)
+    void MovePointerBy(double dx, double dy)
     {
-        zwlr_virtual_pointer_v1_motion(pointer, time += 10, wl_fixed_from_int(dx), wl_fixed_from_int(dy));
+        zwlr_virtual_pointer_v1_motion(pointer, time += 10, wl_fixed_from_double(dx), wl_fixed_from_double(dy));
         zwlr_virtual_pointer_v1_frame(pointer);
         Sync();
     }

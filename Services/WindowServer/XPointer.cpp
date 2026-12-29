@@ -146,7 +146,9 @@ bool XPointer::Hold(Place by, std::uint32_t time)
         return false;
     }
     m_waiting.push_back({ by, time });
-    if (!m_question)
+    if (m_question)
+        Read(); // xcb may have the answer already, which nothing else would tell
+    if (!m_question && !m_waiting.empty())
         Ask();
     return true;
 }
@@ -154,6 +156,10 @@ bool XPointer::Hold(Place by, std::uint32_t time)
 // A new drag, or none
 void XPointer::Begin(std::uint32_t window)
 {
+    // While xcb sends something, it also reads what has come: the event loop would never hear of an
+    // answer that arrives then, and all moves would wait for it for ever.
+    if (m_question)
+        xcb_discard_reply(m_connection, std::exchange(m_question, 0));
     m_window = window;
     m_isHeld = false;
     m_quiet = 0;

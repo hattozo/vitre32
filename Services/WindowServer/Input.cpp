@@ -1005,10 +1005,25 @@ static char const* CursorForEdges(std::uint32_t edges)
     }
 }
 
+static bool IsOfX11(wlr_surface* surface) { return wlr_xwayland_surface_try_from_wlr_surface(surface); }
+
 bool Input::Moved(wlr_pointer_motion_event const& event, double& dx, double& dy)
 {
+    double relativeX = dx;
+    double relativeY = dy;
+    if (m_constraint && m_constraint->type == WLR_POINTER_CONSTRAINT_V1_LOCKED && IsOfX11(m_constraint->surface)) {
+        // X only knows whole pixels, and forgets the rest each time that a program puts the pointer
+        // back. A slow mouse would never get anywhere then.
+        auto const owed = std::exchange(m_owed, {});
+        m_rest.x += dx + owed.x;
+        m_rest.y += dy + owed.y;
+        relativeX = std::floor(m_rest.x);
+        relativeY = std::floor(m_rest.y);
+        m_rest.x -= relativeX;
+        m_rest.y -= relativeY;
+    }
     wlr_relative_pointer_manager_v1_send_relative_motion(m_relativePointers, m_seat, std::uint64_t(event.time_msec) * 1000,
-        event.delta_x, event.delta_y, event.unaccel_dx, event.unaccel_dy);
+        relativeX, relativeY, event.unaccel_dx, event.unaccel_dy);
     if (!m_constraint)
         UpdateConstraint(); // the pointer may have reached its region
     if (!m_constraint || m_grab != Grab::None)
@@ -1047,6 +1062,8 @@ void Input::UpdateConstraint()
         return;
     m_constraint = wanted;
     m_constraintDestroy.Connect(wanted->events.destroy, [this](void*) { EndConstraint(); });
+    auto const& at = m_seat->pointer_state;
+    m_rest = { at.sx - std::floor(at.sx), at.sy - std::floor(at.sy) };
     wlr_pointer_constraint_v1_send_activated(wanted);
 }
 
@@ -1060,8 +1077,11 @@ void Input::EndConstraint()
     if (auto const& hint = constraint->current.cursor_hint; constraint->type == WLR_POINTER_CONSTRAINT_V1_LOCKED && hint.enabled
         && m_seat->pointer_state.focused_surface == constraint->surface
         && pixman_region32_contains_point(&constraint->surface->input_region, int(std::floor(hint.x)), int(std::floor(hint.y)), nullptr)) {
-        wlr_cursor_warp(m_cursor, nullptr, m_cursor->x - m_seat->pointer_state.sx + hint.x, m_cursor->y - m_seat->pointer_state.sy + hint.y);
-        wlr_seat_pointer_warp(m_seat, hint.x, hint.y);
+        bool const isOfX11 = IsOfX11(constraint->surface);
+        double const x = isOfX11 ? std::floor(hint.x) + m_rest.x : hint.x;
+        double const y = isOfX11 ? std::floor(hint.y) + m_rest.y : hint.y;
+        wlr_cursor_warp(m_cursor, nullptr, m_cursor->x - m_seat->pointer_state.sx + x, m_cursor->y - m_seat->pointer_state.sy + y);
+        wlr_seat_pointer_warp(m_seat, x, y);
         if (m_xPointer)
             m_xPointer->Warped();
     }

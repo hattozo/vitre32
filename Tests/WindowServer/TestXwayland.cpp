@@ -354,6 +354,87 @@ TEST(EditorsThatDrawSlowlyTurnTheCamera)
     client.Button(BTN_RIGHT, false);
 }
 
+static double PlaceIn(X11 const& x11, xcb_window_t window)
+{
+    auto* reply = xcb_query_pointer_reply(x11.connection, xcb_query_pointer(x11.connection, window), nullptr);
+    double const x = reply ? reply->win_x : -1;
+    std::free(reply);
+    return x;
+}
+
+// An answer of X that came just as a button was let go was lost once, and then no drag went anywhere.
+TEST(ManyDragsAllMove)
+{
+    Client client;
+    client.StartInput();
+    WaitForEmptyDesktop(client);
+    X11 x11;
+    auto const window = x11.Create("Drags", Green, 0, 0, 300, 200, false);
+    CHECK(WaitForPixel(client, x11, X + 150, Y + 100, Green));
+    for (int i = 0; i < 300; ++i) {
+        client.MovePointer(X + 100, Y + 100);
+        client.Button(BTN_RIGHT, true);
+        for (int j = 0; j < 4; ++j)
+            client.MovePointerBy(1, 0);
+        client.Button(BTN_RIGHT, false);
+    }
+    client.MovePointer(X + 100, Y + 100);
+    client.Button(BTN_RIGHT, true);
+    for (int i = 0; i < 50; ++i)
+        client.MovePointerBy(1, 0);
+    CHECK(client.WaitFor([&] { return PlaceIn(x11, window) == 150; }));
+    client.Button(BTN_RIGHT, false);
+}
+
+// A slow mouse moves by less than a pixel at a time, which must not get lost
+// when a program puts the pointer back.
+static void TurnSlowly(bool isHidden)
+{
+    Client client;
+    client.StartInput();
+    WaitForEmptyDesktop(client);
+    X11 x11;
+    auto const window = x11.Create("Slowly", Green, 0, 0, 300, 200, false);
+    CHECK(WaitForPixel(client, x11, X + 150, Y + 100, Green));
+    auto const pixmap = xcb_generate_id(x11.connection);
+    auto const none = xcb_generate_id(x11.connection);
+    xcb_create_pixmap(x11.connection, 1, pixmap, window, 1, 1);
+    auto const gc = xcb_generate_id(x11.connection);
+    std::uint32_t const zero = 0;
+    xcb_create_gc(x11.connection, gc, pixmap, XCB_GC_FOREGROUND, &zero);
+    xcb_rectangle_t const all { 0, 0, 1, 1 };
+    xcb_poly_fill_rectangle(x11.connection, pixmap, gc, 1, &all);
+    xcb_create_cursor(x11.connection, none, pixmap, pixmap, 0, 0, 0, 0, 0, 0, 0, 0);
+    std::uint32_t const hidden = none;
+    std::uint32_t const shown = XCB_NONE;
+    client.MovePointer(X + 150, Y + 100);
+    client.Button(BTN_RIGHT, true);
+    xcb_change_window_attributes(x11.connection, window, XCB_CW_CURSOR, isHidden ? &hidden : &shown);
+    double moved = 0;
+    for (int i = 0; i < 150; ++i) {
+        client.MovePointerBy(0.8, 0);
+        ::usleep(1000);
+        if (double const x = PlaceIn(x11, window); x != 150) {
+            moved += x - 150;
+            // Wine hides it for the moment in which it does this.
+            xcb_change_window_attributes(x11.connection, window, XCB_CW_CURSOR, &hidden);
+            xcb_warp_pointer(x11.connection, XCB_NONE, x11.screen->root, 0, 0, 0, 0, X + 150, Y + 100);
+            xcb_change_window_attributes(x11.connection, window, XCB_CW_CURSOR, isHidden ? &hidden : &shown);
+            xcb_flush(x11.connection);
+        }
+    }
+    ::usleep(50000);
+    moved += PlaceIn(x11, window) - 150;
+    // A move can still be on its way just as the pointer is put back.
+    if (std::abs(moved - 120) > 15)
+        std::cerr << "moved " << moved << '\n';
+    CHECK(std::abs(moved - 120) <= 15);
+    client.Button(BTN_RIGHT, false);
+}
+
+TEST(SlowMovesCountWithThePointer) { TurnSlowly(false); }
+TEST(SlowMovesCountWithoutThePointer) { TurnSlowly(true); }
+
 // All programs of X11 are one client of the compositor, which it has started itself. A
 // program for drawing among them still gets the pen with its pressure, and all others a mouse.
 static double PressureIn(char const* program)
