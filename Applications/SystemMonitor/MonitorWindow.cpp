@@ -93,6 +93,7 @@ MonitorWindow::MonitorWindow()
     , m_network(IsXp() ? nullptr : new NetworkTab)
     , m_networking(IsXp() ? new NetworkingTab : nullptr)
     , m_services(ServicesTab::IsAvailable() ? new ServicesTab : nullptr)
+    , m_startup(new StartupTab)
     , m_users(UsersTab::IsAvailable() ? new UsersTab : nullptr)
     , m_processCount(new QLabel)
     , m_cpu(new QLabel)
@@ -180,6 +181,7 @@ MonitorWindow::MonitorWindow()
         if (m_services)
             add(m_services, tr("Services"), "services");
     }
+    add(m_startup, tr("Startup"), "startup");
     if (m_graphics)
         add(m_graphics, tr("Graphics"), "graphics");
     add(m_storage, tr("Storage"), "fs");

@@ -4,6 +4,8 @@
 #include <LibVitreCore/DesktopEntry.h>
 #include <LibVitreCore/XdgPaths.h>
 
+#include <QDate>
+#include <QProcess>
 #include <QStringList>
 
 #include <algorithm>
@@ -14,6 +16,16 @@
 namespace Vitre {
 
 static std::filesystem::path OwnAutostart() { return XdgPaths::ConfigHome() / "autostart"; }
+
+std::filesystem::path WhenDisabledFile() { return XdgPaths::SettingsFile().parent_path() / "SystemConfiguration.ini"; }
+
+void NoteStartup(ConfigFile& own, StartupItem const& item, bool isOn)
+{
+    if (isOn)
+        own.Remove("Startup", item.id.toStdString());
+    else
+        own.Set("Startup", item.id.toStdString(), QDate::currentDate().toString(Qt::ISODate).toStdString());
+}
 
 QList<StartupItem> ReadStartup(ConfigFile const& own)
 {
@@ -56,6 +68,8 @@ QList<StartupItem> ReadStartup(ConfigFile const& own)
             item.id = QString::fromStdString(id);
             item.name = QString::fromStdString(entry->name.empty() ? id : entry->name);
             item.command = QString::fromStdString(source.Get(section, "Exec").value_or(""));
+            item.icon = QString::fromStdString(entry->icon);
+            item.program = QProcess::splitCommand(item.command).value(0);
             item.directory = QString::fromStdString(where.string());
             item.isOn = item.wasOn = !isOff;
             item.disabledAt = QString::fromStdString(own.Get("Startup", id).value_or(""));

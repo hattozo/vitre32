@@ -370,8 +370,7 @@ add_test(NAME TestShot
 set_tests_properties(TestShot PROPERTIES TIMEOUT 60
     ENVIRONMENT "VITRE_TEST_SCREENS=2;VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins;QT_QPA_PLATFORM=wayland;QT_QPA_PLATFORMTHEME=vitre32;QT_FORCE_STDERR_LOGGING=1")
 
-vitre_add_test(TestStartupItems SOURCES Applets/TestStartupItems.cpp "${PROJECT_SOURCE_DIR}/Applications/Applets/StartupItems.cpp" LIBRARIES LibVitreCore Qt6::Test)
-target_include_directories(TestStartupItems PRIVATE "${PROJECT_SOURCE_DIR}/Applications/Applets")
+vitre_add_test(TestStartupItems SOURCES Applets/TestStartupItems.cpp LIBRARIES LibVitreShell Qt6::Test)
 set_target_properties(TestStartupItems PROPERTIES AUTOMOC ON)
 
 # The Snipping Tool of Windows 7

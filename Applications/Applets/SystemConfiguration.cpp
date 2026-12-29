@@ -3,7 +3,6 @@
 // what starts with the computer. Its places are those of the dialogs of msconfig.exe in XP, Vista
 // and 7. What it says about boot loaders are options of the kernel here (KernelMessages), "Safe boot"
 // is done by SafeModeGenerator, and services are those of systemd.
-#include "StartupItems.h"
 #include "Widgets.h"
 
 #include <LibVitreCore/SafeMode.h>
@@ -12,6 +11,7 @@
 #include <LibVitreShell/Launcher.h>
 #include <LibVitreShell/Power.h>
 #include <LibVitreShell/RootDialog.h>
+#include <LibVitreShell/StartupItems.h>
 
 #include <QComboBox>
 #include <QCoreApplication>
@@ -45,9 +45,6 @@ namespace Vitre {
 namespace {
 
 QString Tr(char const* text) { return QCoreApplication::translate("SystemConfiguration", text); }
-
-// What it has turned off, and when: [Services] and [Startup]
-std::filesystem::path OwnFile() { return XdgPaths::SettingsFile().parent_path() / "SystemConfiguration.ini"; }
 
 // Places in the dialogs are in units of their font.
 QRect At(int x, int y, int width, int height) { return { x * 3 / 2, y * 13 / 8, width * 3 / 2, height * 13 / 8 }; }
@@ -184,7 +181,7 @@ class Plan final : public QObject {
     Q_OBJECT
 public:
     Plan()
-        : own(ConfigFile::Load(OwnFile()).value_or(ConfigFile {}))
+        : own(ConfigFile::Load(WhenDisabledFile()).value_or(ConfigFile {}))
         , services(ReadServices(own))
         , startup(ReadStartup(own))
         , boot(ReadBoot())
@@ -270,14 +267,11 @@ public:
                 QMessageBox::warning(parent, Tr("System Configuration"), Tr("\"%1\" could not be changed.").arg(item.name));
                 return false;
             }
-            if (item.isOn)
-                own.Remove("Startup", item.id.toStdString());
-            else
-                own.Set("Startup", item.id.toStdString(), today);
+            NoteStartup(own, item, item.isOn);
             item.disabledAt = QString::fromStdString(today);
             item.wasOn = item.isOn;
         }
-        own.Save(OwnFile());
+        own.Save(WhenDisabledFile());
         hasChanged = true;
         return true;
     }

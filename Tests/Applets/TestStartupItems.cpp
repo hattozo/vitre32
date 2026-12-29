@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Programs that start with the session, and turning them off and on
-#include "StartupItems.h"
-
 #include <LibVitreCore/DesktopEntry.h>
+#include <LibVitreShell/StartupItems.h>
 
 #include <QDir>
 #include <QFile>

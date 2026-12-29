@@ -3,6 +3,8 @@
 
 #include "Background.h"
 
+#include <LibVitreShell/StartupItems.h>
+
 #include <QWidget>
 
 class QPushButton;
@@ -37,6 +39,28 @@ private:
     void Switch(); // on or off
 
     Background<QList<ServiceInfo>> m_reader;
+    QTreeWidget* m_list;
+    QPushButton* m_switch;
+};
+
+// The programs that start with the session, by the user's wish in all versions, although
+// only later ones had such a page. System Configuration shows the same.
+class StartupTab final : public QWidget {
+    Q_OBJECT
+public:
+    StartupTab();
+
+protected:
+    // It hardly ever changes by itself, so nothing looks again and again.
+    void showEvent(QShowEvent*) override { Update(); }
+
+private:
+    void Update();
+    void ShowMenu(QPoint);
+    void UpdateButton();
+    void Switch(); // on or off
+
+    QList<StartupItem> m_items;
     QTreeWidget* m_list;
     QPushButton* m_switch;
 };

@@ -2,9 +2,14 @@
 #include "ServicesTab.h"
 
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreCore/DesktopEntry.h>
+#include <LibVitreShell/Launcher.h>
 #include <LibVitreShell/RootDialog.h>
 #include <LibVitreShell/SwitchUser.h>
 
+#include <QCoreApplication>
+#include <QDesktopServices>
+#include <QFileInfo>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QMenu>
@@ -13,6 +18,7 @@
 #include <QPushButton>
 #include <QStandardPaths>
 #include <QTreeWidget>
+#include <QUrl>
 
 #include <algorithm>
 
@@ -220,6 +226,83 @@ void ServicesTab::Switch()
         return;
     RootDialog::Run(this, tr("Windows Task Manager"), isRunning ? tr("stop the service \"%1\"").arg(name) : tr("start the service \"%1\"").arg(name),
         { QStringLiteral("systemctl"), isRunning ? QStringLiteral("stop") : QStringLiteral("start"), name + QStringLiteral(".service") });
+    Update();
+}
+
+StartupTab::StartupTab()
+    : m_list(MakeList(*this, { tr("Name"), tr("Status"), tr("Command") }, { 150, 62, 180 }, tr("Startup")))
+    , m_switch(new QPushButton)
+{
+    m_switch->setFixedSize(100, 23);
+    LayOut(*this, *m_list)->addWidget(m_switch);
+    connect(m_switch, &QPushButton::clicked, this, &StartupTab::Switch);
+    connect(m_list, &QTreeWidget::itemSelectionChanged, this, &StartupTab::UpdateButton);
+    connect(m_list, &QWidget::customContextMenuRequested, this, &StartupTab::ShowMenu);
+    UpdateButton();
+}
+
+void StartupTab::Update()
+{
+    m_items = ReadStartup(ConfigFile::Load(WhenDisabledFile()).value_or(ConfigFile {}));
+    QList<QStringList> rows;
+    for (auto const& item : std::as_const(m_items))
+        rows << QStringList { item.name, item.isOn ? tr("Enabled") : tr("Disabled"), item.command, item.id };
+    Fill(*m_list, rows);
+    for (int i = 0; i < m_list->topLevelItemCount(); ++i) {
+        auto* row = m_list->topLevelItem(i);
+        auto const item = std::ranges::find(m_items, row->data(0, Qt::UserRole).toString(), &StartupItem::id);
+        if (item == m_items.end() || !row->icon(0).isNull())
+            continue;
+        DesktopEntry entry;
+        entry.icon = item->icon.toStdString();
+        row->setIcon(0, Launcher::IconFor(&entry));
+        row->setToolTip(2, item->command);
+    }
+    UpdateButton();
+}
+
+void StartupTab::ShowMenu(QPoint position)
+{
+    auto const* row = m_list->itemAt(position);
+    auto const item = row ? std::ranges::find(m_items, row->data(0, Qt::UserRole).toString(), &StartupItem::id) : m_items.end();
+    if (item == m_items.end())
+        return;
+    auto const program = QFileInfo(item->program).isAbsolute() ? item->program : QStandardPaths::findExecutable(item->program);
+    bool const isThere = !program.isEmpty() && QFileInfo::exists(program);
+    auto const explore = [program](char const* what) {
+        Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager"), QLatin1String(what), program });
+    };
+    auto* menu = new QMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    menu->addAction(item->isOn ? tr("&Disable") : tr("&Enable"), this, &StartupTab::Switch);
+    menu->addSeparator();
+    menu->addAction(tr("&Open File Location"), this, [explore] { explore("--select"); })->setEnabled(isThere);
+    menu->addAction(tr("Search O&nline"), this, [name = item->name + QLatin1Char(' ') + QFileInfo(item->program).fileName()] {
+        QDesktopServices::openUrl(QUrl(QStringLiteral("https://www.google.com/search?q=") + QString::fromLatin1(QUrl::toPercentEncoding(name)), QUrl::StrictMode));
+    });
+    menu->addAction(tr("P&roperties"), this, [explore] { explore("--properties"); })->setEnabled(isThere);
+    menu->popup(m_list->viewport()->mapToGlobal(position));
+}
+
+void StartupTab::UpdateButton()
+{
+    auto const item = std::ranges::find(m_items, ChosenIn(*m_list), &StartupItem::id);
+    m_switch->setEnabled(item != m_items.end());
+    m_switch->setText(item != m_items.end() && item->isOn ? tr("&Disable") : tr("&Enable"));
+}
+
+void StartupTab::Switch()
+{
+    auto const item = std::ranges::find(m_items, ChosenIn(*m_list), &StartupItem::id);
+    if (item == m_items.end())
+        return;
+    if (!TurnStartup(*item, !item->isOn)) {
+        QMessageBox::warning(this, tr("Windows Task Manager"), tr("\"%1\" could not be changed.").arg(item->name));
+        return;
+    }
+    auto own = ConfigFile::Load(WhenDisabledFile()).value_or(ConfigFile {});
+    NoteStartup(own, *item, !item->isOn);
+    own.Save(WhenDisabledFile());
     Update();
 }
 

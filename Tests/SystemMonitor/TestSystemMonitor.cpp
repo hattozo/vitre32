@@ -16,6 +16,7 @@
 #include <QScopeGuard>
 #include <QTest>
 #include <QTreeView>
+#include <QTreeWidget>
 
 #include <atomic>
 #include <memory>
@@ -39,6 +40,39 @@ class TestSystemMonitor final : public QObject {
     }
 
 private Q_SLOTS:
+    void turnsStartupProgramsOffAndOn()
+    {
+        auto const old = std::pair { qgetenv("XDG_CONFIG_HOME"), qgetenv("XDG_CONFIG_DIRS") };
+        auto const restore = qScopeGuard([&] {
+            qputenv("XDG_CONFIG_HOME", old.first);
+            old.second.isNull() ? qunsetenv("XDG_CONFIG_DIRS") : qputenv("XDG_CONFIG_DIRS", old.second);
+        });
+        QTemporaryDir config;
+        qputenv("XDG_CONFIG_HOME", config.path().toUtf8());
+        qputenv("XDG_CONFIG_DIRS", config.filePath(QStringLiteral("none")).toUtf8());
+        QVERIFY(QDir(config.path()).mkdir(QStringLiteral("autostart")));
+        QFile file(config.filePath(QStringLiteral("autostart/one.desktop")));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("[Desktop Entry]\nType=Application\nName=One\nExec=one\nIcon=utilities-terminal\n");
+        file.close();
+        StartupTab tab;
+        tab.show();
+        auto* list = tab.findChild<QTreeWidget*>();
+        auto* button = tab.findChild<QPushButton*>();
+        QCOMPARE(list->topLevelItemCount(), 1);
+        QVERIFY(!button->isEnabled());
+        list->topLevelItem(0)->setSelected(true);
+        QCOMPARE(button->text(), QStringLiteral("&Disable"));
+        auto const isHidden = [&] { return ConfigFile::Load(file.fileName().toStdString())->GetBool("Desktop Entry", "Hidden").value_or(false); };
+        button->click();
+        QVERIFY(isHidden());
+        QCOMPARE(list->topLevelItem(0)->text(1), QStringLiteral("Disabled"));
+        QCOMPARE(button->text(), QStringLiteral("&Enable"));
+        button->click();
+        QVERIFY(!isHidden());
+        QCOMPARE(list->topLevelItem(0)->text(1), QStringLiteral("Enabled"));
+    }
+
     void setsPriorities()
     {
         for (auto const each : Priority::All)

@@ -22,6 +22,7 @@ class QTreeView;
 namespace Vitre {
 
 class ServicesTab;
+class StartupTab;
 class ShellWindow;
 class UsersTab;
 
@@ -61,6 +62,7 @@ private:
     NetworkTab* m_network;
     NetworkingTab* m_networking; // instead of it in Windows XP
     ServicesTab* m_services; // both only since Windows Vista
+    StartupTab* m_startup;
     UsersTab* m_users;
     QLabel* m_processCount;
     QLabel* m_cpu;

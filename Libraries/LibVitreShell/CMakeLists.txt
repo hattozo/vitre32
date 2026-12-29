@@ -35,6 +35,7 @@ add_library(LibVitreShell STATIC
     ProgramAliases.cpp
     ProgramFile.cpp
     StartSound.cpp
+    StartupItems.cpp
     StatusMessages.cpp
     SwitchUser.cpp
     RootCommand.cpp
