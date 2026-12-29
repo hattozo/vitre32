@@ -38,6 +38,7 @@ public:
     // The user did something with it. If its program doesn't take that within five
     // seconds, the title says so, and what it shows fades to white, as in Windows.
     void Touched();
+    void Clicked(); // on what is in it
     // Asks the program to close it, or the user if that hangs
     void AskToClose();
     bool Hangs() const { return m_hangs; }
@@ -92,6 +93,8 @@ public:
     void SetMinimized(bool);
     void HasFlown(); // the titlebar has arrived
     void SetAlwaysOnTop(bool);
+    Frame::Insets Insets() const;
+    void StayAbove(bool); // also above the panels
     bool IsAlwaysOnTop() const { return m_onTop; }
     // Its program wants the user to look at it, which only counts for windows that
     // aren't active.
@@ -168,7 +171,6 @@ protected:
     void RequestedFullscreen(bool);
 
     Output* CurrentOutput() const;
-    Frame::Insets Insets() const;
     Server& GetServer() const { return m_server; }
 
 private:
@@ -214,6 +216,7 @@ private:
     bool m_isLeaving { false }; // minimized, but its titlebar still flies
     bool m_minimized { false };
     bool m_onTop { false };
+    bool m_isAbove { false };
     bool m_dialog { false };
     bool m_activated { false };
     bool m_wantsAttention { false };
@@ -239,6 +242,8 @@ private:
     void SetHangs(bool);
     std::string ShownTitle() const;
     wl_event_source* m_hangTimer { nullptr };
+    std::chrono::steady_clock::time_point m_whiteSince;
+    bool m_isClicked { false };
     std::chrono::steady_clock::time_point m_hangTime; // since when there is no answer, or since the title says so
     wlr_scene_rect* m_white { nullptr }; // over the content of one that hangs
     bool m_isWatched { false };

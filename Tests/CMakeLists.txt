@@ -358,7 +358,8 @@ add_test(NAME TestTerminal
 set_tests_properties(TestTerminal PROPERTIES TIMEOUT 60
     ENVIRONMENT "VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins;QT_QPA_PLATFORM=wayland;QT_QPA_PLATFORMTHEME=vitre32;QT_FORCE_STDERR_LOGGING=1")
 
-add_executable(TestShot Shot/TestShot.cpp)
+add_executable(TestShot Shot/TestShot.cpp "${PROJECT_SOURCE_DIR}/Applications/Shot/SnipFile.cpp")
+target_include_directories(TestShot PRIVATE "${PROJECT_SOURCE_DIR}/Applications/Shot")
 target_link_libraries(TestShot PRIVATE Qt6::Widgets Qt6::Test)
 set_target_properties(TestShot PROPERTIES AUTOMOC ON)
 add_dependencies(TestShot Shot WindowServer VitreStyle VitrePlatformTheme)
@@ -367,6 +368,14 @@ add_test(NAME TestShot
         $<TARGET_FILE:WindowServer> "${CMAKE_COMMAND}" -E env "VITRE_SHOT=$<TARGET_FILE:Shot>" $<TARGET_FILE:TestShot>)
 set_tests_properties(TestShot PROPERTIES TIMEOUT 60
     ENVIRONMENT "VITRE_TEST_SCREENS=2;VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins;QT_QPA_PLATFORM=wayland;QT_QPA_PLATFORMTHEME=vitre32;QT_FORCE_STDERR_LOGGING=1")
+
+# The Snipping Tool of Windows 7
+vitre_add_test_client(TestSnip Shot/TestSnip.cpp)
+add_dependencies(TestSnip Shot)
+add_test(NAME TestSnip
+    COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/WindowServer/RunHeadless.sh" $<TARGET_FILE:WindowServer> "${CMAKE_COMMAND}" -E env "VITRE_SHOT=$<TARGET_FILE:Shot>" $<TARGET_FILE:TestSnip>)
+set_tests_properties(TestSnip PROPERTIES TIMEOUT 60
+    ENVIRONMENT "VITRE_RES_DIR=${CMAKE_CURRENT_SOURCE_DIR}/Data/Vitre32;VITRE_TEST_EDITION=7;VITRE_TEST_IMPORT=${CMAKE_CURRENT_SOURCE_DIR}/Data/Imported;QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins;QT_QPA_PLATFORM=wayland;QT_QPA_PLATFORMTHEME=vitre32")
 
 pkg_check_modules(TestXcb REQUIRED IMPORTED_TARGET xcb xcb-shape xcb-xfixes xcb-xinput)
 vitre_add_test_client(TestXwayland WindowServer/TestXwayland.cpp)

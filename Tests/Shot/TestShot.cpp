@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Takes screenshots of a compositor with two screens.
+#include "SnipFile.h"
+
 #include <QApplication>
+#include <QBuffer>
+#include <QImageReader>
 #include <QClipboard>
 #include <QImage>
 #include <QProcess>
@@ -87,6 +91,29 @@ private Q_SLOTS:
         QImage const image(file);
         QCOMPARE(image.size(), QSize(300, 200));
         QCOMPARE(Count(image, Qt::green), 300 * 200);
+    }
+
+    // Of all sizes at which the codes of a GIF get longer or begin anew
+    void writesGifs()
+    {
+        for (auto const size : { QSize(1, 1), QSize(3, 2), QSize(40, 30), QSize(300, 200), QSize(900, 700) }) {
+            QImage image(size, QImage::Format_RGB32);
+            for (int y = 0; y < size.height(); ++y) {
+                for (int x = 0; x < size.width(); ++x)
+                    image.setPixel(x, y, QColor((x * 7 + y * y) % 6 * 51, (x ^ y) % 6 * 51, (x + y) % 6 * 51).rgb());
+            }
+            auto data = Vitre::SnipFile::ToGif(image);
+            QBuffer buffer(&data);
+            QImageReader reader(&buffer, "gif");
+            auto const read = reader.read();
+            QCOMPARE(read.size(), size);
+            for (int y = 0; y < size.height(); ++y) {
+                for (int x = 0; x < size.width(); ++x)
+                    QCOMPARE(read.pixelColor(x, y), image.pixelColor(x, y));
+            }
+        }
+        auto const html = Vitre::SnipFile::ToHtml(QImage(4, 4, QImage::Format_RGB32), QStringLiteral("<x>"));
+        QVERIFY(html.startsWith("MIME-Version: 1.0") && html.contains("Content-Type: image/png"));
     }
 
     void choosesAName()

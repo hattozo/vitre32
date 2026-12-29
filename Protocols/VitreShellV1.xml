@@ -5,7 +5,7 @@
     SPDX-License-Identifier: BSD-2-Clause
   </copyright>
 
-  <interface name="vitre_shell_v1" version="21">
+  <interface name="vitre_shell_v1" version="22">
     <description summary="workspaces and theme of the Vitre32 desktop">
       For Vitre32's own shell components, such as the taskbar's workspace
       picker. On binding, the compositor sends workspace_count and
@@ -532,6 +532,35 @@
       <arg name="surface" type="object" interface="wl_surface"/>
       <arg name="x" type="int"/>
       <arg name="y" type="int"/>
+    </event>
+
+    <request name="stay_above" since="22">
+      <description summary="keep a window above all others and the panels">
+        For the window of the Snipping Tool, which is above the veil that it puts over
+        the screens. Only programs of Vitre32 are heard.
+      </description>
+      <arg name="surface" type="object" interface="wl_surface"/>
+      <arg name="is_wanted" type="uint"/>
+    </request>
+
+    <request name="find_windows" since="22">
+      <description summary="ask where all windows are">
+        Those that can be seen, with their frames, and the panels, from the front to the
+        back. One window_area for each, and then window_areas_done. Only programs of
+        Vitre32 are heard, and their own windows are left out.
+      </description>
+    </request>
+
+    <event name="window_area" since="22">
+      <description summary="where one is, in the layout of the screens"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+    </event>
+
+    <event name="window_areas_done" since="22">
+      <description summary="there are no more"/>
     </event>
 
     <enum name="modifiers" bitfield="true">

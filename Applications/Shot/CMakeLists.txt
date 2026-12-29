@@ -6,7 +6,10 @@ add_executable(Shot
     Main.cpp
     RegionSelector.cpp
     ShotWindow.cpp
-    SnippingTool.cpp)
+    SnipFile.cpp
+    SnippingTool.cpp
+    SnipSelector.cpp
+    SnipView.cpp)
 set_target_properties(Shot PROPERTIES AUTOMOC ON)
 target_compile_options(Shot PRIVATE -Wno-missing-field-initializers)
 target_link_libraries(Shot PRIVATE LibVitreExplorer LibVitreCapture LibVitreShell LibVitreWayland LibVitreQtTheme Qt6::Widgets PkgConfig::WaylandClient)

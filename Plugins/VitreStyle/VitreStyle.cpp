@@ -125,6 +125,40 @@ static void ArrangeMessageBox(QMessageBox& box)
     if (!text || !buttons || !box.layout() || !box.detailedText().isEmpty())
         return;
     box.layout()->setEnabled(false);
+    // The newer kind, with a headline ("task dialog"), for programs that had it. As measured in 7.
+    if (box.property("vitreHeadline").toBool() && more) {
+        auto letters = text->font();
+        letters.setPixelSize(16);
+        text->setFont(letters);
+        auto colors = text->palette();
+        colors.setColor(QPalette::WindowText, QColor(0x003399));
+        text->setPalette(colors);
+        auto* line = buttons->layout();
+        line->setContentsMargins(0, 0, 0, 0);
+        line->setSpacing(8);
+        int wide = -8;
+        for (auto* button : buttons->buttons()) {
+            button->setFixedSize(std::max(66, button->sizeHint().width() - 22), 21);
+            wide += button->width() + 8;
+        }
+        text->setWordWrap(false);
+        more->setWordWrap(false);
+        auto* check = box.checkBox();
+        QSize const size(std::max({ 422, 53 + text->sizeHint().width() + 12, 53 + more->sizeHint().width() + 12, wide + 11 + (check ? check->sizeHint().width() + 30 : 11) }), 119);
+        if (icon)
+            icon->setGeometry(11, 14, 32, 32);
+        text->setGeometry(53, 11, size.width() - 65, 23);
+        more->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+        more->setMinimumSize(0, 0);
+        more->setGeometry(53, 46, size.width() - 65, 28);
+        more->setContentsMargins(0, 0, 0, 0);
+        if (check)
+            check->setGeometry(14, 90, check->sizeHint().width(), 17);
+        buttons->setGeometry(size.width() - 11 - wide, 88, wide, 21);
+        if (box.size() != size || box.minimumSize() != size)
+            box.setFixedSize(size);
+        return;
+    }
     static constexpr int above = 26;
     bool const hasIcon = icon && !icon->isHidden() && !icon->pixmap().isNull();
     int const left = hasIcon ? 65 : 12;
@@ -187,9 +221,9 @@ static void PaintMessageBox(QMessageBox& box)
 {
     auto const& theme = CurrentTheme();
     QPainter painter(&box);
-    int const strip = box.height() - s_boxStrip;
+    int const strip = box.height() - (box.property("vitreHeadline").toBool() ? 41 : s_boxStrip);
     painter.fillRect(0, 0, box.width(), strip, ToQColor(theme[ColorRole::Window]));
-    painter.fillRect(0, strip, box.width(), s_boxStrip, ToQColor(theme[ColorRole::ButtonFace]));
+    painter.fillRect(0, strip, box.width(), box.height() - strip, ToQColor(theme[ColorRole::ButtonFace]));
 }
 
 bool VitreStyle::eventFilter(QObject* object, QEvent* event)

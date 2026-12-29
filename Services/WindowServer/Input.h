@@ -131,6 +131,7 @@ private:
     void ButtonEvent(wlr_pointer_button_event const&);
     void Pressed(wlr_pointer_button_event const&);
     void Released(wlr_pointer_button_event const&);
+    bool IsInHanging(Toplevel const&) const;
     void PressedOnFrame(Toplevel&, Frame::Hit const&, wlr_pointer_button_event const&);
     // Accessibility
     void StickyKey(wlr_keyboard_key_event const&);

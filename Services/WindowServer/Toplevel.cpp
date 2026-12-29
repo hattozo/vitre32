@@ -480,11 +480,21 @@ bool Toplevel::CoversEverything() const
 
 void Toplevel::UpdateLayer()
 {
-    auto const layer = CoversEverything() ? Layer::Fullscreen
+    auto const layer = m_isAbove          ? Layer::Overlay
+        : CoversEverything()              ? Layer::Fullscreen
         : !IsOnTop()                      ? Layer::Windows
         : m_server.HasFullscreen()        ? Layer::OnTopOfFullscreen
                                           : Layer::WindowsOnTop;
     wlr_scene_node_reparent(&m_tree->node, m_server.LayerTree(layer));
+}
+
+void Toplevel::StayAbove(bool isWanted)
+{
+    if (std::exchange(m_isAbove, isWanted) == isWanted)
+        return;
+    UpdateLayer();
+    Raise();
+    m_server.GetInput().Refresh();
 }
 
 void Toplevel::SetAlwaysOnTop(bool onTop)
@@ -797,6 +807,7 @@ void Toplevel::Touched()
     if (m_isWatched || !m_mapped)
         return;
     m_isWatched = true;
+    m_isClicked = false;
     m_hangTime = std::chrono::steady_clock::now();
     if (HasAnswered()) {
         m_pingTimedOut = false;
@@ -808,6 +819,15 @@ void Toplevel::Touched()
             return 0; }, this);
     }
     wl_event_source_timer_update(m_hangTimer, s_hangCheck);
+}
+
+// What is in it turns white once the user clicks there, or if that is what it doesn't answer to.
+void Toplevel::Clicked()
+{
+    if (!std::exchange(m_isClicked, true) && m_hangs) {
+        m_whiteSince = std::chrono::steady_clock::now();
+        wl_event_source_timer_update(m_hangTimer, 1);
+    }
 }
 
 void Toplevel::WatchHanging()
@@ -827,8 +847,8 @@ void Toplevel::WatchHanging()
         // Not a game that loads
         if (time >= s_hangTime && m_placement != Placement::Fullscreen)
             SetHangs(true);
-    } else if (XdgPaths::IsSince("Vista") && time >= s_whiteDelay - s_hangCheck) {
-        double const part = std::clamp((time - s_whiteDelay) / s_whiteTime, 0.0, 1.0);
+    } else if (double const waited = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - m_whiteSince).count(); m_isClicked && XdgPaths::IsSince("Vista") && waited >= -s_hangCheck) {
+        double const part = std::clamp(waited / s_whiteTime, 0.0, 1.0);
         if (part < 1)
             next = s_whiteStep;
         if (m_white) {
@@ -850,10 +870,13 @@ void Toplevel::SetHangs(bool hangs)
         float const nothing[4] = { 0, 0, 0, 0 };
         auto const box = Geometry();
         m_white = wlr_scene_rect_create(m_tree, box.width, box.height, nothing);
+        m_whiteSince = m_hangTime + std::chrono::milliseconds(s_whiteDelay);
     } else if (m_white) {
         wlr_scene_node_destroy(&std::exchange(m_white, nullptr)->node);
     }
     TitleChanged();
+    if (m_mapped)
+        m_server.GetInput().Refresh(); // the pointer is another one above it
 }
 
 void Toplevel::AskToClose()

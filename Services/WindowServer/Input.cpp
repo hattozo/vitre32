@@ -1213,7 +1213,7 @@ void Input::Motion(std::uint32_t time)
     auto const hit = toplevel ? toplevel->HitTest(x, y) : Frame::Hit {};
     HoverFrame(toplevel, hit);
     if (!m_seat->drag)
-        SetCursor(CursorForEdges(hit.edges));
+        SetCursor(toplevel && IsInHanging(*toplevel) ? "wait" : CursorForEdges(hit.edges));
 }
 
 void Input::StartXPointer(char const* display)
@@ -1350,8 +1350,19 @@ void Input::Pressed(wlr_pointer_button_event const& event)
     }
     m_server.Focus(toplevel);
     toplevel->Touched();
+    auto const hit = target.surface ? Frame::Hit {} : toplevel->HitTest(m_cursor->x, m_cursor->y);
+    if (target.surface || IsInHanging(*toplevel))
+        toplevel->Clicked();
     if (!target.surface)
-        PressedOnFrame(*toplevel, toplevel->HitTest(m_cursor->x, m_cursor->y), event);
+        PressedOnFrame(*toplevel, hit, event);
+}
+
+// Whether the pointer is above what is in the window of a program that doesn't respond.
+// Nothing of that can be used, unlike the frame.
+bool Input::IsInHanging(Toplevel const& toplevel) const
+{
+    auto const box = toplevel.Geometry();
+    return toplevel.Hangs() && m_cursor->x >= box.x && m_cursor->x < box.x + box.width && m_cursor->y >= box.y && m_cursor->y < box.y + box.height;
 }
 
 void Input::PressedOnFrame(Toplevel& toplevel, Frame::Hit const& hit, wlr_pointer_button_event const& event)

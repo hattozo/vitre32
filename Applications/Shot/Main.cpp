@@ -30,6 +30,7 @@ int main(int argc, char** argv)
         app.setDesktopFileName(QStringLiteral("org.vitre32.SnippingTool"));
         app.setQuitOnLastWindowClosed(false);
         SnippingTool tool;
+        tool.AskAboutQuickLaunch();
         tool.Snip();
         return app.exec();
     }

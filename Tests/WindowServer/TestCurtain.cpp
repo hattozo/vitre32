@@ -5,6 +5,10 @@
 
 #include "TestClient.h"
 
+#include <unistd.h>
+#include <sys/wait.h>
+#include <linux/input-event-codes.h>
+#include <csignal>
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
 
@@ -29,6 +33,45 @@ TEST(OtherVersionsHaveNone)
     vitre_shell_v1_set_curtain(client.shell, 1);
     CHECK(client.WaitFor([&] { return client.timesDark == 1; })); // at once
     CHECK(client.Screenshot()->At(640, 360) == Green);
+}
+
+// Since Vista, a program that doesn't respond turns white once the user clicks into its window,
+// and not before.
+TEST(TurnsWhiteWhereTheUserClicks)
+{
+    SetEdition("Vista");
+    pid_t const other = ::fork();
+    if (other == 0) {
+        Client client;
+        TestWindow window(client, "Stuck", Green);
+        while (true) {
+            client.Sync();
+            ::usleep(20000);
+        }
+    }
+    Client client;
+    client.StartInput();
+    static constexpr int X = 640 - 150, Y = 360 - 100;
+    CHECK(client.WaitFor([&] { return client.Window("Stuck") && client.Screenshot()->At(X + 50, Y + 50) == Green; }));
+    ::kill(other, SIGSTOP);
+    client.Shortcut({ KEY_A }); // typing isn't clicking
+    for (int i = 0; i < 100 && !client.Window("Stuck (Not Responding)"); ++i) {
+        client.Sync();
+        ::usleep(100000);
+    }
+    CHECK(client.Window("Stuck (Not Responding)"));
+    ::usleep(1800000);
+    CHECK(client.Screenshot()->At(X + 50, Y + 50) == Green);
+    client.Click(X + 100, Y + 100, BTN_LEFT);
+    CHECK(client.WaitFor([&] {
+        auto const color = client.Screenshot()->At(X + 50, Y + 50);
+        return (color & 0xff) > 140 && (color >> 16 & 0xff) > 140;
+    }));
+    ::kill(other, SIGCONT);
+    CHECK(client.WaitFor([&] { return client.Screenshot()->At(X + 50, Y + 50) == Green; }));
+    ::kill(other, SIGKILL);
+    ::waitpid(other, nullptr, 0);
+    CHECK(client.WaitFor([&] { return !client.Window("Stuck") && !client.Window("Stuck (Not Responding)"); }));
 }
 
 TEST(TurnsDarkAndBrightAgain)

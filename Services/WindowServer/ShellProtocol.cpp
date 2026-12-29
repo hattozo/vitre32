@@ -230,12 +230,25 @@ static struct vitre_shell_v1_interface const s_implementation = {
         if (auto* toplevel = shell && ShellProtocol::IsOwnProgram(client) ? shell->GetServer().ToplevelFor(wlr_surface_from_resource(surface)) : nullptr)
             toplevel->FollowPlace(hasPlace ? std::optional { std::pair { x, y } } : std::nullopt);
     },
+    .stay_above = [](wl_client* client, wl_resource* resource, wl_resource* surface, std::uint32_t isWanted) {
+        auto* shell = From(resource);
+        if (auto* toplevel = shell && ShellProtocol::IsOwnProgram(client) ? shell->GetServer().ToplevelFor(wlr_surface_from_resource(surface)) : nullptr)
+            toplevel->StayAbove(isWanted);
+    },
+    .find_windows = [](wl_client* client, wl_resource* resource) {
+        auto* shell = From(resource);
+        if (shell && ShellProtocol::IsOwnProgram(client)) {
+            for (auto const& area : shell->GetServer().WindowAreas(client))
+                vitre_shell_v1_send_window_area(resource, area.x, area.y, area.width, area.height);
+        }
+        vitre_shell_v1_send_window_areas_done(resource);
+    },
 };
 
 ShellProtocol::ShellProtocol(Server& server)
     : m_server(server)
     , m_effects(server)
-    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 21, this, Bind))
+    , m_global(wl_global_create(server.Display(), &vitre_shell_v1_interface, 22, this, Bind))
 {
 }
 

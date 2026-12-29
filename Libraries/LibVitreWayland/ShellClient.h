@@ -112,6 +112,11 @@ void PlaceInCorner(QWidget&);
 // Before it is shown: opens it with its content there, and tells where it goes from then on.
 void FollowPlace(QWidget&, std::optional<QPoint>, std::function<void(QPoint)> moved);
 void PlaceByTray(QWidget&); // at the lower right, as the volume mixer since Windows Vista
+// Above all other windows and the panels, for one that is shown. Only for programs of Vitre32.
+void StayAbove(QWidget&, bool);
+// Where all windows and panels are that can be seen, from the front, but not those of this
+// program. Runs the event loop until the compositor has answered.
+QList<QRect> FindWindows();
 
 // Glass behind a part of a panel or popup, which has to be translucent there. Not
 // before it is shown. Nothing without CanHaveGlass(), and an empty place takes it

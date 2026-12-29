@@ -120,6 +120,8 @@ public:
     // Windows
     std::vector<std::unique_ptr<Toplevel>> const& Toplevels() const { return m_toplevels; }
     Toplevel* ToplevelFor(wlr_surface*) const;
+    // Of all windows and panels that can be seen, from the front, but those of this program
+    std::vector<wlr_box> WindowAreas(wl_client const* without) const;
     Toplevel* FocusedToplevel() const { return m_focused; }
     // The one that the user is asked about, as its program hangs
     void SetHanging(Toplevel* toplevel) { m_hanging = toplevel; }

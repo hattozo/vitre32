@@ -143,6 +143,11 @@ struct Client {
     int lastShortcut { -1 }; // of Super with another key
     std::uint32_t effects { 0 };
     std::pair<int, int> lastPlace { -1, -1 }; // of one that opened at opensAt
+    struct Area {
+        int x, y, width, height;
+    };
+    std::vector<Area> areas; // of find_windows
+    bool areasAreDone { false };
     static inline std::optional<std::pair<int, int>> opensAt; // for the next TestWindow
     int timesDark { 0 }; // after vitre_shell_v1_set_curtain()
     bool wantsAttention { false };
@@ -214,7 +219,7 @@ struct Client {
         bind(relativeManager, zwp_relative_pointer_manager_v1_interface, 1);
         bind(pointerManager, zwlr_virtual_pointer_manager_v1_interface, 1);
         bind(keyboardManager, zwp_virtual_keyboard_manager_v1_interface, 1);
-        bind(shell, vitre_shell_v1_interface, 21);
+        bind(shell, vitre_shell_v1_interface, 22);
         bind(idleInhibit, zwp_idle_inhibit_manager_v1_interface, 1);
 
         if (interface == xdg_wm_base_interface.name) {
@@ -257,6 +262,8 @@ struct Client {
                 .toplevel_hangs = [](void* data, vitre_shell_v1*, zwlr_foreign_toplevel_handle_v1*) { ++static_cast<Client*>(data)->questions; },
                 .toplevel_icon = [](void*, vitre_shell_v1*, zwlr_foreign_toplevel_handle_v1*, std::uint32_t, std::uint32_t, std::uint32_t, std::int32_t file) { ::close(file); },
                 .window_place = [](void* data, vitre_shell_v1*, wl_surface*, std::int32_t x, std::int32_t y) { static_cast<Client*>(data)->lastPlace = { x, y }; },
+                .window_area = [](void* data, vitre_shell_v1*, std::int32_t x, std::int32_t y, std::int32_t width, std::int32_t height) { static_cast<Client*>(data)->areas.push_back({ x, y, width, height }); },
+                .window_areas_done = [](void* data, vitre_shell_v1*) { static_cast<Client*>(data)->areasAreDone = true; },
             };
             vitre_shell_v1_add_listener(shell, &listener, this);
         }

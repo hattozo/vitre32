@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-#include "Camera.h"
-
 #include <QImage>
 #include <QList>
-#include <QPolygonF>
 #include <QWidget>
 
 #include <optional>
@@ -18,7 +15,7 @@ namespace Vitre {
 class RegionSelector final : public QWidget {
     Q_OBJECT
 public:
-    RegionSelector(QImage, ShotOptions const&);
+    explicit RegionSelector(QImage);
 
 Q_SIGNALS:
     void Selected(QImage const&); // null if cancelled
@@ -33,16 +30,13 @@ protected:
 
 private:
     QRect Region() const;
-    QImage FreeForm() const; // white around the line
 
     QImage m_picture;
-    ShotOptions m_options;
-    QPolygonF m_line;
     std::optional<QPoint> m_anchor;
     std::optional<QPoint> m_mouse;
 };
 
 // Lets the user choose on any of the screens.
-QImage SelectRegion(QList<std::pair<QScreen*, QImage>> const&, ShotOptions const&);
+QImage SelectRegion(QList<std::pair<QScreen*, QImage>> const&);
 
 }

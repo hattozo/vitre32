@@ -392,6 +392,37 @@ std::string Server::ThemeSignature() const
     return signature;
 }
 
+std::vector<wlr_box> Server::WindowAreas(wl_client const* without) const
+{
+    std::vector<wlr_box> areas;
+    for (auto const layer : { Layer::OnTopOfFullscreen, Layer::Fullscreen, Layer::Top, Layer::WindowsOnTop, Layer::Windows, Layer::Bottom, Layer::Background }) {
+        wlr_scene_node* node = nullptr;
+        wl_list_for_each_reverse(node, &m_layers[std::size_t(layer)]->children, link)
+        {
+            if (!node->enabled || !node->data)
+                continue;
+            auto const* owner = static_cast<SceneOwner*>(node->data);
+            if (auto const* toplevel = dynamic_cast<Toplevel const*>(owner)) {
+                auto const* surface = toplevel->Surface();
+                if (!surface || !toplevel->IsVisible() || wl_resource_get_client(surface->resource) == without)
+                    continue;
+                auto const box = toplevel->Geometry();
+                auto const insets = toplevel->Insets();
+                areas.push_back({ box.x - insets.left, box.y - insets.top, box.width + insets.left + insets.right, box.height + insets.top + insets.bottom });
+            } else if (auto const* panel = dynamic_cast<LayerSurface const*>(owner)) {
+                auto const* handle = panel->Handle();
+                if (!handle->surface->mapped || wl_resource_get_client(handle->surface->resource) == without)
+                    continue;
+                int x = 0;
+                int y = 0;
+                wlr_scene_node_coords(node, &x, &y);
+                areas.push_back({ x, y, int(handle->current.actual_width), int(handle->current.actual_height) });
+            }
+        }
+    }
+    return areas;
+}
+
 // For sharing the screen or a single window, see Services/Portal.
 void Server::CreateCaptureGlobals()
 {
