@@ -1,0 +1,2384 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Japanese, for what Windows does not have or says differently: English<Tab>translation.
+# Tools/FindTexts.py --missing 7 ja lists what is missing here.
+Settings of %1	%1 の設定
+Use StickyKeys if you want to use Shift, Ctrl, or Alt key by pressing one key at a time.	Shift、Ctrl、Alt キーを 1 つずつ押して使う場合は、固定キー機能を使います。
+&Use StickyKeys	固定キー機能を使う(&U)
+Use FilterKeys if you want Windows to ignore brief or repeated keystrokes.	短い、または繰り返されたキー入力を無視する場合は、フィルター キー機能を使います。
+Use &FilterKeys	フィルター キー機能を使う(&F)
+ToggleKeys	切り替えキー機能
+Use ToggleKeys if you want to hear tones when pressing Caps Lock and Num Lock.	CapsLock キーや NumLock キーを押したときに音を鳴らす場合は、切り替えキー機能を使います。
+Use &ToggleKeys	切り替えキー機能を使う(&T)
+Settings for FilterKeys	フィルター キー機能の設定
+Ignore keystrokes of the same key that are repeated faster than:	次の時間より速く繰り返された同じキーの入力を無視する:
+Use this option if you want Windows to use colors and fonts designed for easy reading.	画面を見やすくする色とフォントを使う場合は、このオプションを使います。
+Use &High Contrast	ハイコントラストを使う(&H)
+Settings for High Contrast	ハイコントラストの設定
+Your current high contrast scheme is:	現在のハイコントラストの配色:
+The color schemes come with the ISO of Windows.	配色は Windows の ISO に含まれています。
+Use MouseKeys if you want to control the pointer with the numeric keypad on your keyboard.	キーボードのテンキーでポインターを動かす場合は、マウス キー機能を使います。
+Use &MouseKeys	マウス キー機能を使う(&M)
+Settings for MouseKeys	マウス キー機能の設定
+Top speed of the pointer:	ポインターの最高速度:
+While Num Lock is on, 1 to 9 move the pointer, 5 clicks, + clicks twice, 0 holds the button down, and the decimal point releases it. / chooses the left button, * the middle one, and - the right one.	NumLock がオンの間、1 から 9 でポインターを動かし、5 でクリック、+ でダブルクリック、0 でボタンを押したままにし、小数点で離します。/ は左ボタン、* は中央ボタン、- は右ボタンを選びます。
+Accessibility Options	ユーザー補助のオプション
+While the computer starts	コンピューターの起動中
+&Show the boot screen	ブート画面を表示する(&S)
+&Hide the messages of the kernel before it	その前のカーネルのメッセージを隠す(&H)
+This adds the option "quiet" to the settings of the boot loader.	ブート ローダーの設定に "quiet" オプションを追加します。
+Changes need the password of an administrator, and can take a minute.	変更には管理者のパスワードが必要で、1 分ほどかかることがあります。
+Boot Screen	ブート画面
+change what is shown while the computer starts	コンピューターの起動中の画面を変更する
+Boot Screen Properties	ブート画面のプロパティ
+Capital Letter	大文字
+Small Letter	小文字
+Digit	数字
+Mathematical Sign	数学記号
+Web browsers keep pages and pictures on your disk, to show them faster the next time. Your personalized settings are left intact. Close the browsers first.	Web ブラウザーは、次に速く表示できるように、ページや画像をディスクに保存しています。個人用の設定はそのまま残ります。先にブラウザーを閉じてください。
+Programs sometimes store temporary information. Disk Cleanup deletes what has not been used for more than a week.	プログラムは一時的な情報を保存することがあります。ディスク クリーンアップは、1 週間以上使われていないものを削除します。
+Small copies of your pictures and videos, to show them quickly when you open a folder. They are made again as needed.	フォルダーを開いたときにすばやく表示するための、画像やビデオの縮小版です。必要に応じて作り直されます。
+Crash reports and old logs	クラッシュ レポートと古いログ
+What programs wrote about themselves and about their crashes more than a week ago.	1 週間以上前に、プログラムが動作やクラッシュについて記録したものです。
+Downloaded packages	ダウンロードしたパッケージ
+Packages of programs that are already installed. You only need them to go back to an earlier version without the Internet. Deleting them needs the password of an administrator.	既にインストールされているプログラムのパッケージです。インターネットなしで以前のバージョンに戻す場合にだけ必要です。削除するには管理者のパスワードが必要です。
+Disk Cleanup is calculating how much space you will be able to free.	解放できるディスク領域を計算しています。
+You can use Disk Cleanup to free up to %1 of disk space on (%2).	ディスク クリーンアップを使うと、(%2) に最大 %1 の空き領域を作成することができます。
+delete downloaded packages	ダウンロードしたパッケージを削除する
+P&DF documents:	PDF ドキュメント(&D):
+Choose the programs that open these. Other programs use them, too.	これらを開くプログラムを選んでください。ほかのプログラムもこの設定を使います。
+To choose a program for a single type of file, open Folder Options in the menu Tools of Explorer and go to File Types.	1 種類のファイルに対してプログラムを選ぶには、エクスプローラーの [ツール] メニューからフォルダー オプションを開き、[ファイルの種類] を選びます。
+The choice could not be saved.	選択を保存できませんでした。
+A program configuration specifies default programs for certain activities, such as Web browsing or sending e-mail.	プログラムの構成では、Web の閲覧や電子メールの送信などの操作に使う既定のプログラムを指定します。
+Choose a configuration:	構成を選択してください:
+The programs that belong to this desktop	このデスクトップに付属のプログラム
+Those that you have installed, where there are any	インストールしたプログラム (ある場合)
+Pictures (*.png *.ico *.svg *.jpg *.bmp *.xpm)	画像 (*.png *.ico *.svg *.jpg *.bmp *.xpm)
+%1 (full)	%1 (いっぱい)
+%1 (empty)	%1 (空)
+The font is already installed.	このフォントは既にインストールされています。
+It is not a valid font file.	有効なフォント ファイルではありません。
+It could not be copied.	コピーできませんでした。
+OpenType Layout	OpenType レイアウト
+PostScript Outlines	PostScript アウトライン
+TrueType Outlines	TrueType アウトライン
+%1 (Font)	%1 (フォント)
+&Install New Font...	新しいフォントのインストール(&I)...
+Add Fonts	フォントの追加
+Open &Your Fonts Folder	フォント フォルダーを開く(&Y)
+Styles: %1	スタイル: %1
+%1 font(s)	%1 個のフォント
+"%1" is not a valid font file.	"%1" は有効なフォント ファイルではありません。
+The controller could not be opened.	コントローラーを開けませんでした。
+X Axis / Y Axis	X 軸 / Y 軸
+Local Disk (/)	ローカル ディスク (/)
+Only the names, sizes and dates of files are kept, in a folder that only you can read.	ファイルの名前、サイズ、日付だけが、自分だけが読めるフォルダーに保存されます。
+Rebuilding the index might take a while. Until it is done, searches may be incomplete. Do you want to go on?	インデックスの再構築には時間がかかることがあります。完了するまで、検索結果が不完全になる可能性があります。続行しますか?
+Searches look through the folders instead, which takes longer.	代わりにフォルダーの中を検索するため、時間がかかります。
+Indexing in progress. Searches might not find everything yet.	インデックスを作成中です。まだ見つからないものがある可能性があります。
+Apply the settings first.	先に設定を適用してください。
+Installed input locales	インストールされている入力ロケール
+Keyboard layouts, the first one is the default:	キーボード レイアウト (最初のものが既定):
+Keyboard layouts	キーボード レイアウト
+Hot keys for input locales	入力ロケールのホット キー
+Switch between input locales:	入力ロケールの切り替え:
+Switch between input locales	入力ロケールの切り替え
+Left Alt+Shift	左 Alt+Shift
+Ctrl+Shift	Ctrl+Shift
+Super+Space	Super+Space
+Add Input Locale	入力ロケールの追加
+Keyboard Properties	キーボードのプロパティ
+Input Locales	入力ロケール
+Zoom &increment	拡大率の変更間隔(&I)
+Windows key and +\tZoom in\nWindows key and -\tZoom out\nWindows key and Esc\tExit Magnifier	Windows キーと +\t拡大\nWindows キーと -\t縮小\nWindows キーと Esc\t拡大鏡の終了
+This desktop can't enlarge the screen.	このデスクトップでは画面を拡大できません。
+%1% remaining	残り %1%
+&Change display	ディスプレイの変更(&C)
+Wireless Connection	ワイヤレス接続
+Virtual Connection	仮想接続
+Sho&w icon in notification area when connected	接続時に通知領域にアイコンを表示する(&W)
+%1 Gbps	%1 Gbps
+If this connection doesn't work, click Repair to set it up again.	この接続が動作しない場合は、[修復] をクリックして設定し直してください。
+%n day(s) %1	%n 日 %1
+Network and Dial-up Connections	ネットワークとダイヤルアップ接続
+There is no program to change the network here. One of them is nm-connection-editor, for NetworkManager.	ここにはネットワークを変更するプログラムがありません。NetworkManager 用の nm-connection-editor などがあります。
+Show shadows under menus	メニューの下に影を表示する
+change how the processor's time is shared	プロセッサの時間の配分を変更する
+Paging files and partitions that are in use:	使用中のページング ファイルとパーティション:
+Paging File Size	ページング ファイルのサイズ
+Compressed memory (%1)	圧縮されたメモリ (%1)
+Data Execution Prevention (DEP) helps protect against damage from viruses and other security threats.	データ実行防止 (DEP) は、ウイルスやその他のセキュリティ上の脅威による損害からの保護に役立ちます。
+Turn on DEP for essential programs and services only	重要なプログラムおよびサービスについてのみ有効にする
+Turn on DEP for all programs and services	すべてのプログラムおよびサービスについて有効にする
+Your computer's processor does not support hardware-based DEP.	お使いのコンピューターのプロセッサでは、ハードウェア ベースの DEP がサポートされていません。
+Select the power scheme with the most appropriate settings for this computer. Changing the settings below makes a scheme of your own.	このコンピューターに最も適した電源設定を選んでください。下の設定を変更すると、独自の電源設定が作成されます。
+Settings for this power scheme	この電源設定の設定
+%1 on batteries	%1 (バッテリ使用時)
+After 1 min	1 分後
+After 1 hour	1 時間後
+After %1 hours	%1 時間後
+Turn off monitor:	モニターの電源を切る:
+System standby:	システム スタンバイ:
+Running on batteries	バッテリ使用時
+Videos and presentations keep the monitor on. When the screen locks is in Display Settings.	ビデオやプレゼンテーションの間は、モニターの電源は切れません。画面をロックする時間は [画面の設定] にあります。
+Videos and presentations keep the monitor on. When the screen locks is in Display Properties.	ビデオやプレゼンテーションの間は、モニターの電源は切れません。画面をロックする時間は [画面のプロパティ] にあります。
+Ask me what to do	どうするかを確認する
+Stand by	スタンバイ
+Set off the alarm when the power level reaches:	アラームを鳴らす残量:
+One minute after the critical alarm:	バッテリ切れアラームの 1 分後:
+Select the power-saving settings you want to use.	使用する省電力設定を選んでください。
+Al&ways show icon on the taskbar.	タスク バーに常にアイコンを表示する(&W)
+Prompt for &password when computer goes off standby.	スタンバイから回復するときにパスワードを求める(&P)
+Power buttons	電源ボタン
+When I close the lid of my computer:	ポータブル コンピューターを閉じたとき:
+Leave as it is	そのままにする
+Save power	電力を節約する
+Speed of the processor	プロセッサの速度
+Running on batteries:	バッテリ使用時:
+The package power-profiles-daemon adds the choice between saving power and performance.	power-profiles-daemon パッケージを入れると、省電力とパフォーマンスを選べるようになります。
+Power status	電源の状態
+Current power source:	現在の電源:
+Total battery power remaining:	バッテリの合計残量:
+AC power	AC 電源
+UPS	UPS
+%1% (charging)	%1% (充電中)
+Total time remaining:  %1:%2	残り時間の合計:  %1:%2
+Always show icon on the &taskbar.	タスク バーに常にアイコンを表示する(&T)
+Show &details for each battery.	各バッテリの詳細を表示する(&D)
+Total time remaining:	残り時間の合計:
+There is no battery	バッテリがありません
+%1:%2 hours	%1:%2 時間
+Power Options Properties	電源オプションのプロパティ
+Alarms	アラーム
+Neither the tools of PulseAudio nor those of ALSA are installed.	PulseAudio と ALSA のどちらのツールもインストールされていません。
+Untitled.wav	無題.wav
+Sounds (*.wav)	サウンド (*.wav)
+"%1" could not be saved.	"%1" を保存できませんでした。
+Nothing could be recorded. Make sure that a microphone is connected.	録音できませんでした。マイクが接続されていることを確認してください。
+Nothing could be recorded:\n\n%1	録音できませんでした:\n\n%1
+Do you want to save what you have recorded?	録音した内容を保存しますか?
+Seek To Start	先頭へ
+Seek To End	末尾へ
+"%1" is not a sound that can be opened here.	"%1" は、ここで開けるサウンドではありません。
+The sound has been changed. Do you want to save the changes?	サウンドが変更されています。変更を保存しますか?
+%1 - Sound Recorder	%1 - サウンド レコーダー
+Position:\n%1 sec.	位置:\n%1 秒
+Length:\n%1 sec.	長さ:\n%1 秒
+Settings for the current user	現在のユーザーの設定
+Many programs support international settings for numbers, currencies, times, and dates.	多くのプログラムは、数値、通貨、時刻、日付の国際設定に対応しています。
+Default of the system	システムの既定値
+Language of programs:	プログラムの言語:
+Your locale (location):	ロケール (国または地域):
+Appearance samples	表示例
+Programs use this from the next time you log on. More languages come from the packages of your system.	プログラムは次回のログオンからこの設定を使います。ほかの言語は、お使いのシステムのパッケージで追加できます。
+Regional Options	地域のオプション
+Regional and Language Options	地域と言語のオプション
+Windows Security Center	Windows セキュリティ センター
+Check for the latest updates	最新の更新プログラムを確認する
+Look at the messages of the system	システムのメッセージを見る
+Look at the services that are running	実行中のサービスを見る
+Check again	もう一度確認する
+Security Center helps you manage the security of this computer. To help protect it, make sure the three security essentials are marked ON. If they are not, follow the recommendations. To return to the Security Center later, open Control Panel.	セキュリティ センターは、このコンピューターのセキュリティの管理に役立ちます。コンピューターを保護するために、3 つの重要な項目が [有効] になっていることを確認してください。有効でない場合は、推奨される操作に従ってください。後でもう一度開くには、コントロール パネルを使います。
+Manage security settings for:	セキュリティの設定の管理:
+Help protect your PC	PC の保護に役立てる
+Everything here is looked up on this computer. Nothing is sent anywhere.	ここの情報はすべてこのコンピューターで調べたものです。どこにも送信されません。
+A firewall is running. It helps protect your computer by preventing unauthorized users from gaining access to it through the Internet or a network.	ファイアウォールが動作しています。権限のないユーザーがインターネットやネットワークを介してこのコンピューターにアクセスするのを防ぎます。
+No firewall was found on this computer. A firewall such as ufw or firewalld helps protect it from others in the network.	このコンピューターにファイアウォールは見つかりませんでした。ufw や firewalld などのファイアウォールは、ネットワーク上のほかのコンピューターからの保護に役立ちます。
+Get a firewall...	ファイアウォールの入手...
+The package manager knows of no updates. It only looks for new ones when you ask it to.	パッケージ マネージャーが把握している更新はありません。新しい更新は、確認を指示したときだけ調べます。
+%n program(s) can be updated. Updates often close holes that attackers could use.	%n 個のプログラムを更新できます。更新によって、攻撃者が悪用できる問題が修正されることがよくあります。
+&View updates	更新の表示(&V)
+ClamAV is running on this computer.	ClamAV がこのコンピューターで実行されています。
+ClamAV is installed on this computer, but doesn't run in the background. That is only needed for files that others share with Windows.	ClamAV がこのコンピューターにインストールされていますが、バックグラウンドでは動作していません。それが必要なのは、ほかの人が Windows と共有するファイルがある場合だけです。
+No antivirus software was found on this computer. It is rarely needed here, except for files that you share with Windows.	このコンピューターにウイルス対策ソフトウェアは見つかりませんでした。Windows と共有するファイルを除いて、ここではほとんど必要ありません。
+Get ClamAV...	ClamAV の入手...
+change how this computer starts	このコンピューターの起動方法を変更する
+"%1" could not be changed.	"%1" を変更できませんでした。
+&Normal Startup - load all device drivers and services	通常スタートアップ - すべてのデバイス ドライバーとサービスを読み込む(&N)
+&Diagnostic Startup - load basic devices and services only	診断スタートアップ - 基本的なデバイスとサービスのみ読み込む(&D)
+&Use original boot options	元のブート オプションを使う(&U)
+Only what is needed to log on	ログオンに必要なものだけ
+The desktop without a network, and without the services and programs that start by themselves	デスクトップ (ネットワークなし、自動的に開始するサービスやプログラムなし)
+A text console instead of the desktop	デスクトップの代わりにテキスト コンソール
+Only Windows servers have that	Windows サーバーだけにあるものです
+The desktop, with a network	デスクトップ (ネットワークあり)
+Without the boot screen	ブート画面なし
+Writes all that happens to the log, which Event Viewer shows	起きたことをすべてログに書き込みます。イベント ビューアーで表示できます
+Without the driver of the graphics card. The desktop may be slow, or not start at all	グラフィックス カードのドライバーなし。デスクトップが遅くなったり、まったく開始しなかったりすることがあります
+Shows what is started	開始されるものを表示します
+This boot loader is not known, so its options can't be changed here.	このブート ローダーは不明なため、ここではオプションを変更できません。
+The kernel tells all that it does	カーネルは動作をすべて表示します
+&Hide all services of the system	システムのサービスをすべて隠す(&H)
+Note that services which this computer needs may not be disabled.	このコンピューターに必要なサービスは、無効にできない場合があります。
+Essential services cannot be disabled. Doing so might prevent the desktop from running on your computer.	重要なサービスは無効にできません。無効にすると、デスクトップが動作しなくなる可能性があります。
+This needs systemd, which this computer doesn't use.	これには systemd が必要ですが、このコンピューターでは使われていません。
+Display the version of Vitre32.	Vitre32 のバージョンを表示します。
+Open the Action Center.	アクション センターを開きます。
+View and configure system settings and components.	システムの設定とコンポーネントを表示し、構成します。
+View advanced information about hardware and software settings.	ハードウェアとソフトウェアの設定に関する詳細情報を表示します。
+View monitoring and troubleshooting messages.	監視とトラブルシューティングのメッセージを表示します。
+Launch, add or remove programs and components.	プログラムやコンポーネントの起動、追加、削除を行います。
+View basic information about your computer system settings.	コンピューターのシステム設定に関する基本的な情報を表示します。
+Internet Protocol Configuration	インターネット プロトコルの構成
+View and configure network address settings.	ネットワーク アドレスの設定を表示し、構成します。
+Monitor the reliability and performance of your computer.	コンピューターの信頼性とパフォーマンスを監視します。
+View details about programs and processes running on your computer.	コンピューターで実行されているプログラムとプロセスの詳細を表示します。
+BOOT.INI	BOOT.INI
+%1, %n Logical Processor(s)	%1、%n 個の論理プロセッサ
+%1 x %2 x %3 hertz	%1 x %2 x %3 ヘルツ
+Use the list below to see who has access to this computer, to change passwords and other settings.	下の一覧で、このコンピューターを使用できるユーザーの確認や、パスワードなどの設定の変更ができます。
+User name, in small letters:	ユーザー名 (小文字):
+A user name has only small letters, digits, "-" and "_", and begins with a letter.	ユーザー名に使えるのは小文字、数字、"-"、"_" だけで、文字で始める必要があります。
+Users and Passwords	ユーザーとパスワード
+Do you want to remove %1? The user's files stay in the home directory.	%1 を削除しますか? ユーザーのファイルはホーム ディレクトリに残ります。
+To change the password for %1, click Set Password. A terminal asks for it.	%1 のパスワードを変更するには、[パスワードの設定] をクリックしてください。端末で入力を求められます。
+Limited account	制限付きアカウント
+The current password is not correct.	現在のパスワードが正しくありません。
+User account types	ユーザー アカウントの種類
+A computer administrator may install programs, change settings for everybody and change the accounts of others, after typing the password.\n\nSomebody with a limited account can use all programs, and change everything that only concerns this account.	コンピューターの管理者は、パスワードを入力すると、プログラムのインストール、全員の設定の変更、ほかのユーザーのアカウントの変更ができます。\n\n制限付きアカウントのユーザーは、すべてのプログラムを使用し、自分のアカウントだけに関係する設定をすべて変更できます。
+Everybody who uses this computer can have an account. It has its own documents, settings and password, and nobody with a limited account can see into those of others.\n\nEach account has a short name for the system, in small letters, which never changes, and a full name, which you can change here.	このコンピューターを使う人は、それぞれアカウントを持つことができます。アカウントには独自のドキュメント、設定、パスワードがあり、制限付きアカウントのユーザーがほかの人のものを見ることはできません。\n\nアカウントには、システム用の変更できない短い名前 (小文字) と、ここで変更できるフル ネームがあります。
+Learn About	関連項目
+Switching users	ユーザーの切り替え
+With "Switch User" in "Log Off", somebody else can log on while your programs go on running. The screen is locked first, and you find everything as it was.	[ログオフ] の [ユーザーの切り替え] を使うと、プログラムを実行したまま、ほかの人がログオンできます。先に画面がロックされ、戻るとすべて元のままです。
+Pick a task...	作業を選びます...
+Change the way users log on or off	ユーザーのログオンやログオフの方法を変更する
+or pick an account to change	変更するアカウントを選びます
+Pick an account to change	変更するアカウントを選びます
+Manage my network passwords	ネットワーク パスワードを管理する
+There is no program for this here. KWalletManager and Seahorse are such programs.	ここにはこのためのプログラムがありません。KWalletManager や Seahorse などがあります。
+Change another account	別のアカウントを変更する
+What do you want to change about your account?	アカウントの何を変更しますか?
+What do you want to change about %1's account?	%1 のアカウントの何を変更しますか?
+Change my name	自分の名前を変更する
+Change the name	名前を変更する
+Change my password	自分のパスワードを変更する
+Change my picture	自分の画像を変更する
+Change my account type	自分のアカウントの種類を変更する
+Provide a new name for your account	アカウントの新しい名前を入力してください
+Provide a new name for %1's account	%1 のアカウントの新しい名前を入力してください
+Type a new name for %1:	%1 の新しい名前を入力してください:
+This name will appear on the Welcome screen and on the Start menu. The short name "%1" and the folder of the account stay as they are.	この名前は、ようこそ画面と [スタート] メニューに表示されます。短い名前 "%1" とアカウントのフォルダーは変わりません。
+Creating a secure password	安全なパスワードの作成
+A long password is a good one. Several words that have nothing to do with each other are easier to remember than a few strange characters, and harder to guess.	長いパスワードほど良いパスワードです。互いに関係のないいくつかの単語は、少数の変わった文字よりも覚えやすく、推測されにくくなります。
+Remembering a password	パスワードの記憶
+Nobody can look up a password, not even an administrator. An administrator can only give the account a new one.	パスワードは、管理者も含めて誰も調べることができません。管理者にできるのは、アカウントに新しいパスワードを設定することだけです。
+Change %1's password	%1 のパスワードを変更する
+Type your current password:	現在のパスワードを入力してください:
+Type the new password again to confirm:	新しいパスワードをもう一度入力してください:
+If your password contains capital letters, be sure to type them the same way every time you log on.	パスワードに大文字が含まれている場合は、ログオンするたびに同じように入力してください。
+Please type a password.	パスワードを入力してください。
+Current Picture	現在の画像
+Change the computer theme	コンピューターのテーマを変更する
+Pick a new picture for your account	アカウントの新しい画像を選びます
+Pick a new picture for %1's account	%1 のアカウントの新しい画像を選びます
+The picture you choose will appear on the Welcome screen.	選んだ画像は、ようこそ画面に表示されます。
+Pictures (*.png *.jpg *.jpeg *.bmp *.gif *.webp)	画像 (*.png *.jpg *.jpeg *.bmp *.gif *.webp)
+This file can't be used as a picture.	このファイルは画像として使えません。
+Pick an account type	アカウントの種類を選びます
+Pick a new account type	新しいアカウントの種類を選びます
+Pick a new account type for %1	%1 の新しいアカウントの種類を選びます
+You must make another user of this computer an administrator before you can change this account's type. This ensures that there is always at least one user who can administer this computer.	このアカウントの種類を変更するには、先にこのコンピューターの別のユーザーを管理者にする必要があります。これは、常に 1 人以上の管理者がいるようにするためです。
+With a computer administrator account, you can:	コンピューターの管理者のアカウントでは、次のことができます:
+Create, change, and delete accounts	アカウントの作成、変更、削除
+Make system-wide changes	システム全体に影響する変更
+Install programs and access all files	プログラムのインストールとすべてのファイルへのアクセス
+With a limited account, you can:	制限付きアカウントでは、次のことができます:
+Change or remove your password	自分のパスワードの変更と削除
+Change your picture, theme, and other desktop settings	自分の画像、テーマ、その他のデスクトップの設定の変更
+View files you created	自分が作成したファイルの表示
+Use all programs that are installed	インストールされているすべてのプログラムの使用
+Name the new account	新しいアカウントに名前を付けます
+Type a name for the new account:	新しいアカウントの名前を入力してください:
+This name will appear on the Welcome screen and on the Start menu. Its short name is "%1".	この名前は、ようこそ画面と [スタート] メニューに表示されます。短い名前は "%1" です。
+Do you want to keep %1's files?	%1 のファイルを保持しますか?
+The files of this account are in the folder "%1". You can keep that folder, or delete it together with the account. Deleted files can't be brought back.	このアカウントのファイルはフォルダー "%1" にあります。フォルダーを残すことも、アカウントと一緒に削除することもできます。削除したファイルは元に戻せません。
+Are you sure you want to delete %1's account? The files are kept.	%1 のアカウントを削除しますか? ファイルは保持されます。
+Are you sure you want to delete %1's account and all files in "%2"?	%1 のアカウントと "%2" にあるすべてのファイルを削除しますか?
+Select logon and logoff options	ログオンとログオフのオプションの選択
+Use the &Welcome screen	ようこそ画面を使用する(&W)
+By using the Welcome screen, you can simply click your account name to log on. For added security, you can turn off this feature and use the classic logon prompt which requires users to type a user account name. This also decides how a locked screen looks.	ようこそ画面では、アカウント名をクリックするだけでログオンできます。セキュリティを高めるには、この機能をオフにして、アカウント名の入力が必要な従来のログオン画面を使用します。ロックされた画面の表示もこの設定に従います。
+&Apply Options	オプションの適用(&A)
+change the login screen	ログイン画面を変更する
+Add (or subtract, with a minus sign)	加算 (減算するには負号を付けます)
+Value to calculate	計算する値
+Lease period (years)	リース期間 (年)
+Count = %1	データ個数 = %1
+&Automatically synchronize with an Internet time server	自動的にインターネット時刻サーバーと同期する(&A)
+The clock can only be synchronized while the computer is connected to the Internet. Changing this needs the password of an administrator.	時計の同期は、コンピューターがインターネットに接続されているときにだけ行われます。この設定の変更には管理者のパスワードが必要です。
+This system has no service that does this. With systemd, that is systemd-timesyncd. Others are chrony and ntpd.	このシステムには、これを行うサービスがありません。systemd の場合は systemd-timesyncd です。ほかに chrony や ntpd があります。
+Server:  %1	サーバー:  %1
+Please wait while the clock is synchronized...	時計を同期しています。お待ちください...
+The server has not answered yet. Make sure that you are connected to the Internet. The system goes on trying.	サーバーからまだ応答がありません。インターネットに接続されていることを確認してください。システムは引き続き同期を試みます。
+The clock was last synchronized on %1.	最後に同期した日時は %1 です。
+It is not synchronized automatically.	自動的に同期されません。
+The clock is synchronized.	時計は同期されています。
+The clock has not been synchronized since the computer was started.	コンピューターの起動後、時計はまだ同期されていません。
+synchronize the clock	時計を同期する
+Date/Time Properties	日付と時刻のプロパティ
+Date && Time	日付と時刻
+This time zone does not observe Daylight Saving Time.	このタイム ゾーンには夏時間がありません。
+Daylight Saving Time begins on %1 at %2. The clock is set to go forward %3 at that time.	夏時間は %1 の %2 に開始します。そのときに時計は %3進みます。
+Daylight Saving Time ends on %1 at %2. The clock is set to go back %3 at that time.	夏時間は %1 の %2 に終了します。そのときに時計は %3戻ります。
+Clock %1	時計 %1
+This system has no service that synchronizes the clock.	このシステムには、時計を同期するサービスがありません。
+This computer is not set to synchronize automatically.	このコンピューターは自動的に同期するように設定されていません。
+This computer is set to automatically synchronize with an Internet time server.	このコンピューターは自動的にインターネット時刻サーバーと同期するように設定されています。
+change the clock	時計を変更する
+This system has no service that lets programs change the clock. The administrator can change it with the date command.	このシステムには、プログラムが時計を変更するためのサービスがありません。管理者は date コマンドで変更できます。
+The clock could not be changed.\n\n%1	時計を変更できませんでした。\n\n%1
+Automatically adjust &clock for daylight saving changes	自動的に夏時間の調整をする(&C)
+Select an item to view its description.	項目を選択すると、その説明が表示されます。
+Show/Hide Console &Tree	コンソール ツリーの表示/非表示(&T)
+Show/Hide Action &Pane	操作ウィンドウの表示/非表示(&P)
+Text (Tab Delimited) (*.txt)	テキスト (タブ区切り) (*.txt)
+Allow access to this volume through the drive letter and paths listed &below.	次のドライブ文字とパスを通じてこのボリュームへアクセスできるようにする(&B)
+Mounts the volume at its usual place	ボリュームを通常の場所にマウントします
+Unmounts the volume, so that it can be taken out	取り外せるように、ボリュームのマウントを解除します
+% Free	空き領域の割合
+Fault Tolerance	フォールト トレランス
+Overhead	オーバーヘッド
+Mark Partition Acti&ve	パーティションをアクティブとしてマーク(&V)
+&Upgrade to Dynamic Disk...	ダイナミック ディスクにアップグレード(&U)...
+This needs lsblk, which this computer doesn't have.	これには lsblk が必要ですが、このコンピューターにはありません。
+All data on this volume will be lost.\n\nDo you want to continue?	このボリュームのデータはすべて失われます。\n\n続行しますか?
+All data on %1 will be lost.\n\nAre you sure you want to delete the selected partition?	%1 のデータはすべて失われます。\n\n選択したパーティションを削除しますか?
+Changing the active partition on a disk might make the disk not startable if the partition does not have valid system files. Do you want to continue?	ディスクのアクティブ パーティションを変更すると、パーティションに有効なシステム ファイルがない場合、ディスクから起動できなくなる可能性があります。続行しますか?
+&New Logical Drive...	新しい論理ドライブ(&N)...
+&Create Logical Drive...	論理ドライブの作成(&C)...
+&Create Partition...	パーティションの作成(&C)...
+Set the display proportions for the disks and disk regions.	ディスクとディスク領域の表示の比率を設定します。
+As the same size	同じサイズ
+CD-ROM %1	CD-ROM %1
+CDRom %1	CDRom %1
+EFI	EFI
+Healthy (%1)	正常 (%1)
+What your programs have reported	プログラムが報告したもの
+Who has logged on, or acted as an administrator	ログオンしたユーザーや、管理者として操作したユーザー
+What the system, its services and its drivers have reported	システム、サービス、ドライバーが報告したもの
+Errors and warnings	エラーと警告
+Those of all logs	すべてのログのもの
+Find in this log	このログの検索
+&Save All Events As...	すべてのイベントを名前を付けて保存(&S)...
+Event, %1	イベント %1
+This needs the journal of systemd, which this computer doesn't have.	これには systemd のジャーナルが必要ですが、このコンピューターにはありません。
+Reading the log...	ログを読み込んでいます...
+The newest %1 events	最新の %1 件のイベント
+%1 events	%1 件のイベント
+Events.txt	イベント.txt
+Text (*.txt)	テキスト (*.txt)
+The file could not be saved.	ファイルを保存できませんでした。
+Starts, stops, and configures what runs in the background.	バックグラウンドで実行されるものの開始、停止、構成を行います。
+Windows Logs	Windows ログ
+Logs	ログ
+What programs, the system and its services have reported.	プログラム、システム、およびサービスが報告したもの。
+Custom Views	カスタム ビュー
+Administrative Events	管理イベント
+The errors and warnings of all logs.	すべてのログのエラーと警告。
+Event Viewer (Local)	イベント ビューアー (ローカル)
+Displays messages of programs and of the system.	プログラムとシステムのメッセージを表示します。
+Task Scheduler (Local)	タスク スケジューラ (ローカル)
+Task Scheduler Library	タスク スケジューラ ライブラリ
+Starts programs at the times that you choose.	指定した時刻にプログラムを開始します。
+Manages who may use this computer.	このコンピューターを使用できるユーザーを管理します。
+Shows the disks of this computer and what is on them.	このコンピューターのディスクとその内容を表示します。
+Shows how busy the processor, the memory, the disks and the network are.	プロセッサ、メモリ、ディスク、ネットワークの使用状況を表示します。
+Device Manager shows the devices of this computer in a window of its own.	デバイス マネージャーは、このコンピューターのデバイスを別のウィンドウに表示します。
+Open Device Manager	デバイス マネージャーを開く
+Lists the devices of this computer.	このコンピューターのデバイスを一覧表示します。
+Create Partition Wizard	パーティションの作成ウィザード
+Welcome to the Create Partition Wizard	パーティションの作成ウィザードの開始
+This wizard helps you create a partition on a basic disk.	このウィザードでは、ベーシック ディスクにパーティションを作成します。
+A simple volume can only be on a single disk.	シンプル ボリュームは 1 つのディスク上にのみ作成できます。
+A basic disk is a physical disk that contains primary partitions, extended partitions, and logical drives. You can use any version of Windows or MS-DOS to gain access to partitions on basic disks.	ベーシック ディスクは、プライマリ パーティション、拡張パーティション、および論理ドライブを含む物理ディスクです。ベーシック ディスクのパーティションには、どのバージョンの Windows や MS-DOS からもアクセスできます。
+A primary partition is a volume you create using free space on a basic disk. Windows and other operating systems can start from a primary partition. You can create up to four primary partitions or three primary partitions and an extended partition.	プライマリ パーティションは、ベーシック ディスクの空き領域に作成するボリュームです。Windows やその他のオペレーティング システムは、プライマリ パーティションから起動できます。プライマリ パーティションは 4 つまで、またはプライマリ パーティション 3 つと拡張パーティション 1 つを作成できます。
+An extended partition is a portion of a basic disk that can contain logical drives. Use an extended partition if you want to have more than four volumes on your basic disk.	拡張パーティションは、論理ドライブを作成できるベーシック ディスクの領域です。ベーシック ディスクに 5 つ以上のボリュームを作成する場合に使います。
+A logical drive is a volume you create within an extended partition on a Master Boot Record (MBR) basic disk.	論理ドライブは、マスター ブート レコード (MBR) のベーシック ディスクの拡張パーティション内に作成するボリュームです。
+Specify Partition Size	パーティション サイズの指定
+How big do you want the partition to be?	パーティションのサイズを選択してください。
+Choose a partition size that is between the maximum and minimum sizes.	最小サイズと最大サイズの間でパーティションのサイズを選択してください。
+Maximum disk space in megabytes (MB):	最大ディスク領域 (MB):
+&Partition size in MB:	パーティション サイズ (MB)(&P):
+For easier access, the volume can be mounted, so that it is seen in Computer.	簡単にアクセスできるように、ボリュームをマウントして [コンピューター] に表示することができます。
+&Mount the volume at its usual place	ボリュームを通常の場所にマウントする(&M)
+&Do not mount the volume	ボリュームをマウントしない(&D)
+You can customize the formatting of the partition.	パーティションのフォーマットをカスタマイズできます。
+Specify whether you want to format this %1.	この%1をフォーマットするかどうかを指定してください。
+Choose whether you want to format this %1, and if so, what settings you want to use.	この%1をフォーマットするかどうか、フォーマットする場合はその設定を選択してください。
+&Do not format this %1	この%1をフォーマットしない(&D)
+F&ormat this %1 with the following settings:	この%1を次の設定でフォーマットする(&O):
+&File system to use:	使用するファイル システム(&F):
+Completing the %1	%1の完了
+You have successfully completed the %1.	%1は正常に完了しました。
+Volume type: Simple Volume	ボリュームの種類: シンプル ボリューム
+Partition type: %1	パーティションの種類: %1
+Disk selected: %1 (%2)	選択されたディスク: %1 (%2)
+Volume size: %1 MB	ボリューム サイズ: %1 MB
+Partition size: %1 MB	パーティション サイズ: %1 MB
+File system: None	ファイル システム: なし
+File system: %1	ファイル システム: %1
+Allocation unit size: Default	アロケーション ユニット サイズ: 既定値
+Volume label: %1	ボリューム ラベル: %1
+Quick format: %1	クイック フォーマット: %1
+Mounted: %1	マウント: %1
+This wizard helps you increase the size of a volume, by adding the unallocated space right behind it.	このウィザードでは、ボリュームのすぐ後ろにある未割り当て領域を追加して、ボリュームのサイズを大きくします。
+%1    %2 MB	%1    %2 MB
+%1 (%2 MB)	%1 (%2 MB)
+Volume: %1	ボリューム: %1
+New size: %1 MB	新しいサイズ: %1 MB
+The volume is unmounted for as long as this takes, and its files are moved together. Don't turn the computer off meanwhile, and have a copy of whatever you can't lose.	この操作の間、ボリュームのマウントは解除され、ファイルが移動されます。その間はコンピューターの電源を切らないでください。また、失うと困るものはコピーを取っておいてください。
+WARNING: Formatting will erase all data on this volume.\nTo format the volume, click OK. To quit, click Cancel.	警告: フォーマットすると、このボリュームのデータはすべて消去されます。\nボリュームをフォーマットするには [OK] をクリックしてください。中止するには [キャンセル] をクリックしてください。
+Note: The GPT partition style is not recognized by all previous versions of Windows. It is recommended for disks larger than 2TB.	注意: GPT パーティション スタイルは、以前のバージョンの Windows では認識されないことがあります。2 TB を超えるディスクに推奨されます。
+There is no room for such a partition.	このようなパーティションを作成する領域がありません。
+Mount this volume first, so that it can be seen how much of it is in use.	使用量を確認できるように、先にこのボリュームをマウントしてください。
+This disk has changed since it was shown. Look at it again before you go on.	このディスクは、表示された後に変更されています。続行する前にもう一度確認してください。
+The computer needs this partition (%1).	このパーティションはコンピューターに必要です (%1)。
+The logical drives of this disk have new numbers, which the computer doesn't know yet. Unmount all volumes of this disk, or restart the computer, before you change them.	このディスクの論理ドライブの番号が変わりましたが、コンピューターはまだ認識していません。変更する前に、このディスクのボリュームをすべてマウント解除するか、コンピューターを再起動してください。
+Volumes with the file system %1 can't be made larger or smaller here.	ファイル システム %1 のボリュームは、ここではサイズを変更できません。
+The program %1 is needed for this, which is not installed.	これにはプログラム %1 が必要ですが、インストールされていません。
+There is not enough space behind this volume.	このボリュームの後ろに十分な領域がありません。
+The partition is larger now, but its file system is not:	パーティションは大きくなりましたが、ファイル システムは大きくなっていません:
+This volume can't be made that much smaller.	このボリュームをそこまで小さくすることはできません。
+This volume has no file system that Vitre32 knows, so it can't be made smaller without losing what is on it.	このボリュームには Vitre32 が認識できるファイル システムがないため、内容を失わずに小さくすることはできません。
+The partition is there, but it could not be formatted:	パーティションは作成されましたが、フォーマットできませんでした:
+There are still logical drives in this partition.	このパーティションにはまだ論理ドライブがあります。
+Only a primary partition of a disk with an MBR can be active.	アクティブにできるのは、MBR ディスクのプライマリ パーティションだけです。
+% Committed Bytes In Use	使用中のコミット済みバイトの割合
+Disk MB/sec	ディスク MB/秒
+Network MB/sec	ネットワーク MB/秒
+Network Interface	ネットワーク インターフェイス
+&Freeze Display	表示の固定(&F)
+&Clear Display	表示のクリア(&C)
+Custom: %1	カスタム: %1
+%1. It is kept in %2.	%1。%2 に保存されています。
+At least Windows 2000	Windows 2000 以降
+At least Windows XP	Windows XP 以降
+At least Windows Vista	Windows Vista 以降
+At least Windows 7	Windows 7 以降
+change the policies of this computer	このコンピューターのポリシーを変更する
+Local Computer Policy Properties	ローカル コンピューター ポリシーのプロパティ
+To turn off a part of the policies for a while without losing them, use these options. Policies of other programs are not affected.	ポリシーを失わずに一部をしばらくオフにするには、これらのオプションを使います。ほかのプログラムのポリシーには影響しません。
+Type something under Options, or choose "Not Configured".	[オプション] に入力するか、[未構成] を選択してください。
+Requirements:	要件:
+Local Computer Policy	ローカル コンピューター ポリシー
+Administrators can use the Computer Configuration node in Group Policy to set policies that are applied to computers, regardless of who logs on to the computers.	管理者は、グループ ポリシーの [コンピューターの構成] ノードを使って、ログオンするユーザーに関係なくコンピューターに適用されるポリシーを設定できます。
+the service	サービス
+The desktop needs "%1". Without it, your session may end, and what is not saved is lost. Do you want to go on?	デスクトップには "%1" が必要です。停止するとセッションが終了し、保存していないデータが失われる可能性があります。続行しますか?
+start the service "%1"	サービス "%1" を開始する
+stop the service "%1"	サービス "%1" を停止する
+restart the service "%1"	サービス "%1" を再起動する
+pause the service "%1"	サービス "%1" を一時停止する
+resume the service "%1"	サービス "%1" を再開する
+change how the service "%1" starts	サービス "%1" の開始方法を変更する
+%1 Properties (Local Computer)	%1 のプロパティ (ローカル コンピューター)
+Some services depend on other services. If a service is stopped, or is not running properly, dependent services can be affected.	サービスによっては、ほかのサービスに依存しています。サービスが停止しているか正しく動作していない場合、依存するサービスに影響することがあります。
+Create Basic Task Wizard	基本タスクの作成ウィザード
+Create a Basic Task	基本タスクの作成
+Use this wizard to quickly schedule a common task.	このウィザードを使うと、一般的なタスクをすばやくスケジュールできます。
+Task Trigger	タスク トリガー
+When do you want the task to start?	いつタスクを開始しますか?
+&One time	1 回限り(&O)
+Day of the month:	日:
+&Program/script:	プログラム/スクリプト(&P):
+&Add arguments (optional):	引数の追加 (オプション)(&A):
+S&tart in (optional):	開始 (オプション)(&T):
+When you click Finish, the new task will be created and added to your schedule.	[完了] をクリックすると、新しいタスクが作成され、スケジュールに追加されます。
+"%1" is no program that can be run.	"%1" は実行できるプログラムではありません。
+You can use Task Scheduler to create and manage common tasks that your computer will carry out automatically at the times you specify. To begin, click a command in the Action menu.\n\nYour own tasks are timers of systemd, which run while you are logged on. Those of the system are listed, too, but only its administrator can change them.	タスク スケジューラを使うと、指定した時刻にコンピューターが自動的に実行するタスクを作成し、管理できます。始めるには、[操作] メニューのコマンドをクリックしてください。\n\n自分のタスクは systemd のタイマーで、ログオンしている間に実行されます。システムのタスクも一覧に表示されますが、変更できるのは管理者だけです。
+Create &Basic Task...	基本タスクの作成(&B)...
+At log on	ログオン時
+Some time after the start	起動後しばらくしてから
+A program	プログラム
+%1 task(s)	%1 個のタスク
+That did not work.	うまくいきませんでした。
+A task named "%1" already exists. Do you want to replace it?	"%1" という名前のタスクは既に存在します。置き換えますか?
+Do you want to delete this task?	このタスクを削除しますか?
+Show Groups of the &System	システムのグループを表示する(&S)
+Show Users of the &System	システムのユーザーを表示する(&S)
+Built-in account for administering the computer	コンピューターの管理用のビルトイン アカウント
+Used by a service	サービスが使用
+This computer has no "%1".	このコンピューターには "%1" がありません。
+The account has no password yet, and nobody can log on with it. Set one in User Accounts.	このアカウントにはまだパスワードがないため、ログオンできません。[ユーザー アカウント] で設定してください。
+A user name has small letters, digits, - and _, and begins with a letter.	ユーザー名に使えるのは小文字、数字、-、_ で、文字で始める必要があります。
+create the user "%1"	ユーザー "%1" を作成する
+A group name has small letters, digits, - and _, and begins with a letter.	グループ名に使えるのは小文字、数字、-、_ で、文字で始める必要があります。
+create the group "%1"	グループ "%1" を作成する
+Do you want to delete the group "%1"? What only it may use becomes unusable.	グループ "%1" を削除しますか? このグループだけが使えるものは使用できなくなります。
+Do you want to delete the user "%1"? The files in the home folder stay.	ユーザー "%1" を削除しますか? ホーム フォルダーのファイルは残ります。
+delete the group "%1"	グループ "%1" を削除する
+delete the user "%1"	ユーザー "%1" を削除する
+Changes take effect when the user logs on again.	変更は、ユーザーが次にログオンしたときに有効になります。
+change the group "%1"	グループ "%1" を変更する
+change the groups of "%1"	"%1" のグループを変更する
+This device is disabled. (Code 22)\n\nTo use it, choose "Use this device (enable)" below. It is also enabled again when the computer starts.	このデバイスは無効になっています。(コード 22)\n\n使用するには、下の [このデバイスを使う (有効)] を選んでください。コンピューターを起動したときにも再び有効になります。
+The drivers for this device are not installed. (Code 28)\n\nThe kernel of this system has none that wants to have it. Another kernel, or a package with the driver, may help.	このデバイスのドライバーがインストールされていません。(コード 28)\n\nこのシステムのカーネルには、対応するドライバーがありません。別のカーネルやドライバーのパッケージで解決することがあります。
+That of the kernel, %1	カーネルのもの、%1
+A part of the kernel	カーネルの一部
+Drivers come with the kernel, and are updated with it in the Package Manager.	ドライバーはカーネルに付属し、パッケージ マネージャーでカーネルと一緒に更新されます。
+Device Instance Id	デバイス インスタンス ID
+Disabling this device will cause it to stop functioning until you enable it, or until the computer starts again.\n\nDo you really want to disable %1?	このデバイスを無効にすると、有効にするかコンピューターを再起動するまで、動作しなくなります。\n\n%1 を無効にしますか?
+\n\nIf this is your only keyboard or mouse, you will have to plug it in again.	\n\nキーボードまたはマウスがこれしかない場合は、接続し直す必要があります。
+enable this device	このデバイスを有効にする
+disable this device	このデバイスを無効にする
+Looks for devices that were plugged in or taken out.	接続または取り外されたデバイスを調べます。
+Opens the properties of the selected device.	選択したデバイスのプロパティを開きます。
+(PCI) %1   %2	(PCI) %1   %2
+SCSI and RAID controllers	SCSI と RAID コントローラー
+ACPI Multiprocessor PC	ACPI マルチプロセッサ PC
+USB port %1	USB ポート %1
+USB Root Hub	USB ルート ハブ
+Generic USB Hub	汎用 USB ハブ
+Disk drive	ディスク ドライブ
+Plug and Play Monitor	プラグ アンド プレイ モニター
+%1 Monitor	%1 モニター
+USB Serial Port (%1)	USB シリアル ポート (%1)
+AC Adapter	AC アダプター
+ACPI-Compliant Control Method Battery	ACPI 準拠コントロール メソッド バッテリ
+Programmable interrupt controller	プログラム可能な割り込みコントローラー
+High precision event timer	高精度イベント タイマー
+Direct memory access controller	DMA コントローラー
+Standard PS/2 Keyboard port	標準 PS/2 キーボード ポート
+System speaker	システム スピーカー
+System CMOS/real time clock	システム CMOS/リアル タイム クロック
+Motherboard resources	マザーボード リソース
+Numeric data processor	数値データ プロセッサ
+(Standard system devices)	(標準システム デバイス)
+Trusted Platform Module	トラステッド プラットフォーム モジュール
+Save this color scheme as:	配色の保存名:
+The scheme could not be saved as "%1".	配色を "%1" として保存できませんでした。
+Delete Scheme	配色の削除
+Do you want to delete the scheme "%1"?	配色 "%1" を削除しますか?
+The color of the desktop, where no picture covers it	画像で覆われていない部分のデスクトップの色
+Select wallpaper from file system	ファイル システムから壁紙を選択
+&Select a background picture as Wallpaper:	壁紙として使う背景の画像を選択(&S):
+&Picture Display:	画像の表示(&P):
+Customize &Desktop...	デスクトップのカスタマイズ(&D)...
+Desktop Color	デスクトップの色
+Select Wallpaper	壁紙の選択
+Pictures (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.webp)	画像 (*.png *.jpg *.jpeg *.bmp *.gif *.svg *.webp)
+Animations	アニメーション
+Animate windows when minimizing and restoring	ウィンドウを最大化や最小化するときにアニメーションで表示する
+Use transition effects for menus and tooltips:	メニューとヒントに次の切り替え効果を使用する:
+Transition effect	切り替え効果
+Fade effect	フェード効果
+Scroll effect	スクロール効果
+Show tooltips	ヒントを表示する
+Show window geometry:	ウィンドウの位置とサイズを表示:
+On move and resize	移動とサイズ変更のとき
+On move only	移動のときだけ
+On resize only	サイズ変更のときだけ
+Show menu shadow	メニューに影を表示する
+Show window shadow	ウィンドウに影を表示する
+Show tooltip shadow	ヒントに影を表示する
+&Change Icons...	アイコンの変更(&C)...
+&Main screen, with the taskbar and icons	メイン画面 (タスク バーとアイコンを表示)(&M)
+Right of	右側:
+Left of	左側:
+Screen settings	画面の設定
+Refresh rate:	リフレッシュ レート:
+Display scale:	表示倍率:
+%1: %2 (main screen)	%1: %2 (メイン画面)
+%1 Hz	%1 Hz
+%1 inch display (%2cm x %3cm)	%1 インチ ディスプレイ (%2 cm x %3 cm)
+The screens cannot be used like this. Nothing was changed.	画面をこのように使うことはできません。何も変更されませんでした。
+Do you want to keep the new screen layout?\nReverting in %n second(s).	新しい画面の配置をそのまま使いますか?\n%n 秒後に元に戻ります。
+On resume, dis&play Welcome screen	再開時にようこそ画面に戻る(&P)
+Also ask for the password &after standby	スタンバイの後にもパスワードを求める(&A)
+Monitor power	モニター電源
+Energy saving features of monitor	省電力機能
+To adjust monitor power settings and save energy, click Power.	モニターの電源設定を調整して電力を節約するには、[電源] をクリックしてください。
+To adjust the power settings for your monitor, click Power.	モニターの電源設定を調整するには、[電源] をクリックしてください。
+&Windows and buttons:	ウィンドウとボタン(&W):
+Advanced Appearance	デザインの詳細
+Open Visual Style	視覚スタイルを開く
+Visual Styles (*.msstyles)	視覚スタイル (*.msstyles)
+"%1" can't be used as a visual style. Only those for Windows XP work.\n\n%2	"%1" は視覚スタイルとして使えません。使えるのは Windows XP 用のものだけです。\n\n%2
+A theme is a background plus a set of sounds, icons, and other elements to help you personalize your computer with one click.	テーマとは、背景、サウンド、アイコン、その他の要素を組み合わせたもので、クリック 1 つでコンピューターを個人用に設定できます。
+Modified Theme	変更されたテーマ
+Save this theme as:	テーマの保存名:
+My Favorite Theme	お気に入りのテーマ
+The theme could not be saved as "%1".	テーマを "%1" として保存できませんでした。
+Do you want to delete the theme "%1"?	テーマ "%1" を削除しますか?
+No program for this is installed. %1	このためのプログラムがインストールされていません。%1
+Orca is one.	Orca などがあります。
+Onboard and wvkbd are such programs.	Onboard や wvkbd などがあります。
+Choose which sounds are heard	鳴らすサウンドを選ぶ
+Turn on High Contrast	ハイコントラストを有効にする
+High contrast theme:	ハイコントラスト テーマ:
+Blinking cursor:	カーソルの点滅:
+Does not blink	点滅しない
+Change the look of mouse pointers	マウス ポインターのデザインを変更する
+Hear a tone when you press CAPS LOCK or NUM LOCK.	CapsLock キーや NumLock キーを押したときに音を鳴らします。
+Ignore or slow down brief or repeated keystrokes.	短い、または繰り返されたキー入力を無視するか、遅くします。
+Ignore repeats faster than:	次より速い繰り返しを無視する:
+Make changes to %1's account	%1 のアカウントを変更する
+Choose a new picture for %1's account	%1 のアカウントの新しい画像を選びます
+The picture you choose will appear on the login screen.	選んだ画像はログイン画面に表示されます。
+The picture you choose will appear on the Start menu and while the computer is locked.	選んだ画像は、[スタート] メニューと、コンピューターがロックされているときに表示されます。
+The picture you choose will appear on the login screen and on the Start menu.	選んだ画像は、ログイン画面と [スタート] メニューに表示されます。
+Administrators have complete access to the computer and can make any desired changes. They are asked for their password before making changes that affect other users.	管理者は、コンピューターに完全にアクセスでき、必要な変更をすべて行えます。ほかのユーザーに影響する変更の前には、パスワードの入力が必要です。
+This name will appear on the login screen and on the Start menu.	この名前は、ログイン画面と [スタート] メニューに表示されます。
+The account can be used as soon as it has a password, which the next page asks for.	アカウントは、次のページで求められるパスワードを設定するとすぐに使えます。
+Its short name is "%1".	短い名前は "%1" です。
+Choose a new account type for %1	%1 の新しいアカウントの種類を選びます
+Type a new account name for your account	アカウントの新しい名前を入力してください
+Type a new account name for %1's account	%1 のアカウントの新しい名前を入力してください
+This name will appear on the login screen and on the Start menu. The short name "%1" and the folder of the account stay as they are.	この名前は、ログイン画面と [スタート] メニューに表示されます。短い名前 "%1" とアカウントのフォルダーは変わりません。
+Looking for problems...	問題を調べています...
+See which programs are running and end those that hang	実行中のプログラムを確認し、応答しないものを終了する
+Find hardware that does not work	動作していないハードウェアを探す
+Turn off messages about this	これに関するメッセージを無効にする
+For each selected item, your computer will check for problems and send you a message if problems are found.	選択した各項目について問題を確認し、見つかった場合はメッセージを表示します。
+If you turn off a system icon, the icon and notifications are removed.	システム アイコンをオフにすると、アイコンと通知は表示されなくなります。
+No program has an icon there now.	現在、アイコンを表示しているプログラムはありません。
+Not running now	現在実行されていません
+You can't write into "%1".	"%1" に書き込むことはできません。
+"%1" could not be started.	"%1" を起動できませんでした。
+This password is wrong. Password for "%1":	パスワードが違います。"%1" のパスワード:
+Password for "%1":	"%1" のパスワード:
+The archive could not be made.	書庫を作成できませんでした。
+"%1" could not be extracted. It may be damaged, or not all of it is there.	"%1" を展開できませんでした。壊れているか、一部が欠けている可能性があります。
+put files into "%1"	"%1" にファイルを入れる
+Not everything could be moved to "%1".	"%1" に移動できなかったものがあります。
+or pick a Control Panel icon	またはコントロール パネル アイコンを選びます
+Pick a Control Panel icon	コントロール パネル アイコンを選びます
+System and Maintenance	システムとメンテナンス
+Login Screen	ログイン画面
+View installed programs	インストールされているプログラムの表示
+View hardware and devices	ハードウェアとデバイスの表示
+See which programs use the computer	コンピューターを使用しているプログラムを見る
+Button settings	ボタンの設定
+Pen and Input Devices	ペンと入力デバイス
+Change how flicks work	フリックの動作の変更
+Tablet Properties	タブレットのプロパティ
+Choose what the buttons of the pen do	ペンのボタンの動作を選ぶ
+Choose which screen the tablet reaches	タブレットを使う画面を選ぶ
+Change how the keyboard works	キーボードの動作を変更する
+Install a program	プログラムのインストール
+Customize colors	色のカスタマイズ
+Change the background and version of the login screen	ログイン画面の背景とバージョンの変更
+Change what is shown while the computer starts	コンピューターの起動中の画面の変更
+Change the clock	時計の変更
+Install or remove a font	フォントのインストールまたは削除
+Classic View	クラシック表示
+There is nothing here.	ここには何もありません。
+No results. Make sure that all words are spelled correctly.	見つかりませんでした。すべての単語のつづりが正しいことを確認してください。
+Change desktop effects	デスクトップの効果の変更
+Adjust font size	フォント サイズの調整
+Change the login screen	ログイン画面の変更
+Fine tune the color and style of your windows.	ウィンドウの色とスタイルを調整します。
+Choose from available backgrounds or colors or use one of your own pictures to decorate the desktop.	用意されている背景や色から選ぶか、自分の画像を使ってデスクトップを飾ります。
+Change when the screen is locked or turned off while nobody uses the computer.	誰もコンピューターを使っていないときに、画面をロックしたり電源を切ったりする時間を変更します。
+Change which sounds are heard when you do everything from getting a message to emptying your Recycle Bin.	メッセージの受信からごみ箱を空にするまで、さまざまな操作のときに鳴るサウンドを変更します。
+Pick a different mouse pointer. You can also change how fast it moves and what the buttons do.	別のマウス ポインターを選びます。ポインターの速度やボタンの動作も変更できます。
+Adjust your monitor resolution, which changes the view so more or fewer items fit on the screen. You can also control monitor flicker (refresh rate).	モニターの解像度を調整して、画面に表示される項目の量を変更します。モニターのちらつき (リフレッシュ レート) も調整できます。
+Personalize appearance and sounds	デザインとサウンドのカスタマイズ
+Adjust font smoothing	フォントの滑らかさの調整
+No program for this is installed. KWalletManager and Seahorse are such programs.	このためのプログラムがインストールされていません。KWalletManager や Seahorse などがあります。
+System edition	システムのエディション
+Kernel %1	カーネル %1
+%1 (%2 processors)	%1 (%2 プロセッサ)
+Computer name and domain settings	コンピューター名とドメインの設定
+Manage network connections	ネットワーク接続の管理
+Local and Internet	ローカルとインターネット
+Wireless Network Connection (%1)	ワイヤレス ネットワーク接続 (%1)
+Local Area Connection (%1)	ローカル エリア接続 (%1)
+(This program has no description.)	(このプログラムには説明がありません。)
+File types and protocols	ファイルの種類とプロトコル
+show "%1" as a disk	"%1" をディスクとして表示する
+"%1" can't be shown as a disk. You can still extract it.	"%1" はディスクとして表示できません。展開することはできます。
+A program still uses "%1". Close its files and windows, and try again.	プログラムがまだ "%1" を使用しています。そのファイルとウィンドウを閉じて、もう一度実行してください。
+Do you want to keep these display settings?\n\nReverting to previous display settings in %1 seconds.	ディスプレイの設定を維持しますか?\n\n%1 秒後に以前の設定に戻ります。
+You can change the size of text and other items on your screen by choosing one of these options.	これらのオプションのいずれかを選択して、画面上のテキストやその他の項目のサイズを変更できます。
+Screens	画面
+This place has no name of its own.	この場所には独自の名前がありません。
+The computer needs this disk, so it can't be formatted.	このディスクはコンピューターに必要なため、フォーマットできません。
+The name of the disk could not be changed.	ディスクの名前を変更できませんでした。
+This drive is read-only	このドライブは読み取り専用です
+This option will tell the solid-state drive which parts are free.	このオプションでは、空いている領域をソリッド ステート ドライブに通知します。
+&Optimize now...	最適化する(&O)...
+No program for backups is installed. The Package Manager has several, such as Deja Dup and Timeshift.	バックアップ用のプログラムがインストールされていません。パッケージ マネージャーに Deja Dup や Timeshift などがあります。
+The device says "%1".	デバイスからの報告: "%1"
+%1 (owner)	%1 (所有者)
+%1 (group)	%1 (グループ)
+You can't format this volume.\nIt contains the version of the system that you are using, or your files. Formatting this volume could cause your computer to stop working.	このボリュームはフォーマットできません。\n使用中のシステムまたは自分のファイルが含まれています。フォーマットすると、コンピューターが動作しなくなる可能性があります。
+Windows can not create a shortcut here.\nDo you want the shortcut to be placed on the desktop instead?	ここにはショートカットを作成できません。\n代わりにデスクトップ上に作成しますか?
+Click here for more options	その他のオプションを表示するには、ここをクリックします
+copy files to "%1"	"%1" にファイルをコピーする
+move files to "%1"	"%1" にファイルを移動する
+delete files in "%1"	"%1" のファイルを削除する
+Merge Directories	ディレクトリの統合
+Replace File	ファイルの置換
+The directory "%1" already exists. Do you want to merge the two?	ディレクトリ "%1" は既に存在します。統合しますか?
+The file "%1" already exists. Do you want to replace it?	ファイル "%1" は既に存在します。置き換えますか?
+... and %1 more	... ほか %1 個
+Not everything worked:\n\n%1	うまくいかなかったものがあります:\n\n%1
+There is another file of this name	同じ名前のファイルがほかにあります
+The file does not exist any more	ファイルは存在しなくなりました
+The directory does not exist	ディレクトリが存在しません
+A directory can't be put into itself	ディレクトリをその中に入れることはできません
+"%1" exists and is of another kind	"%1" は既に存在し、種類が異なります
+"%1" is the same file	"%1" は同じファイルです
+Only files, directories and links can be copied	コピーできるのは、ファイル、ディレクトリ、リンクだけです
+It was copied, but the original could not be removed	コピーしましたが、元のファイルを削除できませんでした
+Select a picture to see it here.	ここに表示する画像を選択してください。
+Previous Image (Left Arrow)	前の画像 (左方向キー)
+Next Image (Right Arrow)	次の画像 (右方向キー)
+Rotate Clockwise (Ctrl+K)	時計回りに回転 (Ctrl+K)
+Rotate Counterclockwise (Ctrl+L)	反時計回りに回転 (Ctrl+L)
+"%1" could not be rotated.	"%1" を回転できませんでした。
+Web View	Web 表示
+&Enable Web content in folders	フォルダーで Web コンテンツを使う(&E)
+U&se Windows classic folders	従来の Windows フォルダーを使う(&S)
+&Single-click to open an item	シングルクリックで項目を開く(&S)
+Show the &Folders pane in new windows	新しいウィンドウにフォルダー ウィンドウを表示する(&F)
+You can apply the view (such as Details or Icons) and the sorting that you are using for this folder to all folders.	このフォルダーで使っている表示方法 (詳細表示やアイコンなど) と並べ替えを、すべてのフォルダーに適用できます。
+Do you want all folders to match this folder's view settings?	すべてのフォルダーを、このフォルダーの表示設定に合わせますか?
+Do you want to reset all folders to the default view settings?	すべてのフォルダーを既定の表示設定に戻しますか?
+Ask before files go to the &Recycle Bin	ファイルをごみ箱に移す前に確認する(&R)
+Registered file &types:	登録されているファイルの種類(&T):
+The browser and other programs for everyday use are in Default Programs in the Control Panel.	ブラウザーなど、日常使うプログラムは、コントロール パネルの [既定のプログラム] にあります。
+Details for '%1' extension	拡張子 '%1' の詳細
+Asks every time	毎回確認する
+&Install new font...	新しいフォントのインストール(&I)...
+Text; Fixed-width	テキスト、固定幅
+It belongs to the system or to a package. You can hide it, or remove that package.	システムまたはパッケージのフォントです。非表示にするか、そのパッケージを削除してください。
+Are you sure you want to delete this font?	このフォントを削除しますか?
+Are you sure you want to delete these %1 fonts?	これら %1 個のフォントを削除しますか?
+If you delete this font, some text might not appear as you intended. The file goes to the Recycle Bin.	このフォントを削除すると、テキストの一部が正しく表示されなくなることがあります。ファイルはごみ箱に移動します。
+%1 could not be deleted.	%1 を削除できませんでした。
+%1 of them belong to the system and are still there.	そのうち %1 個はシステムのもので、残っています。
+Fonts are installed for you alone, as copies in the folder ~/.local/share/fonts.	フォントは自分専用に、~/.local/share/fonts フォルダーにコピーとしてインストールされます。
+Capacity: %1	容量: %1
+There is already a library named "%1".	"%1" という名前のライブラリは既にあります。
+Delete Library	ライブラリの削除
+Are you sure you want to delete the library "%1"?\nThe files and folders in it stay where they are.	ライブラリ "%1" を削除しますか?\n中のファイルとフォルダーは元の場所に残ります。
+None of the folders in this library can be found.	このライブラリのフォルダーが見つかりません。
+The library could not be saved.	ライブラリを保存できませんでした。
+Pick a category	作業する分野を選びます
+Open Command &Prompt Here	コマンド プロンプトをここで開く(&P)
+New Text Document.txt	新しいテキスト ドキュメント.txt
+Empties the Recycle Bin.	ごみ箱を空にします。
+Delete Per&manently...	完全に削除(&M)...
+Repeats the file operation that was undone.	元に戻したファイル操作をやり直します。
+Show &Hidden Files	隠しファイルを表示する(&H)
+&Filmstrip	縮小版のスライド(&F)
+&About Vitre32	Vitre32 のバージョン情報(&A)
+Cannot find "%1". Make sure the path is correct.	"%1" が見つかりません。パスが正しいことを確認してください。
+&Remove from Favorites	お気に入りから削除(&R)
+%1, not mounted	%1 (未マウント)
+Not mounted. Open it to see its files.	マウントされていません。開くとファイルが表示されます。
+%1's Documents	%1 のドキュメント
+%1's Files	%1 のファイル
+Appearance and Themes	デスクトップの表示とテーマ
+Printers and Other Hardware	プリンターとその他のハードウェア
+Network and Internet Connections	ネットワークとインターネット接続
+Date, Time, Language, and Regional Options	日付、時刻、地域と言語のオプション
+Sounds, Speech, and Audio Devices	サウンド、音声、およびオーディオ デバイス
+You are not allowed to open "%1".	"%1" を開く権限がありません。
+%1 (Administrator)	%1 (管理者)
+Control Panel\\%1	コントロール パネル\\%1
+change the folder "%1"	フォルダー "%1" を変更する
+"%1" could not be created: %2	"%1" を作成できませんでした: %2
+"%1" could not be created.	"%1" を作成できませんでした。
+rename "%1"	"%1" の名前を変更する
+move files from "%1" to the Recycle Bin	"%1" からごみ箱にファイルを移動する
+These could not be moved to the Recycle Bin:\n\n%1	次のものをごみ箱に移動できませんでした:\n\n%1
+Do you want to delete "%1" permanently? This can't be undone.	"%1" を完全に削除しますか? この操作は元に戻せません。
+Do you want to delete these %1 items permanently? This can't be undone.	これら %1 個の項目を完全に削除しますか? この操作は元に戻せません。
+Delete Permanently	完全に削除
+Extract &Here	ここに展開(&H)
+Extract to "%1/"	"%1/" に展開
+Extract Each to a &Folder of Its Own	それぞれのフォルダーに展開(&F)
+Extract &To...	展開先を選んで展開(&T)...
+Extract To	展開先
+Extract to "%1/" and T&rash Archive	"%1/" に展開して書庫をごみ箱へ移動(&R)
+Extract to Folders and T&rash Archives	フォルダーに展開して書庫をごみ箱へ移動(&R)
+Add to "%1"	"%1" に追加
+Arrange &Icons By	アイコンの整列(&I)
+Free Space: %1, Capacity: %2	空き領域: %1、合計サイズ: %2
+%1 object(s) (Disk free space: %2)	%1 個のオブジェクト (ディスクの空き領域: %2)
+The wallpaper could not be set.	壁紙を設定できませんでした。
+Other Places	その他
+System Tasks	システムのタスク
+Change a setting	設定を変更する
+Switch to Category View	カテゴリの表示に切り替える
+Switch to Classic View	クラシック表示に切り替える
+Package Manager	パッケージ マネージャー
+Network Tasks	ネットワーク タスク
+Create a new connection	新しい接続を作成する
+Repair this connection	この接続を修復する
+Recycle Bin Tasks	ごみ箱のタスク
+Picture Tasks	画像のタスク
+View as a slide show	スライド ショーとして表示する
+Music Tasks	ミュージックのタスク
+Video Tasks	ビデオのタスク
+File and Folder Tasks	ファイルとフォルダーのタスク
+Make a new folder	新しいフォルダーを作成する
+Paste the copied items	コピーした項目を貼り付ける
+Search this folder	このフォルダーを検索する
+Rename this folder	このフォルダーの名前を変更する
+Rename this file	このファイルの名前を変更する
+Move the selected items	選択した項目を移動する
+Copy the selected items	選択した項目をコピーする
+Date Modified: %1	更新日時: %1
+Total File Size: %1	ファイルの合計サイズ: %1
+Free Space: %1	空き領域: %1
+Total Size: %1	合計サイズ: %1
+To move this item back to its original location, click:	この項目を元の場所に戻すには、次をクリックしてください:
+To move these items back to their original locations, click:	これらの項目を元の場所に戻すには、次をクリックしてください:
+This folder contains files and folders that you have deleted from your computer.	このフォルダーには、コンピューターから削除したファイルとフォルダーがあります。
+There are no items in the Recycle Bin.	ごみ箱に項目はありません。
+To permanently remove all items and reclaim disk space, click:	すべての項目を完全に削除してディスク領域を空けるには、次をクリックしてください:
+To move all items back to their original locations, click:	すべての項目を元の場所に戻すには、次をクリックしてください:
+Restore All	すべて元に戻す
+Not mounted	未マウント
+Games (%1)	ゲーム (%1)
+No games were found on this computer.	このコンピューターにゲームは見つかりませんでした。
+All of these in one window	これらすべてを 1 つのウィンドウに
+Hardware and its drivers	ハードウェアとそのドライバー
+Frees space on the disk	ディスクの空き領域を増やす
+Disks and their volumes	ディスクとそのボリューム
+What programs have reported	プログラムが報告したもの
+Rules for this computer	このコンピューターの規則
+Who may use this computer	このコンピューターを使用できるユーザー
+How busy it is	使用状況
+Looks or speed	見た目または速度
+Programs in the background	バックグラウンドのプログラム
+What starts with the computer	コンピューターと一緒に開始するもの
+All about this computer	このコンピューターのすべて
+Programs at certain times	決まった時刻に実行するプログラム
+Programs that are running	実行中のプログラム
+%1 bytes (%1 bytes)	%1 バイト (%1 バイト)
+Control Panel Extension	コントロール パネル拡張
+The names of hidden files begin with a dot.	隠しファイルの名前はドットで始まります。
+Everyone else:	その他のユーザー:
+Changing them needs the password of an administrator.	変更するには管理者のパスワードが必要です。
+Trademarks	商標
+Program with windows	ウィンドウのあるプログラム
+Console program	コンソール プログラム
+PE, %1-bit	PE、%1 ビット
+ELF, %1-bit	ELF、%1 ビット
+Built	ビルド日時
+Yes, not verified	あり、未検証
+Interpreter	インタープリター
+Library path	ライブラリのパス
+Statically linked	静的リンク
+Stripped	ストリップ済み
+Debug information	デバッグ情報
+Build ID	ビルド ID
+Needed libraries	必要なライブラリ
+%1 pixels	%1 ピクセル
+change "%1"	"%1" を変更する
+The permissions could not be changed.	アクセス許可を変更できませんでした。
+A file can't have this name.	ファイルにこの名前は使えません。
+There is already a file named "%1".	"%1" という名前のファイルは既にあります。
+"%1" could not be renamed.	"%1" の名前を変更できませんでした。
+The folder does not exist any more.	フォルダーは存在しなくなりました。
+Search Companion	検索コンパニオン
+Don't remember	憶えていない
+Past month	1 か月以内
+Within the past year	1 年以内
+Specify dates	日付を指定する
+Modified Date	更新日
+Created Date	作成日
+Accessed Date	アクセス日
+Small (less than 100 KB)	小 (100 KB 未満)
+Medium (less than 1 MB)	中 (1 MB 未満)
+Large (more than 1 MB)	大 (1 MB より大)
+Specify size (in KB)	サイズを指定する (KB)
+at most	最大
+Size in KB	サイズ (KB)
+PDF Document	PDF ドキュメント
+Compressed Folder	圧縮フォルダー
+Search s&ystem folders	システム フォルダーの検索(&Y)
+Search hidden files and folders	隠しファイルとフォルダーの検索
+Search s&ubfolders	サブフォルダーの検索(&U)
+What do you want to search for?	何を検索しますか?
+Pictures, music, or video	画像、ミュージック、またはビデオ
+Documents (word processing, spreadsheet, etc.)	ドキュメント (ワープロ、スプレッドシートなど)
+All files and folders	ファイルとフォルダーすべて
+You may also want to...	ほかのオプション
+Change preferences	設定を変更する
+Turn off animated character	アニメーション キャラクターをオフにする
+Turn on animated character	アニメーション キャラクターをオンにする
+Search for all files of a certain type, or search by type and name.	特定の種類のファイルをすべて検索するか、種類と名前で検索します。
+&Pictures and Photos	画像と写真(&P)
+All or part of the f&ile name:	ファイル名のすべてまたは一部(&I):
+Use advanced search options	詳細設定オプションを使う
+Search by any or all of the criteria below.	次の条件の一部またはすべてを使って検索してください。
+Last time it was modified:	最後に更新された日時:
+All or part of the d&ocument name:	ドキュメント名のすべてまたは一部(&O):
+All or part &of the file name:	ファイル名のすべてまたは一部(&O):
+A &word or phrase in the file:	ファイルに含まれる単語または句(&W):
+When was it modified?	いつ変更されましたか?
+What size is it?	ファイルのサイズは?
+More advanced options	詳細設定オプション
+What are you looking for?	何を探していますか?
+Type your question below. For best results, use complete sentences.	質問を下に入力してください。文章で入力すると、より良い結果が得られます。
+The answer opens in your browser.	答えはブラウザーで開きます。
+How do you want to use Search Companion?	検索コンパニオンをどのように使いますか?
+With a different character	別のキャラクターを使う
+With an animated screen character	アニメーション キャラクターを使う
+Without an animated screen character	アニメーション キャラクターを使わない
+Without Indexing Service	インデックス サービスを使わない
+With Indexing Service (for faster local searches)	インデックス サービスを使う (ローカルの検索が速くなります)
+You rang?	お呼びですか?
+What would you like to do?	何をしますか?
+Choose a different animated character	別のアニメーション キャラクターを選ぶ
+Turn off the animated character	アニメーション キャラクターをオフにする
+Do a trick	芸をさせる
+Which character would you like to use?	どのキャラクターを使いますか?
+There was one file found. Is it what you wanted?	ファイルが 1 個見つかりました。探していたものですか?
+There were %1 files found. Did you find what you wanted?	ファイルが %1 個見つかりました。探していたものはありましたか?
+There were no files found. Do you want to quit searching?	ファイルは見つかりませんでした。検索を終了しますか?
+Yes, finished searching	はい、検索を終了します
+Yes, quit searching	はい、検索をやめます
+No, refine this search and...	いいえ、検索条件を変えて...
+Change file name or keywords	ファイル名またはキーワードを変更する
+Look in more locations	検索する場所を増やす
+Include hidden and system files	隠しファイルとシステム ファイルを含める
+Start a new search	新しい検索を開始する
+Searching for files...  Found %1 so far.	ファイルを検索しています...  これまでに %1 個見つかりました。
+- Limited to files containing the words "%1".	- "%1" を含むファイルに限定しています。
+- Looking in %1%2.	- %1%2 を検索しています。
+ and in subfolders	 とサブフォルダー
+- Only displaying those modified within the last week.	- 1 週間以内に変更されたものだけを表示しています。
+- Only displaying those modified within the past month.	- 1 か月以内に変更されたものだけを表示しています。
+- Only displaying those modified within the past year.	- 1 年以内に変更されたものだけを表示しています。
+- Looking in hidden files and folders.	- 隠しファイルとフォルダーも検索しています。
+- Not looking in hidden files and folders.	- 隠しファイルとフォルダーは検索していません。
+S&top Search	検索の中止(&T)
+Search for Files and Folders	ファイルとフォルダーの検索
+Search for files or folders na&med:	ファイルまたはフォルダーの名前(&M):
+&Containing text:	含まれる文字列(&C):
+%1 file(s) found	%1 個のファイルが見つかりました
+Searching... %1 file(s) found	検索しています... %1 個のファイルが見つかりました
+The settings could not be saved.	設定を保存できませんでした。
+Graphite	グラファイト
+You can change the color of windows, the Start menu, and the taskbar. Pick one of the available colors or create your own color using the color mixer.	ウィンドウ、[スタート] メニュー、タスク バーの色を変更できます。用意されている色から選ぶか、カラー ミキサーで独自の色を作成してください。
+Open classic appearance properties for more color options	クラシック スタイルのデザインのプロパティを開く
+My Themes (%1)	マイ テーマ (%1)
+Aero Themes (%1)	Aero テーマ (%1)
+Basic and High Contrast Themes (%1)	ベーシック テーマとハイ コントラスト テーマ (%1)
+My theme	マイ テーマ
+The theme could not be saved.	テーマを保存できませんでした。
+Power plans can help you maximize your computer's performance or conserve energy. Make a plan active by selecting it, or choose a plan and customize it by changing its power settings.	電源プランを使うと、コンピューターのパフォーマンスを最大にしたり、電力を節約したりできます。プランを選択してアクティブにするか、プランを選んで電源設定を変更してください。
+Change how the login screen looks	ログイン画面のデザインの変更
+All users of this computer see it, so saving needs the password of an administrator.	この画面はこのコンピューターのすべてのユーザーに表示されるため、保存には管理者のパスワードが必要です。
+Show the startup &animation	起動時のアニメーションを表示する(&A)
+The files of this version were copied by an older version of Vitre32 and lack its boot screen. Setup can take them from the ISO again.	このバージョンのファイルは古いバージョンの Vitre32 がコピーしたもので、ブート画面が含まれていません。セットアップで ISO からもう一度取り込むことができます。
+That of &Windows	Windows のもの(&W)
+A &picture:	画像(&P):
+The login screen of Vitre32 is not in use. "vitre32 login-screen on" in a terminal turns it on.	Vitre32 のログイン画面は使われていません。端末で "vitre32 login-screen on" を実行すると有効になります。
+Once after the computer was turned on	コンピューターの電源を入れた後に 1 回
+Only since Windows Vista	Windows Vista 以降のみ
+Pictures (*.png *.jpg *.jpeg *.bmp *.webp)	画像 (*.png *.jpg *.jpeg *.bmp *.webp)
+"%1" can't be read as a picture.	"%1" を画像として読み込めません。
+The picture could not be saved.	画像を保存できませんでした。
+Turning it on or off can take a minute.	オンとオフの切り替えには 1 分ほどかかることがあります。
+put files back where they were	ファイルを元の場所に戻す
+Are you sure you want to delete these %1 items? This can't be undone.	これら %1 個の項目を削除しますか? この操作は元に戻せません。
+delete files that are not yours	自分のものではないファイルを削除する
+undo or repeat this	この操作を元に戻す、またはやり直す
+"%1" does not exist any more.	"%1" は存在しなくなりました。
+"%1" could not be moved to the Recycle Bin.	"%1" をごみ箱に移動できませんでした。
+"%1" is not in the Recycle Bin any more.	"%1" はもうごみ箱にありません。
+There is another "%1" now.	別の "%1" があります。
+The folder "%1" does not exist any more.	フォルダー "%1" は存在しなくなりました。
+"%1" could not be moved back: %2	"%1" を元に戻せませんでした: %2
+"%1" still can't be mounted. Its file system may need a full check with chkdsk in Windows.	"%1" はまだマウントできません。ファイル システムを Windows の chkdsk で完全に検査する必要があるかもしれません。
+"%1" can't be mounted.	"%1" をマウントできません。
+Repair Drive	ドライブの修復
+"%1" can't be mounted. Its file system is damaged, or Windows did not shut it down properly.	"%1" をマウントできません。ファイル システムが壊れているか、Windows が正しくシャットダウンしませんでした。
+ntfsfix can try to repair it. It only fixes common problems and removes the mark that says that the drive is damaged. It is not a full check like chkdsk in Windows, and what was not written completely may be lost.\n\nIf there are important files on the drive, check it with chkdsk in Windows instead. If Windows itself is on it, start Windows and shut it down completely first.\n\nDo you want to repair the drive now?	ntfsfix で修復を試みることができます。よくある問題だけを修正し、ドライブが壊れているという印を消します。Windows の chkdsk のような完全な検査ではないため、完全に書き込まれなかったものは失われることがあります。\n\nドライブに重要なファイルがある場合は、代わりに Windows の chkdsk で検査してください。Windows がこのドライブにある場合は、先に Windows を起動して完全にシャットダウンしてください。\n\n今すぐドライブを修復しますか?
+repair the drive "%1"	ドライブ "%1" を修復する
+Size: %1 bytes	サイズ: %1 バイト
+%1 and %2 Seconds	%1 %2 秒
+%1 and %2 Minutes	%1 %2 分
+Moving %1	%1の移動
+Deleting %1	%1の削除
+Recycling %1	%1のごみ箱への移動
+Date modified: %1	更新日時: %1
+Date created: %1	作成日時: %1
+Item type: %1	項目の種類: %1
+Dimensions: %1 x %2	大きさ: %1 x %2
+Seasons	四季
+Select a &deck	デッキの選択(&D)
+Select a &background	背景の選択(&B)
+That move requires moving %1 cards. You only have enough free space to move %2.	その移動には %1 枚のカードを動かす必要がありますが、空きは %2 枚分しかありません。
+That move is not allowed.	その移動はできません。
+Move to Empty Column...	空の列に移動...
+FreeCell Game #%1	フリーセル ゲーム #%1
+Do you want to resign this game?	このゲームを中止しますか?
+Select a game number\nfrom 1 to %1	ゲーム番号を選択してください\n(1 から %1)
+Congratulations, you win!\n\nDo you want to play again?	おめでとうございます。あなたの勝ちです!\n\nもう一度プレイしますか?
+Sorry, you lose.\nThere are no more legal moves.\nDo you want to play again?	残念ですが、あなたの負けです。\n動かせるカードがありません。\nもう一度プレイしますか?
+&Same game	同じゲーム(&S)
+This session	今回
+Streaks	連続記録
+losses:	負け:
+1 win	1 勝
+1 loss	1 敗
+%1 losses	%1 敗
+%1 wins	%1 勝
+Are you sure you want to delete all statistics?	すべての統計情報を削除しますか?
+FreeCell Options	フリーセル オプション
+Display &messages on illegal moves	間違った移動をしたときにメッセージを表示する(&M)
+&Quick play (no animation)	クイック プレイ (アニメーションなし)(&Q)
+&Double click moves card to free cell	ダブルクリックでカードをフリーセルに移動する(&D)
+diamond	ダイヤ
+spade	スペード
+You must lead the two of clubs.	最初はクラブの 2 を出してください。
+You must follow suit.  Play a %1.	同じマークのカードを出してください。%1を出してください。
+Hearts has not been broken.  Choose another suit.	ハートはまだ出せません。ほかのマークを選んでください。
+You cannot play a point card on the first trick.  Select again.	最初のトリックでは点数カードを出せません。選び直してください。
+Select three cards to pass to %1.	%1 に渡すカードを 3 枚選んでください。
+Press OK to accept cards.	[OK] を押してカードを受け取ってください。
+Select a card to play.	出すカードを選んでください。
+Waiting for %1 to move...	%1 の番を待っています...
+What is your name?	お名前は?
+Score Sheet	得点表
+Game Over -- You Win	ゲーム終了 -- あなたの勝ちです
+First Place	1 位
+Second Place	2 位
+Third Place	3 位
+Last Place	4 位
+Hearts Options	ハーツ オプション
+Animation speed	アニメーションの速さ
+If you leave this game, it counts as lost.\n\nDo you want to leave it?	このゲームをやめると負けになります。\n\nやめますか?
+Congratulations, you won the game!\n\nScore: %1\nTime: %2 seconds	おめでとうございます。ゲームに勝ちました!\n\nスコア: %1\nタイム: %2 秒
+There are no more available moves. What do you want to do?	動かせるものがなくなりました。どうしますか?
+%1: %2 played, %3 won, best score %4	%1: %2 回プレイ、%3 勝、最高スコア %4
+This game needs the pictures of Windows Vista. Import its ISO first.	このゲームには Windows Vista の画像が必要です。先に ISO を取り込んでください。
+&Marks (?)	マーク (?)(&M)
+&Animations	アニメーション(&A)
+&Green Field	緑のフィールド(&G)
+Custom Field	カスタム フィールド
+&Mines:	地雷(&M):
+You have the fastest time\nfor %1 level.\nPlease enter your name.	%1の最速記録です。\n名前を入力\nしてください。
+Fastest Mine Sweepers	マインスイーパーのベスト タイム
+&Reset Scores	記録のリセット(&R)
+Press Esc or a mouse button to stop...	Esc キーまたはマウスのボタンを押すと停止します...
+&Deal	配る(&D)
+De&ck...	デッキ(&C)...
+Bonus: %1\n\n	ボーナス: %1\n\n
+Deal Again?	もう一度配りますか?
+Select Card Back	カードの裏面の選択
+Out&line dragging	枠線でドラッグ(&L)
+You are not allowed to deal a new row while there are any empty slots.	空の列がある間は、新しい列を配ることはできません。
+Are you sure you want to start a new game?	新しいゲームを開始しますか?
+Are you sure you want to restart this game from the beginning?	このゲームを最初からやり直しますか?
+&Deal Next Row	次の列を配る(&D)
+Show An Available &Move	動かせるカードを表示(&M)
+&Save This Game	このゲームを保存(&S)
+&Open Last Saved Game	最後に保存したゲームを開く(&O)
+&Deal!	配る(&D)
+Do you want to save this game before closing it?	閉じる前にこのゲームを保存しますか?
+Congratulations, you won!\n\nDo you want to start another game?	おめでとうございます。あなたの勝ちです!\n\n別のゲームを開始しますか?
+Unable to load game.	ゲームを読み込めません。
+Are you sure you want to discard the game you are currently playing, and load your previously saved game?	現在のゲームを破棄して、前に保存したゲームを読み込みますか?
+Select the game difficulty level that you want:	ゲームの難易度を選択してください:
+&Easy: One Suit	初級: マーク 1 種類(&E)
+&Medium: Two Suits	中級: マーク 2 種類(&M)
+&Difficult: Four Suits	上級: マーク 4 種類(&D)
+Spider Statistics	スパイダーの統計情報
+Easy	初級
+Difficult	上級
+Losses:	負け:
+Win Rate:	勝率:
+Most Wins:	最多連勝:
+Most Losses:	最多連敗:
+%1 Losses	%1 敗
+%1 Wins	%1 勝
+Are you sure you want to reset all game statistics?	ゲームの統計情報をすべてリセットしますか?
+Spider Options	スパイダー オプション
+&Animate when dealing cards	カードを配るときにアニメーションを表示する(&A)
+Automatically &save game on exit	終了時に自動的にゲームを保存する(&S)
+Automatically &open previous game at startup	起動時に自動的に前回のゲームを開く(&O)
+&Prompt before saving a game	ゲームを保存する前に確認する(&P)
+Prompt &before opening a saved game	保存したゲームを開く前に確認する(&B)
+Use sound &effects	効果音を鳴らす(&E)
+Change the display size	表示サイズの変更
+Open Image	画像を開く
+Images (%1);;All files (*)	画像 (%1);;すべてのファイル (*)
+Move to &Trash	ごみ箱へ移動(&T)
+Flip &Vertically	上下に反転(&V)
+Flip &Horizontally	左右に反転(&H)
+Set as &Desktop Wallpaper	デスクトップの壁紙に設定(&D)
+&Go to First	最初へ(&G)
+Go to &Previous	前へ(&P)
+Go to &Next	次へ(&N)
+Go to &Last	最後へ(&L)
+&Fullscreen	全画面表示(&F)
+Fit Image To &View	画像をウィンドウに合わせる(&V)
+&Scaling Mode	拡大縮小の方法(&S)
+&Nearest Neighbor	最近傍(&N)
+Picture Viewer	ピクチャ ビューアー
+F&ix	修整(&I)
+Change this picture in Paint	この画像をペイントで変更する
+Show the properties of this file	このファイルのプロパティを表示する
+Open this picture with another program	この画像を別のプログラムで開く
+Windows Picture and Fax Viewer	Windows 画像と FAX ビューア
+%1 - Copy.%2	%1 - コピー.%2
+Images (*.%1);;All files (*)	画像 (*.%1);;すべてのファイル (*)
+The copy could not be saved.	コピーを保存できませんでした。
+To burn discs, install a program such as K3b, Brasero or Xfburn.	ディスクに書き込むには、K3b、Brasero、Xfburn などのプログラムをインストールしてください。
+No e-mail program could be started.	電子メール プログラムを起動できませんでした。
+"%1" could not be opened: %2	"%1" を開けませんでした: %2
+"%1" could not be moved to the trash.	"%1" をごみ箱に移動できませんでした。
+%1 [%2x%3] %4% - Picture Viewer	%1 [%2x%3] %4% - ピクチャ ビューアー
+FluidSynth could not be started.	FluidSynth を起動できませんでした。
+It is not a valid MIDI file.	有効な MIDI ファイルではありません。
+1 Song	1 曲
+&Queue-It-Up	後で再生(&Q)
+Remove from the list	一覧から削除
+Places	場所
+All Video	すべてのビデオ
+Search Media Library	メディア ライブラリの検索
+ with "%1"	 "%1"
+Total Time: %1 / %2MB	合計時間: %1 / %2 MB
+Type the address of a radio station on the Internet, and then click Play. Most stations have it on their web site, often as the link of a playlist.	インターネット上のラジオ局のアドレスを入力して、[再生] をクリックしてください。多くの局は Web サイトに、プレイリストのリンクなどとして載せています。
+Address of the station	局のアドレス
+You can also use the player of Windows 2000 in Windows XP, a small window with ordinary menus and buttons. To come back, click Windows Media Player 9 Series on its View menu.	Windows XP でも Windows 2000 のプレーヤーを使えます。通常のメニューとボタンのある小さいウィンドウです。元に戻すには、[表示] メニューの [Windows Media Player 9 シリーズ] をクリックしてください。
+&Apply the Player of Windows 2000	Windows 2000 のプレーヤーを適用(&A)
+Copy from\nCD	CD から\nコピー
+Copy to CD\nor Device	CD または\nデバイスへコピー
+Premium\nServices	プレミアム\nサービス
+Hide menu bar	メニュー バーを隠す
+Change visualization	視覚エフェクトの変更
+Switch to the player of Windows 2000	Windows 2000 のプレーヤーに切り替え
+Maximize Video and Visualization pane	ビデオと視覚エフェクトのウィンドウを最大化
+Restore Video and Visualization pane	ビデオと視覚エフェクトのウィンドウを元に戻す
+The Media Guide was a page of Microsoft on the Web, which is no longer there.	メディア ガイドは Microsoft の Web ページでしたが、現在はありません。
+Vitre32 can't copy music from a CD yet. To play one, insert it and choose Play in the window that opens.	Vitre32 はまだ CD から音楽をコピーできません。CD を再生するには、挿入して、表示されるウィンドウで [再生] を選んでください。
+Vitre32 can't burn a CD or copy to a device from here yet. Devices that appear in My Computer take files from Windows Explorer.	Vitre32 はここから CD への書き込みやデバイスへのコピーがまだできません。[マイ コンピュータ] に表示されるデバイスには、エクスプローラーからファイルをコピーできます。
+Premium Services were shops for music and films on the Web, which are no longer there.	プレミアム サービスは音楽や映画の Web 上の店でしたが、現在はありません。
+Fast-forward	早送り
+"%1" can't be played: %2	"%1" を再生できません: %2
+Skip &Back	前へスキップ(&B)
+Preview: plays the beginning of each file in the playlist	プレビュー: プレイリストの各ファイルの先頭を再生します
+&Album Cover	アルバム カバー(&A)
+Player of &Windows 2000	Windows 2000 のプレーヤー(&W)
+&Windows Media Player 9 Series	Windows Media Player 9 シリーズ(&W)
+This &File	このファイル(&F)
+The &Playlist	プレイリスト(&P)
+Switch to compact mode	コンパクト モードに切り替え
+Bars and Waves : %1	バーとウェーブ : %1
+Playlists (*.m3u)	プレイリスト (*.m3u)
+"%1" can't be saved: %2	"%1" を保存できません: %2
+Previous file	前のファイル
+Next file	次のファイル
+Media files (*.mp4 *.mkv *.webm *.avi *.mov *.m4v *.mpg *.mpeg *.ogv *.wmv *.flv *.3gp *.ts *.mp3 *.ogg *.oga *.opus *.flac *.wav *.m4a *.aac *.wma *.aiff *.aif *.mka *.mid *.midi *.rmi *.m3u *.m3u8);;MIDI files (*.mid *.midi *.rmi);;All files (*)	メディア ファイル (*.mp4 *.mkv *.webm *.avi *.mov *.m4v *.mpg *.mpeg *.ogv *.wmv *.flv *.3gp *.ts *.mp3 *.ogg *.oga *.opus *.flac *.wav *.m4a *.aac *.wma *.aiff *.aif *.mka *.mid *.midi *.rmi *.m3u *.m3u8);;MIDI ファイル (*.mid *.midi *.rmi);;すべてのファイル (*)
+There is nothing in this playlist that can be played.	このプレイリストには再生できるものがありません。
+Volume: %1%	音量: %1%
+%1 - Windows Media Player	%1 - Windows Media Player
+&Open a file or an address...	ファイルまたはアドレスを開く(&O)...
+&Save what is played as a playlist...	再生中のものをプレイリストとして保存(&S)...
+&Clear the list	一覧のクリア(&C)
+This player can't burn discs. A program such as K3b or Brasero does that.	このプレーヤーではディスクに書き込めません。K3b や Brasero などのプログラムを使ってください。
+This player can't copy files to a device. A phone or a player appears in Computer when you connect it.	このプレーヤーではデバイスにファイルをコピーできません。携帯電話やプレーヤーは、接続すると [コンピューター] に表示されます。
+Double-click something in your library to play it.	再生するには、ライブラリの項目をダブルクリックしてください。
+There are no items in your Music library.\nPut music into your Music folder to see it here.	ミュージック ライブラリには項目がありません。\n[ミュージック] フォルダーに音楽を入れると、ここに表示されます。
+There are no items in your Videos library.\nPut videos into your Videos folder to see them here.	ビデオ ライブラリには項目がありません。\n[ビデオ] フォルダーにビデオを入れると、ここに表示されます。
+There are no playlists in your Music folder.	[ミュージック] フォルダーにはプレイリストがありません。
+Mouse Properties	マウスのプロパティ
+Left Button:	左ボタン:
+Right Button:	右ボタン:
+Test area:	テスト領域:
+-  Normal Select\n-  Normal Drag	-  通常の選択\n-  通常のドラッグ
+-  Context Menu\n-  Special Drag	-  コンテキスト メニュー\n-  特別なドラッグ
+Windows Aero (system scheme)	Windows Aero (システム設定)
+Adjust how fast your pointer moves	ポインターの速度を調整します
+Adjust whether your pointer accelerates as\nyou move it faster	速く動かしたときに\nポインターを加速するかどうかを調整します
+&Accelerated	加速する(&A)
+Cannot find "%1"	"%1" が見つかりません。
+Cannot find the %1 file.\n\nDo you want to create a new file?	ファイル %1 が見つかりません。\n\n新しいファイルを作成しますか?
+"%1" can't be opened: %2	"%1" を開けません: %2
+%1\nThis file contains characters which will be lost if you save it as an ANSI encoded text file.\n\nDo you want to save it as UTF-8 instead?	%1\nこのファイルには、ANSI 形式で保存すると失われる文字が含まれています。\n\n代わりに UTF-8 で保存しますか?
+save "%1"	"%1" を保存する
+Unix line ends	Unix の改行
+Windows line ends	Windows の改行
+Line ends	改行
+The text in the %1 file has changed.\n\nDo you want to save the changes?	ファイル %1 の内容は変更されています。\n\n変更を保存しますか?
+Goto line	行へ移動
+Line number out of range	行番号が範囲外です
+The file is too large for Notepad.	ファイルが大きすぎるため、メモ帳では開けません。
+The text has letters that this encoding does not have.	このテキストには、この文字コードにない文字が含まれています。
+&Keep dependencies: remove nothing but the package itself	依存パッケージを残す (このパッケージだけを削除)(&K)
+View Build &Files...	ビルド ファイルの表示(&F)...
+Install Packages	パッケージのインストール
+Remove Packages	パッケージの削除
+Update Everything	すべて更新
+Your &password:	パスワード(&P):
+The password is wrong, or you may not administer this computer.	パスワードが違うか、このコンピューターを管理する権限がありません。
+This did not work. The last messages are below.	うまくいきませんでした。最後のメッセージを下に示します。
+%1 can only tell an administrator what this would change. Type your password to see that. Nothing is changed yet.	%1 は、変更の内容を管理者にしか表示できません。内容を見るにはパスワードを入力してください。まだ何も変更されません。
+Finding out what this would change...	変更の内容を調べています...
+This looks for new versions of all packages. Nothing is installed yet.	すべてのパッケージの新しいバージョンを調べます。まだ何もインストールされません。
+There is nothing to change.	変更するものはありません。
+One package will be changed	1 個のパッケージが変更されます
+These %1 packages will be changed	次の %1 個のパッケージが変更されます
+This can't be removed, as other packages need it:	ほかのパッケージに必要なため、削除できません:
+This is not possible:	これはできません:
+%1 is installed now	現在 %1 がインストールされています
+A package from a file can change anything on this computer. Only install it if you trust where it comes from.	ファイルからのパッケージは、このコンピューターのすべてを変更できます。入手元を信頼できる場合にだけインストールしてください。
+Packages of the AUR come from other users, and nobody checks them. They can change anything on this computer. Look at the build files, and only go on if you trust them.	AUR のパッケージはほかのユーザーが提供するもので、誰も検査していません。このコンピューターのすべてを変更できます。ビルド ファイルを確認し、信頼できる場合にだけ続行してください。
+Warning: without %1, this computer or this desktop may not start any more.	警告: %1 がないと、このコンピューターまたはデスクトップが起動しなくなる可能性があります。
+Warning: this has a new version of Qt. Vitre32 must be built again for it before you log on the next time, or it and its login screen may not start.	警告: 新しいバージョンの Qt が含まれています。次にログオンする前に Vitre32 をビルドし直さないと、デスクトップとログイン画面が起動しない可能性があります。
+The list of packages is up to date.	パッケージの一覧は最新です。
+Everything was done.	すべて完了しました。
+&Get More	入手(&G)
+What is in the start menu	[スタート] メニューにあるもの
+Installed by me	自分でインストールしたもの
+What was not only installed because other packages need it	ほかのパッケージに必要なためだけにインストールされたのではないもの
+No package manager that this program knows was found.	このプログラムが認識できるパッケージ マネージャーが見つかりませんでした。
+Type what you are looking for above.	探しているものを上に入力してください。
+&Install Package File...	パッケージ ファイルのインストール(&I)...
+&Repositories...	リポジトリ(&R)...
+&Updates (%1)	更新 (%1)(&U)
+Reading the list of installed packages...	インストールされているパッケージの一覧を読み込んでいます...
+Nothing here matches. Press Enter to look for it among everything that can be installed.	一致するものはありません。Enter キーを押すと、インストールできるすべてのものから探します。
+Nothing was found for "%1".	"%1" は見つかりませんでした。
+Looking for updates...	更新を確認しています...
+Updates could not be looked for:\n\n%1	更新を確認できませんでした:\n\n%1
+Updates could not	更新を確認できません
+Everything is up to date.	すべて最新の状態です。
+%1 This is installed already.	%1 これは既にインストールされています。
+%1 packages	%1 個のパッケージ
+%1 package(s)	%1 個のパッケージ
+, %1 selected	、%1 個を選択
+This computer can't install:\n\n%1\n\nThese are no packages, or they are for another system. It installs files of these types:\n\n%2	このコンピューターでは次のものをインストールできません:\n\n%1\n\nパッケージではないか、別のシステム用のものです。インストールできるファイルの種類は次のとおりです:\n\n%2
+The name may only have letters, digits and the characters . _ + - @.	名前に使えるのは、文字、数字、および . _ + - @ だけです。
+This is no address. It has to begin with https:// or the like, and may not have spaces.	これはアドレスではありません。https:// などで始まり、空白を含まない必要があります。
+There is a repository with this name already.	この名前のリポジトリは既にあります。
+The key has to be its number, with 16 or 40 digits and letters from A to F.	キーは番号で入力してください。16 桁または 40 桁の数字と A から F の文字です。
+%1 can't be read.	%1 を読み込めません。
+Signing &key (if it has one):	署名キー (ある場合)(&K):
+Its packages appear after the next "Update All".	パッケージは次に [すべて更新] を実行した後に表示されます。
+%1 has changed in the meantime.	%1 がその間に変更されました。
+Address of the signing &key:	署名キーのアドレス(&K):
+This is no line for apt. It looks like "deb https://example.org/debian stable main".	これは apt の行ではありません。"deb https://example.org/debian stable main" のような形です。
+Its packages appear after "Check for Updates".	パッケージは [更新プログラムの確認] の後に表示されます。
+Repositories	リポジトリ
+Packages come from these places. Clear a check box to stop using one.	パッケージは次の場所から入手されます。使うのをやめるには、チェック ボックスをオフにしてください。
+For	対象
+This one belongs to the system, which can't be updated without it.	これはシステムのもので、ないとシステムを更新できません。
+Whoever runs a repository can change anything on this computer with its packages. Only use those that you trust.	リポジトリの運営者は、パッケージでこのコンピューターのすべてを変更できます。信頼できるものだけを使ってください。
+This is what changes:	変更の内容:
+There is no space left for temporary files.	一時ファイル用の空き領域がありません。
+pacman would not understand the new file, so nothing was changed.	pacman が新しいファイルを理解できないため、何も変更されませんでした。
+change the repositories	リポジトリを変更する
+Do you want to use the repository "%1"?	リポジトリ "%1" を使いますか?
+Do you want to stop using the repository "%1"? Packages from it stay, but get no updates.	リポジトリ "%1" の使用をやめますか? そのパッケージは残りますが、更新されなくなります。
+It has packages that were not tested enough yet.	まだ十分にテストされていないパッケージが含まれています。
+Do you want to remove the repository "%1"? Packages from it stay, but get no updates.	リポジトリ "%1" を削除しますか? そのパッケージは残りますが、更新されなくなります。
+Add Repository	リポジトリの追加
+Whoever offers a repository tells you what to type here. Packages can change anything on this computer, so only add those that you trust.	ここに入力する内容は、リポジトリの提供者が案内しています。パッケージはこのコンピューターのすべてを変更できるため、信頼できるものだけを追加してください。
+&For:	対象(&F):
+Accept packages without a &signature (not safe)	署名のないパッケージを受け入れる (安全ではありません)(&S)
+Do you want to add this repository?	このリポジトリを追加しますか?
+Flip and Rotate	反転と回転
+Flip or rotate	反転または回転
+&Rotate by angle	角度を指定して回転(&R)
+Stretch and Skew	伸縮と傾き
+Skew	傾き
+Please enter an integer between 1 and 500.	1 から 500 までの整数を入力してください。
+Please enter an integer between -89 and 89.	-89 から 89 までの整数を入力してください。
+File last saved:	最後に保存した日時:
+Pictures must be at least one pixel and at most %1 pixels on each side.	画像の大きさは、縦横それぞれ 1 から %1 ピクセルの間でなければなりません。
+For Help, click Help Topics on the Help Menu.	ヘルプを表示するには、[ヘルプ] メニューの [トピックの検索] をクリックしてください。
+%1, %2px	%1, %2px
+%1 × %2px	%1 × %2px
+Set As &Background (Tiled)	背景に設定 (並べて表示)(&B)
+Set As &Wallpaper (Tiled)	壁紙に設定 (並べて表示)(&W)
+Set As Bac&kground (Centered)	背景に設定 (中央に表示)(&K)
+Set As Wa&llpaper (Centered)	壁紙に設定 (中央に表示)(&L)
+Set As Backgroun&d (Stretched)	背景に設定 (拡大して表示)(&D)
+&Tool Box	ツール ボックス(&T)
+&Color Box	カラー ボックス(&C)
+T&ext Toolbar	テキスト ツール バー(&E)
+&Eightfold Size	8 倍(&E)
+&View Bitmap	ビットマップの表示(&V)
+Resize/&Skew...	サイズ変更/傾斜(&S)...
+&Stretch/Skew...	伸縮と傾き(&S)...
+&Invert Colors	色の反転(&I)
+&Clear Image	すべてクリア(&C)
+&Draw Opaque	背景色を不透明にする(&D)
+%1 - Paint	%1 - ペイント
+Paint cannot read this file.\n\n%1: %2	ペイントでこのファイルを読み込めません。\n\n%1: %2
+24-bit Bitmap	24 ビット ビットマップ
+256 Color Bitmap	256 色ビットマップ
+Monochrome Bitmap	モノクロ ビットマップ
+Calligraphy brush 1	筆ブラシ 1
+Calligraphy brush 2	筆ブラシ 2
+Airbrush	エアブラシ
+Oil brush	油彩ブラシ
+Watercolor brush	水彩ブラシ
+Curve	曲線
+Rounded rectangle	角丸四角形
+Polygon	多角形
+Triangle	三角形
+Diamond	ひし形
+Pentagon	五角形
+Hexagon	六角形
+Four-point star	星 (4 つ角)
+Five-point star	星 (5 つ角)
+Six-point star	星 (6 つ角)
+Rounded rectangular callout	角丸四角形の吹き出し
+Oval callout	円形の吹き出し
+Cloud callout	雲形の吹き出し
+Free-Form Select	自由選択
+Selects a free-form part of the picture to move, copy, or edit.	移動、コピー、編集する範囲を自由な形で選択します。
+Selects a rectangular part of the picture to move, copy, or edit.	移動、コピー、編集する範囲を四角形で選択します。
+Eraser/Color Eraser	消しゴム/カラー消しゴム
+Erases a portion of the picture, using the selected eraser shape.	選択した形の消しゴムで画像の一部を消します。
+Fills an area with the current drawing color.	現在の描画色で領域を塗りつぶします。
+Pick Color	色の選択
+Picks up a color from the picture for drawing.	画像から描画用の色を取り出します。
+Changes the magnification.	表示の倍率を変更します。
+Draws a free-form line one pixel wide.	1 ピクセルの太さで自由な線を描きます。
+Draws using a brush with the selected shape and size.	選択した形と大きさのブラシで描きます。
+Draws using an airbrush of the selected size.	選択した大きさのエアブラシで描きます。
+Inserts text into the picture.	画像に文字を挿入します。
+Draws a straight line with the selected line width.	選択した太さで直線を描きます。
+Draws a curved line with the selected line width.	選択した太さで曲線を描きます。
+Draws a rectangle with the selected fill style.	選択した塗りつぶし方で四角形を描きます。
+Draws a polygon with the selected fill style.	選択した塗りつぶし方で多角形を描きます。
+Ellipse	楕円
+Draws an ellipse with the selected fill style.	選択した塗りつぶし方で楕円を描きます。
+Rounded Rectangle	角丸四角形
+Draws a rounded rectangle with the selected fill style.	選択した塗りつぶし方で角丸四角形を描きます。
+Settings of the tool	ツールの設定
+Vitre32 Setup	Vitre32 セットアップ
+Qt was updated to version %1, but this version of Vitre32 was built for another one. The desktop can't start like this.\n\nVitre32 can build the two parts that depend on Qt again. That takes about ten seconds, and needs a C++ compiler. A newer package of Vitre32 does the same.	Qt がバージョン %1 に更新されましたが、この Vitre32 は別のバージョン用にビルドされています。このままではデスクトップを起動できません。\n\nVitre32 は、Qt に依存する 2 つの部分をビルドし直すことができます。約 10 秒かかり、C++ コンパイラが必要です。Vitre32 の新しいパッケージでも解決します。
+For the &login screen and all users, too (asks for the password)	ログイン画面とすべてのユーザーにも適用する (パスワードが必要)(&L)
+&Build Now	今すぐビルド(&B)
+It didn't work:	うまくいきませんでした:
+the program for it is missing	そのためのプログラムがありません
+build these parts for the login screen	ログイン画面用にこれらの部分をビルドする
+Search Everything	すべてを検索
+%1 - Search Everything	%1 - すべてを検索
+The file index is turned off or not installed.	ファイルのインデックスがオフになっているか、インストールされていません。
+%1 objects selected	%1 個の項目を選択
+Reading the disks: %1 files so far...	ディスクを読み込んでいます: これまでに %1 個のファイル...
+%1 ms	%1 ミリ秒
+Open &Path	パスを開く(&P)
+Copy &Full Name	フル ネームのコピー(&F)
+Match &Whole Word	単語単位で探す(&W)
+Match &Path	パスも検索する(&P)
+Enable &Regex	正規表現を使う(&R)
+&Search Syntax	検索の構文(&S)
+Search Syntax	検索の構文
+Words can be in any order, and all have to be in the name.\n\n"two words"\tboth together\na | b\teither of them\n!a\tnot this\n*.txt\t* stands for anything, ? for one letter\nfolder/name\twith a slash, all of the path counts\next:jpg;png\tfiles with one of these endings\nfile:  folder:\tonly files, or only folders\npath:music\tanywhere in the path\nsize:>10mb\talso <, >= and <=	単語の順序は問いません。すべての単語が名前に含まれるものを探します。\n\n"two words"\t両方が続いている\na | b\tいずれか\n!a\tこれを含まない\n*.txt\t* は任意の文字列、? は 1 文字\nfolder/name\tスラッシュがあると、パス全体が対象\next:jpg;png\tこれらの拡張子のファイル\nfile:  folder:\tファイルだけ、またはフォルダーだけ\npath:music\tパスのどこか\nsize:>10mb\t<、>=、<= も使用可
+E&xtra Large Thumbnails	特大縮小表示(&X)
+&Large Thumbnails	大縮小表示(&L)
+&Medium Thumbnails	中縮小表示(&M)
+On &Top	手前に表示(&T)
+&While Searching	検索中のみ(&W)
+"%1" is no longer there.	"%1" はもうありません。
+Are you sure you want to send "%1" to the Recycle Bin?	"%1" をごみ箱に移しますか?
+Are you sure you want to send these %1 items to the Recycle Bin?	これら %1 個の項目をごみ箱に移しますか?
+These could not be deleted:\n\n%1	次のものを削除できませんでした:\n\n%1
+"%1" can't be renamed to "%2".	"%1" の名前を "%2" に変更できません。
+The classic look, with all of its color schemes.	クラシックな外観で、すべての配色を使えます。
+Also works without an ISO.	ISO がなくても使えます。
+The colorful Luna style.	カラフルな Luna スタイルです。
+Needs the ISO of Windows XP.	Windows XP の ISO が必要です。
+The first Aero style, with windows of glass.	ガラスのウィンドウを持つ最初の Aero スタイルです。
+Needs the ISO of Windows Vista.	Windows Vista の ISO が必要です。
+Aero with large taskbar icons.	大きなタスク バー アイコンの Aero です。
+Needs the ISO of Windows 7.	Windows 7 の ISO が必要です。
+Windows for the Login Screen	ログイン画面用の Windows
+This wizard gives the login screen the pictures and fonts of your copy of Windows.\n\nHave its ISO at hand. You also need the password of an administrator, as the login screen belongs to all users of this computer.\n\nTo continue, click Next.	このウィザードでは、お持ちの Windows の画像とフォントをログイン画面に使えるようにします。\n\nWindows の ISO を用意してください。ログイン画面はこのコンピューターのすべてのユーザーのものなので、管理者のパスワードも必要です。\n\n続行するには、[次へ] をクリックしてください。
+Welcome to Vitre32	Vitre32 へようこそ
+This wizard sets up your desktop. You choose which version of Windows it should look like, and where to take the icons, sounds, fonts and pictures of that version from.\n\nHave the ISO of your copy of Windows at hand. Without one, only the look of Windows 2000 is available, with free icons. You can run this wizard again later from the Control Panel.\n\nTo continue, click Next.	このウィザードでは、デスクトップを設定します。どのバージョンの Windows の外観にするか、そのアイコン、サウンド、フォント、画像をどこから取り込むかを選びます。\n\nお持ちの Windows の ISO を用意してください。ISO がない場合は、フリーのアイコンを使った Windows 2000 の外観だけを使えます。このウィザードは、後でコントロール パネルからもう一度実行できます。\n\n続行するには、[次へ] をクリックしてください。
+The Login Screen Is Ready	ログイン画面の準備ができました
+It now looks like your copy of Windows.\n\nTo close this wizard and see it, click Finish.	お持ちの Windows と同じ外観になりました。\n\nこのウィザードを閉じて確認するには、[完了] をクリックしてください。
+Setup Is Complete	セットアップが完了しました
+Your desktop is ready.\n\nEverything can be changed later in the Control Panel, where you also find this wizard.\n\nTo close this wizard, click Finish.	デスクトップの準備ができました。\n\nすべての設定は後でコントロール パネルで変更できます。このウィザードもそこにあります。\n\nこのウィザードを閉じるには、[完了] をクリックしてください。
+&Log off now, to see it at once	今すぐログオフして確認する(&L)
+%1 appears the next time that you log on.\n\nUntil then, your desktop stays as it is.\n\nTo close this wizard, click Finish.	%1 は次回のログオンから表示されます。\n\nそれまで、デスクトップは今のままです。\n\nこのウィザードを閉じるには、[完了] をクリックしてください。
+%1 could not be saved.	%1 を保存できませんでした。
+Setup is not finished. If you quit now, the desktop starts with its default settings. You can run Setup again from the Control Panel.\n\nDo you want to quit?	セットアップは完了していません。今終了すると、デスクトップは既定の設定で開始します。セットアップはコントロール パネルからもう一度実行できます。\n\n終了しますか?
+Version of Windows	Windows のバージョン
+Which version of Windows should your desktop look like?	デスクトップをどのバージョンの Windows の外観にしますか?
+Not available yet.	まだ利用できません。
+Ready, as its files were copied before.	ファイルは以前にコピーされており、準備ができています。
+Its ISO is on this computer.	ISO がこのコンピューターにあります。
+Artwork	アートワーク
+Icons, sounds, fonts and pictures come from the ISO of your copy of Windows.	アイコン、サウンド、フォント、画像は、お持ちの Windows の ISO から取り込みます。
+&Take them from this ISO of %1:	次の %1 の ISO から取り込む(&T):
+&Keep those that were copied before (some new pictures are missing)	以前にコピーしたものを使う (新しい画像の一部がありません)(&K)
+&Keep those that were copied before	以前にコピーしたものを使う(&K)
+&Go on without an ISO, with free icons	ISO を使わず、フリーのアイコンで続ける(&G)
+Searching for ISOs...	ISO を探しています...
+None was found. Click Browse to look for it.	見つかりませんでした。[参照] をクリックして探してください。
+ISO of %1	%1 の ISO
+ISO images (*.iso *.ISO *.img);;All files (*)	ISO イメージ (*.iso *.ISO *.img);;すべてのファイル (*)
+Looking at %1...	%1 を調べています...
+"%1" is not an ISO of a known version of Windows. If it should be, make sure that 7-Zip is installed.	"%1" は、対応しているバージョンの Windows の ISO ではありません。ISO であるはずの場合は、7-Zip がインストールされていることを確認してください。
+This is an ISO of %1, but you chose %2.	これは %1 の ISO ですが、選んだのは %2 です。
+Please wait while Setup reads the ISO.	ISO を読み込んでいます。お待ちください。
+The files could not be copied: %1.\n\nClick Back to choose another ISO.	ファイルをコピーできませんでした: %1。\n\n別の ISO を選ぶには、[戻る] をクリックしてください。
+The files could not be copied: %1.\n\n%2 needs them. Click Back to choose another ISO, or Windows 2000.	ファイルをコピーできませんでした: %1。\n\nこのファイルは %2 に必要です。[戻る] をクリックして、別の ISO または Windows 2000 を選んでください。
+The files could not be copied: %1.\n\nThe desktop will use other icons for now. You can run Setup again later.	ファイルをコピーできませんでした: %1。\n\nデスクトップは当面ほかのアイコンを使います。後でもう一度セットアップを実行できます。
+All files were copied. To continue, click Next.	すべてのファイルをコピーしました。続行するには、[次へ] をクリックしてください。
+The files were copied, but this ISO lacks some of them:\n\n%1	ファイルをコピーしましたが、この ISO には次のものがありません:\n\n%1
+&Use the login screen of Vitre32	Vitre32 のログイン画面を使う(&U)
+Also show the &boot screen of that version while the computer starts	コンピューターの起動中に、そのバージョンのブート画面も表示する(&B)
+Open &System Recovery Options when the computer can't start	コンピューターを起動できないときに、システム回復オプションを開く(&S)
+What should this computer show before anyone has logged on?	誰かがログオンする前に、このコンピューターに何を表示しますか?
+Also show the &boot screen (that of Windows %1) while the computer starts	コンピューターの起動中に、ブート画面 (Windows %1) も表示する(&B)
+&Leave it as it is	そのままにする(&L)
+&Go back to the one from before	以前のものに戻す(&G)
+&Keep the one that is there now	現在のものを使い続ける(&K)
+With the artwork of the version that you have just chosen.	選んだバージョンのアートワークを使います。
+The login screen of Vitre32 can also be changed later in the Control Panel.	Vitre32 のログイン画面は、後でコントロール パネルでも変更できます。
+"Log On to Windows", for all users of this computer, with the artwork from your ISO. Other desktops can still be chosen there.	このコンピューターのすべてのユーザーに、ISO のアートワークを使った [Windows へログオン] を表示します。そこでほかのデスクトップを選ぶこともできます。
+The computer starts again as it did before.	コンピューターは以前と同じように起動します。
+Nothing changes. You can run this wizard again later.	何も変更されません。このウィザードは後でもう一度実行できます。
+Adds the option "quiet" to the settings of the boot loader.	ブート ローダーの設定に "quiet" オプションを追加します。
+Startup Repair, System Restore, Windows Memory Diagnostic and Command Prompt	スタートアップ修復、システムの復元、Windows メモリ診断、コマンド プロンプト
+Changes take effect with the next start of the computer. Should the new screen ever fail, press Ctrl+Alt+F2, log on there and type: vitre32 login-screen off	変更は、次にコンピューターを起動したときに有効になります。新しい画面がうまく動かない場合は、Ctrl+Alt+F2 を押してログオンし、次のように入力してください: vitre32 login-screen off
+Your files of %1 are too old and lack its boot screen, so a plain one is shown. Go back and take them from the ISO again.	%1 のファイルは古く、ブート画面が含まれていないため、簡単な画面が表示されます。戻って、ISO からもう一度取り込んでください。
+&Renew its files	ファイルを更新する(&R)
+&Make it look like %1, too	%1 の外観にする(&M)
+The login screen and the boot screen get what was copied from the ISO of %1.	ログイン画面とブート画面に、%1 の ISO からコピーしたものを使います。
+&Leave it as it is (%1)	そのままにする (%1)(&L)
+The login screen belongs to all users of this computer.	ログイン画面は、このコンピューターのすべてのユーザーのものです。
+To change it, type the password that you use to administer this computer. It is usually the one that you log on with.	変更するには、このコンピューターの管理に使うパスワードを入力してください。通常はログオンに使うパスワードです。
+The login screen also gets your layout of screens and keyboard.	ログイン画面にも、画面とキーボードの配置が適用されます。
+This needs the program sudo, which is not installed. An administrator can run this instead:\n\n%1	これには sudo プログラムが必要ですが、インストールされていません。管理者が代わりに次を実行できます:\n\n%1
+Working... This can take a minute if the initramfs has to be made anew.	処理しています... initramfs を作り直す必要がある場合は、1 分ほどかかることがあります。
+This did not work, and nothing was changed: %1	うまくいかず、何も変更されませんでした: %1
+The password is wrong, or you may not administer this computer. Letters in passwords must be typed using the correct case.	パスワードが違うか、このコンピューターを管理する権限がありません。パスワードの大文字と小文字は正しく入力してください。
+&12 hours (4:26 PM)	12 時間制 (4:26 PM)(&1)
+&24 hours (16:26)	24 時間制 (16:26)(&2)
+&Give programs in Wine the same look while this desktop runs	このデスクトップの使用中は、Wine のプログラムも同じ外観にする(&G)
+Your Settings	個人の設定
+These can all be changed later in the Control Panel.	これらはすべて、後でコントロール パネルで変更できます。
+The same as in the system	システムと同じ
+A new keyboard layout is used from the next login on.	新しいキーボード レイアウトは、次回のログインから使われます。
+There is no active window.	アクティブなウィンドウがありません。
+This desktop does not let programs take screenshots this way.	このデスクトップでは、プログラムがこの方法でスクリーンショットを撮ることはできません。
+There is no screen %1.	画面 %1 はありません。
+This desktop does not tell which screen is active.	このデスクトップでは、どの画面がアクティブかわかりません。
+The screenshot could not be taken.	スクリーンショットを撮れませんでした。
+Screenshot	スクリーンショット
+Include the mouse &pointer	マウス ポインターを含める(&P)
+New screenshot	新しいスクリーンショット
+&Whole desktop	デスクトップ全体(&W)
+Active &monitor	アクティブなモニター(&M)
+&Take Screenshot	スクリーンショットを撮る(&T)
+The screenshot could not be copied.	スクリーンショットをコピーできませんでした。
+There is no screenshot yet.	スクリーンショットはまだありません。
+%1 x %2 pixels	%1 x %2 ピクセル
+Save Screenshot	スクリーンショットの保存
+Pictures (*.png *.jpg *.bmp *.webp)	画像 (*.png *.jpg *.bmp *.webp)
+The snip could not be saved: %1	切り取り領域を保存できませんでした: %1
+Would you like to add the Snipping Tool to your QuickLaunch bar?	Snipping Tool をクイック起動バーに追加しますか?
+Display icon in the &Quick Launch toolbar	クイック起動ツール バーにアイコンを表示する(&Q)
+Digital Output Device (HDMI)	デジタル出力デバイス (HDMI)
+Digital Output Device (SPDIF)	デジタル出力デバイス (SPDIF)
+Digital Input Device (SPDIF)	デジタル入力デバイス (SPDIF)
+The sample rate and bit depth that the device is used with. The sound server chooses them.	デバイスで使われているサンプル レートとビットの深さです。サウンド サーバーが選択します。
+Sounds and Multimedia Properties	サウンドとマルチメディアのプロパティ
+Sounds and Audio Devices Properties	サウンドとオーディオ デバイスのプロパティ
+Change Theme	テーマの変更
+Sound &Volume	サウンドの音量(&V)
+Show volume control on the &taskbar	タスク バーに音量を表示する(&T)
+Browse for a Sound	サウンドの参照
+Sounds (*.wav *.flac *.ogg *.oga)	サウンド (*.wav *.flac *.ogg *.oga)
+The scheme could not be saved under this name.	この名前では配色を保存できませんでした。
+The sounds could not be saved.	サウンドを保存できませんでした。
+Device volume	デバイスの音量
+Place volume &icon in the taskbar	タスク バーに音量アイコンを配置する(&I)
+Speaker settings	スピーカーの設定
+Use the settings below to change individual speaker volume and other settings.	個々のスピーカーの音量などを変更するには、次の設定を使います。
+No Audio Device	オーディオ デバイスなし
+Left back	左後方
+Right back	右後方
+&Move all slide indicators at the same time	すべてのつまみを同時に動かす(&M)
+Select the speaker setup that is most like the setup you have on your computer.	お使いのコンピューターに最も近いスピーカーの構成を選んでください。
+Desktop stereo speakers	デスクトップ ステレオ スピーカー
+These settings control volume and advanced options for the selected voice playback or recording device.	これらの設定で、選択した音声再生または録音デバイスの音量と詳細オプションを制御します。
+Voice playback	音声再生
+Voice recording	音声録音
+Sound recording	録音
+MIDI music playback	MIDI 音楽の再生
+Microsoft GS Wavetable SW Synth	Microsoft GS Wavetable SW Synth
+No Recording Devices	録音デバイスなし
+No Playback Devices	再生デバイスなし
+Device Status: This device is working properly.	デバイスの状態: このデバイスは正常に動作しています。
+WARNING: Ending a process can cause undesired results including loss of data and system instability. The process will not be given the chance to save its state or data before it is ended.\n\nAre you sure you want to end "%1" (PID %2)?	警告: プロセスを終了すると、データの損失やシステムの不安定など、望ましくない結果を招くことがあります。プロセスは、終了前に状態やデータを保存することができません。\n\n"%1" (PID %2) を終了しますか?
+Ask to &Close	閉じるように求める(&C)
+Do you really want to suspend "%1" (PID %2)?	"%1" (PID %2) を中断しますか?
+Exits the Task Manager application	タスク マネージャーを終了します
+Hide the Task Manager when it is minimized	最小化したときにタスク マネージャーを隠します
+Updates the display once per second	1 秒に 1 回表示を更新します
+Displays tasks by using large icons	大きいアイコンでタスクを表示します
+Displays tasks by using small icons	小さいアイコンでタスクを表示します
+Displays information about each task	各タスクの情報を表示します
+Show Processes as &Tree	プロセスをツリーで表示する(&T)
+Shows below each process those that it started	各プロセスの下に、それが開始したプロセスを表示します
+Brings the windows to the front, but doesn't switch to them	ウィンドウを手前に表示しますが、切り替えはしません
+Stand &By	スタンバイ(&B)
+&Log Off %1	%1 のログオフ(&L)
+WARNING: Changing the priority class of this process may cause undesired results including system instability. Are you sure you want to change the priority class?	警告: このプロセスの優先度クラスを変更すると、システムの不安定など、望ましくない結果を招くことがあります。優先度クラスを変更しますか?
+Select the columns that will appear on the Process page of the Task Manager.	タスク マネージャーの [プロセス] タブに表示する列を選んでください。
+CPU Usage: %1%	CPU 使用率: %1%
+Physical Memory: %1%	物理メモリ: %1%
+Mem Usage: %1	メモリ使用量: %1
+This is not possible for "%1": %2	"%1" には実行できません: %2
+TCP Sockets	TCP ソケット
+UDP Sockets	UDP ソケット
+Accepting	受け入れ中
+Network Utiliz...	ネットワーク使用...
+Link Sp...	リンク速度
+%1 h %2 min	%1 時間 %2 分
+Cores	コア
+Running for	稼働時間
+Page File (Swap)	ページ ファイル (スワップ)
+Cached files	キャッシュされたファイル
+Processor %1	プロセッサ %1
+Cached files are in memory to be quicker, and make room when programs need it.	キャッシュされたファイルは速度を上げるためにメモリに置かれ、プログラムが必要とするときには場所を空けます。
+The load is how many programs wanted to work at once in the last minute. More than the number of cores means that some had to wait.	負荷は、この 1 分間に同時に動作しようとしたプログラムの数です。コアの数より多い場合は、待たされたプログラムがあります。
+Graphics Memory	グラフィックス メモリ
+GPU Usage	GPU 使用率
+GPU Usage History	GPU 使用率の履歴
+Graphics Memory Usage History	グラフィックス メモリ使用量の履歴
+Shares the computer's	コンピューターのものを共有
+change the priority of "%1"	"%1" の優先度を変更する
+Sleeping	スリープ中
+VM Size	仮想メモリ サイズ
+Stopping "%1" can make the computer unstable, or end your session.\n\nDo you want to stop it?	"%1" を停止すると、コンピューターが不安定になったり、セッションが終了したりすることがあります。\n\n停止しますか?
+If you log off "%1", that person will lose any unsaved data.\n\nDo you want to continue?	"%1" をログオフすると、そのユーザーの保存されていないデータは失われます。\n\n続行しますか?
+log off "%1"	"%1" をログオフする
+Mount point	マウント ポイント
+%1% of %2	%2 中 %1%
+Performance options control the visual effects, which affect the speed of your computer.	パフォーマンス オプションでは、コンピューターの速度に影響する視覚効果を制御します。
+Environment variables tell your computer where to find certain types of information.	環境変数は、特定の情報がどこにあるかをコンピューターに伝えます。
+Startup options tell your computer how to start your desktop. The session log says what went wrong.	起動オプションでは、デスクトップの開始方法を設定します。問題の原因はセッションのログに記録されます。
+&User variables, set when you log on	ユーザー環境変数 (ログオン時に設定)(&U)
+Variables of this session	このセッションの変数
+&Run the setup wizard at the next logon	次回のログオン時にセットアップ ウィザードを実行する(&R)
+Session log	セッションのログ
+Registered to:	使用者:
+%1 KB RAM	%1 KB RAM
+The following information is used to identify your computer on the network.	次の情報は、ネットワーク上でこのコンピューターを識別するために使われます。
+Tablets	タブレット
+OpenTabletDriver only moves the mouse.\nFor pressure, choose "Artist Mode" there.	OpenTabletDriver はマウスを動かすだけです。\n筆圧を使うには "Artist Mode" を選んでください。
+No tablet is connected. These settings are for the next one.	タブレットが接続されていません。これらの設定は次に接続したものに使われます。
+Left-handed (turn the tablet round)	左利き用 (タブレットを逆向きに置く)
+&Pen mode	ペン モード(&P)
+&Mouse mode	マウス モード(&M)
+Mouse speed	マウスの速度
+Screen Area	画面の領域
+Screen area	画面の領域
+All screens	すべての画面
+Screen %1 (%2 x %3)	画面 %1 (%2 x %3)
+&Force proportions	縦横比を保つ(&F)
+Pressure and Tilt	筆圧と傾き
+Programs that get the pen itself:	ペンを直接使うプログラム:
+Programs that get the pen:	ペンを使うプログラム:
+Only drawing programs	描画プログラムのみ
+All that know pens	ペンに対応するすべてのプログラム
+Programs that get the pen	ペンを使うプログラム
+Tablet Area	タブレットの領域
+Po&rtion...	一部(&R)...
+Programs That Get the Pen	ペンを使うプログラム
+These programs get the pen itself, with its pressure and tilt. For all others it is a mouse, with press and hold, flicks and a steady pointer.	これらのプログラムは、筆圧や傾きを含めてペンを直接使います。ほかのすべてのプログラムではマウスとして働き、長押し、フリック、ポインターの安定化が使えます。
+Another one, such as sai2.exe	その他 (sai2.exe など)
+File name of another program	ほかのプログラムのファイル名
+Screen %1 (not connected)	画面 %1 (接続されていません)
+Single-Tap Settings	シングルタップの設定
+&Keep the pointer still while I tap	タップしている間はポインターを動かさない(&K)
+The pointer stays in its place until the pen really moves, so that a tap doesn't drag anything. If this is off, it always follows the pen at once.	ペンが実際に動くまでポインターはその場にとどまるため、タップで何かをドラッグしてしまうことがありません。オフにすると、常にすぐペンに従います。
+Dynamic feedback	動的フィードバック
+Provide visual feedback for the following actions:	次の操作のときに視覚的なフィードバックを表示する:
+&Press the pen button	ペン ボタンを押す(&P)
+Press the pen &button and tap	ペン ボタンを押しながらタップ(&B)
+Show pen cursors instead of &mouse cursors when I\nuse my pen	ペンの使用時はマウス カーソルの代わりに\nペン カーソルを表示する(&M)
+You can select an action for each flick.	各フリックの操作を選べます。
+Right Click	右クリック
+Middle Click	中央クリック
+Pan/Scroll	パン/スクロール
+Current pressure	現在の筆圧
+Tip Feel Details	ペン先の感触の詳細
+Program hears	プログラムに伝わる強さ
+How hard you press	押す強さ
+Firm	硬い
+Tip feel	ペン先の感触
+What programs hear	プログラムに伝わる強さ
+Tilt Sensitivity	傾きの感度
+Tilt sensitivity	傾きの感度
+Tip Feel	ペン先の感触
+Eraser Feel	消しゴムの感触
+Eraser feel	消しゴムの感触
+Current Pressure:	現在の筆圧:
+Upper button of the pen	ペンの上のボタン
+Lower button of the pen	ペンの下のボタン
+Tip Double Click Distance	ペン先のダブルクリックの距離
+Tip double click distance	ペン先のダブルクリックの距離
+&Keep the pointer still while I click	クリックしている間はポインターを動かさない(&K)
+&Erase with this end of the pen\n(where available)	ペンのこちら側で消す\n(対応している場合)(&E)
+Tip Feel:	ペン先の感触:
+Pen &Mode	ペン モード(&M)
+M&ouse Mode	マウス モード(&O)
+&Click Sound	クリック音(&C)
+Double Click Distance	ダブルクリックの距離
+Double click distance	ダブルクリックの距離
+Mouse Mode Details	マウス モードの詳細
+Mouse Speed:	マウスの速度:
+Advanced Pen Options	ペンの詳細オプション
+Current Pressure	現在の筆圧
+Display Logoff	ログオフの表示
+Expand My Documents	マイ ドキュメントの展開
+You can customize your Start menu by adding or removing items from it.	項目を追加または削除して、[スタート] メニューをカスタマイズできます。
+To remove records of recently accessed documents and programs, click Clear.	最近使ったドキュメントやプログラムの記録を消去するには、[クリア] をクリックしてください。
+Start Menu Settings	[スタート] メニューの設定
+Remove Shortcuts	ショートカットの削除
+The Start menu shows the checked programs. The others stay installed.	[スタート] メニューには、チェックされたプログラムが表示されます。ほかのプログラムもインストールされたままです。
+Do you want to forget the recently used documents and the commands of Run? Other desktops and programs share the list of documents.	最近使ったドキュメントと [ファイル名を指定して実行] のコマンドの記録を消去しますか? ドキュメントの一覧は、ほかのデスクトップやプログラムと共有されています。
+&24-hour	24 時間制(&2)
+&12-hour	12 時間制(&1)
+Show &seconds	秒を表示する(&S)
+Time Format	時刻の形式
+Set the date/time format used by the taskbar clock.	タスク バーの時計の日付と時刻の形式を設定します。
+Custom format	カスタム形式
+HH or hh: hours, mm: minutes, ss: seconds, AP: AM or PM,\nddd: day of the week, d: day, MMM: month, yyyy: year	HH または hh: 時、mm: 分、ss: 秒、AP: AM または PM、\nddd: 曜日、d: 日、MMM: 月、yyyy: 年
+A&uto hide	自動的に隠す(&U)
+Show &clock	時計を表示する(&C)
+Show &Quick Launch	クイック起動を表示する(&Q)
+&Group similar taskbar buttons	同様のタスク バー ボタンをグループ化する(&G)
+Show &window previews (thumbnails)	ウィンドウのプレビュー (縮小版) を表示する(&W)
+Show s&econds	秒を表示する(&E)
+Classic Menu	クラシック メニュー
+Start Button	[スタート] ボタン
+Virtual Desktops	仮想デスクトップ
+Format of the clock and virtual desktops	時計と仮想デスクトップの形式
+Clock and Virtual Desktops	時計と仮想デスクトップ
+&Graphs of processor and memory	プロセッサとメモリのグラフ(&G)
+Only the icon	アイコンのみ
+Use &Logo	ロゴを使う(&L)
+Select Icon	アイコンの選択
+Pictures (*.png *.svg *.ico *.jpg *.jpeg *.bmp *.gif *.webp)	画像 (*.png *.svg *.ico *.jpg *.jpeg *.bmp *.gif *.webp)
+"%1" is not a picture that can be shown.	"%1" は表示できる画像ではありません。
+Virtual desktops	仮想デスクトップ
+&Rows:	行(&R):
+With more than one, Ctrl+Alt+Arrows moves between them, and with Shift takes the window along.	複数ある場合は、Ctrl+Alt+方向キーで移動します。Shift キーも押すと、ウィンドウも一緒に移動します。
+Keep the &taskbar on top of other windows	タスク バーをほかのウィンドウの手前に表示する(&T)
+Show the cloc&k	時計を表示する(&K)
+You can keep the notification area uncluttered by hiding icons that you have not clicked recently.	最近クリックされていないアイコンを隠して、通知領域を簡潔にしておくことができます。
+&Hide inactive icons	アクティブでないインジケーターを隠す(&H)
+Hide when inactive	アクティブでないときに隠す
+Always hide	常に非表示
+Always show	常に表示
+Customize Notifications	通知のカスタマイズ
+Windows displays icons for active and urgent notifications, and hides inactive ones. You can change this behavior for items in the list below.	アクティブな通知と緊急の通知のアイコンが表示され、アクティブでないものは隠されます。下の一覧の項目について、この動作を変更できます。
+Select an item, then choose its notification behavior:	項目を選択し、その通知の動作を選んでください:
+Select this menu style for easy access to the Internet, e-mail, and your favorite programs.	インターネット、電子メール、お気に入りのプログラムに簡単にアクセスするには、このメニュー スタイルを選んでください。
+Classic Start &menu	クラシック [スタート] メニュー(&M)
+Select this option to use the menu style from earlier versions of Windows.	以前のバージョンの Windows のメニュー スタイルを使うには、このオプションを選んでください。
+Terminal &Settings	端末の設定(&S)
+Open New &Terminal	新しい端末を開く(&T)
+Clear Including &History	履歴も含めてクリア(&H)
+&Reset Zoom	拡大率のリセット(&R)
+&Previous Tab	前のタブ(&P)
+&Next Tab	次のタブ(&N)
+&About Terminal	端末のバージョン情報(&A)
+Close Terminal and kill its foreground process?	端末を閉じて、フォアグラウンドのプロセスを終了しますか?
+Close Terminal and kill its %1 foreground processes?	端末を閉じて、%1 個のフォアグラウンド プロセスを終了しますか?
+Running Process	実行中のプロセス
+Find the one before	前を検索
+Find the next one	次を検索
+&Wrap around	折り返して検索(&W)
+Bell mode	ベルの動作
+&Audible bell	音で知らせる(&A)
+&Visible bell	画面で知らせる(&V)
+&No bell	知らせない(&N)
+&Confirm exit when process is active	プロセスが動作中のときは終了を確認する(&C)
+Exit behavior	終了時の動作
+&Blink cursor	カーソルを点滅させる(&B)
+&Show terminal scrollbar	スクロール バーを表示する(&S)
+Cursor shape	カーソルの形
+&Vertical bar	縦棒(&V)
+Cursor behavior	カーソルの動作
+Scrollback	スクロールバック
+Lines of history	履歴の行数
+Console Properties	コンソールのプロパティ
+The program has ended.	プログラムは終了しました。
+%1\nCtrl+click to open	%1\nCtrl+クリックで開く
+Windows Sounds	Windows のサウンド
+Volume Mixer - Speakers (%1)	音量ミキサー - スピーカー (%1)
+Volume of %1	%1 の音量
+Unmute	ミュート解除
+"%1" can't be shown: %2	"%1" を表示できません: %2
+Paste as &text only	テキストのみ貼り付け(&T)
+Paste &Without Formats	書式なしで貼り付け(&F)
+Format Bar	書式バー
+&Format Bar	書式バー(&F)
+&Bullet Style	箇条書きのスタイル(&B)
+%1 - WordPad	%1 - ワードパッド
+It is too large.	大きすぎます。
+"%1" has %2 pictures or objects, which can't be shown here. They get lost if you save the document.	"%1" には、ここで表示できない画像またはオブジェクトが %2 個あります。ドキュメントを保存すると失われます。
+"%1" is of a kind that WordPad can't read. It knows Rich Text Format and plain text.	"%1" は、ワードパッドで読み込めない種類のファイルです。対応しているのはリッチ テキスト形式とテキスト形式です。
+You are about to save the document in a text-only format, which will remove all formatting. Do you want to do this?	テキスト形式でドキュメントを保存しようとしています。この形式で保存すると、すべての書式が失われます。保存しますか?
+Document.rtf	ドキュメント.rtf
+%1 replaced.	%1 個を置換しました。
+Show &hidden files	隠しファイルを表示する(&H)
+Tiny (0 – 10 KB)	極小 (0 - 10 KB)
+Small (10 – 100 KB)	小 (10 - 100 KB)
+Medium (100 KB – 1 MB)	中 (100 KB - 1 MB)
+Large (1 – 16 MB)	大 (1 - 16 MB)
+Huge (16 – 128 MB)	特大 (16 - 128 MB)
+1 location	1 か所
+This folder is already in the library.	このフォルダーは既にライブラリにあります。
+&Include in %1	%1 に追加(&I)
+Rename Link	リンクの名前の変更
+There were no pictures found in "%1"	"%1" に画像は見つかりませんでした。
+&Joint type:	継ぎ目の種類(&J):
+Elbow	エルボ
+&Several pipes at once	複数のパイプを同時に描く(&S)
+S&peed (1-10):	速度 (1-10)(&P):
+Swirls	渦巻き
+Bulbs	球
+Branches	枝
+Curls	カール
+&Walls:	壁(&W):
+&Floor:	床(&F):
+C&eiling:	天井(&E):
+Maze &overlay	迷路の地図を重ねる(&O)
+Show the t&ime instead	代わりに時刻を表示する(&I)
+Si&ze (1-10):	サイズ (1-10)(&Z):
+Rotation s&peed (1-20):	回転速度 (1-20)(&P):
+Tetrahedron	四面体
+&Bloom	ブルーム(&B)
+&One color	単色(&O)
+Two Ribbons	2 本のリボン
+&Lines (1-100):	線の数 (1-100)(&L):
+&Curves (1-10):	曲線の数 (1-10)(&C):
+Lines of polygon &1:	多角形 1 の線の数(&1):
+Lines of polygon &2:	多角形 2 の線の数(&2):
+&Warp speed (1-10):	ワープの速度 (1-10)(&W):
+Number of &stars (10-200):	星の数 (10-200)(&S):
+Si&ze (8-200):	サイズ (8-200)(&Z):
+Use &pictures in this folder:	次のフォルダーの画像を使う(&P):
+&Seconds for each picture:	画像ごとの秒数(&S):
+&How big pictures may be (percent):	画像の最大サイズ (%)(&H):
+Stretch s&mall pictures	小さい画像を拡大する(&M)
+Show &file names	ファイル名を表示する(&F)
+&Use transition effects between pictures	画像の切り替え効果を使う(&U)
+Unsaved Changes	保存されていない変更
+Apply these settings before closing?	閉じる前にこれらの設定を適用しますか?
+Version %1 (%2 %3)	バージョン %1 (%2 %3)
+This product is licensed under the:	この製品は次のライセンスの下で提供されています:
+BSD 2-Clause License	BSD 2-Clause ライセンス
+Physical memory available to %1:   %2 KB	%1 が使用可能な物理メモリ:   %2 KB
+This system has no command "%1", which is needed for this.	このシステムには、必要なコマンド "%1" がありません。
+There is already an account with the name "%1". Type a different name.	"%1" という名前のアカウントは既にあります。別の名前を入力してください。
+create the account "%1"	アカウント "%1" を作成する
+change the name of %1	%1 の名前を変更する
+change what %1 may do	%1 の権限を変更する
+change the picture of %1	%1 の画像を変更する
+delete the account of %1	%1 のアカウントを削除する
+change the password of %1	%1 のパスワードを変更する
+Removable drives and memory cards	リムーバブル ドライブとメモリ カード
+Open folder to view files using Windows Explorer	フォルダーを開いてファイルを表示する - エクスプローラー使用
+Play it	再生する
+%1% available (plugged in, charging)	%1% 使用可能 (電源に接続、充電中)
+%1% available (plugged in, not charging)	%1% 使用可能 (電源に接続、充電していません)
+%1 min (%2%) remaining	残り %1 分 (%2%)
+%1 hr %2 min (%3%) remaining	残り %1 時間 %2 分 (%3%)
+On AC power (%1%, charging)	AC 電源を使用中 (%1%、充電中)
+On AC power	AC 電源を使用中
+%1:%2 hours (%3%) remaining	残り %1:%2 時間 (%3%)
+This can only be changed if Vitre32 is installed, on a computer with systemd and sudo.	これを変更できるのは、systemd と sudo があるコンピューターに Vitre32 がインストールされている場合だけです。
+The boot screen needs the login screen of Vitre32, which is not in use. Setup can turn it on.	ブート画面には Vitre32 のログイン画面が必要ですが、使われていません。セットアップで有効にできます。
+You have newer files of this version of Windows than the boot screen. It gets them once you save the changes.	このバージョンの Windows のファイルは、ブート画面のものより新しくなっています。変更を保存すると、ブート画面にも反映されます。
+The files of this version of Windows were copied by an older version of Vitre32 and lack the boot screen, so a plain one is shown. Start Setup and take them from the ISO to have the real one.	このバージョンの Windows のファイルは古いバージョンの Vitre32 がコピーしたもので、ブート画面が含まれていないため、簡単な画面が表示されます。本来の画面にするには、セットアップを起動して ISO からもう一度取り込んでください。
+The boot loader of this computer is not known. To hide the messages, add the option "quiet" to its settings yourself.	このコンピューターのブート ローダーは不明です。メッセージを隠すには、設定に "quiet" オプションを自分で追加してください。
+As the login screen (Windows %1)	ログイン画面と同じ (Windows %1)
+Other Connections	その他の接続
+%1, Firewalled	%1、ファイアウォール有効
+The connection could not be changed.	接続を変更できませんでした。
+If you started this program, continue.	自分で起動したプログラムの場合は、続行してください。
+Don't run the program unless you know where it's from or you've used it before.	発行元がわかっている場合や以前使用したことがある場合を除き、このプログラムを実行しないでください。
+If you started this action, continue.	自分で始めた操作の場合は、続行してください。
+A program needs your permission to continue	プログラムを続行するにはあなたの許可が必要です
+An unidentified program wants access to your computer	認識できないプログラムがこのコンピューターへのアクセスを要求しています
+Windows needs your permission to continue	続行するにはあなたの許可が必要です
+To continue, type an administrator password, and then click OK.	続行するには管理者パスワードを入力して、[OK] をクリックしてください。
+Nothing was found.	何も見つかりませんでした。
+There is no folder "%1".	フォルダー "%1" はありません。
+Show Hidden &Files	隠しファイルを表示する(&F)
+You are not allowed to look into "%1".	"%1" の中を見る権限がありません。
+The files could not be copied, as Explorer is not installed.	エクスプローラーがインストールされていないため、ファイルをコピーできませんでした。
+The folder could not be created here.	ここにフォルダーを作成できませんでした。
+Do you want to send "%1" to the Recycle Bin?	"%1" をごみ箱に移しますか?
+Do you want to send these %1 items to the Recycle Bin?	これら %1 個の項目をごみ箱に移しますか?
+"%1" could not be deleted.	"%1" を削除できませんでした。
+%1\nFile not found.\nPlease verify the correct file name was given.	%1\nファイルが見つかりません。\nファイル名を確認してください。
+Missing software	不足しているソフトウェア
+Login screen	ログイン画面
+Network firewall (Important)	ネットワーク ファイアウォール (重要)
+%1 is installed, but turned off.	%1 はインストールされていますが、オフになっています。
+%n program(s) can be updated.	%n 個のプログラムを更新できます。
+The disk with "%1" is almost full.	"%1" のあるディスクの空き領域が残りわずかです。
+Check services that stopped working	停止したサービスの確認
+%1 could not be started.	%1 を開始できませんでした。
+&View services	サービスの表示(&V)
+Install missing software	不足しているソフトウェアのインストール
+Some parts of the desktop need %1.	デスクトップの一部には %1 が必要です。
+Update the login screen	ログイン画面の更新
+The login screen still has older artwork and sounds than this session.	ログイン画面のアートワークとサウンドは、このセッションのものより古くなっています。
+%1 needs a terminal, but none is installed.	%1 には端末が必要ですが、インストールされていません。
+Untrusted Program	信頼されていないプログラム
+"%1" is a program that is not marked as executable. It may have been downloaded.\n\nDo you trust it and want to run it?	"%1" は、実行可能の印がないプログラムです。ダウンロードされたものかもしれません。\n\n信頼して実行しますか?
+"%1" does not start a program that is installed.	"%1" は、インストールされているプログラムを起動しません。
+"%1" wants to run this command:\n\n%2\n\nDo you trust it?	"%1" は次のコマンドを実行しようとしています:\n\n%2\n\n信頼しますか?
+No terminal could be started.	端末を起動できませんでした。
+Programs for Windows need Wine to run.	Windows 用のプログラムを実行するには Wine が必要です。
+xdg-desktop-portal	xdg-desktop-portal
+Without it, programs can't share the screen or have global hotkeys.	これがないと、プログラムは画面の共有やグローバル ホットキーを使えません。
+PipeWire	PipeWire
+Without it, programs can't share the screen.	これがないと、プログラムは画面を共有できません。
+Qt Multimedia	Qt Multimedia
+The Media Player needs it to play music and videos.	メディア プレーヤーで音楽やビデオを再生するために必要です。
+FluidSynth with a sound font	FluidSynth とサウンドフォント
+The Media Player needs them to play MIDI files.	メディア プレーヤーで MIDI ファイルを再生するために必要です。
+7-Zip	7-Zip
+It is needed to read the ISO of Windows, and for archives.	Windows の ISO の読み込みと書庫に必要です。
+NTFS-3G	NTFS-3G
+Its program ntfsfix repairs drives with the file system of Windows.	付属の ntfsfix プログラムは、Windows のファイル システムのドライブを修復します。
+&Don't tell me about this again	今後このメッセージを表示しない(&D)
+%1 Is Not Installed	%1 がインストールされていません
+Missing Components	不足しているコンポーネント
+Some parts of the desktop need software that is not installed:	デスクトップの一部には、インストールされていないソフトウェアが必要です:
+Please install it with the package manager of your system.	お使いのシステムのパッケージ マネージャーでインストールしてください。
+Do you want to install it now? This runs the following command, which asks for your password:	今すぐインストールしますか? 次のコマンドを実行します。パスワードの入力が必要です:
+Not Now	後で
+The terminal could not be started.	端末を起動できませんでした。
+Click the program you want to use.\nIf the program is not listed, click Other.	使用するプログラムをクリックしてください。\n一覧にない場合は、[その他] をクリックしてください。
+Click the program you want to use to open '%1'.\nIf the program is not listed, click Other.	'%1' を開くプログラムをクリックしてください。\n一覧にない場合は、[その他] をクリックしてください。
+&Choose the program you want to use:	使用するプログラムの選択(&C):
+Choose the program you want to use:	使用するプログラムの選択:
+Programs (*)	プログラム (*)
+"%1" is not a program.	"%1" はプログラムではありません。
+&Always use this program to open these files	これらのファイルを開くときは、いつもこのプログラムを使う(&A)
+Files of the type "%1"	"%1" という種類のファイル
+Folders before	前のフォルダー
+Folders in %1	%1 のフォルダー
+Compact Disc	コンパクト ディスク
+Wine (C:)	Wine (C:)
+Programs for Windows	Windows 用のプログラム
+"%1" cannot be read, so it is not changed either.	"%1" を読み込めないため、変更もされません。
+"%1" has a mistake, so it is not changed: %2	"%1" に誤りがあるため、変更されません: %2
+The computer could not be restarted.	コンピューターを再起動できませんでした。
+The computer could not be put on standby.	コンピューターをスタンバイにできませんでした。
+The computer could not hibernate.	コンピューターを休止状態にできませんでした。
+The computer could not be shut down.	コンピューターをシャットダウンできませんでした。
+No program for that was found.	そのためのプログラムが見つかりませんでした。
+shut down while others are logged on	ほかのユーザーがログオンしているときにシャットダウンする
+do that while others are logged on	ほかのユーザーがログオンしているときに実行する
+Home/Office Desk	自宅または会社のデスク
+Portable/Laptop	ポータブル/ラップトップ
+Minimal Power Management	最小の電源管理
+Max Battery	バッテリの最大利用
+Printing needs CUPS (the packages "cups" and "cups-filters"), which this computer doesn't have.	印刷には CUPS (パッケージ "cups" と "cups-filters") が必要ですが、このコンピューターにはありません。
+Are you sure you want to remove the printer "%1"?	プリンター "%1" を削除しますか?
+remove the printer "%1"	プリンター "%1" を削除する
+&Cancel Document	ドキュメントのキャンセル(&C)
+Devices (%1)	デバイス (%1)
+Printers and Faxes (%1)	プリンターと FAX (%1)
+No printer is installed. Click "Add a printer" to install one.	プリンターがインストールされていません。インストールするには [プリンターの追加] をクリックしてください。
+This computer has no CUPS, which printing needs.	このコンピューターには、印刷に必要な CUPS がありません。
+%1\nStatus: %2\nDocuments waiting: %3	%1\n状態: %2\n待機中のドキュメント: %3
+There is no space for a temporary file.	一時ファイル用の空き領域がありません。
+This needs the program sudo, which is not installed.	これには sudo プログラムが必要ですが、インストールされていません。
+To %1, type the password that you use to administer this computer. It is usually your own.	%1には、このコンピューターの管理に使うパスワードを入力してください。通常は自分のパスワードです。
+To run %1 as an administrator, type the password that you use to administer this computer. It is usually your own.	%1 を管理者として実行するには、このコンピューターの管理に使うパスワードを入力してください。通常は自分のパスワードです。
+This did not work: %1	うまくいきませんでした: %1
+You are not allowed to do this.	これを行う権限がありません。
+The connection to the administrator's program was lost.	管理者として動作しているプログラムとの接続が失われました。
+open "%1"	"%1" を開く
+Change how the pen follows your pressure	筆圧に対するペンの反応を変更する
+Please wait for the User Profile Service...	User Profile Service をお待ちください...
+Loading your personal settings...	個人設定を読み込んでいます...
+Saving your settings...	設定を保存しています...
+Shutting down your computer...	コンピューターをシャットダウンしています...
+The file could not be renamed to "%1". Perhaps that name is taken.	ファイルの名前を "%1" に変更できませんでした。その名前は既に使われているかもしれません。
+To restore it later, go to Personalization in Control Panel.	後で元に戻すには、コントロール パネルの [個人設定] を開いてください。
+To restore it later, go to Display in Control Panel.	後で元に戻すには、コントロール パネルの [画面] を開いてください。
+Are you sure you want to delete these %1 icons from your desktop?	これら %1 個のアイコンをデスクトップから削除しますか?
+%1 - Shortcut	%1 - ショートカット
+%1 - Shortcut (%2)	%1 - ショートカット (%2)
+&Classic Icons	クラシック アイコン(&C)
+Unlock Computer	コンピューターのロックの解除
+This computer is in use and has been locked.\n\nOnly %1 or an administrator can unlock this computer.	このコンピューターは使用中で、ロックされています。\n\n%1 または管理者だけがロックを解除できます。
+The password is wrong.	パスワードが違います。
+The password could not be checked.	パスワードを確認できませんでした。
+The screen cannot be locked, because there is no way to check your password.	パスワードを確認する方法がないため、画面をロックできません。
+This computer is in use and has been locked	このコンピューターは使用中で、ロックされています
+&Import from ISO...	ISO から取り込む(&I)...
+Log On to %1	%1 へログオン
+The system could not log you on. Make sure your User name is correct, then type your password again. Letters in passwords must be typed using the correct case.	ログオンできませんでした。ユーザー名を確認してから、パスワードをもう一度入力してください。パスワードの大文字と小文字は正しく入力してください。
+You could not be logged on: %1	ログオンできませんでした: %1
+There is no desktop to log on to. Its file belongs into wayland-sessions.	ログオンするデスクトップがありません。デスクトップのファイルは wayland-sessions に置いてください。
+Type your user name and password first. The wizard opens as you, so that it can find the ISO among your files.	先にユーザー名とパスワードを入力してください。ウィザードは、ファイルの中から ISO を見つけられるように、そのユーザーとして開きます。
+Other people are logged on to this computer. Shutting down Windows might cause them to lose data.	ほかのユーザーがこのコンピューターにログオンしています。シャットダウンすると、そのユーザーのデータが失われる可能性があります。
+The computer could not switch to that user.	そのユーザーに切り替えられませんでした。
+The login service does not answer.	ログイン サービスが応答しません。
+The login service has ended.	ログイン サービスが終了しました。
+The login service of Vitre32 is not running.	Vitre32 のログイン サービスが実行されていません。
+Password to import from an ISO	ISO から取り込むためのパスワード
+Turn off computer	コンピュータの電源を切る
+Use the classic logon window	従来のログオン ウィンドウを使う
+The password is wrong. Please try again.	パスワードが違います。もう一度入力してください。
+To begin, click your user name	開始するには、ユーザー名をクリックしてください
+Type the password of %1.	%1 のパスワードを入力してください。
+Type the password of an administrator.	管理者のパスワードを入力してください。
+The password is wrong. Try again.	パスワードが違います。もう一度入力してください。
+Your screen is being shared	画面が共有されています
+Click here and press a key	ここをクリックしてキーを押してください
+Global Shortcuts	グローバル ショートカット
+A program wants	プログラムが、ほかのプログラムの使用中に
+%1 wants	%1 が、ほかのプログラムの使用中に
+ to react to these keys while you use other programs. Click a key to change it.	次のキーに反応しようとしています。変更するにはキーをクリックしてください。
+Share Screen	画面の共有
+A program wants to share your screen. Choose what it may see:	プログラムが画面を共有しようとしています。見せるものを選んでください:
+%1 wants to share your screen. Choose what it may see:	%1 が画面を共有しようとしています。見せるものを選んでください:
+Screen %1	画面 %1
+Sunny	晴れ
+Mostly sunny	おおむね晴れ
+Mostly clear	おおむね晴れ
+Partly cloudy	ところどころ曇り
+Cloudy	曇り
+Fog	霧
+Drizzle	霧雨
+Freezing drizzle	着氷性の霧雨
+Light rain	弱い雨
+Rain	雨
+Heavy rain	強い雨
+Freezing rain	着氷性の雨
+Light snow	弱い雪
+Heavy snow	強い雪
+Snow grains	霧雪
+Showers	にわか雨
+Snow showers	にわか雪
+Thunderstorms	雷雨
+Thunderstorms with hail	ひょうを伴う雷雨
+Windy	風が強い
+Clock &name:	時計の名前(&N):
+Current computer time	コンピューターの現在の時刻
+Show the &second hand	秒針を表示する(&S)
+Change computer date and time	コンピューターの日付と時刻の変更
+CPU usage %1%\nRandom access memory (RAM) %2%	CPU 使用率 %1%\nランダム アクセス メモリ (RAM) %2%
+AUSTRALIAN DOLLAR	オーストラリア ドル
+BULGARIAN LEV	ブルガリア レフ
+BRAZILIAN REAL	ブラジル レアル
+CANADIAN DOLLAR	カナダ ドル
+SWISS FRANC	スイス フラン
+CHINESE YUAN	中国人民元
+CZECH KORUNA	チェコ コルナ
+BRITISH POUND	英国ポンド
+HONG KONG DOLLAR	香港ドル
+HUNGARIAN FORINT	ハンガリー フォリント
+INDONESIAN RUPIAH	インドネシア ルピア
+ISRAELI NEW SHEKEL	イスラエル新シェケル
+INDIAN RUPEE	インド ルピー
+ICELANDIC KRONA	アイスランド クローナ
+JAPANESE YEN	日本円
+KOREAN WON	韓国ウォン
+MEXICAN PESO	メキシコ ペソ
+MALAYSIAN RINGGIT	マレーシア リンギット
+NORWEGIAN KRONE	ノルウェー クローネ
+NEW ZEALAND DOLLAR	ニュージーランド ドル
+PHILIPPINE PESO	フィリピン ペソ
+POLISH ZLOTY	ポーランド ズウォティ
+ROMANIAN LEU	ルーマニア レウ
+SINGAPORE DOLLAR	シンガポール ドル
+THAI BAHT	タイ バーツ
+TURKISH LIRA	トルコ リラ
+US DOLLAR	米ドル
+SOUTH AFRICAN RAND	南アフリカ ランド
+Amount	金額
+DATA PROVIDERS	データ プロバイダー
+View graph online	グラフをオンラインで表示
+Getting data...	データを取得しています...
+Service not available	サービスを利用できません
+Attach to &Sidebar	サイドバーに接続(&S)
+Display this feed (its address, RSS or Atom):	表示するフィード (アドレス、RSS または Atom):
+Number of recent headlines to show:	表示する最新の見出しの数:
+%1 headlines	%1 件の見出し
+View headlines	見出しの表示
+Service is not available	サービスを利用できません
+Search all gadgets	すべてのガジェットの検索
+Some gadgets access the Internet: Open-Meteo for the weather and Frankfurter for exchange rates.	一部のガジェットはインターネットを使います: 天気は Open-Meteo、為替レートは Frankfurter です。
+No gadgets match your search.	検索条件に一致するガジェットはありません。
+&Bring Gadgets to Front	ガジェットを手前に表示(&B)
+&Detach from Sidebar	サイドバーから切り離す(&D)
+You win !!	完成です!!
+Pause timer	タイマーを一時停止
+Solve	解答を表示
+&Close Sidebar	サイドバーを閉じる(&C)
+Barn	両開き
+Blinds	ブラインド
+Checkerboard	チェッカーボード
+Plus	プラス
+Radial Wipe	放射状ワイプ
+Spiral	らせん
+Show each picture:	画像の表示時間:
+Transition between pictures:	画像の切り替え:
+There are no pictures in this folder.	このフォルダーに画像はありません。
+Dow Jones Industrial Average Index	ダウ ジョーンズ工業平均株価
+NASDAQ Composite Index	NASDAQ 総合指数
+S&P 500 INDEX	S&P 500 種指数
+Search for symbol or company	銘柄コードまたは会社名の検索
+&Show change as a percentage	変動を百分率で表示する(&S)
+&Display company name in place of symbol	銘柄コードの代わりに会社名を表示する(&D)
+Data Providers	データ プロバイダー
+Add stock	株式の追加
+Show chart	グラフの表示
+Quotes by Yahoo Finance, may be delayed	株価は Yahoo Finance 提供、遅延することがあります
+No results returned.	結果が見つかりませんでした。
+Select current location	現在の場所の選択
+Search for location	場所の検索
+Show temperature in:	温度の表示単位:
+&Fahrenheit	華氏(&F)
+&Celsius	摂氏(&C)
+Data provided by Open-Meteo	データ提供: Open-Meteo
+No important actions needed	重要な対処は必要ありません
+1 total message	メッセージの合計: 1
+&Look for problems again	もう一度問題を調べる(&L)
+&Missing software	不足しているソフトウェア(&M)
+Open &Software Update	ソフトウェアの更新を開く(&S)
+Windows can perform the same action each time you insert a disk or connect a device with this kind of file:	この種類のファイルがあるディスクを挿入したりデバイスを接続したりするたびに、同じ動作を自動的に実行できます:
+What do you want Windows to do?	実行する動作を選んでください
+&Always do the selected action.	常に選択した動作を行う(&A)
+&Show System Icons	システム アイコンを表示する(&S)
+&Adjust Power Properties	電源のプロパティの調整(&A)
+&Open Power Meter	電源メーターを開く(&O)
+If you %1 you may lose work that you haven't saved.\nDo you still want to %2?	%1すると、保存していない作業が失われる可能性があります。\n%2しますか?
+force shutdown	強制的にシャットダウン
+To close the program that is preventing Windows from\n%1, click Cancel, and then close the program.	%1を妨げているプログラムを閉じるには、\n[キャンセル] をクリックしてから、プログラムを閉じてください。
+(Waiting for) %1	(待機中) %1
+This program is preventing Windows from %1.	このプログラムが%1を妨げています。
+Cannot find the file '%1' (or one of its components). Make sure the path and filename are correct and that all required libraries are available.	ファイル '%1' (またはその構成要素の 1 つ) が見つかりません。パスとファイル名が正しいこと、および必要なライブラリがすべて利用できることを確認してください。
+Type the name of a program, folder, document, or Internet resource, and Vitre32 will open it for you.	実行するプログラム名、または開くフォルダーやドキュメント名、インターネット リソース名を入力してください。
+End Program - %1	プログラムの終了 - %1
+Unplug or Eject Hardware	ハードウェアの取り外しまたは取り出し
+Your pen works as a mouse	ペンはマウスとして動作しています
+To draw with pressure, open OpenTabletDriver and choose "Artist Mode" as the output mode.	筆圧を使って描くには、OpenTabletDriver を開き、出力モードとして "Artist Mode" を選んでください。
+There is no driver for %1, so it might not work properly.	%1 用のドライバーがないため、正しく動作しないかもしれません。
+USB Mass Storage Device	USB 大容量記憶装置デバイス
+Audio CD options	オーディオ CD のオプション
+DVD movie options	DVD ムービーのオプション
+Media options	メディアのオプション
+using Windows Explorer	エクスプローラー使用
+removable drives	リムーバブル ドライブ
+Stop %1	%1 を停止
+Safely remove %1	%1 を安全に取り外す
+The '%1' device can now be safely removed from the system.	デバイス '%1' は安全に取り外すことができます。
+Problem Ejecting '%1'	'%1' の取り出し中に問題が発生しました
+The device '%1' cannot be stopped right now, as a program is still using it. Close its windows, and try stopping the device again later.	デバイス '%1' はプログラムが使用中のため、今すぐ停止できません。そのウィンドウを閉じて、後でもう一度デバイスを停止してください。
+Speed: %1	速度: %1
+%1 is now connected	%1 に接続しました
+You are not connected to a wireless network.	ワイヤレス ネットワークに接続していません。
+A network cable is unplugged.	ネットワーク ケーブルが接続されていません。
+Not connected\nNo connections are available	接続されていません\n利用できる接続はありません
+Status: Connected	状態: 接続
+Access: %1	アクセス: %1
+&View Available Wireless Networks	利用できるワイヤレス ネットワークの表示(&V)
+Store letters, reports, notes, and other kinds of documents.	手紙、レポート、メモなどのドキュメントを保管します。
+Store pictures and other graphics files.	画像やその他のグラフィックス ファイルを保管します。
+Store and play music and other audio files.	音楽やその他のオーディオ ファイルを保管し、再生します。
+See how this computer is connected to the network.	このコンピューターのネットワークへの接続状態を表示します。
+View the available wireless networks that you can connect to.	接続できるワイヤレス ネットワークを表示します。
+Find out about this desktop.	このデスクトップについて調べます。
+Change your picture and your password.	自分の画像とパスワードを変更します。
+Locks this computer.	このコンピューターをロックします。
+Closes all open programs, ends the session, and turns off your computer.	開いているプログラムをすべて閉じ、セッションを終了して、コンピューターの電源を切ります。
+Closes all open programs, ends the session, and starts the computer again.	開いているプログラムをすべて閉じ、セッションを終了して、コンピューターを再起動します。
+Closes your programs and logs you off.	プログラムを閉じてログオフします。
+Saves your session and turns off the computer.	セッションを保存してコンピューターの電源を切ります。
+Control Panel (%1)	コントロール パネル (%1)
+Programs (%1)	プログラム (%1)
+Files (%1)	ファイル (%1)
+Your battery can't hold a full charge and is low (%1%).  To continue using your computer, either plug it in, or shut it down and then replace your battery.	バッテリを完全に充電できなくなっており、残量も少なくなっています (%1%)。コンピューターを使い続けるには、電源に接続するか、シャットダウンしてバッテリを交換してください。
+Your battery is low (%1%). If you need to continue using your computer, either plug in your computer, or shut it down and then change the battery.	バッテリの残量が少なくなっています (%1%)。コンピューターを使い続けるには、電源に接続するか、シャットダウンしてバッテリを交換してください。
+The computer goes on standby in one minute.	コンピューターは 1 分後にスタンバイ状態になります。
+The computer hibernates in one minute.	コンピューターは 1 分後に休止状態になります。
+The computer shuts down in one minute.	コンピューターは 1 分後にシャットダウンします。
+The power has failed, and the UPS is almost empty. Save your work now.	停電しており、UPS の残量がほとんどありません。今すぐ作業を保存してください。
+The battery is almost empty. Save your work, and plug the computer in.	バッテリの残量がほとんどありません。作業を保存し、コンピューターを電源に接続してください。
+The power has failed, and the UPS is almost empty. Save your work and shut down the computer.	停電しており、UPS の残量がほとんどありません。作業を保存して、コンピューターをシャットダウンしてください。
+You should change your battery or switch to outlet power immediately to keep from losing your work.	作業が失われないように、すぐにバッテリを交換するか、電源に接続してください。
+Your battery power is low (%1%). If you don't plug in your computer soon, it will shut down automatically.	バッテリの残量が少なくなっています (%1%)。すぐに電源に接続しないと、コンピューターは自動的にシャットダウンします。
+Your battery power is low (%1%). If you don't plug in your computer soon, it will hibernate automatically.	バッテリの残量が少なくなっています (%1%)。すぐに電源に接続しないと、コンピューターは自動的に休止状態になります。
+Your battery power is low (%1%). If you don't plug in your computer soon, it will sleep automatically.	バッテリの残量が少なくなっています (%1%)。すぐに電源に接続しないと、コンピューターは自動的にスリープ状態になります。
+Confirm Shortcut Delete	ショートカットの削除の確認
+Are you sure you want to delete the shortcut to "%1"?\n\nThe program itself stays. To remove it, use %2.	"%1" へのショートカットを削除しますか?\n\nプログラム自体は残ります。削除するには、%2 を使ってください。
+The shortcut could not be deleted.	ショートカットを削除できませんでした。
+The shortcut could not be renamed. Perhaps that name is taken.	ショートカットの名前を変更できませんでした。その名前は既に使われているかもしれません。
+Remove from &Quick Launch	クイック起動から削除(&Q)
+Add to &Quick Launch	クイック起動に追加(&Q)
+The old password is incorrect. Letters in passwords must be typed using the correct case.	古いパスワードが正しくありません。パスワードの大文字と小文字は正しく入力してください。
+Your password could not be changed.	パスワードを変更できませんでした。
+The new password can't be empty.	新しいパスワードを空にすることはできません。
+%1 is logged on as %2\\%3.	%1 は %2\\%3 としてログオンしています。
+Logon Date:	ログオン日時:
+Use the Task Manager to close an application that is not responding.	応答しないアプリケーションを閉じるには、タスク マネージャを使ってください。
+Loc&k Computer	コンピュータのロック(&K)
+These programs are still open:	これらのプログラムはまだ開いています:
+They may be waiting for an answer from you. If you choose to end them now, you will lose any unsaved data.	応答を待っている可能性があります。今終了すると、保存していないデータは失われます。
+Ends your session, leaving the computer running on full power.	セッションを終了し、コンピューターの電源は入れたままにします。
+Ends your session and shuts down the computer so that you can safely turn off power.	セッションを終了し、安全に電源を切れるようにコンピューターをシャットダウンします。
+Ends your session, shuts down the computer, and starts it again.	セッションを終了し、コンピューターをシャットダウンしてから再起動します。
+Maintains your session, keeping the computer running on low power with data still in memory.	セッションを維持し、データをメモリに残したまま、コンピューターを低電力で動作させます。
+Development	開発
+Education	教育
+Package &Manager	パッケージ マネージャー(&M)
+&Log Off %1...	%1 のログオフ(&L)...
+T&urn Off Computer...	コンピュータの電源を切る(&U)...
+&Taskbar && Start Menu...	タスク バーと [スタート] メニュー(&T)...
+Windows Sidebar	Windows サイドバー
+My Recent Documents	最近使ったドキュメント
+Set Program Access and Defaults	プログラムのアクセスと既定の設定
+Turn Off Computer	終了オプション
+Click here to begin	ここをクリックして開始します
+&Restore Group	グループを元のサイズに戻す(&R)
+&Minimize Group	グループを最小化(&M)
+&Close Group	グループを閉じる(&C)
+Move to &Workspace	ワークスペースに移動(&W)
+&Add to Quick Launch	クイック起動に追加(&A)
+Tile Windows &Horizontally	ウィンドウを上下に並べて表示(&H)
+Tile Windows V&ertically	ウィンドウを左右に並べて表示(&E)
+Hiding your inactive notification icons...	アクティブでない通知アイコンを隠しています...
+To see the hidden icons, click this button.	隠れているアイコンを表示するには、このボタンをクリックしてください。
+&Stand By	スタンバイ(&S)
+Speakers: Muted	スピーカー: ミュート
+Speakers: %1%	スピーカー: %1%
+Volume: muted	音量: ミュート
+&Adjust Audio Properties	オーディオのプロパティの調整(&A)
+Security-enabled wireless network	セキュリティの設定されたワイヤレス ネットワーク
+Unsecured wireless network	セキュリティの設定されていないワイヤレス ネットワーク
+&Refresh network list	ネットワークの一覧を最新の情報に更新(&R)
+Refresh network list	ネットワークの一覧を最新の情報に更新
+Choose a wireless network	ワイヤレス ネットワークの選択
+Looking for wireless networks...	ワイヤレス ネットワークを探しています...
+Wireless networking is turned off on this computer.	このコンピューターのワイヤレス ネットワークはオフになっています。
+No wireless networks were found in range. Make sure the wireless switch on your computer is on.	範囲内にワイヤレス ネットワークが見つかりませんでした。コンピューターのワイヤレス スイッチがオンになっていることを確認してください。
+Click an item in the list below to connect to a wireless network in range.	範囲内のワイヤレス ネットワークに接続するには、下の一覧の項目をクリックしてください。
+Turning wireless networking on...	ワイヤレス ネットワークをオンにしています...
+Please wait while Windows connects to the '%1' network.	ネットワーク '%1' に接続しています。お待ちください。
+The network '%1' requires a network key.\n\nNetwork key:	ネットワーク '%1' にはネットワーク キーが必要です。\n\nネットワーク キー:
+%1 could not be connected. The network key may be wrong.	%1 に接続できませんでした。ネットワーク キーが間違っているかもしれません。
+Windows is unable to connect to %1.\n\n%2	%1 に接続できません。\n\n%2
+Workspace %1	ワークスペース %1
+Move to Workspace	次のワークスペースに移動:
+%1 (Not Responding)	%1 (応答なし)
+Customizes accessibility features for your computer	コンピューターのユーザー補助機能を設定します
+Changes what is shown while the computer starts	コンピューターの起動中の画面を変更します
+Chooses the programs that open web pages, pictures, music and other files	Web ページ、画像、音楽などのファイルを開くプログラムを選びます
+Displays and manages fonts on your computer	コンピューターのフォントを表示し、管理します
+Adds, removes, and configures game controller hardware such as joysticks and gamepads.	ジョイスティックやゲームパッドなどのゲーム コントローラーを追加、削除、構成します。
+Change how Windows searches for files	Windows の検索方法を変更します
+Customizes your keyboard settings	キーボードの設定をカスタマイズします
+Enlarges what is on the screen.	画面上のものを拡大します。
+Adjust display brightness, volume, power options, and other commonly used settings.	ディスプレイの明るさ、音量、電源オプションなど、よく使う設定を調整します。
+Configures energy-saving settings for your computer	コンピューターの省電力の設定を構成します
+Shows printers and helps you add new ones.	プリンターを表示し、新しいプリンターを追加します。
+Customizes settings for display of languages, numbers, times, and dates	言語、数値、時刻、日付の表示の設定をカスタマイズします
+Shows whether this computer has a firewall, updates and virus protection	ファイアウォール、更新、ウイルス対策の状態を表示します
+Manages users and passwords for this computer	このコンピューターのユーザーとパスワードを管理します
+Performs basic arithmetic tasks	基本的な計算を行います
+Sets the date, the time and the time zone	日付、時刻、タイム ゾーンを設定します
+All tools to manage this computer in one window.	このコンピューターを管理するすべてのツールを 1 つのウィンドウに表示します。
+Shows disks and their volumes.	ディスクとそのボリュームを表示します。
+View messages of programs and of the system.	プログラムとシステムのメッセージを表示します。
+Group Policy Editor	グループ ポリシー エディター
+Sets policies for this computer and its users.	このコンピューターとユーザーのポリシーを設定します。
+Manages users and groups of this computer.	このコンピューターのユーザーとグループを管理します。
+Shows how busy this computer is.	このコンピューターの使用状況を表示します。
+Shows the hardware of this computer and its drivers	このコンピューターのハードウェアとそのドライバーを表示します
+Customizes your desktop display and screen saver	デスクトップの表示とスクリーン セーバーをカスタマイズします
+Customizes the appearance and functionality of your computer	コンピューターのデザインと機能をカスタマイズします
+Runs programs for Windows and others that are opened elsewhere, such as in a browser	ブラウザーなど、ほかの場所で開かれた Windows 用のプログラムを実行します
+Begins the Chess Titans board game	ボード ゲーム Chess Titans を開始します
+Begins the Hearts card game	カード ゲームのハーツを開始します
+Begins the Mahjong Titans tile game	タイル ゲーム Mahjong Titans を開始します
+Finds the mines in a field without stepping on one	地雷を踏まずに、フィールドの地雷を見つけます
+Begins the Purble Place games for children	子供向けゲーム Purble Place を開始します
+Begins the Spider Solitaire card game	カード ゲームのスパイダー ソリティアを開始します
+Displays pictures	画像を表示します
+Plays music and videos	音楽とビデオを再生します
+Customizes your mouse settings	マウスの設定をカスタマイズします
+Creates and edits text files	テキスト ファイルを作成し、編集します
+Installs, updates and removes software	ソフトウェアのインストール、更新、削除を行います
+Creates and edits drawings	図を作成し、編集します
+Finds any file on this computer by its name, as you type	このコンピューターのファイルを、入力と同時に名前で探します
+Chooses a version of Windows and copies its artwork from an ISO	Windows のバージョンを選び、ISO からアートワークをコピーします
+Take pictures of the screen, a region or a window	画面、領域、ウィンドウの画像を撮ります
+Sounds and Multimedia	サウンドとマルチメディア
+Assigns sounds to events and sets the volume	イベントにサウンドを割り当て、音量を設定します
+Sounds and Audio Devices	サウンドとオーディオ デバイス
+Shows the programs and processes that run, and how busy the computer is	実行中のプログラムとプロセス、およびコンピューターの使用状況を表示します
+Provides information about your computer and changes environment variables	コンピューターの情報を表示し、環境変数を変更します
+Customizes your drawing tablet and its pen	ペン タブレットとペンをカスタマイズします
+Customizes the Start menu and the taskbar	[スタート] メニューとタスク バーをカスタマイズします
+Starts a new command prompt	新しいコマンド プロンプトを開始します
+Customizes the command prompt	コマンド プロンプトをカスタマイズします
+Sets the volume of each program	各プログラムの音量を設定します
+A desktop in the style of Windows 2000	Windows 2000 スタイルのデスクトップ
+Shows gadgets, such as a clock, at the side of the desktop	時計などのガジェットをデスクトップの横に表示します
+# Windows means something else with these
+Info	情報
+&Info	情報(&I)
+Copy To	コピー先
+Printing	印刷
+Full	フル
+F&ull	フル(&U)
+Inset	縮小
+&Set as Default	既定に設定(&S)
+Clip:	クリップ:
+Current:	現在:
+current:	現在:
+%1 Settings	%1 の設定
+% Processor Time	% プロセッサ時間
+Synchronization	同期
+Mount	マウント
+&Mount	マウント(&M)
+&Paragraph...	段落(&P)...
+Playing	再生中
+Samples	サンプル
+&Samples	サンプル(&S)
+&End	終了(&E)
+End	終了
+Limited	制限付き
+&Limited	制限付き(&L)
+Skip Forward	次へスキップ
+Skip &Forward	次へスキップ(&F)
+Skip forward	次へスキップ
+Lightning	稲妻
+Right triangle	直角三角形
+Text files (*.txt)	テキスト ファイル (*.txt)
+My Videos	マイ ビデオ
+Manufacturer: %1	製造元: %1
+ USB Device	 USB デバイス
+USB Device	USB デバイス
+View system information	システム情報の表示
+wins:	勝ち:
+Wins:	勝ち:
+lost:	負け:
+Power Meter	電源メーター
+Ribbon	リボン
+Case sensitive	大文字と小文字を区別する
+&Case sensitive	大文字と小文字を区別する(&C)
+second	秒
+Asterisk	メッセージ (情報)
+Caps Lock	Caps Lock
+restarting	再起動
+Restarting	再起動
+logging off	ログオフ
+shutting down	シャットダウン
+force shut down	強制的にシャットダウン
+Erase	消去
+Always	常に
+&Always	常に(&A)
+Never	なし
+&Never	なし(&N)
+Gadgets	ガジェット
+Media	メディア
+Currency Sign	通貨記号
+Number	番号
+Working	処理中
+at least	最小
+To	変換先
+Bin	2 進
+Refresh	最新の情報に更新
+Extension	拡張子
+&Extension	拡張子(&E)
+Compact	コンパクト
+&Compact	コンパクト(&C)
+Fit	ページ縦幅に合わせる
+Folders	フォルダー
+F&olders	フォルダー(&O)
+&Folders	フォルダー(&F)
+All Folders	すべてのフォルダー
+&All Folders	すべてのフォルダー(&A)
+Open Containing &Folder	ファイルの場所を開く(&F)
+Record	録音
+%1 and %2	%1 と %2
+User's Files	ユーザーのファイル
+Draw	配る
+Above	上
+Below	下
+Percentage:	パーセント:
+Percentage	パーセント
+My Computer	マイ コンピュータ
+Administrator	管理者
+Set	設定
+by &Date	日付順(&D)
+Properties	プロパティ
+Dimensions	大きさ
+Delete this folder	このフォルダーを削除する
+Copy this folder	このフォルダーをコピーする
+Move this folder	このフォルダーを移動する
+Delete this file	このファイルを削除する
+Copy this file	このファイルをコピーする
+Move this file	このファイルを移動する
+Delete the selected items	選択した項目を削除する
+&Include a folder...	フォルダーを追加(&I)...
+Windows XP (default blue)	Windows XP (既定の青)
+Windows XP style - Default (blue)	Windows XP スタイル - 既定 (青)
+Vista, 7	Vista、7
+BIOS Mode	BIOS モード
+BaseBoard Manufacturer	ベースボード製造元
+BaseBoard Model	ベースボード モデル
+Total Virtual Memory	仮想メモリの合計
+Page File Space	ページ ファイルの空き容量
+Type of unit	単位の種類
+Change the computer's theme	コンピュータのテーマを変更する
+Change the desktop background	デスクトップの背景を変更する
+Choose a screen saver	スクリーン セーバーを選択する
+Change the screen resolution	画面の解像度を変更する
+Set up or change your Internet connection	インターネット接続のセットアップや変更を行う
+Create a connection to the network at your workplace	会社のネットワークへの接続を作成する
+Change Windows Firewall settings	Windows ファイアウォールの設定を変更する
+Adjust the system volume	システムの音量を調整する
+Change the sound scheme	サウンド設定を変更する
+Change the speaker settings	スピーカーの設定を変更する
+Advanced Volume Controls	詳細な音量調節
+See basic information about your computer	このコンピュータの基本的な情報を表示する
+Free up space on your hard disk	ハード ディスクの空き領域を増やす
+View installed printers or fax printers	インストールされているプリンタまたは FAX プリンタを表示する
+Change the date and time	日付と時刻を変更する
+Change the format of numbers, dates, and times	数値、日付、時刻の形式を変更する
+Add other languages	ほかの言語を追加する
+Adjust the contrast for text and colors on your screen	画面のテキストや色のコントラストを調整する
+Configure Windows to work for your vision, hearing, and mobility needs	視覚、聴覚、動作に合わせて Windows を構成する
+Blank Screen	ブランク スクリーン
+Blank	ブランク
+Logon Screen Saver	ログオン スクリーン セーバー
+Marquee Display	伝言板
+Starfield	宇宙飛行
+Starfield Simulation	宇宙飛行
+My Pictures Slideshow	マイ ピクチャ スライドショー
+3D Maze	3D 迷路
+3D Pipes	3D パイプ
+3D Flower Box	3D フラワー ボックス
+3D Flying Objects	3D フライング オブジェクト
+3D Text	3D テキスト
+Curves and Colors	曲線とカラー
+Mystify Your Mind	ラインアート
+Flying Windows	フライング ウィンドウズ
+Flying Through Space	宇宙飛行
+%1 Hours	%1 時間
+Windows Standard	Windows スタンダード
+Sound	サウンド
+Size	サイズ
+Windows Default	Windows 標準
+No Sounds	サウンドなし
+Display language:	表示言語:
+Also for the &login screen and the boot screen	ログイン画面とブート画面にも適用(&L)
+Start|button	スタート

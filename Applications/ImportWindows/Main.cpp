@@ -3,10 +3,12 @@
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreImport/SevenZip.h>
 #include <LibVitreImport/Share.h>
+#include <LibVitreImport/Texts.h>
 #include <LibVitreImport/VisualStyle.h>
 
 #include <cstdlib>
 #include <iostream>
+#include <span>
 #include <string_view>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -35,6 +37,24 @@ int main(int argc, char** argv)
     try {
         if (arguments.size() == 3 && arguments[0] == "--dump") {
             Import::DumpResources(arguments[1], arguments[2]);
+            return 0;
+        }
+        if (arguments.size() >= 2 && arguments[0] == "--texts") {
+            // For Tools/FindTexts.py, which makes Import/Texts.ini
+            for (auto const& argument : std::span(arguments).subspan(1)) {
+                try {
+                    auto const data = Import::ReadFile(argument);
+                    std::cout << '[' << argument << "]\n";
+                    for (auto const& [place, text] : Import::ReadTexts(Import::PortableExecutable(data))) {
+                        std::cout << place << " = ";
+                        for (char const c : text)
+                            c == '\n' ? std::cout << "\\n" : c == '\r' ? std::cout : c == '\\' ? std::cout << "\\\\" : c == '\t' ? std::cout << "\\t" : std::cout << c;
+                        std::cout << '\n';
+                    }
+                } catch (Import::Error const& error) {
+                    std::cerr << argument << ": " << error.what() << '\n';
+                }
+            }
             return 0;
         }
         if (arguments.size() == 2 && arguments[0] == "--style") {
@@ -69,6 +89,12 @@ int main(int argc, char** argv)
             RenewBootScreen();
             return 0;
         }
+        if (arguments.size() == 3 && arguments[0] == "--share-languages") {
+            Import::ShareLanguages(arguments[1]);
+            Import::ShareSettings(arguments[2]);
+            RenewBootScreen();
+            return 0;
+        }
         if ((arguments.size() == 2 || arguments.size() == 3) && arguments[0] == "--share-settings") {
             Import::ShareSettings(arguments[1], Import::LoginSettings, {}, arguments.size() == 3 ? std::filesystem::path(arguments[2]) : std::filesystem::path());
             RenewBootScreen();
@@ -86,9 +112,11 @@ int main(int argc, char** argv)
                          "       ImportWindows --use-prepared\n"
                          "       ImportWindows --share IMPORT [SETTINGS.INI [PICTURE]]\n"
                          "       ImportWindows --share-newer IMPORTS\n"
+                         "       ImportWindows --share-languages LANGUAGES SETTINGS.INI\n"
                          "       ImportWindows --share-settings SETTINGS.INI [PICTURE]\n"
                          "       ImportWindows --style THEME.MSSTYLES\n"
-                         "       ImportWindows --dump PROGRAM.EXE DIRECTORY\n";
+                         "       ImportWindows --dump PROGRAM.EXE DIRECTORY\n"
+                         "       ImportWindows --texts PROGRAM.EXE.MUI...\n";
             return 2;
         }
         auto const result = Import::ImportIso(arguments[next], target, [](std::string const& what, int percent) {

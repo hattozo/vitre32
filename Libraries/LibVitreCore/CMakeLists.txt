@@ -6,6 +6,7 @@ add_library(LibVitreCore STATIC
     DesktopEntry.cpp
     GpuInfo.cpp
     Log.cpp
+    Language.cpp
     LogonMessage.cpp
     PortablePty.cpp
     SafeMode.cpp

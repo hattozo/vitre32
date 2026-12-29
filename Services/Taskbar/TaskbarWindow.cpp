@@ -154,7 +154,7 @@ TaskbarWindow::TaskbarWindow()
     layout->setSpacing(0);
 
     m_startButton->SetBold(true);
-    m_startButton->setToolTip(XdgPaths::IsSince("Vista") ? tr("Start") : tr("Click here to begin"));
+    m_startButton->setToolTip(XdgPaths::IsSince("Vista") ? tr("Start", "button") : tr("Click here to begin"));
     LoadStartButton();
     connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, &TaskbarWindow::LoadStartButton);
     m_startButton->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -669,7 +669,7 @@ void TaskbarWindow::LoadStartButton()
     if (icon.pixmap(16, 16).isNull())
         icon = LogoIcon();
     m_startButton->setIcon(icon);
-    m_startButton->setText(QString::fromStdString(settings.Get("Taskbar", "StartText").value_or(tr("Start").toStdString())).left(40));
+    m_startButton->setText(QString::fromStdString(settings.Get("Taskbar", "StartText").value_or(tr("Start", "button").toStdString())).left(40));
     m_startButton->setAccessibleName(tr("Start"));
     m_startButton->setFixedSize(m_startButton->sizeHint());
 }

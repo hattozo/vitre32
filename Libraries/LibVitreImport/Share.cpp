@@ -7,6 +7,7 @@
 
 #include <LibVitreCore/ConfigFile.h>
 
+#include <algorithm>
 #include <array>
 #include <cerrno>
 #include <cstdlib>
@@ -117,7 +118,34 @@ fs::path Share(fs::path const& import, fs::path const& target)
             fs::rename(work.Path() / "Old", result, ignored);
             throw Error("could not write " + result.string() + ": " + ec.message());
         }
+        ShareLanguages(import.parent_path().parent_path() / "Languages", target.parent_path() / "Languages");
         return result;
+    } catch (fs::filesystem_error const& error) {
+        throw Error(error.what());
+    }
+}
+
+void ShareLanguages(fs::path const& languages, fs::path const& target)
+{
+    std::error_code ec;
+    try {
+        for (fs::directory_iterator it(languages, ec), end; !ec && it != end; it.increment(ec)) {
+            auto const name = it->path().filename().string();
+            bool const isName = name.size() <= 12 && std::ranges::all_of(name, [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'; });
+            if (!isName || it->symlink_status().type() != fs::file_type::directory)
+                continue;
+            auto const before = ::umask(022);
+            struct Restore {
+                mode_t mask;
+                ~Restore() { ::umask(mask); }
+            } const restore { before };
+            fs::create_directories(target);
+            TemporaryDirectory const work(target);
+            CopyDirectory(it->path(), work.Path() / "New", 0);
+            std::error_code ignored;
+            fs::rename(target / name, work.Path() / "Old", ignored);
+            fs::rename(work.Path() / "New", target / name);
+        }
     } catch (fs::filesystem_error const& error) {
         throw Error(error.what());
     }
@@ -181,6 +209,10 @@ void ShareSettings(fs::path const& settings, fs::path const& target, std::string
         take("Shell", { "WelcomeScreen" });
         shared.Set("Shell", "Edition", edition);
     }
+    // Only if its texts were copied as well
+    if (auto const language = mine.Get("Shell", "Language"); language && language->find('/') == std::string::npos
+        && (*language == "en" || fs::is_directory(target.parent_path().parent_path().parent_path() / "Languages" / *language, missing)))
+        shared.Set("Shell", "Language", *language);
     take("Display", { "Main" });
     take("Keyboard", { "Layout", "Variant", "Options" });
     for (auto const& section : mine.Sections()) {

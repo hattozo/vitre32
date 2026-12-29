@@ -3,6 +3,7 @@
 #include "Saver.h"
 
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreQtTheme/LanguageTexts.h>
 
 #include <QCoreApplication>
 #include <QDirIterator>
@@ -238,7 +239,7 @@ public:
     void Resize(QSize size) override
     {
         m_size = size;
-        m_font = QFont(QStringLiteral("Tahoma"));
+        m_font = QFont(FamilyForLanguage("Tahoma"));
         // As large as on a screen that is 768 pixels high, also in the preview
         m_font.setPixelSize(std::max(4, size.height() < 300 ? m_letters * size.height() / 768 : m_letters));
         m_x = size.width();
@@ -311,7 +312,7 @@ private:
         m_logo = QImage(275, 80, QImage::Format_ARGB32_Premultiplied);
         m_logo.fill(Qt::transparent);
         QPainter painter(&m_logo);
-        QFont font(QStringLiteral("Tahoma"));
+        QFont font(FamilyForLanguage("Tahoma"));
         font.setPixelSize(40);
         font.setBold(true);
         painter.setFont(font);

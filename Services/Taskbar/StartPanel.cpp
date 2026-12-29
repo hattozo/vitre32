@@ -3,6 +3,7 @@
 
 #include "ProgramMenu.h"
 
+#include <LibVitreQtTheme/LanguageTexts.h>
 #include <LibVitreCore/Policy.h>
 
 #include "Dialogs.h"
@@ -257,7 +258,7 @@ void StartPanel::paintEvent(QPaintEvent*)
         painter.setPen(isSelected ? ToQColor(theme[ColorRole::HilightText]) : ToQColor(skin->ColorOf(part, "textcolor", Color::FromRgb(0))));
         painter.setFont(item.isBold ? bold : normal);
         if (item.kind == Kind::AllPrograms) {
-            painter.drawText(area.adjusted(39, 0, -40, 0), Qt::AlignVCenter | Qt::AlignLeft, item.text);
+            DrawFitted(painter, area.adjusted(39, 0, -26, 0), Qt::AlignVCenter | Qt::AlignLeft, item.text);
             skin->Draw(canvas, { area.x() + 39 + QFontMetrics(bold).horizontalAdvance(item.text) + 11, area.y() + (area.height() - 24) / 2, 16, 24 }, isSelected ? "startpanel.moreprogramsarrow(hot)" : "startpanel.moreprogramsarrow");
             continue;
         }
@@ -343,7 +344,7 @@ void StartPanel::PaintClassic(QPainter& painter)
         painter.setFont(item.isBold ? bold : normal);
         auto const arrow = theme[isSelected ? R::HilightText : R::MenuText];
         if (item.kind == Kind::AllPrograms) {
-            painter.drawText(area.adjusted(39, 0, -40, 0), Qt::AlignVCenter | Qt::AlignLeft, item.text);
+            DrawFitted(painter, area.adjusted(39, 0, -26, 0), Qt::AlignVCenter | Qt::AlignLeft, item.text);
             StylePainter::DrawArrow(canvas, { area.x() + 39 + QFontMetrics(normal).horizontalAdvance(item.text) + 11, area.y(), 9, area.height() }, Arrow::Right, 4, arrow);
             continue;
         }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "DesktopEntry.h"
 
+#include "Language.h"
 #include "XdgPaths.h"
 
 #include <sstream>
@@ -106,6 +107,12 @@ std::optional<DesktopEntry> DesktopEntry::FromConfig(ConfigFile const& file, std
             entry.name = name;
             break;
         }
+    }
+    // Those of ours are in English in their files.
+    if (entry.id.starts_with("org.vitre32.") && !Language().empty()) {
+        entry.name = Vitre::Translated(entry.name);
+        if (!entry.comment.empty())
+            entry.comment = Vitre::Translated(entry.comment);
     }
     // Of programs of ours that have another one since then
     if (auto const own = get("X-Vitre32-Icon-Vista"); !own.empty() && XdgPaths::IsSince("Vista"))
@@ -242,6 +249,8 @@ std::vector<std::filesystem::path> ApplicationDirs()
 
 static std::string Locale()
 {
+    if (!Language().empty())
+        return Language();
     std::string locale;
     for (auto const* name : { "LC_ALL", "LC_MESSAGES", "LANG" }) {
         if (auto const* value = std::getenv(name); value && *value) {

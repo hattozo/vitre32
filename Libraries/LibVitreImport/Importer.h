@@ -19,6 +19,7 @@ bool IsReady(std::string_view edition);
 struct Result {
     std::string edition; // 2000, and later XP, Vista and 7
     std::filesystem::path directory;
+    std::string language; // of its texts, such as "ja"; empty for English
     std::vector<std::string> problems; // things that this ISO lacks
 };
 

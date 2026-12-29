@@ -4,6 +4,7 @@
 #include "Saver.h"
 
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreQtTheme/LanguageTexts.h>
 
 #include <QPainter>
 #include <QLocale>
@@ -465,7 +466,7 @@ private:
         if (text == m_shown)
             return;
         m_shown = text;
-        QFont font(QStringLiteral("Tahoma"));
+        QFont font(FamilyForLanguage("Tahoma"));
         font.setPixelSize(100);
         QPainterPath path;
         path.addText(0, 0, font, text);
@@ -645,7 +646,7 @@ private:
         if (text == m_shown || m_size.isEmpty())
             return;
         m_shown = text;
-        QFont font(XdgPaths::IsSince("Vista") ? QStringLiteral("Segoe UI") : QStringLiteral("Tahoma"));
+        QFont font(XdgPaths::IsSince("Vista") ? FamilyForLanguage("Segoe UI") : FamilyForLanguage("Tahoma"));
         font.setPixelSize(200);
         QPainterPath path;
         path.addText(0, 0, font, text);

@@ -18,6 +18,7 @@ public:
     VitreStyle();
 
     void drawPrimitive(PrimitiveElement, QStyleOption const*, QPainter*, QWidget const*) const override;
+    void drawItemText(QPainter*, QRect const&, int flags, QPalette const&, bool enabled, QString const& text, QPalette::ColorRole) const override;
     void drawControl(ControlElement, QStyleOption const*, QPainter*, QWidget const*) const override;
     void drawComplexControl(ComplexControl, QStyleOptionComplex const*, QPainter*, QWidget const*) const override;
     QRect subControlRect(ComplexControl, QStyleOptionComplex const*, SubControl, QWidget const*) const override;

@@ -8,6 +8,7 @@
 //                                     keeps the taskbar and so on running
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/DesktopEntry.h>
+#include <LibVitreCore/Language.h>
 #include <LibVitreCore/Log.h>
 #include <LibVitreCore/NextSession.h>
 #include <LibVitreCore/Sound.h>
@@ -315,6 +316,10 @@ int RunComponents(char const* self)
         for (auto const& name : file->Keys("Environment"))
             ::setenv(name.c_str(), file->Get("Environment", name).value_or("").c_str(), 1);
     }
+    // Programs of others get the language of the desktop, too. That works even if the
+    // system has no locale of it, unlike with LANG.
+    if (auto const& language = Language(); !language.empty() && !std::getenv("LANGUAGE"))
+        ::setenv("LANGUAGE", language.c_str(), 1);
     ::setenv("XDG_CURRENT_DESKTOP", "Vitre32", 1);
     ChoosePasswordStore();
     ::setenv("QT_QPA_PLATFORM", "wayland;xcb", 1);

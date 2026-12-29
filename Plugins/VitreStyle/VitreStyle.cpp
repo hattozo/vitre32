@@ -12,8 +12,10 @@
 
 #include "ChildWindow.h"
 
+#include <LibVitreCore/Language.h>
 #include <LibVitreCore/Sound.h>
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreQtTheme/LanguageTexts.h>
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/QtTheme.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
@@ -319,9 +321,29 @@ static bool WantsHover(QWidget const* widget)
 
 static constexpr char const* s_marked = "vitrePopupEffect";
 
+void VitreStyle::drawItemText(QPainter* painter, QRect const& rect, int flags, QPalette const& palette, bool enabled, QString const& text, QPalette::ColorRole role) const
+{
+    auto const before = painter->font();
+    auto const font = FittedFont(before, rect, flags, text);
+    bool const isOther = font != before;
+    if (isOther)
+        painter->setFont(font);
+    QProxyStyle::drawItemText(painter, rect, flags, palette, enabled, text, role);
+    if (isOther)
+        painter->setFont(before);
+}
+
 void VitreStyle::polish(QWidget* widget)
 {
     QProxyStyle::polish(widget);
+    // So that all of them are seen, as in English
+    if (qobject_cast<QTabBar*>(widget) && !Language().empty()) {
+        if (auto const narrow = FamilyForLanguage("Narrow"); narrow != QLatin1String("Narrow")) {
+            auto font = widget->font();
+            font.setFamily(narrow);
+            widget->setFont(font);
+        }
+    }
     if (WantsHover(widget))
         widget->setAttribute(Qt::WA_Hover);
     // Its rows light up below the pointer (vitreExplorer).

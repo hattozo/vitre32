@@ -25,6 +25,7 @@
 #include "Xwayland.h"
 
 #include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/Language.h>
 #include <LibVitreCore/Policy.h>
 #include <LibVitreCore/Sound.h>
 #include <LibVitreCore/XdgPaths.h>
@@ -1056,22 +1057,22 @@ void Server::ShowWindowMenu(Toplevel& toplevel, int x, int y)
     // The same as the taskbar's.
     bool const canMove = toplevel.GetPlacement() == Toplevel::Placement::Floating;
     if (toplevel.CanMaximize())
-        items.push_back({ "Restore", [window] { window->ToggleMaximized(); }, maximized, nullptr, {}, PixelGlyph::Restore });
-    items.push_back({ "Move", [this, window] { m_input->MoveWithPointer(*window); }, canMove });
+        items.push_back({ Translated("Restore"), [window] { window->ToggleMaximized(); }, maximized, nullptr, {}, PixelGlyph::Restore });
+    items.push_back({ Translated("Move"), [this, window] { m_input->MoveWithPointer(*window); }, canMove });
     if (toplevel.CanMinimize())
-        items.push_back({ "Minimize", [window] { window->SetMinimized(true); }, true, nullptr, {}, PixelGlyph::Minimize });
+        items.push_back({ Translated("Minimize"), [window] { window->SetMinimized(true); }, true, nullptr, {}, PixelGlyph::Minimize });
     if (toplevel.CanMaximize())
-        items.push_back({ "Maximize", [window] { window->ToggleMaximized(); }, !maximized, nullptr, {}, PixelGlyph::Maximize });
+        items.push_back({ Translated("Maximize"), [window] { window->ToggleMaximized(); }, !maximized, nullptr, {}, PixelGlyph::Maximize });
     items.push_back({});
-    items.push_back({ "Always on Top", [window] { window->SetAlwaysOnTop(!window->IsAlwaysOnTop()); }, true, nullptr, toplevel.IsAlwaysOnTop() });
+    items.push_back({ Translated("Always on Top"), [window] { window->SetAlwaysOnTop(!window->IsAlwaysOnTop()); }, true, nullptr, toplevel.IsAlwaysOnTop() });
     if (WorkspaceCount() > 1) {
         items.push_back({});
         for (int i = 0; i < WorkspaceCount(); ++i) {
-            items.push_back({ "Move to Workspace " + std::to_string(i + 1), [window, i] { window->SetWorkspace(i); }, i != toplevel.Workspace() });
+            items.push_back({ Translated("Move to Workspace") + " " + std::to_string(i + 1), [window, i] { window->SetWorkspace(i); }, i != toplevel.Workspace() });
         }
     }
     items.push_back({});
-    items.push_back({ "Close", [window] { window->Close(); }, true, nullptr, {}, PixelGlyph::Close });
+    items.push_back({ Translated("Close"), [window] { window->Close(); }, true, nullptr, {}, PixelGlyph::Close });
     m_menu = std::make_unique<PopupMenu>(LayerTree(Layer::Menu), std::move(items), x, y, output->Area(), *this);
     auto const& menu = m_menu->Box();
     m_effects->Appear(&m_menu->Tree()->node, &m_menu->Buffer()->node, { 0, 0, menu.width, menu.height }, { 1, 1 });

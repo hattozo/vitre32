@@ -27,6 +27,9 @@
 
 namespace Vitre {
 
+// The name of a scheme, which is only shown in the language of the user
+static constexpr int s_nameRole = Qt::UserRole + 7;
+
 static constexpr struct {
     char const* id;
     char const* name;
@@ -151,7 +154,7 @@ SoundsTab::SoundsTab()
             SetFile(file);
     });
     connect(m_schemes, &QComboBox::activated, this, [this] {
-        ShowScheme(m_schemes->currentText());
+        ShowScheme(m_schemes->currentData(s_nameRole).toString());
         Q_EMIT Modified();
     });
     connect(saveAs, &QPushButton::clicked, this, &SoundsTab::SaveAs);
@@ -229,8 +232,10 @@ void SoundsTab::ListSchemes()
 {
     m_schemes->clear();
     for (auto const& name : Sound::Schemes()) {
-        if (auto const text = QString::fromStdString(name); text != s_current)
-            m_schemes->addItem(text);
+        if (auto const text = QString::fromStdString(name); text != s_current) {
+            m_schemes->addItem(tr(name.c_str()));
+            m_schemes->setItemData(m_schemes->count() - 1, text, s_nameRole);
+        }
     }
 }
 
@@ -245,7 +250,7 @@ void SoundsTab::Load(ConfigFile const& settings)
 
 void SoundsTab::ShowScheme(QString const& name)
 {
-    m_schemes->setCurrentIndex(m_schemes->findText(name));
+    m_schemes->setCurrentIndex(m_schemes->findData(name, s_nameRole));
     m_files.clear();
     auto const path = name.contains(QLatin1Char('/')) ? std::nullopt : XdgPaths::FindResource("SoundSchemes/" + name.toStdString() + ".ini");
     if (auto const scheme = path ? ConfigFile::Load(*path) : std::nullopt) {
@@ -276,7 +281,7 @@ void SoundsTab::ShowEvent()
         if (auto const event = item->data(0, Qt::UserRole).toString(); !event.isEmpty())
             item->setIcon(0, Sound::Find(m_files.value(event).toStdString()) ? speaker : QIcon(nothing));
     }
-    m_delete->setEnabled(m_schemes->currentIndex() >= 0 && QFileInfo::exists(QString::fromStdString(OwnFile(m_schemes->currentText()).string())));
+    m_delete->setEnabled(m_schemes->currentIndex() >= 0 && QFileInfo::exists(QString::fromStdString(OwnFile(m_schemes->currentData(s_nameRole).toString()).string())));
 
     bool const isEvent = !Event().isEmpty();
     m_file->clear();
@@ -332,7 +337,7 @@ void SoundsTab::SaveAs()
 
 void SoundsTab::DeleteScheme()
 {
-    auto const name = m_schemes->currentText();
+    auto const name = m_schemes->currentData(s_nameRole).toString();
     if (QMessageBox::question(this, tr("Delete Scheme"), tr("Do you want to delete the scheme \"%1\"?").arg(name)) != QMessageBox::Yes)
         return;
     std::error_code ec;
@@ -344,7 +349,7 @@ void SoundsTab::DeleteScheme()
 
 void SoundsTab::Save(ConfigFile& settings)
 {
-    auto name = m_schemes->currentText();
+    auto name = m_schemes->currentData(s_nameRole).toString();
     if (m_schemes->currentIndex() < 0) {
         name = s_current;
         if (!WriteScheme(name))

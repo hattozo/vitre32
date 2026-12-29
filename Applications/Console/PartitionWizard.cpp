@@ -2,6 +2,7 @@
 #include "PartitionWizard.h"
 
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreQtTheme/LanguageTexts.h>
 #include <LibVitreShell/Launcher.h>
 
 #include <QButtonGroup>
@@ -41,7 +42,7 @@ int ClassicWizard::Shift() { return IsNew() ? 5 : 0; }
 
 QFont ClassicWizard::Letters()
 {
-    QFont font(IsOf2000() ? QStringLiteral("Microsoft Sans Serif") : QStringLiteral("Tahoma"));
+    QFont font(IsOf2000() ? FamilyForLanguage("Microsoft Sans Serif") : FamilyForLanguage("Tahoma"));
     font.setPixelSize(11);
     return font;
 }

@@ -12,6 +12,8 @@ function(vitre_add_test name)
 endfunction()
 
 vitre_add_test(TestCore SOURCES Core/TestCore.cpp LIBRARIES LibVitreCore)
+vitre_add_test(TestLanguage SOURCES Core/TestLanguage.cpp LIBRARIES LibVitreCore)
+target_compile_definitions(TestLanguage PRIVATE VITRE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 vitre_add_test(TestTheme SOURCES Theme/TestTheme.cpp LIBRARIES LibVitreTheme)
 vitre_add_test(TestIndex SOURCES Index/TestIndex.cpp LIBRARIES LibVitreIndex)
 vitre_add_test(TestExt SOURCES Ext/TestExt.cpp LIBRARIES LibVitreExt)

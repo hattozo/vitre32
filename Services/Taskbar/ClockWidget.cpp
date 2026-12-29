@@ -5,6 +5,7 @@
 #include "Look.h"
 
 #include <LibVitreCore/ConfigFile.h>
+#include <LibVitreQtTheme/LanguageTexts.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/SoftText.h>
@@ -54,7 +55,7 @@ void ClockWidget::LoadFormat()
 {
     // As for QDateTime::toString().
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
-    m_format = QString::fromStdString(settings.Get("Taskbar", "ClockFormat").value_or("h:mm AP"));
+    m_format = QString::fromStdString(settings.Get("Taskbar", "ClockFormat").value_or(UsualClockFormat().toStdString()));
     m_time = QDateTime::currentDateTime().toString(m_format);
     Wait(QTime::currentTime()); // it may have seconds now
     setVisible(settings.GetBool("Taskbar", "ShowClock").value_or(true));

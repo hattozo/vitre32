@@ -7,6 +7,7 @@
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreQtTheme/LanguageTexts.h>
 
 #include <QGuiApplication>
 #include <QIcon>
@@ -43,7 +44,7 @@ static constexpr int MessageY = 152;
 
 static QFont LogonFont(int points)
 {
-    QFont font(QStringLiteral("Segoe UI"));
+    QFont font(FamilyForLanguage("Segoe UI"));
     font.setPixelSize(points == 9 ? 12 : points == 11 ? 15 : points == 12 ? 16 : 24);
     return font;
 }

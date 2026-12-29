@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
+#include <QRadioButton>
 #include <QProcess>
 #include <QString>
 #include <QWizard>
@@ -36,6 +37,7 @@ public:
     QString Edition; // as in [Shell] Edition
     QString Iso;     // empty to go on without
     // Whether to change the login screen of the computer
+    QString ImportedLanguage; // of the ISO, or empty
     enum class LoginChange { None, Enable, Disable, Match } ChangeLogin { LoginChange::None };
     // And whether the computer shows the boot screen of that version while it starts
     enum class BootChange { None, On, Off } ChangeBoot { BootChange::None };
@@ -170,6 +172,7 @@ public:
 
     QString Scheme() const;
     QString ClockFormat() const;
+    void SetClock(bool hasTwelveHours) { (hasTwelveHours ? m_clock12 : m_clock24)->setChecked(true); }
     QString KeyboardLayout() const; // empty for that of the system
     bool RestyleWine() const;
 

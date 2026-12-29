@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Registry.h"
 
+#include <LibVitreCore/Language.h>
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
 
@@ -79,8 +80,13 @@ std::vector<RegistryValue> ValuesFor(Theme const& theme, std::filesystem::path c
         values.push_back({ s_metrics, std::string(ToString(role)), std::format("\"{}\"", -15 * theme[role]) });
     }
     values.push_back({ s_metrics, "PaddedBorderWidth", "\"0\"" });
-    for (int i = 0; i < int(FontRole::Count); ++i)
-        values.push_back({ s_metrics, std::string(ToString(FontRole(i))) + "Font", FontData(theme[FontRole(i)]) });
+    for (int i = 0; i < int(FontRole::Count); ++i) {
+        auto font = theme[FontRole(i)];
+        auto other = FontForLanguage(font.family, font.pixels);
+        font.family = std::move(other.family);
+        font.pixels = other.pixels;
+        values.push_back({ s_metrics, std::string(ToString(FontRole(i))) + "Font", FontData(font) });
+    }
 
     // Otherwise Wine smooths fonts as the user wants them on other desktops.
     values.push_back({ s_desktop, "FontSmoothing", smoothFonts ? "\"2\"" : "\"0\"" });

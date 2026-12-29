@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "ClosingView.h"
 
+#include <LibVitreQtTheme/LanguageTexts.h>
 #include <LibVitreShell/LogonView.h>
 
 #include <QAbstractButton>
@@ -25,7 +26,7 @@ static constexpr QRect s_cancelButton(338, 443, 123, 28);
 
 static QFont Letters(int pixels)
 {
-    QFont font(QStringLiteral("Segoe UI"));
+    QFont font(FamilyForLanguage("Segoe UI"));
     font.setPixelSize(pixels);
     return font;
 }

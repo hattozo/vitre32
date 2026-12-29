@@ -8,6 +8,7 @@
 #include "Toplevel.h"
 #include "WindowMotion.h"
 
+#include <LibVitreCore/Language.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreTheme/GlassFrame.h>
 
@@ -210,7 +211,7 @@ void Flip::Draw()
             for (auto const& place : m_places)
                 skin->Draw(canvas, { frame.x + place.x - around.left, frame.y + place.y - around.top, place.width + around.left + around.right, place.height + around.top + around.bottom }, "alttab.thumbnailshadow");
         }
-        auto title = Selected() ? Selected()->Title() : std::string("Desktop");
+        auto title = Selected() ? Selected()->Title() : Translated("Desktop");
         if (title.empty())
             title = Selected()->AppId();
         TextRenderer const text(theme, true, 16);

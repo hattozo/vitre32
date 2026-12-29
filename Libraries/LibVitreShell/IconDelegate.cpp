@@ -8,6 +8,7 @@
 #include <QApplication>
 #include <QIcon>
 #include <QPainter>
+#include <QTextBoundaryFinder>
 
 namespace Vitre {
 
@@ -52,10 +53,16 @@ QStringList IconDelegate::Lines(QFontMetrics const& metrics, QString const& text
                 break;
             end = i;
         }
+        // Japanese and Chinese have few spaces, but may be broken nearly everywhere.
+        if (std::ranges::any_of(rest, [](QChar c) { return c.unicode() >= 0x3000 && c.unicode() < 0xd7b0; })) {
+            QTextBoundaryFinder places(QTextBoundaryFinder::Line, rest);
+            for (auto i = places.toNextBoundary(); i > 0 && i < rest.size() && metrics.horizontalAdvance(rest.left(i).trimmed()) <= width; i = places.toNextBoundary())
+                end = std::max(end, i);
+        }
         if (end <= 0)
             break;
-        lines << rest.left(end);
-        rest = rest.mid(end + 1);
+        lines << rest.left(end).trimmed();
+        rest = rest.mid(rest[end] == QLatin1Char(' ') ? end + 1 : end);
     }
     lines << metrics.elidedText(rest, Qt::ElideRight, width);
     return lines;

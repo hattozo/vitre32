@@ -453,10 +453,13 @@ void OrbMenu::AddPlaces()
             use(tr("Hibernate"), tr("Saves your session and turns off the computer."), [] { Power::Do(Power::Action::Hibernate); });
         sleep.depth = 1;
     }
+    // Longer in some languages
+    int const longer = isSeven ? std::clamp(fontMetrics().horizontalAdvance(sleep.text) + 14 - now.sleep.width(), 0, 36) : 0;
+    sleep.area.setWidth(now.sleep.width() + longer);
     m_items << sleep;
     if (!isSeven)
         m_items << lock;
-    m_items << Item { Kind::More, now.arrow };
+    m_items << Item { Kind::More, now.arrow.translated(longer, 0) };
 }
 
 void OrbMenu::AddMain()

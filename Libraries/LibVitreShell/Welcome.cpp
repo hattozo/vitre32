@@ -4,6 +4,7 @@
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreQtTheme/LanguageTexts.h>
 #include <LibVitreQtTheme/QtTheme.h>
 #include <LibVitreQtTheme/SoftText.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
@@ -21,7 +22,7 @@ static constexpr QColor s_middle { 0x5a, 0x7e, 0xdc };
 
 static constexpr QColor s_letters { 239, 247, 255 };
 
-static QFont LargeFont(char const* family) { return SoftFont(QLatin1String(family), 19); }
+static QFont LargeFont(char const* family) { return SoftFont(FamilyForLanguage(family), 19); }
 
 QPixmap Picture(char const* name)
 {

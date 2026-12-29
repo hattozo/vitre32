@@ -1062,7 +1062,7 @@ private:
             auto const own = ImportedBitmap(bitmap);
             return own.isNull() ? QIcon::fromTheme(QLatin1String(icon), QIcon::fromTheme(QLatin1String(other))).pixmap(48, 48) : own;
         };
-        m_parts[2]->Set(picture(now.sounds == QLatin1String("No Sounds") ? "ThemeNoSounds" : "ThemeSounds", "preferences-desktop-sound", "audio-speakers"), now.sounds);
+        m_parts[2]->Set(picture(now.sounds == QLatin1String("No Sounds") ? "ThemeNoSounds" : "ThemeSounds", "preferences-desktop-sound", "audio-speakers"), tr(now.sounds.toUtf8().constData()));
         m_parts[3]->Set(picture("ThemeNoSaver", "preferences-desktop-screensaver", "video-display"), tr("None"));
     }
 

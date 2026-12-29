@@ -20,6 +20,20 @@ void SetEdition(ConfigFile& settings, std::string const& edition, std::string co
     settings.Set(s_section, "Scheme", scheme);
 }
 
+void SetLanguage(ConfigFile& settings, std::string const& language)
+{
+    if (settings.Get("Shell", "Language").value_or("") == language)
+        settings.Remove(s_section, "Language");
+    else
+        settings.Set(s_section, "Language", language);
+}
+
+std::string ChosenLanguage(ConfigFile const& settings)
+{
+    auto const next = settings.Get(s_section, "Language");
+    return next ? *next : settings.Get("Shell", "Language").value_or("");
+}
+
 void SwitchEdition(ConfigFile& settings, std::string const& edition, std::string const& scheme)
 {
     if (settings.Get("Shell", "Edition").value_or("2000") != edition) {
@@ -42,8 +56,16 @@ void Apply()
     auto const path = XdgPaths::SettingsFile();
     auto settings = ConfigFile::Load(path).value_or(ConfigFile {});
     auto const edition = settings.Get(s_section, "Edition").value_or("");
-    if (edition.empty())
+    auto const language = settings.Get(s_section, "Language");
+    if (language) {
+        language->empty() ? settings.Remove("Shell", "Language") : settings.Set("Shell", "Language", *language);
+        settings.Remove(s_section, "Language");
+    }
+    if (edition.empty()) {
+        if (language)
+            settings.Save(path);
         return;
+    }
     // Its artwork may be gone since.
     if (edition == "2000" || XdgPaths::FindImport(edition))
         SwitchEdition(settings, edition, settings.Get(s_section, "Scheme").value_or(""));

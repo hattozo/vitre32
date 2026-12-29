@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
+#include <LibVitreQtTheme/LanguageTexts.h>
 #include <LibVitreQtTheme/SoftText.h>
 
 #include <QPainter>
@@ -16,7 +17,7 @@ public:
     Link(QString const& text, QPixmap picture, bool isLarge, QWidget* parent)
         : QPushButton(text, parent)
         , m_picture(std::move(picture))
-        , m_font(isLarge ? SoftFont(QStringLiteral("Tahoma"), 19) : font())
+        , m_font(isLarge ? SoftFont(FamilyForLanguage("Tahoma"), 19) : font())
     {
         setAttribute(Qt::WA_Hover);
         setCursor(Qt::PointingHandCursor);

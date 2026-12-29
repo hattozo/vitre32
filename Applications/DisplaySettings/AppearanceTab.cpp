@@ -29,6 +29,9 @@
 
 namespace Vitre {
 
+// The name of a scheme, which is only shown in the language of the user
+static constexpr int s_nameRole = Qt::UserRole + 7;
+
 namespace {
 
 // What can be changed one by one.
@@ -368,9 +371,11 @@ AppearanceTab::AppearanceTab(BackgroundTab const& background)
 void AppearanceTab::ListSchemes(QString const& current)
 {
     m_schemes->clear();
-    for (auto const& [name, path] : SchemeFiles())
-        m_schemes->addItem(name, path);
-    m_schemes->setCurrentIndex(m_schemes->findText(current));
+    for (auto const& [name, path] : SchemeFiles()) {
+        m_schemes->addItem(tr(name.toUtf8().constData()), path);
+        m_schemes->setItemData(m_schemes->count() - 1, name, s_nameRole);
+    }
+    m_schemes->setCurrentIndex(m_schemes->findData(current, s_nameRole));
     m_delete->setEnabled(QFileInfo::exists(OwnSchemeFile(current)));
 }
 
@@ -389,7 +394,7 @@ void AppearanceTab::ShowTheme()
 {
     m_preview->Show(m_theme);
     if (m_schemes->currentIndex() >= 0)
-        m_delete->setEnabled(QFileInfo::exists(OwnSchemeFile(m_schemes->currentText())));
+        m_delete->setEnabled(QFileInfo::exists(OwnSchemeFile(m_schemes->currentData(s_nameRole).toString())));
     ShowItem();
 }
 
@@ -433,7 +438,7 @@ void AppearanceTab::ShowItem()
 
 void AppearanceTab::SaveAs()
 {
-    auto const name = QInputDialog::getText(this, tr("Save Scheme"), tr("Save this color scheme as:"), QLineEdit::Normal, m_schemes->currentText()).trimmed();
+    auto const name = QInputDialog::getText(this, tr("Save Scheme"), tr("Save this color scheme as:"), QLineEdit::Normal, m_schemes->currentData(s_nameRole).toString()).trimmed();
     if (name.isEmpty())
         return;
     if (name.contains(QLatin1Char('/')) || name.startsWith(QLatin1Char('.')) || !Write(name)) {
@@ -456,7 +461,7 @@ bool AppearanceTab::Write(QString const& name)
 
 void AppearanceTab::Delete()
 {
-    auto const name = m_schemes->currentText();
+    auto const name = m_schemes->currentData(s_nameRole).toString();
     if (QMessageBox::question(this, tr("Delete Scheme"), tr("Do you want to delete the scheme \"%1\"?").arg(name)) != QMessageBox::Yes)
         return;
     QFile::remove(OwnSchemeFile(name));
@@ -482,8 +487,8 @@ void AppearanceTab::Save(ConfigFile& settings)
         if (!Write(name))
             return;
         settings.Set("Theme", "Scheme", name.toStdString());
-    } else if (m_chosen && !m_schemes->currentText().isEmpty()) {
-        settings.Set("Theme", "Scheme", m_schemes->currentText().toStdString());
+    } else if (m_chosen && !m_schemes->currentData(s_nameRole).toString().isEmpty()) {
+        settings.Set("Theme", "Scheme", m_schemes->currentData(s_nameRole).toString().toStdString());
     } else {
         return;
     }

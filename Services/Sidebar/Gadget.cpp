@@ -3,6 +3,7 @@
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreQtTheme/LanguageTexts.h>
 
 #include <QCoreApplication>
 #include <QFontMetrics>
@@ -72,7 +73,7 @@ QPixmap SidebarPicture(char const* name)
 
 QFont ToQFont(GadgetFont const& wanted)
 {
-    QFont font(QString::fromLatin1(wanted.family ? wanted.family : "Segoe UI"));
+    QFont font(FamilyForLanguage(wanted.family ? wanted.family : "Segoe UI"));
     font.setPixelSize(wanted.size);
     font.setBold(wanted.isBold);
     font.setItalic(wanted.isItalic);

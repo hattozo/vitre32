@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Ribbon.h"
 
+#include <LibVitreQtTheme/LanguageTexts.h>
 #include <LibVitreShell/Banner.h>
 #include <LibVitreShell/Places.h>
 
@@ -345,7 +346,7 @@ void Ribbon::paintEvent(QPaintEvent*)
         painter.fillRect(group.right, 31, 1, 77, QColor(172, 187, 209));
         painter.fillRect(group.right + 1, 31, 1, 77, QColor(247, 250, 254));
         painter.setPen(QColor(112, 128, 152));
-        painter.drawText(QRect(group.left, 98, group.right - group.left, 17), Qt::AlignCenter, group.name);
+        DrawFitted(painter, QRect(group.left, 98, group.right - group.left, 17), Qt::AlignCenter, group.name);
     }
     if (m_tab == 0) {
         for (int const y : { 37, 66 }) {
@@ -436,7 +437,7 @@ void Ribbon::PaintItem(QPainter& painter, Item const& item, bool isHot, bool isP
     painter.setPen(isUseful ? s_ink : QColor(141, 141, 141));
     auto const lines = item.text.split(QLatin1Char('\n'));
     for (int i = 0; i < lines.size(); ++i)
-        painter.drawText(QRect(area.x() - 10, 66 + i * 13, area.width() + 20, 16), Qt::AlignCenter, lines[i]);
+        DrawFitted(painter, QRect(area.x() - 2, 66 + i * 13, area.width() + 4, 16), Qt::AlignCenter, lines[i]);
     if (item.menu)
         PaintArrow(painter, { area.center().x() + 1, 87 }, isUseful);
 }

@@ -12,6 +12,10 @@ namespace Vitre::Import {
 // worked. Returns the new directory. Throws Error.
 std::filesystem::path Share(std::filesystem::path const& import, std::filesystem::path const& target = "/usr/local/share/Vitre32/Windows");
 
+// The texts and fonts of other languages, from ~/.local/share/Vitre32/Languages. Share()
+// does that, too. Throws Error.
+void ShareLanguages(std::filesystem::path const& languages, std::filesystem::path const& target = "/usr/local/share/Vitre32/Languages");
+
 // Copies those again that `imports`, the ~/.local/share/Vitre32/Windows of a user, has
 // from a newer importer than `target`. Returns how many. Throws Error.
 int ShareNewer(std::filesystem::path const& imports, std::filesystem::path const& target = "/usr/local/share/Vitre32/Windows");

@@ -9,8 +9,10 @@
 #include "ResourcePatcher.h"
 #include "Scheme.h"
 #include "SevenZip.h"
+#include "Texts.h"
 #include "VisualStyle.h"
 
+#include <LibVitreCore/Language.h>
 #include <LibVitreCore/XdgPaths.h>
 
 #include <algorithm>
@@ -30,7 +32,7 @@ namespace Vitre::Import {
 namespace fs = std::filesystem;
 
 // Raise it when an earlier import lacks something that programs rely on.
-static constexpr char const* s_formatVersion = "39"; // raise it when an import gives more than before
+static constexpr char const* s_formatVersion = "40"; // raise it when an import gives more than before
 
 static std::optional<fs::path> FindIn(fs::path const& directory, std::string_view name)
 {
@@ -106,6 +108,7 @@ public:
     {
         FindEdition();
         Unpack();
+        ReadTranslations();
         Report("Converting icons", 40);
         Icons();
         Report("Converting cursors", 65);
@@ -132,7 +135,9 @@ public:
         Report("Reading color schemes", 90);
         Schemes();
         VisualStyles();
+        EnglishFonts();
         SoundSchemes();
+        SaveTexts();
         Finish();
         Report("Done", 100);
         return std::move(m_result);
@@ -367,8 +372,194 @@ private:
         } catch (Error const& error) {
             Problem(std::string("the files of the recovery: ") + error.what());
         }
+        UnpackTexts(*image, number, packed);
         fs::remove_all(packed);
         FindFiles();
+    }
+
+    // The files that have the texts of our programs, each in its directory. The table has
+    // stars where the names differ, and "Boot/" before those of sources/boot.wim.
+    void UnpackTexts(fs::path const& image, std::string const& number, fs::path const& packed)
+    {
+        ReadTextTable();
+        // The library of the shell says which language it is.
+        try {
+            SevenZip::ExtractTree(image, { number + "/Windows/System32/*/shell32.dll.mui", "Windows/System32/*/shell32.dll.mui" }, m_work.Path() / "Texts");
+            FindLanguage();
+            if (m_result.language.empty())
+                return;
+            std::vector<std::string> paths;
+            std::vector<std::string> bootPaths;
+            for (auto const& [path, texts] : m_texts) {
+                if (path.starts_with("Boot/")) {
+                    bootPaths.push_back(path.substr(5));
+                } else {
+                    paths.push_back(number + "/" + path);
+                    paths.push_back(path);
+                }
+            }
+            if (auto const fonts = LanguageFonts().Get(m_result.language, "Files")) {
+                std::istringstream names(*fonts);
+                for (std::string name; std::getline(names >> std::ws, name, ',');) {
+                    paths.push_back(number + "/Windows/Fonts/" + name);
+                    paths.push_back("Windows/Fonts/" + name);
+                }
+            }
+            SevenZip::ExtractTree(image, paths, m_work.Path() / "Texts");
+            if (auto const boot = FindIn(packed, "boot.wim"); boot && !bootPaths.empty())
+                SevenZip::ExtractTree(*boot, bootPaths, m_work.Path() / "Texts/Boot");
+        } catch (Error const& error) {
+            Problem(std::string("some texts: ") + error.what());
+        }
+    }
+
+    void FindLanguage()
+    {
+        std::uint32_t id = 0;
+        auto const look = [&](fs::path const& path) {
+            auto const data = ReadFile(path);
+            auto const language = PortableExecutable(data).Language();
+            // English ones are often there as well.
+            if (id == 0 || (id & 0x3ff) == 9)
+                id = language;
+        };
+        if (IsInImage()) {
+            std::error_code ec;
+            for (fs::recursive_directory_iterator it(m_work.Path() / "Texts", ec), end; !ec && it != end; it.increment(ec)) {
+                if (it->symlink_status().type() == fs::file_type::regular && EqualsIgnoringCase(it->path().filename().string(), "shell32.dll.mui")) {
+                    look(it->path());
+                }
+            }
+        } else if (auto const shell = m_files.find("shell32.dll"); shell != m_files.end()) {
+            look(shell->second);
+        }
+        m_languageId = id;
+        m_result.language = LanguageOf(id);
+    }
+
+    // As in the names of locales
+    static std::string LanguageOf(std::uint32_t id)
+    {
+        static std::map<std::uint32_t, char const*> const whole { { 0x404, "zh_TW" }, { 0xc04, "zh_TW" }, { 0x804, "zh_CN" }, { 0x1004, "zh_CN" }, { 0x416, "pt_BR" }, { 0x816, "pt" }, { 0x41a, "hr" }, { 0x81a, "sr" }, { 0x241a, "sr" } };
+        static std::map<std::uint32_t, char const*> const primary { { 1, "ar" }, { 2, "bg" }, { 3, "ca" }, { 5, "cs" }, { 6, "da" }, { 7, "de" }, { 8, "el" }, { 10, "es" }, { 11, "fi" }, { 12, "fr" }, { 13, "he" },
+            { 14, "hu" }, { 16, "it" }, { 17, "ja" }, { 18, "ko" }, { 19, "nl" }, { 20, "nb" }, { 21, "pl" }, { 24, "ro" }, { 25, "ru" }, { 27, "sk" }, { 29, "sv" }, { 30, "th" }, { 31, "tr" }, { 34, "uk" },
+            { 36, "sl" }, { 37, "et" }, { 38, "lv" }, { 39, "lt" } };
+        if (auto const found = whole.find(id); found != whole.end())
+            return found->second;
+        auto const found = primary.find(id & 0x3ff);
+        return found == primary.end() ? "" : found->second;
+    }
+
+    static ConfigFile const& LanguageFonts()
+    {
+        static ConfigFile const file = [] {
+            auto const path = XdgPaths::FindResource("Languages/Fonts.ini");
+            return (path ? ConfigFile::Load(*path) : std::nullopt).value_or(ConfigFile {});
+        }();
+        return file;
+    }
+
+    // Which text of ours is where: see Tools/FindTexts.py. Not an ordinary file of
+    // settings, as one place may have several.
+    void ReadTextTable()
+    {
+        auto const path = XdgPaths::FindResource("Languages/" + m_result.edition + ".ini");
+        std::ifstream file(path.value_or(fs::path()));
+        std::string section;
+        for (std::string line; std::getline(file, line);) {
+            if (line.empty() || line[0] == '#')
+                continue;
+            if (line[0] == '[' && line.back() == ']')
+                section = line.substr(1, line.size() - 2);
+            else if (auto const equals = line.find(" = "); equals != std::string::npos)
+                m_texts[section].emplace_back(line.substr(0, equals), line.substr(equals + 3));
+        }
+    }
+
+    // "Windows/System32/*/shell32.dll.mui", with any number of the image before it
+    static bool IsPlace(std::string const& pattern, std::string const& path)
+    {
+        std::vector<std::string> wanted;
+        std::vector<std::string> parts;
+        for (auto const& [text, to] : { std::pair { &pattern, &wanted }, { &path, &parts } }) {
+            std::istringstream stream(ToLower(*text));
+            for (std::string part; std::getline(stream, part, '/');)
+                to->push_back(part);
+        }
+        if (parts.size() < wanted.size())
+            return false;
+        parts.erase(parts.begin(), parts.end() - std::ptrdiff_t(wanted.size()));
+        for (std::size_t i = 0; i < wanted.size(); ++i) {
+            auto const star = wanted[i].find('*');
+            if (star == std::string::npos ? wanted[i] != parts[i] : wanted[i] != "*" && parts[i].find(wanted[i].substr(1, wanted[i].size() - 2)) == std::string::npos)
+                return false;
+        }
+        return true;
+    }
+
+    // Translations for our programs, if this Windows is not an English one
+    void ReadTranslations()
+    {
+        if (!IsInImage())
+            FindLanguage();
+        if (m_result.language.empty() || m_texts.empty())
+            return;
+        auto& files = m_textFiles;
+        std::error_code ec;
+        for (fs::recursive_directory_iterator it(m_work.Path() / "Texts", ec), end; !ec && it != end; it.increment(ec)) {
+            if (it->symlink_status().type() == fs::file_type::regular)
+                files.push_back(it->path());
+        }
+        for (auto const& [place, texts] : m_texts) {
+            std::vector<fs::path> found;
+            if (IsInImage()) {
+                for (auto const& path : files) {
+                    if (IsPlace(place, path.lexically_relative(m_work.Path() / "Texts").string()))
+                        found.push_back(path);
+                }
+            } else if (auto const file = m_files.find(ToLower(place)); file != m_files.end()) {
+                found.push_back(file->second);
+            }
+            for (auto const& path : found) {
+                try {
+                    auto const data = ReadFile(path);
+                    PortableExecutable const program(data);
+                    if (program.Language() != m_languageId && program.Language() != 0)
+                        continue;
+                    auto const theirs = ReadTexts(program);
+                    for (auto const& [where, ours] : texts) {
+                        auto const text = theirs.find(where);
+                        auto const fitted = text == theirs.end() ? std::string() : Fitted(UnescapedText(ours), text->second);
+                        if (!fitted.empty()) {
+                            m_translations[{ place, where + ' ' + ours }] = { ours, EscapedText(fitted) };
+                        }
+                    }
+                    break;
+                } catch (Error const& error) {
+                    Problem(place + ": " + error.what());
+                }
+            }
+        }
+    }
+
+    // They stay when another version is imported.
+    void SaveTexts()
+    {
+        if (m_translations.empty())
+            return;
+        std::string out = "# What Windows " + m_result.edition + " says in this language, from its ISO\n";
+        for (auto const& [place, texts] : m_translations)
+            out += texts.first + '\t' + texts.second + '\n';
+        auto const directory = m_target.parent_path() / "Languages" / m_result.language;
+        fs::create_directories(directory / "Fonts");
+        for (auto const& path : m_textFiles) {
+            if (path.parent_path().filename() != "Fonts")
+                continue;
+            fs::rename(path, directory / "Fonts" / (path.filename().string() + ".new"));
+            fs::rename(directory / "Fonts" / (path.filename().string() + ".new"), directory / "Fonts" / path.filename());
+        }
+        Write(m_work.Path() / "Texts.txt", out);
+        fs::rename(m_work.Path() / "Texts.txt", directory / (m_result.edition + ".txt"));
     }
 
     void FindFiles()
@@ -388,6 +579,9 @@ private:
         }
         Report("Unpacking files from the ISO", 5);
         std::set<std::string> names { "I386/HIVEDEF.INF" };
+        ReadTextTable();
+        for (auto const& [file, texts] : m_texts)
+            names.insert("I386/" + PackedName(file, true));
         for (auto const& [section, items] : m_items) {
             for (auto const& item : items)
                 names.insert("I386/" + PackedName(item.file, section != "SoundSchemes"));
@@ -406,7 +600,7 @@ private:
 
     std::vector<std::uint8_t> Read(std::string const& name) const
     {
-        auto const found = m_files.find(ToLower(name));
+        auto const found = m_files.find(ToLower(name.substr(name.rfind('/') + 1)));
         if (found == m_files.end())
             throw Error("the ISO has no " + name);
         return ReadFile(found->second);
@@ -1092,11 +1286,14 @@ private:
             if (file.empty() || file[0] == '.' || !scheme.Save(m_out / "Schemes" / (file + ".ini")))
                 Problem("the color scheme " + name + " could not be saved");
         };
+        auto const english = EnglishSchemes();
         for (auto const& value : inf.Values()) {
             if (!EqualsIgnoringCase(value.key, "Control Panel\\Appearance\\Schemes") || value.binary.empty())
                 continue;
             try {
-                auto const name = SchemeName(value.name);
+                auto name = SchemeName(value.name);
+                if (auto const known = english.find(name); known != english.end())
+                    name = known->second;
                 save(name, ReadScheme(name, value.binary));
             } catch (Error const& error) {
                 Problem("the color scheme " + value.name + ": " + error.what());
@@ -1106,6 +1303,41 @@ private:
             return;
         // After the others, as one of them has the same name.
         save("Windows Standard", ReadDefaultScheme("Windows Standard", inf));
+    }
+
+    // Color schemes keep their English names, by which programs know them, and are only
+    // shown with others.
+    std::map<std::string, std::string> EnglishSchemes()
+    {
+        std::map<std::string, std::string> names;
+        if (m_result.language.empty())
+            return names;
+        for (auto const& [ours, theirs] : m_translations) {
+            if (ours.second.starts_with("S8") && ours.second.find(' ') == 4 && ToLower(ours.first).find("themeui.dll") != std::string::npos)
+                names.emplace(theirs.second, theirs.first);
+        }
+        return names;
+    }
+
+    // So do fonts: FontForLanguage() finds those for the language.
+    void EnglishFonts()
+    {
+        if (m_result.language.empty())
+            return;
+        auto const* family = IsInImage() ? "Segoe UI" : "Tahoma";
+        std::error_code ec;
+        for (fs::directory_iterator it(m_out / "Schemes", ec), end; !ec && it != end; it.increment(ec)) {
+            auto scheme = ConfigFile::Load(it->path());
+            if (!scheme)
+                continue;
+            for (auto const& key : scheme->Keys("Fonts")) {
+                auto const font = scheme->Get("Fonts", key).value_or("");
+                if (auto const comma = font.find(','); comma != std::string::npos)
+                    scheme->Set("Fonts", key, family + font.substr(comma));
+            }
+            if (!scheme->Save(it->path()))
+                Problem("the fonts of " + it->path().filename().string());
+        }
     }
 
     // The pictures of the start of Windows 7 lie in an image within a library.
@@ -1251,6 +1483,10 @@ private:
     fs::path m_out;
     std::map<std::string, std::vector<Item>> m_items;
     std::map<std::string, fs::path> m_files; // by the name in lower case
+    std::map<std::string, std::vector<std::pair<std::string, std::string>>> m_texts; // by file: the place and our text
+    std::map<std::pair<std::string, std::string>, std::pair<std::string, std::string>> m_translations; // by place: our text and theirs
+    std::vector<fs::path> m_textFiles;
+    std::uint32_t m_languageId { 0 };
     std::map<std::string, Program> m_programs;
     Result m_result;
 };

@@ -2,6 +2,7 @@
 #include "FontSettings.h"
 
 #include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/Language.h>
 #include <LibVitreCore/XdgPaths.h>
 
 #include <algorithm>
@@ -13,7 +14,7 @@
 
 namespace Vitre {
 
-FontSettings FontSettings::Load(Theme const& theme)
+static FontSettings LoadInEnglish(Theme const& theme)
 {
     FontSettings fonts;
     fonts.system = theme[FontRole::Message];
@@ -43,6 +44,25 @@ FontSettings FontSettings::Load(Theme const& theme)
     return fonts;
 }
 
+FontSettings FontSettings::Load(Theme const& theme)
+{
+    auto fonts = LoadInEnglish(theme);
+    for (auto* font : { &fonts.system, &fonts.title, &fonts.menu, &fonts.fixed }) {
+        auto other = FontForLanguage(font->family, font->pixels);
+        font->family = std::move(other.family);
+        font->pixels = other.pixels;
+    }
+    return fonts;
+}
+
+// Those that the letters of another language need, from its ISO
+static std::filesystem::path LanguageFonts()
+{
+    std::error_code ec;
+    auto const directory = Language().empty() ? std::filesystem::path() : LanguageDirectory(Language()) / "Fonts";
+    return !directory.empty() && std::filesystem::is_directory(directory, ec) ? directory : std::filesystem::path();
+}
+
 bool RegisterFonts()
 {
     static std::filesystem::path s_registered;
@@ -54,6 +74,8 @@ bool RegisterFonts()
     if (again)
         FcInitReinitialize();
     FcConfigAppFontAddDir(nullptr, reinterpret_cast<FcChar8 const*>(directory->c_str()));
+    if (auto const other = LanguageFonts(); !other.empty())
+        FcConfigAppFontAddDir(nullptr, reinterpret_cast<FcChar8 const*>(other.c_str()));
     s_registered = *directory;
     return again;
 }
@@ -85,6 +107,19 @@ void UseOwnFontConfiguration()
     text += "<include ignore_missing=\"yes\">" + Escaped(usual) + "</include>\n";
     if (auto const directory = XdgPaths::FindResource("Fonts"))
         text += "<dir>" + Escaped(directory->string()) + "</dir>\n";
+    if (auto const other = LanguageFonts(); !other.empty()) {
+        text += "<dir>" + Escaped(other.string()) + "</dir>\n";
+        // For the letters that Tahoma and others lack, in all programs
+        auto const usual = FontForLanguage("Segoe UI", 0).family;
+        for (auto const* family : { "sans-serif", "Segoe UI", "Tahoma", "Microsoft Sans Serif" })
+            text += std::string("<alias><family>") + family + "</family><default><family>" + usual + "</family></default></alias>\n";
+    }
+    for (auto const* family : { "Segoe UI", "Tahoma", "Microsoft Sans Serif" }) {
+        text += std::string("<alias><family>") + family + "</family><accept>";
+        for (auto const& other : LinkedFonts(family))
+            text += "<family>" + other + "</family>";
+        text += "</accept></alias>\n";
+    }
     text += "<alias binding=\"same\"><family>MS Sans Serif</family><prefer><family>Microsoft Sans Serif</family></prefer></alias>\n";
     // Last, and so stronger than what other desktops have set for all fonts.
     auto const settings = FontSettings::Load(Theme {});

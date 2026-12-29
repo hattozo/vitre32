@@ -16,6 +16,7 @@
 #include <LibVitreImport/SevenZip.h>
 #include <LibVitreImport/Share.h>
 #include <LibVitreImport/Shortcut.h>
+#include <LibVitreImport/Texts.h>
 #include <LibVitreImport/VisualStyle.h>
 #include <LibVitreTheme/Skin.h>
 #include <LibVitreTheme/Theme.h>
@@ -896,6 +897,62 @@ TEST(WritesOldStylesAndTexts)
         another.AddTexts(bad);
         another.Finish();
     });
+}
+
+TEST(ReadsTextsOfPrograms)
+{
+    // The second text of a block
+    Writer strings;
+    strings.U16(0).U16(2).U16('H').U16('i');
+    for (int i = 2; i < 16; ++i)
+        strings.U16(0);
+    // A menu bar with "A" and, within that, "B", and "C"
+    Writer menu;
+    menu.U16(0).U16(0);
+    menu.U16(0x10).U16('A').U16(0);
+    menu.U16(0x80).U16(7).U16('B').U16(0);
+    menu.U16(0x80).U16(8).U16('C').U16(0);
+    // A dialog "T" with a font and the button "OK"
+    Writer dialog;
+    dialog.U32(0x40).U32(0).U16(1).U16(0).U16(0).U16(9).U16(9).U16(0).U16(0).U16('T').U16(0).U16(8).U16('F').U16(0);
+    while (dialog.data.size() % 4)
+        dialog.U16(0);
+    dialog.U32(0).U32(0).U16(1).U16(1).U16(9).U16(9).U16(1).U16(0xffff).U16(0x80).U16('O').U16('K').U16(0).U16(0);
+    Writer messages;
+    messages.U32(1).U32(5).U32(5).U32(16).U16(12).U16(1).U16('M').U16('\r').U16('\n').U16(0);
+    ResourceWriter writer;
+    writer.Add({ 4, {} }, { 20, {} }, 1041, menu.data);
+    writer.Add({ 5, {} }, { 30, {} }, 1041, dialog.data);
+    writer.Add({ PE::String, {} }, { 2, {} }, 1041, strings.data);
+    writer.Add({ 11, {} }, { 1, {} }, 1041, messages.data);
+    TemporaryDirectory const directory(std::filesystem::temp_directory_path());
+    std::ofstream(directory.Path() / "Style.ini") << "[format]\nversion=2\n[sysmetrics]\ncaptionfont=Segoe UI, 9\n";
+    auto file = MakeOldStyle(directory.Path());
+    auto const section = writer.Finish(0x1000);
+    file.resize(std::max(file.size(), section.size() + 0x200));
+    std::copy(section.begin(), section.end(), file.begin() + 0x200);
+    PE const program((Bytes(file)));
+    auto const texts = ReadTexts(program);
+    auto const is = [&](char const* place, char const* text) { return texts.contains(place) && texts.at(place) == text; };
+    CHECK(is("S17", "Hi") && is("M20.1", "A") && is("M20.1.1", "B") && is("M20.2", "C") && is("D30.0", "T") && is("D30.1", "OK") && is("G5", "M"));
+    CHECK(texts.size() == 7);
+    CHECK(program.Language() == 1041);
+    Mistreat(file, [](Bytes bytes) { ReadTexts(PE(bytes)); });
+}
+
+TEST(FitsTranslations)
+{
+    CHECK(ToOurForm("%s of %d (%1!s!)\tCtrl+C") == "%1 of %2 (%1)" && ToOurForm("100%% %.2f") == "100% %1");
+    CHECK(WithoutMnemonic("開く(&O)...") == "開く..." && WithoutMnemonic("A && &B") == "A & B");
+    CHECK(Fitted("Open", "開く(&O)...") == "開く");
+    CHECK(Fitted("&Open...", "開く(&O)") == "開く(&O)...");
+    CHECK(Fitted("&View", "表示") == "表示(&V)" && Fitted("&View", "Ansicht") == "Ansicht");
+    CHECK(Fitted("&Datei", "Datei") == "&Datei");
+    CHECK(Fitted("Name:", "名前(&N):") == "名前:" && Fitted("Name", "名前:") == "名前");
+    CHECK(Fitted("%1 of %2", "%2!d! 個中 %1!d! 個") == "%2 個中 %1 個");
+    CHECK(Fitted("%1 files", "ファイル").empty()); // what belongs there would be lost
+    CHECK(Fitted(" and ", " と") == " と " && Fitted("See this", "<a href=\"x\">これ</a>") == "これ");
+    CHECK(Fitted("One line", "一\r\n行") == "一行" && Fitted("One line", "eine\nZeile") == "eine Zeile");
 }
 
 TEST(ReadsShortcuts)

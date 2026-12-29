@@ -6,6 +6,7 @@
 #include "ShellProtocol.h"
 #include "WindowMotion.h"
 
+#include <LibVitreCore/Language.h>
 #include <LibVitreCore/Sound.h>
 #include <LibVitreCore/XdgPaths.h>
 
@@ -800,7 +801,15 @@ static constexpr double s_white = 0.608;
 static constexpr int s_hangCheck = 500;
 static constexpr int s_whiteStep = 16;
 
-std::string Toplevel::ShownTitle() const { return m_hangs ? Title() + " (Not Responding)" : Title(); }
+std::string Toplevel::ShownTitle() const 
+{
+    if (!m_hangs)
+        return Title();
+    auto text = Translated("%1 (Not Responding)");
+    if (auto const place = text.find("%1"); place != std::string::npos)
+        text.replace(place, 2, Title());
+    return text;
+}
 
 void Toplevel::Touched()
 {

@@ -2,6 +2,7 @@
 #include "PortableExecutable.h"
 
 #include <algorithm>
+#include <map>
 
 namespace Vitre::Import {
 
@@ -97,6 +98,17 @@ std::uint32_t PortableExecutable::AddressOf(Directory directory) const
 {
     auto const index = std::size_t(directory);
     return index < m_directories.size() ? m_directories[index] : 0;
+}
+
+std::uint32_t PortableExecutable::Language() const
+{
+    std::map<std::uint32_t, int> counts;
+    for (auto const& resource : m_resources) {
+        if (resource.type.text.empty() && resource.type.id == String && resource.language)
+            ++counts[resource.language];
+    }
+    auto const most = std::ranges::max_element(counts, {}, [](auto const& entry) { return entry.second; });
+    return most == counts.end() ? 0 : most->first;
 }
 
 std::string PortableExecutable::Text(std::uint32_t id) const

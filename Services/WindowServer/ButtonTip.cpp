@@ -6,6 +6,7 @@
 #include "PixelBuffer.h"
 #include "Toplevel.h"
 
+#include <LibVitreCore/Language.h>
 #include <LibVitreCore/XdgPaths.h>
 
 #include <algorithm>
@@ -65,10 +66,10 @@ void ButtonTip::Show()
 {
     using Button = Frame::Button;
     auto const button = Button(m_button);
-    std::string const text = button == Button::Close          ? "Close"
-        : button == Button::Minimize                          ? "Minimize"
-        : m_window->GetPlacement() == Toplevel::Placement::Maximized ? "Restore Down"
-                                                              : "Maximize";
+    std::string const text = button == Button::Close          ? Translated("Close")
+        : button == Button::Minimize                          ? Translated("Minimize")
+        : m_window->GetPlacement() == Toplevel::Placement::Maximized ? Translated("Restore Down")
+                                                              : Translated("Maximize");
     auto const& font = m_server.MenuText();
     int const width = font.Measure(text) + 2 * s_paddingX;
     int const height = font.Height() + 2 * s_paddingY;

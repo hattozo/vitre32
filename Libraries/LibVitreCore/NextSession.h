@@ -14,6 +14,10 @@ namespace Vitre::NextSession {
 void SetEdition(ConfigFile&, std::string const& edition, std::string const& scheme);
 // Makes it the current one at once, and forgets what belongs to the other.
 void SwitchEdition(ConfigFile&, std::string const& edition, std::string const& scheme);
+// The same for the language of the desktop, such as "ja". Empty for that of the system
+void SetLanguage(ConfigFile&, std::string const& language);
+// What it is, or will be then
+std::string ChosenLanguage(ConfigFile const&);
 // Before anything of a session starts.
 void Apply();
 

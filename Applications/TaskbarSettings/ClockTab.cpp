@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "ClockTab.h"
 
+#include <LibVitreQtTheme/LanguageTexts.h>
 #include <QBoxLayout>
 #include <QCheckBox>
 #include <QDateTime>
@@ -111,7 +112,7 @@ void ClockTab::UpdatePreview()
     Q_EMIT SecondsShown(m_format->text().contains(QLatin1String("ss")));
 }
 
-void ClockTab::Load(ConfigFile const& settings) { Show(QString::fromStdString(settings.Get("Taskbar", "ClockFormat").value_or(s_12hour.toStdString()))); }
+void ClockTab::Load(ConfigFile const& settings) { Show(QString::fromStdString(settings.Get("Taskbar", "ClockFormat").value_or(UsualClockFormat().toStdString()))); }
 
 void ClockTab::Save(ConfigFile& settings)
 {

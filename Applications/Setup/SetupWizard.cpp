@@ -171,6 +171,8 @@ static bool IsFirst() { return qEnvironmentVariableIsSet("VITRE_FIRST_SETUP"); }
 void SetupWizard::initializePage(int id)
 {
     QWizard::initializePage(id);
+    if (id == Preferences && !ImportedLanguage.isEmpty())
+        static_cast<PreferencesPage*>(page(Preferences))->SetClock(QLocale(ImportedLanguage).timeFormat(QLocale::ShortFormat).contains(QLatin1String("AP"), Qt::CaseInsensitive));
     if (id == Finished && !IsForLoginScreen() && !IsFirst() && Edition != QString::fromStdString(XdgPaths::Edition())) {
         m_finished->setText(tr("%1 appears the next time that you log on.\n\nUntil then, your desktop stays as it is.\n\nTo close this wizard, click Finish.").arg(NameOf(Edition)));
         m_logOff->show();
@@ -186,6 +188,13 @@ bool SetupWizard::Save()
         NextSession::SwitchEdition(settings, Edition.toStdString(), preferences.Scheme().toStdString());
     else
         NextSession::SetEdition(settings, Edition.toStdString(), preferences.Scheme().toStdString());
+    // Who takes a Japanese ISO wants Japanese.
+    if (!ImportedLanguage.isEmpty()) {
+        if (IsFirst())
+            settings.Set("Shell", "Language", ImportedLanguage.toStdString());
+        else
+            NextSession::SetLanguage(settings, ImportedLanguage.toStdString());
+    }
     settings.Set("Taskbar", "ClockFormat", preferences.ClockFormat().toStdString());
     if (auto const layout = preferences.KeyboardLayout(); !layout.isEmpty())
         settings.Set("Keyboard", "Layout", layout.toStdString());
@@ -467,6 +476,7 @@ void CopyingPage::initializePage()
     struct Outcome {
         QString error;
         QStringList problems;
+        QString language;
     };
     InBackground(
         this, [iso = m_wizard.Iso, page = QPointer<CopyingPage>(this)] {
@@ -480,6 +490,7 @@ void CopyingPage::initializePage()
                         page->m_progress->setValue(percent);
                     });
                 });
+                outcome.language = QString::fromStdString(result.language);
                 for (auto const& problem : result.problems)
                     outcome.problems << QString::fromStdString(problem);
             } catch (Import::Error const& error) {
@@ -487,7 +498,10 @@ void CopyingPage::initializePage()
             }
             return outcome;
         },
-        [this](Outcome const& outcome) { Ended(outcome.error, outcome.problems); });
+        [this](Outcome const& outcome) {
+            m_wizard.ImportedLanguage = outcome.language;
+            Ended(outcome.error, outcome.problems);
+        });
 }
 
 void CopyingPage::Ended(QString const& error, QStringList const& problems)

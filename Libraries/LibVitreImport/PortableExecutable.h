@@ -33,6 +33,8 @@ public:
     // In the first language.
     std::optional<Bytes> Find(Name const& type, Name const& name) const;
     std::vector<Name> Names(Name const& type) const;
+    // The language of most of its texts, as a number of Windows. Zero if it has none.
+    std::uint32_t Language() const;
     // A text of its string table. Empty if there is none.
     std::string Text(std::uint32_t id) const;
 

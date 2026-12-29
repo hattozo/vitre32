@@ -6,6 +6,7 @@
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtParts/QtParts.h>
+#include <LibVitreQtTheme/LanguageTexts.h>
 #include <LibVitreQtTheme/QtTheme.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 
@@ -22,6 +23,7 @@ class OwnPlatformSource final : public QObject, public PlatformSource {
 public:
     OwnPlatformSource()
     {
+        InstallLanguage();
         auto& watcher = ThemeWatcher::Instance();
         watcher.SetHasPlatformTheme(true);
         Load();

@@ -5,6 +5,7 @@
 // and SETTINGS those of the login screen, for the modes of the monitors.
 #include "Pictures.h"
 
+#include <LibVitreCore/Language.h>
 #include <LibVitreImport/Image.h>
 
 #include <ft2build.h>
@@ -172,7 +173,7 @@ static bool AddSeven(Pictures& result, fs::path const& pictures, fs::path const&
     if (!flag || flag->height % flag->width != 0)
         return false;
     Add(result, "flag", std::move(flag));
-    Add(result, "title", Write(font, 24, "Starting Windows", 255));
+    Add(result, "title", Write(Vitre::FontFileForLanguage().empty() ? font : Vitre::FontFileForLanguage(), Vitre::FontFileForLanguage().empty() ? 24 : 22, Vitre::Translated("Starting Windows"), 255));
     Add(result, "text", Write(font, 14.5, "\xc2\xa9 Microsoft Corporation", 127));
     return true;
 }
@@ -203,6 +204,9 @@ static void AddPlain(Pictures& result, fs::path const& font)
 
 int main(int argc, char** argv)
 {
+    // SETTINGS are those of the login screen, whose language this has, too.
+    if (argc == 6)
+        ::setenv("XDG_CONFIG_HOME", fs::path(argv[5]).parent_path().parent_path().c_str(), 1);
     if (argc != 5 && argc != 6) {
         std::fputs("usage: MakeBootScreen EDITION PICTURES FONTS FILE [SETTINGS]\n", stderr);
         return 2;
