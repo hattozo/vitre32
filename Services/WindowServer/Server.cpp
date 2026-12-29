@@ -40,6 +40,8 @@
 namespace Vitre {
 
 static constexpr int s_themePollInterval = 1000; // milliseconds
+static constexpr int s_themeRareInterval = 60000;
+static constexpr int s_themeSettles = 30; // one save causes several notifications
 
 Server::Server(Options options)
     : m_options(std::move(options))
@@ -137,9 +139,15 @@ bool Server::Start()
         auto* self = static_cast<Server*>(data);
         if (self->ThemeSignature() != self->m_themeSignature)
             self->ReloadTheme();
-        wl_event_source_timer_update(self->m_themeTimer, s_themePollInterval);
+        self->WatchTheme();
         return 0; }, this);
-    wl_event_source_timer_update(m_themeTimer, s_themePollInterval);
+    if (m_themeWatcher.Descriptor() >= 0)
+        m_eventSources.push_back(wl_event_loop_add_fd(loop, m_themeWatcher.Descriptor(), WL_EVENT_READABLE, [](int, std::uint32_t, void* data) {
+            auto* self = static_cast<Server*>(data);
+            self->m_themeWatcher.Drain();
+            wl_event_source_timer_update(self->m_themeTimer, s_themeSettles);
+            return 0; }, this));
+    WatchTheme();
     m_eventSources.push_back(m_themeTimer);
 
     m_effects = std::make_unique<PopupEffects>(*this);
@@ -360,10 +368,19 @@ void Server::CreateGlobals()
 
 // Theme
 
+static std::vector<std::filesystem::path> ThemeFiles() { return { XdgPaths::SettingsFile(), Theme::ActivePath(), Policy::FileOf(Policy::Scope::User), Policy::FileOf(Policy::Scope::Computer) }; }
+
+void Server::WatchTheme()
+{
+    m_themeWatcher.Watch(ThemeFiles());
+    // Rarely, if the kernel tells: it can't for disks of other computers.
+    wl_event_source_timer_update(m_themeTimer, m_themeWatcher.Descriptor() >= 0 ? s_themeRareInterval : s_themePollInterval);
+}
+
 std::string Server::ThemeSignature() const
 {
     std::string signature;
-    for (auto const& path : { XdgPaths::SettingsFile(), Theme::ActivePath(), Policy::FileOf(Policy::Scope::User), Policy::FileOf(Policy::Scope::Computer) }) {
+    for (auto const& path : ThemeFiles()) {
         struct stat st {};
         signature += path.string();
         if (::stat(path.c_str(), &st) == 0) {

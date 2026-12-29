@@ -17,7 +17,14 @@
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QSocketNotifier>
 #include <QTimer>
+
+#include <ctime>
+#ifdef __linux__
+#    include <sys/timerfd.h>
+#    include <unistd.h>
+#endif
 
 namespace Vitre {
 
@@ -37,6 +44,9 @@ ClockWidget::ClockWidget(QWidget* parent)
     LoadFormat();
     connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, &ClockWidget::LoadFormat);
     setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    m_second.setSingleShot(true);
+    m_second.setTimerType(Qt::PreciseTimer);
+    connect(&m_second, &QTimer::timeout, this, &ClockWidget::Tick);
     Tick();
 }
 
@@ -46,9 +56,18 @@ void ClockWidget::LoadFormat()
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
     m_format = QString::fromStdString(settings.Get("Taskbar", "ClockFormat").value_or("h:mm AP"));
     m_time = QDateTime::currentDateTime().toString(m_format);
+    Wait(QTime::currentTime()); // it may have seconds now
     setVisible(settings.GetBool("Taskbar", "ShowClock").value_or(true));
     updateGeometry();
     update();
+}
+
+ClockWidget::~ClockWidget()
+{
+#ifdef __linux__
+    if (m_alarm >= 0)
+        ::close(m_alarm);
+#endif
 }
 
 void ClockWidget::Tick()
@@ -64,8 +83,33 @@ void ClockWidget::Tick()
     }
     setToolTip(tip);
     update();
+    Wait(now.time());
+}
+
+// Until the time looks different. The kernel also tells when it was set, and after a suspend.
+void ClockWidget::Wait(QTime now)
+{
+#ifdef __linux__
+    if (!m_format.contains(QLatin1Char('s'))) {
+        if (m_alarm < 0) {
+            m_alarm = ::timerfd_create(CLOCK_REALTIME, TFD_NONBLOCK | TFD_CLOEXEC);
+            if (m_alarm >= 0) {
+                auto* notifier = new QSocketNotifier(m_alarm, QSocketNotifier::Read, this);
+                connect(notifier, &QSocketNotifier::activated, this, [this] {
+                    std::uint64_t count = 0;
+                    [[maybe_unused]] auto const size = ::read(m_alarm, &count, sizeof count); // fails if the time was set
+                    Tick();
+                });
+            }
+        }
+        itimerspec next {};
+        next.it_value.tv_sec = (std::time(nullptr) / 60 + 1) * 60;
+        if (m_alarm >= 0 && ::timerfd_settime(m_alarm, TFD_TIMER_ABSTIME | TFD_TIMER_CANCEL_ON_SET, &next, nullptr) == 0)
+            return;
+    }
+#endif
     // Every second even without seconds shown, to be right after a suspend.
-    QTimer::singleShot(1000 - now.time().msec(), Qt::PreciseTimer, this, &ClockWidget::Tick);
+    m_second.start(1000 - now.msec());
 }
 
 // At the side of the screen, there is room for the day, too.

@@ -183,6 +183,74 @@ TEST(LooksAreRare)
     CHECK(Server::PauseAfter(2s, Reason::None) == 10min);
 }
 
+// Without anyone who asks, the names are only in the file.
+TEST(SleepsAndWakes)
+{
+    Directory const directory;
+    directory.Write("files/before.txt");
+    Server::Options options;
+    options.socket = (directory.path / "socket").string();
+    options.stored = directory.path / "Index";
+    options.roots = { (directory.path / "files").string() };
+    options.stays = true;
+    options.sleepsAfter = std::chrono::milliseconds(50);
+    Server server(options);
+    std::thread running([&] { CHECK(server.Run()); });
+    // It writes the file before it sleeps.
+    for (int i = 0; i < 1000 && !fs::exists(options.stored); ++i)
+        ::usleep(10000);
+    CHECK(fs::exists(options.stored));
+    for (int round = 0; round < 3; ++round) {
+        ::usleep(300000);
+        auto const added = "while asleep " + std::to_string(round);
+        directory.Write("files/" + added);
+        int const socket = ::socket(AF_UNIX, SOCK_STREAM, 0);
+        sockaddr_un address {};
+        address.sun_family = AF_UNIX;
+        std::copy(options.socket.begin(), options.socket.end(), address.sun_path);
+        CHECK(::connect(socket, reinterpret_cast<sockaddr*>(&address), sizeof address) == 0);
+        std::string buffer;
+        std::uint32_t number = 0;
+        auto const count = [&](std::string const& text) {
+            Writer question(Message::Search);
+            question.Put(++number);
+            question.Put(std::uint32_t(0));
+            question.Put(std::uint8_t(Sort::Name));
+            question.Put(std::uint8_t(0));
+            question.Put(std::string_view(text));
+            question.Put(std::string_view());
+            auto const& data = question.Data();
+            CHECK(::send(socket, data.data(), data.size(), 0) == ssize_t(data.size()));
+            for (;;) {
+                std::optional<std::string> message;
+                CHECK(TakeMessage(buffer, message));
+                if (!message) {
+                    char more[4096];
+                    auto const length = ::recv(socket, more, sizeof more, 0);
+                    CHECK(length > 0);
+                    if (length <= 0)
+                        return std::uint64_t(0);
+                    buffer.append(more, std::size_t(length));
+                    continue;
+                }
+                Reader reader(*message);
+                if (Message(reader.Get<std::uint8_t>()) == Message::Found && reader.Get<std::uint32_t>() == number)
+                    return reader.Get<std::uint64_t>();
+            }
+        };
+        CHECK(count("before") == 1); // at once
+        bool isFound = false;
+        for (int i = 0; i < 500 && !isFound; ++i) {
+            isFound = count("\"" + added + "\"") == 1;
+            ::usleep(10000);
+        }
+        CHECK(isFound);
+        ::close(socket);
+    }
+    server.Stop();
+    running.join();
+}
+
 TEST(ServesPrograms)
 {
     Directory const directory;

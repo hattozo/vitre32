@@ -108,6 +108,7 @@ void Server::Tell(bool isChanged)
 
 void Server::Serve(Client& client)
 {
+    Awake();
     SendStatus(client);
     struct Search {
         std::uint32_t number { 0 };
@@ -255,6 +256,39 @@ void Server::Tidy(bool isAtEnd)
     }
 }
 
+// For most of the day nobody searches. The names are in the file, too, and back within
+// a fraction of a second.
+bool Server::Sleep(bool isChanged)
+{
+    std::error_code ec;
+    if (m_options.stored.empty() || !m_isReady)
+        return false;
+    if (isChanged || !std::filesystem::exists(m_options.stored, ec)) {
+        Tidy(true);
+        std::shared_lock const lock(m_tree.Mutex());
+        if (!m_tree.Save(m_options.stored))
+            return false;
+    }
+    std::lock_guard const guard(m_mutex);
+    if (!m_clients.empty())
+        return false;
+    std::unique_lock const lock(m_tree.Mutex());
+    m_isAsleep = true;
+    m_tree.Forget();
+    m_userRoots.clear();
+    ++m_epoch;
+#ifdef __GLIBC__
+    ::malloc_trim(0);
+#endif
+    return true;
+}
+
+void Server::Awake()
+{
+    std::unique_lock lock(m_mutex);
+    m_hasWoken.wait_for(lock, 5s, [this] { return !m_isAsleep || m_isStopping; });
+}
+
 void Server::KeepFresh()
 {
     bool const isStored = !m_options.stored.empty() && [&] {
@@ -312,6 +346,34 @@ void Server::KeepFresh()
             else if (!m_options.stays && now - lastUsed > s_endsAfter)
                 break;
         }
+        if (m_options.stays && !isDue && Clock::now() - lastUsed > m_options.sleepsAfter) {
+            // What has changed since the file was written, it finds again as after a logon.
+            bool const isOld = Clock::now() - lastSaved > 6h;
+            if (Sleep(isChanged && isOld)) {
+                if (isChanged && isOld)
+                    lastSaved = Clock::now();
+                std::unique_lock lock(m_mutex);
+                m_isWanted.wait(lock, [&] { return !m_clients.empty() || m_isStopping; });
+                lock.unlock();
+                if (m_isStopping)
+                    break;
+                bool isBack = false;
+                {
+                    std::unique_lock const whole(m_tree.Mutex());
+                    isBack = m_tree.Load(m_options.stored);
+                    ++m_epoch;
+                }
+                m_isReady = isBack; // or it reads all anew
+                findRoots();
+                m_isAsleep = false;
+                m_hasWoken.notify_all();
+                lastUsed = Clock::now();
+                std::lock_guard const guard(m_mutex);
+                m_wantsRefresh = true;
+                continue;
+            }
+            lastUsed = Clock::now(); // tries again later
+        }
         bool isDifferent = false;
         if (isDue) {
             auto const start = Clock::now();
@@ -342,10 +404,11 @@ void Server::KeepFresh()
                 m_tree.Save(m_options.stored);
             lastSaved = Clock::now();
         }
-        // Until someone looks, or the kernel tells of a change
+        // Until someone looks, or the kernel tells of a change, which only matters at once to
+        // a program that shows it.
         pollfd waiting[] { { m_crawler.WatchDescriptor(), POLLIN, 0 } };
         std::unique_lock lock(m_mutex);
-        if (m_isWanted.wait_for(lock, 250ms, [&] { return m_wantsRefresh || m_isStopping; }))
+        if (m_isWanted.wait_for(lock, m_clients.empty() ? 5s : 250ms, [&] { return m_wantsRefresh || m_isStopping; }))
             continue;
         lock.unlock();
         // The first change is seen at once, and those that follow together.
@@ -361,7 +424,7 @@ void Server::KeepFresh()
     if (m_isForgotten) {
         std::error_code ec;
         std::filesystem::remove(m_options.stored, ec);
-    } else if (m_isReady && isChanged && !m_options.stored.empty()) {
+    } else if (m_isReady && isChanged && !m_isAsleep && !m_options.stored.empty()) {
         Tidy(true);
         std::shared_lock const lock(m_tree.Mutex());
         m_tree.Save(m_options.stored);

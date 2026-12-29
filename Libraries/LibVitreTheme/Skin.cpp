@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Skin.h"
 
+#include "PictureCache.h"
+
 #include <LibVitreCore/Log.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreImport/Image.h>
@@ -104,19 +106,29 @@ Skin::Image const* Skin::Read(std::string const& file, bool isPremultiplied) con
     auto const [it, isNew] = m_images.try_emplace(file);
     if (!isNew)
         return it->second.get();
+    if (auto shared = PictureCache::Find(m_directory / file, isPremultiplied)) {
+        it->second = std::make_unique<Image>(Image { shared->width, shared->height, {}, std::move(shared->pixels) });
+        return it->second.get();
+    }
     try {
         auto const data = Import::ReadFile(m_directory / file);
-        auto const png = Import::ReadPng(data);
+        auto png = Import::ReadPng(data);
         auto image = std::make_unique<Image>();
         image->width = png.width;
         image->height = png.height;
-        image->pixels = png.pixels;
+        image->pixels = std::move(png.pixels);
         for (auto& pixel : image->pixels) {
             auto const alpha = pixel >> 24;
             if (alpha == 255 || isPremultiplied)
                 continue;
             auto const channel = [&](int shift) { return ((pixel >> shift & 255) * alpha + 127) / 255 << shift; };
             pixel = alpha << 24 | channel(16) | channel(8) | channel(0);
+        }
+        if (PictureCache::Keep(m_directory / file, isPremultiplied, image->width, image->height, image->pixels)) {
+            if (auto shared = PictureCache::Find(m_directory / file, isPremultiplied)) {
+                image->shared = std::move(shared->pixels);
+                image->pixels = {};
+            }
         }
         it->second = std::move(image);
     } catch (std::exception const& error) {
@@ -209,7 +221,7 @@ static void Fill(Skin::Image const& image, Rect const& from, std::vector<std::ui
 {
     if (from.IsEmpty() || to.IsEmpty())
         return;
-    auto const at = [&](int x, int y) { return image.pixels[std::size_t(from.y + y) * std::size_t(image.width) + std::size_t(from.x + x)]; };
+    auto const at = [&](int x, int y) { return image.Pixels()[std::size_t(from.y + y) * std::size_t(image.width) + std::size_t(from.x + x)]; };
     // In 24.8 fixed point, from the middle of a pixel to that of another
     struct Place {
         int first, second, weight;
@@ -311,7 +323,7 @@ Skin::Image Skin::PictureOf(std::string const& name, int state) const
     if (!part.image)
         return {};
     auto const area = AreaOf(part, state);
-    return { area.width, area.height, Stretched(*part.image, area, area.width, area.height, {}, true) };
+    return { area.width, area.height, Stretched(*part.image, area, area.width, area.height, {}, true), {} };
 }
 
 bool Skin::Draw(Canvas& canvas, Rect const& rect, std::string const& name, int state) const

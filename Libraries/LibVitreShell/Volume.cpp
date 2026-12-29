@@ -58,7 +58,11 @@ Volume::Volume(QObject* parent)
             Send();
     });
     connect(&m_monitor, &QProcess::readyReadStandardOutput, this, [this] {
-        m_monitor.readAllStandardOutput();
+        auto const said = m_monitor.readAllStandardOutput();
+        // "Event 'change' on sink-input #5": programs that play something cause many of those.
+        // Only a loudspeaker or the server, which knows the chosen one, matters.
+        if (said.contains("Event '") && !said.contains(" on sink #") && !said.contains(" on server") && !said.contains(" on card "))
+            return;
         m_readTimer.start(50); // they come in bursts
     });
     m_readTimer.setSingleShot(true);

@@ -29,7 +29,9 @@ public:
     struct Image {
         int width { 0 };
         int height { 0 };
-        std::vector<std::uint32_t> pixels; // premultiplied
+        std::vector<std::uint32_t> pixels; // premultiplied; empty if they are shared
+        std::shared_ptr<std::uint32_t const> shared {}; // with other programs, for large ones
+        std::uint32_t const* Pixels() const { return shared ? shared.get() : pixels.data(); }
     };
 
     // `name` is that of a directory in Styles/, and may end with the size of the

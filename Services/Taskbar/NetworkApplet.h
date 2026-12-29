@@ -67,6 +67,8 @@ private:
     bool m_isSending { false };
     bool m_isReceiving { false };
     bool m_isFirst { true };
+    bool m_isWanted { false };
+    bool m_isTold { false }; // by the kernel, of what changes
 };
 
 }

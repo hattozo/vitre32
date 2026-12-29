@@ -1,5 +1,6 @@
 add_library(LibVitreCore STATIC
     BootControl.cpp
+    ChangeWatcher.cpp
     ConfigFile.cpp
     Policy.cpp
     DesktopEntry.cpp

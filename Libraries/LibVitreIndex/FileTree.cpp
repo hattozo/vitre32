@@ -283,6 +283,13 @@ void FileTree::Compact()
     m_holes = 0;
 }
 
+void FileTree::Forget()
+{
+    Clear();
+    m_order = {};
+    Shrink();
+}
+
 void FileTree::Shrink()
 {
     m_names.shrink_to_fit();

@@ -7,6 +7,7 @@
 #include "WindowIcons.h"
 #include "Wlr.h"
 
+#include <LibVitreCore/ChangeWatcher.h>
 #include <LibVitreTheme/Theme.h>
 
 #include <optional>
@@ -194,6 +195,7 @@ private:
     void ChildExited();
     void ReplugOutputs();
     std::string ThemeSignature() const;
+    void WatchTheme();
     void LoadAppearance();
     void LoadGlass();
     void LoadWorkspaces();
@@ -226,6 +228,7 @@ private:
     wlr_ext_foreign_toplevel_list_v1* m_capturableToplevels { nullptr };
     std::vector<wl_event_source*> m_eventSources;
     wl_event_source* m_themeTimer { nullptr };
+    ChangeWatcher m_themeWatcher;
     bool m_loggingOut { false };
     Ending m_ending { Ending::None };
     wl_event_source* m_replugTimer { nullptr };

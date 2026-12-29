@@ -19,6 +19,7 @@ public:
         std::filesystem::path stored; // empty to keep nothing
         std::vector<std::string> roots; // for tests; empty for all of the computer
         bool stays { false }; // or ends some minutes after the last program has gone
+        std::chrono::milliseconds sleepsAfter { std::chrono::minutes(3) }; // without anyone who asks
     };
     explicit Server(Options);
     ~Server();
@@ -45,6 +46,8 @@ private:
     void Tell(bool isChanged);
     void KeepFresh();
     void Tidy(bool isAtEnd);
+    bool Sleep(bool isChanged); // false if it can't, as nothing is kept
+    void Awake(); // waits until it is
 
     Options m_options;
     FileTree m_tree;
@@ -54,11 +57,13 @@ private:
     std::atomic<bool> m_isStopping { false };
     std::atomic<bool> m_isForgotten { false }; // the index, by the wish of the user
     std::atomic<bool> m_isReady { false };
+    std::atomic<bool> m_isAsleep { false }; // the names are only in the file, until someone asks
     int m_wake[2] { -1, -1 };
 
     std::mutex m_mutex; // for what follows
     std::list<Client> m_clients;
     std::condition_variable m_isWanted;
+    std::condition_variable m_hasWoken;
     bool m_wantsRefresh { true };
     Clock::time_point m_lastRefresh;
     Clock::duration m_lookTook {};

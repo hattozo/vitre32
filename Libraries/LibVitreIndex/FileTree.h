@@ -32,6 +32,7 @@ public:
 
     FileTree() { Clear(); }
     void Clear();
+    void Forget(); // and gives the memory back
 
     static constexpr Id Root = 0;
     Id Size() const { return Id(m_parents.size()); }

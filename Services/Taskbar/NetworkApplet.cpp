@@ -17,12 +17,19 @@
 #include <QMenu>
 #include <QNetworkInterface>
 #include <QPainter>
+#include <QSocketNotifier>
 #include <QProcess>
 #include <QStandardPaths>
 #include <QToolTip>
 
 #include <algorithm>
 #include <memory>
+
+#ifdef __linux__
+#    include <linux/rtnetlink.h>
+#    include <sys/socket.h>
+#    include <unistd.h>
+#endif
 
 namespace Vitre {
 
@@ -43,7 +50,32 @@ NetworkApplet::NetworkApplet(QWidget* parent)
 {
     setProperty(TrayIconProperty, true);
     connect(&m_timer, &QTimer::timeout, this, &NetworkApplet::Update);
-    connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, &NetworkApplet::Update);
+    connect(&ThemeWatcher::Instance(), &ThemeWatcher::Changed, this, [this] {
+        m_isWanted = IsWanted();
+        Update();
+    });
+    m_isWanted = IsWanted();
+#ifdef __linux__
+    // The kernel tells of adapters, addresses and ways, so there is no need to look often.
+    if (int const socket = ::socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC | SOCK_NONBLOCK, NETLINK_ROUTE); socket >= 0) {
+        sockaddr_nl address {};
+        address.nl_family = AF_NETLINK;
+        address.nl_groups = RTMGRP_LINK | RTMGRP_IPV4_IFADDR | RTMGRP_IPV4_ROUTE | RTMGRP_IPV6_IFADDR;
+        if (::bind(socket, reinterpret_cast<sockaddr const*>(&address), sizeof address) == 0) {
+            auto* notifier = new QSocketNotifier(socket, QSocketNotifier::Read, this);
+            connect(notifier, &QSocketNotifier::activated, this, [this, socket] {
+                char data[8192];
+                while (::recv(socket, data, sizeof data, 0) > 0) {
+                }
+                if (m_isWanted)
+                    m_timer.start(100); // one change brings several
+            });
+            m_isTold = true;
+        } else {
+            ::close(socket);
+        }
+    }
+#endif
     m_timer.start(500);
     Update();
 }
@@ -101,9 +133,11 @@ QString NetworkApplet::Speed() const
 
 void NetworkApplet::Update()
 {
-    bool const isWanted = IsWanted();
+    bool const isWanted = m_isWanted;
     FitTrayCell(*this);
-    m_timer.setInterval(isWanted ? 500 : 5000);
+    // Before 7, the monitors light up with each transfer. Else only the strength of a wireless
+    // network is left to look at.
+    m_timer.setInterval(!isWanted ? 60000 : !XdgPaths::IsSince("7") ? 500 : !m_isTold ? 3000 : m_state.isWireless ? 5000 : 30000);
     auto const now = isWanted ? Read() : State {};
     bool const isSame = now.adapter == m_state.adapter;
     bool const sending = isSame && now.sent != m_state.sent;

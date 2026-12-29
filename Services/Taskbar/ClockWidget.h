@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
+#include <QTimer>
 #include <QWidget>
 
 namespace Vitre {
@@ -12,6 +13,7 @@ class ClockWidget final : public QWidget {
     Q_OBJECT
 public:
     explicit ClockWidget(QWidget* parent = nullptr);
+    ~ClockWidget() override;
     QSize sizeHint() const override;
 
 protected:
@@ -25,6 +27,9 @@ private:
     void LoadFormat();
     static bool HasDate();
     void Tick();
+    void Wait(QTime now);
+    QTimer m_second;
+    int m_alarm { -1 }; // of the kernel, on Linux
     QString m_format;
     QString m_time;
     ClockFlyout* m_flyout { nullptr }; // of Windows Vista

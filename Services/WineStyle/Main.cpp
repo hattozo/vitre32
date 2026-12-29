@@ -14,6 +14,7 @@
 #include "OwnWine.h"
 #include "Prefix.h"
 
+#include <LibVitreCore/ChangeWatcher.h>
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/Log.h>
 #include <LibVitreCore/Sound.h>
@@ -23,6 +24,7 @@
 #include <csignal>
 #include <cstdlib>
 #include <iostream>
+#include <poll.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -72,6 +74,14 @@ int main(int argc, char** argv)
     for (int const signal : { SIGTERM, SIGINT, SIGHUP })
         ::sigaction(signal, &action, nullptr);
 
+    // Signals only come while it waits, or one right before that would be missed.
+    sigset_t blocked;
+    sigset_t usual;
+    ::sigemptyset(&blocked);
+    for (int const signal : { SIGTERM, SIGINT, SIGHUP })
+        ::sigaddset(&blocked, signal);
+    ::sigprocmask(SIG_BLOCK, &blocked, &usual);
+    ChangeWatcher watcher;
     std::string last;
     while (!s_stop) {
         if (auto const now = Signature(); now != last) {
@@ -97,7 +107,16 @@ int main(int argc, char** argv)
                 RestoreAll();
             }
         }
-        ::sleep(1);
+        // Until one of these files changes, or a signal comes
+        watcher.Watch({ XdgPaths::SettingsFile(), Theme::ActivePath() });
+        if (Signature() != last)
+            continue;
+        pollfd waiting { watcher.Descriptor(), POLLIN, 0 };
+        timespec const patience { watcher.Descriptor() >= 0 ? 60 : 1, 0 };
+        if (::ppoll(&waiting, watcher.Descriptor() >= 0 ? 1 : 0, &patience, &usual) > 0) {
+            ::usleep(100000); // more follow
+            watcher.Drain();
+        }
     }
     RestoreAll();
 }
