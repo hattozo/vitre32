@@ -57,7 +57,6 @@ private:
     void Begin(std::uint32_t window);
     void MakeMoves();
     void Read();
-    void Watch(bool);
     void ReadRequests();
     static void Close(xcb_connection_t*&, wl_event_source*&);
 

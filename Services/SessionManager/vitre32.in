@@ -10,6 +10,9 @@
 #   vitre32 kernel-messages hide|show|status   whether the kernel says something before
 #                                        that; changes the settings of the boot loader
 #   vitre32 import WINDOWS.ISO           takes artwork from an ISO
+#   vitre32 rebuild-qt [--force]         after an update of Qt: builds the parts of Vitre32
+#                                        that fit only one version of it; as root for all
+#                                        users and the login screen
 set -eu
 programs="@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32"
 
@@ -37,6 +40,10 @@ case ${1:-} in
 import)
     [ $# = 2 ] || usage
     exec "$programs/ImportWindows" "$2"
+    ;;
+rebuild-qt)
+    shift
+    exec "$programs/RebuildQtParts" "$@"
     ;;
 boot-screen)
     case ${2:-} in

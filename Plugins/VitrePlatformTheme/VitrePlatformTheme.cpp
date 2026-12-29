@@ -1,132 +1,79 @@
 // SPDX-License-Identifier: BSD-2-Clause
-#include "FileDialogHelper.h"
+// The plugin that Qt loads. What needs private headers of Qt is in LibVitreQtParts/PlatformTheme.cpp,
+// except for the class of the plugin itself, which is small and has always been the same.
+#include "FileDialogSource.h"
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreQtParts/QtParts.h>
 #include <LibVitreQtTheme/QtTheme.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 
+#include <QApplication>
 #include <QIcon>
-#include <QVariant>
-#include <qpa/qplatformtheme.h>
 #include <qpa/qplatformthemeplugin.h>
-#include <qpa/qplatformsystemtrayicon.h>
-#include <qpa/qwindowsysteminterface.h>
-#include <QtGui/private/qgenericunixtheme_p.h>
 
 #include <memory>
 
 namespace Vitre {
 
-class PlatformTheme final : public QObject, public QPlatformTheme {
+class OwnPlatformSource final : public QObject, public PlatformSource {
     Q_OBJECT
 public:
-    PlatformTheme()
+    OwnPlatformSource()
     {
         auto& watcher = ThemeWatcher::Instance();
         watcher.SetHasPlatformTheme(true);
         Load();
         connect(&watcher, &ThemeWatcher::Changed, this, [this] {
             Load();
-            QWindowSystemInterface::handleThemeChange();
+            if (changed)
+                changed();
         });
         watcher.Start();
     }
 
-    ~PlatformTheme() override { ThemeWatcher::Instance().SetHasPlatformTheme(false); }
+    ~OwnPlatformSource() override { ThemeWatcher::Instance().SetHasPlatformTheme(false); }
 
-    QPalette const* palette(Palette type) const override
+    QPalette const& Palette(Colors colors) const override { return colors == Colors::ToolTip ? m_toolTipPalette : colors == Colors::Menu ? m_menuPalette : m_palette; }
+    QFont const& Font(Letters letters) const override
     {
-        switch (type) {
-        case SystemPalette:
-            return &m_palette;
-        case ToolTipPalette:
-            return &m_toolTipPalette;
-        case MenuPalette:
-            return &m_menuPalette;
-        default:
-            return nullptr; // same as the system palette
+        switch (letters) {
+        case Letters::Title:
+            return *m_titleFont;
+        case Letters::Menu:
+            return *m_menuFont;
+        case Letters::Fixed:
+            return *m_fixedFont;
+        case Letters::System:
+            break;
         }
+        return *m_font;
     }
-
-    QFont const* font(Font type) const override
+    bool IsDark() const override { return ThemeWatcher::Instance().Current().IsDark(); }
+    QStringList StyleNames() const override { return { QStringLiteral("vitre32"), QStringLiteral("windows") }; }
+    QString IconTheme() const override { return QString::fromStdString(XdgPaths::IconTheme()); }
+    QStringList IconPaths(QStringList const& usual) const override
     {
-        switch (type) {
-        case SystemFont:
-        case TipLabelFont: // else Qt loses the settings that keep it sharp
-            return m_font.get();
-        case TitleBarFont:
-        case MdiSubWindowTitleFont:
-        case DockWidgetTitleFont:
-            return m_titleFont.get();
-        case MenuFont:
-        case MenuBarFont:
-        case MenuItemFont:
-            return m_menuFont.get();
-        case FixedFont:
-            return m_fixedFont.get();
-        default:
-            return nullptr;
-        }
+        auto paths = usual;
+        for (auto const& dir : XdgPaths::ResourceDirs())
+            paths << QString::fromStdString((dir / "Icons").string());
+        for (auto const& dir : XdgPaths::DataDirs())
+            paths << QString::fromStdString((dir / "icons").string());
+        paths.prepend(QString::fromStdString((XdgPaths::DataHome() / "icons").string()));
+        paths.removeDuplicates();
+        // A newer import has icons for newer programs, but only becomes the theme with the
+        // next session. Until then, it is asked last.
+        auto const theme = XdgPaths::IconTheme();
+        auto const prepared = XdgPaths::DataHome() / "Vitre32/NextImport" / XdgPaths::Edition() / "Icons" / theme;
+        QIcon::setFallbackSearchPaths({ QString::fromStdString((prepared / "48x48").string()), QString::fromStdString((prepared / "32x32").string()) });
+        return paths;
     }
-
-    // Qt's own implementation of tray icons over D-Bus. Null without a tray.
-    QPlatformSystemTrayIcon* createPlatformSystemTrayIcon() const override
-    {
-        if (!m_generic)
-            m_generic = std::make_unique<QGenericUnixTheme>();
-        return m_generic->createPlatformSystemTrayIcon();
-    }
-
-    bool usePlatformNativeDialog(DialogType type) const override { return type == FileDialog && FileDialogHelper::IsPossible(); }
-    QPlatformDialogHelper* createPlatformDialogHelper(DialogType type) const override
-    {
-        return usePlatformNativeDialog(type) ? new FileDialogHelper : nullptr;
-    }
-
-    Qt::ColorScheme colorScheme() const override
-    {
-        return ThemeWatcher::Instance().Current().IsDark() ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light;
-    }
-
-    QVariant themeHint(ThemeHint hint) const override
-    {
-        switch (hint) {
-        case StyleNames:
-            return QStringList { QStringLiteral("vitre32"), QStringLiteral("windows") };
-        case SystemIconThemeName:
-            return QString::fromStdString(XdgPaths::IconTheme());
-        case SystemIconFallbackThemeName:
-            return QStringLiteral("Adwaita");
-        case IconThemeSearchPaths: {
-            auto paths = QPlatformTheme::themeHint(hint).toStringList();
-            for (auto const& dir : XdgPaths::ResourceDirs())
-                paths << QString::fromStdString((dir / "Icons").string());
-            for (auto const& dir : XdgPaths::DataDirs())
-                paths << QString::fromStdString((dir / "icons").string());
-            paths.prepend(QString::fromStdString((XdgPaths::DataHome() / "icons").string()));
-            paths.removeDuplicates();
-            // A newer import has icons for newer programs, but only becomes the theme with the
-            // next session. Until then, it is asked last.
-            auto const theme = XdgPaths::IconTheme();
-            auto const prepared = XdgPaths::DataHome() / "Vitre32/NextImport" / XdgPaths::Edition() / "Icons" / theme;
-            QIcon::setFallbackSearchPaths({ QString::fromStdString((prepared / "48x48").string()), QString::fromStdString((prepared / "32x32").string()) });
-            return paths;
-        }
-        case ToolBarIconSize:
-            return 16;
-        case DialogButtonBoxButtonsHaveIcons:
-            return false;
-        case MouseDoubleClickInterval:
-            return m_doubleClickTime;
-        case CursorFlashTime:
-            return m_cursorBlink;
-        case UiEffects:
-            return 0; // no fades or slides
-        default:
-            return QPlatformTheme::themeHint(hint);
-        }
-    }
+    int DoubleClickTime() const override { return m_doubleClickTime; }
+    int CursorBlink() const override { return m_cursorBlink; }
+    // Programs without Qt Widgets can't have it.
+    bool HasFileDialog() const override { return qobject_cast<QApplication*>(qApp); }
+    std::unique_ptr<FileDialogSource> MakeFileDialog(FileDialogRequest const& request) override { return MakeOwnFileDialog(request); }
 
 private:
     void Load()
@@ -155,7 +102,6 @@ private:
     std::unique_ptr<QFont> m_titleFont;
     std::unique_ptr<QFont> m_menuFont;
     std::unique_ptr<QFont> m_fixedFont;
-    mutable std::unique_ptr<QGenericUnixTheme> m_generic;
 };
 
 class PlatformThemePlugin final : public QPlatformThemePlugin {
@@ -164,7 +110,14 @@ class PlatformThemePlugin final : public QPlatformThemePlugin {
 public:
     QPlatformTheme* create(QString const& key, QStringList const&) override
     {
-        return key.compare(QLatin1String("vitre32"), Qt::CaseInsensitive) == 0 ? new PlatformTheme : nullptr;
+        if (key.compare(QLatin1String("vitre32"), Qt::CaseInsensitive) != 0)
+            return nullptr;
+        // Without one that fits this Qt, the program has Qt's own look, but it runs.
+        auto* make = reinterpret_cast<QPlatformTheme* (*)(std::unique_ptr<PlatformSource>*)>(QtParts::Find(QtParts::PlatformTheme, "VitrePlatformTheme"));
+        if (!make)
+            return nullptr;
+        std::unique_ptr<PlatformSource> source = std::make_unique<OwnPlatformSource>();
+        return make(&source);
     }
 };
 

@@ -377,6 +377,13 @@ add_test(NAME TestXwayland
 set_tests_properties(TestXwayland PROPERTIES TIMEOUT 90 SKIP_RETURN_CODE 77
     ENVIRONMENT "VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;VITRE_TEST_TABLET=late-tablet")
 
+# As after an update of Qt: nothing fits, until RebuildQtParts has built it
+add_test(NAME TestQtParts
+    COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/QtParts/TestQtParts.sh" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}" "${CMAKE_CURRENT_SOURCE_DIR}/WindowServer/RunHeadless.sh"
+        "${PROJECT_SOURCE_DIR}/Libraries/LibVitreQtParts" "${PROJECT_BINARY_DIR}/Libraries/LibVitreQtParts/VitreQtPanelsProtocols")
+set_tests_properties(TestQtParts PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77
+    ENVIRONMENT "VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins;QT_QPA_PLATFORM=wayland;QT_QPA_PLATFORMTHEME=vitre32;QT_FORCE_STDERR_LOGGING=1")
+
 find_program(PYTHON3 python3)
 if(PYTHON3)
     add_test(NAME TestPolkitAgent

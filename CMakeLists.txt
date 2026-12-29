@@ -45,6 +45,7 @@ foreach(component
         Libraries/LibVitreExt
         Libraries/LibVitreVT
         Libraries/LibVitreQtTheme
+        Libraries/LibVitreQtParts
         Plugins/VitreStyle
         Plugins/VitrePlatformTheme
         Libraries/LibVitreShell
@@ -88,6 +89,7 @@ foreach(component
         Applications/Notepad
         Applications/WordPad
         Applications/PackageManager
+        Applications/QtUpdate
         Applications/Paint
         Applications/Setup
         Applications/Shot

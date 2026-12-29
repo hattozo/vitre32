@@ -25,7 +25,7 @@ optdepends=('wine: programs for Windows'
     'ntfs-3g: repairing, formatting and resizing drives of Windows'
     'dosfstools: formatting drives with FAT'
     'exfatprogs: formatting drives with exFAT'
-    'base-devel: packages of the AUR in the Package Manager'
+    'base-devel: packages of the AUR in the Package Manager, and fitting Vitre32 to a newer Qt'
     'git: packages of the AUR in the Package Manager'
     'networkmanager: wireless networks'
     'ddcutil: the brightness of monitors'
@@ -51,4 +51,5 @@ package() {
     DESTDIR="$pkgdir" cmake --install build
     install -Dm644 vitre32/LICENSE -t "$pkgdir/usr/share/licenses/$pkgname"
     cp -r vitre32/Licenses/. "$pkgdir/usr/share/licenses/$pkgname"
+    install -Dm644 vitre32/Ports/Arch/vitre32-qt.hook -t "$pkgdir/usr/share/libalpm/hooks"
 }

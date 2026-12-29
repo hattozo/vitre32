@@ -1,0 +1,91 @@
+#!/bin/sh
+# SPDX-License-Identifier: BSD-2-Clause
+# Builds the two parts of Vitre32 that only fit one version of Qt for the one that is installed
+# now, in some ten seconds: for all users as root, and otherwise for the one who runs it.
+#   RebuildQtParts            does it if it is needed
+#   RebuildQtParts --force    does it in any case
+#   RebuildQtParts --check    tells whether it is needed: 0 if it isn't
+set -eu
+programs="@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32"
+sources=${VITRE_QT_PARTS_SOURCES:-@VITRE_QT_PARTS_SOURCES@}
+interface=@VITRE_QT_INTERFACE@
+
+fail() {
+    echo "RebuildQtParts: $*" >&2
+    exit 1
+}
+
+# "6.12.1 ready" or "6.12.1 missing"
+look() { "${VITRE_SESSION_MANAGER:-$programs/SessionManager}" --look-at-qt; }
+
+state=$(look) || fail "Qt 6 was not found"
+version=${state%% *}
+case ${1:-} in
+--check) [ "${state#* }" = ready ] && exit 0 || exit 1 ;;
+--force) ;;
+"") if [ "${state#* }" = ready ]; then
+    echo "Vitre32 fits Qt $version."
+    exit 0
+fi ;;
+*) fail "unknown option $1" ;;
+esac
+
+compiler=${CXX:-}
+for name in c++ g++ clang++; do
+    [ -n "$compiler" ] || ! command -v $name >/dev/null || compiler=$name
+done
+[ -n "$compiler" ] || fail "no C++ compiler is installed (the package gcc)"
+command -v pkg-config >/dev/null || fail "pkg-config is not installed (the package pkgconf)"
+pkg-config --exists wayland-client || fail "the headers of Wayland are not installed"
+qtpaths=
+for name in qtpaths6 qtpaths /usr/lib/qt6/bin/qtpaths /usr/lib64/qt6/bin/qtpaths; do
+    if [ -z "$qtpaths" ] && command -v "$name" >/dev/null; then
+        case $("$name" --qt-version 2>/dev/null) in 6.*) qtpaths=$name ;; esac
+    fi
+done
+[ -n "$qtpaths" ] || fail "the tools of Qt 6 are not installed (qt6-base, or qt6-base-dev-tools)"
+[ "$("$qtpaths" --qt-version)" = "$version" ] || fail "Qt is $version, but its tools are $("$qtpaths" --qt-version)"
+headers=$("$qtpaths" --query QT_INSTALL_HEADERS)
+libraries=$("$qtpaths" --query QT_INSTALL_LIBS)
+[ -d "$headers/QtGui/$version/QtGui/private" ] || fail "the private headers of Qt are not installed (qt6-base-private-dev or qt6-qtbase-private-devel)"
+[ -d "$headers/QtWaylandClient/$version/QtWaylandClient/private" ] || fail "the private headers of Qt's Wayland are not installed (qt6-wayland-private-dev or qt6-qtwayland-devel)"
+
+if [ "$(id -u)" = 0 ]; then
+    target=/var/lib/Vitre32/QtParts
+else
+    target=${XDG_DATA_HOME:-$HOME/.local/share}/Vitre32/QtParts
+fi
+target=${VITRE_TEST_QT_PARTS:-$target}
+mkdir -p "$target"
+work=$(mktemp -d "$target/.new-XXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' INT TERM HUP
+
+set -- -O2 -fPIC -fvisibility=hidden -w -I"$sources" -I"$headers" "-DVITRE_QT_INTERFACE=$interface" -DQT_NO_DEBUG
+for module in QtCore QtGui QtWidgets QtWaylandGlobal QtWaylandClient; do
+    set -- "$@" "-I$headers/$module" "-I$headers/$module/$version" "-I$headers/$module/$version/$module"
+done
+# shellcheck disable=SC2046 # several words
+set -- "$@" $(pkg-config --cflags wayland-client)
+
+echo "Building Vitre32's parts for Qt $version..."
+for name in wlr-layer-shell-unstable-v1 ext-session-lock-v1 xdg-shell; do
+    "$compiler" -x c "$@" -c "$sources/$name-protocol.c" -o "$work/$name.o"
+done
+"$compiler" -std=c++20 "$@" -shared "$sources/Panels.cpp" "$work"/*.o -o "$work/Panels.so" \
+    -L"$libraries" -lQt6WaylandClient -lQt6Widgets -lQt6Gui -lQt6Core $(pkg-config --libs wayland-client) &
+panels=$!
+"$compiler" -std=c++20 "$@" -shared "$sources/PlatformTheme.cpp" -o "$work/PlatformTheme.so" \
+    -L"$libraries" -lQt6Gui -lQt6Core || { wait; fail "Qt has changed too much for this version of Vitre32: look for a newer one"; }
+wait $panels || fail "Qt has changed too much for this version of Vitre32: look for a newer one"
+rm -f "$work"/*.o
+chmod 755 "$work"
+
+# All at once. Those for other versions of Qt are of no use any more.
+rm -rf "${target:?}/$version-$interface"
+mv "$work" "$target/$version-$interface"
+for old in "$target"/*-*; do
+    [ "$old" = "$target/$version-$interface" ] || rm -rf "$old"
+done
+[ "$(look)" = "$version ready" ] || fail "that didn't help: Vitre32 still doesn't fit Qt $version"
+echo "Vitre32 fits Qt $version now. It counts from the next logon."

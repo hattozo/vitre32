@@ -79,6 +79,13 @@ vitre32 kernel-messages hide
 ```
 This adds the option `quiet` to the settings of systemd-boot or GRUB, and leaves fallback entries alone. With another boot loader, add it there yourself. All of this is also in the wizard and in the Control Panel, under Boot Screen. If you ever want to see the text, add `vitre32.boot=0` there for one start.
 
+### After an update of Qt
+Two small parts of Vitre32 only fit the version of Qt that they were built with. On Arch Linux they are built again with each update of Qt, if there is a C++ compiler (`sudo pacman -S --needed base-devel`). Otherwise, Vitre32 notices it when you log on and offers to do that, which takes a few seconds. You can also do it yourself, for example from a text console:
+
+```sh
+sudo vitre32 rebuild-qt
+```
+
 ### If something goes wrong
 - **The login screen doesn't work:** press Ctrl+Alt+F2, log on there, type `vitre32 login-screen off` and restart.
 - **The computer hangs at the boot screen:** after 90 seconds it shows the text console, which says why. `vitre32.boot=0` at the kernel leaves the boot screen out.

@@ -1,0 +1,10 @@
+# After an update of Qt, Vitre32 builds the two parts that only fit one version of it.
+[Trigger]
+Operation = Upgrade
+Type = Package
+Target = qt6-base
+
+[Action]
+Description = Fitting Vitre32 to the new Qt...
+When = PostTransaction
+Exec = /usr/bin/vitre32 rebuild-qt

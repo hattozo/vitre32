@@ -382,7 +382,10 @@ TEST(ManyDragsAllMove)
     client.Button(BTN_RIGHT, true);
     for (int i = 0; i < 50; ++i)
         client.MovePointerBy(1, 0);
-    CHECK(client.WaitFor([&] { return PlaceIn(x11, window) == 150; }));
+    bool const isThere = client.WaitFor([&] { return PlaceIn(x11, window) == 150; });
+    if (!isThere)
+        std::cerr << "at " << PlaceIn(x11, window) << " instead of 150\n";
+    CHECK(isThere);
     client.Button(BTN_RIGHT, false);
 }
 

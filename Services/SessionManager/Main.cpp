@@ -12,6 +12,7 @@
 #include <LibVitreCore/NextSession.h>
 #include <LibVitreCore/Sound.h>
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreQtParts/QtParts.h>
 #include <LibVitreFont/FontSettings.h>
 
 #include <algorithm>
@@ -341,6 +342,20 @@ int RunComponents(char const* self)
     ::sigaction(SIGINT, &action, nullptr);
     ::sigaction(SIGHUP, &action, nullptr);
 
+    // Without panels, the session would end at once, again and again.
+    if (!IsSet("VITRE_SKIP_SETUP") && !QtParts::Look().isReady) {
+        pid_t const update = Start({ programs / "QtUpdate" });
+        int status = 0;
+        while (update > 0 && ::waitpid(update, &status, 0) < 0 && errno == EINTR) {
+            if (s_stop) {
+                ::kill(update, SIGTERM);
+                return 0;
+            }
+        }
+        if (!QtParts::Look().isReady)
+            return 1;
+    }
+
     // Before anything that it changes the look of.
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile());
     if (!IsSet("VITRE_SKIP_SETUP") && !(settings && settings->GetBool("Setup", "Done").value_or(false))) {
@@ -488,6 +503,14 @@ int main(int argc, char** argv)
     std::vector<std::string> const arguments(argv + 1, argv + argc);
     if (arguments == std::vector<std::string> { "--components" })
         return RunComponents(argv[0]);
+    // For RebuildQtParts
+    if (arguments == std::vector<std::string> { "--look-at-qt" }) {
+        auto const state = QtParts::Look();
+        if (state.qtVersion.empty())
+            return 1;
+        std::cout << state.qtVersion << (state.isReady ? " ready\n" : " missing\n");
+        return 0;
+    }
     if (!arguments.empty() && arguments[0] == "--help") {
         std::cout << "Usage: SessionManager [WindowServer options]\n\nStarts the Vitre32 desktop.\n";
         return 0;

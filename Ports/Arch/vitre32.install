@@ -17,3 +17,6 @@ to a text console and type: vitre32
 A wizard asks for everything else. For Vitre32's own login screen: vitre32 login-screen on
 END
 }
+
+# Not a file of the package
+post_remove() { rm -rf /var/lib/Vitre32/QtParts; }

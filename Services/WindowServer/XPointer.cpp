@@ -52,8 +52,12 @@ XPointer::XPointer(wl_event_loop* loop, wlr_seat* seat, char const* display, std
     xcb_record_client_spec_t const all = XCB_RECORD_CS_ALL_CLIENTS;
     xcb_record_range_t range {};
     range.core_requests = { XCB_WARP_POINTER, XCB_WARP_POINTER };
-    xcb_record_create_context(m_connection, m_context, 0, 1, 1, &all, &range);
-    xcb_flush(m_connection);
+    std::free(xcb_request_check(m_connection, xcb_record_create_context_checked(m_connection, m_context, 0, 1, 1, &all, &range)));
+    // For as long as there is X, and ignored while no button is held. It can only be turned off from
+    // the other connection, and when that came first, X never read again what this one sends, until
+    // the compositor waited for it for ever.
+    m_recording = xcb_record_enable_context(m_recorder, m_context).sequence;
+    xcb_flush(m_recorder);
     m_recorderSource = wl_event_loop_add_fd(loop, xcb_get_file_descriptor(m_recorder), WL_EVENT_READABLE, [](int, std::uint32_t, void* data) {
         static_cast<XPointer*>(data)->ReadRequests();
         return 0; }, this);
@@ -65,21 +69,6 @@ void XPointer::Close(xcb_connection_t*& connection, wl_event_source*& source)
         wl_event_source_remove(std::exchange(source, nullptr));
     if (connection)
         xcb_disconnect(std::exchange(connection, nullptr));
-}
-
-// Only while a button is held in a window of X11
-void XPointer::Watch(bool isWanted)
-{
-    if (!m_recorder || !m_connection || isWanted == (m_recording != 0))
-        return;
-    if (isWanted) {
-        m_recording = xcb_record_enable_context(m_recorder, m_context).sequence;
-        xcb_flush(m_recorder);
-    } else {
-        xcb_record_disable_context(m_connection, m_context);
-        xcb_flush(m_connection);
-        xcb_discard_reply(m_recorder, std::exchange(m_recording, 0));
-    }
 }
 
 void XPointer::ReadRequests()
@@ -104,13 +93,15 @@ void XPointer::ReadRequests()
             std::memcpy(&request, bytes + at, sizeof request);
             if (request.major_opcode != XCB_WARP_POINTER)
                 break;
+            if (!m_window)
+                continue;
             if (request.dst_window == m_window)
                 m_putBack = Place { m_origin.x + request.dst_x, m_origin.y + request.dst_y };
             else if (request.dst_window == m_root)
                 m_putBack = Place { double(request.dst_x), double(request.dst_y) };
             else
                 continue;
-            m_isHeld = m_isHeld || m_window; // from now on, each move waits
+            m_isHeld = true; // from now on, each move waits
         }
         std::free(reply);
     }
@@ -160,6 +151,7 @@ void XPointer::Begin(std::uint32_t window)
     // answer that arrives then, and all moves would wait for it for ever.
     if (m_question)
         xcb_discard_reply(m_connection, std::exchange(m_question, 0));
+    ReadRequests(); // those before count for nothing
     m_window = window;
     m_isHeld = false;
     m_quiet = 0;
@@ -168,7 +160,6 @@ void XPointer::Begin(std::uint32_t window)
     m_putBack.reset();
     m_lastMove = m_correction = {};
     m_told = { std::floor(m_seat->pointer_state.sx), std::floor(m_seat->pointer_state.sy) };
-    Watch(window != 0);
 }
 
 XPointer::Place XPointer::Rest() const

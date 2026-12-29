@@ -1,34 +1,11 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-#include <QMargins>
-#include <QPoint>
-#include <QPointer>
-#include <QScreen>
-#include <QString>
+#include <LibVitreQtParts/PanelCalls.h>
 
-#include <functional>
 #include <map>
 
-class QWidget;
-struct ext_session_lock_v1;
-struct wl_proxy;
-struct wl_surface;
-
 namespace Vitre {
-
-struct LayerOptions {
-    enum class Layer { Background, Bottom, Top, Overlay } layer { Layer::Top };
-    enum class Keyboard { None, Exclusive, OnDemand } keyboard { Keyboard::None };
-    Qt::Edges anchors {};    // stretched between opposite edges
-    int exclusiveZone { 0 }; // space that windows leave free; -1 ignores panels
-    QPoint place;            // on its screen, if the anchors are the top and the left edge
-    QPointer<QScreen> screen; // null: the compositor chooses
-    QString name;
-    // The compositor closed the surface, usually because its screen is gone.
-    // The widget is of no use any more, but must not be deleted from here.
-    std::function<void()> closed;
-};
 
 // Makes a top-level widget a part of the desktop, such as a panel. Call it
 // before the widget is shown. Returns false if the compositor can't do it.
