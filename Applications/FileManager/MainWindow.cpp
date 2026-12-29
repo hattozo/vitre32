@@ -211,8 +211,12 @@ MainWindow::MainWindow(QString const& path, bool withFolders)
     if (auto const folders = ConfigFile::Load(FoldersFile())) {
         auto const section = SizeSection();
         QSize const last(folders->GetInt(section, "Width").value_or(0), folders->GetInt(section, "Height").value_or(0));
-        if (last.width() >= 200 && last.height() >= 150)
-            resize(last.boundedTo(screen()->availableSize()));
+        auto const whole = screen()->availableSize();
+        // One that fills the screen without being maximized is from an older version,
+        // which mistook the one for the other.
+        if (last.width() >= 200 && last.height() >= 150 && (last.width() < whole.width() - 24 || last.height() < whole.height() - 100))
+            resize(last.boundedTo(whole));
+        m_plainSize = size();
         if (folders->GetBool(section, "Maximized").value_or(false))
             setWindowState(windowState() | Qt::WindowMaximized);
     }
@@ -2795,9 +2799,29 @@ void MainWindow::closeEvent(QCloseEvent* event)
 void MainWindow::resizeEvent(QResizeEvent* event)
 {
     QMainWindow::resizeEvent(event);
-    if (isVisible() && !isMaximized() && !isFullScreen())
+    // Qt tells of the new size before it tells that the window is maximized.
+    QTimer::singleShot(0, this, [this] {
+        if (!isVisible() || isMaximized() || isFullScreen() || m_isRestoring)
+            return;
+        // At the edge of the screen, by Snap, it only fills one half for now.
+        auto const whole = screen()->availableSize();
+        if (int const rest = whole.width() / 2 - width(); rest >= 0 && rest <= 20 && height() > whole.height() - 100)
+            return;
         m_plainSize = size();
+    });
     FitInfo();
+}
+
+void MainWindow::WindowStateChanged(Qt::WindowStates before)
+{
+    // Nobody else knows the size of a window that was maximized from the start.
+    if (!(before & Qt::WindowMaximized) || isMaximized() || isFullScreen() || isMinimized() || !m_plainSize.isValid())
+        return;
+    m_isRestoring = true;
+    QTimer::singleShot(0, this, [this] {
+        resize(m_plainSize);
+        QTimer::singleShot(0, this, [this] { m_isRestoring = false; });
+    });
 }
 
 void MainWindow::ShowCompanion(bool show)

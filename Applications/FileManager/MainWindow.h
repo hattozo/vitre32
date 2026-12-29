@@ -83,6 +83,8 @@ protected:
 
 private:
     QSize m_plainSize; // while it isn't maximized
+    bool m_isRestoring { false };
+    void WindowStateChanged(Qt::WindowStates before);
     // All tabs share the views. This is what differs.
     struct Tab {
         QString path;

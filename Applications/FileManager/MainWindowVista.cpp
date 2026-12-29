@@ -757,6 +757,8 @@ void MainWindow::UpdateDetails()
 void MainWindow::changeEvent(QEvent* event)
 {
     QMainWindow::changeEvent(event);
+    if (event->type() == QEvent::WindowStateChange)
+        WindowStateChanged(static_cast<QWindowStateChangeEvent*>(event)->oldState());
     // The glass of a maximized window is another.
     if (event->type() == QEvent::WindowStateChange && m_navigation)
         m_navigation->update();
