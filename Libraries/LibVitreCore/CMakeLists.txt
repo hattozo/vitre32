@@ -8,6 +8,7 @@ add_library(LibVitreCore STATIC
     Log.cpp
     LogonMessage.cpp
     PortablePty.cpp
+    SafeMode.cpp
     Sound.cpp
     PenSettings.cpp
     ProcessList$<IF:$<PLATFORM_ID:Linux>,Linux,Ps>.cpp

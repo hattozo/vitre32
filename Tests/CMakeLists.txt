@@ -32,6 +32,7 @@ if(TARGET LogonManager)
     add_dependencies(TestLogonManager LogonManager)
 endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_test(NAME TestConfigureSystem COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/Login/TestConfigureSystem.sh" "${PROJECT_SOURCE_DIR}/Services/Login")
     add_test(NAME TestKernelMessages COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/Login/TestKernelMessages.sh" "${PROJECT_SOURCE_DIR}/Services/Login/KernelMessages")
 endif()
 if(TARGET BootScenes)
@@ -368,6 +369,10 @@ add_test(NAME TestShot
         $<TARGET_FILE:WindowServer> "${CMAKE_COMMAND}" -E env "VITRE_SHOT=$<TARGET_FILE:Shot>" $<TARGET_FILE:TestShot>)
 set_tests_properties(TestShot PROPERTIES TIMEOUT 60
     ENVIRONMENT "VITRE_TEST_SCREENS=2;VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res;QT_PLUGIN_PATH=${PROJECT_BINARY_DIR}/QtPlugins;QT_QPA_PLATFORM=wayland;QT_QPA_PLATFORMTHEME=vitre32;QT_FORCE_STDERR_LOGGING=1")
+
+vitre_add_test(TestStartupItems SOURCES Applets/TestStartupItems.cpp "${PROJECT_SOURCE_DIR}/Applications/Applets/StartupItems.cpp" LIBRARIES LibVitreCore Qt6::Test)
+target_include_directories(TestStartupItems PRIVATE "${PROJECT_SOURCE_DIR}/Applications/Applets")
+set_target_properties(TestStartupItems PROPERTIES AUTOMOC ON)
 
 # The Snipping Tool of Windows 7
 vitre_add_test_client(TestSnip Shot/TestSnip.cpp)

@@ -196,6 +196,10 @@ change_messages() {
     needed=$("$programs/KernelMessages" "$1") || return 1
     [ "$needed" != initramfs ] || make_initramfs
 }
+change_options() {
+    needed=$("$programs/KernelMessages" set "$@") || return 1
+    [ "$needed" != initramfs ] || make_initramfs
+}
 turn_boot_screen_off() {
     is_boot_on || return 0
     change_messages restore || true
@@ -236,7 +240,7 @@ kernel-messages)
 *) ;;
 esac
 case ${1:-} in
-enable | disable | update | boot-screen | kernel-messages | renew-boot-screen | make-initramfs) ;;
+enable | disable | update | boot-screen | kernel-messages | kernel-options | renew-boot-screen | make-initramfs) ;;
 *)
     echo "usage: SetUpLogin status | enable [IMPORT [SETTINGS]] | disable | update | boot-screen on|off|status [hide|show] | kernel-messages hide|show|status" >&2
     exit 2
@@ -252,6 +256,11 @@ make-initramfs)
 renew-boot-screen)
     renew_boot_screen
     exit 0
+    ;;
+kernel-options)
+    shift
+    change_options "$@" || fail "the settings of the boot loader could not be changed"
+    exit
     ;;
 kernel-messages)
     change_messages "$2" || fail "the settings of the boot loader could not be changed"

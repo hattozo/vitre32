@@ -192,6 +192,7 @@ public:
             { QT_TR_NOOP("Performance Monitor"), "performance-monitor", "utilities-system-monitor", "Console performance", QT_TR_NOOP("How busy it is") },
             { QT_TR_NOOP("Performance Options"), "performance-options", "utilities-system-monitor", "Applets performance", QT_TR_NOOP("Looks or speed") },
             { QT_TR_NOOP("Services"), "services-manager", "system-run", "Console services", QT_TR_NOOP("Programs in the background") },
+            { QT_TR_NOOP("System Configuration"), "system-configuration", "my-computer", "Applets msconfig", QT_TR_NOOP("What starts with the computer") },
             { QT_TR_NOOP("System Information"), "system-information", "my-computer", "Applets sysinfo", QT_TR_NOOP("All about this computer") },
             { QT_TR_NOOP("Task Scheduler"), "task-scheduler", "appointment-new", "Console tasks", QT_TR_NOOP("Programs at certain times") },
             { QT_TR_NOOP("Task Manager"), "utilities-system-monitor", "utilities-system-monitor", "SystemMonitor", QT_TR_NOOP("Programs that are running") },

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=System Configuration
+Comment=Perform advanced troubleshooting and system configuration.
+Exec=@VITRE_EXEC@ msconfig
+Icon=system-configuration
+Categories=System;Settings;
+StartupWMClass=org.vitre32.SystemConfiguration
+OnlyShowIn=Vitre32;
+X-Vitre32-Name-XP=System Configuration Utility

@@ -1,0 +1,51 @@
+#!/bin/sh
+# SPDX-License-Identifier: BSD-2-Clause
+# systemd runs this as the first thing at each start of the computer. If the kernel has the
+# option vitre32.safe (from System Configuration, or Windows Recovery), it leaves out all
+# services that were turned on beside the usual ones:
+#   vitre32.safe=minimal   also those for the network
+#   vitre32.safe=network
+#   vitre32.safe=shell     a text console instead of the login screen
+# Nothing is changed for good: what it writes is in memory. The login screen always stays, so
+# that everybody can turn this off again.
+#   SafeModeGenerator DIRECTORY EARLY-DIRECTORY LATE-DIRECTORY
+set -u
+root=${VITRE_TEST_ROOT:-}
+early=${2:-}
+[ -n "$early" ] || exit 0
+kind=
+for option in $(cat "$root/proc/cmdline" 2>/dev/null); do
+    case $option in vitre32.safe=*) kind=${option#*=} ;; esac
+done
+case $kind in minimal | network | shell) ;; *) exit 0 ;; esac
+
+for target in multi-user graphical default network-online sockets timers sleep; do
+    for unit in "$root/etc/systemd/system/$target.target.wants"/*; do
+        [ -L "$unit" ] || [ -e "$unit" ] || continue
+        name=${unit##*/}
+        case $name in
+        # The login screen, whichever it is, and what it stands on
+        display-manager.service | vitre32-* | sddm* | gdm* | lightdm* | greetd* | ly.service | ly@* | lxdm* | xdm* | plasmalogin* | getty@* | serial-getty@*) continue ;;
+        dbus* | polkit* | systemd-* | seatd* | elogind* | accounts-daemon* | remote-fs.target | machines.target | home.mount | *.mount | *.automount | *.swap) continue ;;
+        # Else nobody could log on
+        sssd* | nslcd* | winbind* | homed*) continue ;;
+        NetworkManager* | iwd* | wpa_supplicant* | dhcpcd* | connman* | netctl* | systemd-networkd* | systemd-resolved*) [ "$kind" != network ] || continue ;;
+        esac
+        ln -sf /dev/null "$early/$name"
+    done
+done
+if [ "$kind" = minimal ]; then
+    # Those begin with "systemd-", or come from elsewhere.
+    for name in systemd-networkd.service systemd-networkd.socket systemd-networkd-wait-online.service NetworkManager.service NetworkManager-wait-online.service iwd.service wpa_supplicant.service; do
+        ln -sf /dev/null "$early/$name"
+    done
+fi
+if [ "$kind" = shell ]; then
+    for directory in /usr/lib/systemd/system /lib/systemd/system; do
+        if [ -e "$root$directory/multi-user.target" ]; then
+            ln -sf "$directory/multi-user.target" "$early/default.target"
+            break
+        fi
+    done
+fi
+exit 0

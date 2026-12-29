@@ -8,7 +8,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 failures=0
 mkdir "$work/bin" "$work/bare"
-for name in sh sed grep cut head tail tr cat cmp mv rm chmod sync mkdir; do ln -s "$(command -v $name)" "$work/bare/$name"; done
+for name in sh sed grep cut head tail tr cat cmp mv rm chmod sync mkdir sort; do ln -s "$(command -v $name)" "$work/bare/$name"; done
 printf '#!/bin/sh\necho "$0 $*" >>"%s/calls"\n' "$work" >"$work/bin/grub-mkconfig"
 chmod +x "$work/bin/grub-mkconfig"
 
@@ -86,6 +86,50 @@ grub 'GRUB_CMDLINE_LINUX_DEFAULT=""' 'GRUB_CMDLINE_LINUX_DEFAULT="quiet"' quiet 
 grub "GRUB_CMDLINE_LINUX_DEFAULT='a b' # quiet, please" "GRUB_CMDLINE_LINUX_DEFAULT='a b quiet' # quiet, please" "a b quiet" "a b"
 grub 'GRUB_CMDLINE_LINUX_DEFAULT=splash' 'GRUB_CMDLINE_LINUX_DEFAULT="splash quiet"' "splash quiet" splash
 grub 'GRUB_CMDLINE_LINUX_DEFAULT=' 'GRUB_CMDLINE_LINUX_DEFAULT="quiet"' quiet ""
+
+# The options of System Configuration, in every kind of file
+begin
+loader "systemd-boot 257"
+printf 'title Linux\nlinux /a\noptions root=a rw quiet mem=foo nomodesetx xdebug vitre32.boot=01\n' >"$entry"
+cp "$entry" "$work/before"
+is "options: none" "$(run options)" ""
+run set vitre32.safe=minimal nomodeset maxcpus=2 mem=2048M
+is "options: entry" "$(grep ^options "$entry")" "options root=a rw quiet mem=foo nomodesetx xdebug vitre32.boot=01 vitre32.safe=minimal nomodeset maxcpus=2 mem=2048M"
+is "options: set" "$(run options | tr '\n' ' ')" "maxcpus=2 mem=2048M nomodeset vitre32.safe=minimal "
+run set vitre32.safe=network debug
+is "options: others" "$(run options | tr '\n' ' ')" "debug vitre32.safe=network "
+run set
+cmp "$work/before" "$entry" || failures=$((failures + 1))
+for bad in init=/bin/sh 'debug init=/bin/sh' maxcpus=0 maxcpus=2x mem=5 vitre32.safe=x quiet root=b 'mem=1M
+x'; do
+    run set debug "$bad" && failures=$((failures + 1))
+    cmp "$work/before" "$entry" || failures=$((failures + 1))
+done
+is "options: grub" "$(begin; : >"$root/boot/grub/grub.cfg"; printf 'GRUB_TIMEOUT=5\nGRUB_CMDLINE_LINUX_DEFAULT="a quiet" # debug\n' >"$root/etc/default/grub"; run set vitre32.safe=shell systemd.show_status=1; run options | tr '\n' ' '; sed -n 2p "$root/etc/default/grub"; run set; sed -n 2p "$root/etc/default/grub"; grep -c . "$work/calls")" 'systemd.show_status=1 vitre32.safe=shell GRUB_CMDLINE_LINUX_DEFAULT="a quiet vitre32.safe=shell systemd.show_status=1" # debug
+GRUB_CMDLINE_LINUX_DEFAULT="a quiet" # debug
+2'
+begin
+loader "systemd-boot 257"
+printf 'root=a\n' >"$root/etc/kernel/cmdline"
+is "options: unified" "$(run set debug)" initramfs
+is "options: unified file" "$(cat "$root/etc/kernel/cmdline")" "root=a debug"
+
+# How long the menu waits
+begin
+loader "systemd-boot 257"
+printf 'default linux.conf\ntimeout 3\nconsole-mode max' >"$root/boot/loader/loader.conf"
+is "timeout" "$(run timeout)" 3
+run timeout 10
+is "timeout: set" "$(tr '\n' ';' <"$root/boot/loader/loader.conf")" "default linux.conf;timeout 10;console-mode max"
+run timeout 5x && failures=$((failures + 1))
+printf 'default linux.conf' >"$root/boot/loader/loader.conf"
+run timeout 0
+is "timeout: new" "$(tr '\n' ';' <"$root/boot/loader/loader.conf")" "default linux.conf;timeout 0;"
+begin
+: >"$root/boot/grub/grub.cfg"
+printf 'GRUB_DEFAULT=0\nGRUB_TIMEOUT=5\nGRUB_TIMEOUT_STYLE=menu\n' >"$root/etc/default/grub"
+run timeout 8
+is "timeout: grub" "$(tr '\n' ';' <"$root/etc/default/grub")" "GRUB_DEFAULT=0;GRUB_TIMEOUT=8;GRUB_TIMEOUT_STYLE=menu;"
 
 # One that is not known is left alone.
 begin

@@ -7,11 +7,16 @@
 #   KernelMessages [--root DIRECTORY] hide     as root
 #   KernelMessages [--root DIRECTORY] show     as root
 #   KernelMessages [--root DIRECTORY] restore  as root; "show", but only if "hide" did it
+#   KernelMessages [--root DIRECTORY] options  those of System Configuration (see "known"
+#                                              below) that are set, one in each line
+#   KernelMessages [--root DIRECTORY] set [OPTION]...  as root; these, and none of the others
+#   KernelMessages [--root DIRECTORY] timeout [SECONDS]  how long the menu of the boot loader
+#                                              waits, or sets it, as root
 # It prints "initramfs" if that has to be made anew for it, as the options are in one file
 # with it (a "unified kernel image"). --root is for tests.
 #
-# A mistake here can keep a computer from starting. So nothing but this one word is ever
-# added or removed, a file is only replaced by a complete one, and an entry with "fallback"
+# A mistake here can keep a computer from starting. So nothing but one of these words is ever
+# added or removed at a time, a file is only replaced by a complete one, and an entry with "fallback"
 # in its name stays as it is.
 set -eu
 root=
@@ -22,6 +27,20 @@ fi
 mark=$root/var/lib/Vitre32/HiddenMessages # there if it was us
 grub=$root/etc/default/grub
 cmdline=$root/etc/kernel/cmdline
+
+# The words that System Configuration may add and take away
+is_known() {
+    case $1 in
+    vitre32.safe=minimal | vitre32.safe=network | vitre32.safe=shell | vitre32.boot=0 | vitre32.recovery=0 | nomodeset | debug | systemd.log_level=debug | systemd.show_status=1) return 0 ;;
+    maxcpus=[1-9]* | mem=[1-9]*M)
+        number=${1#*=}
+        case ${number%M} in *[!0-9]* | ??????????*) return 1 ;; esac
+        return 0
+        ;;
+    esac
+    return 1
+}
+known='vitre32\.safe=[a-z]+|vitre32\.boot=0|vitre32\.recovery=0|nomodeset|debug|systemd\.log_level=debug|systemd\.show_status=1|maxcpus=[0-9]+|mem=[0-9]+M'
 
 fail() {
     echo "KernelMessages: $*" >&2
@@ -79,32 +98,34 @@ files() {
     fi
 }
 
-# What a file would be with the word, or without it
+# What a file would be with a word, or without it: changed hide|show FILE [WORD]
 changed() {
-    word='(^|[[:space:]"'\''])quiet($|[[:space:]"'\''])'
+    name=${3:-quiet}
+    this=$(printf %s "$name" | sed 's/[.]/\\./g') # in an expression
+    word="(^|[[:space:]\"'])$this(\$|[[:space:]\"'])"
     case $2 in
     "$grub")
         line='^[[:space:]]*GRUB_CMDLINE_LINUX_DEFAULT='
         # Two in a row have only one space between them, hence the loop.
-        remove=':a
-s/[[:space:]]+quiet(["'\''[:space:]]|$)/\1/
+        remove=":a
+s/[[:space:]]+$this([\"'[:space:]]|\$)/\\1/
 ta
-s/(["'\''=])quiet([[:space:]]+|(["'\''])|$)/\1\3/
-ta'
+s/([\"'=])$this([[:space:]]+|([\"'])|\$)/\\1\\3/
+ta"
         ;;
     "$cmdline")
         line='^[^#]'
-        remove=':a
-s/(^|[[:space:]])quiet([[:space:]]+|$)/\1/
+        remove=":a
+s/(^|[[:space:]])$this([[:space:]]+|\$)/\\1/
 ta
-s/[[:space:]]+$//'
+s/[[:space:]]+\$//"
         ;;
     *)
         line='^options[[:space:]]'
-        remove=':a
-s/([[:space:]])quiet([[:space:]]+|$)/\1/
+        remove=":a
+s/([[:space:]])$this([[:space:]]+|\$)/\\1/
 ta
-s/[[:space:]]+$//'
+s/[[:space:]]+\$//"
         ;;
     esac
     if [ "$1" = show ]; then
@@ -123,33 +144,33 @@ $remove
         cat "$2"
         [ -z "$(tail -c 1 "$2")" ] || echo
         case $2 in
-        "$grub") echo 'GRUB_CMDLINE_LINUX_DEFAULT="quiet"' ;;
+        "$grub") echo "GRUB_CMDLINE_LINUX_DEFAULT=\"$name\"" ;;
         "$cmdline") return 0 ;;
-        *) echo 'options quiet' ;;
+        *) echo "options $name" ;;
         esac
         return
     fi
     if [ "$2" = "$grub" ]; then
         # "a b", 'a b', "" or a word without quotes, and perhaps a comment behind it
         sed -E "$number{
-s/=\"[[:space:]]*\"/=\"quiet\"/
+s/=\"[[:space:]]*\"/=\"$name\"/
 t
-s/='[[:space:]]*'/='quiet'/
+s/='[[:space:]]*'/='$name'/
 t
-s/=\"([^\"]*[^\"[:space:]])[[:space:]]*\"/=\"\1 quiet\"/
+s/=\"([^\"]*[^\"[:space:]])[[:space:]]*\"/=\"\1 $name\"/
 t
-s/='([^']*[^'[:space:]])[[:space:]]*'/='\1 quiet'/
+s/='([^']*[^'[:space:]])[[:space:]]*'/='\1 $name'/
 t
-s/=([^\"'[:space:]#]+)/=\"\1 quiet\"/
+s/=([^\"'[:space:]#]+)/=\"\1 $name\"/
 t
-s/=[[:space:]]*\$/=\"quiet\"/
+s/=[[:space:]]*\$/=\"$name\"/
 }" "$2"
     else
-        sed -E "${number}s/[[:space:]]*\$/ quiet/" "$2"
+        sed -E "${number}s/[[:space:]]*\$/ $name/" "$2"
     fi
 }
 
-has_word() { changed show "$1" | cmp -s - "$1" && return 1 || return 0; }
+has_word() { changed show "$1" "${2:-quiet}" | cmp -s - "$1" && return 1 || return 0; }
 
 status() {
     if [ "$(loader)" = grub ]; then
@@ -179,14 +200,16 @@ status() {
     }
 }
 
+# replace hide|show FILE [WORD]
 replace() {
-    changed "$1" "$2" >"$2.vitre32-new" || {
+    changed "$1" "$2" "${3:-quiet}" >"$2.vitre32-new" || {
         rm -f "$2.vitre32-new"
         fail "$2 could not be written"
     }
     # Whatever sed made of an unusual file, more than this one word may not differ.
-    before=$(tr -d "\"'[:space:]" <"$2" | sed 's/quiet//g')
-    after=$(tr -d "\"'[:space:]" <"$2.vitre32-new" | sed 's/quiet//g; s/GRUB_CMDLINE_LINUX_DEFAULT=$//; s/options$//')
+    this=$(printf %s "${3:-quiet}" | sed 's/[.]/\\./g')
+    before=$(tr -d "\"'[:space:]" <"$2" | sed "s/$this//g")
+    after=$(tr -d "\"'[:space:]" <"$2.vitre32-new" | sed "s/$this//g" | sed 's/GRUB_CMDLINE_LINUX_DEFAULT=$//; s/options$//')
     before=$(printf %s "$before" | sed 's/GRUB_CMDLINE_LINUX_DEFAULT=$//; s/options$//')
     if [ "$before" != "$after" ] || cmp -s "$2" "$2.vitre32-new"; then
         rm -f "$2.vitre32-new"
@@ -199,17 +222,9 @@ replace() {
     sync "${2%/*}"
 }
 
-change() {
+# After the settings were changed
+make_menu() {
     used=$(loader)
-    [ "$used" != unknown ] || fail "this boot loader is not known. Add the option \"quiet\" to those of the kernel yourself."
-    [ "$(status)" != "$2" ] || return 0
-    if [ "$used" = grub ] && has grubby; then
-        # Fedora keeps the options in several places, which its own program knows.
-        if [ "$1" = hide ]; then grubby --update-kernel=ALL --args=quiet >&2; else grubby --update-kernel=ALL --remove-args=quiet >&2; fi
-    fi
-    list=$(files)
-    [ -n "$list" ] || fail "no settings of the boot loader were found"
-    printf '%s\n' "$list" | while IFS= read -r file; do replace "$1" "$file"; done
     if [ "$used" = grub ]; then
         menu=$(grub_menu)
         if has grubby; then
@@ -228,8 +243,121 @@ change() {
     fi
 }
 
+change() {
+    used=$(loader)
+    [ "$used" != unknown ] || fail "this boot loader is not known. Add the option \"quiet\" to those of the kernel yourself."
+    [ "$(status)" != "$2" ] || return 0
+    if [ "$used" = grub ] && has grubby; then
+        # Fedora keeps the options in several places, which its own program knows.
+        if [ "$1" = hide ]; then grubby --update-kernel=ALL --args=quiet >&2; else grubby --update-kernel=ALL --remove-args=quiet >&2; fi
+    fi
+    list=$(files)
+    [ -n "$list" ] || fail "no settings of the boot loader were found"
+    printf '%s\n' "$list" | while IFS= read -r file; do replace "$1" "$file"; done
+    make_menu
+}
+
+options() {
+    [ "$(loader)" != unknown ] || fail "this boot loader is not known"
+    list=$(files)
+    if [ -z "$list" ]; then
+        # Users often may not read the entries, but this computer has started with one.
+        tr ' ' '\n' <"$root/proc/cmdline"
+    else
+        printf '%s\n' "$list" | while IFS= read -r file; do
+            case $file in
+            "$grub") sed -nE 's/^[[:space:]]*GRUB_CMDLINE_LINUX_DEFAULT=//p' "$file" | sed "s/[[:space:]]#.*//" ;;
+            "$cmdline") grep '^[^#]' "$file" ;;
+            *) sed -nE 's/^options[[:space:]]//p' "$file" ;;
+            esac
+        done | tr "\"' \t" '\n\n\n\n'
+    fi | grep -Ex "$known" | sort -u || true
+}
+
+set_options() {
+    for word in "$@"; do
+        is_known "$word" || fail "$word is no option of System Configuration"
+    done
+    [ "$(loader)" != unknown ] || fail "this boot loader is not known"
+    list=$(files)
+    [ -n "$list" ] || fail "no settings of the boot loader were found"
+    now=$(options)
+    is_changed=
+    for word in $now; do
+        stays=
+        for wanted in "$@"; do [ "$wanted" != "$word" ] || stays=1; done
+        [ -z "$stays" ] || continue
+        is_changed=1
+        if [ "$(loader)" = grub ] && has grubby; then grubby --update-kernel=ALL --remove-args="$word" >&2; fi
+        printf '%s\n' "$list" | while IFS= read -r file; do replace show "$file" "$word"; done
+    done
+    for word in "$@"; do
+        is_there=1
+        printf '%s\n' "$list" | { while IFS= read -r file; do has_word "$file" "$word" || exit 1; done; } || is_there=
+        [ -z "$is_there" ] || continue
+        is_changed=1
+        if [ "$(loader)" = grub ] && has grubby; then grubby --update-kernel=ALL --args="$word" >&2; fi
+        printf '%s\n' "$list" | while IFS= read -r file; do replace hide "$file" "$word"; done
+    done
+    [ -z "$is_changed" ] || make_menu
+}
+
+# In the settings of GRUB, or those of systemd-boot, beside the entries
+timeout_file() {
+    if [ "$(loader)" = grub ]; then
+        printf '%s\n' "$grub"
+        return
+    fi
+    for directory in "$root/boot" "$root/efi" "$root/boot/efi"; do
+        if [ -f "$directory/loader/loader.conf" ]; then
+            printf '%s\n' "$directory/loader/loader.conf"
+            return
+        fi
+    done
+}
+
+menu_timeout() {
+    file=$(timeout_file)
+    [ -n "$file" ] && [ -r "$file" ] || fail "the settings of the boot loader can't be read"
+    case $file in
+    "$grub") line='GRUB_TIMEOUT=' ;;
+    *) line='timeout ' ;;
+    esac
+    if [ $# = 0 ]; then
+        sed -nE "s/^${line% }[[:space:]\"']*([0-9]+).*/\1/p" "$file" | tail -n 1
+        return
+    fi
+    case $1 in '' | *[!0-9]* | ????*) fail "$1 is no number of seconds" ;; esac
+    [ "$(menu_timeout)" != "$1" ] || return 0
+    if grep -q "^${line% }" "$file"; then
+        sed -E "s/^${line% }.*/$line$1/" "$file" >"$file.vitre32-new"
+    else
+        cat "$file" >"$file.vitre32-new"
+        [ -z "$(tail -c 1 "$file")" ] || echo >>"$file.vitre32-new"
+        echo "$line$1" >>"$file.vitre32-new"
+    fi
+    # Nothing but that line may be another one.
+    if [ "$(grep -v "^${line% }" "$file")" != "$(grep -v "^${line% }" "$file.vitre32-new")" ]; then
+        rm -f "$file.vitre32-new"
+        fail "$file could not be changed"
+    fi
+    chmod --reference="$file" "$file.vitre32-new" 2>/dev/null || true
+    sync "$file.vitre32-new"
+    mv "$file.vitre32-new" "$file"
+    [ "$(loader)" != grub ] || make_menu
+}
+
 case ${1:-} in
 status) status ;;
+options) options ;;
+set)
+    shift
+    set_options "$@"
+    ;;
+timeout)
+    shift
+    menu_timeout "$@"
+    ;;
 hide)
     before=$(status)
     change hide hidden
@@ -248,7 +376,7 @@ restore)
     rm -f "$mark"
     ;;
 *)
-    sed -n 's/^#   /  /p' "$0" | sed -n '1,8p' >&2
+    sed -n 's/^#   /  /p' "$0" | sed -n '1,14p' >&2
     exit 2
     ;;
 esac

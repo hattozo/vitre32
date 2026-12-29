@@ -1,0 +1,51 @@
+#!/bin/sh
+# SPDX-License-Identifier: BSD-2-Clause
+# What System Configuration (msconfig) changes for the whole computer, as root, all with one
+# password. Each argument is one of these:
+#   "disable SERVICE..."     from the next start of the computer on
+#   "enable SERVICE..."
+#   "options [OPTION]..."    of the kernel, only those that KernelMessages knows
+#   "timeout SECONDS"        of the menu of the boot loader
+#   "default ENTRY"          of systemd-boot
+set -euf # no * may become names of files
+programs=${0%/*}
+
+fail() {
+    echo "ConfigureSystem: $*" >&2
+    exit 1
+}
+run() {
+    act=$1
+    shift
+    case $act in
+    disable | enable)
+        [ $# -gt 0 ] || return 0
+        for unit in "$@"; do
+            # Never an option of systemctl, nor a path
+            case $unit in
+            -* | */*) fail "\"$unit\" is no service" ;;
+            *.service | *.socket | *.timer) ;;
+            *) fail "\"$unit\" is no service" ;;
+            esac
+        done
+        systemctl "$act" -- "$@" >&2
+        ;;
+    options) "$programs/SetUpLogin" kernel-options "$@" ;;
+    timeout)
+        [ $# = 1 ] || fail "timeout needs a number"
+        "$programs/KernelMessages" timeout "$1"
+        ;;
+    default)
+        [ $# = 1 ] || fail "default needs an entry"
+        case $1 in -* | */*) fail "\"$1\" is no entry" ;; esac
+        bootctl set-default "$1" >&2
+        ;;
+    *) fail "unknown: $act" ;;
+    esac
+}
+
+[ $# -gt 0 ] || fail "nothing to do"
+for operation in "$@"; do
+    # shellcheck disable=SC2086 # its words
+    run $operation
+done

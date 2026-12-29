@@ -33,6 +33,7 @@ void ShowCleanup();
 void ShowCharacterMap();
 void ShowStickyNotes();
 void ShowSystemInformation();
+void ShowSystemConfiguration(); // msconfig
 void ShowGameControllers();
 void ShowMagnifier();
 void ShowPrinters();

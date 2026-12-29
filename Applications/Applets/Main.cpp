@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //   Applets keyboard | accessibility | power [schemes | meter] | regional | fonts [FILE] | users | network |
 //       mobility | defaults | desktop | performance | cleanup | charmap | notes | sysinfo | controllers |
-//       magnifier | printers | recorder | indexing | boot | security
+//       magnifier | printers | recorder | indexing | boot | security | msconfig [general | boot | services | startup | tools]
 #include "Widgets.h"
 
 #include <LibVitreExplorer/DialogFrame.h>
@@ -37,6 +37,7 @@ int main(int argc, char** argv)
         { "charmap", "CharacterMap", ShowCharacterMap },
         { "notes", "StickyNotes", ShowStickyNotes },
         { "sysinfo", "SystemInformation", ShowSystemInformation },
+        { "msconfig", "SystemConfiguration", ShowSystemConfiguration },
         { "controllers", "GameControllers", ShowGameControllers },
         { "magnifier", "Magnifier", ShowMagnifier },
         { "printers", "Printers", ShowPrinters },
@@ -59,6 +60,6 @@ int main(int argc, char** argv)
         applet.show();
         return app.exec();
     }
-    std::cerr << "usage: Applets keyboard | accessibility | power | regional | fonts [FILE] | users | network | mobility | defaults | desktop | performance | cleanup | charmap | notes | sysinfo | controllers | magnifier | printers | recorder | indexing | boot | security\n";
+    std::cerr << "usage: Applets keyboard | accessibility | power | regional | fonts [FILE] | users | network | mobility | defaults | desktop | performance | cleanup | charmap | notes | sysinfo | controllers | magnifier | printers | recorder | indexing | boot | security | msconfig\n";
     return 2;
 }

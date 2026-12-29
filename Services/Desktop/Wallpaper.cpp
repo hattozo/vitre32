@@ -3,11 +3,13 @@
 
 #include "DesktopMenu.h"
 
+#include <LibVitreCore/SafeMode.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/QtCanvas.h>
 #include <LibVitreQtTheme/ThemeWatcher.h>
 
 #include <QContextMenuEvent>
+#include <QCoreApplication>
 #include <QMenu>
 #include <QPainter>
 #include <QRandomGenerator>
@@ -121,8 +123,24 @@ void Wallpaper::Load()
 
 QColor Wallpaper::Color() const { return m_color.isValid() ? m_color : ToQColor(ThemeWatcher::Instance().Current()[ColorRole::Background]); }
 
+// Black, with "Safe Mode" in all corners, as in every version of Windows
+static void PaintSafeMode(QPainter& painter, QRect const& area)
+{
+    painter.fillRect(area, Qt::black);
+    painter.setPen(Qt::white);
+    auto const text = QCoreApplication::translate("Desktop", "Safe Mode");
+    auto const inside = area.adjusted(3, 2, -3, -2);
+    for (auto const corner : { Qt::AlignTop | Qt::AlignLeft, Qt::AlignTop | Qt::AlignRight, Qt::AlignBottom | Qt::AlignLeft, Qt::AlignBottom | Qt::AlignRight })
+        painter.drawText(inside, int(corner), text);
+    painter.drawText(inside, int(Qt::AlignTop | Qt::AlignHCenter), QStringLiteral("Vitre32 " VITRE_VERSION));
+}
+
 void Wallpaper::Paint(QPainter& painter, QRect const& area)
 {
+    if (CurrentSafeMode() != SafeMode::None) {
+        PaintSafeMode(painter, area);
+        return;
+    }
     m_shownIn = area.size();
     Draw(painter, area);
     if (m_before.isNull() || m_fade.state() != QAbstractAnimation::Running)
@@ -166,6 +184,7 @@ void WallpaperView::paintEvent(QPaintEvent*)
     QPainter painter(this);
     m_wallpaper.Paint(painter, rect());
 }
+
 
 void WallpaperView::contextMenuEvent(QContextMenuEvent* event)
 {

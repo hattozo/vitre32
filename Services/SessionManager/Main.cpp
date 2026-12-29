@@ -11,6 +11,7 @@
 #include <LibVitreCore/Log.h>
 #include <LibVitreCore/NextSession.h>
 #include <LibVitreCore/Sound.h>
+#include <LibVitreCore/SafeMode.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtParts/QtParts.h>
 #include <LibVitreFont/FontSettings.h>
@@ -389,7 +390,8 @@ int RunComponents(char const* self)
         components.push_back({ .program = "Portal", .firstArgument = "--take-over", .isSession = false });
     // For the searches of the start menu and Explorer. Before Windows Vista, only one
     // program needs it, and starts it.
-    if (auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()); !std::getenv("VITRE_NESTED") && !(std::getenv("VITRE_NO_INDEX") && *std::getenv("VITRE_NO_INDEX")) && XdgPaths::IsSince("Vista") && (!settings || settings->GetBool("Search", "Index").value_or(true)))
+    bool const isSafe = CurrentSafeMode() != SafeMode::None;
+    if (auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()); !isSafe && !std::getenv("VITRE_NESTED") && !(std::getenv("VITRE_NO_INDEX") && *std::getenv("VITRE_NO_INDEX")) && XdgPaths::IsSince("Vista") && (!settings || settings->GetBool("Search", "Index").value_or(true)))
         components.push_back({ .program = "FileIndexer", .firstArgument = "--stay", .isSession = false });
     if (IsInstalled("wine"))
         components.push_back({ .program = "WineStyle", .isSession = false });
@@ -430,7 +432,7 @@ int RunComponents(char const* self)
     // Once there is a tray for their icons. They have to end with the session, as
     // some have no window that would tell them.
     std::vector<pid_t> others;
-    if (!std::getenv("VITRE_NESTED") && !IsSet("VITRE_NO_AUTOSTART")) {
+    if (!isSafe && !std::getenv("VITRE_NESTED") && !IsSet("VITRE_NO_AUTOSTART")) {
         for (auto const& entry : LoadAutostart()) {
             auto const command = entry.Command();
             if (command.empty() || entry.id == walletId)

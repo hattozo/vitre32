@@ -59,6 +59,7 @@ constexpr Entry s_entries[] = {
     { "sidebar", "Sidebar" },
     { "photoviewer kodakimg", "ImageViewer" },
     { "msinfo32 dxdiag", "SystemInformation" },
+    { "msconfig", "SystemConfiguration" },
     { "mblctr", "MobilityCenter" },
     { "services services.msc", "Services" },
     { "eventvwr eventvwr.msc eventvwr.exe", "EventViewer" },
