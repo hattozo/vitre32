@@ -73,7 +73,7 @@ It turns off the login screen that you had and makes the computer start with thi
 ```sh
 vitre32 boot-screen on
 ```
-This makes the initramfs anew, which takes a moment, and `vitre32 boot-screen off` removes it again. Until it begins, the kernel shows its messages, unless you hide them (`vitre32 kernel-messages show` brings them back):
+This makes the initramfs anew, which takes a moment, and `vitre32 boot-screen off` removes it again. It looks like the version of the login screen; `vitre32 boot-screen on XP` (or `2000`, `Vista`, `7`) chooses another one, as does the page Boot Screen of the Control Panel. Until it begins, the kernel shows its messages, unless you hide them (`vitre32 kernel-messages show` brings them back):
 ```sh
 vitre32 kernel-messages hide
 ```

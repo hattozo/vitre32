@@ -128,6 +128,15 @@ private Q_SLOTS:
         now.isOn = now.isQuiet = true;
         QCOMPARE(command(now, true, false), QStringLiteral("kernel-messages show"));
         QCOMPARE(command(now, false, true), QStringLiteral("boot-screen off hide"));
+        // Its version can be another one than that of the login screen.
+        auto const choose = [&](char const* version) { return now.CommandFor(true, true, QString::fromLatin1(version)).mid(1).join(QLatin1Char(' ')); };
+        QCOMPARE(choose(""), QString());
+        QCOMPARE(choose("XP"), QStringLiteral("boot-screen on leave XP"));
+        now.version = QStringLiteral("XP");
+        QCOMPARE(choose("XP"), QString());
+        QCOMPARE(choose(""), QStringLiteral("boot-screen on leave login"));
+        QCOMPARE(now.CommandFor(true, false, QStringLiteral("2000")).mid(1).join(QLatin1Char(' ')), QStringLiteral("boot-screen on show 2000"));
+        QCOMPARE(now.CommandFor(false, true, QStringLiteral("2000")).mid(1).join(QLatin1Char(' ')), QStringLiteral("boot-screen off hide"));
         QVERIFY(now.Problem().isEmpty());
         now.canHide = false;
         QCOMPARE(command(now, false, false), QStringLiteral("boot-screen off"));

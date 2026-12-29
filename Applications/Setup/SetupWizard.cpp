@@ -539,6 +539,9 @@ LoginPage::LoginPage(SetupWizard& wizard)
     };
     m_isOn = ask({ QStringLiteral("status") }) == "on";
     m_isBootOn = m_isOn && ask({ QStringLiteral("boot-screen"), QStringLiteral("status") }) == "on";
+    // It may have a version of its own, which stays.
+    if (auto const version = ask({ QStringLiteral("boot-screen"), QStringLiteral("version") }); version == "2000" || version == "XP" || version == "Vista" || version == "7")
+        m_boot->setText(tr("Also show the &boot screen (that of Windows %1) while the computer starts").arg(QString::fromLatin1(version)));
     auto const recovery = ask({ QStringLiteral("recovery"), QStringLiteral("status") });
     m_isRecoveryOn = recovery == "on";
     auto const messages = ask({ QStringLiteral("kernel-messages"), QStringLiteral("status") });

@@ -6,6 +6,7 @@
 #include <LibVitreImport/Share.h>
 #include <Scene.h>
 
+#include <QComboBox>
 #include <QCoreApplication>
 #include <QFileInfo>
 #include <QPainter>
@@ -32,7 +33,10 @@ BootSettings BootSettings::Read()
     auto const messages = ask({ QStringLiteral("kernel-messages"), QStringLiteral("status") });
     result.isQuiet = messages == "hidden";
     result.canHide = result.isQuiet || messages == "shown";
-    auto const edition = Edition().toStdString();
+    result.version = QString::fromUtf8(ask({ QStringLiteral("boot-screen"), QStringLiteral("version") }));
+    if (!QStringList { QStringLiteral("2000"), QStringLiteral("XP"), QStringLiteral("Vista"), QStringLiteral("7") }.contains(result.version))
+        result.version.clear();
+    auto const edition = EditionOf(result.version).toStdString();
     auto const shared = Import::SharedImports() / edition;
     std::error_code ec;
     result.isPlain = std::filesystem::exists(shared / "Manifest.ini", ec) && !Import::HasBootScreen(shared);
@@ -40,16 +44,29 @@ BootSettings BootSettings::Read()
     return result;
 }
 
-QStringList BootSettings::CommandFor(bool isOnThen, bool isQuietThen) const
+QStringList BootSettings::CommandFor(bool isOnThen, bool isQuietThen, std::optional<QString> const& versionThen) const
 {
+    bool const isOther = isOnThen && versionThen && *versionThen != version;
     auto const messages = isQuietThen ? QStringLiteral("hide") : QStringLiteral("show");
     bool const changesMessages = canHide && isQuietThen != isQuiet;
     // Turning it on also brings the newer files of the user.
-    if (isOnThen != isOn || (isOnThen && isOutdated)) {
+    if (isOnThen != isOn || (isOnThen && isOutdated) || isOther) {
         QStringList command { Helper(), QStringLiteral("boot-screen"), isOnThen ? QStringLiteral("on") : QStringLiteral("off") };
         // Turning it off may bring the messages back, so this says what the user wants.
         if (canHide && (changesMessages || !isOnThen))
             command << messages;
+        if (isOther) {
+            if (command.size() == 3)
+                command << QStringLiteral("leave");
+            command << (versionThen->isEmpty() ? QStringLiteral("login") : *versionThen);
+            // Its files, if the login screen has none or older ones
+            auto const edition = EditionOf(*versionThen).toStdString();
+            auto const own = XdgPaths::FindImport(edition);
+            auto const shared = Import::SharedImports() / edition;
+            std::error_code ec;
+            if (own && *own != shared && (!std::filesystem::exists(shared / "Manifest.ini", ec) || Import::IsNewer(*own, shared)))
+                command << QString::fromStdString(own->string());
+        }
         return command;
     }
     return changesMessages ? QStringList { Helper(), QStringLiteral("kernel-messages"), messages } : QStringList {};
@@ -78,6 +95,17 @@ QString BootSettings::Edition()
     return QString::fromStdString(edition.value_or(XdgPaths::Edition()));
 }
 
+void BootSettings::Fill(QComboBox& box) const
+{
+    auto const tr = [](char const* text) { return QCoreApplication::translate("Vitre::BootSettings", text); };
+    box.addItem(tr("As the login screen (Windows %1)").arg(Edition()), QString());
+    for (auto const* edition : { "2000", "XP", "Vista", "7" }) {
+        if (XdgPaths::FindImport(edition) || version == QLatin1String(edition))
+            box.addItem(QStringLiteral("Windows %1").arg(QLatin1String(edition)), QLatin1String(edition));
+    }
+    box.setCurrentIndex(std::max(0, box.findData(version)));
+}
+
 BootPreview::BootPreview(QString const& edition, QWidget* parent)
     : QWidget(parent)
 {
@@ -89,15 +117,27 @@ BootPreview::BootPreview(QString const& edition, QWidget* parent)
         if (m_scene && m_scene->Draw(int(m_since.elapsed())))
             update();
     });
+    connect(&m_maker, &QProcess::finished, this, &BootPreview::Take);
+    SetEdition(edition);
+}
+
+void BootPreview::SetEdition(QString const& edition)
+{
+    if (edition == m_edition || !m_directory.isValid())
+        return;
+    m_edition = edition;
+    if (m_maker.state() != QProcess::NotRunning) {
+        QSignalBlocker const blocker(m_maker);
+        m_maker.kill();
+        m_maker.waitForFinished(1000);
+    }
     // What it has, or would have if the user saved the changes
     auto const shared = Import::SharedImports() / edition.toStdString();
     auto const own = XdgPaths::FindImport(edition.toStdString());
     std::error_code ec;
     auto const import = std::filesystem::exists(shared / "Manifest.ini", ec) && !(own && Import::IsNewer(*own, shared)) ? shared : own.value_or("/nonexistent");
     auto const from = QString::fromStdString(import.string());
-    connect(&m_maker, &QProcess::finished, this, &BootPreview::Take);
-    if (m_directory.isValid())
-        m_maker.start(QCoreApplication::applicationDirPath() + QStringLiteral("/MakeBootScreen"), { edition, from + QStringLiteral("/Bitmaps"), from + QStringLiteral("/Fonts"), m_directory.filePath(QStringLiteral("Pictures")) });
+    m_maker.start(QCoreApplication::applicationDirPath() + QStringLiteral("/MakeBootScreen"), { edition, from + QStringLiteral("/Bitmaps"), from + QStringLiteral("/Fonts"), m_directory.filePath(QStringLiteral("Pictures")) });
 }
 
 BootPreview::~BootPreview()

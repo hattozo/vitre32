@@ -1749,16 +1749,23 @@ public:
         : SettingsPage(parent)
         , m_now(BootSettings::Read())
     {
-        auto const edition = BootSettings::Edition();
         AddTitle(tr("Change what is shown while the computer starts"), 96, 20);
         AddText(tr("All users of this computer see it, so saving needs the password of an administrator."), 96, 46, 560);
         auto* frame = new QFrame(this);
         frame->setFrameStyle(int(QFrame::Box) | int(QFrame::Plain));
         frame->setGeometry(96, 78, 258, 146);
-        m_preview = new BootPreview(edition, frame);
+        m_preview = new BootPreview(BootSettings::EditionOf(m_now.version), frame);
         m_preview->setGeometry(1, 1, 256, 144);
-        AddText(tr("The boot screen has the look of the login screen, which is that of Windows %1.").arg(edition), 372, 80, 260);
-        auto* link = AddLink(tr("Change the login screen"), 372, 122);
+        AddText(tr("Version:"), 372, 80, 100);
+        m_version = new QComboBox(this);
+        m_version->setAccessibleName(tr("Version"));
+        m_version->setGeometry(372, 99, 240, 23);
+        m_now.Fill(*m_version);
+        connect(m_version, &QComboBox::currentIndexChanged, this, [this] {
+            m_preview->SetEdition(BootSettings::EditionOf(m_version->currentData().toString()));
+            Compare();
+        });
+        auto* link = AddLink(tr("Change the login screen"), 372, 132);
         connect(link, &QAbstractButton::clicked, this, [this] { Q_EMIT Chosen(QStringLiteral("LoginScreen")); });
 
         auto const add = [&](QString const& text, int y, bool isPossible) {
@@ -1768,7 +1775,7 @@ public:
             box->setEnabled(isPossible);
             connect(box, &QCheckBox::clicked, this, [this] {
                 m_preview->SetIsOn(m_show->isChecked());
-                m_accept->setEnabled(!m_now.CommandFor(m_show->isChecked(), m_hide->isChecked()).isEmpty());
+                Compare();
             });
             return box;
         };
@@ -1779,6 +1786,7 @@ public:
         if (auto const problem = m_now.Problem(); !problem.isEmpty())
             AddText(problem, 96, 338, 560);
         m_show->setChecked(m_now.isOn);
+        m_version->setEnabled(m_now.isOn);
         m_hide->setChecked(m_now.isQuiet);
         m_preview->SetIsOn(m_now.isOn);
         AddFoot(tr("Save changes"));
@@ -1791,17 +1799,25 @@ public:
 private:
     void Accept() override
     {
-        if (RootDialog::Run(this, tr("Boot Screen"), tr("change what is shown while the computer starts"), m_now.CommandFor(m_show->isChecked(), m_hide->isChecked()))) {
+        if (RootDialog::Run(this, tr("Boot Screen"), tr("change what is shown while the computer starts"), Command())) {
             SettingsPage::Accept();
             return;
         }
         // Half of it may have been done.
         m_now = BootSettings::Read();
-        m_accept->setEnabled(!m_now.CommandFor(m_show->isChecked(), m_hide->isChecked()).isEmpty());
+        Compare();
+    }
+
+    QStringList Command() const { return m_now.CommandFor(m_show->isChecked(), m_hide->isChecked(), m_version->currentData().toString()); }
+    void Compare()
+    {
+        m_version->setEnabled(m_show->isChecked());
+        m_accept->setEnabled(!Command().isEmpty());
     }
 
     BootSettings m_now;
     BootPreview* m_preview;
+    QComboBox* m_version;
     QCheckBox* m_show;
     QCheckBox* m_hide;
 };

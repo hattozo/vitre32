@@ -7,7 +7,11 @@
 #   SetUpLogin update                       as root; what newer versions need
 #   SetUpLogin boot-screen on|off|status    as root; what is to be seen before that. It
 #                                           needs our login screen. "on" or "off" can be
-#                                           followed by one of these:
+#                                           followed by "hide" or "show" (or "leave"),
+#                                           and "on" then by the version that it looks like
+#                                           (2000, XP, Vista, 7 or "login" for that of the
+#                                           login screen) and an import of that version.
+#                                           "version" prints the one that was chosen.
 #   SetUpLogin kernel-messages hide|show|status   as root; the text before that (see
 #                                           KernelMessages, whose words "status" prints)
 #   SetUpLogin recovery on [IMPORT]|off|status   as root; System Recovery Options for when
@@ -135,6 +139,23 @@ make_places() {
 boot=$places/BootPictures
 share=/usr/local/share/Vitre32
 is_boot_on() { [ -e "$boot" ]; }
+# The version that it looks like, if that isn't to be the one of the login screen
+boot_edition=$places/BootEdition
+chosen_edition() {
+    read -r chosen 2>/dev/null <"$boot_edition" || return 0
+    case $chosen in 2000 | XP | Vista | 7) echo "$chosen" ;; esac
+}
+choose_edition() { # VERSION|login [IMPORT]
+    mkdir -p "$places"
+    if [ "$1" = login ]; then
+        rm -f "$boot_edition"
+    else
+        echo "$1" >"$boot_edition"
+        chmod 644 "$boot_edition"
+    fi
+    # The login screen may never have had the files of that version.
+    [ -z "${2:-}" ] || "$programs/ImportWindows" --share "$2" >&2 || echo "SetUpLogin: the artwork could not be copied" >&2
+}
 recovery=$places/RecoveryPictures
 is_recovery_on() { [ -e "$recovery" ]; }
 
@@ -160,6 +181,8 @@ make_recovery_pictures() { # [IMPORT]
 }
 make_boot_pictures() {
     find_edition
+    chosen=$(chosen_edition)
+    edition=${chosen:-$edition}
     fonts=$share/Windows/$edition/Fonts
     [ -d "$fonts" ] || fonts=@CMAKE_INSTALL_FULL_DATADIR@/Vitre32/Fonts
     if [ -r "$settings" ]; then set -- "$settings"; else set --; fi
@@ -277,8 +300,13 @@ boot-screen)
         if is_boot_on; then echo on; else echo off; fi
         exit
         ;;
+    version)
+        chosen_edition
+        exit
+        ;;
     on | off)
-        case ${3:-hide} in hide | show) ;; *) set -- usage ;; esac
+        case ${3:-hide} in hide | show | leave) ;; *) set -- usage ;; esac
+        case ${4:-login} in login | 2000 | XP | Vista | 7) ;; *) set -- usage ;; esac
         ;;
     *) set -- usage ;;
     esac
@@ -305,7 +333,7 @@ esac
 case ${1:-} in
 enable | disable | update | boot-screen | recovery | kernel-messages | kernel-options | renew-boot-screen | make-initramfs) ;;
 *)
-    echo "usage: SetUpLogin status | enable [IMPORT [SETTINGS]] | disable | update | boot-screen on|off|status [hide|show] | recovery on|off|status | kernel-messages hide|show|status" >&2
+    echo "usage: SetUpLogin status | enable [IMPORT [SETTINGS]] | disable | update | boot-screen on|off|status|version [hide|show|leave [VERSION|login [IMPORT]]] | recovery on|off|status | kernel-messages hide|show|status" >&2
     exit 2
     ;;
 esac
@@ -342,9 +370,10 @@ boot-screen)
         turn_boot_screen_off
     else
         is_on || fail "the boot screen needs the login screen of Vitre32"
+        [ -z "${4:-}" ] || choose_edition "$4" "${5:-}"
         turn_boot_screen_on
     fi
-    [ -z "${3:-}" ] || change_messages "$3" || fail "the boot screen is $2, but the settings of the boot loader could not be changed"
+    [ "${3:-leave}" = leave ] || change_messages "$3" || fail "the boot screen is $2, but the settings of the boot loader could not be changed"
     exit
     ;;
 esac
@@ -423,6 +452,7 @@ else
     turn_boot_screen_off
     remove_pam
     rm -f "$state"
+    rm -f "$boot_edition"
     rm -rf "$places/Login" "$places/Sound"
     rmdir "$places" 2>/dev/null || true
 fi

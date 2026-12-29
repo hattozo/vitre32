@@ -4,9 +4,10 @@
 #                                        console, or in a window of another desktop
 #   vitre32 login-screen on|off|status   whether the computer starts with Vitre32's
 #                                        login screen; asks for the password
-#   vitre32 boot-screen on|off|status    whether the computer shows the boot screen of that
-#                                        version while it starts, which needs the login
-#                                        screen; asks for the password
+#   vitre32 boot-screen on [VERSION]|off|status   whether the computer shows the boot screen
+#                                        while it starts, which needs the login screen: that
+#                                        of the same version, or of VERSION (2000, XP, Vista,
+#                                        7, or "login" to go back); asks for the password
 #   vitre32 recovery on|off|status       whether System Recovery Options (Startup Repair,
 #                                        System Restore and more) open when the computer
 #                                        can't start; asks for the password
@@ -52,7 +53,13 @@ boot-screen)
     case ${2:-} in
     status) exec "$programs/SetUpLogin" boot-screen status ;;
     on | off)
-        as_root "$programs/SetUpLogin" boot-screen "$2"
+        if [ "$2" = on ] && [ -n "${3:-}" ]; then
+            import=${XDG_DATA_HOME:-$HOME/.local/share}/Vitre32/Windows/$3
+            [ -e "$import/Manifest.ini" ] || import=
+            as_root "$programs/SetUpLogin" boot-screen on leave "$3" "$import"
+        else
+            as_root "$programs/SetUpLogin" boot-screen "$2"
+        fi
         [ "$2" = off ] || [ "$("$programs/SetUpLogin" kernel-messages status)" = hidden ] ||
             echo "The kernel shows its messages before that. To hide them: vitre32 kernel-messages hide"
         ;;

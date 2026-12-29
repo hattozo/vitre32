@@ -8,6 +8,7 @@
 #include <LibVitreShell/Launcher.h>
 #include <LibVitreShell/RootDialog.h>
 
+#include <QComboBox>
 #include <QCoreApplication>
 #include <QFrame>
 #include <QGroupBox>
@@ -23,23 +24,28 @@ public:
     BootTab()
         : m_now(BootSettings::Read())
     {
-        auto const edition = BootSettings::Edition();
         auto* frame = new QFrame(this);
         frame->setFrameStyle(int(QFrame::Panel) | int(QFrame::Sunken));
         frame->setLineWidth(2);
         frame->setGeometry(67, 14, 244, 139);
-        m_preview = new BootPreview(edition, frame);
+        m_preview = new BootPreview(BootSettings::EditionOf(m_now.version), frame);
         m_preview->setGeometry(2, 2, 240, 135);
-        (new QGroupBox(tr("While the computer starts"), this))->setGeometry(13, 164, 353, 88);
+        (new QGroupBox(tr("While the computer starts"), this))->setGeometry(13, 164, 353, 118);
         m_show = new QCheckBox(tr("&Show the boot screen"), this);
         m_show->setGeometry(25, 184, 330, 17);
+        Text(this, tr("Version:"), 42, 210, 60);
+        m_version = new QComboBox(this);
+        m_version->setAccessibleName(tr("Version"));
+        m_version->setGeometry(106, 205, 246, 21);
+        m_now.Fill(*m_version);
         m_hide = new QCheckBox(tr("&Hide the messages of the kernel before it"), this);
-        m_hide->setGeometry(25, 206, 330, 17);
-        Text(this, tr("This adds the option \"quiet\" to the settings of the boot loader."), 42, 226, 316);
+        m_hide->setGeometry(25, 236, 330, 17);
+        Text(this, tr("This adds the option \"quiet\" to the settings of the boot loader."), 42, 256, 316);
         auto const problem = m_now.Problem();
-        Text(this, problem.isEmpty() ? tr("The boot screen has the look of the login screen, which is that of Windows %1. Setup can change both. Changes need the password of an administrator, and can take a minute.").arg(edition) : problem, 13, 264, 353, 58);
+        Text(this, problem.isEmpty() ? tr("Changes need the password of an administrator, and can take a minute.") : problem, 13, 290, 353, 46);
         m_show->setEnabled(m_now.hasLogin);
         m_hide->setEnabled(m_now.canHide);
+        connect(m_version, &QComboBox::activated, this, &BootTab::Change);
         connect(m_show, &QCheckBox::clicked, this, &BootTab::Change);
         connect(m_hide, &QCheckBox::clicked, this, &BootTab::Change);
     }
@@ -47,6 +53,7 @@ public:
     {
         m_show->setChecked(m_now.isOn);
         m_hide->setChecked(m_now.isQuiet);
+        m_version->setEnabled(m_now.isOn);
         m_preview->SetIsOn(m_now.isOn);
         // Then OK and Apply have something to do already.
         if (m_now.CanRenew())
@@ -55,7 +62,7 @@ public:
     // All of it belongs to the computer, so nothing is left for the settings of the user.
     bool Confirm() override
     {
-        auto const command = m_now.CommandFor(m_show->isChecked(), m_hide->isChecked());
+        auto const command = m_now.CommandFor(m_show->isChecked(), m_hide->isChecked(), m_version->currentData().toString());
         if (command.isEmpty())
             return true;
         bool const worked = RootDialog::Run(this, tr("Boot Screen"), tr("change what is shown while the computer starts"), command);
@@ -68,12 +75,15 @@ public:
 private:
     void Change()
     {
+        m_version->setEnabled(m_show->isChecked());
+        m_preview->SetEdition(BootSettings::EditionOf(m_version->currentData().toString()));
         m_preview->SetIsOn(m_show->isChecked());
         Q_EMIT Modified();
     }
 
     BootSettings m_now;
     BootPreview* m_preview;
+    QComboBox* m_version;
     QCheckBox* m_show;
     QCheckBox* m_hide;
 };
