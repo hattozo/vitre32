@@ -263,6 +263,10 @@ private:
             draw.texture = texture;
             draw.clip = &m_region;
             draw.blend_mode = WLR_RENDER_BLEND_MODE_NONE;
+            if (auto const* fence = wlr_linux_drm_syncobj_v1_get_surface_state(surface)) {
+                draw.wait_timeline = fence->acquire_timeline;
+                draw.wait_point = fence->acquire_point;
+            }
             wlr_render_pass_add_texture(pass, &draw);
             if (wlr_render_pass_submit(pass)) {
                 pixman_region32_t nothing;

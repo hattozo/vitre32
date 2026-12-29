@@ -222,6 +222,14 @@ void Server::CreateGlobals()
     wlr_single_pixel_buffer_manager_v1_create(m_display);
     wlr_fractional_scale_manager_v1_create(m_display, 1);
     wlr_presentation_create(m_display, m_backend, 2);
+    // Programs say when a picture of theirs is finished. With NVIDIA nothing else does, and
+    // one that is only half drawn would be on the screen for a moment. An option of its own,
+    // as a driver could get it wrong.
+    if (int const card = wlr_renderer_get_drm_fd(m_renderer); card >= 0 && m_renderer->features.timeline && m_backend->features.timeline
+        && !std::getenv("VITRE_NO_EXPLICIT_SYNC"))
+        wlr_linux_drm_syncobj_manager_v1_create(m_display, 1, card);
+    else
+        wlr_log(WLR_INFO, "Programs can't say when their pictures are finished");
     wlr_screencopy_manager_v1_create(m_display);
 
     m_outputLayout = wlr_output_layout_create(m_display);
