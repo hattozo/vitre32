@@ -14,7 +14,7 @@ add_executable(FileManager
     FolderOptions.cpp
     InfoPanel.cpp
     UndoHistory.cpp
-    UnmountedDrives.cpp
+
     LibraryPages.cpp
     MainWindow.cpp
     MainWindowVista.cpp

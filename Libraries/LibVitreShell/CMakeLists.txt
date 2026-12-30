@@ -4,6 +4,7 @@ add_library(LibVitreShell STATIC
     Accounts.cpp
     DesktopIcons.cpp
     TaskProgress.cpp
+    PermanentMounts.cpp UnmountedDrives.cpp
     HardwareWatcher.cpp
     Welcome.cpp
     About.cpp

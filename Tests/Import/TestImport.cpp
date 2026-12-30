@@ -710,6 +710,28 @@ TEST(ReadsTheRegistry)
 
 // The smallest Windows Vista there is, packed as the ISO is
 // Windows has many files twice, as links to each other, also under the same name.
+// The files of a disc that is mounted, whose names can be in any letters
+TEST(ReadsDiscs)
+{
+    TemporaryDirectory const directory(std::filesystem::temp_directory_path());
+    auto const root = directory.Path();
+    for (auto const* place : { "disc/i386/lang", "disc/other/i386", "disc/sources" })
+        std::filesystem::create_directories(root / place);
+    for (auto const* file : { "disc/i386/txtsetup.sif", "disc/i386/SHELL32.DL_", "disc/i386/lang/deep.dl_", "disc/other/i386/shell32.dl_", "secret" })
+        std::ofstream(root / file) << file;
+    // A disc must not lead anywhere else.
+    std::filesystem::create_symlink(root / "secret", root / "disc/i386/link.dl_");
+    std::filesystem::create_symlink(root, root / "disc/i386/way");
+    std::filesystem::permissions(root / "disc/i386/SHELL32.DL_", std::filesystem::perms::owner_read);
+    auto const to = root / "out";
+    SevenZip::Extract(root / "disc", { "I386/TXTSETUP.SIF", "I386/shell32.dl_", "I386/LINK.DL_", "I386/way/secret", "I386/none" }, to);
+    auto const data = ReadFile(to / "SHELL32.DL_");
+    CHECK(std::string(data.begin(), data.end()) == "disc/i386/SHELL32.DL_");
+    CHECK(std::filesystem::exists(to / "txtsetup.sif"));
+    CHECK(std::distance(std::filesystem::directory_iterator(to), {}) == 2);
+    CHECK(Identify(root / "disc").empty());
+}
+
 TEST(UnpacksLinkedFiles)
 {
     TemporaryDirectory const directory(std::filesystem::temp_directory_path());

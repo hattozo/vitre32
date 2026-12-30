@@ -9,6 +9,7 @@
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreShell/PermanentMounts.h>
 #include <LibVitreShell/Launcher.h>
 
 #include <QButtonGroup>
@@ -101,7 +102,14 @@ public:
         m_add->setGeometry(11, 151, 75, 23);
         m_add->setToolTip(Tr("Mounts the volume at its usual place"));
         m_remove = new QPushButton(Tr("&Remove"), this);
-        m_remove->setGeometry(92, 151, 75, 23);
+        m_remove->setGeometry(173, 151, 75, 23);
+        m_change = new QPushButton(Tr("C&hange..."), this);
+        m_change->setGeometry(92, 151, 75, 23);
+        m_change->setAutoDefault(false);
+        m_change->setToolTip(Tr("Chooses whether the volume is mounted when the computer starts, and where"));
+        connect(m_change, &QPushButton::clicked, this, [this] {
+            PermanentMounts::Ask(this, QStringLiteral("/dev/") + m_region.device, m_region.name.isEmpty() ? m_region.device : m_region.name, [this] { ReadPlaces(); });
+        });
         m_remove->setToolTip(Tr("Unmounts the volume, so that it can be taken out"));
         auto* close = new QPushButton(Tr("Close"), this);
         close->setGeometry(293, 190, 75, 23);
@@ -118,29 +126,36 @@ private:
     void Fill()
     {
         m_list->clear();
-        for (auto const& place : std::as_const(m_region.places))
-            (new QTreeWidgetItem(m_list, { place }))->setIcon(0, ConsoleWindow::Small("Console/disks", 1, "drive-harddisk"));
+        auto const permanent = PermanentMounts::Find(QStringLiteral("/dev/") + m_region.device);
+        auto places = m_region.places;
+        if (!permanent.place.isEmpty() && !permanent.isOfSystem && !places.contains(permanent.place))
+            places << permanent.place;
+        for (auto const& place : std::as_const(places))
+            (new QTreeWidgetItem(m_list, { place == permanent.place ? Tr("%1 (at each start)").arg(place) : place }))->setIcon(0, ConsoleWindow::Small("Console/disks", 1, "drive-harddisk"));
         if (auto* first = m_list->topLevelItem(0))
             m_list->setCurrentItem(first);
         bool const isUsable = HasUdisks() && !IsNeeded(m_region);
         m_add->setEnabled(isUsable && m_region.places.isEmpty());
         m_remove->setEnabled(isUsable && !m_region.places.isEmpty());
+        m_change->setEnabled(PermanentMounts::IsAvailable() && !IsNeeded(m_region) && !permanent.isOfSystem);
     }
     void Run(QString const& what)
     {
         m_add->setEnabled(false);
         m_remove->setEnabled(false);
-        RunUdisks(this, { what, QStringLiteral("-b"), QStringLiteral("/dev/") + m_region.device }, [this] {
-            // Where it is now
-            auto* process = new QProcess(this);
-            connect(process, &QProcess::finished, this, [this, process] {
-                process->deleteLater();
-                m_region.places = QString::fromUtf8(process->readAllStandardOutput()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
-                Fill();
-                m_changed();
-            });
-            process->start(QStringLiteral("lsblk"), { QStringLiteral("--noheadings"), QStringLiteral("--output"), QStringLiteral("MOUNTPOINT"), QStringLiteral("/dev/") + m_region.device });
+        RunUdisks(this, { what, QStringLiteral("-b"), QStringLiteral("/dev/") + m_region.device }, [this] { ReadPlaces(); });
+    }
+    // Where it is now
+    void ReadPlaces()
+    {
+        auto* process = new QProcess(this);
+        connect(process, &QProcess::finished, this, [this, process] {
+            process->deleteLater();
+            m_region.places = QString::fromUtf8(process->readAllStandardOutput()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+            Fill();
+            m_changed();
         });
+        process->start(QStringLiteral("lsblk"), { QStringLiteral("--noheadings"), QStringLiteral("--output"), QStringLiteral("MOUNTPOINT"), QStringLiteral("/dev/") + m_region.device });
     }
 
     DiskRegion m_region;
@@ -148,6 +163,7 @@ private:
     QTreeWidget* m_list;
     QPushButton* m_add;
     QPushButton* m_remove;
+    QPushButton* m_change;
 };
 
 // Raised and gray, as this tool has them also with a visual style

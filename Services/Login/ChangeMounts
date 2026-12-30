@@ -1,0 +1,200 @@
+#!/bin/sh
+# SPDX-License-Identifier: BSD-2-Clause
+# Mounts a drive at each start of the computer, or no longer. Runs as root:
+#   ChangeMounts add DEVICE FOLDER USER
+#   ChangeMounts remove DEVICE
+# A mistake in /etc/fstab can keep a computer from starting. So a drive is named by its
+# UUID, the computer never waits long for one ("nofail"), whatever the system itself needs
+# is left alone, the new file is checked before it takes the place of the old one, and if
+# the drive can't be mounted, everything is as before.
+set -u
+LC_ALL=C
+export LC_ALL
+umask 022
+
+fstab=${VITRE_TEST_FSTAB:-/etc/fstab}
+mark='# Added by Vitre32'
+new=
+
+fail() {
+    [ -z "$new" ] || rm -f -- "$new"
+    printf '%s\n' "$1" >&2
+    exit 1
+}
+
+# "\040" for a space, as fstab has it, and back
+packed() { printf '%s' "$1" | sed 's/\\/\\134/g; s/ /\\040/g; s/	/\\011/g; s/#/\\043/g'; }
+unpacked() { printf '%b' "$(printf '%s' "$1" | sed 's/\\\([0-7][0-7][0-7]\)/\\0\1/g')"; }
+
+value() { blkid -p -o value -s "$1" -- "$device" 2>/dev/null; }
+
+# Whether a line of fstab means our drive
+is_ours() {
+    case $1 in
+    UUID=*) name=${1#UUID=}; name=${name#\"}; name=${name%\"}; [ -n "$uuid" ] && [ "$(printf %s "$name" | tr A-F a-f)" = "$(printf %s "$uuid" | tr A-F a-f)" ] ;;
+    LABEL=*) name=${1#LABEL=}; name=${name#\"}; name=${name%\"}; [ -n "$label" ] && [ "$(unpacked "$name")" = "$label" ] ;;
+    PARTUUID=*) [ "$(readlink -f "/dev/disk/by-partuuid/${1#PARTUUID=}")" = "$device" ] ;;
+    PARTLABEL=*) [ "$(readlink -f "/dev/disk/by-partlabel/${1#PARTLABEL=}")" = "$device" ] ;;
+    /dev/*) [ "$(readlink -f "$1")" = "$device" ] ;;
+    *) false ;;
+    esac
+}
+
+# Never those: without them there is no system, or not all of it.
+is_of_system() {
+    case $1 in
+    / | none | swap | /bin* | /boot* | /dev* | /efi* | /etc* | /home | /lib* | /nix* | /opt | /proc* | /root* | /run* | /sbin* | /srv | /sys* | /tmp* | /usr* | /var* | /media | /mnt) true ;;
+    *) false ;;
+    esac
+}
+
+reload() {
+    [ -n "${VITRE_TEST_FSTAB:-}" ] || [ ! -d /run/systemd/system ] || systemctl daemon-reload >/dev/null 2>&1
+}
+
+begin() {
+    [ -f "$fstab" ] && [ ! -L "$fstab" ] || fail "$fstab is not an ordinary file, so it can't be changed here."
+    new=$(mktemp "$fstab.XXXXXX") || fail "$fstab can't be changed."
+    cp -p -- "$fstab" "$new" || fail "$fstab can't be changed."
+}
+
+# Puts the new file in the place of the old one, of which a copy stays.
+finish() {
+    if command -v findmnt >/dev/null && findmnt --verify --tab-file "$fstab" >/dev/null 2>&1 && ! problem=$(findmnt --verify --tab-file "$new" 2>&1); then
+        fail "The new list of drives would have a mistake: $problem"
+    fi
+    cp -p -- "$fstab" "$fstab.before-vitre32" && sync "$new" && mv -f -- "$new" "$fstab" || fail "$fstab can't be changed."
+    new=
+    reload
+}
+
+undo() {
+    cp -p -- "$fstab.before-vitre32" "$fstab.undo" && mv -f -- "$fstab.undo" "$fstab"
+    reload
+}
+
+[ $# -ge 2 ] || fail "Usage: ChangeMounts add DEVICE FOLDER USER | remove DEVICE"
+action=$1
+device=$(readlink -f -- "$2")
+case $device in /dev/*) ;; *) fail "$2 is no drive." ;; esac
+[ -b "$device" ] || [ -n "${VITRE_TEST_FSTAB:-}" ] || fail "$2 is no drive."
+uuid=$(value UUID)
+label=$(value LABEL)
+
+case $action in
+add)
+    [ $# -eq 4 ] || fail "Usage: ChangeMounts add DEVICE FOLDER USER"
+    place=$3
+    user=$4
+    kind=$(value TYPE)
+    [ -n "$uuid" ] || fail "This drive has no number of its own by which it could be found again."
+    case $uuid in *[!A-Za-z0-9-]*) fail "The number of this drive can't be read." ;; esac
+    uid=$(id -u -- "$user") && gid=$(id -g -- "$user") || fail "There is no user $user."
+
+    # Where it shall be
+    case $place in /*) ;; *) fail "The folder has to begin with /." ;; esac
+    case $place in */ | *//* | */../* | */.. | */./* | */.) fail "The folder \"$place\" can't be used." ;; esac
+    [ "$(printf %s "$place" | tr -d '[:cntrl:]')" = "$place" ] || fail "The folder can't be used."
+    ! is_of_system "$place" || fail "The folder \"$place\" belongs to the system."
+    [ ! -L "$place" ] || fail "\"$place\" is a link."
+    now=$(findmnt -n -o TARGET --source "$device" 2>/dev/null | head -n 1)
+    if [ "$now" != "$place" ] && [ -e "$place" ]; then
+        [ -d "$place" ] && [ -z "$(ls -A -- "$place")" ] || fail "The folder \"$place\" is not empty."
+        ! mountpoint -q -- "$place" || fail "Another drive is in \"$place\"."
+    fi
+
+    pass=0
+    options=defaults
+    case $kind in
+    ext2 | ext3 | ext4) pass=2 ;;
+    xfs | btrfs | f2fs) ;;
+    vfat | exfat) options=uid=$uid,gid=$gid,umask=022 ;;
+    ntfs)
+        options=uid=$uid,gid=$gid,umask=022
+        if modinfo ntfs3 >/dev/null 2>&1 || grep -qw ntfs3 /proc/filesystems; then kind=ntfs3; else kind=ntfs-3g; fi
+        ;;
+    '') fail "The file system of this drive is not known." ;;
+    *) fail "Drives with the file system $kind can't be mounted that way." ;;
+    esac
+    # Those of a stick or a camera needn't be there.
+    options=$options,nofail,x-systemd.device-timeout=5s
+
+    while read -r spec target rest; do
+        case $spec in '' | '#'*) continue ;; esac
+        ! is_ours "$spec" || fail "This drive is in $fstab already, in $(unpacked "$target")."
+        [ "$(unpacked "$target")" != "$place" ] || fail "Another drive is meant for \"$place\"."
+    done <"$fstab"
+
+    begin
+    [ -z "$(tail -c 1 -- "$new")" ] || echo >>"$new"
+    printf '%s: %s\nUUID=%s %s %s %s 0 %s\n' "$mark" "$(printf %s "${label:-$device}" | tr -d '[:cntrl:]')" "$uuid" "$(packed "$place")" "$kind" "$options" "$pass" >>"$new"
+    isNew=
+    [ -d "$place" ] || isNew=1
+    mkdir -p -- "$place" || fail "The folder \"$place\" can't be made."
+    finish
+
+    # And at once
+    if [ "$now" != "$place" ]; then
+        if [ -n "$now" ] && ! umount -- "$now" 2>/dev/null; then
+            echo "It is still in use in \"$now\", so it will be in \"$place\" from the next start on."
+            exit 0
+        fi
+        if ! problem=$(mount -- "$place" 2>&1); then
+            undo
+            [ -z "$isNew" ] || rmdir -- "$place"
+            fail "The drive can't be mounted, so nothing was changed: $problem"
+        fi
+        # A new one belongs to root, and nobody else could write to it.
+        case $kind in
+        ext* | xfs | btrfs | f2fs)
+            [ "$(stat -c %u -- "$place")" != 0 ] || [ -n "$(ls -A -- "$place" | grep -vx 'lost+found')" ] || chown "$uid:$gid" -- "$place"
+            ;;
+        esac
+    fi
+    ;;
+remove)
+    begin
+    : >"$new"
+    comment=
+    found=
+    while IFS= read -r line || [ -n "$line" ]; do
+        # Ours goes together with the line above it.
+        if [ -n "$comment" ]; then
+            :
+        elif [ "${line#"$mark"}" != "$line" ]; then
+            comment=$line
+            continue
+        fi
+        # shellcheck disable=SC2086
+        set -f; set -- $line; set +f
+        case ${1:-#} in
+        '#'*) ;;
+        *)
+            if is_ours "$1"; then
+                target=$(unpacked "${2:-}")
+                ! is_of_system "$target" && [ "${3:-}" != swap ] || fail "The system needs this drive."
+                found=$target
+                # What somebody else has written stays as a comment.
+                [ -n "$comment" ] || printf '# Turned off by Vitre32: %s\n' "$line" >>"$new"
+                comment=
+                continue
+            fi
+            ;;
+        esac
+        [ -z "$comment" ] || printf '%s\n' "$comment" >>"$new"
+        comment=
+        printf '%s\n' "$line" >>"$new"
+    done <"$fstab"
+    [ -z "$comment" ] || printf '%s\n' "$comment" >>"$new"
+    [ -n "$found" ] || fail "This drive is not in $fstab."
+    finish
+    if mountpoint -q -- "$found" 2>/dev/null && ! umount -- "$found" 2>/dev/null; then
+        echo "It is still in use, so it stays in \"$found\" until the computer is shut down."
+        exit 0
+    fi
+    # Only if there is nothing in it
+    case $found in /mnt/* | /media/*) rmdir -- "$found" 2>/dev/null ;; esac
+    ;;
+*) fail "Usage: ChangeMounts add DEVICE FOLDER USER | remove DEVICE" ;;
+esac
+exit 0

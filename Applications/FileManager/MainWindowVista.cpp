@@ -16,7 +16,7 @@
 #include "TileView.h"
 #include "TrashView.h"
 #include "LibraryPages.h"
-#include "UnmountedDrives.h"
+#include <LibVitreShell/UnmountedDrives.h>
 #include "VistaBars.h"
 #include "VistaViews.h"
 
@@ -587,7 +587,9 @@ void MainWindow::UpdateCommands()
         auto const chosen = m_computer->selectionModel()->selectedIndexes();
         if (chosen.size() == 1) {
             auto const path = chosen.first().data(Qt::UserRole).toString();
-            if (UnmountedDrives::IsPlace(path))
+            if (auto const* drive = m_unmounted->Find(path); drive && drive->isOptical)
+                commands << Command { icon("media-eject"), tr("Eject"), [device = drive->device] { UnmountedDrives::OpenTray(device); } };
+            else if (drive)
                 commands << Command { icon("drive-removable-media", "drive-harddisk"), tr("Mount"), [this, path] { MountDrive(path, false); } };
             if (DiscImage::CanUnmount(path)) {
                 commands << Command { icon("media-eject"), tr("Eject"), [this, path] {

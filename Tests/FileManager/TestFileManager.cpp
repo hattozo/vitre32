@@ -20,7 +20,8 @@
 #include "FileTransfer.h"
 #include "MainWindow.h"
 #include "UndoHistory.h"
-#include "UnmountedDrives.h"
+#include <LibVitreShell/PermanentMounts.h>
+#include <LibVitreShell/UnmountedDrives.h>
 #include "AddressBar.h"
 #include "ArchiveOperation.h"
 #include "DiscImage.h"
@@ -1415,6 +1416,28 @@ private Q_SLOTS:
         QVERIFY(!found[0].isRemovable);
         QCOMPARE(found[1].name, QStringLiteral("HOLIDAY"));
         QVERIFY(found[1].isRemovable && found[1].size == 8000000000LL && UnmountedDrives::IsPlace(UnmountedDrives::PlaceOf(found[1])));
+        // A drive for discs is there without one, too, but a card reader isn't.
+        Objects empty;
+        auto const drive = QStringLiteral("org.freedesktop.UDisks2.Drive");
+        empty[QDBusObjectPath("/drives/disc")] = { { drive, { { "MediaAvailable", false }, { "MediaCompatibility", QStringList { "optical_cd", "optical_dvd" } } } } };
+        empty[QDBusObjectPath("/drives/cards")] = { { drive, { { "MediaAvailable", false }, { "MediaCompatibility", QStringList { "flash_sd" } } } } };
+        for (auto const& [name, of] : { std::pair { "sr0", "/drives/disc" }, { "sdc", "/drives/cards" } })
+            empty[QDBusObjectPath(QStringLiteral("/block/") + QLatin1String(name))] = { { block, { { "Device", QByteArray("/dev/") + name + '\0' }, { "Drive", QVariant::fromValue(QDBusObjectPath(QLatin1String(of))) } } } };
+        auto const drives = UnmountedDrives::Parse(empty);
+        QCOMPARE(drives.size(), 1);
+        QVERIFY(drives[0].isEmpty && drives[0].isOptical && drives[0].device == "/dev/sr0" && drives[0].name.endsWith("(/dev/sr0)"));
+    }
+
+    void FindsPermanentMounts()
+    {
+        auto const resolve = [](QString const& spec) { return spec == "UUID=1" ? QStringLiteral("/dev/sda1") : spec == "LABEL=My Files" ? QStringLiteral("/dev/sdb1") : spec; };
+        auto const fstab = QStringLiteral("# UUID=1 /old ext4\nUUID=1 / ext4 rw 0 1\nLABEL=My\\040Files\t/mnt/My\\040Files  ext4 nofail 0 2\n/dev/sdc1 none swap sw 0 0\nbroken\n");
+        QCOMPARE(PermanentMounts::FindIn(fstab, "/dev/sdb1", resolve).place, QStringLiteral("/mnt/My Files"));
+        QVERIFY(!PermanentMounts::FindIn(fstab, "/dev/sdb1", resolve).isOfSystem);
+        QVERIFY(PermanentMounts::FindIn(fstab, "/dev/sda1", resolve).isOfSystem);
+        QVERIFY(PermanentMounts::FindIn(fstab, "/dev/sdc1", resolve).isOfSystem);
+        QVERIFY(PermanentMounts::FindIn(fstab, "/dev/sdd1", resolve).place.isEmpty());
+        QCOMPARE(PermanentMounts::Suggest(QStringLiteral("../a/b\n")), QStringLiteral("/mnt/ab"));
     }
 
     void KnowsTheNamesOfWindows()

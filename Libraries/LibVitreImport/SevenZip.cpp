@@ -5,9 +5,11 @@
 #include <cerrno>
 #include <exception>
 #include <fcntl.h>
+#include <fnmatch.h>
 #include <initializer_list>
 #include <optional>
 #include <spawn.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -144,8 +146,42 @@ void SevenZip::Extract(std::filesystem::path const& archive, std::vector<std::st
         std::rethrow_exception(failure);
 }
 
+// The same from the files of a disc. Those can lie, such as with links to elsewhere, so
+// only real files count.
+static void CopyTree(std::filesystem::path const& disc, std::vector<std::string> const& names, std::filesystem::path const& to)
+{
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    for (fs::recursive_directory_iterator it(disc, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec)) {
+        auto const place = it->path().lexically_relative(disc);
+        auto const type = it->symlink_status(ec).type();
+        if (type == fs::file_type::directory) {
+            // Reading all of a disc takes long, and what is wanted lies in few places.
+            auto const begins = [&](std::string const& name) { return ::strncasecmp(name.c_str(), (place.string() + '/').c_str(), place.string().size() + 1) == 0; };
+            if (std::ranges::none_of(names, begins))
+                it.disable_recursion_pending();
+            continue;
+        }
+        if (type != fs::file_type::regular || std::ranges::none_of(names, [&](std::string const& name) { return ::fnmatch(name.c_str(), place.c_str(), FNM_CASEFOLD) == 0; }))
+            continue;
+        fs::create_directories((to / place).parent_path());
+        std::error_code copying;
+        fs::copy_file(it->path(), to / place, fs::copy_options::overwrite_existing, copying);
+        if (copying)
+            throw Error("could not read " + place.string() + " from the disc (" + copying.message() + ")");
+        // Those of a disc can't be written to, and so not be removed or moved by some.
+        fs::permissions(to / place, fs::perms::owner_read | fs::perms::owner_write, copying);
+    }
+    if (ec)
+        throw Error("could not read the disc (" + ec.message() + ")");
+}
+
 void SevenZip::ExtractTree(std::filesystem::path const& archive, std::vector<std::string> const& names, std::filesystem::path const& to)
 {
+    if (std::filesystem::is_directory(archive)) {
+        CopyTree(archive, names, to);
+        return;
+    }
     std::vector<std::string> arguments { "", "x", "-y", "-bd", "-ssc-", "-o" + to.string(), "--", std::filesystem::absolute(archive).string() };
     arguments.insert(arguments.end(), names.begin(), names.end());
     Run(std::move(arguments));

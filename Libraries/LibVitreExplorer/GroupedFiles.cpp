@@ -40,7 +40,10 @@ static constexpr int s_rowHeight = 21;
 static constexpr int s_iconsLeft = 14;
 static constexpr int s_placeLine = 16; // a heading with a folder below the name is this much higher
 static constexpr int s_placeGap = 15;  // and further from what is above it
-static constexpr int s_slideTime = 170; // an estimate: no virtual machine shows that motion
+// As filmed on a real computer: evenly, and files that come back are first seen when
+// two fifths of them are there. Virtual machines show nothing of it.
+static constexpr int s_slideTime = 175;
+static constexpr double s_firstSeen = 0.4;
 static constexpr int s_mostFound = 20000;
 
 FileGroup GroupOf(GroupBy by, QString const& name, bool isFolder, qint64 size, QDateTime const& modified, QString const& type, QDate today)
@@ -156,9 +159,9 @@ GroupedFiles::GroupedFiles(QWidget* parent)
     });
     m_slides.setInterval(12);
     connect(&m_slides, &QTimer::timeout, this, [this] {
-        double const part = std::min(1.0, double(m_slideTime.elapsed()) / s_slideTime);
-        double const eased = part * (2 - part);
-        m_shown = m_folded.contains(m_sliding) ? 1 - eased : eased;
+        bool const folds = m_folded.contains(m_sliding);
+        double const part = std::min(1.0, double(m_slideTime.elapsed()) / s_slideTime + (folds ? 0 : s_firstSeen));
+        m_shown = folds ? 1 - part : part;
         if (part >= 1) {
             m_slides.stop();
             m_sliding.clear();
@@ -592,7 +595,7 @@ void GroupedFiles::Fold(int number)
     auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
     if (settings.GetBool("Appearance", "AnimateControls").value_or(true)) {
         m_sliding = name;
-        m_shown = m_folded.contains(name) ? 1 : 0;
+        m_shown = m_folded.contains(name) ? 1 : s_firstSeen;
         m_slideTime.start();
         m_slides.start();
     }

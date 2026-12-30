@@ -159,8 +159,8 @@ private:
     void FindEdition()
     {
         Report("Looking at the ISO", 0);
-        if (!fs::is_regular_file(m_iso))
-            throw Error(m_iso.string() + " is not a file");
+        if (!fs::is_regular_file(m_iso) && !fs::is_directory(m_iso))
+            throw Error(m_iso.string() + " is neither a file nor a disc");
         m_result.edition = EditionOf(m_iso, m_work.Path() / "Version");
         if (m_result.edition.empty())
             throw Error("this is no ISO of a known version of Windows");
@@ -276,7 +276,7 @@ private:
         std::error_code ec;
         auto const space = fs::space(m_work.Path(), ec);
         std::error_code sizeError;
-        auto const size = fs::file_size(m_iso, sizeError);
+        auto const size = fs::is_directory(m_iso) ? fs::file_size(m_iso / "sources/install.wim", sizeError) : fs::file_size(m_iso, sizeError);
         auto const needed = std::max((sizeError ? 0 : size) + (std::uintmax_t(3) << 29), std::uintmax_t(4) << 30);
         if (!ec && space.available < needed)
             throw Error("unpacking Windows " + m_result.edition + " needs " + std::to_string((needed >> 30) + 1) + " GB of free space for a moment, in " + m_target.string() + ", which has " + std::to_string(space.available >> 30) + " GB");

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "DiscImage.h"
 
+#include <LibVitreShell/UnmountedDrives.h>
+
 #include <LibVitreShell/RootDialog.h>
 
 #include <QCoreApplication>
@@ -88,8 +90,10 @@ bool DiscImage::Unmount(QString const& path, QWidget* parent)
     QProcess process;
     process.setProcessChannelMode(QProcess::MergedChannels);
     process.start(QStringLiteral("udisksctl"), { QStringLiteral("unmount"), QStringLiteral("--no-user-interaction"), QStringLiteral("--block-device"), device });
-    if (process.waitForFinished(30000) && process.exitCode() == 0)
+    if (process.waitForFinished(30000) && process.exitCode() == 0) {
+        UnmountedDrives::OpenTray(device); // of a real disc
         return true;
+    }
     auto const text = QString::fromUtf8(process.readAll());
     QMessageBox::warning(parent, Tr("Eject"), text.contains(QLatin1String("busy")) ? Tr("A program still uses \"%1\". Close its files and windows, and try again.").arg(path) : text.section(QLatin1Char('\n'), -2).trimmed());
     return false;

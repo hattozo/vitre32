@@ -11,7 +11,8 @@ namespace Vitre::Import {
 // shell, so names can contain anything. All of it throws Error.
 namespace SevenZip {
 
-// Unpacks files, without their directories. Those that the archive doesn't
+// Unpacks files, without their directories. An archive can also be the directory of a
+// disc, or of anything else that has its files. Those that the archive doesn't
 // have are left out. "*.??_" and the like also work. If some can't be unpacked, the
 // others are there all the same when it throws.
 void Extract(std::filesystem::path const& archive, std::vector<std::string> const& names, std::filesystem::path const& to);

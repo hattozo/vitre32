@@ -282,7 +282,7 @@ void VersionPage::initializePage()
     InBackground(
         this, [] {
             QStringList found;
-            for (auto const& path : FindIsoFiles())
+            for (auto const& path : FindIsoFiles() + UnmountedDrives::FindDiscs())
                 found << QString::fromStdString(Import::Identify(path.toStdString()));
             return found;
         },
@@ -335,7 +335,7 @@ ArtworkPage::ArtworkPage(SetupWizard& wizard)
     , m_status(new QLabel)
 {
     setTitle(tr("Artwork"));
-    setSubTitle(tr("Icons, sounds, fonts and pictures come from the ISO of your copy of Windows."));
+    setSubTitle(tr("Icons, sounds, fonts and pictures come from the ISO or the disc of your copy of Windows."));
     auto* layout = new QVBoxLayout(this);
     layout->addWidget(m_use);
     auto* row = new QHBoxLayout;
@@ -350,6 +350,7 @@ ArtworkPage::ArtworkPage(SetupWizard& wizard)
     layout->addWidget(m_without);
     m_files->setIconSize({ 16, 16 });
     connect(browse, &QPushButton::clicked, this, &ArtworkPage::Browse);
+    connect(&m_drives, &UnmountedDrives::Changed, this, &ArtworkPage::LookAtDiscs);
     connect(m_files, &QListWidget::itemSelectionChanged, this, [this] {
         if (!m_files->selectedItems().isEmpty())
             m_use->setChecked(true);
@@ -361,7 +362,7 @@ ArtworkPage::ArtworkPage(SetupWizard& wizard)
 
 void ArtworkPage::initializePage()
 {
-    m_use->setText(tr("&Take them from this ISO of %1:").arg(NameOf(m_wizard.Edition)));
+    m_use->setText(tr("&Take them from this ISO or disc of %1:").arg(NameOf(m_wizard.Edition)));
     // The login screen needs the user's own, to copy it.
     bool const imported = IsImported(m_wizard.Edition) || (!m_wizard.IsForLoginScreen() && XdgPaths::FindImport(m_wizard.Edition.toStdString()));
     m_isOld = IsOld(m_wizard.Edition);
@@ -377,6 +378,41 @@ void ArtworkPage::initializePage()
     }
 }
 
+// One that is put in while the page is open
+void ArtworkPage::LookAtDiscs()
+{
+    QStringList discs;
+    for (auto const& drive : m_drives.All()) {
+        if (drive.isOptical && !drive.isEmpty)
+            discs << drive.object + drive.name + QString::number(drive.size);
+    }
+    // Mounting one is a change, too, and one that can't be mounted must not be tried again
+    // and again.
+    bool const isNew = std::ranges::any_of(discs, [this](QString const& disc) { return !m_discs.contains(disc); });
+    if (!discs.isEmpty())
+        m_discs = discs;
+    if (!isNew || !isVisible())
+        return;
+    m_status->setText(tr("Looking at the disc..."));
+    using Found = QList<std::pair<QString, QString>>;
+    InBackground(
+        this, [] {
+            Found found;
+            for (auto const& path : UnmountedDrives::FindDiscs())
+                found.append({ path, QString::fromStdString(Import::Identify(path.toStdString())) });
+            return found;
+        },
+        [this](Found const& found) {
+            m_status->clear();
+            for (auto const& [path, edition] : found) {
+                if (edition == m_wizard.Edition)
+                    Add(path, edition, true);
+                else
+                    m_status->setText(edition.isEmpty() ? tr("The disc \"%1\" is none of a known version of Windows.").arg(QFileInfo(path).fileName()) : tr("The disc has %1, but you chose %2.").arg(NameOf(edition), NameOf(m_wizard.Edition)));
+            }
+        });
+}
+
 void ArtworkPage::Search()
 {
     m_files->clear();
@@ -386,7 +422,7 @@ void ArtworkPage::Search()
     InBackground(
         this, [] {
             Found found;
-            for (auto const& path : FindIsoFiles())
+            for (auto const& path : FindIsoFiles() + UnmountedDrives::FindDiscs())
                 found.append({ path, QString::fromStdString(Import::Identify(path.toStdString())) });
             return found;
         },
@@ -397,7 +433,7 @@ void ArtworkPage::Search()
                 if (edition == m_wizard.Edition)
                     Add(path, edition, false);
             }
-            m_status->setText(m_files->count() > 0 ? QString() : tr("None was found. Click Browse to look for it."));
+            m_status->setText(m_files->count() > 0 ? QString() : tr("None was found. Click Browse to look for it, or put in the disc."));
         });
 }
 

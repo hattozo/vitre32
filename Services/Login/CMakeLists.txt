@@ -11,9 +11,9 @@ configure_file(vitre32-login.in vitre32-login @ONLY)
 install(PROGRAMS "${CMAKE_CURRENT_BINARY_DIR}/vitre32-login" DESTINATION "${CMAKE_INSTALL_BINDIR}")
 # The setup wizard runs it with sudo.
 configure_file(SetUpLogin.in SetUpLogin @ONLY)
-install(PROGRAMS "${CMAKE_CURRENT_BINARY_DIR}/SetUpLogin" ConfigureSystem KernelMessages DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
+install(PROGRAMS "${CMAKE_CURRENT_BINARY_DIR}/SetUpLogin" ChangeMounts ConfigureSystem KernelMessages DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/Vitre32")
 # Beside the others, so that these can be tried without installing them
-file(COPY ConfigureSystem KernelMessages DESTINATION "${PROJECT_BINARY_DIR}/Bin")
+file(COPY ChangeMounts ConfigureSystem KernelMessages DESTINATION "${PROJECT_BINARY_DIR}/Bin")
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     install(PROGRAMS SafeModeGenerator DESTINATION "${CMAKE_INSTALL_PREFIX}/lib/systemd/system-generators" RENAME vitre32-safe-mode)
 endif()

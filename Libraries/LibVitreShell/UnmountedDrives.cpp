@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "UnmountedDrives.h"
 
-#include <LibVitreShell/MissingParts.h>
-#include <LibVitreShell/RootDialog.h>
+#include "MissingParts.h"
+#include "RootDialog.h"
+
+#include <LibVitreCore/XdgPaths.h>
 
 #include <QApplication>
 #include <QDBusArgument>
@@ -11,15 +13,35 @@
 #include <QDBusMetaType>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QDBusReply>
+#include <QFile>
+#include <QFileInfo>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QRegularExpression>
+#include <QStorageInfo>
+#include <QThread>
 
 #include <algorithm>
+#include <fcntl.h>
+#include <sys/ioctl.h>
+#include <unistd.h>
+#if defined(__linux__)
+#    include <linux/cdrom.h>
+#elif __has_include(<sys/cdio.h>)
+#    include <sys/cdio.h>
+#endif
 
 Q_DECLARE_METATYPE(Vitre::UnmountedDrives::Interfaces)
 Q_DECLARE_METATYPE(Vitre::UnmountedDrives::Objects)
 
 namespace Vitre {
+
+static bool IsDiscDevice(QString const& device)
+{
+    static QRegularExpression const s_names(QStringLiteral("^/dev/(sr|cd|scd|acd)[0-9]+[a-z]?$"));
+    return s_names.match(device).hasMatch();
+}
 
 static auto const s_udisks = QStringLiteral("org.freedesktop.UDisks2");
 static auto const s_drive = QStringLiteral("org.freedesktop.UDisks2.Drive");
@@ -48,6 +70,26 @@ UnmountedDrives::Drive const* UnmountedDrives::Find(QString const& place) const
     return it == m_all.end() ? nullptr : &*it;
 }
 
+static bool IsForDiscs(QVariantMap const& drive)
+{
+    auto const kinds = drive.value(QStringLiteral("MediaCompatibility")).toStringList();
+    return std::ranges::any_of(kinds, [](QString const& kind) { return kind.startsWith(QLatin1String("optical")); });
+}
+
+// In the words of Windows
+static QString KindOfDrive(QVariantMap const& drive)
+{
+    auto const kinds = drive.value(QStringLiteral("MediaCompatibility")).toStringList();
+    auto const reads = [&](char const* kind) { return std::ranges::any_of(kinds, [&](QString const& one) { return one.startsWith(QLatin1String(kind)); }); };
+    if (XdgPaths::Edition() == "2000")
+        return UnmountedDrives::tr("Compact Disc");
+    if (reads("optical_bd"))
+        return reads("optical_bd_r") ? UnmountedDrives::tr("BD-RE Drive") : UnmountedDrives::tr("BD-ROM Drive");
+    if (reads("optical_dvd"))
+        return XdgPaths::IsSince("Vista") && (reads("optical_dvd_r") || reads("optical_dvd_plus_r")) ? UnmountedDrives::tr("DVD RW Drive") : UnmountedDrives::tr("DVD Drive");
+    return reads("optical_cd_r") ? UnmountedDrives::tr("CD-RW Drive") : UnmountedDrives::tr("CD Drive");
+}
+
 QList<UnmountedDrives::Drive> UnmountedDrives::Parse(Objects const& objects)
 {
     // Those that Windows hides as well: what the computer starts from, reserved space, and
@@ -56,7 +98,16 @@ QList<UnmountedDrives::Drive> UnmountedDrives::Parse(Objects const& objects)
     QList<Drive> found;
     for (auto it = objects.begin(); it != objects.end(); ++it) {
         auto const block = it->value(s_block);
-        if (block.isEmpty() || !it->contains(s_files) || block.value(QStringLiteral("HintIgnore")).toBool())
+        if (block.isEmpty() || block.value(QStringLiteral("HintIgnore")).toBool())
+            continue;
+        auto const owner = objects.value(block.value(QStringLiteral("Drive")).value<QDBusObjectPath>()).value(s_drive);
+        // One for discs is always there, as in Windows.
+        if (IsForDiscs(owner) && !owner.value(QStringLiteral("MediaAvailable")).toBool()) {
+            auto const device = QString::fromLocal8Bit(block.value(QStringLiteral("Device")).toByteArray().constData());
+            found << Drive { it.key().path(), device, tr("%1 (%2)").arg(KindOfDrive(owner), device), {}, 0, true, true, true };
+            continue;
+        }
+        if (!it->contains(s_files))
             continue;
         if (!qdbus_cast<QByteArrayList>(it->value(s_files).value(QStringLiteral("MountPoints"))).isEmpty())
             continue;
@@ -66,7 +117,6 @@ QList<UnmountedDrives::Drive> UnmountedDrives::Parse(Objects const& objects)
         // Files that are shown as disks
         if (device.startsWith(QLatin1String("/dev/loop")))
             continue;
-        auto const owner = objects.value(block.value(QStringLiteral("Drive")).value<QDBusObjectPath>()).value(s_drive);
         Drive drive;
         drive.object = it.key().path();
         drive.device = device;
@@ -92,6 +142,79 @@ void UnmountedDrives::Refresh()
         m_all = reply.isError() ? QList<Drive> {} : Parse(reply.value());
         Q_EMIT Changed();
     });
+}
+
+QList<UnmountedDrives::Drive> UnmountedDrives::Read()
+{
+    qDBusRegisterMetaType<Interfaces>();
+    qDBusRegisterMetaType<Objects>();
+    auto const message = QDBusMessage::createMethodCall(s_udisks, QStringLiteral("/org/freedesktop/UDisks2"), QStringLiteral("org.freedesktop.DBus.ObjectManager"), QStringLiteral("GetManagedObjects"));
+    QDBusReply<Objects> const reply = QDBusConnection::systemBus().call(message, QDBus::Block, 5000);
+    return reply.isValid() ? Parse(reply.value()) : QList<Drive> {};
+}
+
+QStringList UnmountedDrives::FindDiscs()
+{
+    for (auto const& drive : Read()) {
+        if (!drive.isOptical || drive.isEmpty)
+            continue;
+        auto message = QDBusMessage::createMethodCall(s_udisks, drive.object, s_files, QStringLiteral("Mount"));
+        message << QVariantMap { { QStringLiteral("auth.no_user_interaction"), true } };
+        QDBusConnection::systemBus().call(message, QDBus::Block, 60 * 1000);
+    }
+    QStringList places;
+    for (auto const& volume : QStorageInfo::mountedVolumes()) {
+        auto const device = QFileInfo(QString::fromLocal8Bit(volume.device())).canonicalFilePath();
+        if (IsDiscDevice(device))
+            places << volume.rootPath();
+    }
+    return places;
+}
+
+void UnmountedDrives::OpenTray(QString const& device)
+{
+    if (!IsDiscDevice(device))
+        return;
+    // A drive can take seconds to answer.
+    auto* thread = QThread::create([device] {
+        int const drive = ::open(QFile::encodeName(device).constData(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+        if (drive < 0)
+            return;
+#if defined(__linux__)
+        ::ioctl(drive, CDROM_LOCKDOOR, 0);
+        ::ioctl(drive, CDROMEJECT, 0);
+#elif __has_include(<sys/cdio.h>)
+        ::ioctl(drive, CDIOCALLOW);
+        ::ioctl(drive, CDIOCEJECT);
+#endif
+        ::close(drive);
+    });
+    QObject::connect(thread, &QThread::finished, thread, &QObject::deleteLater);
+    thread->start();
+}
+
+std::optional<UnmountedDrives::Drive> UnmountedDrives::AskForDisc(Drive const& drive, QWidget* parent)
+{
+    OpenTray(drive.device);
+    bool const isNewer = XdgPaths::IsSince("Vista");
+    QMessageBox box(isNewer ? QMessageBox::NoIcon : QMessageBox::Warning, isNewer ? tr("Insert disc") : tr("Insert disk"),
+        isNewer ? tr("Please insert a disc into %1.").arg(drive.name) : tr("Please insert a disk into drive %1.").arg(drive.device), QMessageBox::Cancel, parent);
+    if (isNewer)
+        box.setIconPixmap(QIcon::fromTheme(QStringLiteral("drive-optical")).pixmap(32));
+    // It goes on by itself once there is one.
+    UnmountedDrives drives;
+    std::optional<Drive> disc;
+    connect(&drives, &UnmountedDrives::Changed, &box, [&] {
+        auto const* now = drives.Find(PlaceOf(drive));
+        if (now && now->isEmpty)
+            return;
+        // One that something else has mounted is none of those.
+        disc = now ? *now : drive;
+        if (box.isVisible())
+            box.accept();
+    });
+    box.exec();
+    return disc;
 }
 
 QString UnmountedDrives::TryToMount(Drive const& drive, QString& error, bool& isUnwanted)

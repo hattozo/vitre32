@@ -4,6 +4,7 @@
 #include "PropertiesDialog.h"
 
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreShell/PermanentMounts.h>
 #include <LibVitreShell/TaskProgress.h>
 #include <LibVitreShell/Launcher.h>
 #include <LibVitreShell/MakeShortcuts.h>
@@ -628,6 +629,10 @@ void Drives::AddToMenu(QMenu& menu, QString const& path, QString const& name, QW
         menu.addAction(Tr("Form&at..."), parent, [parent, path, name, changed] {
             ShowFormatDialog(path, name, parent, changed);
         });
+    }
+    if (isDisk && !isOptical && PermanentMounts::IsAvailable() && !IsNeeded(path)) {
+        auto const label = QStorageInfo(path).name();
+        menu.addAction(isSeven ? Tr("Mount at &startup...") : Tr("Mount at &Startup..."), parent, [parent, device = DeviceOf(path), label = label.isEmpty() ? name : label, changed] { PermanentMounts::Ask(parent, device, label, changed); });
     }
     menu.addSeparator();
     menu.addAction(Tr("&Copy"), parent, [path] {

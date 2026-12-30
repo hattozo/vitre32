@@ -7,6 +7,7 @@
 #include "FolderTree.h"
 #include "Drives.h"
 #include "FileOperation.h"
+#include "LibraryPages.h"
 #include "MainWindow.h"
 #include "PropertiesDialog.h"
 #include "SearchWindow.h"
@@ -88,8 +89,20 @@ int main(int argc, char** argv)
         (new SearchWindow(QDir::homePath(), app.arguments().value(2)))->show();
         return app.exec();
     }
+    if (argument == QLatin1String("--search-in")) {
+        (new SearchWindow(app.arguments().value(2)))->show();
+        return app.exec();
+    }
+    if (argument == QLatin1String("--explore")) {
+        (new MainWindow(app.arguments().value(2), true))->show();
+        return app.exec();
+    }
     if (argument == QLatin1String("--properties")) {
         auto const file = app.arguments().value(2);
+        if (file.startsWith(ControlPlace)) {
+            auto const library = Library::FindPage(file.mid(ControlPlace.size()));
+            return library ? LibraryProperties(*library, nullptr).exec(), 0 : 1;
+        }
         if (!Drives::DeviceOf(file).isEmpty())
             (new DriveProperties(file))->show();
         else

@@ -9,6 +9,8 @@
 #include <QTimer>
 #include <QVariantMap>
 
+#include <optional>
+
 class QWidget;
 
 namespace Vitre {
@@ -26,6 +28,7 @@ public:
         qint64 size { 0 };
         bool isRemovable { false };
         bool isOptical { false };
+        bool isEmpty { false }; // a drive for discs without one
         bool operator==(Drive const&) const = default;
     };
     using Interfaces = QMap<QString, QVariantMap>;
@@ -42,6 +45,13 @@ public:
     // Where its files are from then on, or nothing. Tells the user why it failed.
     // With a drive of Windows it offers a repair, and tries again after that.
     static QString Mount(Drive const&, QWidget* parent);
+    // The disc that the user puts into an empty drive, whose tray opens for that. It asks
+    // for it as each version does.
+    static std::optional<Drive> AskForDisc(Drive const&, QWidget* parent);
+    // Only for discs, and without waiting
+    static void OpenTray(QString const& device);
+    // Where the files of all discs are, which it mounts for that. It never asks anything.
+    static QStringList FindDiscs();
     static QList<Drive> Parse(Objects const&);
 
 Q_SIGNALS:
@@ -51,6 +61,7 @@ Q_SIGNALS:
 private:
     static QString TryToMount(Drive const&, QString& error, bool& isUnwanted);
     static bool Repair(Drive const&, QString const& error, QWidget* parent);
+    static QList<Drive> Read();
     void Refresh();
     QList<Drive> m_all;
     QTimer m_soon;

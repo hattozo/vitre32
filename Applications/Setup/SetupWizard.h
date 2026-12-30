@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
+#include <LibVitreShell/UnmountedDrives.h>
+
 #include <QRadioButton>
 #include <QProcess>
 #include <QString>
@@ -83,6 +85,9 @@ public:
 
 private:
     void Search();
+    void LookAtDiscs();
+    UnmountedDrives m_drives;
+    QStringList m_discs; // what udisks says of those that were looked at
     void Add(QString const& path, QString const& edition, bool chosenByUser);
     void Browse();
 

@@ -22,7 +22,8 @@
 #include "TaskPane.h"
 #include "TileView.h"
 #include "TrashView.h"
-#include "UnmountedDrives.h"
+#include <LibVitreShell/PermanentMounts.h>
+#include <LibVitreShell/UnmountedDrives.h>
 #include "SearchResults.h"
 #include "UndoHistory.h"
 #include "LibraryPages.h"
@@ -580,7 +581,17 @@ void MainWindow::CreateViews()
         menu->setAttribute(Qt::WA_DeleteOnClose);
         if (UnmountedDrives::IsPlace(path)) {
             menu->setDefaultAction(menu->addAction(tr("&Open"), this, [this, path] { MountDrive(path); }));
-            menu->addAction(tr("&Mount"), this, [this, path] { MountDrive(path, false); });
+            if (auto const* drive = m_unmounted->Find(path); drive && drive->isOptical) {
+                menu->addSeparator();
+                menu->addAction(tr("E&ject"), this, [device = drive->device] { UnmountedDrives::OpenTray(device); });
+            } else {
+                menu->addAction(tr("&Mount"), this, [this, path] { MountDrive(path, false); });
+                if (drive && PermanentMounts::IsAvailable())
+                    menu->addAction(XdgPaths::IsSince("7") ? tr("Mount at &startup...") : tr("Mount at &Startup..."), this, [this, device = drive->device, name = drive->name] { PermanentMounts::Ask(this, device, QString(name).remove(QStringLiteral(" (%1)").arg(device)), [this] {
+                        if (m_path == ComputerPlace)
+                            ShowComputer();
+                    }); });
+            }
             menu->popup(m_computer->viewport()->mapToGlobal(position));
             return;
         }
@@ -1327,7 +1338,24 @@ void MainWindow::MountDrive(QString const& place, bool opens)
     auto const* found = m_unmounted->Find(place);
     if (!found)
         return;
-    auto const drive = *found; // the list changes meanwhile
+    auto drive = *found; // the list changes meanwhile
+    if (drive.isEmpty) {
+        auto const disc = UnmountedDrives::AskForDisc(drive, this);
+        if (!disc)
+            return;
+        // It is there, but may have no files, such as an audio CD.
+        if (disc->isEmpty || disc->fileSystem.isEmpty()) {
+            for (auto const& place : UnmountedDrives::FindDiscs()) {
+                if (QStorageInfo(place).device() == drive.device.toLocal8Bit()) {
+                    OpenFolder(place);
+                    return;
+                }
+            }
+            ShowComputer();
+            return;
+        }
+        drive = *disc;
+    }
     if (auto const path = UnmountedDrives::Mount(drive, this); path.isEmpty())
         return;
     else if (opens)
@@ -1355,6 +1383,8 @@ void MainWindow::ShowComputer()
             add(QIcon::fromTheme(drive.isOptical ? QStringLiteral("drive-optical") : drive.isRemovable ? QStringLiteral("drive-removable-media") : QStringLiteral("drive-harddisk"), QIcon::fromTheme(QStringLiteral("drive-harddisk"))),
                 drive.name, UnmountedDrives::PlaceOf(drive), isRemovable ? tr("Devices with Removable Storage") : tr("Hard Disk Drives"));
             auto* item = m_computerModel->item(m_computerModel->rowCount() - 1);
+            if (drive.isEmpty)
+                continue;
             item->setData(tr("%1, not mounted").arg(InfoPanel::ThreeDigits(drive.size)), TileView::DetailRole);
             item->setData(-1.0, TileView::UsedRole);
             item->setToolTip(tr("Not mounted. Open it to see its files."));
