@@ -23,6 +23,9 @@ struct WelcomePicture {
     int ringSize { 0 };
     int ringCount { 0 };
     std::vector<std::uint32_t> ring;
+    // The computer has started and logged on by itself: the session plays the sound of the
+    // start, in place of that of the logon.
+    bool playsStart { false };
     std::int64_t age { 0 }; // in milliseconds, once it was loaded
 
     // Of the ring, now. Both programs have the same one at the same time.

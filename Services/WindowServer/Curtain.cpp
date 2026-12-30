@@ -257,6 +257,7 @@ void Curtain::Open(bool atOnce)
         return;
     m_isBeginning = false;
     m_goal = 0;
+    m_server.TellOfDesktop(m_greeting && m_greeting->welcome.playsStart);
     EndGreeting();
     // A moment for the first picture of what is behind it
     m_lastTick = Now() + 60;
@@ -295,6 +296,7 @@ void Curtain::Tick()
                 return;
             }
             if (m_greeting) {
+                m_server.TellOfDesktop(m_greeting->welcome.playsStart);
                 EndGreeting();
                 m_isBeginning = false;
                 m_goal = 0;

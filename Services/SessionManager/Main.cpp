@@ -323,6 +323,13 @@ int RunComponents(char const* self)
         if (ready <= STDERR_FILENO || ::fcntl(ready, F_SETFD, FD_CLOEXEC) != 0)
             ready = -1;
     }
+    int shown = -1; // see Sound::PlayAtSignal
+    if (auto const* number = std::getenv("VITRE_DESKTOP_SHOWN")) {
+        shown = std::atoi(number);
+        ::unsetenv("VITRE_DESKTOP_SHOWN");
+        if (shown <= STDERR_FILENO || ::fcntl(shown, F_SETFD, FD_CLOEXEC) != 0)
+            shown = -1;
+    }
     auto const programs = ProgramDir(self);
     // Wine with the icons of Windows, which WineStyle makes. Without one, the
     // directory does not exist.
@@ -433,6 +440,19 @@ int RunComponents(char const* self)
         if (component.isSession)
             start(component);
     }
+    // In Windows Vista, that of the start is heard with the pearl of the login screen. That of
+    // the logon begins as the screen fades into the desktop.
+    auto const playSound = [&] {
+        char const* const event = XdgPaths::IsSince("Vista") ? "WindowsLogon" : "SystemStart";
+        if (shown < 0) {
+            Sound::PlayAtStart(event);
+            return;
+        }
+        Sound::PlayAtSignal(event, shown);
+        ::close(shown);
+    };
+    if (XdgPaths::IsSince("Vista"))
+        playSound();
     WaitForXwayland(ready);
     // PAM knows the password of the wallet from the logon, and waits for this
     // environment. Nothing that wants something from the wallet may come first.
@@ -447,8 +467,8 @@ int RunComponents(char const* self)
         if (!component.isSession)
             start(component);
     }
-    // In Windows Vista, that of the start is heard with the pearl of the login screen.
-    Sound::PlayAtStart(XdgPaths::IsSince("Vista") ? "WindowsLogon" : "SystemStart");
+    if (!XdgPaths::IsSince("Vista"))
+        playSound();
     // Nothing that is there could tell that these are not.
     if (!std::getenv("VITRE_NESTED"))
         Start({ programs / "MissingParts", "--at-start" });

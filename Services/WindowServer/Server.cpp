@@ -136,10 +136,14 @@ bool Server::Start()
     if (m_options.startsEarly || !m_xserver) {
         if (m_xserver && ::pipe2(m_ready, O_CLOEXEC) != 0)
             m_ready[0] = m_ready[1] = -1;
+        if (m_options.startsEarly && ::pipe2(m_shown, O_CLOEXEC) != 0)
+            m_shown[0] = m_shown[1] = -1;
         if (!StartCommand())
             return false;
         if (m_ready[0] >= 0)
             ::close(std::exchange(m_ready[0], -1));
+        if (m_shown[0] >= 0)
+            ::close(std::exchange(m_shown[0], -1));
     }
     m_renderer = wlr_renderer_autocreate(m_backend);
     if (!m_renderer || !wlr_renderer_init_wl_display(m_renderer, m_display)) {
@@ -187,6 +191,8 @@ bool Server::Start()
     m_snap = std::make_unique<SnapPreview>(*this);
     m_curtain = std::make_unique<Curtain>(*this);
     m_curtain->Begin();
+    if (!m_curtain->IsBeginning())
+        TellOfDesktop(false);
     m_effects->Load(ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}));
     m_wireframeTimer = wl_event_loop_add_timer(loop, [](void* data) {
         static_cast<Server*>(data)->UpdateWireframes();
@@ -1243,6 +1249,19 @@ void Server::RunOwn(char const* program)
     while (::waitpid(child, nullptr, 0) < 0 && errno == EINTR) { }
 }
 
+void Server::TellOfDesktop(bool playsStart)
+{
+    int const pipe = std::exchange(m_shown[1], -1);
+    if (pipe < 0)
+        return;
+    // Nobody may be left to hear it.
+    auto const before = ::signal(SIGPIPE, SIG_IGN);
+    if (::write(pipe, playsStart ? "s" : "l", 1) != 1)
+        wlr_log(WLR_INFO, "Nobody wants to know that the desktop is there");
+    ::signal(SIGPIPE, before);
+    ::close(pipe);
+}
+
 // Programs of X11 can start from now on, or if that takes suspiciously long.
 void Server::XwaylandReady()
 {
@@ -1285,6 +1304,11 @@ bool Server::StartCommand()
         if (m_ready[0] >= 0) {
             ::fcntl(m_ready[0], F_SETFD, 0);
             ::setenv("VITRE_XWAYLAND_READY", std::to_string(m_ready[0]).c_str(), 1);
+        }
+        ::unsetenv("VITRE_DESKTOP_SHOWN");
+        if (m_shown[0] >= 0) {
+            ::fcntl(m_shown[0], F_SETFD, 0);
+            ::setenv("VITRE_DESKTOP_SHOWN", std::to_string(m_shown[0]).c_str(), 1);
         }
         ::execvp(arguments[0], arguments.data());
         std::perror(arguments[0]);

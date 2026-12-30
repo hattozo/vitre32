@@ -106,7 +106,7 @@ VistaWindow::VistaWindow(LogonClient& client, QList<Session> sessions, QStringLi
                 Q_EMIT LoggedOn();
             };
             if (!m_isImporting && m_sessions.value(m_session).id.startsWith(QLatin1String("Vitre32"))) {
-                LeaveToSession();
+                LeaveToSession(std::exchange(m_owesSound, false));
                 freeze();
             } else {
                 CloseCurtain(this, freeze);
@@ -175,10 +175,13 @@ void VistaWindow::LogOnAutomatically()
     m_typed = user;
     if (m_sessions.isEmpty() || (QGuiApplication::queryKeyboardModifiers() & Qt::ShiftModifier)) {
         m_client.ForgetAutomatic();
+        PayStartSound();
         ShowEverybody();
         return;
     }
     auto const& session = m_sessions[m_session];
+    if (!session.id.startsWith(QLatin1String("Vitre32")))
+        PayStartSound(); // other desktops know nothing of it
     m_client.LogInAutomatically(session.command, session.Environment());
 }
 
@@ -249,6 +252,7 @@ void VistaWindow::LogIn(QStringList const& command, QStringList const& environme
 
 void VistaWindow::Refuse(QString const& why, bool isError)
 {
+    PayStartSound();
     // What PAM says is about the same, such as how long an account is blocked.
     ShowMessage(m_told.isEmpty() ? why : why + QLatin1Char('\n') + m_told, isError);
 }

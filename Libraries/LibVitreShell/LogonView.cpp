@@ -465,9 +465,10 @@ void LogonView::ShowStatus(QString const& text)
 
 QPoint LogonView::RingPlace() const { return { width() / 2 - (25 + QFontMetrics(LogonFont(18)).horizontalAdvance(m_text)) / 2, Middle() - 10 }; }
 
-void LogonView::LeaveToSession()
+void LogonView::LeaveToSession(bool playsStart)
 {
     WelcomePicture picture;
+    picture.playsStart = playsStart;
     m_leavesRingOut = true;
     auto const shown = grab().toImage().convertToFormat(QImage::Format_ARGB32_Premultiplied);
     m_leavesRingOut = false;

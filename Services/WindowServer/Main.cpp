@@ -24,7 +24,9 @@ static void PrintUsage(std::ostream& out)
            "                          control\n"
            "  --no-xwayland           only for Wayland programs, which starts faster\n"
            "  --start-early           start the command before X11 programs can run, which\n"
-           "                          closes the descriptor $VITRE_XWAYLAND_READY then\n"
+           "                          closes the descriptor $VITRE_XWAYLAND_READY then.\n"
+           "                          $VITRE_DESKTOP_SHOWN gets a letter once the desktop\n"
+           "                          is about to be seen\n"
            "  --debug                 log more\n"
            "  --help                  show this text\n";
 }

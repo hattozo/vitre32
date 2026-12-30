@@ -450,6 +450,34 @@ TEST(TheSoundOfTheStartWaitsForTheSoundCard)
     played.assign(std::istreambuf_iterator<char>(in), {});
     auto const line = " --volume=1.000000 " + (directory.path / "Sounds/a b.wav").string() + "\n";
     CHECK(played == "4" + line + "5" + line);
+
+    // Only once the desktop is there, and never if the session ends before
+    auto const after = [&](char const* letter) {
+        std::ofstream(directory.path / "played") << "x\n"; // the next one succeeds
+        int pipe[2];
+        CHECK(::pipe(pipe) == 0);
+        Sound::PlayAtSignal("WindowsLogon", pipe[0]);
+        ::close(pipe[0]);
+        ::usleep(700000);
+        auto const read = [&] {
+            std::ifstream file(directory.path / "played");
+            return std::string(std::istreambuf_iterator<char>(file), {});
+        };
+        CHECK(read() == "x\n");
+        if (*letter)
+            CHECK(::write(pipe[1], letter, 1) == 1);
+        ::close(pipe[1]);
+        for (int i = 0; i < (*letter ? 60 : 8) && read() == "x\n"; ++i)
+            ::usleep(50000);
+        auto const all = read();
+        return all.substr(all.rfind('/') == std::string::npos ? all.size() : all.rfind('/') + 1);
+    };
+    std::ofstream(directory.path / "SoundSchemes/Windows Default.ini") << "[Sounds]\nSystemStart=a b.wav\nWindowsLogon=logon.wav\n";
+    std::ofstream(directory.path / "Sounds/logon.wav") << "x";
+    program("pw-play", "[ \"$1\" = --version ] || echo \"$*\" >> played\n");
+    CHECK(after("l") == "logon.wav\n");
+    CHECK(after("s") == "a b.wav\n");
+    CHECK(after("").empty());
     for (auto const& [name, value, wasSet] : before)
         wasSet ? ::setenv(name, value.c_str(), 1) : ::unsetenv(name);
 }

@@ -62,12 +62,14 @@ int main(int argc, char** argv)
         return app.exec();
     }
     // Windows Vista has no other window for this.
-    auto const show = [&] {
+    auto const show = [&]() -> VistaWindow& {
         auto* screen = new VistaWindow(client, sessions, users, state, import);
         QObject::connect(screen, &VistaWindow::LoggedOn, &app, [] { QCoreApplication::exit(0); }, Qt::QueuedConnection);
         screen->showFullScreen();
         window.reset(screen);
+        return *screen;
     };
+    bool const isAutomatic = !client.Automatic().isEmpty();
     bool const isFirst = OrbWindow::IsFirst(state);
     auto const playStart = [&] {
         auto const last = ConfigFile::Load(state.toStdString()).value_or(ConfigFile {});
@@ -78,10 +80,15 @@ int main(int argc, char** argv)
         // session it fades in, by the user's wish.
         if (isFirst)
             BeginWithoutCurtain();
-        show();
-        // By the user's wish, Windows 7 is heard even so.
-        if (isFirst && XdgPaths::IsSince("7"))
+        auto& screen = show();
+        // By the user's wish, Windows 7 is heard even so, but with an automatic logon only as
+        // the desktop appears, in place of the sound of the logon.
+        if (isFirst && XdgPaths::IsSince("7") && isAutomatic) {
+            QObject::connect(&screen, &VistaWindow::StartSoundWanted, &app, playStart);
+            screen.LeaveStartSound();
+        } else if (isFirst && XdgPaths::IsSince("7")) {
             playStart();
+        }
         return app.exec();
     }
     auto* orb = new OrbWindow;

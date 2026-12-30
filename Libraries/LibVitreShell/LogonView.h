@@ -50,7 +50,7 @@ public:
     void ShowStatus(QString const& text); // with the ring that turns
 
     // The session goes on with this picture, and with its ring, until its desktop is there.
-    void LeaveToSession();
+    void LeaveToSession(bool playsStart = false);
 
     // The red button at the lower right
     void SetPower(bool);

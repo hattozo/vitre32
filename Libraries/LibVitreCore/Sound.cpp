@@ -10,6 +10,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
+#include <fcntl.h>
 #include <fstream>
 #include <spawn.h>
 #include <sstream>
@@ -107,17 +108,26 @@ static std::vector<std::string> CommandFor(fs::path const& file)
     return command;
 }
 
-// The shell ends at once, so nobody has to wait for the player.
-static void RunInBackground(std::string const& script, std::vector<std::string> const& player)
+// The shell ends at once, so nobody has to wait for the player. `input` is for the script,
+// not for the player.
+static void RunInBackground(std::string const& script, std::vector<std::string> const& arguments, int input = -1)
 {
-    std::vector<std::string> command { "/bin/sh", "-c", "{ " + script + "; } </dev/null >/dev/null 2>&1 &", "sh" };
-    command.insert(command.end(), player.begin(), player.end());
-    std::vector<char*> arguments;
+    std::vector<std::string> command { "/bin/sh", "-c", "exec 3<&0; { " + script + "; } </dev/null >/dev/null 2>&1 &", "sh" };
+    command.insert(command.end(), arguments.begin(), arguments.end());
+    std::vector<char*> pointers;
     for (auto& argument : command)
-        arguments.push_back(argument.data());
-    arguments.push_back(nullptr);
+        pointers.push_back(argument.data());
+    pointers.push_back(nullptr);
+    posix_spawn_file_actions_t actions;
+    ::posix_spawn_file_actions_init(&actions);
+    if (input > STDERR_FILENO)
+        ::posix_spawn_file_actions_adddup2(&actions, input, STDIN_FILENO);
+    else
+        ::posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
     pid_t pid = -1;
-    if (::posix_spawn(&pid, arguments[0], nullptr, nullptr, arguments.data(), environ) != 0)
+    int const result = ::posix_spawn(&pid, pointers[0], &actions, nullptr, pointers.data(), environ);
+    ::posix_spawn_file_actions_destroy(&actions);
+    if (result != 0)
         return;
     while (::waitpid(pid, nullptr, 0) < 0 && errno == EINTR) { }
 }
@@ -125,17 +135,12 @@ static void RunInBackground(std::string const& script, std::vector<std::string> 
 void PlayFile(fs::path const& file)
 {
     if (CanPlay())
-        RunInBackground("\"$@\"", CommandFor(file));
+        RunInBackground("\"$@\" 3<&-", CommandFor(file));
 }
 
-void PlayAtStart(std::string_view event)
-{
-    auto const file = CanPlay() ? FileFor(event, CurrentScheme()) : std::nullopt;
-    if (!file)
-        return;
-    // Without a sound card, players either fail at once or play for the made-up output
-    // "auto_null", which nobody can hear. The one after that is the real one.
-    static constexpr char const* script = R"(
+// Without a sound card, players either fail at once or play for the made-up output
+// "auto_null", which nobody can hear. The one after that is the real one.
+static constexpr char const* s_waitForOutput = R"(
 output() {
     case $1 in
     pw-play) command -v wpctl >/dev/null || { echo any; return; }; timeout 2 wpctl inspect @DEFAULT_AUDIO_SINK@ | grep node.name ;;
@@ -143,17 +148,64 @@ output() {
     *) echo any ;;
     esac
 }
+has_output() { case $(output "$1") in "" | *auto_null*) return 1 ;; esac; }
+play() {
+    tries=0
+    while [ $tries -lt 80 ]; do
+        ! has_output "$1" || ! "$@" || exit
+        tries=$((tries + 1))
+        sleep 0.25
+    done
+    "$@" # maybe the system only says it in another way
+}
+)";
+
+void PlayAtStart(std::string_view event)
+{
+    if (auto const file = CanPlay() ? FileFor(event, CurrentScheme()) : std::nullopt)
+        RunInBackground(std::string("exec 3<&-") + s_waitForOutput + "play \"$@\"", CommandFor(*file));
+}
+
+std::optional<fs::path> StartFile()
+{
+    if (auto const own = XdgPaths::FindResource("StartSound.wav"); own && XdgPaths::IsSince("Vista"))
+        return own;
+    return FileFor("SystemStart", CurrentScheme());
+}
+
+void PlayAtSignal(std::string_view event, int signal)
+{
+    if (!CanPlay())
+        return;
+    auto const usual = FileFor(event, CurrentScheme());
+    auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
+    auto const start = settings.GetBool("Sounds", "StartSound").value_or(true) ? StartFile() : std::nullopt;
+    if (!usual && !start)
+        return;
+    // Everything that takes time comes first, above all from a slow disk: the output, the
+    // player and the sound. Then it is heard at once.
+    static constexpr char const* script = R"(
+usual=$1
+start=$2
+shift 2
+cat "$usual" "$start"
+case $1 in pw-play | paplay | aplay) "$1" --version ;; esac
 tries=0
-while [ $tries -lt 80 ]; do
-    case $(output "$1") in
-    "" | *auto_null*) ;;
-    *) "$@" && exit ;;
-    esac
+while [ $tries -lt 80 ] && ! has_output "$1"; do
     tries=$((tries + 1))
     sleep 0.25
 done
-"$@")"; // maybe the system only says it in another way
-    RunInBackground(script, CommandFor(*file));
+case $(dd bs=1 count=1 <&3) in
+l) file=$usual ;;
+s) file=${start:-$usual} ;;
+*) exit ;;
+esac
+exec 3<&-
+[ -z "$file" ] || "$@" "$file" || play "$@" "$file")";
+    auto command = CommandFor({});
+    command.pop_back();
+    command.insert(command.begin(), { usual ? usual->string() : "", start ? start->string() : "" });
+    RunInBackground(std::string(s_waitForOutput) + script, command, signal);
 }
 
 void Play(std::string_view event)

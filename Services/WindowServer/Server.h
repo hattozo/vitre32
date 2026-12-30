@@ -195,6 +195,10 @@ private:
     void CreateCaptureGlobals();
     void ApplyOutputConfiguration(wlr_output_configuration_v1*, bool testOnly);
     void XwaylandReady();
+public:
+    // The desktop is about to be seen, for whoever plays a sound then: once
+    void TellOfDesktop(bool playsStart);
+private:
     bool StartCommand();
     void ChildExited();
     void ReplugOutputs();
@@ -239,6 +243,7 @@ private:
     wl_event_source* m_startTimer { nullptr };
     wlr_xwayland_server* m_xserver { nullptr };
     bool m_hasStarted { false }; // the command
+    int m_shown[2] { -1, -1 };   // where TellOfDesktop() writes
     int m_ready[2] { -1, -1 };   // closed once programs of X11 can start
 
     std::unique_ptr<Monitors> m_monitors;

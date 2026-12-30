@@ -30,6 +30,13 @@ void Play(std::string_view event);
 // For the start of a session, when the sound card may not be there yet: waits for it for up
 // to 20 seconds, in the background.
 void PlayAtStart(std::string_view event);
+// The same, but not before a letter comes from `signal`, which it leaves open: "l" for
+// `event`, or "s" for the sound of the start if there is one. If nothing comes, the session
+// has ended before its desktop was there.
+void PlayAtSignal(std::string_view event, int signal);
+// What the login screen plays as the computer starts. Since Windows Vista, it is a part of
+// Windows that nobody can change, and not among the events. Older imports have it there.
+std::optional<std::filesystem::path> StartFile();
 // Also says how long it takes, for those who must wait: none if there is
 // nothing to hear, and never more than six seconds.
 std::chrono::milliseconds PlayAtEnd(std::string_view event);

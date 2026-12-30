@@ -27,17 +27,6 @@
 
 namespace Vitre::StartSound {
 
-static constexpr char const* Event = "SystemStart";
-
-// Since Windows Vista, it is a part of Windows that nobody can change, and not among the
-// events. Older imports have it there.
-static std::optional<std::filesystem::path> SoundFile()
-{
-    if (auto const own = XdgPaths::FindResource("StartSound.wav"); own && XdgPaths::IsSince("Vista"))
-        return own;
-    return Sound::FileFor(Event, Sound::CurrentScheme());
-}
-
 static bool IsCard(QString const& name)
 {
     static QRegularExpression const s_name(QStringLiteral("\\A[A-Za-z0-9_-]{1,32}\\z"));
@@ -156,7 +145,7 @@ void Remember()
             return;
         auto const settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});
         bool const isWanted = settings.GetBool("Sounds", "StartSound").value_or(true);
-        double const own = isWanted && SoundFile() ? Sound::VolumePercent() / 100.0 : 0;
+        double const own = isWanted && Sound::StartFile() ? Sound::VolumePercent() / 100.0 : 0;
         output->volume *= own * own * own; // as in Sound.cpp
         Save(*output, directory);
     });
@@ -192,7 +181,7 @@ QByteArray Quieter(QByteArray wave, double volume)
 
 static void PlayItself()
 {
-    if (auto const file = SoundFile())
+    if (auto const file = Sound::StartFile())
         Sound::PlayFile(*file);
 }
 
@@ -200,7 +189,7 @@ void Play(QString const& user, QObject* parent)
 {
     if (qEnvironmentVariableIntValue("VITRE_NO_SOUNDS") > 0)
         return;
-    auto const path = SoundFile();
+    auto const path = Sound::StartFile();
     auto const output = Load(Directory(), user);
     QFile file(path ? QString::fromStdString(path->string()) : QString());
     if (!output || !path || !file.open(QIODevice::ReadOnly)) {

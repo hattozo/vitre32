@@ -22,10 +22,11 @@ struct Header {
     char output[64];
     std::int64_t written;
     std::int32_t width, height, ringX, ringY, ringSize, ringCount;
+    std::int32_t playsStart, reserved;
 };
 }
 
-static constexpr char s_magic[8] = { 'V', 'W', 'e', 'l', 'c', 'o', 'm', '1' };
+static constexpr char s_magic[8] = { 'V', 'W', 'e', 'l', 'c', 'o', 'm', '2' };
 
 static std::string Start()
 {
@@ -57,6 +58,7 @@ bool WelcomePicture::Save(std::filesystem::path const& path) const
     header.ringY = ringY;
     header.ringSize = ringSize;
     header.ringCount = ringCount;
+    header.playsStart = playsStart;
     auto const other = path.string() + ".new";
     std::ofstream file(other, std::ios::binary | std::ios::trunc);
     file.write(reinterpret_cast<char const*>(&header), sizeof header);
@@ -108,7 +110,7 @@ std::optional<WelcomePicture> WelcomePicture::Load(std::filesystem::path const& 
     auto const ring = std::size_t(header.ringSize) * std::size_t(header.ringSize) * std::size_t(header.ringCount);
     if (std::uint64_t(status.st_size) != sizeof header + (pixels + ring) * 4)
         return {};
-    WelcomePicture picture { header.output, header.width, header.height, {}, header.ringX, header.ringY, header.ringSize, header.ringCount, {}, age };
+    WelcomePicture picture { header.output, header.width, header.height, {}, header.ringX, header.ringY, header.ringSize, header.ringCount, {}, header.playsStart != 0, age };
     picture.pixels.resize(pixels);
     picture.ring.resize(ring);
     if (!read(picture.pixels.data(), pixels * 4) || !read(picture.ring.data(), ring * 4))

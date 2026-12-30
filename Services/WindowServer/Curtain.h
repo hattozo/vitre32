@@ -40,6 +40,7 @@ public:
     void Close(std::function<void()> then);
     // `atOnce` is for the login screen, which only fades in after the pearl.
     void Open(bool atOnce = false);
+    bool IsBeginning() const { return m_isBeginning; }
     bool IsOpen() const { return m_goal == 0 && m_level == 0; }
 
     void OutputsChanged();

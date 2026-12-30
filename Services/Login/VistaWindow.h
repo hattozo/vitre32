@@ -16,8 +16,13 @@ public:
     // As for LoginWindow
     VistaWindow(LogonClient&, QList<Session>, QStringList const& users, QString state, QStringList importCommand);
 
+    // The computer has just started and logs on by itself: the sound of the start is left to
+    // the session, unless that comes to nothing.
+    void LeaveStartSound() { m_owesSound = true; }
+
 Q_SIGNALS:
     void LoggedOn();
+    void StartSoundWanted(); // nobody else will play it
 
 protected:
     void closeEvent(QCloseEvent*) override;
@@ -40,6 +45,13 @@ private:
     void Refuse(QString const& why, bool isError);
     void FillOptions();
 
+    void PayStartSound()
+    {
+        if (std::exchange(m_owesSound, false))
+            Q_EMIT StartSoundWanted();
+    }
+
+    bool m_owesSound { false };
     LogonClient& m_client;
     QList<Session> const m_sessions;
     QString const m_state;
