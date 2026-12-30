@@ -11,6 +11,7 @@
 #   vitre32 recovery on|off|status       whether System Recovery Options (Startup Repair,
 #                                        System Restore and more) open when the computer
 #                                        can't start; asks for the password
+#   vitre32 auto-logon on [USER]|off|status   logs somebody on when the computer starts
 #   vitre32 kernel-messages hide|show|status   whether the kernel says something before
 #                                        that; changes the settings of the boot loader
 #   vitre32 import WINDOWS.ISO           takes artwork from an ISO
@@ -81,6 +82,14 @@ recovery)
         echo "To see them at any time: press F8 while the boot screen begins, or add vitre32.recovery=1 to the options of the kernel in the menu of the boot loader."
         ;;
     off) as_root "$programs/SetUpLogin" recovery off ;;
+    *) usage ;;
+    esac
+    ;;
+auto-logon)
+    case ${2:-} in
+    status) exec "$programs/SetUpLogin" auto-logon status ;;
+    on) as_root "$programs/SetUpLogin" auto-logon on "${3:-$(id -un)}" ;;
+    off) as_root "$programs/SetUpLogin" auto-logon off ;;
     *) usage ;;
     esac
     ;;

@@ -124,7 +124,7 @@ SetupWizard::SetupWizard(Purpose purpose)
         return page;
     };
     setPage(Welcome, IsForLoginScreen() ? text(tr("Windows for the Login Screen"), tr("This wizard gives the login screen the pictures and fonts of your copy of Windows.\n\nHave its ISO at hand. You also need the password of an administrator, as the login screen belongs to all users of this computer.\n\nTo continue, click Next.")) : text(tr("Welcome to Vitre32"), tr("This wizard sets up your desktop. You choose which version of Windows it should look like, and where to take the icons, sounds, fonts and pictures of that version from.\n\n"
-                                                       "Have the ISO of your copy of Windows at hand. Without one, only the look of Windows 2000 is available, with free icons. You can run this wizard again later from the Control Panel.\n\nTo continue, click Next.")));
+                                                       "Have the ISO or the disc of your copy of Windows at hand. Without one, only the look of Windows 2000 is available, with free icons. You can run this wizard again later from the Control Panel.\n\nTo continue, click Next.")));
     setPage(Version, new VersionPage(*this));
     setPage(Artwork, new ArtworkPage(*this));
     setPage(Copying, new CopyingPage(*this));

@@ -204,14 +204,25 @@ std::optional<UnmountedDrives::Drive> UnmountedDrives::AskForDisc(Drive const& d
     // It goes on by itself once there is one.
     UnmountedDrives drives;
     std::optional<Drive> disc;
-    connect(&drives, &UnmountedDrives::Changed, &box, [&] {
-        auto const* now = drives.Find(PlaceOf(drive));
-        if (now && now->isEmpty)
-            return;
-        // One that something else has mounted is none of those.
-        disc = now ? *now : drive;
+    auto const goOn = [&](Drive const& found) {
+        disc = found;
         if (box.isVisible())
             box.accept();
+    };
+    // udisks first tells that there is one, and only later what is on it. One without files,
+    // or that something else has mounted, never gets into the list.
+    QTimer without;
+    without.setSingleShot(true);
+    without.setInterval(6000);
+    connect(&without, &QTimer::timeout, &box, [&] { goOn(drive); });
+    connect(&drives, &UnmountedDrives::Changed, &box, [&] {
+        auto const* now = drives.Find(PlaceOf(drive));
+        if (now && !now->isEmpty)
+            goOn(*now);
+        else if (now)
+            without.stop();
+        else if (!without.isActive())
+            without.start();
     });
     box.exec();
     return disc;

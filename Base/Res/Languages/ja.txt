@@ -2625,3 +2625,94 @@ Source:\t%1\nTime:\t%2\nLevel:\t%3\n	ソース:\t%1\n時刻:\t%2\nレベル:\t%3
 Title:\t%1	タイトル:\t%1
 &Open Network Connections	ネットワーク接続を開く(&O)
 &Restart now	再起動(&R)
+The password and the confirmation you typed do not match. Please retype this information.	入力したパスワードと確認用のパスワードが一致しません。もう一度入力してください。
+Automatically Log On	自動ログオン
+You can set up your computer so that users do not have to type a user name and password to log on. To do this, specify a user that will be automatically logged on below:	ユーザー名とパスワードを入力しなくてもログオンできるようにコンピューターを設定できます。自動的にログオンするユーザーを指定してください:
+&Confirm Password:	パスワードの確認入力(&C):
+You must enter a user name to continue.	続行するには、ユーザー名を入力してください。
+There is no user "%1" on this computer.	このコンピューターにユーザー "%1" はいません。
+log on %1 automatically	%1 を自動的にログオンさせる
+Set Password	パスワードの設定
+Reset Password	パスワードのリセット
+New &password:	新しいパスワード(&P):
+&Confirm new password:	新しいパスワードの確認入力(&C):
+Use the list below to grant or deny users access to your computer, and to change passwords and other settings.	下の一覧を使って、ユーザーにこのコンピューターの使用を許可または拒否したり、パスワードなどの設定を変更したりできます。
+Users must &enter a user name and password to use this computer.	ユーザーがこのコンピューターを使うには、ユーザー名とパスワードの入力が必要(&E)
+&Users for this computer:	このコンピューターのユーザー(&U):
+Pr&operties	プロパティ(&O)
+Reset &Password...	パスワードのリセット(&P)...
+This needs the login screen of Vitre32, which this computer doesn't use yet. Do you want to turn it on?	これには Vitre32 のログイン画面が必要ですが、このコンピューターではまだ使われていません。有効にしますか?
+change how users log on	ユーザーのログオン方法を変更する
+A user name begins with a letter, and has no colon or comma.	ユーザー名は英字で始め、コロンとコンマは使えません。
+Password for %1	%1 のパスワード
+To change your password, press Ctrl-Alt-Del and select Change Password.	パスワードを変更するには、Ctrl + Alt + Del キーを押して [パスワードの変更] を選択してください。
+To change the password for %1, click Set Password.	%1 のパスワードを変更するには、[パスワードの設定] をクリックしてください。
+To change the password for %1, click Reset Password.	%1 のパスワードを変更するには、[パスワードのリセット] をクリックしてください。
+You can manage the passwords you have stored on this computer	このコンピューターに保存されているパスワードを管理できます
+&Manage Passwords	パスワードの管理(&M)
+Advanced User Management	詳細なユーザー管理
+Advanced user management	詳細なユーザー管理
+Local Users and Groups can be used to perform advanced user management tasks.	[ローカル ユーザーとグループ] で、詳細なユーザー管理を行うことができます。
+Ad&vanced	詳細設定(&V)
+Log on automatically when the computer starts	コンピューターの起動時に自動的にログオンする
+C&hange...	変更(&H)...
+Chooses whether the volume is mounted when the computer starts, and where	コンピューターの起動時にボリュームをマウントするかどうかと、その場所を選びます
+%1 (at each start)	%1 (起動時に毎回)
+Song	曲
+Rating	評価
+Tag	タグ
+1 Star	1 つ星
+%1 Stars	%1 つ星
+Log on automatically	自動的にログオンする
+Mount at &startup...	起動時にマウント(&S)...
+Mount at &Startup...	起動時にマウント(&S)...
+Arrange b&y	整理方法(&Y)
+This wizard sets up your desktop. You choose which version of Windows it should look like, and where to take the icons, sounds, fonts and pictures of that version from.\n\nHave the ISO or the disc of your copy of Windows at hand. Without one, only the look of Windows 2000 is available, with free icons. You can run this wizard again later from the Control Panel.\n\nTo continue, click Next.	このウィザードはデスクトップを設定します。どのバージョンの Windows の外観にするかと、そのアイコン、サウンド、フォント、画像をどこから取り込むかを選びます。\n\nお持ちの Windows の ISO またはディスクを用意してください。ない場合は、フリーのアイコンを使った Windows 2000 の外観だけを利用できます。このウィザードは、後でコントロール パネルからもう一度実行できます。\n\n続行するには、[次へ] をクリックしてください。
+Icons, sounds, fonts and pictures come from the ISO or the disc of your copy of Windows.	アイコン、サウンド、フォント、画像は、お持ちの Windows の ISO またはディスクから取り込みます。
+&Take them from this ISO or disc of %1:	この %1 の ISO またはディスクから取り込む(&T):
+Looking at the disc...	ディスクを確認しています...
+The disc "%1" is none of a known version of Windows.	ディスク "%1" は、対応しているバージョンの Windows のものではありません。
+The disc has %1, but you chose %2.	ディスクは %1 のものですが、選択したのは %2 です。
+None was found. Click Browse to look for it, or put in the disc.	見つかりませんでした。[参照] をクリックして探すか、ディスクを挿入してください。
+Mount at Startup	起動時にマウント
+"%1" is always mounted, as the system needs it.	"%1" はシステムに必要なため、常にマウントされています。
+Drives that are mounted at startup are always in the same folder, for all users and programs. If the drive isn't connected, the computer starts without it.	起動時にマウントされるドライブは、すべてのユーザーとプログラムにとって常に同じフォルダーにあります。ドライブが接続されていない場合も、コンピューターは起動します。
+&Mount "%1" when the computer starts	コンピューターの起動時に "%1" をマウントする(&M)
+&Folder:	フォルダー(&F):
+Choose an empty folder	空のフォルダーを選んでください
+mount this drive when the computer starts	コンピューターの起動時にこのドライブをマウントする
+no longer mount this drive when the computer starts	コンピューターの起動時にこのドライブをマウントしない
+BD-RE Drive	BD-RE ドライブ
+BD-ROM Drive	BD-ROM ドライブ
+DVD RW Drive	DVD RW ドライブ
+DVD Drive	DVD ドライブ
+CD-RW Drive	CD-RW ドライブ
+CD Drive	CD ドライブ
+Insert disc	ディスクの挿入
+Insert disk	ディスクの挿入
+Please insert a disc into %1.	%1 にディスクを挿入してください。
+Please insert a disk into drive %1.	ドライブ %1 にディスクを挿入してください。
+&Switch User...	ユーザーの切り替え(&S)...
+This will log off the current user. Any unsaved work will be lost.	現在のユーザーをログオフします。保存していない作業内容は失われます。
+Only %1 or an administrator can unlock this computer.	このコンピューターのロックを解除できるのは、%1 または管理者だけです。
+Not connected - Connections are available	接続されていません - 接続は利用可能です
+Not connected - No connections are available	接続されていません - 利用できる接続がありません
+Mana&ge	管理(&G)
+&Include in library	ライブラリに追加(&I)
+Show on &Desktop	デスクトップに表示(&D)
+Open wit&h	プログラムから開く(&H)
+Keeps your programs running and locks your session, so that somebody else can log on.	プログラムを実行したままセッションをロックし、ほかの人がログオンできるようにします。
+&Hide characters	文字を非表示にする(&H)
+Connect to a Network	ネットワークに接続
+Connecting to %1	%1 に接続しています
+Type the name (SSID) for the network	ネットワークの名前 (SSID) を入力してください
+The network security key isn't correct	ネットワーク セキュリティ キーが正しくありません
+Type the network security key	ネットワーク セキュリティ キーを入力してください
+&Security key:	セキュリティ キー(&S):
+Windows was unable to connect to %1.	%1 に接続できませんでした。
+Connect automatically	自動的に接続する
+Available Network List	利用可能なネットワークの一覧
+The wireless switch of this computer is off.	このコンピューターのワイヤレス スイッチがオフになっています。
+Wireless networking is turned off.	ワイヤレス ネットワークは無効になっています。
+Other Network	ほかのネットワーク
+Information sent over this network might be visible to others.	このネットワークを介して送信される情報は、ほかの人に読み取られる可能性があります。

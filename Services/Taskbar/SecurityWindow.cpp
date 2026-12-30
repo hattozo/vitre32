@@ -89,6 +89,17 @@ public:
             Screen().close();
         });
         connect(no, &QPushButton::clicked, this, &LogOffWindow::Leave);
+        // Not in the original
+        if (SwitchUser::IsAvailable()) {
+            yes->move(12, 63);
+            no->move(93, 63);
+            auto* leave = new QPushButton(tr("&Switch User"), Content());
+            leave->setGeometry(174, 63, 96, 23);
+            connect(leave, &QPushButton::clicked, this, [this] {
+                SwitchUser::LockAndLeave();
+                Screen().close();
+            });
+        }
         yes->setFocus();
     }
 };

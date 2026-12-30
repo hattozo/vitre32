@@ -5,6 +5,7 @@
 
 #include <LibVitreShell/Banner.h>
 #include <LibVitreShell/Power.h>
+#include <LibVitreShell/SwitchUser.h>
 #include <LibVitreWayland/ShellClient.h>
 
 #include <QApplication>
@@ -16,12 +17,14 @@
 
 namespace Vitre {
 
-enum Choice { LogOff, ShutDown, Restart, StandBy };
+enum Choice { LogOff, ShutDown, Restart, StandBy, Switch };
 static constexpr char const* s_descriptions[] = {
     QT_TRANSLATE_NOOP("Vitre::ShutDownWindow", "Ends your session, leaving the computer running on full power."),
     QT_TRANSLATE_NOOP("Vitre::ShutDownWindow", "Ends your session and shuts down the computer so that you can safely turn off power."),
     QT_TRANSLATE_NOOP("Vitre::ShutDownWindow", "Ends your session, shuts down the computer, and starts it again."),
     QT_TRANSLATE_NOOP("Vitre::ShutDownWindow", "Maintains your session, keeping the computer running on low power with data still in memory."),
+    // Neither 2000 nor the classic logon of XP had it.
+    QT_TRANSLATE_NOOP("Vitre::ShutDownWindow", "Keeps your programs running and locks your session, so that somebody else can log on."),
 };
 
 void ShutDownWindow::Open(ShellClient& shell, bool onlyLogOff)
@@ -60,6 +63,8 @@ ShutDownWindow::ShutDownWindow(ShellClient& shell)
     description->setGeometry(66, 142, 259, 42);
     connect(m_choice, &QComboBox::currentIndexChanged, description, [this, description] { description->setText(tr(s_descriptions[m_choice->currentData().toInt()])); });
     m_choice->setCurrentIndex(1);
+    if (SwitchUser::IsAvailable())
+        m_choice->addItem(tr("Switch user"), Switch);
 
     auto const button = [this](QString const& text, int x) {
         auto* result = new QPushButton(text, Content());
@@ -85,6 +90,11 @@ ShutDownWindow::ShutDownWindow(ShellClient& shell)
 void ShutDownWindow::Accept()
 {
     int const chosen = m_choice->currentData().toInt();
+    if (chosen == Switch) {
+        SwitchUser::LockAndLeave();
+        Screen().close();
+        return;
+    }
     if (chosen == LogOff) {
         SessionEnd::Start(m_shell, {});
         Screen().close();

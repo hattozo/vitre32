@@ -61,13 +61,15 @@ Packages for Debian need Debian 14 (testing) or sid, whether you built them or t
 - If your computer has a login screen, log out and choose **Vitre32** there. The choice is often in a corner or behind a gear.
 - If it starts with a text console, log on there as yourself and type `vitre32`.
 
-**3. Follow the wizard.** It opens at the first start and asks which version of Windows you want. Windows 2000 works without anything else. For its original artwork, and for Windows XP, Vista and 7, have the ISO on the disk; the wizard looks for it. Reading that of Vista or 7 needs 6 GB of free space for a moment, and `ffmpeg` for the sounds of its games. Its games (Solitaire, FreeCell, Spider Solitaire, Hearts, Minesweeper, Mahjong Titans, Purble Place and Chess Titans) are the originals and run in Wine; without it you get simpler ones, except for the last two.
+**3. Follow the wizard.** It opens at the first start and asks which version of Windows you want. Windows 2000 works without anything else. For its original artwork, and for Windows XP, Vista and 7, have the ISO on the disk or the DVD in the drive; the wizard looks for both. Reading that of Vista or 7 needs 6 GB of free space for a moment, and `ffmpeg` for the sounds of its games. Its games (Solitaire, FreeCell, Spider Solitaire, Hearts, Minesweeper, Mahjong Titans, Purble Place and Chess Titans) are the originals and run in Wine; without it you get simpler ones, except for the last two.
 
 **4. The login screen, if you want it.** The wizard offers to replace the login screen of your computer with the one of Vitre32. You can do that later, too:
 ```sh
 vitre32 login-screen on
 ```
 It turns off the login screen that you had and makes the computer start with this one. It takes effect with the next start of the computer, and `vitre32 login-screen off` puts everything back. Vitre32 can only do this with systemd.
+
+To log on without a password when the computer starts, choose "Log on automatically" in the Control Panel under User Accounts (Users and Passwords in Windows 2000), or type `vitre32 auto-logon on`. Hold Shift while the login screen comes up to log on as somebody else. After logging off, it asks for the password as usual. A password store such as KWallet can't open by itself then, as it needs your password.
 
 **5. The boot screen, if you want that, too.** The wizard asks for it on the same page. It has the look of the version of your login screen, or shows the name of your system without an ISO:
 ```sh
@@ -86,6 +88,9 @@ vitre32 recovery on
 ```
 
 It opens by itself instead of the emergency console. To see it at any time, press F8 while the boot screen begins. Startup Repair looks for damaged disks, disks in `/etc/fstab` that are gone, a kernel that doesn't fit, a missing initramfs, a wrong boot configuration and more, and changes nothing before you have seen the list and agreed. System Restore goes back to a snapshot (Btrfs with Snapper or Timeshift) or, on Arch Linux, to before an update, as long as pacman's cache still has the older packages. The setup wizard offers all of this, too.
+
+### Drives that are always there
+Right-click a drive in Computer and choose **Mount at startup...**, or "Change..." under "Change Drive Letter and Paths" in Disk Management. The drive is then in the same folder after each start of the computer. This adds a line to `/etc/fstab`; the file from before stays as `/etc/fstab.before-vitre32`. If the drive isn't connected, the computer starts without it.
 
 ### Backups
 **Backup and Restore** in the Control Panel (Backup in Windows 2000 and XP) saves your files to another drive or a folder, now or on a schedule, and only what has changed since the last time. It can also save the whole system as a **system image**. If a disk breaks, open Windows Recovery, connect the drive with the image and choose System Image Recovery: it puts everything back, also on an empty disk that is large enough. This replaces what is on that disk, and it asks before it does.

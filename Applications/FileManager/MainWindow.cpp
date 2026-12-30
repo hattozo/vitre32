@@ -1383,10 +1383,10 @@ void MainWindow::ShowComputer()
             add(QIcon::fromTheme(drive.isOptical ? QStringLiteral("drive-optical") : drive.isRemovable ? QStringLiteral("drive-removable-media") : QStringLiteral("drive-harddisk"), QIcon::fromTheme(QStringLiteral("drive-harddisk"))),
                 drive.name, UnmountedDrives::PlaceOf(drive), isRemovable ? tr("Devices with Removable Storage") : tr("Hard Disk Drives"));
             auto* item = m_computerModel->item(m_computerModel->rowCount() - 1);
+            item->setData(-1.0, TileView::UsedRole);
             if (drive.isEmpty)
                 continue;
             item->setData(tr("%1, not mounted").arg(InfoPanel::ThreeDigits(drive.size)), TileView::DetailRole);
-            item->setData(-1.0, TileView::UsedRole);
             item->setToolTip(tr("Not mounted. Open it to see its files."));
         }
     };

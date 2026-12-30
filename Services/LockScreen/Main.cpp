@@ -33,6 +33,8 @@
 #include <LibVitreWayland/ShellClient.h>
 
 #include <QApplication>
+#include <QDBusConnection>
+#include <QDBusMessage>
 #include <QMessageBox>
 #include <QPointer>
 #include <QProcess>
@@ -107,6 +109,8 @@ int main(int argc, char** argv)
         QTimer::singleShot(0, shown, &SaverWidget::Cover);
         return widget;
     };
+    bool logsOff = false;
+    std::unique_ptr<ShellClient> shell;
     auto const create = [&](QScreen* screen) -> QWidget* {
         if (LogonView::IsAvailable()) {
             // The others stay black, as on the login screen.
@@ -121,7 +125,11 @@ int main(int argc, char** argv)
             QObject::connect(widget, &WelcomeWidget::SwitchWanted, &service, &LockService::SwitchWanted);
             return widget;
         }
-        return new LockWidget(authenticator);
+        auto* widget = new LockWidget(authenticator);
+        QObject::connect(widget, &LockWidget::SwitchWanted, &service, &LockService::SwitchWanted);
+        QObject::connect(widget, &LockWidget::LogOffWanted, &app, [&] { logsOff = true; });
+        QObject::connect(widget, &LockWidget::EndWanted, &app, [&] { shell->LogOut(); });
+        return widget;
     };
     SessionLocker locker([&](QScreen* screen) { return cover(create(screen)); });
     if (!locker.IsSupported()) {
@@ -163,6 +171,11 @@ int main(int argc, char** argv)
         if (answer == Authenticator::Answer::Right)
             CloseCurtain(&locker, [&] {
                 locker.Unlock();
+                if (std::exchange(logsOff, false)) {
+                    // The taskbar closes all programs first, which may ask about saving.
+                    QDBusConnection::sessionBus().call(QDBusMessage::createMethodCall(QStringLiteral("org.vitre32.Taskbar"), QStringLiteral("/Session"), QStringLiteral("org.vitre32.Session"), QStringLiteral("LogOff")), QDBus::NoBlock);
+                    return;
+                }
                 if (XdgPaths::IsSince("Vista") || Welcome::IsWanted())
                     Sound::Play("WindowsLogon");
             }); }, Qt::QueuedConnection);
@@ -247,7 +260,7 @@ int main(int argc, char** argv)
     }
 
     // Last: it may ask to take over a lock whose program crashed.
-    ShellClient shell;
-    QObject::connect(&shell, &ShellClient::LockRequested, &app, [&] { lock(true); }, Qt::QueuedConnection);
+    shell = std::make_unique<ShellClient>();
+    QObject::connect(shell.get(), &ShellClient::LockRequested, &app, [&] { lock(true); }, Qt::QueuedConnection);
     return app.exec();
 }
