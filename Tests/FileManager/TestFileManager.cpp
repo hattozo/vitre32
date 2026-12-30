@@ -1305,6 +1305,18 @@ private Q_SLOTS:
         // Where the package manager is known, the command names the package.
         if (auto const command = MissingParts::InstallCommand({ QStringLiteral("wine") }); !command.isEmpty())
             QVERIFY(command.last().endsWith(QLatin1String("wine")));
+        // Only whoever has a wallet of KDE hears of what opens it.
+        QTemporaryDir data;
+        auto const before = qgetenv("XDG_DATA_HOME"), path = qgetenv("PATH");
+        qputenv("XDG_DATA_HOME", data.path().toLocal8Bit());
+        qputenv("PATH", (data.path() + QStringLiteral(":/usr/bin:/bin")).toLocal8Bit());
+        auto const restore = qScopeGuard([&] {
+            qputenv("XDG_DATA_HOME", before);
+            qputenv("PATH", path);
+        });
+        QVERIFY(MissingParts::IsInstalled(QStringLiteral("wallet")));
+        qputenv("VITRE_TEST_MISSING", "wallet");
+        QVERIFY(MissingParts::AtStart().contains(QStringLiteral("wallet")));
     }
 
     // Only what the frame of Windows Vista and 7 adds
@@ -1426,6 +1438,21 @@ private Q_SLOTS:
         auto const drives = UnmountedDrives::Parse(empty);
         QCOMPARE(drives.size(), 1);
         QVERIFY(drives[0].isEmpty && drives[0].isOptical && drives[0].device == "/dev/sr0" && drives[0].name.endsWith("(/dev/sr0)"));
+        // Nor does it disappear with an audio CD or an empty disc, which have no files.
+        auto const only = [&] {
+            auto const all = UnmountedDrives::Parse(empty);
+            return all.size() == 1 ? all[0] : UnmountedDrives::Drive {};
+        };
+        auto& disc = empty[QDBusObjectPath("/drives/disc")][drive];
+        disc["MediaAvailable"] = true;
+        QVERIFY(only().device == "/dev/sr0" && !only().isEmpty && !only().isAudio && only().fileSystem.isEmpty());
+        disc["OpticalNumAudioTracks"] = 12u;
+        QVERIFY(only().isAudio && only().name.contains("/dev/sr0"));
+        // udisks may not know what a drive can read, or not even that there is one.
+        disc = { { "MediaAvailable", false } };
+        QVERIFY(only().isEmpty && only().isOptical);
+        empty.remove(QDBusObjectPath("/drives/disc"));
+        QVERIFY(only().isEmpty && only().isOptical);
     }
 
     void FindsPermanentMounts()

@@ -20,6 +20,7 @@
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreMedia/AudioDisc.h>
 #include <LibVitreMedia/MediaFiles.h>
 #include <LibVitreShell/Banner.h>
 #include <LibVitreShell/HelpMenu.h>
@@ -909,8 +910,11 @@ void PlayerWindow::SetSize(Size size)
 void PlayerWindow::Open(QStringList const& files)
 {
     m_playlist.clear();
+    bool const isDisc = files.size() == 1 && AudioDisc::IsDisc(files.first());
     for (auto const& file : files) {
-        if (MediaFiles::IsPlaylist(file))
+        if (AudioDisc::IsDisc(file))
+            m_playlist << AudioDisc::TracksOf(file);
+        else if (MediaFiles::IsPlaylist(file))
             m_playlist << MediaFiles::ReadPlaylist(file);
         else
             m_playlist << QFileInfo(file).absoluteFilePath();
@@ -922,7 +926,7 @@ void PlayerWindow::Open(QStringList const& files)
     if (m_playlist.isEmpty()) {
         m_player.stop();
         m_player.setSource({});
-        QMessageBox::warning(this, tr("Windows Media Player"), tr("There is nothing in this playlist that can be played."));
+        QMessageBox::warning(this, tr("Windows Media Player"), isDisc ? tr("There is no audio CD in the drive.") : tr("There is nothing in this playlist that can be played."));
         return;
     }
     if (m_playlist.size() > 1)
@@ -946,7 +950,9 @@ void PlayerWindow::FillList()
             continue;
         }
         // Windows 7 names the artist and the length. More than that would take long.
-        auto const tags = m_list->topLevelItemCount() < 1000 ? ReadTags(file) : Tags {};
+        auto tags = m_list->topLevelItemCount() < 1000 && !AudioDisc::IsTrack(file) ? ReadTags(file) : Tags {};
+        if (AudioDisc::IsTrack(file))
+            tags.seconds = AudioDisc::SecondsOf(file);
         auto const title = tags.title.isEmpty() ? info.completeBaseName() : tags.title;
         auto* item = new QTreeWidgetItem(m_list, { tags.artist.isEmpty() || m_nine ? title : QStringLiteral("%1 - %2").arg(title, tags.artist), tags.seconds > 0 ? QStringLiteral("%1:%2").arg(tags.seconds / 60).arg(tags.seconds % 60, 2, 10, QLatin1Char('0')) : QString() });
         item->setTextAlignment(1, Qt::AlignRight | Qt::AlignVCenter);
@@ -1017,13 +1023,29 @@ void PlayerWindow::Play(int number)
             UpdateState();
             return;
         }
-        m_player.setSource(QUrl::fromLocalFile(m_playlist[number]));
+        SetSource(m_playlist[number]);
     }
     m_player.play();
     if (m_preview->isChecked())
         m_previewTimer.start();
     UpdateTitle();
     UpdateState();
+}
+
+void PlayerWindow::SetSource(QString const& file)
+{
+    auto disc = AudioDisc::IsTrack(file) ? AudioDisc::Open(file) : nullptr;
+    auto* const before = std::exchange(m_disc, disc.release());
+    if (m_disc) {
+        m_disc->setParent(this);
+        // The ending tells the player what comes.
+        m_player.setSourceDevice(m_disc, QUrl::fromLocalFile(file + QStringLiteral(".wav")));
+    } else {
+        m_player.setSource(QUrl::fromLocalFile(file));
+    }
+    // A thread of the player may still be reading it.
+    if (before)
+        QTimer::singleShot(10000, before, &QObject::deleteLater);
 }
 
 void PlayerWindow::Sound(QString const& file)
@@ -1169,6 +1191,10 @@ void PlayerWindow::UpdateTitle()
         artist = tags.artist;
         if (album.isEmpty())
             album = tags.album;
+    }
+    if (AudioDisc::IsTrack(m_playlist[m_current])) {
+        title = m_title;
+        album = tr("Audio CD");
     }
     m_show->setText(album);
     m_clip->setText(title);

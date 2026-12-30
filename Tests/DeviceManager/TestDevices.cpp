@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Reads a made-up computer, never the real one.
 #include <Devices.h>
+#include <NetworkAgent.h>
 #include <NetworkApplet.h>
 
 #include <LibVitreShell/DrawingTablets.h>
@@ -156,6 +157,68 @@ private Q_SLOTS:
         auto const all = NetworkApplet::ParseNetworks(QStringLiteral(" :40:WPA2:Home\n :12:WPA2:\n :30::\n"), true);
         QCOMPARE(all.size(), 2);
         QVERIFY(all[1].name.isEmpty() && all[1].signal == 30 && !all[1].isSecured);
+    }
+
+    void knowsWhatNetworksWantToKnow()
+    {
+        auto const wireless = QStringLiteral("802-11-wireless-security");
+        auto const fields = [&](char const* kind, QStringList const& hints = {}) { return NetworkAgent::FieldsFor({ { wireless, { { "key-mgmt", kind } } } }, wireless, hints); };
+        QCOMPARE(fields("wpa-psk"), QStringList { "psk" });
+        QCOMPARE(fields("sae"), QStringList { "psk" });
+        QCOMPARE(fields("none"), QStringList { "wep-key0" });
+        QCOMPARE(fields("wpa-eap", { "psk" }), QStringList { "psk" });
+        QCOMPARE(NetworkAgent::FieldsFor({}, QStringLiteral("802-1x"), {}), QStringList({ "identity", "password" }));
+        QCOMPARE(NetworkAgent::FieldsFor({}, QStringLiteral("vpn"), { "x-vpn-message:Hello", "password", "otp" }), QStringList({ "password", "otp" }));
+
+        // Those that another desktop has kept for itself go to NetworkManager.
+        NetworkAgent::Settings const theirs { { QStringLiteral("connection"), { { "id", "Home" } } }, { wireless, { { "psk", "12345678" }, { "psk-flags", 1u } } } };
+        auto const ours = NetworkAgent::OwnedBySystem(theirs);
+        QCOMPARE(ours.value(wireless).value(QStringLiteral("psk-flags")).toUInt(), 0u);
+        QCOMPARE(ours.value(wireless).value(QStringLiteral("psk")).toString(), QStringLiteral("12345678"));
+        QCOMPARE(ours.size(), 2);
+        QVERIFY(NetworkAgent::OwnedBySystem(ours).isEmpty()); // nothing left to do
+        QVERIFY(NetworkAgent::OwnedBySystem({ { wireless, { { "psk-flags", 1u } } } }).isEmpty()); // without a password
+        QVERIFY(NetworkAgent::OwnedBySystem({ { wireless, { { "psk", "x" }, { "psk-flags", 2u } } } }).isEmpty()); // which is never to be kept
+    }
+
+    void joinsNetworksWithTheKeyAsInput()
+    {
+        QTemporaryDir directory;
+        QFile program(directory.filePath("nmcli"));
+        QVERIFY(program.open(QIODevice::WriteOnly) && program.write(R"(#!/bin/sh
+echo "$@" >> "$0.log"
+case "$1 $2" in
+"-g "*) [ ! -e "$0.known" ] || echo wpa-psk ;;
+"connection modify") cat >> "$0.early" ;;
+*) cat > "$0.key" ;;
+esac
+)") > 0);
+        program.close();
+        QVERIFY(program.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        auto const read = [&](char const* name) {
+            QFile file(directory.filePath(QLatin1String(name)));
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray("missing");
+        };
+        auto const join = [&](bool isHidden) {
+            auto const command = NetworkAgent::JoinCommand(QStringLiteral("My $(net)"), isHidden);
+            QFile::remove(directory.filePath("nmcli.log"));
+            QProcess process;
+            auto environment = QProcessEnvironment::systemEnvironment();
+            environment.insert(QStringLiteral("PATH"), directory.path() + QStringLiteral(":/usr/bin:/bin"));
+            process.setProcessEnvironment(environment);
+            process.start(command.first(), command.mid(1));
+            process.write(" secret\\1:2\"$x \n");
+            process.closeWriteChannel();
+            return process.waitForFinished() && process.exitCode() == 0 && !read("nmcli.log").contains("secret");
+        };
+        QVERIFY(join(true));
+        QCOMPARE(read("nmcli.key"), QByteArray(" secret\\1:2\"$x \n"));
+        QVERIFY(read("nmcli.log").endsWith("\n--ask device wifi connect My $(net) hidden yes\n"));
+        // One that is known, whose old key has to go
+        QVERIFY(QFile::copy(directory.filePath("nmcli"), directory.filePath("nmcli.known")) && join(false));
+        QCOMPARE(read("nmcli.key"), QByteArray("802-11-wireless-security.psk:\\040secret\\\\1:2\"$x\\040\n"));
+        QCOMPARE(read("nmcli.early"), QByteArray());
+        QVERIFY(read("nmcli.log").endsWith("psk-flags 1\nconnection modify id My $(net) 802-11-wireless-security.psk-flags 0\nconnection up id My $(net) passwd-file /dev/stdin\n"));
     }
 };
 

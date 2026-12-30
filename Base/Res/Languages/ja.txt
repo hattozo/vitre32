@@ -2716,3 +2716,14 @@ The wireless switch of this computer is off.	このコンピューターのワ�
 Wireless networking is turned off.	ワイヤレス ネットワークは無効になっています。
 Other Network	ほかのネットワーク
 Information sent over this network might be visible to others.	このネットワークを介して送信される情報は、ほかの人に読み取られる可能性があります。
+Additional information is needed to connect %1.	%1 に接続するには追加の情報が必要です。
+Click to enter the key	クリックしてキーを入力してください
+A password is needed to connect to %1.	%1 に接続するにはパスワードが必要です。
+&PIN:	&PIN:
+KWallet for PAM	PAM 用の KWallet
+With it, your wallet opens when you log on, instead of asking for its password. That password has to be the same as the one you log on with.	これがあると、ログオン時にウォレットが開き、パスワードを求められなくなります。ウォレットのパスワードは、ログオンのパスワードと同じである必要があります。
+Audio CD (%1)	オーディオ CD (%1)
+There is no program that plays audio CDs.	オーディオ CD を再生するプログラムがありません。
+There is no audio CD in the drive.	ドライブにオーディオ CD がありません。
+The disc in %1 has no files that can be shown. It may be empty or damaged.	%1 のディスクには、表示できるファイルがありません。空であるか、壊れている可能性があります。
+Track %1	トラック %1

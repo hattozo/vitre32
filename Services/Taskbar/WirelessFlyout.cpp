@@ -2,6 +2,7 @@
 #include "WirelessFlyout.h"
 
 #include "Look.h"
+#include "NetworkAgent.h"
 
 #include <LibVitreExplorer/VistaViews.h>
 #include <LibVitreShell/Launcher.h>
@@ -99,11 +100,18 @@ public:
         connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
         connect(m_field, &QLineEdit::textChanged, this, [this](QString const& text) { m_ok->setEnabled(m_isForName ? !text.isEmpty() : text.size() >= 5); });
         connect(m_hide, &QCheckBox::toggled, this, [this](bool isOn) { m_field->setEchoMode(isOn ? QLineEdit::Password : QLineEdit::Normal); });
+        connect(&NetworkAgent::Instance(), &NetworkAgent::WrongKey, this, &ConnectDialog::Refuse);
         m_isHidden = m_network.name.isEmpty();
         if (m_isHidden)
             AskForName();
         else
             TryKnown();
+    }
+
+    ~ConnectDialog() override
+    {
+        if (!m_expected.isEmpty())
+            NetworkAgent::Instance().Forget(m_expected);
     }
 
 protected:
@@ -112,6 +120,8 @@ protected:
         // Its programs end with it, and must not call it any more.
         for (auto* program : findChildren<QProcess*>())
             program->disconnect(this);
+        if (result != Accepted && m_progress->isVisible() && !m_expected.isEmpty())
+            QProcess::startDetached(QStringLiteral("nmcli"), { QStringLiteral("connection"), QStringLiteral("down"), QStringLiteral("id"), m_expected });
         QDialog::done(result);
     }
 
@@ -153,6 +163,7 @@ private:
     void TryKnown()
     {
         Wait();
+        Expect();
         Run(this, { QStringLiteral("nmcli"), QStringLiteral("connection"), QStringLiteral("up"), QStringLiteral("id"), m_network.name }, {}, [this](bool works, QString const&) {
             if (works)
                 Finish();
@@ -165,11 +176,10 @@ private:
     void Join(QString const& key)
     {
         Wait();
-        QStringList command { QStringLiteral("nmcli"), QStringLiteral("--ask"), QStringLiteral("device"), QStringLiteral("wifi"), QStringLiteral("connect"), m_network.name };
-        if (m_isHidden)
-            command << QStringLiteral("hidden") << QStringLiteral("yes");
+        m_isTrying = !key.isEmpty();
         // Through its input, as everybody can see the arguments of a program
-        Run(this, command, key.isEmpty() ? QByteArray() : key.toUtf8() + '\n', [this, key](bool works, QString const& output) {
+        Run(this, NetworkAgent::JoinCommand(m_network.name, m_isHidden), key.isEmpty() ? QByteArray() : key.toUtf8() + '\n', [this, key](bool works, QString const& output) {
+            m_isTrying = false;
             if (works) {
                 Finish();
                 return;
@@ -187,9 +197,32 @@ private:
         Run(this, { QStringLiteral("nmcli"), QStringLiteral("connection"), QStringLiteral("modify"), QStringLiteral("id"), m_network.name, QStringLiteral("connection.autoconnect"), m_isAutomatic ? QStringLiteral("yes") : QStringLiteral("no") }, {}, [this](bool, QString const&) { accept(); });
     }
 
+    void Refuse()
+    {
+        if (!std::exchange(m_isTrying, false))
+            return;
+        for (auto* program : findChildren<QProcess*>()) {
+            program->disconnect(this);
+            program->kill();
+            program->deleteLater();
+        }
+        QProcess::startDetached(QStringLiteral("nmcli"), { QStringLiteral("connection"), QStringLiteral("down"), QStringLiteral("id"), m_network.name });
+        AskForKey(true);
+    }
+    // NetworkManager is not to ask for the key as well.
+    void Expect()
+    {
+        if (!m_expected.isEmpty())
+            NetworkAgent::Instance().Forget(m_expected);
+        m_expected = m_network.name;
+        NetworkAgent::Instance().Expect(m_expected);
+    }
+
     WirelessNetwork m_network;
+    QString m_expected;
     bool m_isAutomatic;
     bool m_isHidden { false };
+    bool m_isTrying { false }; // a key
     bool m_isForName { false };
     QLabel* m_heading;
     QLabel* m_label;
@@ -503,8 +536,10 @@ void WirelessFlyout::Search(bool again)
 void WirelessFlyout::Connect(WirelessNetwork const& network, bool isAutomatic)
 {
     close();
-    (new ConnectDialog(network, isAutomatic))->show();
+    AskToConnect(network, isAutomatic);
 }
+
+void WirelessFlyout::AskToConnect(WirelessNetwork const& network, bool isAutomatic) { (new ConnectDialog(network, isAutomatic))->show(); }
 
 void WirelessFlyout::Disconnect(WirelessNetwork const& network)
 {

@@ -3,6 +3,8 @@
 #include <MidiFile.h>
 #include <Tags.h>
 
+#include <LibVitreMedia/AudioDisc.h>
+
 #include <QFile>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -21,6 +23,36 @@ class TestMidi final : public QObject {
         return file.open(QIODevice::WriteOnly) && file.write(data) == data.size() ? file.fileName() : QString();
     }
 
+private Q_SLOTS:
+    void readsAudioDiscs()
+    {
+        using namespace AudioDisc;
+        // An ordinary one, and one with files in a second part
+        QCOMPARE(TracksFrom({ { 1, 0 }, { 2, 15000 }, { 0xaa, 30000 } }), (QList<Track> { { 1, 0, 15000 }, { 2, 15000, 15000 } }));
+        QCOMPARE(TracksFrom({ { 1, 0 }, { 2, 40000, true }, { 0xaa, 90000 } }), (QList<Track> { { 1, 0, 28600 } }));
+        QVERIFY(TracksFrom({ { 1, 500 }, { 0xaa, 20 } }).isEmpty() && TracksFrom({}).isEmpty());
+
+        QVERIFY(IsTrack("/dev/sr0/Track 3.cda") && !IsTrack("/home/me/Track 3.cda") && !IsTrack("/dev/sda/Track 3.cda") && !IsTrack("/dev/sr0/../x/3.cda"));
+        QByteArray sound(2352 * 150, '\0');
+        for (qsizetype i = 0; i < sound.size(); ++i)
+            sound[i] = char(i * 7 / 5);
+        qputenv("VITRE_TEST_AUDIO_DISC", Write("disc", sound).toLocal8Bit());
+        auto const tracks = TracksOf("cdda:///dev/sr0");
+        QCOMPARE(tracks, QStringList({ "/dev/sr0/Track 1.cda", "/dev/sr0/Track 2.cda", "/dev/sr0/Track 3.cda" }));
+        QCOMPARE(TracksOf("cdda://sr0/"), tracks);
+        QVERIFY(TracksOf("cdda:///dev/sda").isEmpty() && TracksOf("cdda:").isEmpty());
+        QCOMPARE(SecondsOf(tracks[1]), 0); // less than one
+        auto const track = Open(tracks[1]);
+        QVERIFY(track && track->size() == 44 + 50 * 2352);
+        auto const all = track->readAll();
+        QVERIFY(all.startsWith("RIFF") && all.mid(8, 8) == "WAVEfmt ");
+        QCOMPARE(all.mid(44), sound.mid(50 * 2352, 50 * 2352));
+        QVERIFY(track->seek(44 + 3 * 2352 + 11));
+        QCOMPARE(track->read(5000), sound.mid(53 * 2352 + 11, 5000));
+        qunsetenv("VITRE_TEST_AUDIO_DISC");
+    }
+
+private:
     // One second of an A
     static QByteArray Song()
     {

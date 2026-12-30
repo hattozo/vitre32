@@ -59,6 +59,11 @@ bool IsSince(std::string_view edition)
     return std::find(std::begin(s_editions), std::end(s_editions), current) >= std::find(std::begin(s_editions), std::end(s_editions), edition);
 }
 
+bool ShowsNetwork()
+{
+    return ConfigFile::Load(SettingsFile()).value_or(ConfigFile {}).GetBool("Taskbar", "ShowNetwork").value_or(Edition() != "2000");
+}
+
 std::string Edition()
 {
     auto const settings = ConfigFile::Load(SettingsFile());

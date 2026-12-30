@@ -2,6 +2,7 @@
 #include "NetworkApplet.h"
 #include "Balloon.h"
 #include "Look.h"
+#include "NetworkAgent.h"
 #include "TrayFlyouts.h"
 #include "WirelessFlyout.h"
 
@@ -13,6 +14,8 @@
 #include <QContextMenuEvent>
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
 #include <QFile>
 #include <QHelpEvent>
 #include <QIcon>
@@ -45,7 +48,7 @@ static bool HasManager() { return !QStandardPaths::findExecutable(QStringLiteral
 
 bool NetworkApplet::IsWanted()
 {
-    return ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).GetBool("Taskbar", "ShowNetwork").value_or(XdgPaths::Edition() != "2000");
+    return XdgPaths::ShowsNetwork();
 }
 
 NetworkApplet::NetworkApplet(QWidget* parent)
@@ -58,6 +61,21 @@ NetworkApplet::NetworkApplet(QWidget* parent)
         Update();
     });
     m_isWanted = IsWanted();
+    connect(&NetworkAgent::Instance(), &NetworkAgent::Needed, this, &NetworkApplet::TellOfKey);
+    // At the start, the computer may still be connecting by cable.
+    m_tellSoon.setSingleShot(true);
+    m_tellSoon.setInterval(4000);
+    connect(&m_tellSoon, &QTimer::timeout, this, [this] {
+        if (!m_isWanted || Read().isConnected)
+            return;
+        auto* watcher = new QDBusPendingCallWatcher(ShowBalloon(*this, QStringLiteral("network-wireless"), tr("Wireless Network Connection (%1)").arg(m_needed), tr("Additional information is needed to connect %1.").arg(m_needed) + QLatin1Char('\n') + tr("Click to enter the key"), true), this);
+        connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher] {
+            watcher->deleteLater();
+            if (QDBusPendingReply<uint> const reply = *watcher; reply.isValid())
+                m_balloon = reply.value();
+        });
+    });
+    QDBusConnection::sessionBus().connect(QStringLiteral("org.freedesktop.Notifications"), QStringLiteral("/org/freedesktop/Notifications"), QStringLiteral("org.freedesktop.Notifications"), QStringLiteral("ActionInvoked"), this, SLOT(OnBalloonClicked(uint, QString)));
 #ifdef __linux__
     // The kernel tells of adapters, addresses and ways, so there is no need to look often.
     if (int const socket = ::socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC | SOCK_NONBLOCK, NETLINK_ROUTE); socket >= 0) {
@@ -81,6 +99,26 @@ NetworkApplet::NetworkApplet(QWidget* parent)
 #endif
     m_timer.start(500);
     Update();
+}
+
+// Of several in range, only the first one
+void NetworkApplet::TellOfKey(QString const& network)
+{
+    if (m_tellSoon.isActive())
+        return;
+    m_needed = network;
+    m_tellSoon.start();
+}
+
+void NetworkApplet::OnBalloonClicked(uint id, QString const&)
+{
+    if (id == 0 || id != m_balloon)
+        return;
+    m_balloon = 0;
+    if (XdgPaths::IsSince("7"))
+        WirelessFlyout::AskToConnect({ m_needed, 0, true, false }, true);
+    else
+        Q_EMIT ViewNetworks();
 }
 
 // The adapter that leads to the rest of the world, or else any that could

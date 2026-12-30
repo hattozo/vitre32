@@ -22,7 +22,7 @@ It is a program of its own, `LogonManager` (`vitre32-logon.service`), which chec
 
 Between the login screen and the desktop, a small service (`vitre32-keep-screen`) keeps the text console off the screen, as some screens go black for seconds when they show it. The consoles on Ctrl+Alt+F2 to F7 work as usual.
 
-The wallet of KDE and the keyring of GNOME open with your password, if it is also theirs. That is part of `/etc/pam.d/vitre32-logon`, which `vitre32 login-screen on` writes. To change that file yourself, remove its first line, or updates write it anew.
+The wallet of KDE and the keyring of GNOME open with your password, if it is also theirs. For the wallet, that needs the package `kwallet-pam` (`libpam-kwallet5` on Debian, `pam-kwallet` on Fedora). That is part of `/etc/pam.d/vitre32-logon`, which `vitre32 login-screen on` writes. To change that file yourself, remove its first line, or updates write it anew.
 
 Your own pictures from the ISO are in your home directory, where the login screen can't see them. To give them to it, type your name and password there, click "Options >>" and then "Import from ISO...". The wizard also takes over your layout of screens and keyboard, but not your colors, as in Windows. It needs `sudo`. This does the same for the pictures:
 

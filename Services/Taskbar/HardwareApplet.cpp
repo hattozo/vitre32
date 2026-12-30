@@ -11,6 +11,7 @@
 #include <LibVitreShell/AutoPlay.h>
 #include <LibVitreShell/DrawingTablets.h>
 #include <LibVitreShell/Launcher.h>
+#include <LibVitreShell/UnmountedDrives.h>
 
 #include <QDBusArgument>
 #include <QDBusConnection>
@@ -168,6 +169,11 @@ void HardwareApplet::Refresh()
                 medium.key = QStringLiteral("AudioDisc");
             for (auto other = objects.begin(); other != objects.end(); ++other) {
                 auto const block = other->value(s_block);
+                if (isOptical && block.value(QStringLiteral("Drive")).value<QDBusObjectPath>().path() == medium.drive) {
+                    medium.device = QString::fromLocal8Bit(block.value(QStringLiteral("Device")).toByteArray().constData());
+                    if (medium.key == QLatin1String("AudioDisc"))
+                        medium.name = tr("Audio CD (%1)").arg(medium.device);
+                }
                 if (block.value(QStringLiteral("Drive")).value<QDBusObjectPath>().path() != medium.drive || !other->contains(s_files) || block.value(QStringLiteral("HintIgnore")).toBool() || block.value(QStringLiteral("HintSystem")).toBool())
                     continue;
                 medium.block = other.key().path();
@@ -185,9 +191,23 @@ void HardwareApplet::Refresh()
                 media.removeLast();
                 continue;
             }
+            // What is on a disc is only known a moment later.
+            if (isOptical && medium.block.isEmpty() && medium.key == QLatin1String("Disc")) {
+                auto const now = QDateTime::currentMSecsSinceEpoch();
+                if (!m_waiting.contains(medium.drive)) {
+                    m_waiting.insert(medium.drive, now);
+                    QTimer::singleShot(4000, this, &HardwareApplet::Refresh);
+                }
+                if (now - m_waiting.value(medium.drive) < 3500) {
+                    media.removeLast();
+                    continue;
+                }
+            }
+            m_waiting.remove(medium.drive);
             AutoPlayFor(medium);
         }
         m_media = media;
+        m_waiting.removeIf([&](auto const& one) { return !objects.value(QDBusObjectPath(one.key())).value(s_drive).value(QStringLiteral("MediaAvailable")).toBool(); });
         if (drives == m_drives)
             return;
         m_drives = drives;
@@ -229,7 +249,11 @@ void HardwareApplet::AutoPlayFor(Medium const& medium)
     QString const type = medium.key == QLatin1String("AudioDisc") ? QStringLiteral("x-content/audio-cdda") : medium.key == QLatin1String("VideoDisc") ? QStringLiteral("x-content/video-dvd") : QString();
     auto launcher = std::make_shared<Launcher>();
     auto const* player = type.isEmpty() ? nullptr : launcher->DefaultForType(type);
-    auto const play = [launcher, id = player ? QString::fromStdString(player->id) : QString()] {
+    auto const play = [this, medium, launcher, id = player ? QString::fromStdString(player->id) : QString()] {
+        if (medium.key == QLatin1String("AudioDisc") && !medium.device.isEmpty()) {
+            UnmountedDrives::PlayDisc(medium.device, this);
+            return;
+        }
         if (auto const* program = launcher->Find(id))
             launcher->Launch(*program);
     };
@@ -255,6 +279,9 @@ void HardwareApplet::AutoPlayFor(Medium const& medium)
         choices << AutoPlayWindow::Choice { Launcher::IconFor(player), tr("Play"), tr("using %1").arg(QString::fromStdString(player->name)), play, int(Action::Play), medium.key == QLatin1String("AudioDisc") ? tr("Audio CD options") : medium.key == QLatin1String("VideoDisc") ? tr("DVD movie options") : tr("Media options") };
     if (medium.key != QLatin1String("AudioDisc"))
         choices << AutoPlayWindow::Choice { QIcon::fromTheme(QStringLiteral("system-file-manager"), QIcon::fromTheme(QStringLiteral("folder-open"))), tr("Open folder to view files"), tr("using Windows Explorer"), open, int(Action::Open), tr("General options") };
+    // Without a program that plays it, there still is something to choose.
+    if (choices.isEmpty())
+        choices << AutoPlayWindow::Choice { QIcon::fromTheme(QStringLiteral("multimedia-player")), tr("Play"), tr("using %1").arg(tr("Windows Media Player")), play, int(Action::Play), tr("Audio CD options") };
     choices << AutoPlayWindow::Choice { QIcon::fromTheme(QStringLiteral("process-stop"), QIcon::fromTheme(QStringLiteral("window-close"))), tr("Take no action"), {}, {}, int(Action::Nothing) };
     auto const kinds = AutoPlay::Kinds();
     auto const kind = std::ranges::find_if(kinds, [&](auto const& each) { return medium.key == QLatin1String(each.key); });

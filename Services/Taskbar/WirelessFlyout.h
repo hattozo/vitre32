@@ -28,6 +28,8 @@ public:
         QIcon icon;
     };
     void Show(Contents const&, QWidget& icon);
+    // The window that connects to one, and asks for its key if need be
+    static void AskToConnect(WirelessNetwork const&, bool isAutomatic);
 
 protected:
     void PaintContent(QPainter&, QRect const&) override;

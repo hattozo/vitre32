@@ -26,6 +26,9 @@ std::string Edition();
 std::optional<std::filesystem::path> FindImport(std::string const& edition);
 // Whether that is this version or a later one: IsSince("Vista")
 bool IsSince(std::string_view edition);
+// Whether our own taskbar shows the network ([Taskbar] ShowNetwork), by default only since
+// Windows XP. It then also does what nm-applet would.
+bool ShowsNetwork();
 // "Windows 2000", for texts that say what the desktop looks like.
 std::string EditionName();
 // The icon theme with the artwork of that version, which falls back to "Vitre32"

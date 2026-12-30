@@ -4,10 +4,17 @@
 
 #include <LibVitreCore/XdgPaths.h>
 
+#include <QBuffer>
 #include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QIcon>
+#include <QImageReader>
+#include <QSaveFile>
 
+#include <fcntl.h>
 #include <pwd.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace Vitre {
@@ -36,6 +43,59 @@ QPixmap PictureFrame()
     return QPixmap::fromImage(frame);
 }
 
+// As in /tmp, everybody may have a file there, but not change those of others.
+static QString SharedPictures()
+{
+    auto const test = qEnvironmentVariable("VITRE_TEST_USER_PICTURES");
+    return test.isEmpty() ? QStringLiteral("/var/lib/Vitre32/Pictures") : test;
+}
+
+static QString SharedPicture(uid_t user) { return SharedPictures() + QLatin1Char('/') + QString::number(user); }
+
+void ShareUserPicture()
+{
+    auto const target = SharedPicture(::getuid());
+    QImageReader reader(QDir::homePath() + QStringLiteral("/.face"));
+    reader.setDecideFormatFromContent(true);
+    auto const picture = reader.read();
+    if (picture.isNull()) {
+        QFile::remove(target);
+        return;
+    }
+    if (!QFileInfo(SharedPictures()).isWritable())
+        return;
+    QByteArray data;
+    QBuffer buffer(&data);
+    buffer.open(QIODevice::WriteOnly);
+    if (!picture.scaled(256, 256, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation).save(&buffer, "PNG"))
+        return;
+    if (QFile now(target); now.open(QIODevice::ReadOnly) && now.readAll() == data)
+        return;
+    QSaveFile file(target);
+    if (file.open(QIODevice::WriteOnly) && file.write(data) == data.size() && file.commit())
+        QFile::setPermissions(target, QFile::ReadOwner | QFile::WriteOwner | QFile::ReadGroup | QFile::ReadOther);
+}
+
+// Of somebody else, so nothing about it can be trusted
+static QPixmap ReadShared(uid_t user)
+{
+    int const fd = ::open(QFile::encodeName(SharedPicture(user)).constData(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0)
+        return {};
+    struct stat status {};
+    QFile file;
+    if (::fstat(fd, &status) != 0 || !S_ISREG(status.st_mode) || status.st_uid != user || status.st_size > 8 * 1024 * 1024 || !file.open(fd, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle)) {
+        if (!file.isOpen())
+            ::close(fd);
+        return {};
+    }
+    QImageReader reader(&file);
+    reader.setDecideFormatFromContent(true);
+    if (auto const size = reader.size(); !size.isValid() || size.width() > 8192 || size.height() > 8192)
+        return {};
+    return QPixmap::fromImage(reader.read());
+}
+
 QPixmap UserPicture(QString const& login, int size)
 {
     auto const fitted = [size](QPixmap const& picture) {
@@ -45,7 +105,11 @@ QPixmap UserPicture(QString const& login, int size)
     auto const* user = login.isEmpty() ? nullptr : ::getpwnam(login.toLocal8Bit().constData());
     auto const home = user && user->pw_uid != ::getuid() ? QString::fromLocal8Bit(user->pw_dir) : QDir::homePath();
     auto const name = login.isEmpty() ? qEnvironmentVariable("USER") : login;
-    for (auto const& path : { home + QStringLiteral("/.face"), QStringLiteral("/var/lib/AccountsService/icons/") + name }) {
+    if (QPixmap const picture(home + QStringLiteral("/.face")); !picture.isNull())
+        return fitted(picture);
+    if (auto const picture = user ? ReadShared(user->pw_uid) : QPixmap(); !picture.isNull())
+        return fitted(picture);
+    for (auto const& path : { QStringLiteral("/var/lib/AccountsService/icons/") + name }) {
         if (QPixmap const picture(path); !picture.isNull())
             return fitted(picture);
     }

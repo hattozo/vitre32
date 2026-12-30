@@ -48,6 +48,7 @@ private:
         QString name;
         QString key;   // the kind, as AutoPlay calls it
         QString mounted;
+        QString device; // of a disc
         bool operator==(Medium const& other) const { return drive == other.drive && block == other.block; }
     };
     void AutoPlayFor(Medium const&);
@@ -59,6 +60,7 @@ private:
     HardwareWatcher m_watcher;
     QTimer m_soon;
     QList<RemovableDrive> m_drives;
+    QHash<QString, qint64> m_waiting; // drives with a disc of which nothing is known yet, and since when
     std::optional<QStringList> m_media; // drives with something in them, once they are known
     qint64 m_lastSound { 0 };
 };

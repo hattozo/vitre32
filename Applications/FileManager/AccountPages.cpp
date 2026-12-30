@@ -298,10 +298,7 @@ public:
         AddTitle(m_account.isMe ? tr("Choose a new picture for your account") : tr("Choose a new picture for %1's account").arg(m_account.name), s_left, 21);
         m_tile = new AccountTile(m_account, AccountTile::Look::Plain, this);
         m_tile->move(s_left + 2, 58);
-        // The login screen runs as another user, who may not see into this directory.
-        bool const isPrivate = !QFile::permissions(QDir::homePath()).testFlag(QFile::ExeOther);
         AddText(!m_account.isMe ? tr("The picture you choose will appear on the login screen.")
-                : isPrivate     ? tr("The picture you choose will appear on the Start menu and while the computer is locked.")
                                 : tr("The picture you choose will appear on the login screen and on the Start menu."),
             s_left, 135, s_width);
         auto const paths = UserEntry::Pictures();

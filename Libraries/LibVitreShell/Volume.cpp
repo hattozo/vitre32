@@ -211,9 +211,10 @@ void ToggleMicrophone(QObject* context, std::function<void(std::optional<bool> i
         done(code == 0 && !text.isEmpty() ? std::optional(text.contains(s_off)) : std::nullopt);
     });
     process->start(QStringLiteral("/bin/sh"), { QStringLiteral("-c"), QStringLiteral(
-        "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle && wpctl get-volume @DEFAULT_AUDIO_SOURCE@ || "
-        "pactl set-source-mute @DEFAULT_SOURCE@ toggle && pactl get-source-mute @DEFAULT_SOURCE@ || "
-        "sndioctl -q input.mute=! && sndioctl input.mute || "
+        // Only the first one that works: a second one would undo it.
+        "{ wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle && wpctl get-volume @DEFAULT_AUDIO_SOURCE@; } || "
+        "{ pactl set-source-mute @DEFAULT_SOURCE@ toggle && pactl get-source-mute @DEFAULT_SOURCE@; } || "
+        "{ sndioctl -q input.mute=! && sndioctl input.mute; } || "
         "amixer sset Capture toggle") });
 }
 

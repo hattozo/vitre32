@@ -19,6 +19,7 @@
 #include <QSysInfo>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <unistd.h>
 
 namespace Vitre {
@@ -38,6 +39,8 @@ static constexpr OptionalPart s_parts[] = {
         QT_TRANSLATE_NOOP("Vitre::MissingParts", "It is needed to read the ISO of Windows, and for archives."), false },
     { "ntfs", QT_TRANSLATE_NOOP("Vitre::MissingParts", "NTFS-3G"),
         QT_TRANSLATE_NOOP("Vitre::MissingParts", "Its program ntfsfix repairs drives with the file system of Windows."), false },
+    { "wallet", QT_TRANSLATE_NOOP("Vitre::MissingParts", "KWallet for PAM"),
+        QT_TRANSLATE_NOOP("Vitre::MissingParts", "With it, your wallet opens when you log on, instead of asking for its password. That password has to be the same as the one you log on with."), true },
 };
 
 namespace {
@@ -50,14 +53,14 @@ struct PackageManager {
     char const* packages[std::size(s_parts)];
 };
 constexpr PackageManager s_managers[] = {
-    { "arch", "pacman -S --needed", { "wine", "xdg-desktop-portal", "pipewire wireplumber", "qt6-multimedia", "fluidsynth soundfont-fluid", "7zip", "ntfs-3g" } },
-    { "debian", "apt install", { "wine", "xdg-desktop-portal", "pipewire wireplumber", "libqt6multimediawidgets6", "fluidsynth fluid-soundfont-gm", "7zip", "ntfs-3g" } },
-    { "fedora", "dnf install", { "wine", "xdg-desktop-portal", "pipewire wireplumber", "qt6-qtmultimedia", "fluidsynth fluid-soundfont-gm", "7zip", "ntfsprogs" } },
-    { "suse", "zypper install", { "wine", "xdg-desktop-portal", "pipewire wireplumber", "libQt6MultimediaWidgets6", "fluidsynth fluid-soundfont-gm", "7zip", "ntfsprogs" } },
-    { "alpine", "apk add -i", { "wine", "xdg-desktop-portal", "pipewire wireplumber", "qt6-qtmultimedia", "", "7zip", "ntfs-3g-progs" } },
-    { "freebsd", "pkg install", { "wine", "xdg-desktop-portal", "pipewire wireplumber", "qt6-multimedia", "", "7-zip", "fusefs-ntfs" } },
-    { "openbsd", "pkg_add -i", { "", "xdg-desktop-portal", "pipewire wireplumber", "qt6-qtmultimedia", "", "p7zip", "ntfs_3g" } },
-    { "netbsd", "pkgin install", { "wine", "xdg-desktop-portal", "", "qt6-qtmultimedia", "", "p7zip", "fuse-ntfs-3g" } },
+    { "arch", "pacman -S --needed", { "wine", "xdg-desktop-portal", "pipewire wireplumber", "qt6-multimedia", "fluidsynth soundfont-fluid", "7zip", "ntfs-3g", "kwallet-pam" } },
+    { "debian", "apt install", { "wine", "xdg-desktop-portal", "pipewire wireplumber", "libqt6multimediawidgets6", "fluidsynth fluid-soundfont-gm", "7zip", "ntfs-3g", "libpam-kwallet5" } },
+    { "fedora", "dnf install", { "wine", "xdg-desktop-portal", "pipewire wireplumber", "qt6-qtmultimedia", "fluidsynth fluid-soundfont-gm", "7zip", "ntfsprogs", "pam-kwallet" } },
+    { "suse", "zypper install", { "wine", "xdg-desktop-portal", "pipewire wireplumber", "libQt6MultimediaWidgets6", "fluidsynth fluid-soundfont-gm", "7zip", "ntfsprogs", "pam_kwallet6" } },
+    { "alpine", "apk add -i", { "wine", "xdg-desktop-portal", "pipewire wireplumber", "qt6-qtmultimedia", "", "7zip", "ntfs-3g-progs", "kwallet-pam" } },
+    { "freebsd", "pkg install", { "wine", "xdg-desktop-portal", "pipewire wireplumber", "qt6-multimedia", "", "7-zip", "fusefs-ntfs", "" } },
+    { "openbsd", "pkg_add -i", { "", "xdg-desktop-portal", "pipewire wireplumber", "qt6-qtmultimedia", "", "p7zip", "ntfs_3g", "" } },
+    { "netbsd", "pkgin install", { "wine", "xdg-desktop-portal", "", "qt6-qtmultimedia", "", "p7zip", "fuse-ntfs-3g", "" } },
 };
 
 PackageManager const* Manager()
@@ -82,6 +85,19 @@ PackageManager const* Manager()
 QString Tr(char const* text) { return QCoreApplication::translate("Vitre::MissingParts", text); }
 
 bool HasProgram(char const* name) { return !QStandardPaths::findExecutable(QLatin1String(name)).isEmpty(); }
+
+// Whoever has no wallet of KDE needs nothing for it.
+bool HasClosedWallet()
+{
+    QDir const wallets(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/kwalletd"));
+    if (!HasProgram("kwalletd6") || wallets.entryList({ QStringLiteral("*.kwl") }, QDir::Files).isEmpty())
+        return false;
+    // Each system has these elsewhere, some below the name of the processor.
+    QStringList places { QStringLiteral("/lib/security"), QStringLiteral("/lib64/security"), QStringLiteral("/usr/lib/security"), QStringLiteral("/usr/lib64/security"), QStringLiteral("/usr/local/lib") };
+    for (auto const& place : QDir(QStringLiteral("/usr/lib")).entryList({ QStringLiteral("*-linux-*") }, QDir::Dirs))
+        places << QStringLiteral("/usr/lib/%1/security").arg(place);
+    return std::ranges::none_of(places, [](QString const& place) { return QFileInfo::exists(place + QStringLiteral("/pam_kwallet5.so")) || QFileInfo::exists(place + QStringLiteral("/pam_kwallet6.so")); });
+}
 
 }
 
@@ -113,6 +129,8 @@ bool MissingParts::IsInstalled(QString const& id)
         return HasProgram("7z") || HasProgram("7zz");
     if (id == QLatin1String("ntfs"))
         return !NtfsFix().isEmpty();
+    if (id == QLatin1String("wallet"))
+        return !HasClosedWallet();
     return true;
 }
 

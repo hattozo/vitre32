@@ -458,7 +458,9 @@ int RunComponents(char const* self)
     if (!isSafe && !std::getenv("VITRE_NESTED") && !IsSet("VITRE_NO_AUTOSTART")) {
         for (auto const& entry : LoadAutostart()) {
             auto const command = entry.Command();
-            if (command.empty() || entry.id == walletId)
+            // Its window would ask for passwords besides ours (NetworkAgent).
+            bool const isReplaced = entry.id == "nm-applet.desktop" && XdgPaths::ShowsNetwork();
+            if (command.empty() || entry.id == walletId || isReplaced)
                 continue;
             std::vector<std::string> all { "/bin/sh", "-c", "sleep 2; cd \"$1\" 2>/dev/null; shift; exec \"$@\"", "sh", entry.workingDirectory.empty() ? XdgPaths::Home().string() : entry.workingDirectory,
                 programs / "StartProgram", entry.id };

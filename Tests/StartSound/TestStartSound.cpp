@@ -1,14 +1,21 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Where the sound of the start goes. A script stands in for aplay, so nothing is heard.
+// Where the sound of the start goes. A script stands in for aplay, so nothing is heard. Also
+// the other things that programs and the login screen do for a user.
+#include <LibVitreShell/Account.h>
 #include <LibVitreShell/StartSound.h>
+#include <LibVitreShell/Volume.h>
 
 #include <QFile>
+#include <QFileInfo>
+#include <QImage>
+#include <QPixmap>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QtEndian>
 
 #include <filesystem>
 
+#include <pwd.h>
 #include <unistd.h>
 
 using namespace Vitre;
@@ -46,6 +53,74 @@ static void Write(QString const& path, QByteArray const& text)
 class TestStartSound final : public QObject {
     Q_OBJECT
 private Q_SLOTS:
+    // Of several sound systems only the first one, or the next would turn it on again.
+    void turnsTheMicrophoneOffOnce()
+    {
+        QTemporaryDir directory;
+        auto const before = qgetenv("PATH");
+        auto const restore = qScopeGuard([&] { qputenv("PATH", before); });
+        auto const make = [&](char const* name, char const* body) {
+            QFile file(directory.filePath(QLatin1String(name)));
+            return file.open(QIODevice::WriteOnly) && file.write(QByteArray("#!/bin/sh\necho \"${0##*/} $*\" >> \"${0%/*}/log\"\n") + body) > 0 && file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        };
+        auto const press = [&] {
+            QFile::remove(directory.filePath("log"));
+            std::optional<bool> isOff;
+            bool isDone = false;
+            ToggleMicrophone(this, [&](std::optional<bool> now) {
+                isOff = now;
+                isDone = true;
+            });
+            [&] { QTRY_VERIFY(isDone); }();
+            return isOff;
+        };
+        auto const said = [&] {
+            QFile file(directory.filePath("log"));
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        QVERIFY(make("wpctl", "case $1 in get-volume) echo 'Volume: 0.40 [MUTED]' ;; esac\n") && make("pactl", "case $1 in get-source-mute) echo 'Mute: yes' ;; esac\n") && make("sndioctl", "exit 1\n") && make("amixer", "echo '[on]'\n"));
+        qputenv("PATH", (directory.path() + QStringLiteral(":/usr/bin:/bin")).toLocal8Bit());
+        QCOMPARE(press(), std::optional(true));
+        QCOMPARE(said(), QByteArray("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle\nwpctl get-volume @DEFAULT_AUDIO_SOURCE@\n"));
+        QVERIFY(make("wpctl", "exit 1\n"));
+        QCOMPARE(press(), std::optional(true));
+        QVERIFY(said().contains("pactl set-source-mute") && !said().contains("amixer"));
+        QVERIFY(make("pactl", "exit 1\n"));
+        QCOMPARE(press(), std::optional(false));
+        QVERIFY(said().endsWith("amixer sset Capture toggle\n"));
+    }
+
+    // The login screen can't see into the directories of the users.
+    void sharesThePictureOfTheUser()
+    {
+        QTemporaryDir home, shared;
+        auto const before = qgetenv("HOME");
+        auto const restore = qScopeGuard([&] {
+            qputenv("HOME", before);
+            qunsetenv("VITRE_TEST_USER_PICTURES");
+        });
+        qputenv("HOME", home.path().toLocal8Bit());
+        qputenv("VITRE_TEST_USER_PICTURES", shared.path().toLocal8Bit());
+        auto const* account = ::getpwuid(::getuid());
+        if (!account)
+            QSKIP("There is no account for this user");
+        auto const login = QString::fromLocal8Bit(account->pw_name);
+        auto const face = home.filePath(".face"), copy = shared.filePath(QString::number(::getuid()));
+        QImage picture(300, 200, QImage::Format_RGB32);
+        picture.fill(Qt::red);
+        QVERIFY(picture.save(face, "PNG"));
+        ShareUserPicture();
+        QVERIFY(QFile::permissions(copy).testFlag(QFile::ReadOther));
+        QVERIFY(QFile::remove(face));
+        QCOMPARE(UserPicture(login, 126).toImage().pixelColor(63, 63), QColor(Qt::red));
+        QCOMPARE(UserPicture(login, 126).size(), QSize(126, 126));
+        // Never what somebody has only linked to
+        QVERIFY(QFile::rename(copy, shared.filePath("other")) && QFile::link(shared.filePath("other"), copy));
+        QVERIFY(UserPicture(login, 126).toImage().pixelColor(63, 63) != QColor(Qt::red));
+        ShareUserPicture(); // there is no picture any more
+        QVERIFY(!QFileInfo(copy).isSymLink());
+    }
+
     void findsTheOutput()
     {
         auto const output = StartSound::FromDump(Dump("speakers"));
@@ -152,5 +227,5 @@ private Q_SLOTS:
     }
 };
 
-QTEST_GUILESS_MAIN(TestStartSound)
+QTEST_MAIN(TestStartSound)
 #include "TestStartSound.moc"

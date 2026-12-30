@@ -17,7 +17,7 @@ add_executable(Taskbar
     GlassPopup.cpp
     GroupMenu.cpp
     HardwareApplet.cpp
-    NetworkApplet.cpp
+    NetworkAgent.cpp NetworkApplet.cpp
     Logo.cpp
     Main.cpp
     OrbMenu.cpp

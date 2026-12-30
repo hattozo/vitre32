@@ -43,6 +43,9 @@ protected:
     void mouseDoubleClickEvent(QMouseEvent*) override;
     void contextMenuEvent(QContextMenuEvent*) override;
 
+private Q_SLOTS:
+    void OnBalloonClicked(uint id, QString const& action);
+
 private:
     struct State {
         QString adapter; // empty without any
@@ -55,6 +58,8 @@ private:
         bool leadsOut { false }; // to other networks
     };
     static State Read();
+    // NetworkManager would have connected to this one by itself, if it had the key.
+    void TellOfKey(QString const& network);
     QString NameOf(State const&) const;
     QString Speed() const;
     void Update();
@@ -69,6 +74,9 @@ private:
     qint64 m_lookedAt { 0 };
     QTimer m_timer;
     State m_state;
+    uint m_balloon { 0 }; // the one that TellOfKey() shows
+    QString m_needed;
+    QTimer m_tellSoon;
     QString m_network; // the name of the wireless one
     bool m_isSending { false };
     bool m_isReceiving { false };

@@ -27,6 +27,7 @@ audio/aac=org.vitre32.MediaPlayer.desktop
 audio/ogg=org.vitre32.MediaPlayer.desktop
 audio/x-vorbis+ogg=org.vitre32.MediaPlayer.desktop
 audio/x-opus+ogg=org.vitre32.MediaPlayer.desktop
+x-content/audio-cdda=org.vitre32.MediaPlayer.desktop
 audio/flac=org.vitre32.MediaPlayer.desktop
 audio/x-flac+ogg=org.vitre32.MediaPlayer.desktop
 audio/x-wav=org.vitre32.MediaPlayer.desktop

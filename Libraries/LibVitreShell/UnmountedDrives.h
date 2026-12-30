@@ -29,6 +29,7 @@ public:
         bool isRemovable { false };
         bool isOptical { false };
         bool isEmpty { false }; // a drive for discs without one
+        bool isAudio { false }; // with an audio CD, which has no files
         bool operator==(Drive const&) const = default;
     };
     using Interfaces = QMap<QString, QVariantMap>;
@@ -48,6 +49,8 @@ public:
     // The disc that the user puts into an empty drive, whose tray opens for that. It asks
     // for it as each version does.
     static std::optional<Drive> AskForDisc(Drive const&, QWidget* parent);
+    // An audio CD, in the program that was chosen for them
+    static void PlayDisc(QString const& device, QWidget* parent);
     // Only for discs, and without waiting
     static void OpenTray(QString const& device);
     // Where the files of all discs are, which it mounts for that. It never asks anything.

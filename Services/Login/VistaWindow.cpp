@@ -98,20 +98,26 @@ VistaWindow::VistaWindow(LogonClient& client, QList<Session> sessions, QStringLi
             remembered.Set("Last", "Session", m_sessions.value(m_session).id.toStdString());
             remembered.Save(m_state.toStdString());
         }
-        // Long enough to be read. The session starts once this one has ended, and
-        // everything stays dark until its desktop is there.
+        // The session starts once this one has ended, and goes on with this picture until its
+        // desktop is there, however long that takes. The desktops of others are dark first.
         auto const leave = [this] {
-            CloseCurtain(this, [this] {
+            auto const freeze = [this] {
                 SetEnding(Ending::Frozen);
                 Q_EMIT LoggedOn();
-            });
+            };
+            if (!m_isImporting && m_sessions.value(m_session).id.startsWith(QLatin1String("Vitre32"))) {
+                LeaveToSession();
+                freeze();
+            } else {
+                CloseCurtain(this, freeze);
+            }
         };
         if (StatusMessages::AreVerbose()) {
             StatusMessages::Run(this, StatusMessages::LoggingOn(), [this](QString const& text) { ShowStatus(text); }, leave);
             return;
         }
         ShowStatus(tr("Welcome"));
-        QTimer::singleShot(1200, this, leave);
+        QTimer::singleShot(m_isImporting ? 1200 : 150, this, leave); // once it can be seen
     });
 }
 

@@ -146,6 +146,7 @@ bool UserEntry::SetPicture(QWidget* parent, QImage const& picture) const
             return false;
         }
         QFile::setPermissions(path, QFile::permissions(path) | QFile::ReadGroup | QFile::ReadOther); // for the login screen
+        ShareUserPicture(); // which may not see that one
         return true;
     }
     QTemporaryFile file;

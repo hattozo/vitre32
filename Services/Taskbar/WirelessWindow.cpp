@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "WirelessWindow.h"
+#include "NetworkAgent.h"
 
 #include "../../Applications/FileManager/TaskPane.h"
 
@@ -18,6 +19,7 @@
 #include <QStyledItemDelegate>
 
 #include <algorithm>
+#include <utility>
 
 namespace Vitre {
 
@@ -141,6 +143,11 @@ WirelessWindow::WirelessWindow()
     connect(m_refresh, &QPushButton::clicked, this, &WirelessWindow::Search);
     connect(m_connect, &QPushButton::clicked, this, &WirelessWindow::Choose);
     connect(m_list, &QListWidget::itemDoubleClicked, this, &WirelessWindow::Choose);
+    connect(&NetworkAgent::Instance(), &NetworkAgent::WrongKey, this, [this] {
+        // It would go on trying the same one.
+        if (auto const name = std::exchange(m_wrong, {}); !name.isEmpty())
+            QProcess::startDetached(QStringLiteral("nmcli"), { QStringLiteral("connection"), QStringLiteral("down"), QStringLiteral("id"), name });
+    });
     connect(m_list, &QListWidget::currentRowChanged, this, [this] { SetBusy({}); });
 }
 
@@ -233,8 +240,11 @@ void WirelessWindow::Join(WirelessNetwork const& network)
         Search();
     };
     SetBusy(connecting);
+    // NetworkManager is not to ask for the key as well.
+    NetworkAgent::Instance().Expect(network.name);
     // One that was used before knows its password.
     Run({ QStringLiteral("nmcli"), QStringLiteral("connection"), QStringLiteral("up"), QStringLiteral("id"), network.name }, {}, [this, network, connecting, after](int code, QString const&) {
+        NetworkAgent::Instance().Forget(network.name);
         if (code == 0) {
             after();
             return;
@@ -251,8 +261,10 @@ void WirelessWindow::Join(WirelessNetwork const& network)
             key += '\n';
         }
         SetBusy(connecting);
+        m_wrong = network.isSecured ? network.name : QString();
         // Through its input, as everybody can see the arguments of a program
-        Run({ QStringLiteral("nmcli"), QStringLiteral("--ask"), QStringLiteral("device"), QStringLiteral("wifi"), QStringLiteral("connect"), network.name }, key, [this, network, after](int result, QString const& output) {
+        Run(NetworkAgent::JoinCommand(network.name, false), key, [this, network, after](int result, QString const& output) {
+            m_wrong.clear();
             if (result != 0)
                 QMessageBox::warning(this, windowTitle(), network.isSecured ? tr("%1 could not be connected. The network key may be wrong.").arg(network.name) : tr("Windows is unable to connect to %1.\n\n%2").arg(network.name, output.trimmed().section(QLatin1Char('\n'), -1)));
             after();

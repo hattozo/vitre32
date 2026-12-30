@@ -15,6 +15,7 @@ add_library(LibVitreCore STATIC
     PenSettings.cpp
     ProcessList$<IF:$<PLATFORM_ID:Linux>,Linux,Ps>.cpp
     SysInfo${VITRE_SYSINFO_IMPL}.cpp
+    WelcomePicture.cpp
     WinePrefixes.cpp
     NextSession.cpp XdgPaths.cpp)
 set_target_properties(LibVitreCore PROPERTIES OUTPUT_NAME Vitre32Core)

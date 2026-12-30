@@ -90,6 +90,7 @@ private:
     void SetPreview(bool);
     void Sound(QString const& file);
     void Play(int number);
+    void SetSource(QString const& file);
     void Previous();
     void TogglePause();
     void SetVolume(int percent);
@@ -107,6 +108,7 @@ private:
     QAudioOutput m_output;
     QAudioBufferOutput m_buffers;
     QMediaPlayer m_player;
+    QIODevice* m_disc { nullptr }; // the track of an audio CD that is played
     QStringList m_playlist;
     QList<int> m_order; // in which a shuffled playlist is played
     int m_current { -1 };

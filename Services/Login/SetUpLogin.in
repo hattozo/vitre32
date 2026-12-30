@@ -128,14 +128,21 @@ renew_artwork() {
 }
 
 # What the login screen remembers, and where each user's sound goes, which it
-# needs for that of the start (StartSound.h). As in /tmp, everybody may write a
-# file into the second one, but not change those of others.
+# needs for that of the start (StartSound.h), and their pictures. As in /tmp, everybody may
+# write a file into the last two, but not change those of others.
 make_places() {
     mkdir -p "$places" && chmod 755 "$places"
-    mkdir -p "$places/Login" "$places/Sound"
+    mkdir -p "$places/Login" "$places/Sound" "$places/Pictures"
     chown -R "$user" "$places/Login"
     chmod 755 "$places/Login"
-    chmod 1777 "$places/Sound"
+    chmod 1777 "$places/Sound" "$places/Pictures"
+    # The picture of whoever runs this. Only they may read it, as it could be a link.
+    if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ] && [ -d /run/systemd/system ]; then
+        home=$(getent passwd "$SUDO_USER" | cut -d: -f6)
+        shared=$places/Pictures/$(id -u "$SUDO_USER")
+        # shellcheck disable=SC2016
+        [ -e "$shared" ] || runuser -u "$SUDO_USER" -- sh -c '[ ! -r "$1/.face" ] || install -m 644 "$1/.face" "$2"' sh "$home" "$shared" 2>/dev/null || true
+    fi
 }
 
 # The boot screen has the look of the login screen. It is a part of the initramfs, which
@@ -483,6 +490,6 @@ else
     remove_pam
     rm -f "$state"
     rm -f "$boot_edition"
-    rm -rf "$places/Login" "$places/Sound"
+    rm -rf "$places/Login" "$places/Sound" "$places/Pictures"
     rmdir "$places" 2>/dev/null || true
 fi

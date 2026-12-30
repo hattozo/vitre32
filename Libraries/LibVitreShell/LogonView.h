@@ -49,6 +49,9 @@ public:
     void ShowMessage(QString const& text, bool isError);
     void ShowStatus(QString const& text); // with the ring that turns
 
+    // The session goes on with this picture, and with its ring, until its desktop is there.
+    void LeaveToSession();
+
     // The red button at the lower right
     void SetPower(bool);
     // What the button at the lower left opens, if anything is in it
@@ -79,6 +82,7 @@ private:
     enum class Page { None, Users, Password, Change, Security, Message, Status };
     void Clear(Page);
     void Arrange();
+    QPoint RingPlace() const;
     int Middle() const { return (height() - 96) / 2; }
     QLineEdit* AddField(QString const& hint, bool isSecret);
     LogonButton* AddButton(QString const& text);
@@ -102,7 +106,7 @@ private:
     bool m_hasPower { false };
     bool m_asksName { false };
     QTimer m_ring;
-    QElapsedTimer m_clock;
+    bool m_leavesRingOut { false };
 };
 
 }

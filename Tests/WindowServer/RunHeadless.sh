@@ -28,6 +28,11 @@ clean_up() {
 trap clean_up EXIT
 chmod 700 "$directory"
 mkdir "$directory/config" "$directory/computer"
+# The version, for what depends on it from the first moment on
+if [ -n "${VITRE_TEST_EDITION:-}" ]; then
+    mkdir "$directory/config/Vitre32"
+    printf '[Shell]\nEdition=%s\n' "$VITRE_TEST_EDITION" >"$directory/config/Vitre32/Settings.ini"
+fi
 # A wrong password would lock the account of whoever runs this. Tests put a program of their
 # own in front of these if they want one.
 mkdir "$directory/refuse"

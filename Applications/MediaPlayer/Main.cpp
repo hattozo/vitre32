@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "PlayerWindow.h"
 
+#include <LibVitreMedia/AudioDisc.h>
+
 #include <QApplication>
 #include <QDir>
 #include <QUrl>
@@ -18,7 +20,7 @@ int main(int argc, char** argv)
         arguments = arguments.mid(2);
     }
     for (auto const& argument : std::as_const(arguments))
-        files << QUrl::fromUserInput(argument, QDir::currentPath(), QUrl::AssumeLocalFile).toLocalFile();
+        files << (Vitre::AudioDisc::IsDisc(argument) ? argument : QUrl::fromUserInput(argument, QDir::currentPath(), QUrl::AssumeLocalFile).toLocalFile());
     Vitre::PlayerWindow window;
     window.GoTo(position);
     if (!files.isEmpty())

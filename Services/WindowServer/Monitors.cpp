@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "Monitors.h"
 
+#include "Curtain.h"
+
 #include "Output.h"
 
 #include <algorithm>
@@ -101,6 +103,7 @@ void Monitors::Enable(wlr_output* output)
     auto const* setup = Find(output->name);
     wlr_output_state state;
     Fill(state, output, setup ? *setup : Setup {});
+    m_server.GetCurtain().PaintFirst(output, state);
     bool ok = wlr_output_commit_state(output, &state);
     wlr_output_state_finish(&state);
     if (ok)

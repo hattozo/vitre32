@@ -6,6 +6,7 @@
 #include "Banner.h"
 
 #include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/WelcomePicture.h>
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreQtTheme/LanguageTexts.h>
 
@@ -15,10 +16,12 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QPainter>
+#include <QScreen>
 #include <QStyle>
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace Vitre {
 
@@ -41,6 +44,7 @@ static constexpr int ChangeY = 29;
 static constexpr int TileY = 78;
 static constexpr int LinkY = -4;
 static constexpr int MessageY = 152;
+static constexpr int s_ringFrames = 18;
 
 static QFont LogonFont(int points)
 {
@@ -275,7 +279,6 @@ LogonView::LogonView(QWidget* parent)
     // The ring turns once in a second and a half.
     m_ring.setInterval(50);
     connect(&m_ring, &QTimer::timeout, this, [this] { update(0, Middle() - 20, width(), 40); });
-    m_clock.start();
 }
 
 LogonView::~LogonView() = default;
@@ -460,6 +463,35 @@ void LogonView::ShowStatus(QString const& text)
     setFocus();
 }
 
+QPoint LogonView::RingPlace() const { return { width() / 2 - (25 + QFontMetrics(LogonFont(18)).horizontalAdvance(m_text)) / 2, Middle() - 10 }; }
+
+void LogonView::LeaveToSession()
+{
+    WelcomePicture picture;
+    m_leavesRingOut = true;
+    auto const shown = grab().toImage().convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    m_leavesRingOut = false;
+    picture.output = screen() ? screen()->name().toStdString() : std::string();
+    picture.width = shown.width();
+    picture.height = shown.height();
+    picture.pixels.resize(std::size_t(shown.width()) * std::size_t(shown.height()));
+    for (int y = 0; y < shown.height(); ++y)
+        std::memcpy(picture.pixels.data() + std::size_t(y) * std::size_t(shown.width()), shown.constScanLine(y), std::size_t(shown.width()) * 4);
+    double const scale = shown.devicePixelRatio();
+    int const size = int(std::lround(20 * scale));
+    auto const ring = Bitmap(QStringLiteral("Ring20")).toImage().copy(0, 0, 20, 20 * s_ringFrames).scaled(size, size * s_ringFrames, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    if (m_page == Page::Status && !ring.isNull()) {
+        picture.ringX = int(std::lround(RingPlace().x() * scale));
+        picture.ringY = int(std::lround(RingPlace().y() * scale));
+        picture.ringSize = size;
+        picture.ringCount = s_ringFrames;
+        picture.ring.resize(std::size_t(size) * std::size_t(size) * s_ringFrames);
+        for (int y = 0; y < size * s_ringFrames; ++y)
+            std::memcpy(picture.ring.data() + std::size_t(y) * std::size_t(size), ring.constScanLine(y), std::size_t(size) * 4);
+    }
+    picture.Save(WelcomePicture::File());
+}
+
 QString LogonView::TypedName() const { return m_asksName && !m_fields.isEmpty() ? m_fields.first()->text().trimmed() : QString(); }
 QString LogonView::Password() const { return m_page == Page::Password ? m_fields.last()->text() : QString(); }
 
@@ -606,10 +638,9 @@ void LogonView::paintEvent(QPaintEvent*)
     } else if (m_page == Page::Status) {
         painter.setFont(LogonFont(18));
         int const wide = painter.fontMetrics().horizontalAdvance(m_text);
-        int const left = x - (25 + wide) / 2;
-        auto const ring = Bitmap(QStringLiteral("Ring20"));
-        int const frame = int(m_clock.elapsed() / 83 % 18);
-        painter.drawPixmap(QPoint(left, y - 10), ring, QRect(0, frame * 20, 20, 20));
+        int const left = RingPlace().x();
+        if (!m_leavesRingOut)
+            painter.drawPixmap(RingPlace(), Bitmap(QStringLiteral("Ring20")), QRect(0, WelcomePicture::Frame(s_ringFrames) * 20, 20, 20));
         DrawLetters(painter, QRect(left + 25, y - 20, wide + 10, 38), int(Qt::AlignLeft) | int(Qt::AlignVCenter), m_text);
     }
 }

@@ -3,8 +3,11 @@
 
 #include "Wlr.h"
 
+#include <LibVitreCore/WelcomePicture.h>
+
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <vector>
 
 namespace Vitre {
@@ -27,8 +30,12 @@ public:
     Curtain& operator=(Curtain const&) = delete;
 
     bool IsWanted() const; // by the version of Windows and the user
-    // A new session is dark until its desktop is there, or another window.
+    // A new session is dark until its desktop is there, or another window. After our login
+    // screen, its last picture ("Welcome") stays for that long, and its ring goes on turning.
     void Begin();
+    // A screen that is set up would be black until its first picture. With "Welcome" it
+    // begins with that.
+    void PaintFirst(wlr_output*, wlr_output_state&);
     // `then` comes once everything is dark, or at once without this effect.
     void Close(std::function<void()> then);
     // `atOnce` is for the login screen, which only fades in after the pearl.
@@ -45,6 +52,10 @@ public:
     bool IsReturning() const { return m_isReturning; }
 
 private:
+    struct Greeting;
+    void PlaceGreeting();
+    void TurnRing();
+    void EndGreeting();
     void Tick();
     bool IsReady() const;
     bool HasDesktop() const;
@@ -64,6 +75,7 @@ private:
     std::int64_t m_readySince { 0 };
     bool m_isDrawn { false };
     bool m_opensAtOnce { false };
+    std::unique_ptr<Greeting> m_greeting;
     std::vector<std::function<void()>> m_then;
 };
 

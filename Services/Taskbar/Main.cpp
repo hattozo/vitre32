@@ -4,10 +4,13 @@
 #include "SessionEnd.h"
 #include "FolderService.h"
 #include "Look.h"
+#include "NetworkAgent.h"
+#include "NetworkApplet.h"
 #include "TaskbarWindow.h"
 #include "TrayWidget.h"
 
 #include <LibVitreCore/Log.h>
+#include <LibVitreShell/Account.h>
 #include <LibVitreShell/StartSound.h>
 #include <LibVitreWayland/LayerShell.h>
 
@@ -19,6 +22,7 @@
 #include <QToolTip>
 #include <QWidget>
 #include <QScreen>
+#include <QStandardPaths>
 #include <QPointer>
 #include <QTimer>
 
@@ -149,6 +153,9 @@ int main(int argc, char** argv)
     AwakeService const awake(shell);
     SessionService const session(shell);
     FolderService const folders;
+    // Without it, nm-applet is there, see SessionManager.
+    if (!qEnvironmentVariableIsSet("VITRE_NESTED") && (NetworkApplet::IsWanted() || QStandardPaths::findExecutable(QStringLiteral("nm-applet")).isEmpty()))
+        NetworkAgent::Instance().Register();
     LayerKeeper const keeper(LayerKeeper::On::MainScreen, [](QScreen& screen, std::function<void()> closed) -> QWidget* {
         TaskbarWindow::LoadEdge();
         auto taskbar = std::make_unique<TaskbarWindow>();
@@ -169,7 +176,9 @@ int main(int argc, char** argv)
         return taskbar.release();
     });
     // Once the sound server has found everything
-    if (!qEnvironmentVariableIsSet("VITRE_NESTED"))
+    if (!qEnvironmentVariableIsSet("VITRE_NESTED")) {
         QTimer::singleShot(10000, &app, &StartSound::Remember);
+        QTimer::singleShot(10000, &app, &ShareUserPicture); // which another desktop may have changed
+    }
     return app.exec();
 }

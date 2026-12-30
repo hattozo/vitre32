@@ -710,7 +710,7 @@ void MainWindow::UpdateDetails()
             if (auto const* drive = m_unmounted->Find(chosen.first().data(Qt::UserRole).toString())) {
                 contents.icon = chosen.first().data(Qt::DecorationRole).value<QIcon>();
                 contents.title = drive->name;
-                if (!drive->isEmpty) {
+                if (!drive->fileSystem.isEmpty()) {
                     contents.subtitle = tr("Not mounted");
                     contents.fields << DetailsPane::Contents::Field { tr("Total size:"), InfoPanel::ThreeDigits(drive->size) } << DetailsPane::Contents::Field { tr("File system:"), drive->fileSystem };
                 }

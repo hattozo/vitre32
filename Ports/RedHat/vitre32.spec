@@ -20,9 +20,9 @@ BuildRequires:  pam-devel
 BuildRequires:  libstdc++-static
 # It uses parts of Qt that change with every version.
 %{?_qt6:Requires: %{_qt6}%{?_isa} = %{_qt6_version}}
-Requires:       xorg-x11-server-Xwayland dbus-daemon adwaita-icon-theme shared-mime-info 7zip tar zstd util-linux
+Requires:       xorg-x11-server-Xwayland dbus-daemon adwaita-icon-theme shared-mime-info 7zip tar zstd util-linux udisks2
 Recommends:     xdg-desktop-portal pipewire wireplumber qt6-qtsvg qt6-qtmultimedia
-Suggests:       alsa-utils ffmpeg-free polkit wine fluidsynth fluid-soundfont-gm ddcutil ntfsprogs dosfstools efibootmgr
+Suggests:       NetworkManager pam-kwallet alsa-utils ffmpeg-free polkit wine fluidsynth fluid-soundfont-gm ddcutil ntfsprogs dosfstools efibootmgr
 
 %description
 A desktop environment with its own compositor, taskbar, Explorer, Control Panel,

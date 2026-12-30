@@ -111,6 +111,7 @@ target_include_directories(TestAudioDevices PRIVATE "${PROJECT_SOURCE_DIR}/Appli
 set_target_properties(TestAudioDevices PROPERTIES AUTOMOC ON)
 vitre_add_test(TestStartSound SOURCES StartSound/TestStartSound.cpp LIBRARIES LibVitreShell Qt6::Widgets Qt6::Test)
 set_target_properties(TestStartSound PROPERTIES AUTOMOC ON)
+set_property(TEST TestStartSound APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 vitre_add_test(TestPower SOURCES Power/TestPower.cpp LIBRARIES LibVitreShell Qt6::Widgets Qt6::Test)
 set_target_properties(TestPower PROPERTIES AUTOMOC ON)
 set_property(TEST TestPower APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
@@ -148,7 +149,7 @@ vitre_add_test(TestBrightness SOURCES Power/TestBrightness.cpp LIBRARIES LibVitr
 set_target_properties(TestBrightness PROPERTIES AUTOMOC ON)
 
 set(media_player "${PROJECT_SOURCE_DIR}/Applications/MediaPlayer")
-vitre_add_test(TestMidi SOURCES MediaPlayer/TestMidi.cpp ${media_player}/MidiFile.cpp ${media_player}/Tags.cpp LIBRARIES LibVitreShell Qt6::Test)
+vitre_add_test(TestMidi SOURCES MediaPlayer/TestMidi.cpp ${media_player}/MidiFile.cpp ${media_player}/Tags.cpp "${PROJECT_SOURCE_DIR}/Libraries/LibVitreMedia/AudioDisc.cpp" LIBRARIES LibVitreShell Qt6::Test)
 target_include_directories(TestMidi PRIVATE "${media_player}")
 set_target_properties(TestMidi PROPERTIES AUTOMOC ON)
 
@@ -264,6 +265,14 @@ add_test(NAME TestCurtain
     COMMAND "${CMAKE_COMMAND}" -E env "XDG_DATA_HOME=${CMAKE_CURRENT_SOURCE_DIR}/Data/Imported" "${CMAKE_CURRENT_SOURCE_DIR}/WindowServer/RunHeadless.sh"
         $<TARGET_FILE:WindowServer> $<TARGET_FILE:TestCurtain>)
 set_tests_properties(TestCurtain PROPERTIES TIMEOUT 60 ENVIRONMENT "VITRE_TEST_POWER_SECONDS=1;VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res")
+
+# The picture of the login screen has to be there before the compositor starts.
+vitre_add_test_client(TestWelcome WindowServer/TestWelcome.cpp)
+add_test(NAME TestWelcome
+    COMMAND "${CMAKE_COMMAND}" -E env "XDG_DATA_HOME=${CMAKE_CURRENT_SOURCE_DIR}/Data/Imported" "VITRE_TEST_WELCOME=${CMAKE_CURRENT_BINARY_DIR}/Welcome"
+        sh -c "\"$1\" --make && exec \"$2\" \"$3\" \"$1\"" sh
+        $<TARGET_FILE:TestWelcome> "${CMAKE_CURRENT_SOURCE_DIR}/WindowServer/RunHeadless.sh" $<TARGET_FILE:WindowServer>)
+set_tests_properties(TestWelcome PROPERTIES TIMEOUT 60 ENVIRONMENT "VITRE_TEST_EDITION=Vista;VITRE_RES_DIR=${PROJECT_SOURCE_DIR}/Base/Res")
 
 vitre_add_test_client(TestMotion WindowServer/TestMotion.cpp "${PROJECT_SOURCE_DIR}/Services/WindowServer/Perspective.cpp")
 add_test(NAME TestMotionGpu
@@ -496,7 +505,7 @@ set(device_manager "${PROJECT_SOURCE_DIR}/Applications/DeviceManager")
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(Qt6 REQUIRED COMPONENTS DBus Network)
     vitre_add_test(TestDevices SOURCES DeviceManager/TestDevices.cpp ${device_manager}/Devices.cpp ${device_manager}/DevicesLinux.cpp
-        "${PROJECT_SOURCE_DIR}/Services/Taskbar/NetworkApplet.cpp" "${PROJECT_SOURCE_DIR}/Services/Taskbar/GlassPopup.cpp" "${PROJECT_SOURCE_DIR}/Services/Taskbar/TrayFlyouts.cpp" "${PROJECT_SOURCE_DIR}/Services/Taskbar/WirelessFlyout.cpp" LIBRARIES LibVitreWayland LibVitreExplorer LibVitreShell LibVitreQtTheme Qt6::DBus Qt6::Network Qt6::Test Qt6::Widgets)
+        "${PROJECT_SOURCE_DIR}/Services/Taskbar/NetworkAgent.cpp" "${PROJECT_SOURCE_DIR}/Services/Taskbar/NetworkApplet.cpp" "${PROJECT_SOURCE_DIR}/Services/Taskbar/GlassPopup.cpp" "${PROJECT_SOURCE_DIR}/Services/Taskbar/TrayFlyouts.cpp" "${PROJECT_SOURCE_DIR}/Services/Taskbar/WirelessFlyout.cpp" LIBRARIES LibVitreWayland LibVitreExplorer LibVitreShell LibVitreQtTheme Qt6::DBus Qt6::Network Qt6::Test Qt6::Widgets)
     target_include_directories(TestDevices PRIVATE "${device_manager}" "${PROJECT_SOURCE_DIR}/Services/Taskbar")
     set_target_properties(TestDevices PROPERTIES AUTOMOC ON)
     set_property(TEST TestDevices APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

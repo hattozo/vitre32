@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "UnmountedDrives.h"
 
+#include "Launcher.h"
 #include "MissingParts.h"
 #include "RootDialog.h"
 
@@ -101,10 +102,13 @@ QList<UnmountedDrives::Drive> UnmountedDrives::Parse(Objects const& objects)
         if (block.isEmpty() || block.value(QStringLiteral("HintIgnore")).toBool())
             continue;
         auto const owner = objects.value(block.value(QStringLiteral("Drive")).value<QDBusObjectPath>()).value(s_drive);
-        // One for discs is always there, as in Windows.
-        if (IsForDiscs(owner) && !owner.value(QStringLiteral("MediaAvailable")).toBool()) {
-            auto const device = QString::fromLocal8Bit(block.value(QStringLiteral("Device")).toByteArray().constData());
-            found << Drive { it.key().path(), device, tr("%1 (%2)").arg(KindOfDrive(owner), device), {}, 0, true, true, true };
+        auto const device = QString::fromLocal8Bit(block.value(QStringLiteral("Device")).toByteArray().constData());
+        // One for discs is always there, as in Windows: without one, or with one that has no
+        // files. udisks doesn't tell of all drives what they can read.
+        bool const isAvailable = owner.isEmpty() ? it->contains(s_files) : owner.value(QStringLiteral("MediaAvailable")).toBool();
+        if ((IsForDiscs(owner) || IsDiscDevice(device)) && (!isAvailable || !it->contains(s_files))) {
+            bool const isAudio = isAvailable && owner.value(QStringLiteral("OpticalNumAudioTracks")).toUInt() > 0;
+            found << Drive { it.key().path(), device, tr("%1 (%2)").arg(isAudio ? tr("Audio CD") : KindOfDrive(owner), device), {}, 0, true, true, !isAvailable, isAudio };
             continue;
         }
         if (!it->contains(s_files))
@@ -113,7 +117,6 @@ QList<UnmountedDrives::Drive> UnmountedDrives::Parse(Objects const& objects)
             continue;
         if (s_hidden.contains(it->value(s_partition).value(QStringLiteral("Type")).toString().toLower()))
             continue;
-        auto const device = QString::fromLocal8Bit(block.value(QStringLiteral("Device")).toByteArray().constData());
         // Files that are shown as disks
         if (device.startsWith(QLatin1String("/dev/loop")))
             continue;
@@ -156,7 +159,7 @@ QList<UnmountedDrives::Drive> UnmountedDrives::Read()
 QStringList UnmountedDrives::FindDiscs()
 {
     for (auto const& drive : Read()) {
-        if (!drive.isOptical || drive.isEmpty)
+        if (!drive.isOptical || drive.isEmpty || drive.fileSystem.isEmpty())
             continue;
         auto message = QDBusMessage::createMethodCall(s_udisks, drive.object, s_files, QStringLiteral("Mount"));
         message << QVariantMap { { QStringLiteral("auth.no_user_interaction"), true } };
@@ -169,6 +172,15 @@ QStringList UnmountedDrives::FindDiscs()
             places << volume.rootPath();
     }
     return places;
+}
+
+void UnmountedDrives::PlayDisc(QString const& device, QWidget* parent)
+{
+    Launcher launcher;
+    if (auto const* player = launcher.DefaultForType(QStringLiteral("x-content/audio-cdda")))
+        launcher.Launch(*player, { QStringLiteral("cdda://") + device });
+    else if (MissingParts::Require(QStringLiteral("multimedia"), parent))
+        QMessageBox::warning(parent, tr("Audio CD"), tr("There is no program that plays audio CDs."));
 }
 
 void UnmountedDrives::OpenTray(QString const& device)
@@ -217,9 +229,9 @@ std::optional<UnmountedDrives::Drive> UnmountedDrives::AskForDisc(Drive const& d
     connect(&without, &QTimer::timeout, &box, [&] { goOn(drive); });
     connect(&drives, &UnmountedDrives::Changed, &box, [&] {
         auto const* now = drives.Find(PlaceOf(drive));
-        if (now && !now->isEmpty)
+        if (now && !now->isEmpty && (now->isAudio || !now->fileSystem.isEmpty()))
             goOn(*now);
-        else if (now)
+        else if (now && now->isEmpty)
             without.stop();
         else if (!without.isActive())
             without.start();

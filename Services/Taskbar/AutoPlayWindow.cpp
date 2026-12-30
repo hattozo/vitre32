@@ -147,7 +147,7 @@ void AutoPlayWindow::MakeVista(QIcon const& icon, QString const& name, QString c
     top->addWidget(title, 1);
     column->addLayout(top);
     column->addSpacing(9);
-    auto* always = new QCheckBox(Tr("A&lways do this for %1:").arg(kind.toLower()));
+    auto* always = new QCheckBox(Tr("A&lways do this for %1:").arg(kind.size() > 1 && kind[1].isUpper() ? kind : kind.left(1).toLower() + kind.mid(1)));
     column->addWidget(always);
     QString group;
     bool isFirst = true;

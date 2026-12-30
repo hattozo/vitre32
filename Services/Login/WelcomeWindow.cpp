@@ -3,6 +3,7 @@
 #include "LoginWindow.h"
 
 #include <LibVitreCore/ConfigFile.h>
+#include <LibVitreCore/WelcomePicture.h>
 #include <LibVitreShell/Account.h>
 #include <LibVitreShell/SwitchUser.h>
 #include <LibVitreShell/Welcome.h>
@@ -17,6 +18,7 @@
 #include <LibVitreShell/StatusMessages.h>
 #include <QPainter>
 #include <QPushButton>
+#include <QScreen>
 #include <QTimer>
 #include <QToolButton>
 
@@ -116,6 +118,17 @@ WelcomeWindow::WelcomeWindow(LogonClient& client, QList<Session> sessions, QStri
         // Long enough to be read. The session starts once this one has ended.
         ShowGreeting(true);
         auto const leave = [this] {
+            // The session goes on with it.
+            auto const shown = grab().toImage().convertToFormat(QImage::Format_ARGB32_Premultiplied);
+            WelcomePicture picture;
+            picture.output = screen() ? screen()->name().toStdString() : std::string();
+            picture.width = shown.width();
+            picture.height = shown.height();
+            for (int y = 0; y < shown.height(); ++y) {
+                auto const* line = reinterpret_cast<std::uint32_t const*>(shown.constScanLine(y));
+                picture.pixels.insert(picture.pixels.end(), line, line + shown.width());
+            }
+            picture.Save(WelcomePicture::File());
             SetEnding(Ending::Frozen); // until the desktop is there
             Q_EMIT LoggedOn();
         };
@@ -126,7 +139,7 @@ WelcomeWindow::WelcomeWindow(LogonClient& client, QList<Session> sessions, QStri
             }, leave);
             return;
         }
-        QTimer::singleShot(700, this, leave);
+        QTimer::singleShot(150, this, leave);
     });
 }
 

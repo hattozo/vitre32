@@ -580,7 +580,8 @@ void MainWindow::CreateViews()
         auto* menu = new QMenu(this);
         menu->setAttribute(Qt::WA_DeleteOnClose);
         if (UnmountedDrives::IsPlace(path)) {
-            menu->setDefaultAction(menu->addAction(tr("&Open"), this, [this, path] { MountDrive(path); }));
+            auto const* shown = m_unmounted->Find(path);
+            menu->setDefaultAction(menu->addAction(shown && shown->isAudio ? tr("&Play") : tr("&Open"), this, [this, path] { MountDrive(path); }));
             if (auto const* drive = m_unmounted->Find(path); drive && drive->isOptical) {
                 menu->addSeparator();
                 menu->addAction(tr("E&ject"), this, [device = drive->device] { UnmountedDrives::OpenTray(device); });
@@ -1343,8 +1344,8 @@ void MainWindow::MountDrive(QString const& place, bool opens)
         auto const disc = UnmountedDrives::AskForDisc(drive, this);
         if (!disc)
             return;
-        // It is there, but may have no files, such as an audio CD.
-        if (disc->isEmpty || disc->fileSystem.isEmpty()) {
+        // Something else may have been quicker.
+        if (disc->isEmpty) {
             for (auto const& place : UnmountedDrives::FindDiscs()) {
                 if (QStorageInfo(place).device() == drive.device.toLocal8Bit()) {
                     OpenFolder(place);
@@ -1352,9 +1353,18 @@ void MainWindow::MountDrive(QString const& place, bool opens)
                 }
             }
             ShowComputer();
-            return;
+            drive.isEmpty = false;
+        } else {
+            drive = *disc;
         }
-        drive = *disc;
+    }
+    if (drive.isAudio) {
+        UnmountedDrives::PlayDisc(drive.device, this);
+        return;
+    }
+    if (drive.isOptical && drive.fileSystem.isEmpty()) {
+        QMessageBox::information(this, windowTitle(), tr("The disc in %1 has no files that can be shown. It may be empty or damaged.").arg(drive.name));
+        return;
     }
     if (auto const path = UnmountedDrives::Mount(drive, this); path.isEmpty())
         return;
@@ -1380,11 +1390,11 @@ void MainWindow::ShowComputer()
             // udisks may tell of it a moment later than the kernel.
             if (drive.isRemovable != isRemovable)
                 continue;
-            add(QIcon::fromTheme(drive.isOptical ? QStringLiteral("drive-optical") : drive.isRemovable ? QStringLiteral("drive-removable-media") : QStringLiteral("drive-harddisk"), QIcon::fromTheme(QStringLiteral("drive-harddisk"))),
+            add(QIcon::fromTheme(drive.isAudio ? QStringLiteral("media-optical-audio") : drive.isOptical ? QStringLiteral("drive-optical") : drive.isRemovable ? QStringLiteral("drive-removable-media") : QStringLiteral("drive-harddisk"), QIcon::fromTheme(QStringLiteral("drive-harddisk"))),
                 drive.name, UnmountedDrives::PlaceOf(drive), isRemovable ? tr("Devices with Removable Storage") : tr("Hard Disk Drives"));
             auto* item = m_computerModel->item(m_computerModel->rowCount() - 1);
             item->setData(-1.0, TileView::UsedRole);
-            if (drive.isEmpty)
+            if (drive.isOptical && drive.fileSystem.isEmpty())
                 continue;
             item->setData(tr("%1, not mounted").arg(InfoPanel::ThreeDigits(drive.size)), TileView::DetailRole);
             item->setToolTip(tr("Not mounted. Open it to see its files."));

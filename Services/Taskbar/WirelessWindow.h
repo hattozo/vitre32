@@ -42,6 +42,7 @@ private:
     QPushButton* m_refresh;
     bool m_isOff { false };
     bool m_isBusy { false };
+    QString m_wrong; // the network whose key is being tried
 };
 
 }
