@@ -1988,16 +1988,44 @@ private Q_SLOTS:
         QCOMPARE(window.windowTitle(), QStringLiteral("Both"));
         auto* files = window.findChild<GroupedFiles*>();
         QVERIFY(files && files->isVisible() && files->HasFolders());
-        // Folders first, and then the files of both by name
+        // Each folder has a heading, and the files are below it.
         auto const listed = [&] {
             QStringList names;
-            for (int y = 5; y < 200; y += 21) {
-                if (auto const index = files->indexAt({ 40, y + 4 }); index.isValid())
+            for (int y = 0; y < 400; ++y) {
+                if (auto const index = files->indexAt({ 40, y }); index.isValid() && (names.isEmpty() || names.last() != index.siblingAtColumn(0).data().toString()))
                     names << index.siblingAtColumn(0).data().toString();
             }
             return names;
         };
-        QTRY_COMPARE(listed(), QStringList({ QStringLiteral("inner"), QStringLiteral("a.txt"), QStringLiteral("b.txt") }));
+        QStringList const all { QStringLiteral("inner"), QStringLiteral("b.txt"), QStringLiteral("a.txt") };
+        QTRY_COMPARE(listed(), all);
+        QCOMPARE(files->Groups(), GroupBy::Location);
+        // A click on a heading selects what is below it, but only once it can't become a
+        // double click any more, which folds it up without selecting anything.
+        QTest::mouseClick(files->viewport(), Qt::LeftButton, {}, { 60, 16 });
+        QVERIFY(!files->selectionModel()->hasSelection());
+        QTRY_COMPARE(files->selectionModel()->selectedRows().size(), 2);
+        files->selectionModel()->clearSelection();
+        QTest::mouseClick(files->viewport(), Qt::LeftButton, {}, { 60, 16 });
+        QTest::mouseDClick(files->viewport(), Qt::LeftButton, {}, { 60, 16 });
+        QTRY_COMPARE(listed(), QStringList { QStringLiteral("a.txt") });
+        QTest::qWait(QApplication::doubleClickInterval() + 100);
+        QVERIFY(!files->selectionModel()->hasSelection());
+        QTest::mouseClick(files->viewport(), Qt::LeftButton, {}, { 10, 16 }); // the arrow
+        QTRY_COMPARE(listed(), all);
+        // Any other arrangement shows the files of all folders, also those further below.
+        auto const arrange = [&](QString const& text) {
+            QMenu menu;
+            window.findChild<LibraryBar*>()->arrange(menu);
+            for (auto* action : menu.actions()) {
+                if (action->text() == text)
+                    action->trigger();
+            }
+        };
+        arrange(QStringLiteral("Name"));
+        QTRY_COMPARE(listed(), QStringList({ QStringLiteral("a.txt"), QStringLiteral("b.txt"), QStringLiteral("x.txt") }));
+        arrange(QStringLiteral("Folder"));
+        QTRY_COMPARE(listed(), all);
         // Also after it was read again
         auto* bar = window.findChild<LibraryBar*>();
         QVERIFY(bar && bar->isVisible());

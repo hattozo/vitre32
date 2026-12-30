@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Explorer of Windows Vista: glass with the address at the top, a bar with what
 // can be done here, links and folders at the left, and what is selected below.
+#include "Arrangements.h"
 #include "MainWindow.h"
 
 #include "ControlPages.h"
@@ -263,6 +264,7 @@ void MainWindow::LayOutLikeVista()
     m_grouped = new GroupedFiles;
     SetUpView(*m_grouped);
     m_views->addWidget(m_grouped);
+    m_grouped->describe = Arrangements::Describe;
     auto& columns = m_grouped->Header();
     connect(m_table->header(), &QHeaderView::sortIndicatorChanged, m_grouped, &GroupedFiles::ShowSorted);
     m_grouped->ShowSorted(m_table->header()->sortIndicatorSection(), m_table->header()->sortIndicatorOrder());
@@ -274,6 +276,9 @@ void MainWindow::LayOutLikeVista()
         for (int place = 0; place < columns.count(); ++place)
             columns.moveSection(columns.visualIndex(m_table->header()->logicalIndex(place)), place);
     };
+    // The table may have got its columns before it was ever seen.
+    connect(m_views, &QStackedWidget::currentChanged, this, size);
+    QTimer::singleShot(0, this, size);
     connect(m_table->header(), &QHeaderView::sectionResized, this, size);
     connect(m_table->header(), &QHeaderView::sectionMoved, this, size);
     connect(&columns, &QHeaderView::sectionMoved, this, [this, &columns](int column, int, int place) {
@@ -307,22 +312,7 @@ void MainWindow::LayOutLikeVista()
                 Navigate(ControlPlace + m_library->Page(), false);
             }
         });
-        m_libraryBar->arrange = [this](QMenu& menu) {
-            auto* kinds = new QActionGroup(&menu);
-            for (auto const& [text, by] : { std::pair { tr("Folder"), GroupBy::None }, { QString(), GroupBy::None }, { tr("Date modified"), GroupBy::Modified }, { tr("Type"), GroupBy::Type }, { tr("Name"), GroupBy::Name } }) {
-                if (text.isEmpty()) {
-                    menu.addSeparator();
-                    continue;
-                }
-                auto* action = menu.addAction(text, this, [this, by] {
-                    SetGroups(by, by == GroupBy::Modified);
-                    ShowLibraryBar();
-                });
-                action->setCheckable(true);
-                action->setChecked(m_grouped->Groups() == by);
-                kinds->addAction(action);
-            }
-        };
+        m_libraryBar->arrange = [this](QMenu& menu) { AddArrangements(menu); };
         rows->addWidget(m_libraryBar);
         rows->addWidget(m_views, 1);
         splitter->addWidget(files);
@@ -392,6 +382,24 @@ void MainWindow::UpdateLinks()
     m_links->SetLinks(PlaceLinks(here, m_library, false), here);
 }
 
+void MainWindow::AddArrangements(QMenu& menu)
+{
+    auto* kinds = new QActionGroup(&menu);
+    auto const now = m_grouped->Groups();
+    for (auto const& entry : Arrangements::Of(m_library ? m_library->kind : Library::Kind::General)) {
+        if (menu.actions().size() == 1)
+            menu.addSeparator();
+        auto* action = menu.addAction(entry.text, this, [this, entry] {
+            m_selection->clearSelection();
+            SetGroups(entry.by, entry.descends);
+            ShowLibraryBar();
+        });
+        action->setCheckable(true);
+        action->setChecked(entry.by == now || (entry.by == GroupBy::Location && now == GroupBy::None));
+        kinds->addAction(action);
+    }
+}
+
 void MainWindow::ShowLibraryBar()
 {
     if (!m_libraryBar)
@@ -400,7 +408,7 @@ void MainWindow::ShowLibraryBar()
     if (!m_library)
         return;
     auto const by = m_grouped->Groups();
-    m_libraryBar->Set(*m_library, IsLibrary() ? QString() : NameOfPlace(m_path), by == GroupBy::Modified ? tr("Date modified") : by == GroupBy::Type ? tr("Type") : by == GroupBy::Name ? tr("Name") : by == GroupBy::Size ? tr("Size") : tr("Folder"));
+    m_libraryBar->Set(*m_library, IsLibrary() ? QString() : NameOfPlace(m_path), Arrangements::NameOf(m_library->kind, by));
 }
 
 // "Include in library"

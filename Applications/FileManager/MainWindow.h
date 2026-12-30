@@ -156,6 +156,7 @@ private:
     void SaveView();
     void ApplyView(bool toAll); // or forgets those of all folders
     void SetGroups(GroupBy, bool descends);
+    void AddArrangements(QMenu&); // of a library
     void AddGroups(QMenu&);
     // With the page of the Control Panel, or the library
     QString Here() const;

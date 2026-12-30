@@ -5,8 +5,12 @@
 
 #include <QAbstractItemView>
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QTimer>
 
+#include <atomic>
+#include <functional>
+#include <memory>
 #include <optional>
 
 class QHeaderView;
@@ -16,10 +20,23 @@ namespace Vitre {
 class FileModel;
 
 // How files can be put into groups
-enum class GroupBy { None, Name, Modified, Type, Size };
+enum class GroupBy { None, Name, Modified, Type, Size,
+    // Only in libraries: the folder that a file is in, and what "Arrange by" has
+    Location,
+    Month,
+    Day,
+    Year,
+    Rating,
+    Tag,
+    Album,
+    Artist,
+    Genre,
+    Song,
+    AllNames };
 struct FileGroup {
     QString name;
     int order { 0 }; // among the others; those with the same are sorted by their name
+    QString place {}; // below the name
 };
 // To which one a file belongs, in the words of Windows
 FileGroup GroupOf(GroupBy, QString const& name, bool isFolder, qint64 size, QDateTime const& modified, QString const& type, QDate today);
@@ -31,6 +48,7 @@ class GroupedFiles final : public QAbstractItemView {
     Q_OBJECT
 public:
     explicit GroupedFiles(QWidget* parent = nullptr);
+    ~GroupedFiles() override;
 
     void SetGroups(GroupBy, bool descends);
     GroupBy Groups() const { return m_by; }
@@ -46,6 +64,11 @@ public:
     // By which column the model has sorted
     void ShowSorted(int column, Qt::SortOrder);
     bool HasFolders() const { return m_folders.size() > 1; }
+    // Arrangements of a library other than by folder show the files of all folders below
+    // them, too. What only the files themselves know comes from here, in a thread.
+    bool IsFlat(GroupBy by) const { return by > GroupBy::Location || (m_isLibrary && (by == GroupBy::Modified || by == GroupBy::Type)); }
+    void SetIsLibrary(bool is) { m_isLibrary = is; }
+    std::function<QString(GroupBy, QString const& path)> describe;
 
     QRect visualRect(QModelIndex const&) const override;
     void scrollTo(QModelIndex const&, ScrollHint = EnsureVisible) override;
@@ -69,6 +92,11 @@ protected:
     void dataChanged(QModelIndex const&, QModelIndex const&, QList<int> const& roles) override;
 
 private:
+    struct Found {
+        QString path;
+        QString text;
+    };
+    void LookForAll();
     struct Entry {
         QPersistentModelIndex index;
         QRect place; // in coordinates of all of it
@@ -88,7 +116,8 @@ private:
     void FoldAll(bool);
     void SelectGroup(int, bool adds);
     QPoint Offset() const { return { horizontalOffset(), verticalOffset() }; }
-    bool IsFolded(Group const& group) const { return m_folded.contains(group.what.name); }
+    static QString KeyOf(Group const& group) { return group.what.place + QLatin1Char('\n') + group.what.name; }
+    bool IsFolded(Group const& group) const { return m_folded.contains(KeyOf(group)); }
 
     GroupBy m_by { GroupBy::None };
     bool m_descends { false };
@@ -104,6 +133,17 @@ private:
     QSize m_size;
     QTimer m_rebuild;
     int m_hoveredGroup { -1 };
+    std::shared_ptr<std::atomic<bool>> m_isStopped; // the search for all files
+    QList<Found> m_found;
+    QTimer m_choose; // a click on a heading, once it can't become a double click
+    int m_clicked { -1 };
+    bool m_adds { false };
+    bool m_isLibrary { false };
+    // A group that is being folded or unfolded
+    QTimer m_slides;
+    QElapsedTimer m_slideTime;
+    QString m_sliding;
+    double m_shown { 1 }; // how much of it
     struct Band {
         QPoint from;
         QPoint to;

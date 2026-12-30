@@ -3,7 +3,7 @@ add_executable(FileManager
     AddressBar.cpp
     ArchiveOperation.cpp
     CategoryPage.cpp
-    ControlPages.cpp
+    Arrangements.cpp ../MediaPlayer/Tags.cpp ControlPages.cpp
     DiscImage.cpp
     Drives.cpp
     FileOperation.cpp FileTiles.cpp FilmPreview.cpp

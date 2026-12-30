@@ -1671,6 +1671,7 @@ void MainWindow::Navigate(QString const& wanted, bool remember)
     }
     if (m_grouped) {
         m_grouped->setRootIndex(root);
+        m_grouped->SetIsLibrary(IsLibrary());
         if (auto const folders = IsLibrary() ? m_library->Existing() : QStringList(); folders.size() > 1) {
             QList<QModelIndex> places { root };
             for (auto const& folder : folders) {
@@ -2181,29 +2182,34 @@ void MainWindow::SaveView()
     file.Save(FoldersFile());
 }
 
-static constexpr char const* s_groupNames[] = { "None", "Name", "Modified", "Type", "Size" };
+static constexpr char const* s_groupNames[] = { "None", "Name", "Modified", "Type", "Size", "Location", "Month", "Day", "Year", "Rating", "Tag", "Album", "Artist", "Genre", "Song", "AllNames" };
 
 void MainWindow::LoadGroups()
 {
     auto const text = ConfigFile::Load(FoldersFile()).value_or(ConfigFile {}).Get("Groups", KeyOf(Here())).value_or("");
     auto by = GroupBy::None;
     for (int i = 0; i < int(std::size(s_groupNames)); ++i) {
-        if (text.starts_with(s_groupNames[i]))
+        if (text.substr(0, text.find(',')) == s_groupNames[i])
             by = GroupBy(i);
     }
+    // Each folder of a library has a heading of its own.
+    if (by == GroupBy::None && m_grouped->HasFolders())
+        by = GroupBy::Location;
     m_grouped->SetGroups(by, text.ends_with(",Descending"));
 }
 
 void MainWindow::SetGroups(GroupBy by, bool descends)
 {
     auto file = ConfigFile::Load(FoldersFile()).value_or(ConfigFile {});
-    if (by == GroupBy::None)
+    if (by == GroupBy::Location && !m_grouped->HasFolders())
+        by = GroupBy::None;
+    if (by == GroupBy::None || by == GroupBy::Location)
         file.Remove("Groups", KeyOf(Here()));
     else
         file.Set("Groups", KeyOf(Here()), std::string(s_groupNames[int(by)]) + (descends ? ",Descending" : ""));
     file.Save(FoldersFile());
-    if (by != GroupBy::None)
-        m_table->sortByColumn(by == GroupBy::Name ? FileModel::Name : by == GroupBy::Type ? FileModel::Type : by == GroupBy::Size ? FileModel::Size : FileModel::Modified, descends ? Qt::DescendingOrder : Qt::AscendingOrder);
+    if (by != GroupBy::None && by != GroupBy::Location)
+        m_table->sortByColumn(by == GroupBy::Name || by > GroupBy::Year ? FileModel::Name : by == GroupBy::Type ? FileModel::Type : by == GroupBy::Size ? FileModel::Size : FileModel::Modified, descends ? Qt::DescendingOrder : Qt::AscendingOrder);
     m_grouped->SetGroups(by, descends);
     m_views->setCurrentIndex(PageOfView());
     m_views->currentWidget()->setFocus();
@@ -2285,6 +2291,8 @@ void MainWindow::ShowContextMenu(QAbstractItemView& view, QPoint position)
     auto const index = view.indexAt(position);
     if (!index.isValid()) {
         m_selection->clearSelection();
+        if (m_libraryBar && IsLibrary())
+            AddArrangements(*menu->addMenu(tr("Arrange b&y")));
         auto* views = menu->addMenu(tr("&View"));
         views->addActions(ViewsInOrder());
         AddOrders(*menu);
