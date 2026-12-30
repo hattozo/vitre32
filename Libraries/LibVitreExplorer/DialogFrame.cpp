@@ -60,9 +60,9 @@ QList<LinksPane::Link> PlaceLinks(QString const& here, std::optional<Library> co
     auto const favorites = [&] {
         for (auto const& entry : Favorites::All()) {
             bool const isRecent = entry.place == QLatin1String("recent:/");
-            if (isRecent ? !isDialog || !IsSeven() : !Favorites::CanBe(entry.place))
+            if (isRecent ? !isDialog || !IsSeven() : !Favorites::CanBe(entry.place) || (isDialog && Favorites::IsShortcut(entry.place)))
                 continue;
-            links << LinksPane::Link { isRecent ? QIcon::fromTheme(QStringLiteral("document-open-recent")) : IconOfPlace(entry.place), entry.Name(), entry.place, false, entry.place == here, true };
+            links << LinksPane::Link { entry.Icon(), entry.Name(), entry.place, false, entry.place == here, true };
         }
     };
     if (IsSeven()) {

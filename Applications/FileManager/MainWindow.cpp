@@ -1217,7 +1217,7 @@ void MainWindow::FillFavorites(QMenu& menu)
         menu.addSeparator();
         for (auto const& entry : Favorites::All()) {
             if (Favorites::CanBe(entry.place))
-                menu.addAction(IconOfPlace(entry.place), entry.Name().replace(QLatin1Char('&'), QLatin1String("&&")), this, [this, place = entry.place] { Navigate(place); });
+                menu.addAction(entry.Icon(), entry.Name().replace(QLatin1Char('&'), QLatin1String("&&")), this, [this, place = entry.place] { Navigate(place); });
         }
         return;
     }
@@ -1574,6 +1574,11 @@ void MainWindow::ShowTrash()
 
 void MainWindow::Navigate(QString const& wanted, bool remember)
 {
+    // Among the favorites
+    if (Launcher::IsLauncher(QFileInfo(wanted))) {
+        m_launcher.OpenFile(QFileInfo(wanted));
+        return;
+    }
     // Libraries and the like are only called pages.
     if (wanted.startsWith(ControlPlace) && !(m_isVista && ControlPages::IsElsewhere(wanted.mid(ControlPlace.size())))) {
         if (Restrictions::Refuses("NoControlPanel", this)) {

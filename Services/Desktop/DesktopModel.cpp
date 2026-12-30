@@ -227,6 +227,12 @@ QMimeData* DesktopModel::mimeData(QModelIndexList const& indexes) const
     auto* data = new QMimeData;
     if (!urls.isEmpty())
         data->setUrls(urls);
+    // Computer and the like are no files, but can become favorites in Explorer.
+    QStringList places;
+    for (auto const& index : indexes)
+        places << (IsRemovable(index) ? FileAt(index).filePath() : PlaceOf(index));
+    places.removeAll(QString());
+    data->setData(QStringLiteral("application/x-vitre32-places"), places.join(QLatin1Char('\n')).toUtf8());
     data->setData(QLatin1String(PlacesType), {});
     return data;
 }

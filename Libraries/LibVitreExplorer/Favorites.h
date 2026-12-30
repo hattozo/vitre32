@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
+#include <QIcon>
 #include <QList>
 #include <QString>
 #include <QStringList>
@@ -15,6 +16,7 @@ struct Entry {
     QString place;
     QString name; // its own, or empty
     QString Name() const;
+    QIcon Icon() const;
 };
 
 // Until the user changes something there, those of the version and of the menu Favorites.
@@ -24,6 +26,8 @@ void Save(QList<Entry> const&);
 void Restore();
 
 bool CanBe(QString const& place); // whether it is there and can be one
+// A shortcut to a program, which starts it. Windows only takes folders.
+bool IsShortcut(QString const& place);
 bool Has(QString const& place);
 // Before another one, or at the end. One that is there already moves.
 void Add(QStringList const& places, QString const& before = {});

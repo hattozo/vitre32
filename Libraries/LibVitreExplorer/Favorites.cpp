@@ -7,6 +7,11 @@
 #include <LibVitreShell/Libraries.h>
 #include <LibVitreShell/Places.h>
 
+#include <LibVitreCore/DesktopEntry.h>
+#include <LibVitreShell/Launcher.h>
+
+#include <optional>
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
@@ -26,7 +31,44 @@ static std::string Section() { return XdgPaths::IsSince("7") ? "Favorites 7" : "
 
 static ConfigFile Settings() { return ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}); }
 
-QString Entry::Name() const { return !name.isEmpty() ? name : place == s_recent ? QCoreApplication::translate("Vitre::MainWindow", "Recent Places") : NameOfPlace(place); }
+static std::optional<DesktopEntry> ShortcutOf(QString const& place)
+{
+    if (!Launcher::IsLauncher(QFileInfo(place)))
+        return {};
+    auto const file = ConfigFile::Load(place.toStdString());
+    return file ? DesktopEntry::FromConfig(*file, QFileInfo(place).fileName().toStdString(), QLocale().name().toStdString()) : std::nullopt;
+}
+
+bool IsShortcut(QString const& place) { return ShortcutOf(place).has_value(); }
+
+QString Entry::Name() const
+{
+    if (!name.isEmpty())
+        return name;
+    if (place == s_recent)
+        return QCoreApplication::translate("Vitre::MainWindow", "Recent Places");
+    auto const shortcut = ShortcutOf(place);
+    return shortcut ? QString::fromStdString(shortcut->name) : NameOfPlace(place);
+}
+
+QIcon Entry::Icon() const
+{
+    if (place == s_recent)
+        return QIcon::fromTheme(QStringLiteral("document-open-recent"));
+    auto const shortcut = ShortcutOf(place);
+    return shortcut ? Launcher::IconFor(&*shortcut) : IconOfPlace(place);
+}
+
+// A shortcut that only opens a folder or a page is that place itself.
+static QString Meant(QString const& place)
+{
+    auto const shortcut = ShortcutOf(place);
+    auto const command = shortcut ? shortcut->Command() : std::vector<std::string> {};
+    if (command.size() != 2 || !command[0].ends_with("/FileManager"))
+        return place;
+    auto const target = QString::fromStdString(command[1]);
+    return CanBe(target) ? target : place;
+}
 
 static QList<Entry> Standard(ConfigFile const& settings)
 {
@@ -93,7 +135,7 @@ void Restore()
 bool CanBe(QString const& place)
 {
     if (place.startsWith(QLatin1Char('/')))
-        return QFileInfo(place).isDir();
+        return QFileInfo(place).isDir() || IsShortcut(place);
     return place == ComputerPlace || place == LibrariesPlace || place == TrashPlace || (place.startsWith(ControlPlace) && (!place.startsWith(ControlPlace + QStringLiteral("Library-")) || Library::FindPage(place.mid(ControlPlace.size()))));
 }
 
@@ -158,6 +200,8 @@ QStringList PlacesOf(QMimeData const* data)
     if (!data)
         return {};
     auto places = data->hasFormat(s_mimeType) ? QString::fromUtf8(data->data(s_mimeType)).split(QLatin1Char('\n'), Qt::SkipEmptyParts) : FileClipboard::FilesOf(data);
+    for (auto& place : places)
+        place = Meant(place);
     // All of them, or nothing: a file can't be one.
     if (std::ranges::any_of(places, [](auto const& place) { return !CanBe(place) && place != s_recent; }))
         places.clear();

@@ -2097,6 +2097,16 @@ private Q_SLOTS:
         QMimeData files;
         files.setUrls({ QUrl::fromLocalFile(one), QUrl::fromLocalFile(Path("favorites/file.txt")) });
         QVERIFY(Favorites::PlacesOf(&files).isEmpty());
+        // Shortcuts can: one of a program starts it, and one of a folder is that folder.
+        auto const program = Path("favorites/Program.desktop");
+        auto const folder = Path("favorites/Bin.desktop");
+        Write("favorites/Program.desktop", "[Desktop Entry]\nType=Application\nName=A Program\nExec=true\n");
+        Write("favorites/Bin.desktop", "[Desktop Entry]\nType=Application\nName=Bin - Shortcut\nExec=\"/usr/lib/Vitre32/FileManager\" \"trash:/\"\n");
+        files.setUrls({ QUrl::fromLocalFile(program), QUrl::fromLocalFile(folder) });
+        QCOMPARE(Favorites::PlacesOf(&files), (QStringList { program, TrashPlace }));
+        Favorites::Add({ program });
+        QCOMPARE(Favorites::All().last().Name(), QStringLiteral("A Program"));
+        Favorites::Remove(program);
 
         // What is dropped above the first one comes before it, and the menu can remove one.
         MainWindow window(Path("favorites"));
