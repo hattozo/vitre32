@@ -88,9 +88,12 @@ static int RunScript(std::string const& directory)
 
 int main(int argc, char** argv)
 {
+    // An option in place of the file would become the name of one.
+    if (argc < 2 || argv[1][0] == '-')
+        return 2;
     if (argc == 3 && std::string_view(argv[2]) == "--script")
         return RunScript(argv[1]);
-    if (argc < 2 || (argc % 2 && std::string_view(argv[2]) != "--alt-tab" && std::string_view(argv[2]) != "--press" && std::string_view(argv[2]) != "--right" && std::string_view(argv[2]) != "--hover" && std::string_view(argv[2]) != "--frames" && std::string_view(argv[2]) != "--drag" && std::string_view(argv[2]) != "--hold"))
+    if (argc % 2 && std::string_view(argv[2]) != "--alt-tab" && std::string_view(argv[2]) != "--press" && std::string_view(argv[2]) != "--right" && std::string_view(argv[2]) != "--hover" && std::string_view(argv[2]) != "--frames" && std::string_view(argv[2]) != "--drag" && std::string_view(argv[2]) != "--hold")
         return 2;
     Vitre::Test::Client client;
     if (argc > 2)
