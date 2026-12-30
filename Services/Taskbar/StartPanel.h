@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
+#include "ProgramMenu.h"
+
 #include "StartMenu.h"
 
 #include <QMenu>
@@ -40,6 +42,7 @@ private:
         bool isLeft { true };
         std::function<void()> start {};
         std::function<void()> properties {}; // of a place, for its menu
+        StartPlace place {};
         QMenu* menu { nullptr };
         QString id {}; // of a program
     };

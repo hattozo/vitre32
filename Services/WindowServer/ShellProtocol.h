@@ -31,7 +31,7 @@ public:
     void WorkspaceChanged();
     void ThemeChanged();
     void RequestSystemMenu();
-    enum class Shortcut { Run, Explorer, Search, Security, PowerButton, SleepButton, LidClosed, LidOpened, Brighter, Darker };
+    enum class Shortcut { Run, Explorer, Search, Security, PowerButton, SleepButton, LidClosed, LidOpened, Brighter, Darker, Microphone };
     void SendShortcut(Shortcut);
     void LoggingOut();
     void Staying();

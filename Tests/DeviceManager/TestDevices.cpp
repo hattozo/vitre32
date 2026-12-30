@@ -152,6 +152,10 @@ private Q_SLOTS:
         QCOMPARE(networks.size(), 2);
         QVERIFY(networks[0].name == "Home" && networks[0].isCurrent && networks[0].signal == 70 && networks[0].isSecured);
         QVERIFY(networks[1].name == "Caf:e" && !networks[1].isSecured);
+        // "Other Network"
+        auto const all = NetworkApplet::ParseNetworks(QStringLiteral(" :40:WPA2:Home\n :12:WPA2:\n :30::\n"), true);
+        QCOMPARE(all.size(), 2);
+        QVERIFY(all[1].name.isEmpty() && all[1].signal == 30 && !all[1].isSecured);
     }
 };
 

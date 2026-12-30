@@ -31,6 +31,7 @@ private:
     void TakeBack();
     void ShowReserve(PowerOptions const&);
     static bool HasAlarm(char const* event);
+    void ShowBriefly(QString const& icon, QString const& title, QString const& text);
     void ChangeBrightness(int step);
     Brightness& Lights();
     void SetProfile(std::string const&);

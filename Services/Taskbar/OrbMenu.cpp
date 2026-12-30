@@ -344,6 +344,17 @@ void OrbMenu::Fill()
     update();
 }
 
+// Since Windows 7, a folder of the user stands for the library that has it.
+static std::optional<Library> LibraryOf(QStandardPaths::StandardLocation place)
+{
+    auto const path = QStandardPaths::writableLocation(place);
+    for (auto const& library : XdgPaths::IsSince("7") && place != QStandardPaths::HomeLocation ? Library::All() : QList<Library>()) {
+        if (library.kind != Library::Kind::General && library.folders.contains(path))
+            return library;
+    }
+    return {};
+}
+
 void OrbMenu::AddPlaces()
 {
     auto const& now = Now();
@@ -365,19 +376,20 @@ void OrbMenu::AddPlaces()
     };
     auto const folder = [](QStandardPaths::StandardLocation place) {
         return [place] {
-            auto const path = QStandardPaths::writableLocation(place);
-            // Since Windows 7, it is the library with that folder.
-            for (auto const& library : XdgPaths::IsSince("7") ? Library::All() : QList<Library>()) {
-                if (library.kind != Library::Kind::General && library.folders.contains(path)) {
-                    RunOwn("FileManager", { ControlPlace + library.Page() });
-                    return;
-                }
-            }
-            RunOwn("FileManager", { path });
+            auto const library = LibraryOf(place);
+            RunOwn("FileManager", { library ? ControlPlace + library->Page() : QStandardPaths::writableLocation(place) });
         };
     };
     auto const of = [this](QStandardPaths::StandardLocation place) {
-        m_items.last().properties = [place] { RunOwn("FileManager", { QStringLiteral("--properties"), QStandardPaths::writableLocation(place) }); };
+        auto const path = QStandardPaths::writableLocation(place);
+        auto const library = LibraryOf(place);
+        auto& item = m_items.last();
+        item.place = library ? StartPlace { StartPlace::Kind::Library, library->key } : StartPlace { place == QStandardPaths::HomeLocation ? StartPlace::Kind::Home : StartPlace::Kind::Folder, path };
+        // As in the original, the personal folder has none in Windows 7.
+        if (place != QStandardPaths::HomeLocation || !XdgPaths::IsSince("7"))
+            item.properties = [address = library ? ControlPlace + library->Page() : path] { RunOwn("FileManager", { QStringLiteral("--properties"), address }); };
+        if (library)
+            item.text = library->name;
     };
     auto const page = [this](char const* name) {
         m_items.last().properties = [name] { RunOwn("FileManager", { QStringLiteral("control:/") + QLatin1String(name) }); };
@@ -398,17 +410,21 @@ void OrbMenu::AddPlaces()
     } else {
         add("games-explorer", tr("Games"), tr("Play and manage games on your computer."), [] { RunOwn("FileManager", { QStringLiteral("control:/Games") }); });
     }
-    add("computer", tr("Computer"), tr("See the disk drives and other hardware connected to your computer."), [] { RunOwn("FileManager", { QStringLiteral("computer:/") }); });
+    add("computer", NameOfIcon("Computer", tr("Computer")), tr("See the disk drives and other hardware connected to your computer."), [] { RunOwn("FileManager", { QStringLiteral("computer:/") }); });
     page("SystemInformation");
+    m_items.last().place = { StartPlace::Kind::Computer };
     if (!isSeven) {
     add("network-workgroup", tr("Network"), tr("See how this computer is connected to the network."), [] { RunOwn("Applets", { QStringLiteral("network") }); });
     page("NetworkCenter");
+    m_items.last().place = { StartPlace::Kind::Network };
     if (!QStandardPaths::findExecutable(QStringLiteral("nmcli")).isEmpty())
         add("network-wireless", tr("Connect To"), tr("View the available wireless networks that you can connect to."), [] { WirelessWindow::Open(); });
     }
     line();
     if (!Policy::IsEnabled("NoControlPanel"))
         add("control-panel", tr("Control Panel"), tr("Change settings and customize the functionality of your computer."), [] { RunOwn("FileManager", { QStringLiteral("control:/") }); });
+    if (!m_items.isEmpty() && !Policy::IsEnabled("NoControlPanel"))
+        m_items.last().place = { StartPlace::Kind::ControlPanel };
     if (isSeven)
         add("printer", tr("Devices and Printers"), tr("View and manage devices, printers, and print jobs"), [] { RunOwn("FileManager", { QStringLiteral("control:/DevicesAndPrinters") }); });
     add("preferences-desktop-default-applications", tr("Default Programs"), tr("Choose default programs for web browsing, e-mail, playing music, and other activities."), [] { RunOwn("FileManager", { QStringLiteral("control:/DefaultPrograms") }); });
@@ -1647,7 +1663,12 @@ void OrbMenu::contextMenuEvent(QContextMenuEvent* event)
         close();
         QTimer::singleShot(0, qApp, start);
     };
-    if (item.kind == Kind::Place || !item.shortcut.IsValid()) {
+    if (item.kind == Kind::Place) {
+        FillPlaceMenu(*menu, item.place, [run, item] { run(item.start); }, item.properties, [this] { Fill(); });
+        menu->popup(event->globalPos());
+        return;
+    }
+    if (!item.shortcut.IsValid()) {
         menu->setDefaultAction(menu->addAction(tr("&Open"), this, [run, item] { run(item.start); }));
         if (item.properties) {
             menu->addSeparator();

@@ -40,6 +40,10 @@ Input::Input(Server& server)
         if (self.m_server.HasPanel() && !self.m_server.HasExclusiveLayer() && !self.m_server.Lock().IsLocked() && !self.m_server.IsEnding())
             self.m_server.RunOwn("SystemMonitor");
         return 0; }, this);
+    m_volumeTimer = wl_event_loop_add_timer(wl_display_get_event_loop(server.Display()), [](void* data) {
+        static_cast<Input*>(data)->RepeatVolume();
+        return 0;
+    }, this);
     m_cycleTimer = wl_event_loop_add_timer(wl_display_get_event_loop(server.Display()), [](void* data) {
         static_cast<Input*>(data)->RepeatCycle();
         return 0; }, this);
@@ -179,6 +183,7 @@ Input::~Input()
     m_tip.reset();
     wl_event_source_remove(m_dragTimer);
     wl_event_source_remove(m_cycleTimer);
+    wl_event_source_remove(m_volumeTimer);
     wl_event_source_remove(m_securityTimer);
     if (m_moveTimer)
         wl_event_source_remove(m_moveTimer);
@@ -656,6 +661,10 @@ void Input::Key(Keyboard& keyboard, wlr_keyboard_key_event const& event)
     wl_event_source_timer_update(m_cycleTimer, 0); // any other key ends it, too
     if (event.state == WL_KEYBOARD_KEY_STATE_RELEASED) {
         m_server.Shell().KeyReleased(event.keycode, event.time_msec);
+        if (event.keycode == m_volumeKey) {
+            m_volumeKey = 0;
+            wl_event_source_timer_update(m_volumeTimer, 0);
+        }
         if (keyboard.swallowed.erase(event.keycode))
             return;
     } else if (keyboard.keyboard->xkb_state) {
@@ -667,6 +676,25 @@ void Input::Key(Keyboard& keyboard, wlr_keyboard_key_event const& event)
         auto const layout = xkb_state_key_get_layout(keyboard.keyboard->xkb_state, event.keycode + 8);
         int const plainCount = xkb_keymap_key_get_syms_by_level(keyboard.keyboard->keymap, event.keycode + 8, layout, 0, &plain);
         bool handled = false;
+        // Not every layout knows those of laptops.
+        if (auto const symbol = VolumeSymbol(event.keycode); symbol && count == 0 && !wlr_input_device_get_virtual_keyboard(&keyboard.keyboard->base))
+            handled = HandleBinding(modifiers, symbol);
+        else if (count == 1 && (typed[0] == XKB_KEY_XF86AudioRaiseVolume || typed[0] == XKB_KEY_XF86AudioLowerVolume || typed[0] == XKB_KEY_XF86AudioMute || typed[0] == XKB_KEY_XF86AudioMicMute)) {
+            // Some laptops tell of one press twice, as a key and as a button of the case. The
+            // second would turn the sound on again.
+            bool const isEcho = typed[0] == m_volumeSymbol && m_volumeKeyboard != &keyboard && event.time_msec - m_volumeTime < 100;
+            m_volumeSymbol = typed[0];
+            m_volumeKeyboard = &keyboard;
+            m_volumeTime = event.time_msec;
+            if (isEcho) {
+                keyboard.swallowed.insert(event.keycode);
+                return;
+            }
+            if (typed[0] == XKB_KEY_XF86AudioRaiseVolume || typed[0] == XKB_KEY_XF86AudioLowerVolume) {
+                m_volumeKey = event.keycode;
+                wl_event_source_timer_update(m_volumeTimer, m_repeatDelay);
+            }
+        }
         for (int i = 0; i < count && !handled; ++i)
             handled = HandleBinding(modifiers, typed[i]);
         for (int i = 0; i < plainCount && !handled; ++i)
@@ -712,6 +740,29 @@ void Input::AskForSecurity()
     m_server.Shell().SendShortcut(ShellProtocol::Shortcut::Security);
     // The taskbar shows it. If that hangs, Task Manager is of more use than nothing.
     wl_event_source_timer_update(m_securityTimer, 3000);
+}
+
+void Input::RepeatVolume()
+{
+    HandleBinding(0, m_volumeSymbol);
+    // Not as fast as letters, or it is loud at once.
+    wl_event_source_timer_update(m_volumeTimer, 80);
+}
+
+xkb_keysym_t Input::VolumeSymbol(std::uint32_t keycode)
+{
+    switch (keycode) {
+    case KEY_VOLUMEUP:
+        return XKB_KEY_XF86AudioRaiseVolume;
+    case KEY_VOLUMEDOWN:
+        return XKB_KEY_XF86AudioLowerVolume;
+    case KEY_MUTE:
+        return XKB_KEY_XF86AudioMute;
+    case KEY_MICMUTE:
+        return XKB_KEY_XF86AudioMicMute;
+    default:
+        return XKB_KEY_NoSymbol;
+    }
 }
 
 void Input::RepeatCycle()
@@ -771,6 +822,7 @@ bool Input::HandleBinding(std::uint32_t modifiers, xkb_keysym_t key)
         { XKB_KEY_XF86Suspend, ShellProtocol::Shortcut::SleepButton },
         { XKB_KEY_XF86MonBrightnessUp, ShellProtocol::Shortcut::Brighter },
         { XKB_KEY_XF86MonBrightnessDown, ShellProtocol::Shortcut::Darker },
+        { XKB_KEY_XF86AudioMicMute, ShellProtocol::Shortcut::Microphone },
     };
     for (auto const& [button, shortcut] : buttons) {
         if (key == button) {

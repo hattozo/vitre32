@@ -7,6 +7,7 @@
 namespace Vitre {
 
 class NetworkFlyout;
+class WirelessFlyout;
 
 // A wireless network that can be heard
 struct WirelessNetwork {
@@ -27,7 +28,8 @@ public:
     // [Taskbar] ShowNetwork, by default only in Windows XP and later
     static bool IsWanted();
     // From `nmcli -t -f IN-USE,SIGNAL,SECURITY,SSID`: the strongest of each name
-    static QList<WirelessNetwork> ParseNetworks(QString const&);
+    // Those that hide their name are one without a name, at the end.
+    static QList<WirelessNetwork> ParseNetworks(QString const&, bool withHidden = false);
 
 Q_SIGNALS:
     void ViewNetworks(); // the wireless ones
@@ -58,9 +60,13 @@ private:
     void Update();
     void OpenStatus();
     void OpenFlyout();
+    void LookForNetworks();
     QString IconName() const;
 
     NetworkFlyout* m_flyout { nullptr }; // of Windows Vista
+    WirelessFlyout* m_wireless { nullptr }; // of Windows 7
+    bool m_canConnect { false }; // there are networks in range
+    qint64 m_lookedAt { 0 };
     QTimer m_timer;
     State m_state;
     QString m_network; // the name of the wireless one

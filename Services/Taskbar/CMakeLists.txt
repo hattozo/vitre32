@@ -43,7 +43,7 @@ add_executable(Taskbar
     TrayWidget.cpp
     TrayFlyouts.cpp
     VolumeApplet.cpp
-    WirelessWindow.cpp
+    WirelessFlyout.cpp WirelessWindow.cpp
     WorkspacePicker.cpp
     "${PROJECT_SOURCE_DIR}/Applications/FileManager/ShellStyle.cpp" "${PROJECT_SOURCE_DIR}/Applications/FileManager/TaskPane.cpp")
 set_target_properties(Taskbar PROPERTIES AUTOMOC ON)

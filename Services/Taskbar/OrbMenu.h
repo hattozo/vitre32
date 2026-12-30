@@ -80,6 +80,7 @@ private:
         QString hint {}; // the tooltip
         std::function<void()> start {};
         std::function<void()> properties {}; // of a place, for its menu
+        StartPlace place {};
         QMenu* menu { nullptr };
         QString id {};     // of a program
         ProgramShortcut shortcut {};

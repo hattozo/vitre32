@@ -3,6 +3,7 @@
 #include "Balloon.h"
 #include "Look.h"
 #include "TrayFlyouts.h"
+#include "WirelessFlyout.h"
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
@@ -11,6 +12,7 @@
 
 #include <QContextMenuEvent>
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QFile>
 #include <QHelpEvent>
 #include <QIcon>
@@ -24,6 +26,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 
 #ifdef __linux__
 #    include <linux/rtnetlink.h>
@@ -105,6 +108,9 @@ NetworkApplet::State NetworkApplet::Read()
         bestRank = rank;
         best = { adapter.name(), isWireless, isConnected, std::max(0, ReadFile(directory + QStringLiteral("/speed")).toInt()), -1, ReadFile(directory + QStringLiteral("/statistics/tx_bytes")).toLongLong(), ReadFile(directory + QStringLiteral("/statistics/rx_bytes")).toLongLong() };
     }
+    // For pictures and tests: "off", or the name of the network that it pretends
+    if (auto const pretended = qEnvironmentVariable("VITRE_TEST_WIRELESS"); !pretended.isEmpty())
+        return { QStringLiteral("wlan0"), true, pretended != QLatin1String("off"), 0, pretended != QLatin1String("off") ? 70 : -1, 0, 0, pretended != QLatin1String("off") };
     best.leadsOut = !main.isEmpty() && best.adapter == main;
     if (best.isWireless) {
         // "wlan0: 0000   60.  -50.  -256"
@@ -150,6 +156,8 @@ void NetworkApplet::Update()
         m_isReceiving = receiving;
         update();
     }
+    if (isWanted && XdgPaths::IsSince("7") && now.isWireless && !now.isConnected)
+        LookForNetworks();
     if (changed && isWanted) {
         m_network.clear();
         auto const tell = [this, wasConnected = before.isConnected, isFirst = std::exchange(m_isFirst, false)] {
@@ -178,13 +186,32 @@ void NetworkApplet::Update()
     }
 }
 
+// Whether there is anything to connect to, which the icon shows. Only what NetworkManager
+// has heard by itself
+void NetworkApplet::LookForNetworks()
+{
+    auto const now = QDateTime::currentMSecsSinceEpoch();
+    if (now - m_lookedAt < 15000 || !HasManager())
+        return;
+    m_lookedAt = now;
+    auto* program = new QProcess(this);
+    connect(program, &QProcess::finished, this, [this, program] {
+        program->deleteLater();
+        if (bool const can = !ParseNetworks(QString::fromUtf8(program->readAllStandardOutput()), true).isEmpty(); can != m_canConnect) {
+            m_canConnect = can;
+            update();
+        }
+    });
+    program->start(QStringLiteral("nmcli"), { QStringLiteral("-t"), QStringLiteral("-f"), QStringLiteral("IN-USE,SIGNAL,SECURITY,SSID"), QStringLiteral("device"), QStringLiteral("wifi"), QStringLiteral("list"), QStringLiteral("--rescan"), QStringLiteral("no") });
+}
+
 QSize NetworkApplet::sizeHint() const { return TrayCell(); }
 
 // Those of Windows 7 don't show what is sent and received.
 QString NetworkApplet::IconName() const
 {
     if (!m_state.isConnected)
-        return m_state.isWireless && XdgPaths::IsSince("7") ? QStringLiteral("network-wireless-offline") : QStringLiteral("network-offline");
+        return m_state.isWireless && XdgPaths::IsSince("7") ? m_canConnect ? QStringLiteral("network-wireless-available") : QStringLiteral("network-wireless-offline") : QStringLiteral("network-offline");
     if (XdgPaths::IsSince("Vista") && m_state.isWireless && m_state.signal >= 0) {
         int const signal = m_state.signal;
         return QStringLiteral("network-wireless-signal-") + QLatin1String(signal > 80 ? "excellent" : signal > 60 ? "good" : signal > 40 ? "ok" : signal > 20 ? "weak" : "poor");
@@ -203,7 +230,7 @@ void NetworkApplet::paintEvent(QPaintEvent*)
 bool NetworkApplet::event(QEvent* event)
 {
     if (event->type() == QEvent::ToolTip && XdgPaths::IsSince("7")) {
-        auto const text = !m_state.isConnected ? tr("Not connected\nNo connections are available")
+        auto const text = !m_state.isConnected ? m_canConnect ? tr("Not connected - Connections are available") : tr("Not connected - No connections are available")
                                                : (m_network.isEmpty() ? tr("Network") : m_network) + QLatin1Char('\n') + (m_state.leadsOut ? tr("Internet access") : tr("No Internet access"));
         QToolTip::showText(TipPoint(*this, static_cast<QHelpEvent*>(event)->globalPos(), text), text, this);
         return true;
@@ -225,7 +252,7 @@ void NetworkApplet::OpenStatus() { Launcher::Run({ QCoreApplication::application
 
 static bool HasWireless()
 {
-    return HasManager() && std::ranges::any_of(QNetworkInterface::allInterfaces(), [](auto const& adapter) { return adapter.type() == QNetworkInterface::Wifi; });
+    return HasManager() && (qEnvironmentVariableIsSet("VITRE_TEST_WIRELESS") || std::ranges::any_of(QNetworkInterface::allInterfaces(), [](auto const& adapter) { return adapter.type() == QNetworkInterface::Wifi; }));
 }
 
 void NetworkApplet::OpenFlyout()
@@ -243,8 +270,14 @@ void NetworkApplet::OpenFlyout()
         contents.icon = QIcon::fromTheme(XdgPaths::IsSince("7") ? QStringLiteral("network-place-home") : QStringLiteral("network-idle"), QIcon::fromTheme(QStringLiteral("network-workgroup")));
     } else {
         contents.title = XdgPaths::IsSince("7") ? tr("Not connected") : tr("Not Connected");
-        contents.name = contents.hasWireless && XdgPaths::IsSince("7") ? tr("Connections are available") : XdgPaths::IsSince("7") ? tr("No connections are available") : tr("You are currently not connected to any networks.");
+        contents.name = m_canConnect && XdgPaths::IsSince("7") ? tr("Connections are available") : XdgPaths::IsSince("7") ? tr("No connections are available") : tr("You are currently not connected to any networks.");
         contents.icon = QIcon::fromTheme(IconName(), QIcon::fromTheme(QStringLiteral("network-workgroup")));
+    }
+    if (XdgPaths::IsSince("7") && contents.hasWireless) {
+        if (!m_wireless)
+            m_wireless = new WirelessFlyout(this);
+        m_wireless->Show({ contents.title, contents.name, contents.access, m_state.isConnected ? contents.icon : QIcon::fromTheme(m_canConnect ? QStringLiteral("network-wireless-available") : QStringLiteral("network-wireless-offline"), contents.icon) }, *this);
+        return;
     }
     m_flyout->Show(contents, *this);
 }
@@ -253,6 +286,8 @@ void NetworkApplet::mousePressEvent(QMouseEvent* event)
 {
     if (event->button() == Qt::LeftButton && XdgPaths::IsSince("7") && m_flyout && m_flyout->isVisible())
         m_flyout->hide();
+    else if (event->button() == Qt::LeftButton && XdgPaths::IsSince("7") && m_wireless && m_wireless->isVisible())
+        m_wireless->hide();
     else if (event->button() == Qt::LeftButton && XdgPaths::IsSince("Vista"))
         OpenFlyout();
     else
@@ -291,16 +326,20 @@ void NetworkApplet::contextMenuEvent(QContextMenuEvent* event)
     event->accept();
 }
 
-QList<WirelessNetwork> NetworkApplet::ParseNetworks(QString const& text)
+QList<WirelessNetwork> NetworkApplet::ParseNetworks(QString const& text, bool withHidden)
 {
     QList<WirelessNetwork> networks;
+    std::optional<WirelessNetwork> hidden;
     for (auto const& line : text.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
         // Only the name can have colons, which are marked with a backslash.
         auto name = line.section(QLatin1Char(':'), 3);
         name.replace(QLatin1String("\\:"), QLatin1String(":")).replace(QLatin1String("\\\\"), QLatin1String("\\"));
-        if (name.isEmpty())
-            continue; // hidden
         auto const security = line.section(QLatin1Char(':'), 2, 2);
+        if (name.isEmpty()) {
+            if (int const signal = line.section(QLatin1Char(':'), 1, 1).toInt(); line.count(QLatin1Char(':')) >= 3 && (!hidden || hidden->signal < signal))
+                hidden = WirelessNetwork { {}, signal, !security.isEmpty() && security != QLatin1String("--"), false };
+            continue;
+        }
         WirelessNetwork const network { name, line.section(QLatin1Char(':'), 1, 1).toInt(), !security.isEmpty() && security != QLatin1String("--"), line.startsWith(QLatin1Char('*')) };
         auto const known = std::find_if(networks.begin(), networks.end(), [&](auto const& other) { return other.name == name; });
         if (known == networks.end()) {
@@ -311,6 +350,8 @@ QList<WirelessNetwork> NetworkApplet::ParseNetworks(QString const& text)
         }
     }
     std::stable_sort(networks.begin(), networks.end(), [](auto const& a, auto const& b) { return a.isCurrent != b.isCurrent ? a.isCurrent : a.signal > b.signal; });
+    if (hidden && withHidden)
+        networks << *hidden;
     return networks;
 }
 

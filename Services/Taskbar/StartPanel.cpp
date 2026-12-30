@@ -147,18 +147,24 @@ void StartPanel::Fill()
     auto const folder = [](QStandardPaths::StandardLocation place) {
         return [place] { RunOwn("FileManager", { QStandardPaths::writableLocation(place) }); };
     };
-    addPlace("my-documents", tr("My Documents"), true, folder(QStandardPaths::DocumentsLocation));
+    addPlace("my-documents", NameOfIcon("Documents", tr("My Documents")), true, folder(QStandardPaths::DocumentsLocation));
     m_items.last().properties = [] { RunOwn("FileManager", { QStringLiteral("--properties"), QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) }); };
+    m_items.last().place = { StartPlace::Kind::Folder, QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) };
     addPlace("documents", tr("My Recent Documents"), true, {}, m_other.Documents());
     addPlace("folder-pictures", tr("My Pictures"), true, folder(QStandardPaths::PicturesLocation));
     m_items.last().properties = [] { RunOwn("FileManager", { QStringLiteral("--properties"), QStandardPaths::writableLocation(QStandardPaths::PicturesLocation) }); };
+    m_items.last().place = { StartPlace::Kind::Folder, QStandardPaths::writableLocation(QStandardPaths::PicturesLocation) };
     addPlace("folder-music", tr("My Music"), true, folder(QStandardPaths::MusicLocation));
     m_items.last().properties = [] { RunOwn("FileManager", { QStringLiteral("--properties"), QStandardPaths::writableLocation(QStandardPaths::MusicLocation) }); };
-    addPlace("my-computer", tr("My Computer"), true, [] { RunOwn("FileManager", { QStringLiteral("computer:/") }); });
+    m_items.last().place = { StartPlace::Kind::Folder, QStandardPaths::writableLocation(QStandardPaths::MusicLocation) };
+    addPlace("my-computer", NameOfIcon("Computer", tr("My Computer")), true, [] { RunOwn("FileManager", { QStringLiteral("computer:/") }); });
     m_items.last().properties = [] { RunOwn("SystemProperties"); };
+    m_items.last().place = { StartPlace::Kind::Computer };
     line();
     if (!Policy::IsEnabled("NoControlPanel"))
         addPlace("control-panel", tr("Control Panel"), false, [] { RunOwn("FileManager", { QStringLiteral("control:/") }); });
+    if (m_items.last().text == tr("Control Panel"))
+        m_items.last().place = { StartPlace::Kind::ControlPanel };
     addPlace("preferences-desktop-default-applications", tr("Set Program Access and Defaults"), false, [] { RunOwn("Applets", { QStringLiteral("defaults") }); });
     addPlace("printer", tr("Printers and Faxes"), false, [] { RunOwn("Applets", { QStringLiteral("printers") }); });
     addPlace("add-remove-programs", tr("Package Manager"), false, [] { RunOwn("PackageManager"); });
@@ -501,18 +507,16 @@ void StartPanel::keyPressEvent(QKeyEvent* event)
 void StartPanel::contextMenuEvent(QContextMenuEvent* event)
 {
     int const number = ItemAt(event->pos());
-    if (number < 0 || (!m_items[number].properties && m_items[number].id.isEmpty()))
+    if (number < 0 || ((m_items[number].kind != Kind::Place || !m_items[number].start) && m_items[number].id.isEmpty()))
         return;
     auto* menu = new QMenu(this);
     menu->setAttribute(Qt::WA_DeleteOnClose);
     auto const item = m_items[number];
-    if (item.properties) {
-        menu->setDefaultAction(menu->addAction(tr("&Open"), this, [this, item] { Choose(item); }));
-        menu->addSeparator();
-        menu->addAction(tr("P&roperties"), this, [this, item] {
-            close();
-            QTimer::singleShot(0, qApp, item.properties);
-        });
+    if (item.kind == Kind::Place) {
+        FillPlaceMenu(*menu, item.place, [this, item] { Choose(item); }, item.properties, [this] { Fill(); });
+        // Places that are programs are called by their name there.
+        if (item.place.kind == StartPlace::Kind::Plain && item.text != tr("Printers and Faxes"))
+            menu->defaultAction()->setText(QString(item.text).remove(QStringLiteral("...")).replace(QLatin1Char('&'), QLatin1String("&&")));
         menu->popup(event->globalPos());
         return;
     }

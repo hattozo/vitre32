@@ -5,7 +5,9 @@
 
 #include <LibVitreCore/ConfigFile.h>
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreShell/DesktopIcons.h>
 #include <LibVitreShell/FileClipboard.h>
+#include <LibVitreShell/Libraries.h>
 #include <LibVitreShell/MakeShortcuts.h>
 #include <LibVitreShell/ProgramFile.h>
 #include <LibVitreWayland/ShellClient.h>
@@ -119,6 +121,127 @@ static QAction* Add(QMenu& menu, QString const& text, std::function<void()> act,
 }
 
 static void RunExplorer(QStringList const& arguments) { Launcher::Run(QStringList { QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager") } + arguments); }
+
+// Asks for another name; empty if there is none
+static QString AskForName(QString const& now)
+{
+    QInputDialog dialog;
+    dialog.setWindowTitle(Tr("Rename"));
+    dialog.setLabelText(Tr("&New name:"));
+    dialog.setTextValue(now);
+    MarkAsDialog(dialog);
+    if (dialog.exec() != QDialog::Accepted)
+        return {};
+    auto const name = dialog.textValue().trimmed();
+    return name == now || name.contains(QLatin1Char('/')) ? QString() : name;
+}
+
+static void ChangeIcon(std::string const& key, std::optional<std::string> const& value)
+{
+    auto settings = Settings();
+    if (value)
+        settings.Set("DesktopIcons", key, *value);
+    else
+        settings.Remove("DesktopIcons", key);
+    settings.Save(XdgPaths::SettingsFile());
+}
+
+static std::optional<DesktopIcon> IconOf(char const* id)
+{
+    for (auto const& icon : DesktopIcon::All(Settings())) {
+        if (qstrcmp(icon.id, id) == 0)
+            return icon;
+    }
+    return {};
+}
+
+QString NameOfIcon(char const* id, QString const& usual)
+{
+    auto const icon = IconOf(id);
+    return icon && icon->name != icon->usualName ? icon->name : usual;
+}
+
+void FillPlaceMenu(QMenu& menu, StartPlace const& place, std::function<void()> open, std::function<void()> properties, std::function<void()> changed)
+{
+    using Kind = StartPlace::Kind;
+    bool const isSeven = XdgPaths::IsSince("7");
+    bool const isXp = !XdgPaths::IsSince("Vista");
+    auto const documents = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    bool const isFolder = place.kind == Kind::Home || place.kind == Kind::Folder;
+    auto const address = isFolder ? place.path : place.kind == Kind::Computer ? QStringLiteral("computer:/") : place.kind == Kind::ControlPanel && isXp ? QStringLiteral("control:/") : QString();
+    // The icon on the desktop that is the same
+    char const* const id = place.kind == Kind::Home && !isXp ? "Home" : place.kind == Kind::Computer ? "Computer" : place.kind == Kind::ControlPanel && isSeven ? "ControlPanel" : isXp && place.path == documents ? "Documents" : nullptr;
+    auto const icon = id ? IconOf(id) : std::nullopt;
+
+    menu.setDefaultAction(Add(menu, Tr("&Open"), std::move(open)));
+    if (!isSeven && !address.isEmpty())
+        Add(menu, Tr("E&xplore"), [address] { RunExplorer({ QStringLiteral("--explore"), address }); });
+    if (isXp && !address.isEmpty() && place.kind != Kind::ControlPanel)
+        Add(menu, Tr("S&earch..."), [folder = isFolder ? address : QStringLiteral("/")] { RunExplorer({ QStringLiteral("--search-in"), folder }); });
+    if (place.kind == Kind::Computer)
+        Add(menu, Tr("Mana&ge"), [] { Launcher::Run({ QCoreApplication::applicationDirPath() + QStringLiteral("/Console"), QStringLiteral("computer") }); }, isSeven ? Launcher::AdministratorIcon() : QIcon());
+    if (isSeven && isFolder) {
+        auto* include = menu.addMenu(Tr("&Include in library"));
+        for (auto const& library : Library::All()) {
+            auto* action = include->addAction(library.Icon(), QString(library.name).replace(QLatin1Char('&'), QLatin1String("&&")), qApp, [included = library, folder = place.path] {
+                auto library = included;
+                library.folders << folder;
+                if (library.save.isEmpty())
+                    library.save = folder;
+                Library::Save(library);
+            });
+            action->setEnabled(!library.folders.contains(place.path));
+        }
+    }
+    auto const library = place.kind == Kind::Library ? Library::Find(place.path) : std::nullopt;
+    if (library) {
+        menu.addSeparator();
+        menu.addAction(library->isShown ? Tr("Don't sho&w in navigation pane") : Tr("Sho&w in navigation pane"), qApp, [now = *library] {
+            auto library = now;
+            library.isShown = !library.isShown;
+            Library::Save(library);
+        });
+    }
+    // What a library stands for is the folder where new files go.
+    auto const folder = isFolder ? place.path : library ? library->SaveFolder() : QString();
+    if (!folder.isEmpty()) {
+        if (place.kind != Kind::Home && !id) {
+            menu.addSeparator();
+            auto* to = menu.addMenu(isSeven ? Tr("Se&nd to") : Tr("Se&nd To"));
+            to->addAction(QIcon::fromTheme(QStringLiteral("user-desktop")), Tr("Desktop (create shortcut)"), qApp, [folder] { MakeShortcuts({ folder }, QStandardPaths::writableLocation(QStandardPaths::DesktopLocation)); });
+        }
+        menu.addSeparator();
+        menu.addAction(Tr("&Copy"), qApp, [folder] { FileClipboard::Set({ folder }, false); });
+    }
+    if (icon) {
+        menu.addSeparator();
+        auto* shown = menu.addAction(Tr("Show on &Desktop"), qApp, [icon = *icon] { ChangeIcon(icon.id, icon.isShown ? "false" : "true"); });
+        shown->setCheckable(true);
+        shown->setChecked(icon->isShown);
+        if (place.kind != Kind::Home && place.kind != Kind::ControlPanel) {
+            Add(menu, Tr("Rena&me"), [icon = *icon, changed] {
+                if (auto const name = AskForName(icon.name); !name.isEmpty()) {
+                    ChangeIcon(std::string(icon.id) + "Name", name == icon.usualName ? std::nullopt : std::optional(name.toStdString()));
+                    changed();
+                }
+            });
+        }
+    } else if (library) {
+        menu.addSeparator();
+        Add(menu, Tr("Rena&me"), [now = *library, changed] {
+            auto library = now;
+            if (auto const name = AskForName(library.name); !name.isEmpty()) {
+                library.name = name;
+                Library::Save(library);
+                changed();
+            }
+        });
+    }
+    if (properties) {
+        menu.addSeparator();
+        Add(menu, Tr("P&roperties"), std::move(properties));
+    }
+}
 
 void FillFileMenu(QMenu& menu, Launcher& launcher, QString const& path)
 {

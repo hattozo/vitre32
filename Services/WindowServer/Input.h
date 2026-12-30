@@ -229,6 +229,14 @@ private:
     // Flip 3D goes on as long as Tab is held.
     void RepeatCycle();
     wl_event_source* m_cycleTimer { nullptr };
+    // The keys for the volume, which repeat while they are held
+    void RepeatVolume();
+    static xkb_keysym_t VolumeSymbol(std::uint32_t keycode);
+    wl_event_source* m_volumeTimer { nullptr };
+    std::uint32_t m_volumeKey { 0 };
+    xkb_keysym_t m_volumeSymbol { 0 };
+    std::uint32_t m_volumeTime { 0 };
+    void* m_volumeKeyboard { nullptr }; // only to compare it
     int m_cycleDirection { 1 };
 
     Toplevel* m_lastClicked { nullptr };

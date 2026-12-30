@@ -286,6 +286,7 @@
       <entry name="lid_opened" value="7" since="10"/>
       <entry name="brighter" value="8" since="10" summary="the keys for the screen"/>
       <entry name="darker" value="9" since="10"/>
+      <entry name="microphone" value="10" since="10" summary="turn the microphone off or on"/>
     </enum>
 
     <event name="shortcut_pressed" since="7">

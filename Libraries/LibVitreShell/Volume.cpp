@@ -195,4 +195,26 @@ void DingAfterChanges(QAbstractSlider& slider)
     });
 }
 
+void ToggleMicrophone(QObject* context, std::function<void(std::optional<bool> isOff)> done)
+{
+    auto* process = new QProcess(context);
+    auto environment = QProcessEnvironment::systemEnvironment();
+    environment.insert(QStringLiteral("LC_ALL"), QStringLiteral("C"));
+    process->setProcessEnvironment(environment);
+    process->setStandardErrorFile(QProcess::nullDevice());
+    process->setStandardInputFile(QProcess::nullDevice());
+    QObject::connect(process, &QProcess::finished, context, [process, done = std::move(done)](int code) {
+        process->deleteLater();
+        auto const text = QString::fromLocal8Bit(process->readAllStandardOutput());
+        // "Mute: yes" of PulseAudio, "[MUTED]" of PipeWire, "[off]" of ALSA, "input.mute=1"
+        static QRegularExpression const s_off(QStringLiteral("Mute: yes|\\[MUTED\\]|\\[off\\]|mute=1"));
+        done(code == 0 && !text.isEmpty() ? std::optional(text.contains(s_off)) : std::nullopt);
+    });
+    process->start(QStringLiteral("/bin/sh"), { QStringLiteral("-c"), QStringLiteral(
+        "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle && wpctl get-volume @DEFAULT_AUDIO_SOURCE@ || "
+        "pactl set-source-mute @DEFAULT_SOURCE@ toggle && pactl get-source-mute @DEFAULT_SOURCE@ || "
+        "sndioctl -q input.mute=! && sndioctl input.mute || "
+        "amixer sset Capture toggle") });
+}
+
 }

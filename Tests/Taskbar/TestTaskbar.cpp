@@ -246,6 +246,43 @@ TEST(VolumeKeysAndPopup)
     CHECK(client.WaitFor([&] { std::ifstream file(s_directory / "volume"); std::string text; std::getline(file, text); return text.ends_with("[MUTED]"); }));
     client.Shortcut({ KEY_MUTE });
     CHECK(client.WaitFor([&] { std::ifstream file(s_directory / "volume"); std::string text; std::getline(file, text); return !text.empty() && !text.ends_with("[MUTED]"); }));
+    // It goes on while the key is held, and turns the sound on again.
+    client.Shortcut({ KEY_MUTE });
+    auto const volume = [] {
+        std::ifstream file(s_directory / "volume");
+        double value = 0;
+        std::string muted;
+        file >> value >> muted;
+        return std::pair(value, muted.empty());
+    };
+    CHECK(client.WaitFor([&] { return !volume().second; }));
+    auto const before = volume().first;
+    client.Key(KEY_VOLUMEUP, true);
+    client.Sync();
+    CHECK(client.WaitFor([&] { return volume().second && volume().first > before + 0.15; }));
+    client.Key(KEY_VOLUMEUP, false);
+    client.Sync();
+    ::usleep(500000);
+    auto const after = volume().first;
+    ::usleep(300000);
+    CHECK(volume().first == after);
+}
+
+TEST(MicrophoneKey)
+{
+    auto const isOff = [] {
+        std::ifstream file(s_directory / "microphone");
+        std::string text;
+        std::getline(file, text);
+        return text.ends_with("[MUTED]");
+    };
+    Client client;
+    client.StartInput();
+    // F20 is what older ThinkPads send for it.
+    client.Shortcut({ KEY_F20 });
+    CHECK(client.WaitFor(isOff));
+    client.Shortcut({ KEY_F20 });
+    CHECK(client.WaitFor([&] { return !isOff(); }));
 }
 
 TEST(TrayIcon)
@@ -744,12 +781,13 @@ int main(int argc, char** argv)
     fs::create_directories(s_directory / "bin");
     std::ofstream(s_directory / "bin/wpctl") << R"(#!/bin/sh
 state=$XDG_RUNTIME_DIR/volume
+[ "$2" != @DEFAULT_AUDIO_SOURCE@ ] || state=$XDG_RUNTIME_DIR/microphone
 [ -e "$state" ] || echo "0.40 " > "$state"
 read -r volume muted < "$state"
 case $1 in
 get-volume) echo "Volume: $volume $muted"; exit ;;
 set-volume) volume=$(echo "$3" | awk '{ printf "%.2f", $1 / 100 }') ;;
-set-mute) [ "$3" = 1 ] && muted="[MUTED]" || muted= ;;
+set-mute) [ "$3" = 1 ] || { [ "$3" = toggle ] && [ -z "$muted" ]; } && muted="[MUTED]" || muted= ;;
 esac
 echo "$volume $muted" > "$state.new" && mv "$state.new" "$state"
 )";

@@ -122,6 +122,8 @@ void VolumeApplet::Step(int step)
 {
     if (step == 0)
         m_volume.SetMuted(!m_volume.IsMuted());
+    else if (step > 0 && m_volume.IsMuted())
+        m_volume.SetMuted(false); // whoever makes it louder wants to hear something
     else
         m_volume.Set(m_volume.Percent() + step * s_step);
 }

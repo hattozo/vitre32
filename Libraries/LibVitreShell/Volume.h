@@ -6,6 +6,9 @@
 #include <QStringList>
 #include <QTimer>
 
+#include <functional>
+#include <optional>
+
 class QAbstractSlider;
 
 namespace Vitre {
@@ -55,6 +58,10 @@ private:
     QTimer m_readTimer;
     QList<QStringList> m_waiting; // one for the volume and one for muting
 };
+
+// Turns the default microphone off or on, and then tells whether it is off, or nothing
+// if there is none.
+void ToggleMicrophone(QObject* context, std::function<void(std::optional<bool> isOff)> done);
 
 // Lets the user hear how loud it is now, as Windows does: once the slider is let
 // go, or was moved by a click or a key.

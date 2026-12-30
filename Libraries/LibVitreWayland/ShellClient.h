@@ -168,7 +168,7 @@ public:
     void StopPeek();
     enum class Arrangement { Cascade, TileHorizontally, TileVertically };
     void ArrangeWindows(Arrangement);
-    enum class Shortcut { Run, Explorer, Search, Security /* Ctrl+Alt+Del */, PowerButton, SleepButton, LidClosed, LidOpened, Brighter, Darker };
+    enum class Shortcut { Run, Explorer, Search, Security /* Ctrl+Alt+Del */, PowerButton, SleepButton, LidClosed, LidOpened, Brighter, Darker, Microphone };
     bool SetMagnification(int percent); // of all screens, for as long as this program runs
     void Lock();
     void SetPowerSource(bool onBattery);

@@ -8,6 +8,7 @@
 #include <LibVitreCore/Log.h>
 #include <LibVitreCore/Sound.h>
 #include <LibVitreCore/XdgPaths.h>
+#include <LibVitreShell/Volume.h>
 #include <LibVitreShell/Power.h>
 
 #include <QApplication>
@@ -89,6 +90,12 @@ void PowerManager::Pressed(ShellClient::Shortcut shortcut)
         break;
     case Shortcut::Darker:
         ChangeBrightness(-1);
+        break;
+    case Shortcut::Microphone:
+        ToggleMicrophone(this, [this](std::optional<bool> isOff) {
+            if (isOff)
+                ShowBriefly(*isOff ? QStringLiteral("microphone-sensitivity-muted") : QStringLiteral("audio-input-microphone"), tr("Microphone"), *isOff ? tr("Off") : tr("On"));
+        });
         break;
     default:
         break;
@@ -324,7 +331,12 @@ void PowerManager::ChangeBrightness(int step)
     lights.Step(10 * step);
     if (!lights.IsAvailable())
         return;
-    auto* watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(Notification(m_shown, QStringLiteral("preferences-desktop-display"), tr("Brightness"), tr("%1%").arg(lights.Percent()), 0, 1500)), this);
+    ShowBriefly(QStringLiteral("preferences-desktop-display"), tr("Brightness"), tr("%1%").arg(lights.Percent()));
+}
+
+void PowerManager::ShowBriefly(QString const& icon, QString const& title, QString const& text)
+{
+    auto* watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(Notification(m_shown, icon, title, text, 0, 1500)), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher] {
         watcher->deleteLater();
         if (QDBusPendingReply<uint> const reply = *watcher; !reply.isError())
