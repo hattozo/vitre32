@@ -83,6 +83,7 @@ private:
         QMenu* menu { nullptr };
         QString id {};     // of a program
         ProgramShortcut shortcut {};
+        QString file {};   // that was found
         QString folder {}; // in All Programs: that it opens
         int depth { 0 };
         bool scrolls { false }; // with the list

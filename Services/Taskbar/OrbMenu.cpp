@@ -647,6 +647,8 @@ void OrbMenu::AddResults()
             continue;
         auto* action = new QAction(Launcher::IconFor(entry), name, this);
         connect(action, &QAction::triggered, this, [this, alias] { alias.command.isEmpty() && m_launcher.Find(alias.id) ? m_launcher.Launch(*m_launcher.Find(alias.id)) : void(Launcher::Run(alias.command)); });
+        if (entry)
+            ProgramShortcut::Of(*entry).KeepIn(*action); // for its menu
         m_aliases << action;
         byAlias << Found { -1, name, action };
     }
@@ -710,6 +712,7 @@ void OrbMenu::AddResults()
     for (auto const& path : files.first(shown[2])) {
         QFileInfo const file(path);
         add(file.isDir() ? QIcon::fromTheme(QStringLiteral("folder")) : Launcher::IconForFile(file), file.fileName(), QDir::toNativeSeparators(path), {}, [this, file] { m_launcher.OpenFile(file); });
+        m_items.last().file = path;
     }
     if (count == 0)
         m_items << Item { Kind::Message, { rowLeft, 11, rowWidth, 20 }, {}, tr("No items match your search.") };
@@ -1627,7 +1630,16 @@ void OrbMenu::contextMenuEvent(QContextMenuEvent* event)
         menu->popup(event->globalPos());
         return;
     }
-    if (!item.shortcut.IsValid() && item.id.isEmpty() && (item.kind != Kind::Place || !item.start))
+    if (!item.file.isEmpty()) {
+        auto* menu = new QMenu(this);
+        menu->setAttribute(Qt::WA_DeleteOnClose);
+        FillFileMenu(*menu, m_launcher, item.file);
+        menu->popup(event->globalPos());
+        return;
+    }
+    // What the Control Panel can do is only among the results.
+    bool const isSetting = m_view == View::Results && item.kind == Kind::Row && item.scrolls;
+    if (!item.shortcut.IsValid() && item.id.isEmpty() && ((item.kind != Kind::Place && !isSetting) || !item.start))
         return;
     auto* menu = new QMenu(this);
     menu->setAttribute(Qt::WA_DeleteOnClose);

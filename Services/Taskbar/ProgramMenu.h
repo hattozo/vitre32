@@ -39,5 +39,7 @@ struct ProgramMenuOptions {
     bool isInAllPrograms { false };    // where the shortcut itself can be changed
 };
 void FillProgramMenu(QMenu&, Launcher&, ProgramShortcut const&, ProgramMenuOptions const&);
+// That of a file or folder which was found
+void FillFileMenu(QMenu&, Launcher&, QString const& path);
 
 }

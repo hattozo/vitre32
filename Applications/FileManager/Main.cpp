@@ -75,6 +75,11 @@ int main(int argc, char** argv)
         (new MainWindow(TrashPlace))->show();
         return app.exec();
     }
+    if (argument == QLatin1String("--trash")) {
+        // From the start menu: with the same questions as in a window
+        MainWindow(QFileInfo(app.arguments().value(2)).path()).Trash(app.arguments().mid(2));
+        return 0;
+    }
     if (argument == QLatin1String("--open")) {
         Launcher().OpenFile(QFileInfo(app.arguments().value(2)));
         return 0;

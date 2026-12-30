@@ -71,6 +71,7 @@ public:
     void OpenTab(QString const& path, bool inBackground = false);
     // Pastes as soon as the clipboard can be read.
     void PasteOnceActive();
+    void Trash(QStringList const& files); // after a question since Windows Vista
     void SelectFiles(QStringList const&); // in the folder that is shown
 
 protected:
@@ -181,7 +182,6 @@ private:
     void PasteInto(QString const& directory);
     void ShowCut();
     void Trash();
-    void Trash(QStringList const& files);
     void UndoOrRedo(bool undo);
     void DeleteForever();
     void ShowProperties();

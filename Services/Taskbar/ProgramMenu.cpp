@@ -7,6 +7,7 @@
 #include <LibVitreCore/XdgPaths.h>
 #include <LibVitreShell/FileClipboard.h>
 #include <LibVitreShell/MakeShortcuts.h>
+#include <LibVitreShell/ProgramFile.h>
 #include <LibVitreWayland/ShellClient.h>
 
 #include <QAction>
@@ -105,20 +106,49 @@ static void Rename(ProgramShortcut const& program)
         fail();
 }
 
+// Whatever opens a window waits until the menus are gone.
+static QAction* Add(QMenu& menu, QString const& text, std::function<void()> act, QIcon const& icon = {})
+{
+    return menu.addAction(icon, text, qApp, [act = std::move(act)] {
+        for (int i = 0; i < 20; ++i) {
+            if (auto* popup = QApplication::activePopupWidget())
+                popup->close();
+        }
+        QTimer::singleShot(0, qApp, act);
+    });
+}
+
+static void RunExplorer(QStringList const& arguments) { Launcher::Run(QStringList { QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager") } + arguments); }
+
+void FillFileMenu(QMenu& menu, Launcher& launcher, QString const& path)
+{
+    QFileInfo const file(path);
+    bool const isProgram = ProgramTypeOf(file) != ProgramType::None || Launcher::IsLauncher(file);
+    menu.setDefaultAction(Add(menu, Tr("&Open"), [&launcher, file] { launcher.OpenFile(file); }));
+    if (isProgram)
+        Add(menu, Launcher::AdministratorText(), [&launcher, file] { launcher.RunAsAdministrator(file); }, Launcher::AdministratorIcon());
+    if (file.isFile() && !isProgram) {
+        auto* with = menu.addMenu(Tr("Open wit&h"));
+        for (auto const& entry : launcher.ProgramsFor(file))
+            Add(*with, QString::fromStdString(entry.name).replace(QLatin1Char('&'), QLatin1String("&&")), [&launcher, entry, path] { launcher.Launch(entry, { path }); }, Launcher::IconFor(&entry));
+        with->addSeparator();
+        Add(*with, Tr("&Choose Default Program..."), [&launcher, file] { launcher.AskAndOpen(file); });
+    }
+    Add(menu, Tr("Open f&ile location"), [path] { RunExplorer({ QStringLiteral("--select"), path }); });
+    menu.addSeparator();
+    menu.addAction(Tr("Cu&t"), qApp, [path] { FileClipboard::Set({ path }, true); });
+    menu.addAction(Tr("&Copy"), qApp, [path] { FileClipboard::Set({ path }, false); });
+    menu.addSeparator();
+    Add(menu, Tr("&Delete"), [path] { RunExplorer({ QStringLiteral("--trash"), path }); });
+    menu.addSeparator();
+    Add(menu, Tr("P&roperties"), [path] { RunExplorer({ QStringLiteral("--properties"), path }); });
+}
+
 void FillProgramMenu(QMenu& menu, Launcher& launcher, ProgramShortcut const& program, ProgramMenuOptions const& options)
 {
     bool const isNew = XdgPaths::IsSince("Vista");
-    // Whatever opens a window waits until the menus are gone.
-    auto const add = [&](QString const& text, std::function<void()> act, QIcon const& icon = {}) {
-        return menu.addAction(icon, text, qApp, [act = std::move(act)] {
-            for (int i = 0; i < 20; ++i) {
-                if (auto* popup = QApplication::activePopupWidget())
-                    popup->close();
-            }
-            QTimer::singleShot(0, qApp, act);
-        });
-    };
-    auto const own = [](QStringList const& arguments) { Launcher::Run(QStringList { QCoreApplication::applicationDirPath() + QStringLiteral("/FileManager") } + arguments); };
+    auto const add = [&](QString const& text, std::function<void()> act, QIcon const& icon = {}) { return Add(menu, text, std::move(act), icon); };
+    auto const own = RunExplorer;
     menu.setDefaultAction(add(Tr("&Open"), options.open));
     if (!program.IsValid())
         return;
