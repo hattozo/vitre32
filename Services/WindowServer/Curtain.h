@@ -56,6 +56,7 @@ private:
     double m_level { 0 };
     double m_goal { 0 };
     std::int64_t m_lastTick { 0 };
+    std::int64_t m_begin { 0 };  // of the darkness
     std::int64_t m_until { 0 }; // when it opens by itself
     bool m_isBeginning { false };
     bool m_isReturning { false };

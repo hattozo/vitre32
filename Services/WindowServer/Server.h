@@ -39,6 +39,7 @@ struct Options {
     std::string socket; // empty: choose a free name
     bool allowVirtualInput { false };
     bool hasXwayland { true };
+    bool startsEarly { false }; // the command doesn't wait for Xwayland
     std::vector<std::string> command; // the session; the server ends with it
 };
 
@@ -193,7 +194,8 @@ private:
     void CreateGlobals();
     void CreateCaptureGlobals();
     void ApplyOutputConfiguration(wlr_output_configuration_v1*, bool testOnly);
-    void StartCommand();
+    void XwaylandReady();
+    bool StartCommand();
     void ChildExited();
     void ReplugOutputs();
     std::string ThemeSignature() const;
@@ -235,6 +237,9 @@ private:
     Ending m_ending { Ending::None };
     wl_event_source* m_replugTimer { nullptr };
     wl_event_source* m_startTimer { nullptr };
+    wlr_xwayland_server* m_xserver { nullptr };
+    bool m_hasStarted { false }; // the command
+    int m_ready[2] { -1, -1 };   // closed once programs of X11 can start
 
     std::unique_ptr<Monitors> m_monitors;
     std::unique_ptr<Curtain> m_curtain;

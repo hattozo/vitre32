@@ -111,6 +111,7 @@ extern "C" {
 #endif
 #if WLR_HAS_XWAYLAND
 #include <wlr/xwayland.h>
+#include <wlr/xwayland/shell.h>
 #endif
 #undef static
 #undef class

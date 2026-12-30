@@ -742,13 +742,17 @@ void Manage(Server& server, wlr_xwayland_surface* window)
 
 }
 
-std::unique_ptr<Xwayland> Xwayland::Create(Server& server, wlr_compositor* compositor, std::function<void()> ready)
+std::unique_ptr<Xwayland> Xwayland::Create(Server& server, wlr_compositor* compositor, wlr_xwayland_server* xserver, std::function<void()> ready)
 {
-    auto* xwayland = wlr_xwayland_create(server.Display(), compositor, false);
+    // As wlr_xwayland_create() does it, which would only tell the name of the display once
+    // there is a compositor
+    auto* shell = wlr_xwayland_shell_v1_create(server.Display(), 1);
+    auto* xwayland = shell ? wlr_xwayland_create_with_server(server.Display(), compositor, xserver) : nullptr;
     if (!xwayland) {
         wlr_log(WLR_ERROR, "Xwayland is not available, so X11 programs will not work");
         return nullptr;
     }
+    xwayland->shell_v1 = shell;
     return std::unique_ptr<Xwayland>(new Xwayland(server, xwayland, std::move(ready)));
 }
 

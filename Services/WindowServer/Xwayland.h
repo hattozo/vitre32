@@ -20,7 +20,7 @@ class XClipboard;
 class Xwayland {
 public:
     // Null if Xwayland is not installed, or wlroots was built without it.
-    static std::unique_ptr<Xwayland> Create(Server&, wlr_compositor*, std::function<void()> ready);
+    static std::unique_ptr<Xwayland> Create(Server&, wlr_compositor*, wlr_xwayland_server*, std::function<void()> ready);
     ~Xwayland();
     Xwayland(Xwayland const&) = delete;
     Xwayland& operator=(Xwayland const&) = delete;

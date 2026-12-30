@@ -21,6 +21,8 @@
 
 #include <functional>
 
+#include <algorithm>
+
 namespace Vitre {
 
 QString DesktopModel::Directory() { return QStandardPaths::writableLocation(QStandardPaths::DesktopLocation); }
@@ -44,20 +46,28 @@ DesktopModel::DesktopModel(QObject* parent)
     Reload();
 }
 
-// The small arrow that marks shortcuts.
+// The small arrow that marks shortcuts, in each size that the desktop can have
 static QIcon WithArrow(QIcon const& icon)
 {
-    static constexpr int size = 32;
-    auto pixmap = icon.pixmap(size, size);
-    if (pixmap.isNull())
-        return icon;
-    QPixmap marked(size, size);
-    marked.fill(Qt::transparent);
-    QPainter painter(&marked);
-    painter.drawPixmap((size - pixmap.width()) / 2, (size - pixmap.height()) / 2, pixmap);
-    painter.drawPixmap(0, 0, QIcon::fromTheme(QStringLiteral("emblem-symbolic-link")).pixmap(size, size));
-    painter.end();
-    return marked;
+    QIcon result;
+    for (int const size : { 32, 48, 96 }) {
+        auto pixmap = icon.pixmap(size, size);
+        if (pixmap.isNull())
+            return icon;
+        // As in Windows Vista, one that has no picture of this size is enlarged, but not
+        // to the large icons.
+        if (size == 48 && std::max(pixmap.width(), pixmap.height()) < size)
+            pixmap = pixmap.scaled(size, size, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        QPixmap marked(size, size);
+        marked.fill(Qt::transparent);
+        QPainter painter(&marked);
+        painter.drawPixmap((size - pixmap.width()) / 2, (size - pixmap.height()) / 2, pixmap);
+        auto const arrow = QIcon::fromTheme(QStringLiteral("emblem-symbolic-link")).pixmap(size, size);
+        painter.drawPixmap(0, size - arrow.height(), arrow);
+        painter.end();
+        result.addPixmap(marked);
+    }
+    return result;
 }
 
 void DesktopModel::Reload()

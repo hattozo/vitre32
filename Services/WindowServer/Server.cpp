@@ -35,6 +35,7 @@
 #include <cstdlib>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <fcntl.h>
 #include <unistd.h>
 #include <utility>
 
@@ -60,6 +61,8 @@ Server::~Server()
     if (m_child > 0)
         ::kill(m_child, SIGTERM);
     m_xwayland.reset();
+    if (m_xserver)
+        wlr_xwayland_server_destroy(m_xserver);
     wl_display_destroy_clients(m_display);
     CloseMenu();
     m_switcher.reset();
@@ -108,6 +111,36 @@ bool Server::Start()
         wlr_log(WLR_ERROR, "Could not create a backend");
         return false;
     }
+    if (!m_options.socket.empty()) {
+        if (wl_display_add_socket(m_display, m_options.socket.c_str()) != 0) {
+            wlr_log(WLR_ERROR, "Could not open the socket %s", m_options.socket.c_str());
+            return false;
+        }
+    } else if (auto const* name = wl_display_add_socket_auto(m_display)) {
+        m_options.socket = name;
+    } else {
+        wlr_log(WLR_ERROR, "Could not open a socket. Is XDG_RUNTIME_DIR set?");
+        return false;
+    }
+    if (m_options.hasXwayland) {
+        wlr_xwayland_server_options options {};
+        options.enable_wm = true;
+        m_xserver = wlr_xwayland_server_create(m_display, &options);
+    }
+    // The signal must not get lost if the command ends at once.
+    m_eventSources.push_back(wl_event_loop_add_signal(loop, SIGCHLD, [](int, void* data) {
+        static_cast<Server*>(data)->ChildExited();
+        return 0; }, this));
+    // The desktop starts while the graphics card and Xwayland get ready, as the screen is
+    // dark for as long as all of that takes. Whoever connects before that just waits.
+    if (m_options.startsEarly || !m_xserver) {
+        if (m_xserver && ::pipe2(m_ready, O_CLOEXEC) != 0)
+            m_ready[0] = m_ready[1] = -1;
+        if (!StartCommand())
+            return false;
+        if (m_ready[0] >= 0)
+            ::close(std::exchange(m_ready[0], -1));
+    }
     m_renderer = wlr_renderer_autocreate(m_backend);
     if (!m_renderer || !wlr_renderer_init_wl_display(m_renderer, m_display)) {
         wlr_log(WLR_ERROR, "Could not create a renderer");
@@ -131,9 +164,6 @@ bool Server::Start()
     m_eventSources.push_back(wl_event_loop_add_signal(loop, SIGTERM, quit, this));
     m_eventSources.push_back(wl_event_loop_add_signal(loop, SIGHUP, [](int, void* data) {
         static_cast<Server*>(data)->ReloadTheme();
-        return 0; }, this));
-    m_eventSources.push_back(wl_event_loop_add_signal(loop, SIGCHLD, [](int, void* data) {
-        static_cast<Server*>(data)->ChildExited();
         return 0; }, this));
     // Polling needs no inotify or kqueue, and a stat() per second costs nothing.
     m_themeTimer = wl_event_loop_add_timer(loop, [](void* data) {
@@ -177,18 +207,6 @@ bool Server::Start()
             return 0; }, this));
     }
 
-    if (!m_options.socket.empty()) {
-        if (wl_display_add_socket(m_display, m_options.socket.c_str()) != 0) {
-            wlr_log(WLR_ERROR, "Could not open the socket %s", m_options.socket.c_str());
-            return false;
-        }
-    } else if (auto const* name = wl_display_add_socket_auto(m_display)) {
-        m_options.socket = name;
-    } else {
-        wlr_log(WLR_ERROR, "Could not open a socket. Is XDG_RUNTIME_DIR set?");
-        return false;
-    }
-
     if (!wlr_backend_start(m_backend)) {
         wlr_log(WLR_ERROR, "Could not start the backend");
         return false;
@@ -200,16 +218,20 @@ bool Server::Start()
     else
         ::unsetenv("DISPLAY"); // the one of a desktop around this one
     wlr_log(WLR_INFO, "Running on WAYLAND_DISPLAY=%s", m_options.socket.c_str());
-    // Otherwise once Xwayland is ready, or if that takes suspiciously long.
-    if (!m_xwayland) {
-        StartCommand();
-        return true;
+    // Where the user is expected to look.
+    if (auto const* main = m_monitors->Main()) {
+        auto const area = main->Area();
+        m_input->MovePointerTo(area.x + area.width / 2, area.y + area.height / 2);
     }
-    m_startTimer = wl_event_loop_add_timer(loop, [](void* data) {
-        static_cast<Server*>(data)->StartCommand();
-        return 0; }, this);
-    wl_event_source_timer_update(m_startTimer, 5000);
-    m_eventSources.push_back(m_startTimer);
+    if (m_xwayland) {
+        m_startTimer = wl_event_loop_add_timer(loop, [](void* data) {
+            static_cast<Server*>(data)->XwaylandReady();
+            return 0; }, this);
+        wl_event_source_timer_update(m_startTimer, 5000);
+        m_eventSources.push_back(m_startTimer);
+    } else if (m_xserver) {
+        XwaylandReady(); // It never will be.
+    }
     return true;
 }
 
@@ -359,8 +381,8 @@ void Server::CreateGlobals()
     });
 
     m_shell = std::make_unique<ShellProtocol>(*this);
-    if (m_options.hasXwayland)
-        m_xwayland = Xwayland::Create(*this, compositor, [this] { StartCommand(); });
+    if (m_xserver)
+        m_xwayland = Xwayland::Create(*this, compositor, m_xserver, [this] { XwaylandReady(); });
     // Another user comes to the screen, or this one comes back.
     if (m_session) {
         m_sessionActive.Connect(m_session->events.active, [this](void*) { m_session->active ? m_curtain->Return() : m_curtain->Leave(); });
@@ -1221,17 +1243,23 @@ void Server::RunOwn(char const* program)
     while (::waitpid(child, nullptr, 0) < 0 && errno == EINTR) { }
 }
 
-void Server::StartCommand()
+// Programs of X11 can start from now on, or if that takes suspiciously long.
+void Server::XwaylandReady()
 {
-    if (m_options.command.empty() || m_child > 0)
-        return;
     if (m_startTimer)
         wl_event_source_timer_update(m_startTimer, 0);
-    // Where the user is expected to look.
-    if (auto const* main = m_monitors->Main()) {
-        auto const area = main->Area();
-        m_input->MovePointerTo(area.x + area.width / 2, area.y + area.height / 2);
+    if (m_ready[1] >= 0)
+        ::close(std::exchange(m_ready[1], -1));
+    if (!m_options.startsEarly && !StartCommand()) {
+        m_exitStatus = 1;
+        Quit();
     }
+}
+
+bool Server::StartCommand()
+{
+    if (m_options.command.empty() || std::exchange(m_hasStarted, true))
+        return true;
     std::vector<char*> arguments;
     for (auto& argument : m_options.command)
         arguments.push_back(argument.data());
@@ -1240,9 +1268,7 @@ void Server::StartCommand()
     m_child = ::fork();
     if (m_child < 0) {
         wlr_log_errno(WLR_ERROR, "Could not start %s", arguments[0]);
-        m_exitStatus = 1;
-        Quit();
-        return;
+        return false;
     }
     if (m_child == 0) {
         // The event loop blocked the signals that it handles.
@@ -1250,10 +1276,21 @@ void Server::StartCommand()
         sigemptyset(&none);
         ::sigprocmask(SIG_SETMASK, &none, nullptr);
         ::signal(SIGPIPE, SIG_DFL);
+        ::setenv("WAYLAND_DISPLAY", m_options.socket.c_str(), 1);
+        if (m_xserver)
+            ::setenv("DISPLAY", m_xserver->display_name, 1);
+        else
+            ::unsetenv("DISPLAY"); // the one of a desktop around this one
+        // SessionManager hears there when it may start the others.
+        if (m_ready[0] >= 0) {
+            ::fcntl(m_ready[0], F_SETFD, 0);
+            ::setenv("VITRE_XWAYLAND_READY", std::to_string(m_ready[0]).c_str(), 1);
+        }
         ::execvp(arguments[0], arguments.data());
         std::perror(arguments[0]);
         ::_exit(127);
     }
+    return true;
 }
 
 void Server::ChildExited()

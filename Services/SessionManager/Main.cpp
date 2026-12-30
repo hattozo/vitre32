@@ -29,6 +29,7 @@
 #include <filesystem>
 #include <iostream>
 #include <map>
+#include <poll.h>
 #include <string>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -174,7 +175,7 @@ int StartSession(char const* self, std::vector<std::string> const& serverOptions
 
     std::vector<std::string> command { programs / "WindowServer" };
     command.insert(command.end(), serverOptions.begin(), serverOptions.end());
-    command.insert(command.end(), { "--", programs / "SessionManager", "--components" });
+    command.insert(command.end(), { "--start-early", "--", programs / "SessionManager", "--components" });
     if (nested)
         ::setenv("VITRE_NESTED", "1", 1);
     Execute(command);
@@ -304,8 +305,24 @@ struct Component {
 
 volatile std::sig_atomic_t s_stop = 0;
 
+// The compositor starts this before Xwayland is ready, for the desktop to be there sooner.
+// The window of a program of X11 that is quicker than that would never be seen.
+void WaitForXwayland(int ready)
+{
+    pollfd source { ready, POLLIN, 0 };
+    if (ready >= 0)
+        ::poll(&source, 1, 6000);
+}
+
 int RunComponents(char const* self)
 {
+    int ready = -1;
+    if (auto const* number = std::getenv("VITRE_XWAYLAND_READY")) {
+        ready = std::atoi(number);
+        ::unsetenv("VITRE_XWAYLAND_READY");
+        if (ready <= STDERR_FILENO || ::fcntl(ready, F_SETFD, FD_CLOEXEC) != 0)
+            ready = -1;
+    }
     auto const programs = ProgramDir(self);
     // Wine with the icons of Windows, which WineStyle makes. Without one, the
     // directory does not exist.
@@ -416,6 +433,7 @@ int RunComponents(char const* self)
         if (component.isSession)
             start(component);
     }
+    WaitForXwayland(ready);
     // PAM knows the password of the wallet from the logon, and waits for this
     // environment. Nothing that wants something from the wallet may come first.
     constexpr auto walletId = "pam_kwallet_init.desktop";

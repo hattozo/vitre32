@@ -23,6 +23,8 @@ static void PrintUsage(std::ostream& out)
            "  --allow-virtual-input   let clients send fake input, for tests and remote\n"
            "                          control\n"
            "  --no-xwayland           only for Wayland programs, which starts faster\n"
+           "  --start-early           start the command before X11 programs can run, which\n"
+           "                          closes the descriptor $VITRE_XWAYLAND_READY then\n"
            "  --debug                 log more\n"
            "  --help                  show this text\n";
 }
@@ -45,6 +47,8 @@ int main(int argc, char** argv)
             options.allowVirtualInput = true;
         } else if (argument == "--no-xwayland") {
             options.hasXwayland = false;
+        } else if (argument == "--start-early") {
+            options.startsEarly = true;
         } else if (argument == "--debug") {
             importance = WLR_DEBUG;
         } else if (argument == "--socket" && i + 1 < argc) {

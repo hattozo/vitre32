@@ -7,6 +7,7 @@
 #include "SessionLock.h"
 #include "Toplevel.h"
 
+#include <LibVitreCore/Log.h>
 #include <LibVitreCore/XdgPaths.h>
 
 #include <algorithm>
@@ -45,7 +46,8 @@ void Curtain::Begin()
         return;
     m_isBeginning = true;
     m_goal = 1;
-    m_until = Now() + LongestStart;
+    m_begin = Now();
+    m_until = m_begin + LongestStart;
     Show(1);
     wl_event_source_timer_update(m_timer, LookAgain);
 }
@@ -70,7 +72,8 @@ void Curtain::Return()
     m_isReturning = true;
     m_readySince = 0;
     m_goal = 1;
-    m_until = Now() + LongestReturn;
+    m_begin = Now();
+    m_until = m_begin + LongestReturn;
     Show(1);
     wl_event_source_timer_update(m_timer, LookAgain);
 }
@@ -144,6 +147,8 @@ void Curtain::Tick()
             m_readySince = now;
         bool const isReady = m_readySince > 0 && (!m_isReturning || now - m_readySince >= Settling);
         if (isReady || now >= m_until) {
+            // Only real screens show how long that is.
+            Log(LogLevel::Info, "WindowServer", "The screen was dark for " + std::to_string(now - m_begin) + " ms until the desktop was there");
             m_isReturning = false;
             m_readySince = 0;
             m_hadDesktop = m_hadDesktop || HasDesktop();
