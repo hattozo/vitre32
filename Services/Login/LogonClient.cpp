@@ -80,6 +80,29 @@ void LogonClient::LogIn(QString const& user, QString const& password, QStringLis
     Send({ QStringLiteral("login"), user });
 }
 
+void LogonClient::LogInAutomatically(QStringList const& command, QStringList const& environment)
+{
+    m_automatic.clear();
+    if (IsBusy())
+        return;
+    if (!IsUsable()) {
+        Q_EMIT Failed(tr("The login service of Vitre32 is not running."));
+        return;
+    }
+    m_command = command;
+    m_environment = environment;
+    m_state = State::Checking;
+    Send({ QStringLiteral("automatic") });
+}
+
+void LogonClient::LookForPasswords(QStringList const& users)
+{
+    for (auto const& user : users) {
+        if (IsUsable())
+            Send({ QStringLiteral("blank"), user });
+    }
+}
+
 void LogonClient::Answer(QString const& text)
 {
     if (m_state == State::Checking)
@@ -107,6 +130,13 @@ void LogonClient::Received(Logon::Message const& message)
         return;
     auto const& what = message.front();
     auto const text = QString::fromStdString(message.back());
+    if (what == "blank" && message.size() == 3) {
+        if (auto const user = QString::fromStdString(message[1]); message[2] == "yes" && !m_blank.contains(user)) {
+            m_blank << user;
+            Q_EMIT FoundBlank(user);
+        }
+        return;
+    }
     if (m_state == State::Cancelling) {
         // What comes before that belongs to the attempt that is over.
         if (what == "cancelled")

@@ -833,6 +833,7 @@ void ControlPages::ArrangeInner()
                                 if (!OpenCredentials())
                                     QMessageBox::information(this, tr("User Accounts"), tr("No program for this is installed. KWalletManager and Seahorse are such programs."));
                             } },
+                             { tr("Log on automatically"), Run({ QStringLiteral("Applets"), QStringLiteral("users"), QStringLiteral("list") }), true },
                              { tr("Change the login screen"), Page("LoginScreen"), true } },
             tr("See also"), { { tr("Personalization"), Page("Personalization") } });
         return;

@@ -44,9 +44,12 @@ private:
         QString id;
         QString name;
         QPixmap picture;
-        QString session; // that is already there, see SwitchUser
+        QString session {}; // that is already there, see SwitchUser
     };
     bool IsRunning(int index) const;
+    bool IsBlank(int index) const;
+    void ShowGreeting(bool); // instead of everything else
+    void LogOnAutomatically();
     void Select(int index);
     void Submit();
     void SetBusy(bool);
@@ -67,6 +70,7 @@ private:
     QPushButton* m_classic;
     QString m_message;
     QString m_status; // instead of the greeting, with the policy for that
+    QString m_automatic; // who logs on without a password
     bool m_isDone { false }; // and only greets
     int m_selected { -1 };
     int m_hovered { -1 };

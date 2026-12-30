@@ -29,11 +29,12 @@ private:
     struct Person {
         QString id;
         User shown;
-        QString session; // that is already there, see SwitchUser
+        QString session {}; // that is already there, see SwitchUser
     };
     void ShowEverybody();
     void Ask();
     void Choose(int index);
+    void LogOnAutomatically();
     void Submit();
     void LogIn(QStringList const& command, QStringList const& environment);
     void Refuse(QString const& why, bool isError);

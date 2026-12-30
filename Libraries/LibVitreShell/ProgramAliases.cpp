@@ -83,7 +83,8 @@ constexpr Entry s_entries[] = {
     { "intl.cpl", "RegionalOptions" },
     { "access.cpl utilman", "AccessibilityOptions", "EaseOfAccess" },
     { "joy.cpl", "GameControllers" },
-    { "nusrmgr.cpl netplwiz", "UserAccounts", "UserAccounts" },
+    { "nusrmgr.cpl", "UserAccounts", "UserAccounts" },
+    { "netplwiz userpasswords2", "UserAccounts" },
     { "wscui.cpl", "ControlPanel", "ActionCenter" },
     { "computerdefaults", "DefaultPrograms" },
     { "fontview", "Fonts" },
@@ -100,6 +101,8 @@ std::optional<ProgramAlias> AliasOf(Launcher& launcher, Entry const& entry, QStr
         return {};
     if (entry.page && XdgPaths::IsSince(qstrcmp(entry.page, "ActionCenter") == 0 || qstrcmp(entry.page, "UserAccounts") == 0 || qstrcmp(entry.page, "EaseOfAccess") == 0 || qstrcmp(entry.page, "Display") == 0 ? "7" : "Vista"))
         alias.command = { Own("FileManager"), QStringLiteral("control:/") + QLatin1String(entry.page) };
+    if (name == QLatin1String("netplwiz") || name == QLatin1String("userpasswords2"))
+        alias.command = { Own("Applets"), QStringLiteral("users"), QStringLiteral("list") };
     return alias;
 }
 
@@ -168,6 +171,12 @@ bool RunAlias(Launcher& launcher, QString const& text)
         return true;
     if (name == QLatin1String("control") && rest.toLower() == QLatin1String("printers")) {
         Launcher::Run(XdgPaths::IsSince("Vista") ? QStringList { Own("FileManager"), QStringLiteral("control:/DevicesAndPrinters") } : QStringList { Own("Applets"), QStringLiteral("printers") });
+        return true;
+    }
+    if (name == QLatin1String("netplwiz") || (name == QLatin1String("control") && (rest.toLower() == QLatin1String("userpasswords") || rest.toLower() == QLatin1String("userpasswords2")))) {
+        // The first one is User Accounts since Windows XP.
+        bool const isPage = rest.toLower() == QLatin1String("userpasswords");
+        Launcher::Run(QStringList { Own("Applets"), QStringLiteral("users") } + (isPage ? QStringList {} : QStringList { QStringLiteral("list") }));
         return true;
     }
     if (name == QLatin1String("winver")) {

@@ -67,7 +67,16 @@ WelcomeWindow::WelcomeWindow(LogonClient& client, QList<Session> sessions, QStri
             before = i;
     }
     Select(before);
+    if (!client.Automatic().isEmpty()) {
+        ShowGreeting(true);
+        QTimer::singleShot(400, this, &WelcomeWindow::LogOnAutomatically);
+    }
 
+    connect(&client, &LogonClient::FoundBlank, this, [this] {
+        if (!m_client.IsBusy())
+            Select(m_selected);
+    });
+    client.LookForPasswords(users);
     connect(m_password, &QLineEdit::returnPressed, this, &WelcomeWindow::Submit);
     connect(m_password, &QLineEdit::textEdited, this, [this] { Say(tr("Type your password")); });
     connect(m_go, &QToolButton::clicked, this, &WelcomeWindow::Submit);
@@ -85,12 +94,14 @@ WelcomeWindow::WelcomeWindow(LogonClient& client, QList<Session> sessions, QStri
         }
     }, Qt::QueuedConnection);
     connect(&client, &LogonClient::Refused, this, [this] {
+        ShowGreeting(false);
         SetBusy(false);
         m_password->clear();
         m_password->setFocus();
         Say(tr("The password is wrong. Please try again."));
     }, Qt::QueuedConnection);
     connect(&client, &LogonClient::Failed, this, [this](QString const& why) {
+        ShowGreeting(false);
         SetBusy(false);
         m_password->clear();
         m_password->setFocus();
@@ -99,14 +110,11 @@ WelcomeWindow::WelcomeWindow(LogonClient& client, QList<Session> sessions, QStri
     }, Qt::QueuedConnection);
     connect(&client, &LogonClient::Started, this, [this] {
         ConfigFile state;
-        state.Set("Last", "User", m_users.value(m_selected).id.toStdString());
+        state.Set("Last", "User", (m_automatic.isEmpty() ? m_users.value(m_selected).id : m_automatic).toStdString());
         state.Set("Last", "Session", m_sessions.value(m_session->currentIndex()).id.toStdString());
         state.Save(m_state.toStdString());
         // Long enough to be read. The session starts once this one has ended.
-        m_isDone = true;
-        for (auto* child : findChildren<QWidget*>(Qt::FindDirectChildrenOnly))
-            child->hide();
-        update();
+        ShowGreeting(true);
         auto const leave = [this] {
             SetEnding(Ending::Frozen); // until the desktop is there
             Q_EMIT LoggedOn();
@@ -122,6 +130,35 @@ WelcomeWindow::WelcomeWindow(LogonClient& client, QList<Session> sessions, QStri
     });
 }
 
+void WelcomeWindow::ShowGreeting(bool isShown)
+{
+    if (isShown == m_isDone)
+        return;
+    m_isDone = isShown;
+    m_automatic = isShown ? m_automatic : QString();
+    for (auto* child : findChildren<QWidget*>(Qt::FindDirectChildrenOnly)) {
+        if (!isShown && child == m_session)
+            child->setVisible(m_sessions.size() > 1);
+        else if (!child->isWindow())
+            child->setVisible(!isShown);
+    }
+    Arrange();
+    update();
+}
+
+// As the computer has just started. Whoever holds Shift comes to the usual screen.
+void WelcomeWindow::LogOnAutomatically()
+{
+    if (m_sessions.isEmpty() || (QGuiApplication::queryKeyboardModifiers() & Qt::ShiftModifier)) {
+        m_client.ForgetAutomatic();
+        ShowGreeting(false);
+        return;
+    }
+    m_automatic = m_client.Automatic();
+    auto const& session = m_sessions[std::max(0, m_session->currentIndex())];
+    m_client.LogInAutomatically(session.command, session.Environment());
+}
+
 void WelcomeWindow::Say(QString const& message)
 {
     m_message = message;
@@ -135,7 +172,7 @@ void WelcomeWindow::Select(int index)
     m_selected = index;
     m_password->clear();
     // Whoever is logged on already types it there, as the screen is locked.
-    m_message = IsRunning(index) ? tr("Logged on") : tr("Type your password");
+    m_message = IsRunning(index) ? tr("Logged on") : IsBlank(index) ? QString() : tr("Type your password");
     if (index >= 0) {
         if (index < m_first)
             m_first = index;
@@ -143,7 +180,7 @@ void WelcomeWindow::Select(int index)
             m_first = index - Visible() + 1;
     }
     Arrange();
-    if (index >= 0 && !IsRunning(index))
+    if (index >= 0 && !IsRunning(index) && !IsBlank(index))
         m_password->setFocus();
     else
         setFocus();
@@ -157,6 +194,8 @@ void WelcomeWindow::UpdateRunning()
     if (IsRunning(m_selected) != wasRunning)
         Select(m_selected);
 }
+
+bool WelcomeWindow::IsBlank(int index) const { return index >= 0 && index < m_users.size() && m_client.HasNoPassword(m_users[index].id); }
 
 bool WelcomeWindow::IsRunning(int index) const { return index >= 0 && index < m_users.size() && !m_users[index].session.isEmpty(); }
 
@@ -213,7 +252,7 @@ void WelcomeWindow::Arrange()
     if (m_isDone)
         return;
     m_first = std::clamp(m_first, 0, std::max(0, int(m_users.size()) - Visible()));
-    bool const isShown = m_selected >= m_first && m_selected < m_first + Visible() && !IsRunning(m_selected);
+    bool const isShown = m_selected >= m_first && m_selected < m_first + Visible() && !IsRunning(m_selected) && !IsBlank(m_selected);
     m_password->setVisible(isShown);
     m_go->setVisible(isShown);
     if (isShown) {
@@ -242,7 +281,7 @@ void WelcomeWindow::paintEvent(QPaintEvent*)
     }
     Welcome::PaintBackground(painter, size(), tr("To begin, click your user name"));
     for (int i = m_first; i < std::min(int(m_users.size()), m_first + Visible()); ++i)
-        Welcome::PaintTile(painter, Tile(i).topLeft(), { m_users[i].name, m_users[i].picture, i == m_selected ? m_message : IsRunning(i) ? tr("Logged on") : QString(), i == m_selected, i == m_hovered, !IsRunning(i) });
+        Welcome::PaintTile(painter, Tile(i).topLeft(), { m_users[i].name, m_users[i].picture, i == m_selected ? m_message : IsRunning(i) ? tr("Logged on") : QString(), i == m_selected, i == m_hovered, !IsRunning(i) && !IsBlank(i) });
     if (m_session->isVisible()) {
         painter.setPen(Qt::white);
         painter.setFont(font());
@@ -271,7 +310,7 @@ void WelcomeWindow::mousePressEvent(QMouseEvent* event)
     int const index = At(event->position().toPoint());
     if (index != m_selected)
         Select(index);
-    if (IsRunning(index))
+    if (IsRunning(index) || IsBlank(index)) // which one click is enough for
         Submit();
     else if (index >= 0)
         m_password->setFocus();
@@ -305,7 +344,7 @@ void WelcomeWindow::keyPressEvent(QKeyEvent* event)
         m_client.Cancel();
         SetBusy(false);
         Select(-1);
-    } else if ((event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) && IsRunning(m_selected)) {
+    } else if ((event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) && (IsRunning(m_selected) || IsBlank(m_selected))) {
         Submit();
     } else if (count > 0 && (event->key() == Qt::Key_Up || event->key() == Qt::Key_Down)) {
         Select(m_selected < 0 ? 0 : std::clamp(m_selected + (event->key() == Qt::Key_Down ? 1 : -1), 0, count - 1));

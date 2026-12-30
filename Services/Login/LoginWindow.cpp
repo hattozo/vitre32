@@ -102,6 +102,22 @@ LoginWindow::LoginWindow(LogonClient& client, QList<Session> sessions, QStringLi
     ShowOptions(m_session->currentIndex() > 0);
     (m_user->text().isEmpty() ? m_user : m_password)->setFocus();
 
+    // As in Windows 2000, the window is there, but gray. Shift keeps it from going on.
+    if (auto const user = client.Automatic(); !user.isEmpty() && !m_sessions.isEmpty()) {
+        m_user->setText(user);
+        SetBusy(true);
+        QTimer::singleShot(400, this, [this] {
+            if (QGuiApplication::queryKeyboardModifiers() & Qt::ShiftModifier) {
+                m_client.ForgetAutomatic();
+                SetBusy(false);
+                m_password->setFocus();
+                return;
+            }
+            auto const& session = m_sessions[std::max(0, m_session->currentIndex())];
+            m_client.LogInAutomatically(session.command, session.Environment());
+        });
+    }
+
     connect(m_ok, &QPushButton::clicked, this, &LoginWindow::Submit);
     connect(m_cancel, &QPushButton::clicked, this, [this] {
         m_client.Cancel();

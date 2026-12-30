@@ -9,6 +9,7 @@ add_library(LibVitreShell STATIC
     About.cpp
     Banner.cpp
     Battery.cpp Brightness.cpp DrawingTablets.cpp
+    AutoLogon.cpp
     AutoPlay.cpp BootSettings.cpp CommandLink.cpp
     FileClipboard.cpp
     FileDialog.cpp

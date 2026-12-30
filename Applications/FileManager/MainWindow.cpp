@@ -981,9 +981,9 @@ void MainWindow::CreateActions()
     }
     auto* refresh = m_refresh = make(tr("&Refresh"), "", QKeySequence(Qt::Key_F5), [this] {
         // Reads the directory again.
-        auto const path = m_path;
+        auto const path = Here(); // a library is more than its folder
         m_model->setRootPath(QString());
-        Navigate(path + m_category, false);
+        Navigate(path, false);
     });
 
     auto* file = menuBar()->addMenu(tr("&File"));

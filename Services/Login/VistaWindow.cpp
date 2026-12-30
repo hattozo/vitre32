@@ -43,18 +43,27 @@ VistaWindow::VistaWindow(LogonClient& client, QList<Session> sessions, QStringLi
     UpdateRunning();
     SwitchUser::Watch(this, SLOT(UpdateRunning()));
     // Alone, nobody has to be chosen.
-    if (m_people.size() == 1) {
+    if (!client.Automatic().isEmpty()) {
+        // As if somebody had just typed it. Whoever holds Shift comes to the usual screen.
+        ShowStatus(tr("Welcome"));
+        QTimer::singleShot(400, this, &VistaWindow::LogOnAutomatically);
+    } else if (m_people.size() == 1 && !m_client.HasNoPassword(m_people[0].id)) {
         m_chosen = 0;
         Ask();
     } else {
         ShowEverybody();
     }
 
+    connect(&client, &LogonClient::FoundBlank, this, [this] {
+        if (m_people.size() == 1 && m_chosen == 0 && !m_client.IsBusy() && m_client.Automatic().isEmpty())
+            ShowEverybody(); // in place of the field for the password
+    });
+    client.LookForPasswords(users);
     connect(this, &LogonView::UserChosen, this, &VistaWindow::Choose);
     connect(this, &LogonView::PasswordEntered, this, &VistaWindow::Submit);
     connect(this, &LogonView::Canceled, this, [this] {
         m_client.Cancel();
-        if (m_people.size() != 1 || m_chosen < 0)
+        if (m_people.size() != 1 || m_chosen < 0 || m_client.HasNoPassword(m_people[0].id))
             ShowEverybody();
     });
     connect(this, &LogonView::MessageClosed, this, &VistaWindow::Ask);
@@ -151,6 +160,22 @@ void VistaWindow::ShowEverybody()
     ShowUsers(all, std::max(0, m_chosen));
 }
 
+void VistaWindow::LogOnAutomatically()
+{
+    auto const user = m_client.Automatic();
+    m_chosen = -1;
+    for (int i = 0; i < m_people.size(); ++i)
+        m_chosen = m_people[i].id == user ? i : m_chosen;
+    m_typed = user;
+    if (m_sessions.isEmpty() || (QGuiApplication::queryKeyboardModifiers() & Qt::ShiftModifier)) {
+        m_client.ForgetAutomatic();
+        ShowEverybody();
+        return;
+    }
+    auto const& session = m_sessions[m_session];
+    m_client.LogInAutomatically(session.command, session.Environment());
+}
+
 void VistaWindow::Ask()
 {
     if (m_chosen < 0) {
@@ -178,6 +203,8 @@ void VistaWindow::Choose(int index)
     // The password of a session that is there is asked for by its locked screen.
     if (auto const session = m_people[index].session; !session.isEmpty())
         LoginWindow::Return(session, this);
+    else if (m_client.HasNoPassword(m_people[index].id) && !m_isImporting)
+        Submit();
     else
         Ask();
 }

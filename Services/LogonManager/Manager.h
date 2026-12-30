@@ -49,6 +49,7 @@ private:
         int client { -1 };   // the login screen
         Process attempt;     // to log on
         bool isReady { false };
+        std::string automatic {}; // who may log on without a password, once
         Message start;       // what follows the login screen once that has ended
         int failures { 0 };
         Clock::time_point since {};
@@ -57,6 +58,7 @@ private:
     using Places = std::list<Place>;
 
     Process StartWorker();
+    std::string AutomaticUser() const;
     bool FindForeign();
     bool ShowLoginScreen(Place&);
     void ShowAnotherOne();
@@ -82,6 +84,7 @@ private:
     int m_switch { -1 };
     bool m_hasFailed { false };
     bool m_hadBootScreen { false };
+    std::string m_automatic; // for the first login screen
 };
 
 }

@@ -187,6 +187,7 @@ private:
     int m_questions { m_socket }; // where those of PAM go
     std::string const& m_test;
     bool m_isGreeter { false };
+    bool m_isAutomatic { false }; // LogonManager has decided that no password is needed
     std::string m_service;
     std::string m_name;
     std::string m_lock;
@@ -204,6 +205,7 @@ bool Worker::Begin()
     if (!order || order->size() != 6 || order->front() != "open")
         return false;
     m_isGreeter = (*order)[1] == "greeter";
+    m_isAutomatic = (*order)[1] == "automatic";
     m_service = (*order)[2];
     m_name = (*order)[3];
     m_console = NumberOf((*order)[4]).value_or(0);
@@ -225,9 +227,11 @@ bool Worker::Begin()
 
 bool Worker::Authenticate()
 {
-    m_status = ::pam_authenticate(m_pam, 0);
-    if (m_status != PAM_SUCCESS)
-        return Fail("the password");
+    if (!m_isAutomatic) {
+        m_status = ::pam_authenticate(m_pam, 0);
+        if (m_status != PAM_SUCCESS)
+            return Fail("the password");
+    }
     m_status = ::pam_acct_mgmt(m_pam, 0);
     if (m_status == PAM_NEW_AUTHTOK_REQD)
         m_status = ::pam_chauthtok(m_pam, PAM_CHANGE_EXPIRED_AUTHTOK);
@@ -270,7 +274,9 @@ bool Worker::Open(Message const& start)
     if (m_test.empty() && ::initgroups(login.c_str(), user.pw_gid) != 0)
         return Fail(std::string("the groups of this user are not known"));
     m_status = ::pam_setcred(m_pam, PAM_ESTABLISH_CRED);
-    if (m_status != PAM_SUCCESS)
+    // Many systems refuse this if no password was checked before. sshd goes on, too, if
+    // somebody logs on with a key.
+    if (m_status != PAM_SUCCESS && !m_isAutomatic)
         return Fail("the credentials");
     // pam_systemd reads the first ones.
     Message variables { "XDG_SEAT=seat0", "XDG_VTNR=" + std::to_string(m_console), std::string("XDG_SESSION_CLASS=") + (m_isGreeter ? "greeter" : "user"),

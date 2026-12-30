@@ -15,6 +15,7 @@
 #include <fstream>
 #include <poll.h>
 #include <pwd.h>
+#include <shadow.h>
 #include <sys/file.h>
 #include <sys/signalfd.h>
 #include <sys/socket.h>
@@ -127,6 +128,31 @@ bool Manager::FindForeign()
     return !m_places.empty();
 }
 
+// Whom an administrator lets log on without a password when the computer starts. As in
+// Windows, that is only once: whoever logs off comes to the login screen.
+std::string Manager::AutomaticUser() const
+{
+    auto const began = m_options.directory + "/began"; // in memory, so until the next start
+    int const mark = ::open(began.c_str(), O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (mark < 0)
+        return {};
+    ::close(mark);
+    auto const path = m_options.test.empty() ? std::string("/var/lib/Vitre32/AutoLogon") : m_options.test + "/autologon";
+    int const file = ::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    struct stat status {};
+    char text[256];
+    ssize_t size = -1;
+    if (file >= 0) {
+        // Only root may have written it.
+        if (::fstat(file, &status) == 0 && S_ISREG(status.st_mode) && status.st_uid == ::geteuid() && !(status.st_mode & (S_IWGRP | S_IWOTH)))
+            size = ::read(file, text, sizeof text);
+        ::close(file);
+    }
+    std::string name(text, std::size_t(std::max<ssize_t>(0, size)));
+    name.resize(std::min(name.size(), name.find('\n')));
+    return name;
+}
+
 bool Manager::ShowLoginScreen(Place& place)
 {
     place.shows = Place::Shows::LoginScreen;
@@ -150,6 +176,9 @@ bool Manager::ShowLoginScreen(Place& place)
     if (!isAlone)
         start.push_back("--second");
     start.insert(start.end(), { "VITRE_LOGON_SOCKET=" + path, "XDG_SESSION_TYPE=wayland" });
+    place.automatic = std::exchange(m_automatic, {});
+    if (!place.automatic.empty())
+        start.push_back("VITRE_AUTO_LOGON=" + place.automatic);
     if (std::exchange(m_hadBootScreen, false))
         start.push_back("VITRE_HAD_BOOT_SCREEN=1");
     Send(place.process.socket, start);
@@ -209,6 +238,14 @@ static bool IsAllowed(std::string const& variable)
     return variable.starts_with("XDG_SESSION_TYPE=") || variable.starts_with("XDG_SESSION_DESKTOP=") || variable.starts_with("XDG_CURRENT_DESKTOP=") || variable.starts_with("DESKTOP_SESSION=");
 }
 
+static bool HasNoPassword(std::string const& user, std::string const& test)
+{
+    if (!test.empty())
+        return ::access((test + "/blank-" + user).c_str(), F_OK) == 0;
+    auto const* entry = ::getspnam(user.c_str());
+    return entry && entry->sp_pwdp && !*entry->sp_pwdp;
+}
+
 // False if it has gone
 bool Manager::HandleClient(Place& place)
 {
@@ -220,7 +257,17 @@ bool Manager::HandleClient(Place& place)
         return false;
     auto const& what = message->front();
     auto const fail = [&](char const* why) { Send(place.client, { "failed", why }); };
-    if (what == "login" && message->size() == 2) {
+    bool const isAutomatic = what == "automatic";
+    if (what == "blank" && message->size() == 2) {
+        // Such an account needs no field for a password, as the login screen can't know.
+        Send(place.client, { "blank", message->back(), HasNoPassword(message->back(), m_options.test) ? "yes" : "no" });
+    } else if ((what == "login" && message->size() == 2) || isAutomatic) {
+        auto const user = isAutomatic ? place.automatic : message->back();
+        place.automatic.clear();
+        if (user.empty()) {
+            fail("nobody logs on automatically");
+            return true;
+        }
         if (!place.start.empty())
             return true;
         EndAttempt(place);
@@ -228,7 +275,7 @@ bool Manager::HandleClient(Place& place)
         if (!place.attempt)
             fail("no process could be started");
         else
-            Send(place.attempt.socket, { "open", "user", s_service, message->back(), std::to_string(place.console), m_options.directory + "/console-" + std::to_string(place.console) });
+            Send(place.attempt.socket, { "open", isAutomatic ? "automatic" : "user", s_service, user, std::to_string(place.console), m_options.directory + "/console-" + std::to_string(place.console) });
     } else if (what == "answer" && message->size() == 2) {
         // Only while it is asked for something: afterwards, "start" is what counts.
         if (place.attempt && !place.isReady)
@@ -496,7 +543,11 @@ int Manager::Run()
             ::usleep(100000);
         m_hadBootScreen = BootControl::Tell("leave");
     }
-    if (!FindForeign()) {
+    // Also asked if a session is there, or whoever leaves that would be logged on again
+    m_automatic = AutomaticUser();
+    if (FindForeign()) {
+        m_automatic.clear();
+    } else {
         // The first console is that of the login screen, as text consoles come after it.
         m_places.emplace_back().console = 1;
         if (!ShowLoginScreen(m_places.back())) {

@@ -13,6 +13,8 @@ namespace Vitre::Logon {
 // The login screen says:                 and hears:
 //   login USER                             ask secret|visible TEXT
 //   answer TEXT                            tell TEXT
+//   automatic                              (for whoever $VITRE_AUTO_LOGON names, once)
+//   blank USER                             blank USER yes|no whether there is no password
 //   cancel                                 refused           the name or password is wrong
 //   start COUNT ARGUMENT... NAME=VALUE...  failed WHY
 //                                          ready             "start" may follow

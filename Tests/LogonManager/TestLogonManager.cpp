@@ -197,6 +197,63 @@ TEST(StartsTheSessionOfWhoeverLogsOn)
     CHECK(!computer.Has("run/switch") && !computer.Has("run/login-1"));
 }
 
+// Only when the computer starts, only for whoever was named, and only once
+TEST(LogsOnAutomatically)
+{
+    Computer computer;
+    auto const begin = [&] {
+        CHECK(WaitFor([&] { return computer.Has("screens"); }));
+        CHECK(computer.Stop(SIGTERM) == 0);
+        fs::remove(computer.directory / "screens");
+        fs::remove(computer.directory / "run/began");
+        computer.Start();
+    };
+    Message const start { "start", "1", (computer.directory / "desktop").string() };
+    std::ofstream(computer.directory / "autologon") << "chosen\n";
+    begin();
+    {
+        Screen screen(computer, 1);
+        screen.Say({ "automatic" });
+        CHECK(screen.Hear() == Message { "ready" });
+        screen.Say(start);
+        CHECK(screen.Hear() == Message { "started" });
+        computer.Touch("leave-1");
+    }
+    CHECK(WaitFor([&] { return computer.Has("desktop-1"); }));
+    CHECK(computer.Text("sessions") == "open_session chosen tty1\n");
+    // Whoever logs off is asked for the password.
+    computer.Touch("end-1");
+    CHECK(WaitFor([&] { return computer.Text("screens") == "1 greeter \n1 greeter \n"; }));
+    {
+        Screen screen(computer, 1);
+        screen.Say({ "automatic" });
+        CHECK(screen.Hear().front() == "failed");
+        CHECK(screen.LogIn("secret"));
+    }
+    // The same if the service is started again meanwhile
+    CHECK(computer.Stop(SIGTERM) == 0);
+    computer.Start();
+    {
+        Screen screen(computer, 1);
+        screen.Say({ "automatic" });
+        CHECK(screen.Hear().front() == "failed");
+    }
+    // A file that others can write counts for nothing.
+    fs::permissions(computer.directory / "autologon", fs::perms::owner_all | fs::perms::others_write);
+    begin();
+    {
+        Screen screen(computer, 1);
+        screen.Say({ "automatic" });
+        CHECK(screen.Hear().front() == "failed");
+        // And who has no password is told.
+        computer.Touch("blank-someone");
+        screen.Say({ "blank", "someone" });
+        CHECK(screen.Hear() == Message({ "blank", "someone", "yes" }));
+        screen.Say({ "blank", "other" });
+        CHECK(screen.Hear() == Message({ "blank", "other", "no" }));
+    }
+}
+
 TEST(RefusesWrongPasswords)
 {
     Computer computer;

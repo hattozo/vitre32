@@ -802,7 +802,10 @@ private:
         bool const before = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {}).GetBool("Shell", "WelcomeScreen").value_or(true);
         welcome->setChecked(before);
         AddText(tr("By using the Welcome screen, you can simply click your account name to log on. For added security, you can turn off this feature and use the classic logon prompt which requires users to type a user account name. This also decides how a locked screen looks."), 41, 84, s_width - 20);
-        AddButtons(172, tr("&Apply Options"), [this, welcome, before] {
+        auto* automatic = new LinkButton({}, tr("Log on automatically when the computer starts"), Colors::Current().link, [] { Launcher::Run({ QCoreApplication::applicationFilePath(), QStringLiteral("users"), QStringLiteral("list") }); }, m_page);
+        automatic->SetHotColor(Colors::Current().hotLink);
+        automatic->move(25, 148);
+        AddButtons(192, tr("&Apply Options"), [this, welcome, before] {
             bool const now = welcome->isChecked();
             if (now != before) {
                 auto settings = ConfigFile::Load(XdgPaths::SettingsFile()).value_or(ConfigFile {});

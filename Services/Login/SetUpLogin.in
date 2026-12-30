@@ -18,6 +18,9 @@
 #                                           the computer can't start. Needs no login screen.
 #                                           "on-later" only makes it ready for the next
 #                                           initramfs.
+#   SetUpLogin auto-logon on USER|off|status   as root; whether somebody is logged on without
+#                                           a password when the computer starts, and who.
+#                                           It needs our login screen.
 #   SetUpLogin renew-boot-screen            as root; after the login screen has changed
 # Everything takes effect with the next start of the computer.
 set -eu
@@ -26,6 +29,7 @@ units=/etc/systemd/system
 unit=vitre32-logon.service
 user=vitre32-login # brought by sysusers.d
 places=/var/lib/Vitre32
+automatic=$places/AutoLogon # who, read by LogonManager
 state=$places/BeforeLogin # the login service and the target from before
 programs="@CMAKE_INSTALL_FULL_LIBEXECDIR@/Vitre32"
 
@@ -148,7 +152,7 @@ chosen_edition() {
 choose_edition() { # VERSION|login [IMPORT]
     mkdir -p "$places"
     if [ "$1" = login ]; then
-        rm -f "$boot_edition"
+        rm -f "$boot_edition" "$automatic"
     else
         echo "$1" >"$boot_edition"
         chmod 644 "$boot_edition"
@@ -321,6 +325,17 @@ recovery)
     *) set -- usage ;;
     esac
     ;;
+auto-logon)
+    case ${2:-} in
+    status)
+        if is_on && [ -r "$automatic" ]; then head -n 1 "$automatic"; fi
+        exit
+        ;;
+    on) [ -n "${3:-}" ] || set -- usage ;;
+    off) ;;
+    *) set -- usage ;;
+    esac
+    ;;
 kernel-messages)
     case ${2:-} in
     status) exec "$programs/KernelMessages" status ;;
@@ -331,9 +346,9 @@ kernel-messages)
 *) ;;
 esac
 case ${1:-} in
-enable | disable | update | boot-screen | recovery | kernel-messages | kernel-options | renew-boot-screen | make-initramfs) ;;
+enable | disable | update | auto-logon | boot-screen | recovery | kernel-messages | kernel-options | renew-boot-screen | make-initramfs) ;;
 *)
-    echo "usage: SetUpLogin status | enable [IMPORT [SETTINGS]] | disable | update | boot-screen on|off|status|version [hide|show|leave [VERSION|login [IMPORT]]] | recovery on|off|status | kernel-messages hide|show|status" >&2
+    echo "usage: SetUpLogin status | enable [IMPORT [SETTINGS]] | disable | update | boot-screen on|off|status|version [hide|show|leave [VERSION|login [IMPORT]]] | recovery on|off|status | auto-logon on USER|off|status | kernel-messages hide|show|status" >&2
     exit 2
     ;;
 esac
@@ -351,6 +366,21 @@ renew-boot-screen)
 kernel-options)
     shift
     change_options "$@" || fail "the settings of the boot loader could not be changed"
+    exit
+    ;;
+auto-logon)
+    if [ "$2" = off ]; then
+        rm -f "$automatic"
+        exit
+    fi
+    is_on || fail "this needs the login screen of Vitre32"
+    case $3 in -* | *[!A-Za-z0-9._@-]*) fail "\"$3\" is no name of a user" ;; esac
+    number=$(id -u -- "$3" 2>/dev/null) || fail "there is no user \"$3\""
+    [ "$number" -ge 1000 ] || fail "\"$3\" can't be logged on automatically"
+    mkdir -p "$places"
+    # Nobody else may ever be able to write it.
+    (umask 022 && printf '%s\n' "$3" >"$automatic.new")
+    mv "$automatic.new" "$automatic"
     exit
     ;;
 kernel-messages)

@@ -159,6 +159,7 @@ std::initializer_list<Group> const s_groups = {
             { T("Change the picture on the Start menu"), ":ChangePicture", "photo avatar profile", "Vista" },
             { T("Change your Windows password"), "@Password", "security" },
             { T("Create or remove your account password"), "@Password", "security" },
+            { T("Log on automatically"), "Applets users list", "autologon autologin auto login logon password start", "2000", true },
             { T("Add or remove user accounts"), ":ManageAccounts", "new create delete", "Vista", true },
             { T("Create an account"), ":CreateAccount", "new add", "Vista", true },
             { T("Create administrator account"), ":CreateAccount", "new add admin", "Vista", true },

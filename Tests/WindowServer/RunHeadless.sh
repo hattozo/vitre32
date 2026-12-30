@@ -28,6 +28,19 @@ clean_up() {
 trap clean_up EXIT
 chmod 700 "$directory"
 mkdir "$directory/config" "$directory/computer"
+# A wrong password would lock the account of whoever runs this. Tests put a program of their
+# own in front of these if they want one.
+mkdir "$directory/refuse"
+for program in sudo su doas pkexec; do
+    case $(command -v $program || true) in
+    "" | /usr/* | /bin/* | /sbin/*)
+        printf '#!/bin/sh\necho "%s: not in a test" >&2\nexit 1\n' "$program" >"$directory/refuse/$program"
+        chmod +x "$directory/refuse/$program"
+        ;;
+    esac
+done
+PATH=$directory/refuse:$PATH
+export PATH
 # A session of ours has pointers of its own, which are not those that the tests expect.
 unset XCURSOR_PATH XCURSOR_THEME XCURSOR_SIZE
 VITRE_SKIP_SETUP=${VITRE_SKIP_SETUP-1} VITRE_NO_SOUNDS=${VITRE_NO_SOUNDS-1} VITRE_NO_AUTOSTART=1 VITRE_TEST_POLICIES=${VITRE_TEST_POLICIES:-$directory/computer/Policies.ini} VITRE_NO_INDEX=${VITRE_NO_INDEX-1} XDG_RUNTIME_DIR=$directory XDG_CONFIG_HOME=$directory/config \

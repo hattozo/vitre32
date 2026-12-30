@@ -1998,6 +1998,12 @@ private Q_SLOTS:
             return names;
         };
         QTRY_COMPARE(listed(), QStringList({ QStringLiteral("inner"), QStringLiteral("a.txt"), QStringLiteral("b.txt") }));
+        // Also after it was read again
+        auto* bar = window.findChild<LibraryBar*>();
+        QVERIFY(bar && bar->isVisible());
+        QTest::keyClick(&window, Qt::Key_F5);
+        QCOMPARE(window.windowTitle(), QStringLiteral("Both"));
+        QVERIFY(bar->isVisible() && files->isVisible());
         // A folder in it stays a part of it.
         auto* address = window.findChild<BreadcrumbBar*>();
         Q_EMIT address->Chosen(Path("mine/inner"));

@@ -61,11 +61,19 @@ public:
     }
 
     void Send(Logon::Message const& message) { Logon::Send(m_client, message); }
+    QStringList blank; // who has no password
     void Handle(QStringList const& request)
     {
+        if (request.first() == "blank") {
+            Send({ "blank", request.value(1).toStdString(), blank.contains(request.value(1)) ? "yes" : "no" });
+            return;
+        }
         requests << request;
         auto const& type = request.first();
-        if (type == "login") {
+        if (type == "automatic" || (type == "login" && blank.contains(request.value(1)))) {
+            user = request.value(1);
+            Send({ "ready" });
+        } else if (type == "login") {
             user = request.value(1);
             step = 1;
             Send({ "tell", "Welcome" });
@@ -310,6 +318,69 @@ private Q_SLOTS:
         QTest::keyClick(fields[1], Qt::Key_Return);
         QTRY_VERIFY(!manager.requests.isEmpty() && manager.requests.last().first() == "start");
         QCOMPARE(manager.user, "someone");
+    }
+
+    // As in Windows, one click is enough for whoever has no password.
+    void needsNoPasswordForSome()
+    {
+        Manager manager(m_directory.filePath("blank"));
+        manager.blank << "someone";
+        LogonClient client(manager.path);
+        VistaWindow window(client, m_sessions, { "someone" }, m_directory.filePath("bl1.ini"), {});
+        window.show();
+        auto const hasField = [&] { return std::ranges::any_of(window.findChildren<QLineEdit*>(), [](auto const* edit) { return edit->isVisible(); }); };
+        QVERIFY(hasField());
+        QTRY_VERIFY(!hasField()); // once that is known
+        QSignalSpy done(&window, &VistaWindow::LoggedOn);
+        for (auto* button : window.findChildren<QAbstractButton*>()) {
+            if (button->isVisible() && button->text() == "someone")
+                button->click();
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(done.size(), 1, 6000);
+        QCOMPARE(manager.user, "someone");
+
+        WelcomeWindow welcome(client, m_sessions, { "someone", "third" }, m_directory.filePath("bl2.ini"));
+        welcome.resize(800, 600);
+        welcome.show();
+        QTest::keyClick(&welcome, Qt::Key_Down);
+        QVERIFY(!welcome.findChild<QLineEdit*>()->isVisible());
+        QTest::keyClick(&welcome, Qt::Key_Down);
+        QVERIFY(welcome.findChild<QLineEdit*>()->isVisible());
+        QTest::keyClick(&welcome, Qt::Key_Up);
+        manager.requests.clear();
+        QSignalSpy greeted(&welcome, &WelcomeWindow::LoggedOn);
+        QTest::keyClick(&welcome, Qt::Key_Return);
+        QTRY_COMPARE(greeted.size(), 1);
+        QCOMPARE(manager.requests.first(), (QStringList { "login", "someone" }));
+    }
+
+    // As the computer has just started, in each of the three windows
+    void logsOnAutomatically()
+    {
+        qputenv("VITRE_AUTO_LOGON", "someone");
+        auto const clean = qScopeGuard([] { qunsetenv("VITRE_AUTO_LOGON"); });
+        for (int kind = 0; kind < 3; ++kind) {
+            Manager manager(m_directory.filePath(QStringLiteral("auto%1").arg(kind)));
+            LogonClient client(manager.path);
+            auto const state = m_directory.filePath(QStringLiteral("auto%1.ini").arg(kind));
+            QStringList const users { "somebody", "someone" };
+            std::unique_ptr<QWidget> window;
+            if (kind == 0)
+                window = std::make_unique<LoginWindow>(client, m_sessions, users, state);
+            else if (kind == 1)
+                window = std::make_unique<WelcomeWindow>(client, m_sessions, users, state);
+            else
+                window = std::make_unique<VistaWindow>(client, m_sessions, users, state, QStringList {});
+            window->resize(800, 600);
+            window->show();
+            QTRY_VERIFY_WITH_TIMEOUT(manager.requests.size() == 2, 3000);
+            QCOMPARE(manager.requests.first(), QStringList { "automatic" });
+            QCOMPARE(manager.requests.last().mid(0, 3), (QStringList { "start", "1", "/bin/vitre32" }));
+            QTRY_VERIFY(QFile::exists(state));
+            QFile file(state);
+            QVERIFY(file.open(QIODevice::ReadOnly) && file.readAll().contains("User=someone"));
+            QVERIFY(client.Automatic().isEmpty()); // only once
+        }
     }
 
     void asksAboutSecurity()

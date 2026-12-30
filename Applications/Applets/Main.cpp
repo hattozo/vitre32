@@ -54,7 +54,7 @@ int main(int argc, char** argv)
         // Several fonts can be looked at beside each other.
         auto const more = app.arguments().value(2);
         bool const isFile = name == QLatin1String("fonts") && !more.isEmpty();
-        OnlyOne onlyOne(name + (name == QLatin1String("power") && more == QLatin1String("meter") ? QStringLiteral("-meter") : QString()));
+        OnlyOne onlyOne(name + (name == QLatin1String("power") && more == QLatin1String("meter") ? QStringLiteral("-meter") : name == QLatin1String("users") && more == QLatin1String("list") ? QStringLiteral("-list") : QString()));
         if (!isFile && !onlyOne.Start())
             return 0;
         applet.show();
